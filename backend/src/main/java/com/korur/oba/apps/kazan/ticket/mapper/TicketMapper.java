@@ -24,7 +24,7 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.label.mapper.LabelMapper;
 import com.korur.oba.apps.kazan.milestone.entity.Milestone;
-import com.korur.oba.apps.kazan.playbook.entity.Playbook;
+import com.korur.oba.apps.kazan.runbook.entity.Runbook;
 import com.korur.oba.apps.kazan.project.mapper.ProjectMapper;
 import com.korur.oba.apps.kazan.ticket.dto.internal.TicketComplianceLinksInternal;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketCreateRequest;
@@ -167,7 +167,7 @@ public interface TicketMapper {
      * those never appear in the cross-board list.
      * <p>
      * The drill details, risks and controls of a DRILL ticket come in already built, because they name the
-     * playbook and the neighbouring drill tickets, which the ticket does not hold.
+     * runbook and the neighbouring drill tickets, which the ticket does not hold.
      * <p>
      * The control of the ticket and of its sub-tickets comes from the summaries read once
      * for the answer; one deleted since, or one the reader may not see, maps to null.
@@ -188,19 +188,19 @@ public interface TicketMapper {
                                           @Context TicketComplianceLinksInternal complianceLinks);
 
     /**
-     * Maps the drill details of a DRILL ticket with its playbook and its previous and next drill tickets. A
-     * playbook or ticket that is gone is null, and so are its key and title.
+     * Maps the drill details of a DRILL ticket with its runbook and its previous and next drill tickets. A
+     * runbook or ticket that is gone is null, and so are its key and title.
      */
     @Mapping(source = "drill.type", target = "type")
-    @Mapping(source = "drill.playbookId", target = "playbookId")
-    @Mapping(source = "playbook.key", target = "playbookKey")
-    @Mapping(source = "playbook.title", target = "playbookTitle")
+    @Mapping(source = "drill.runbookId", target = "runbookId")
+    @Mapping(source = "runbook.key", target = "runbookKey")
+    @Mapping(source = "runbook.title", target = "runbookTitle")
     @Mapping(source = "drill.intervalMonths", target = "intervalMonths")
     @Mapping(source = "drill.previousTicketId", target = "previousTicketId")
     @Mapping(source = "previousTicket.key", target = "previousTicketKey")
     @Mapping(source = "nextTicket.id", target = "nextTicketId")
     @Mapping(source = "nextTicket.key", target = "nextTicketKey")
-    TicketDrillResponse toDrillResponse(TicketDrill drill, Playbook playbook, Ticket previousTicket,
+    TicketDrillResponse toDrillResponse(TicketDrill drill, Runbook runbook, Ticket previousTicket,
                                         Ticket nextTicket);
 
     /**

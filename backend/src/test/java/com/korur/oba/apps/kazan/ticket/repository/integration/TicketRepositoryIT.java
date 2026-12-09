@@ -58,15 +58,15 @@ class TicketRepositoryIT extends ObaIntegrationTest {
     private final List<UUID> userIds = new ArrayList<>();
     private final Map<UUID, UUID> backlogIdByBoardId = new HashMap<>();
 
-    private final List<UUID> playbookIds = new ArrayList<>();
+    private final List<UUID> runbookIds = new ArrayList<>();
 
     @AfterEach
     void cleanUp() {
         for (UUID id : ticketIds) {
             jdbc.update("DELETE FROM kazan.tickets WHERE id = ?", id);
         }
-        for (UUID id : playbookIds) {
-            jdbc.update("DELETE FROM kazan.playbooks WHERE id = ?", id);
+        for (UUID id : runbookIds) {
+            jdbc.update("DELETE FROM kazan.runbooks WHERE id = ?", id);
         }
         for (UUID id : boardIds) {
             jdbc.update("DELETE FROM kazan.boards WHERE id = ?", id);
@@ -279,48 +279,48 @@ class TicketRepositoryIT extends ObaIntegrationTest {
         return jdbc.queryForObject("SELECT organization_id FROM kazan.boards WHERE id = ?", UUID.class, boardId);
     }
 
-    private UUID insertPlaybook(UUID organizationId) {
+    private UUID insertRunbook(UUID organizationId) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO kazan.playbooks (id, organization_id, number, key, title)
-                VALUES (?, ?, 1, 'KPBK-01', 'itest playbook')
+                INSERT INTO kazan.runbooks (id, organization_id, number, key, title)
+                VALUES (?, ?, 1, 'KRBK-01', 'itest runbook')
                 """, id, organizationId);
-        playbookIds.add(id);
+        runbookIds.add(id);
         return id;
     }
 
-    private UUID insertDrillTicket(UUID boardId, UUID userId, UUID playbookId, String key, String status,
+    private UUID insertDrillTicket(UUID boardId, UUID userId, UUID runbookId, String key, String status,
                                    boolean deleted, Instant createdAt) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO kazan.tickets (id, title, key, type, status, mission_rank, board_id, created_by_id,
-                                           deleted, created_at, drill_type, drill_playbook_id)
+                                           deleted, created_at, drill_type, drill_runbook_id)
                 VALUES (?, 'itest drill', ?, 'DRILL'::kazan_ticket_type_enum, ?::kazan_ticket_status_enum,
                         'M'::kazan_mission_rank_enum, ?, ?, ?, ?, 'BACKUP_RESTORE'::kazan_ticket_drill_type_enum, ?)
-                """, id, key, status, boardId, userId, deleted, Timestamp.from(createdAt), playbookId);
+                """, id, key, status, boardId, userId, deleted, Timestamp.from(createdAt), runbookId);
         ticketIds.add(id);
         return id;
     }
 
     @Test
     void findOpenDrillKeys_keepsOnlyLiveOpenDrillsOfTheOrganization_oldestFirst() {
-        // Arrange: a playbook with an older and a newer open drill, a DONE drill, a deleted drill, and a drill on a
-        // board of another organization that points at the same playbook.
+        // Arrange: a runbook with an older and a newer open drill, a DONE drill, a deleted drill, and a drill on a
+        // board of another organization that points at the same runbook.
         UUID board = insertBoard();
         UUID otherBoard = insertBoard();
         UUID user = insertUser();
         UUID organization = organizationOf(board);
-        UUID playbook = insertPlaybook(organization);
+        UUID runbook = insertRunbook(organization);
         Instant start = Instant.parse("2026-12-01T09:00:00Z");
-        insertDrillTicket(board, user, playbook, "ITEST-NEWER", "IN_PROGRESS", false, start.plusSeconds(60));
-        insertDrillTicket(board, user, playbook, "ITEST-OLDER", "TODO", false, start);
-        insertDrillTicket(board, user, playbook, "ITEST-DONE", "DONE", false, start.plusSeconds(120));
-        insertDrillTicket(board, user, playbook, "ITEST-DELETED", "TODO", true, start.plusSeconds(180));
-        insertDrillTicket(otherBoard, user, playbook, "ITEST-FOREIGN", "TODO", false, start.plusSeconds(240));
+        insertDrillTicket(board, user, runbook, "ITEST-NEWER", "IN_PROGRESS", false, start.plusSeconds(60));
+        insertDrillTicket(board, user, runbook, "ITEST-OLDER", "TODO", false, start);
+        insertDrillTicket(board, user, runbook, "ITEST-DONE", "DONE", false, start.plusSeconds(120));
+        insertDrillTicket(board, user, runbook, "ITEST-DELETED", "TODO", true, start.plusSeconds(180));
+        insertDrillTicket(otherBoard, user, runbook, "ITEST-FOREIGN", "TODO", false, start.plusSeconds(240));
 
         // Act
-        List<String> keys = ticketRepository.findKeysByOrganizationIdAndDrillPlaybookIdAndStatusNot(
-                organization, playbook, TicketStatus.DONE);
+        List<String> keys = ticketRepository.findKeysByOrganizationIdAndDrillRunbookIdAndStatusNot(
+                organization, runbook, TicketStatus.DONE);
 
         // Assert: the open, live drills of the organization, oldest first.
         assertEquals(List.of("ITEST-OLDER", "ITEST-NEWER"), keys);

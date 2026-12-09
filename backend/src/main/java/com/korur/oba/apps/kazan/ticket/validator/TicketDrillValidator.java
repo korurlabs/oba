@@ -20,7 +20,7 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
-import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
+import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
 import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.constant.TicketExceptionLogConstant;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketDrillRequest;
@@ -34,10 +34,10 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 /**
  * Checks the drill details, risks and controls a ticket create or update sends.
  *
- * A DRILL ticket needs its drill type and playbook, and only a DRILL ticket carries drill details, risks and
- * controls. The playbook, the risks and the controls must belong to the ticket's organization: the join tables
+ * A DRILL ticket needs its drill type and runbook, and only a DRILL ticket carries drill details, risks and
+ * controls. The runbook, the risks and the controls must belong to the ticket's organization: the join tables
  * carry no organization column, so this check is the tenant separation. Kept apart from {@link TicketValidator},
- * which the ticket query service uses, so the ticket reads gain no compliance or playbook dependency.
+ * which the ticket query service uses, so the ticket reads gain no compliance or runbook dependency.
  */
 @Component
 @RequiredArgsConstructor
@@ -45,8 +45,8 @@ public class TicketDrillValidator {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(TicketDrillValidator.class);
 
-    // Answers which playbook IDs are live playbooks of the organization.
-    private final PlaybookQueryService playbookQueryService;
+    // Answers which runbook IDs are live runbooks of the organization.
+    private final RunbookQueryService runbookQueryService;
 
     // Reads the live risks of the organization among the IDs a request sends.
     private final ComplianceRiskQueryService complianceRiskQueryService;
@@ -58,7 +58,7 @@ public class TicketDrillValidator {
 
     /**
      * Refuses drill details, risks or controls on a ticket that is no DRILL ticket, and a DRILL ticket without
-     * its drill type and playbook.
+     * its drill type and runbook.
      *
      * An empty list of risks or controls sends nothing, so a full edit form of another type still saves. On an
      * update that leaves the drill details out, the stored ones count, so a DRILL ticket keeps them.
@@ -69,7 +69,7 @@ public class TicketDrillValidator {
      * @param controlIds  the control IDs the write sends, or null
      * @param storedDrill the drill details the ticket holds, or null on create and on a ticket without them
      * @throws ValidationException 422 KAZ_VAL_085 for drill data on another type, 422 KAZ_VAL_084 for a DRILL
-     *                             ticket without its drill type or playbook
+     *                             ticket without its drill type or runbook
      */
     public void ensureDrillDetailsMatchType(TicketType type, TicketDrillRequest drill, List<UUID> riskIds,
                                             List<UUID> controlIds, TicketDrill storedDrill) {
@@ -82,8 +82,8 @@ public class TicketDrillValidator {
         if (drill == null && storedDrill != null) {
             return;
         }
-        // A DRILL ticket is an exercise of a playbook, so it cannot be without its drill type and playbook.
-        if (drill == null || drill.type() == null || drill.playbookId() == null) {
+        // A DRILL ticket is an exercise of a runbook, so it cannot be without its drill type and runbook.
+        if (drill == null || drill.type() == null || drill.runbookId() == null) {
             loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, TicketExceptionLogConstant.TICKET_DRILL_REQUIRED);
             throw new ValidationException(ExceptionDomainKazanError.VAL_TICKET_DRILL_REQUIRED,
                     Map.of(TicketConstant.FIELD_DRILL, TicketType.DRILL.name()));
@@ -91,27 +91,27 @@ public class TicketDrillValidator {
     }
 
     /**
-     * Refuses a playbook that is no live playbook of the organization, so a drill always follows one.
+     * Refuses a runbook that is no live runbook of the organization, so a drill always follows one.
      *
      * @param organizationId the organization of the ticket
      * @param drill          the drill details the write sends; null needs no check
-     * @throws ValidationException 422 KAZ_VAL_081 naming the playbook ID
+     * @throws ValidationException 422 KAZ_VAL_081 naming the runbook ID
      */
-    public void ensurePlaybookUsable(UUID organizationId, TicketDrillRequest drill) {
-        // A write without drill details names no playbook.
-        if (drill == null || drill.playbookId() == null) {
+    public void ensureRunbookUsable(UUID organizationId, TicketDrillRequest drill) {
+        // A write without drill details names no runbook.
+        if (drill == null || drill.runbookId() == null) {
             return;
         }
-        Map<UUID, String> livePlaybooks = playbookQueryService.getKeysByIds(organizationId,
-                List.of(drill.playbookId()));
-        // The playbook is a live playbook of the organization, so the drill may follow it.
-        if (livePlaybooks.containsKey(drill.playbookId())) {
+        Map<UUID, String> liveRunbooks = runbookQueryService.getKeysByIds(organizationId,
+                List.of(drill.runbookId()));
+        // The runbook is a live runbook of the organization, so the drill may follow it.
+        if (liveRunbooks.containsKey(drill.runbookId())) {
             return;
         }
-        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, TicketExceptionLogConstant.TICKET_DRILL_PLAYBOOK_NOT_FOUND,
-                drill.playbookId(), organizationId);
-        throw new ValidationException(ExceptionDomainKazanError.VAL_PLAYBOOK_NOT_FOUND,
-                Map.of(TicketConstant.FIELD_PLAYBOOK_ID, drill.playbookId()));
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, TicketExceptionLogConstant.TICKET_DRILL_RUNBOOK_NOT_FOUND,
+                drill.runbookId(), organizationId);
+        throw new ValidationException(ExceptionDomainKazanError.VAL_RUNBOOK_NOT_FOUND,
+                Map.of(TicketConstant.FIELD_RUNBOOK_ID, drill.runbookId()));
     }
 
     /**

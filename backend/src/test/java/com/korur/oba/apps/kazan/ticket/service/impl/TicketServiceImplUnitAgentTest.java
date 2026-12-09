@@ -660,7 +660,7 @@ class TicketServiceImplUnitAgentTest {
     private Ticket drillTicket(TicketStatus status) {
         Ticket ticket = sprintTicket(status);
         ticket.setType(TicketType.DRILL);
-        ticket.setDrill(TicketDrill.builder().type(TicketDrillType.BACKUP_RESTORE).playbookId(UUID.randomUUID())
+        ticket.setDrill(TicketDrill.builder().type(TicketDrillType.BACKUP_RESTORE).runbookId(UUID.randomUUID())
                 .build());
         return ticket;
     }

@@ -55,7 +55,7 @@ public interface TicketDrillService {
      *
      * Bigger picture:
      * The new ticket is a TODO ticket of type DRILL in the backlog of the same board, with the next key of the
-     * board. It copies the title, the description verbatim, the priority, the drill type, the playbook, the
+     * board. It copies the title, the description verbatim, the priority, the drill type, the runbook, the
      * interval, the assignees, the reviewers, the risks and the controls of the previous ticket, names it as the
      * previous drill ticket and is due on the given moment. Its creator is the previous ticket's creator.
      * Assignees and reviewers who are no longer active members with Kazan access are left out, and deleted risks

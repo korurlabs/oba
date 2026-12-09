@@ -17,11 +17,11 @@ import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
 
 /**
- * The drill details of a DRILL ticket in a create or update request: the kind of exercise, the playbook it
+ * The drill details of a DRILL ticket in a create or update request: the kind of exercise, the runbook it
  * follows and how often it repeats. Sent only with type DRILL.
  *
  * @param type           the kind of exercise
- * @param playbookId     the playbook whose steps the drill performs, a live playbook of the organization
+ * @param runbookId      the runbook whose steps the drill performs, a live runbook of the organization
  * @param intervalMonths months from completion to the next drill, or null for a one-off drill
  */
 @Schema(description = "Drill details of a DRILL ticket")
@@ -33,11 +33,11 @@ public record TicketDrillRequest(
         @NotNull(message = TicketConstant.DRILL_TYPE_REQUIRED_MESSAGE)
         TicketDrillType type,
 
-        // The playbook the drill follows; the agent reads its steps from the playbook itself.
-        @Schema(description = "Playbook id", requiredMode = Schema.RequiredMode.REQUIRED,
+        // The runbook the drill follows; the agent reads its steps from the runbook itself.
+        @Schema(description = "Runbook id", requiredMode = Schema.RequiredMode.REQUIRED,
                 example = "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d")
-        @NotNull(message = TicketConstant.DRILL_PLAYBOOK_REQUIRED_MESSAGE)
-        UUID playbookId,
+        @NotNull(message = TicketConstant.DRILL_RUNBOOK_REQUIRED_MESSAGE)
+        UUID runbookId,
 
         // Months from completion to the next drill ticket; null for a one-off drill.
         @Schema(description = "Months from completion to the next drill, 1 to 36; null for a one-off drill",

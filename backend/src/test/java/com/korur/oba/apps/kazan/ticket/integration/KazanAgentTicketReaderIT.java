@@ -127,17 +127,17 @@ class KazanAgentTicketReaderIT extends ObaIntegrationTest {
     }
 
     private UUID drillTicket(UUID ticketBoard, UUID ticketOrganization) {
-        UUID playbook = UUID.randomUUID();
-        jdbc.update("INSERT INTO kazan.playbooks (id, organization_id, number, key, title) "
-                + "VALUES (?, ?, 1, 'KPBK-01', 'Backup restore')", playbook, ticketOrganization);
+        UUID runbook = UUID.randomUUID();
+        jdbc.update("INSERT INTO kazan.runbooks (id, organization_id, number, key, title) "
+                + "VALUES (?, ?, 1, 'KRBK-01', 'Backup restore')", runbook, ticketOrganization);
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO kazan.tickets (id, title, description, key, type, status, mission_rank, board_id,
-                                           created_by_id, deleted, drill_type, drill_playbook_id)
+                                           created_by_id, deleted, drill_type, drill_runbook_id)
                 VALUES (?, 'Restore the backup', 'Drill', ?, 'DRILL'::kazan_ticket_type_enum,
                         'TODO'::kazan_ticket_status_enum, 'M'::kazan_mission_rank_enum, ?, ?, FALSE,
                         'BACKUP_RESTORE'::kazan_ticket_drill_type_enum, ?)
-                """, id, "KEY-" + id, ticketBoard, creator, playbook);
+                """, id, "KEY-" + id, ticketBoard, creator, runbook);
         return id;
     }
 

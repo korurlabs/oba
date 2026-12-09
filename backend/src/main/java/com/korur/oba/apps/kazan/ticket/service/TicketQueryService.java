@@ -43,7 +43,7 @@ public interface TicketQueryService {
 
     /**
      * Builds the detail response of a ticket the caller already loaded and checked. For a DRILL ticket it adds
-     * the drill details with the playbook's key and title and the previous and next drill tickets, and the risks
+     * the drill details with the runbook's key and title and the previous and next drill tickets, and the risks
      * and controls the drill proves, by number. Every read and write of a ticket answers through it, so they all
      * return the same fields.
      *
@@ -87,15 +87,15 @@ public interface TicketQueryService {
     List<Ticket> findEntitiesByIds(Collection<UUID> ticketIds);
 
     /**
-     * Names the open drill tickets of an organization that rehearse a playbook: live DRILL tickets that are not
-     * DONE, oldest first. The playbook domain refuses to delete a playbook while one is open, since its agent would
-     * lose the steps it works from; a DONE drill is history and does not hold the playbook back.
+     * Names the open drill tickets of an organization that rehearse a runbook: live DRILL tickets that are not
+     * DONE, oldest first. The runbook domain refuses to delete a runbook while one is open, since its agent would
+     * lose the steps it works from; a DONE drill is history and does not hold the runbook back.
      *
-     * @param organizationId the organization of the playbook
-     * @param playbookId     the playbook about to be deleted
-     * @return the keys of the open drill tickets, empty when none uses the playbook
+     * @param organizationId the organization of the runbook
+     * @param runbookId      the runbook about to be deleted
+     * @return the keys of the open drill tickets, empty when none uses the runbook
      */
-    List<String> getOpenDrillKeysByPlaybookId(UUID organizationId, UUID playbookId);
+    List<String> getOpenDrillKeysByRunbookId(UUID organizationId, UUID runbookId);
 
     /**
      * Tells whether a live drill ticket follows the given one, that is a ticket whose previous drill ticket it

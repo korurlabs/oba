@@ -499,12 +499,12 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
     class CreateDrillEvidence {
 
         /**
-         * Creates a playbook, a board, a sprint and a DRILL ticket through the Kazan API as the tenant's admin, so
+         * Creates a runbook, a board, a sprint and a DRILL ticket through the Kazan API as the tenant's admin, so
          * the admin is on the ticket's board, and answers the ticket ID.
          */
         private UUID createDrillTicketOnTheAdminsBoard(Tenant tenant) throws Exception {
-            // 1. A playbook, which every drill ticket runs.
-            String playbookId = createdId(postAsAdmin(tenant, "/kazan/playbooks",
+            // 1. A runbook, which every drill ticket runs.
+            String runbookId = createdId(postAsAdmin(tenant, "/kazan/runbooks",
                     "{\"title\":\"Backup restore\",\"steps\":[{\"title\":\"Restore\",\"instructions\":"
                             + "\"Restore the latest backup.\",\"expectedOutcome\":\"Rows match.\"}]}"));
             // 2. A board with a prefix no other test uses; its creator, the admin, becomes its member.
@@ -521,7 +521,7 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
                             jwtOf(tenant.admin().getUser()),
                             "{\"title\":\"Backup restore drill\",\"type\":\"DRILL\",\"priority\":\"MEDIUM\","
                                     + "\"status\":\"TODO\",\"missionRank\":\"M\",\"sprintId\":\"" + sprintId + "\","
-                                    + "\"drill\":{\"type\":\"BACKUP_RESTORE\",\"playbookId\":\"" + playbookId
+                                    + "\"drill\":{\"type\":\"BACKUP_RESTORE\",\"runbookId\":\"" + runbookId
                                     + "\"}}"))
                     .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
             return UUID.fromString(ticketId);

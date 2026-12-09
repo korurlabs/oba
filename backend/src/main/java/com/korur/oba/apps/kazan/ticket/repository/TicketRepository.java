@@ -109,25 +109,25 @@ public interface TicketRepository extends SoftDeleteRepository<Ticket, UUID>,
     Optional<Ticket> findFirstByDrill_PreviousTicketId(UUID previousTicketId);
 
     /**
-     * Finds the keys of the live tickets of an organization that rehearse the given playbook and are not in the
-     * given status, oldest first. Called with DONE by the playbook delete check. Only a DRILL ticket carries a
-     * playbook (check tickets_drill_ck), so the query needs no type condition.
+     * Finds the keys of the live tickets of an organization that rehearse the given runbook and are not in the
+     * given status, oldest first. Called with DONE by the runbook delete check. Only a DRILL ticket carries a
+     * runbook (check tickets_drill_ck), so the query needs no type condition.
      *
      * @param organizationId the organization the tickets' boards belong to
-     * @param playbookId     the playbook the drill tickets rehearse
+     * @param runbookId      the runbook the drill tickets rehearse
      * @param status         status the tickets must not have
      * @return the ticket keys, oldest ticket first
      */
     @Query("""
             SELECT t.key FROM Ticket t
             WHERE t.board.organizationId = :organizationId
-              AND t.drill.playbookId = :playbookId
+              AND t.drill.runbookId = :runbookId
               AND t.status <> :status
             ORDER BY t.createdAt ASC, t.key ASC
             """)
-    List<String> findKeysByOrganizationIdAndDrillPlaybookIdAndStatusNot(@Param("organizationId") UUID organizationId,
-                                                                        @Param("playbookId") UUID playbookId,
-                                                                        @Param("status") TicketStatus status);
+    List<String> findKeysByOrganizationIdAndDrillRunbookIdAndStatusNot(@Param("organizationId") UUID organizationId,
+                                                                       @Param("runbookId") UUID runbookId,
+                                                                       @Param("status") TicketStatus status);
 
     /**
      * Counts the number of tickets belonging to the specified board.

@@ -124,7 +124,7 @@ class TicketDrillServiceImplUnitTest {
                     .type(TicketType.DRILL)
                     .status(TicketStatus.DONE)
                     .board(board)
-                    .drill(TicketDrill.builder().type(TicketDrillType.BACKUP_RESTORE).playbookId(UUID.randomUUID())
+                    .drill(TicketDrill.builder().type(TicketDrillType.BACKUP_RESTORE).runbookId(UUID.randomUUID())
                             .intervalMonths(intervalMonths).build())
                     .build();
             ticket.setId(UUID.randomUUID());
@@ -261,7 +261,7 @@ class TicketDrillServiceImplUnitTest {
                     .board(board)
                     .createdBy(creator)
                     .drill(TicketDrill.builder().type(TicketDrillType.BACKUP_RESTORE)
-                            .playbookId(UUID.randomUUID()).intervalMonths(6).build())
+                            .runbookId(UUID.randomUUID()).intervalMonths(6).build())
                     .build();
             ticket.setId(UUID.randomUUID());
             ticket.getAssignees().add(TicketAssignee.builder().ticket(ticket).user(agent).build());
@@ -305,13 +305,13 @@ class TicketDrillServiceImplUnitTest {
             assertThat(nextTicket.getCreatedBy()).isSameAs(creator);
             assertThat(nextTicket.getDueDate()).isEqualTo(dueDate);
             assertThat(nextTicket.getDrill().getType()).isEqualTo(TicketDrillType.BACKUP_RESTORE);
-            assertThat(nextTicket.getDrill().getPlaybookId()).isEqualTo(previousTicket.getDrill().getPlaybookId());
+            assertThat(nextTicket.getDrill().getRunbookId()).isEqualTo(previousTicket.getDrill().getRunbookId());
             assertThat(nextTicket.getDrill().getIntervalMonths()).isEqualTo(6);
             assertThat(nextTicket.getDrill().getPreviousTicketId()).isEqualTo(previousTicket.getId());
         }
 
         @Test
-        @DisplayName("The description is copied verbatim, so the server adds no playbook text")
+        @DisplayName("The description is copied verbatim, so the server adds no runbook text")
         void recurringDrill_copiesTheDescriptionVerbatim() {
             // Arrange
             when(appAccessQueryService.findUserIdsWithAppAccess(eq(organizationId), eq(App.KAZAN), anyCollection()))

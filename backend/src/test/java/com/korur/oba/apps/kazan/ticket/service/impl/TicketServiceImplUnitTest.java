@@ -679,7 +679,7 @@ class TicketServiceImplUnitTest {
             ComplianceRisk risk = ComplianceRisk.builder().key("KRSK-01").title("Data loss").build();
             ComplianceControl control = ComplianceControl.builder().key("KCTL-01").name("Backups").build();
             TicketDrill drill = TicketDrill.builder().type(TicketDrillType.BACKUP_RESTORE)
-                    .playbookId(drillRequest.playbookId()).intervalMonths(6).build();
+                    .runbookId(drillRequest.runbookId()).intervalMonths(6).build();
             when(ticketMapper.toEntity(request)).thenReturn(mapped);
             when(ticketMapper.toDrill(drillRequest)).thenReturn(drill);
             when(ticketDrillValidator.ensureRisksExist(organizationId, riskIds)).thenReturn(List.of(risk));
@@ -688,10 +688,10 @@ class TicketServiceImplUnitTest {
             // Act
             ticketServiceImpl.createTicket(user, organizationId, boardId, request);
 
-            // Assert: the drill data is set, the playbook is checked and the description is what the person wrote.
+            // Assert: the drill data is set, the runbook is checked and the description is what the person wrote.
             verify(ticketDrillValidator).ensureDrillDetailsMatchType(TicketType.DRILL, drillRequest, riskIds,
                     controlIds, null);
-            verify(ticketDrillValidator).ensurePlaybookUsable(organizationId, drillRequest);
+            verify(ticketDrillValidator).ensureRunbookUsable(organizationId, drillRequest);
             assertThat(mapped.getDrill()).isSameAs(drill);
             assertThat(mapped.getRisks()).containsExactly(risk);
             assertThat(mapped.getControls()).containsExactly(control);
@@ -747,7 +747,7 @@ class TicketServiceImplUnitTest {
                     .status(TicketStatus.TODO).board(board).createdBy(user).build();
             ticket.setId(UUID.randomUUID());
             ticket.setDrill(TicketDrill.builder().type(TicketDrillType.CHAOS_ENGINEERING)
-                    .playbookId(UUID.randomUUID()).build());
+                    .runbookId(UUID.randomUUID()).build());
             ticket.getRisks().add(ComplianceRisk.builder().key("KRSK-01").build());
             ticket.getControls().add(ComplianceControl.builder().key("KCTL-01").build());
             when(ticketValidator.ensureTicketExists(boardId, ticket.getId())).thenReturn(ticket);

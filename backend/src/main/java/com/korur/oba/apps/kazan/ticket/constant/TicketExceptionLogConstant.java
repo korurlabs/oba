@@ -65,15 +65,15 @@ public final class TicketExceptionLogConstant {
             "Drill details, risks or controls sent for a ticket that is no DRILL ticket: type={}";
 
     /**
-     * Log message for a DRILL ticket without its drill type or playbook.
+     * Log message for a DRILL ticket without its drill type or runbook.
      */
-    public static final String TICKET_DRILL_REQUIRED = "DRILL ticket without a drill type or a playbook";
+    public static final String TICKET_DRILL_REQUIRED = "DRILL ticket without a drill type or a runbook";
 
     /**
-     * Log message for a drill playbook that is no live playbook of the organization.
+     * Log message for a drill runbook that is no live runbook of the organization.
      */
-    public static final String TICKET_DRILL_PLAYBOOK_NOT_FOUND =
-            "Drill playbook not found: playbookId={}, organizationId={}";
+    public static final String TICKET_DRILL_RUNBOOK_NOT_FOUND =
+            "Drill runbook not found: runbookId={}, organizationId={}";
 
     /**
      * Log message for drill risks that are no live risks of the organization.

@@ -12,13 +12,13 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
 
 /**
- * The drill details of a DRILL ticket in its detail, with the playbook and the neighbouring tickets of its
+ * The drill details of a DRILL ticket in its detail, with the runbook and the neighbouring tickets of its
  * series named, so the detail can link to them.
  *
  * @param type              the kind of exercise
- * @param playbookId        the playbook the drill follows
- * @param playbookKey       the playbook key, or null when the playbook was deleted
- * @param playbookTitle     the playbook title, or null when the playbook was deleted
+ * @param runbookId         the runbook the drill follows
+ * @param runbookKey        the runbook key, or null when the runbook was deleted
+ * @param runbookTitle      the runbook title, or null when the runbook was deleted
  * @param intervalMonths    months from completion to the next drill, or null for a one-off drill
  * @param previousTicketId  the drill ticket whose completion opened this one, or null
  * @param previousTicketKey the previous ticket's key, or null when there is none or it was deleted
@@ -31,15 +31,15 @@ public record TicketDrillResponse(
         @Schema(description = "Drill type", example = "BACKUP_RESTORE")
         TicketDrillType type,
 
-        @Schema(description = "Playbook id", example = "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d")
-        UUID playbookId,
+        @Schema(description = "Runbook id", example = "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d")
+        UUID runbookId,
 
-        @Schema(description = "Playbook key; null when the playbook was deleted", nullable = true, example = "KPBK-03")
-        String playbookKey,
+        @Schema(description = "Runbook key; null when the runbook was deleted", nullable = true, example = "KRBK-03")
+        String runbookKey,
 
-        @Schema(description = "Playbook title; null when the playbook was deleted", nullable = true,
+        @Schema(description = "Runbook title; null when the runbook was deleted", nullable = true,
                 example = "Backup restore")
-        String playbookTitle,
+        String runbookTitle,
 
         @Schema(description = "Months from completion to the next drill; null for a one-off drill", nullable = true,
                 example = "6")

@@ -29,10 +29,10 @@ import com.korur.oba.apps.kazan.ticket.service.TicketDrillService;
  * synchronously in the same transaction and does not catch, so a failure here rolls the move back and reaches
  * the caller.
  *
- * Example: KZN-311 "Quarterly backup restore drill" (DRILL, playbook KPBK-03, interval 3 months) is dragged to
+ * Example: KZN-311 "Quarterly backup restore drill" (DRILL, runbook KRBK-03, interval 3 months) is dragged to
  * DONE by the reviewer on 9 December. {@code updateTicket} saves DONE and publishes the event, and this listener
  * hands it to {@link TicketDrillService#completeDrillTicket}. That opens KZN-342 in the backlog, with the same
- * title, playbook, risks, controls and people, due 9 March, previousTicketId KZN-311, and the agent assigned but
+ * title, runbook, risks, controls and people, due 9 March, previousTicketId KZN-311, and the agent assigned but
  * held until someone presses Start. A FEATURE ticket reaching DONE fires the same event, and the drill service
  * returns at once.
  *

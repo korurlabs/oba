@@ -128,8 +128,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // Risks and controls attach only to inventory assets, so a find waiting for review, a part or an ignored find is no target.
     VAL_COMPLIANCE_ASSET_NOT_KEYED("KAZ_VAL_080", "Link only assets of the inventory: hand-made assets or finds reviewed as in scope.", ExceptionCategory.VAL),
 
-    // A vulnerability may only name a live playbook of its own organization.
-    VAL_PLAYBOOK_NOT_FOUND("KAZ_VAL_081", "The playbook must be a playbook of this organization.", ExceptionCategory.VAL),
+    // A vulnerability may only name a live runbook of its own organization.
+    VAL_RUNBOOK_NOT_FOUND("KAZ_VAL_081", "The runbook must be a runbook of this organization.", ExceptionCategory.VAL),
 
     // A DRILL ticket may only prove live risks of its own organization; the link table has no organization column.
     VAL_TICKET_DRILL_RISK_NOT_FOUND("KAZ_VAL_082", "The risks must be risks of this organization.", ExceptionCategory.VAL),
@@ -137,8 +137,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // A DRILL ticket may only prove controls of its own organization; the link table has no organization column.
     VAL_TICKET_DRILL_CONTROL_NOT_FOUND("KAZ_VAL_083", "The controls must be controls of this organization.", ExceptionCategory.VAL),
 
-    // A DRILL ticket is an exercise of a playbook, so it cannot exist without its drill type and playbook.
-    VAL_TICKET_DRILL_REQUIRED("KAZ_VAL_084", "A Drill ticket needs a drill type and a playbook.", ExceptionCategory.VAL),
+    // A DRILL ticket is an exercise of a runbook, so it cannot exist without its drill type and runbook.
+    VAL_TICKET_DRILL_REQUIRED("KAZ_VAL_084", "A Drill ticket needs a drill type and a runbook.", ExceptionCategory.VAL),
 
     // Drill details, risks and controls describe a drill only, so another type carries none of them.
     VAL_TICKET_DRILL_NOT_ALLOWED("KAZ_VAL_085", "Only a Drill ticket has drill details, risks and controls.", ExceptionCategory.VAL),
@@ -199,8 +199,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // A backup vault that is no longer followed, because its last live source was removed meanwhile.
     NOT_BACKUP_VAULT_FOUND("KAZ_NOT_031", "Backup vault not found.", ExceptionCategory.NOT),
 
-    // A playbook ID that matches no live playbook of the organization.
-    NOT_PLAYBOOK_FOUND("KAZ_NOT_032", "Playbook not found.", ExceptionCategory.NOT),
+    // A runbook ID that matches no live runbook of the organization.
+    NOT_RUNBOOK_FOUND("KAZ_NOT_032", "Runbook not found.", ExceptionCategory.NOT),
 
     // ── State (KAZ_STA) ─────────────────────────────────────────────────────
     STA_SPRINT_ALREADY_COMPLETED("KAZ_STA_001", "Sprint is already completed.", ExceptionCategory.STA),
@@ -247,14 +247,14 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_COMPLIANCE_POLICY_VERSION_OUTDATED("KAZ_STA_035", "The policy was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
     // Evidence must cite a backup that finished successfully; a run in progress or failed proves no backup.
     STA_BACKUP_RUN_NOT_COMPLETED("KAZ_STA_036", "Only a completed backup run can be cited as evidence.", ExceptionCategory.STA),
-    // A write of a playbook names the version it read; another stored version means someone changed it since.
-    STA_PLAYBOOK_VERSION_OUTDATED("KAZ_STA_037", "The playbook was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
+    // A write of a runbook names the version it read; another stored version means someone changed it since.
+    STA_RUNBOOK_VERSION_OUTDATED("KAZ_STA_037", "The runbook was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
     // Deleting the asset would leave its backup sources without the Azure resource they are read by.
     STA_COMPLIANCE_ASSET_HAS_BACKUP_SOURCES("KAZ_STA_038", "Backup sources are read through this asset. Remove them first, or retire the asset instead.", ExceptionCategory.STA),
     // Stored as a vault's last error, never thrown: a storage account the vault backs up has no asset, so no source was added for it.
     STA_BACKUP_VAULT_RESOURCES_NOT_IN_INVENTORY("KAZ_STA_039", "The vault backs up storage accounts that are not in the asset inventory. Run asset discovery, then follow the vault again.", ExceptionCategory.STA),
-    // Deleting a playbook would leave the open drill tickets that rehearse it and the vulnerabilities it answers without their guide.
-    STA_PLAYBOOK_IN_USE("KAZ_STA_040", "Open drill tickets or vulnerabilities use this playbook. Point them at another playbook first.", ExceptionCategory.STA),
+    // Deleting a runbook would leave the open drill tickets that rehearse it and the vulnerabilities it answers without their guide.
+    STA_RUNBOOK_IN_USE("KAZ_STA_040", "Open drill tickets or vulnerabilities use this runbook. Point them at another runbook first.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),

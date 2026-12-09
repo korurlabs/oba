@@ -32,7 +32,7 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
-import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
+import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
 import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketDrillRequest;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
@@ -45,7 +45,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 class TicketDrillValidatorUnitTest {
 
     @Mock
-    private PlaybookQueryService playbookQueryService;
+    private RunbookQueryService runbookQueryService;
 
     @Mock
     private ComplianceRiskQueryService complianceRiskQueryService;
@@ -62,7 +62,7 @@ class TicketDrillValidatorUnitTest {
 
     @BeforeEach
     void setUp() {
-        ticketDrillValidator = new TicketDrillValidator(playbookQueryService, complianceRiskQueryService,
+        ticketDrillValidator = new TicketDrillValidator(runbookQueryService, complianceRiskQueryService,
                 complianceControlQueryService, loggingService);
     }
 
@@ -139,7 +139,7 @@ class TicketDrillValidatorUnitTest {
         @Test
         @DisplayName("A DRILL ticket without drill details is refused")
         void drillWithoutDetails_throwsDrillRequired() {
-            // Act and Assert: a new DRILL ticket must name its drill type and playbook.
+            // Act and Assert: a new DRILL ticket must name its drill type and runbook.
             assertThatThrownBy(() -> ticketDrillValidator.ensureDrillDetailsMatchType(TicketType.DRILL, null, null,
                     null, null))
                     .isInstanceOfSatisfying(ValidationException.class, ex -> {
@@ -150,12 +150,12 @@ class TicketDrillValidatorUnitTest {
         }
 
         @Test
-        @DisplayName("A DRILL ticket whose drill details lack the playbook is refused")
-        void drillWithoutPlaybook_throwsDrillRequired() {
-            // Arrange: drill details without a playbook.
+        @DisplayName("A DRILL ticket whose drill details lack the runbook is refused")
+        void drillWithoutRunbook_throwsDrillRequired() {
+            // Arrange: drill details without a runbook.
             TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.CHAOS_ENGINEERING, null, null);
 
-            // Act and Assert: the drill cannot follow no playbook.
+            // Act and Assert: the drill cannot follow no runbook.
             assertThatThrownBy(() -> ticketDrillValidator.ensureDrillDetailsMatchType(TicketType.DRILL, drill, null,
                     null, null))
                     .isInstanceOfSatisfying(ValidationException.class, ex -> assertThat(ex.getErrorCode())
@@ -167,7 +167,7 @@ class TicketDrillValidatorUnitTest {
         void drillUpdateWithoutDetails_storedDetails_passes() {
             // Arrange: the ticket already holds its drill details.
             TicketDrill stored = TicketDrill.builder().type(TicketDrillType.DISASTER_RECOVERY)
-                    .playbookId(UUID.randomUUID()).build();
+                    .runbookId(UUID.randomUUID()).build();
 
             // Act and Assert: nothing is missing.
             assertThatCode(() -> ticketDrillValidator.ensureDrillDetailsMatchType(TicketType.DRILL, null, null, null,
@@ -175,7 +175,7 @@ class TicketDrillValidatorUnitTest {
         }
 
         @Test
-        @DisplayName("A DRILL ticket with its drill type and playbook passes")
+        @DisplayName("A DRILL ticket with its drill type and runbook passes")
         void drillWithDetails_passes() {
             // Act and Assert: the drill details are complete.
             assertThatCode(() -> ticketDrillValidator.ensureDrillDetailsMatchType(TicketType.DRILL, drill(),
@@ -184,48 +184,48 @@ class TicketDrillValidatorUnitTest {
     }
 
     @Nested
-    @DisplayName("Checking the drill's playbook")
-    class EnsurePlaybookUsable {
+    @DisplayName("Checking the drill's runbook")
+    class EnsureRunbookUsable {
 
         @Test
-        @DisplayName("A playbook that is no live playbook of the organization is refused")
-        void playbookNotLive_throwsPlaybookNotFound() {
-            // Arrange: the playbook is not among the organization's live playbooks.
+        @DisplayName("A runbook that is no live runbook of the organization is refused")
+        void runbookNotLive_throwsRunbookNotFound() {
+            // Arrange: the runbook is not among the organization's live runbooks.
             TicketDrillRequest drill = drill();
-            when(playbookQueryService.getKeysByIds(organizationId, List.of(drill.playbookId()))).thenReturn(Map.of());
+            when(runbookQueryService.getKeysByIds(organizationId, List.of(drill.runbookId()))).thenReturn(Map.of());
 
-            // Act and Assert: the write is refused naming the playbook.
-            assertThatThrownBy(() -> ticketDrillValidator.ensurePlaybookUsable(organizationId, drill))
+            // Act and Assert: the write is refused naming the runbook.
+            assertThatThrownBy(() -> ticketDrillValidator.ensureRunbookUsable(organizationId, drill))
                     .isInstanceOfSatisfying(ValidationException.class, ex -> {
                         assertThat(ex.getErrorCode())
-                                .isEqualTo(ExceptionDomainKazanError.VAL_PLAYBOOK_NOT_FOUND.getCode());
+                                .isEqualTo(ExceptionDomainKazanError.VAL_RUNBOOK_NOT_FOUND.getCode());
                         assertThat(ex.getErrorValues())
-                                .containsEntry(TicketConstant.FIELD_PLAYBOOK_ID, drill.playbookId());
+                                .containsEntry(TicketConstant.FIELD_RUNBOOK_ID, drill.runbookId());
                     });
         }
 
         @Test
-        @DisplayName("A live playbook of the organization passes without loading the playbook")
-        void livePlaybook_passes() {
-            // Arrange: the playbook is live in the organization.
+        @DisplayName("A live runbook of the organization passes without loading the runbook")
+        void liveRunbook_passes() {
+            // Arrange: the runbook is live in the organization.
             TicketDrillRequest drill = drill();
-            when(playbookQueryService.getKeysByIds(organizationId, List.of(drill.playbookId())))
-                    .thenReturn(Map.of(drill.playbookId(), "KPBK-01"));
+            when(runbookQueryService.getKeysByIds(organizationId, List.of(drill.runbookId())))
+                    .thenReturn(Map.of(drill.runbookId(), "KRBK-01"));
 
             // Act and Assert
-            assertThatCode(() -> ticketDrillValidator.ensurePlaybookUsable(organizationId, drill))
+            assertThatCode(() -> ticketDrillValidator.ensureRunbookUsable(organizationId, drill))
                     .doesNotThrowAnyException();
-            verify(playbookQueryService, never()).getEntityById(any(), any());
+            verify(runbookQueryService, never()).getEntityById(any(), any());
         }
 
         @Test
-        @DisplayName("A write without drill details names no playbook and reads none")
-        void noDrill_readsNoPlaybook() {
+        @DisplayName("A write without drill details names no runbook and reads none")
+        void noDrill_readsNoRunbook() {
             // Act
-            ticketDrillValidator.ensurePlaybookUsable(organizationId, null);
+            ticketDrillValidator.ensureRunbookUsable(organizationId, null);
 
             // Assert
-            verifyNoInteractions(playbookQueryService);
+            verifyNoInteractions(runbookQueryService);
         }
     }
 

@@ -4,7 +4,7 @@ package com.korur.oba.apps.kazan.ticket.enums;
  * Names the kind of exercise a DRILL ticket is, so the drill register can group drills by what they rehearse.
  *
  * Stored on a DRILL ticket as the Postgres enum kazan_ticket_drill_type_enum, whose values must stay equal to
- * these. The type informs the reader; the playbook decides what the agent actually does.
+ * these. The type informs the reader; the runbook decides what the agent actually does.
  */
 public enum TicketDrillType {
 

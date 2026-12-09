@@ -43,8 +43,8 @@ import com.korur.oba.apps.kazan.board.service.BoardMemberQueryService;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
-import com.korur.oba.apps.kazan.playbook.entity.Playbook;
-import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
+import com.korur.oba.apps.kazan.runbook.entity.Runbook;
+import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
 import com.korur.oba.apps.kazan.sprint.entity.Sprint;
 import com.korur.oba.apps.kazan.sprint.service.SprintQueryService;
 import com.korur.oba.apps.kazan.ticket.constant.HomeDashboardConstant;
@@ -126,7 +126,7 @@ public class TicketQueryServiceImpl implements TicketQueryService {
     private final TicketAssigneeRepository ticketAssigneeRepository;
     private final TicketValidator ticketValidator;
     private final TicketMapper ticketMapper;
-    private final PlaybookQueryService playbookQueryService;
+    private final RunbookQueryService runbookQueryService;
     private final BoardHelper boardHelper;
     private final BoardAccessService boardAccessService;
     private final BoardMemberQueryService boardMemberQueryService;
@@ -156,7 +156,7 @@ public class TicketQueryServiceImpl implements TicketQueryService {
         // Record which ticket's detail is built.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKET_DETAIL_BUILDING,
                 ticket.getId());
-        // A DRILL ticket names its playbook and its previous and next drill tickets; any other ticket has none.
+        // A DRILL ticket names its runbook and its previous and next drill tickets; any other ticket has none.
         TicketDrillResponse drill = buildDrillResponse(ticket);
         // The risks and controls a DRILL ticket proves, by number; empty on any other ticket.
         List<TicketComplianceLinkResponse> risks = buildRiskLinks(ticket);
@@ -169,8 +169,8 @@ public class TicketQueryServiceImpl implements TicketQueryService {
     }
 
     /**
-     * The drill details of a DRILL ticket with the playbook and the neighbouring tickets named; null for any other
-     * ticket. A finished drill may outlive its playbook or its previous ticket, so one that is gone is named by its
+     * The drill details of a DRILL ticket with the runbook and the neighbouring tickets named; null for any other
+     * ticket. A finished drill may outlive its runbook or its previous ticket, so one that is gone is named by its
      * id alone and the detail still opens.
      */
     private TicketDrillResponse buildDrillResponse(Ticket ticket) {
@@ -179,18 +179,18 @@ public class TicketQueryServiceImpl implements TicketQueryService {
             return null;
         }
         UUID organizationId = ticket.getBoard().getOrganizationId();
-        Map<UUID, String> livePlaybooks = playbookQueryService.getKeysByIds(organizationId,
-                List.of(drill.getPlaybookId()));
-        Playbook playbook = null;
-        if (livePlaybooks.containsKey(drill.getPlaybookId())) {
-            playbook = playbookQueryService.getEntityById(organizationId, drill.getPlaybookId());
+        Map<UUID, String> liveRunbooks = runbookQueryService.getKeysByIds(organizationId,
+                List.of(drill.getRunbookId()));
+        Runbook runbook = null;
+        if (liveRunbooks.containsKey(drill.getRunbookId())) {
+            runbook = runbookQueryService.getEntityById(organizationId, drill.getRunbookId());
         }
         Ticket previousTicket = null;
         if (drill.getPreviousTicketId() != null) {
             previousTicket = ticketRepository.findById(drill.getPreviousTicketId()).orElse(null);
         }
         Ticket nextTicket = ticketRepository.findFirstByDrill_PreviousTicketId(ticket.getId()).orElse(null);
-        return ticketMapper.toDrillResponse(drill, playbook, previousTicket, nextTicket);
+        return ticketMapper.toDrillResponse(drill, runbook, previousTicket, nextTicket);
     }
 
     /**
@@ -324,16 +324,16 @@ public class TicketQueryServiceImpl implements TicketQueryService {
     }
 
     @Override
-    public List<String> getOpenDrillKeysByPlaybookId(UUID organizationId, UUID playbookId) {
-        // Record which playbook the delete check asks about.
+    public List<String> getOpenDrillKeysByRunbookId(UUID organizationId, UUID runbookId) {
+        // Record which runbook the delete check asks about.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.OPEN_DRILL_TICKETS_FINDING,
-                organizationId, playbookId);
-        // A DONE drill is history, so only the drill tickets still to be worked hold the playbook back.
-        List<String> openDrillKeys = ticketRepository.findKeysByOrganizationIdAndDrillPlaybookIdAndStatusNot(
-                organizationId, playbookId, TicketStatus.DONE);
-        // Record how many open drill tickets still rehearse the playbook.
+                organizationId, runbookId);
+        // A DONE drill is history, so only the drill tickets still to be worked hold the runbook back.
+        List<String> openDrillKeys = ticketRepository.findKeysByOrganizationIdAndDrillRunbookIdAndStatusNot(
+                organizationId, runbookId, TicketStatus.DONE);
+        // Record how many open drill tickets still rehearse the runbook.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.OPEN_DRILL_TICKETS_FOUND,
-                organizationId, playbookId, openDrillKeys.size());
+                organizationId, runbookId, openDrillKeys.size());
         return openDrillKeys;
     }
 

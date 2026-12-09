@@ -91,8 +91,8 @@ public class TicketDrillServiceImpl implements TicketDrillService {
      * Completes a ticket that reached DONE; a recurring drill ticket opens its next drill ticket.
      *
      * Bigger picture:
-     * For example, KZN-311 "Quarterly backup restore drill" (DRILL, playbook KPBK-03, every 3 months) reaches
-     * DONE on 9 December. This opens KZN-342 in the backlog with the same title, playbook, risks, controls and
+     * For example, KZN-311 "Quarterly backup restore drill" (DRILL, runbook KRBK-03, every 3 months) reaches
+     * DONE on 9 December. This opens KZN-342 in the backlog with the same title, runbook, risks, controls and
      * people, due 9 March, with KZN-311 as its previous ticket, and the agent assigned but held until someone
      * presses Start. A FEATURE ticket that reaches DONE has no drill, and this returns without a change.
      *
@@ -246,7 +246,7 @@ public class TicketDrillServiceImpl implements TicketDrillService {
         TicketDrill previousDrill = previousTicket.getDrill();
         nextTicket.setDrill(TicketDrill.builder()
                 .type(previousDrill.getType())
-                .playbookId(previousDrill.getPlaybookId())
+                .runbookId(previousDrill.getRunbookId())
                 .intervalMonths(previousDrill.getIntervalMonths())
                 .previousTicketId(previousTicket.getId())
                 .build());

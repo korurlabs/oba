@@ -86,8 +86,8 @@ class KeySequenceControllerIT extends AbstractTenantIT {
                 .andExpect(jsonPath("$.data[4].prefix").value("KPOL"))
                 .andExpect(jsonPath("$.data[5].kind").value("VULNERABILITY"))
                 .andExpect(jsonPath("$.data[5].prefix").value("KVE"))
-                .andExpect(jsonPath("$.data[6].kind").value("PLAYBOOK"))
-                .andExpect(jsonPath("$.data[6].prefix").value("KPBK"));
+                .andExpect(jsonPath("$.data[6].kind").value("RUNBOOK"))
+                .andExpect(jsonPath("$.data[6].prefix").value("KRBK"));
     }
 
     @Test

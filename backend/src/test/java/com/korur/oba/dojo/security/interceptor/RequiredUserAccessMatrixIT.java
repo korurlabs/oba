@@ -568,11 +568,11 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
 
     /**
      * Purpose:
-     * Pins the minimum role of every playbook handler: members and above read, admins write.
+     * Pins the minimum role of every runbook handler: members and above read, admins write.
      *
      * Bigger picture:
-     * A playbook is the guide an agent follows in a drill and that a vulnerability points to, so only admins may change
-     * it, and a new playbook handler with another role fails here until it is pinned on purpose.
+     * A runbook is the guide an agent follows in a drill and that a vulnerability points to, so only admins may change
+     * it, and a new runbook handler with another role fails here until it is pinned on purpose.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -580,22 +580,22 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
      * @updated 2026-12-08
      */
     @Test
-    void playbookController_joinsTheMatrixWithMemberReadsAndAdminWrites() {
+    void runbookController_joinsTheMatrixWithMemberReadsAndAdminWrites() {
         Map<String, OrganizationMemberRole> pinned = new java.util.HashMap<>();
         for (Target target : annotatedHandlers()) {
             String controller = target.handler().getBeanType().getSimpleName();
-            if (controller.equals("PlaybookController")) {
+            if (controller.equals("RunbookController")) {
                 pinned.put(controller + "#" + target.handler().getMethod().getName(), target.required());
             }
         }
 
         assertTrue(pinned.equals(Map.ofEntries(
-                Map.entry("PlaybookController#listPlaybooks", OrganizationMemberRole.MEMBER),
-                Map.entry("PlaybookController#getPlaybook", OrganizationMemberRole.MEMBER),
-                Map.entry("PlaybookController#createPlaybook", OrganizationMemberRole.ADMIN),
-                Map.entry("PlaybookController#updatePlaybook", OrganizationMemberRole.ADMIN),
-                Map.entry("PlaybookController#deletePlaybook", OrganizationMemberRole.ADMIN))),
-                "The playbook handlers in the matrix differ from the expected roles: " + pinned);
+                Map.entry("RunbookController#listRunbooks", OrganizationMemberRole.MEMBER),
+                Map.entry("RunbookController#getRunbook", OrganizationMemberRole.MEMBER),
+                Map.entry("RunbookController#createRunbook", OrganizationMemberRole.ADMIN),
+                Map.entry("RunbookController#updateRunbook", OrganizationMemberRole.ADMIN),
+                Map.entry("RunbookController#deleteRunbook", OrganizationMemberRole.ADMIN))),
+                "The runbook handlers in the matrix differ from the expected roles: " + pinned);
     }
 
     /**

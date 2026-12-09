@@ -61,8 +61,8 @@ import com.korur.oba.apps.kazan.board.service.BoardMemberQueryService;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
-import com.korur.oba.apps.kazan.playbook.entity.Playbook;
-import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
+import com.korur.oba.apps.kazan.runbook.entity.Runbook;
+import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
 import com.korur.oba.apps.kazan.sprint.service.SprintQueryService;
 import com.korur.oba.apps.kazan.ticket.dto.internal.TicketComplianceLinksInternal;
 import com.korur.oba.apps.kazan.ticket.dto.request.AllTicketQueryRequest;
@@ -127,7 +127,7 @@ class TicketQueryServiceImplUnitTest {
     private SortResolver sortResolver = new SortResolver(new LoggingService());
 
     @Mock
-    private PlaybookQueryService playbookQueryService;
+    private RunbookQueryService runbookQueryService;
 
     @Mock
     private TicketComplianceLinkReader ticketComplianceLinkReader;
@@ -503,19 +503,19 @@ class TicketQueryServiceImplUnitTest {
     }
 
     @Nested
-    class GetOpenDrillKeysByPlaybookId {
+    class GetOpenDrillKeysByRunbookId {
 
         @Test
         void openDrillKeys_areReadWithoutTheDoneDrills() {
             // Arrange: the repository answers the keys of the drills that are not DONE.
             UUID organizationId = UUID.randomUUID();
-            UUID playbookId = UUID.randomUUID();
+            UUID runbookId = UUID.randomUUID();
             List<String> openKeys = List.of("KZN-302", "OPS-15");
-            when(ticketRepository.findKeysByOrganizationIdAndDrillPlaybookIdAndStatusNot(
-                    organizationId, playbookId, TicketStatus.DONE)).thenReturn(openKeys);
+            when(ticketRepository.findKeysByOrganizationIdAndDrillRunbookIdAndStatusNot(
+                    organizationId, runbookId, TicketStatus.DONE)).thenReturn(openKeys);
 
             // Act
-            List<String> result = ticketQueryServiceImpl.getOpenDrillKeysByPlaybookId(organizationId, playbookId);
+            List<String> result = ticketQueryServiceImpl.getOpenDrillKeysByRunbookId(organizationId, runbookId);
 
             // Assert: a DONE drill is history, so the read leaves it out and returns the open keys as they are.
             assertEquals(openKeys, result);
@@ -955,14 +955,14 @@ class TicketQueryServiceImplUnitTest {
     class ToDetailResponse {
 
         @Test
-        @DisplayName("A DRILL ticket's detail names its playbook, its neighbours, and its risks and controls by number")
+        @DisplayName("A DRILL ticket's detail names its runbook, its neighbours, and its risks and controls by number")
         void drillTicket_buildsDrillDetailAndSortedLinks() {
-            // Arrange: a DRILL ticket with a live playbook, a previous and a next drill ticket, and links out of order.
+            // Arrange: a DRILL ticket with a live runbook, a previous and a next drill ticket, and links out of order.
             Board board = Board.builder().name("Board").prefix("B").build();
             board.setOrganizationId(organizationId);
-            UUID playbookId = UUID.randomUUID();
+            UUID runbookId = UUID.randomUUID();
             UUID previousId = UUID.randomUUID();
-            TicketDrill drill = TicketDrill.builder().type(TicketDrillType.BACKUP_RESTORE).playbookId(playbookId)
+            TicketDrill drill = TicketDrill.builder().type(TicketDrillType.BACKUP_RESTORE).runbookId(runbookId)
                     .previousTicketId(previousId).build();
             Ticket ticket = Ticket.builder().key("B-9").type(TicketType.DRILL).board(board).drill(drill).build();
             ticket.setId(UUID.randomUUID());
@@ -972,19 +972,19 @@ class TicketQueryServiceImplUnitTest {
             ticket.getRisks().add(riskOne);
             ComplianceControl control = ComplianceControl.builder().number(4).key("KCTL-04").build();
             ticket.getControls().add(control);
-            Playbook playbook = Playbook.builder().key("KPBK-01").title("Restore").build();
+            Runbook runbook = Runbook.builder().key("KRBK-01").title("Restore").build();
             Ticket previous = Ticket.builder().key("B-3").build();
             Ticket next = Ticket.builder().key("B-12").build();
             TicketDrillResponse drillResponse = mock(TicketDrillResponse.class);
             List<TicketComplianceLinkResponse> riskLinks = List.of(mock(TicketComplianceLinkResponse.class));
             List<TicketComplianceLinkResponse> controlLinks = List.of(mock(TicketComplianceLinkResponse.class));
             TicketDetailResponse expected = mock(TicketDetailResponse.class);
-            when(playbookQueryService.getKeysByIds(organizationId, List.of(playbookId)))
-                    .thenReturn(Map.of(playbookId, "KPBK-01"));
-            when(playbookQueryService.getEntityById(organizationId, playbookId)).thenReturn(playbook);
+            when(runbookQueryService.getKeysByIds(organizationId, List.of(runbookId)))
+                    .thenReturn(Map.of(runbookId, "KRBK-01"));
+            when(runbookQueryService.getEntityById(organizationId, runbookId)).thenReturn(runbook);
             when(ticketRepository.findById(previousId)).thenReturn(Optional.of(previous));
             when(ticketRepository.findFirstByDrill_PreviousTicketId(ticket.getId())).thenReturn(Optional.of(next));
-            when(ticketMapper.toDrillResponse(drill, playbook, previous, next)).thenReturn(drillResponse);
+            when(ticketMapper.toDrillResponse(drill, runbook, previous, next)).thenReturn(drillResponse);
             when(ticketMapper.toRiskLinkResponses(List.of(riskOne, riskTwo))).thenReturn(riskLinks);
             when(ticketMapper.toControlLinkResponses(List.of(control))).thenReturn(controlLinks);
             TicketComplianceLinksInternal complianceLinks = new TicketComplianceLinksInternal(Map.of());
@@ -999,17 +999,17 @@ class TicketQueryServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A DRILL ticket whose playbook was deleted still opens, its playbook named by ID alone")
-        void drillTicketWithDeletedPlaybook_buildsWithoutPlaybook() {
-            // Arrange: the playbook is no longer live and there is no previous or next ticket.
+        @DisplayName("A DRILL ticket whose runbook was deleted still opens, its runbook named by ID alone")
+        void drillTicketWithDeletedRunbook_buildsWithoutRunbook() {
+            // Arrange: the runbook is no longer live and there is no previous or next ticket.
             Board board = Board.builder().name("Board").prefix("B").build();
             board.setOrganizationId(organizationId);
-            UUID playbookId = UUID.randomUUID();
-            TicketDrill drill = TicketDrill.builder().type(TicketDrillType.CHAOS_ENGINEERING).playbookId(playbookId)
+            UUID runbookId = UUID.randomUUID();
+            TicketDrill drill = TicketDrill.builder().type(TicketDrillType.CHAOS_ENGINEERING).runbookId(runbookId)
                     .build();
             Ticket ticket = Ticket.builder().key("B-9").type(TicketType.DRILL).board(board).drill(drill).build();
             ticket.setId(UUID.randomUUID());
-            when(playbookQueryService.getKeysByIds(organizationId, List.of(playbookId))).thenReturn(Map.of());
+            when(runbookQueryService.getKeysByIds(organizationId, List.of(runbookId))).thenReturn(Map.of());
             when(ticketRepository.findFirstByDrill_PreviousTicketId(ticket.getId())).thenReturn(Optional.empty());
 
             // Act
@@ -1017,7 +1017,7 @@ class TicketQueryServiceImplUnitTest {
 
             // Assert
             verify(ticketMapper).toDrillResponse(drill, null, null, null);
-            verify(playbookQueryService, never()).getEntityById(any(), any());
+            verify(runbookQueryService, never()).getEntityById(any(), any());
         }
 
         @Test
@@ -1034,7 +1034,7 @@ class TicketQueryServiceImplUnitTest {
             // Assert
             verify(ticketMapper).toDetailResponse(eq(ticket), isNull(), eq(List.of()), eq(List.of()),
                     eq(complianceLinks));
-            verifyNoInteractions(playbookQueryService);
+            verifyNoInteractions(runbookQueryService);
         }
     }
 

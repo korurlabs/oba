@@ -189,9 +189,9 @@ public final class TicketConstant {
     public static final String FIELD_CONTROL_IDS = "controlIds";
 
     /**
-     * Field name constant for the playbook ID of a DRILL ticket.
+     * Field name constant for the runbook ID of a DRILL ticket.
      */
-    public static final String FIELD_PLAYBOOK_ID = "playbookId";
+    public static final String FIELD_RUNBOOK_ID = "runbookId";
 
     /**
      * Fewest months between a drill's completion and the next drill.
@@ -215,9 +215,9 @@ public final class TicketConstant {
     public static final String DRILL_TYPE_REQUIRED_MESSAGE = "Drill type is required";
 
     /**
-     * Validation message for a drill without a playbook.
+     * Validation message for a drill without a runbook.
      */
-    public static final String DRILL_PLAYBOOK_REQUIRED_MESSAGE = "Playbook is required";
+    public static final String DRILL_RUNBOOK_REQUIRED_MESSAGE = "Runbook is required";
 
     /**
      * Validation message for a drill interval outside its range.

@@ -27,8 +27,8 @@ import com.korur.oba.shrine.identity.enums.AgentFlow;
 import com.korur.oba.shrine.identity.enums.AgentProvider;
 
 /**
- * Drill tickets over HTTP on the real application and database: create and read back with their playbook, risks and
- * controls, the tenant check on playbook, risk and control ids of another organization, a risk delete that keeps its
+ * Drill tickets over HTTP on the real application and database: create and read back with their runbook, risks and
+ * controls, the tenant check on runbook, risk and control ids of another organization, a risk delete that keeps its
  * link to a drill ticket, and the PLAN run that assigning an agent queues like on any other ticket.
  */
 class TicketDrillIT extends AbstractAgentIT {
@@ -41,7 +41,7 @@ class TicketDrillIT extends AbstractAgentIT {
     private Tenant tenant;
     private String boardId;
     private String sprintId;
-    private String playbookId;
+    private String runbookId;
     private String riskId;
     private String controlId;
 
@@ -54,13 +54,13 @@ class TicketDrillIT extends AbstractAgentIT {
                 .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
         sprintId = read(mockMvc.perform(in(tenant, post("/kazan/boards/" + boardId + "/sprints"), ownerJwt(tenant),
                 "{\"name\":\"Sprint\"}")).andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
-        playbookId = createPlaybook(tenant);
+        runbookId = createRunbook(tenant);
         riskId = createRisk(tenant);
         controlId = createControl(tenant);
     }
 
-    private String createPlaybook(Tenant owner) throws Exception {
-        return read(mockMvc.perform(in(owner, post("/kazan/playbooks"), ownerJwt(owner),
+    private String createRunbook(Tenant owner) throws Exception {
+        return read(mockMvc.perform(in(owner, post("/kazan/runbooks"), ownerJwt(owner),
                         "{\"title\":\"Backup restore\",\"steps\":[{\"title\":\"Restore\",\"instructions\":"
                                 + "\"Restore the latest backup.\",\"expectedOutcome\":\"Rows match.\"}]}"))
                 .andExpect(status().isCreated()).andReturn(), "$.data.id");
@@ -85,11 +85,11 @@ class TicketDrillIT extends AbstractAgentIT {
                 .andExpect(status().isCreated()).andReturn(), "$.data.id");
     }
 
-    private String drillBody(String playbook, String risk, String control, String assigneeIds) {
+    private String drillBody(String runbook, String risk, String control, String assigneeIds) {
         return "{\"title\":\"Backup restore drill\",\"description\":\"Restore it.\",\"type\":\"DRILL\","
                 + "\"priority\":\"MEDIUM\",\"status\":\"TODO\",\"missionRank\":\"M\",\"sprintId\":\"" + sprintId
                 + "\",\"assigneeIds\":[" + assigneeIds + "],"
-                + "\"drill\":{\"type\":\"BACKUP_RESTORE\",\"playbookId\":\"" + playbook + "\",\"intervalMonths\":6},"
+                + "\"drill\":{\"type\":\"BACKUP_RESTORE\",\"runbookId\":\"" + runbook + "\",\"intervalMonths\":6},"
                 + "\"riskIds\":[\"" + risk + "\"],\"controlIds\":[\"" + control + "\"]}";
     }
 
@@ -101,7 +101,7 @@ class TicketDrillIT extends AbstractAgentIT {
     @DisplayName("A drill ticket is created and read back with its drill details, risk and control")
     void createAndGetDrillTicket_returnsDrillRiskAndControl() throws Exception {
         // Arrange and Act: the owner creates the drill ticket.
-        String ticketId = read(postDrill(drillBody(playbookId, riskId, controlId, ""))
+        String ticketId = read(postDrill(drillBody(runbookId, riskId, controlId, ""))
                 .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
 
         // Assert: the detail returns the type, the drill details and the linked risk and control.
@@ -109,21 +109,21 @@ class TicketDrillIT extends AbstractAgentIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.type").value("DRILL"))
                 .andExpect(jsonPath("$.data.drill.type").value("BACKUP_RESTORE"))
-                .andExpect(jsonPath("$.data.drill.playbookId").value(playbookId))
+                .andExpect(jsonPath("$.data.drill.runbookId").value(runbookId))
                 .andExpect(jsonPath("$.data.drill.intervalMonths").value(6))
                 .andExpect(jsonPath("$.data.risks[0].id").value(riskId))
                 .andExpect(jsonPath("$.data.controls[0].id").value(controlId));
     }
 
     @Test
-    @DisplayName("A playbook of another organization is refused with KAZ_VAL_081 and creates no ticket")
-    void createDrillTicket_foreignPlaybook_answers422() throws Exception {
-        // Arrange: a playbook of another organization.
+    @DisplayName("A runbook of another organization is refused with KAZ_VAL_081 and creates no ticket")
+    void createDrillTicket_foreignRunbook_answers422() throws Exception {
+        // Arrange: a runbook of another organization.
         Tenant other = newTenant();
-        String foreignPlaybook = createPlaybook(other);
+        String foreignRunbook = createRunbook(other);
 
         // Act and Assert
-        postDrill(drillBody(foreignPlaybook, riskId, controlId, ""))
+        postDrill(drillBody(foreignRunbook, riskId, controlId, ""))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_081"));
         assertThat(count("SELECT count(*) FROM kazan.tickets WHERE board_id = ?::uuid", boardId)).isZero();
@@ -136,7 +136,7 @@ class TicketDrillIT extends AbstractAgentIT {
         String foreignRisk = createRisk(newTenant());
 
         // Act and Assert
-        postDrill(drillBody(playbookId, foreignRisk, controlId, ""))
+        postDrill(drillBody(runbookId, foreignRisk, controlId, ""))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_082"));
         assertThat(count("SELECT count(*) FROM kazan.tickets WHERE board_id = ?::uuid", boardId)).isZero();
@@ -149,7 +149,7 @@ class TicketDrillIT extends AbstractAgentIT {
         String foreignControl = createControl(newTenant());
 
         // Act and Assert
-        postDrill(drillBody(playbookId, riskId, foreignControl, ""))
+        postDrill(drillBody(runbookId, riskId, foreignControl, ""))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_083"));
         assertThat(count("SELECT count(*) FROM kazan.tickets WHERE board_id = ?::uuid", boardId)).isZero();
@@ -159,7 +159,7 @@ class TicketDrillIT extends AbstractAgentIT {
     @DisplayName("Deleting a risk that a drill ticket proves succeeds and keeps the link")
     void deleteRisk_linkedToDrillTicket_succeedsAndKeepsTheLink() throws Exception {
         // Arrange: a drill ticket linked to the risk.
-        String ticketId = read(postDrill(drillBody(playbookId, riskId, controlId, ""))
+        String ticketId = read(postDrill(drillBody(runbookId, riskId, controlId, ""))
                 .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
 
         // Act: the owner deletes the risk.
@@ -187,7 +187,7 @@ class TicketDrillIT extends AbstractAgentIT {
         publishAgentWorkflows(tenant);
 
         // Act: the owner creates a drill ticket assigned to the agent.
-        String ticketId = read(postDrill(drillBody(playbookId, riskId, controlId, "\"" + agentId + "\""))
+        String ticketId = read(postDrill(drillBody(runbookId, riskId, controlId, "\"" + agentId + "\""))
                 .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
 
         // Assert: exactly one run, of kind PLAN, for the agent.

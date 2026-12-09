@@ -61,7 +61,7 @@ class TicketDrillCompletionIT extends AbstractAgentIT {
     private String sprintId;
     private String agentId;
     private String controlId;
-    private String playbookId;
+    private String runbookId;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -83,7 +83,7 @@ class TicketDrillCompletionIT extends AbstractAgentIT {
         controlId = read(mockMvc.perform(in(tenant, post("/kazan/compliance/controls"), ownerJwt(tenant),
                         "{\"name\":\"Backups restore " + prefix + "\",\"expected\":\"Restored\",\"weight\":5}"))
                 .andExpect(status().isCreated()).andReturn(), "$.data.id");
-        playbookId = read(mockMvc.perform(in(tenant, post("/kazan/playbooks"), ownerJwt(tenant),
+        runbookId = read(mockMvc.perform(in(tenant, post("/kazan/runbooks"), ownerJwt(tenant),
                         "{\"title\":\"Backup restore\",\"steps\":[{\"title\":\"Restore\",\"instructions\":"
                                 + "\"Restore the latest backup.\",\"expectedOutcome\":\"Rows match.\"}]}"))
                 .andExpect(status().isCreated()).andReturn(), "$.data.id");
@@ -94,7 +94,7 @@ class TicketDrillCompletionIT extends AbstractAgentIT {
                 + "\"type\":\"DRILL\",\"priority\":\"MEDIUM\",\"status\":\"" + ticketStatus + "\","
                 + "\"missionRank\":\"M\",\"sprintId\":\"" + sprintId + "\","
                 + "\"assigneeIds\":[\"" + assigneeId + "\"],"
-                + "\"drill\":{\"type\":\"BACKUP_RESTORE\",\"playbookId\":\"" + playbookId + "\",\"intervalMonths\":6},"
+                + "\"drill\":{\"type\":\"BACKUP_RESTORE\",\"runbookId\":\"" + runbookId + "\",\"intervalMonths\":6},"
                 + "\"controlIds\":[\"" + controlId + "\"]}";
         return read(mockMvc.perform(in(tenant, post("/kazan/boards/" + boardId + "/tickets"), ownerJwt(tenant), body))
                 .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
@@ -140,8 +140,8 @@ class TicketDrillCompletionIT extends AbstractAgentIT {
                 .atStartOfDay(ZoneOffset.UTC).toInstant());
         assertThat(count("SELECT count(*) FROM kazan.tickets WHERE id = ?::uuid AND status::text = 'TODO' "
                         + "AND type::text = 'DRILL' AND backlog_id IS NOT NULL AND sprint_id IS NULL "
-                        + "AND description = ? AND drill_playbook_id = ?::uuid AND drill_interval_months = 6",
-                nextTicketId, DESCRIPTION, playbookId)).isEqualTo(1L);
+                        + "AND description = ? AND drill_runbook_id = ?::uuid AND drill_interval_months = 6",
+                nextTicketId, DESCRIPTION, runbookId)).isEqualTo(1L);
         assertThat(count("SELECT count(*) FROM kazan.ticket_controls WHERE ticket_id = ?::uuid "
                 + "AND control_id = ?::uuid", nextTicketId, controlId)).isEqualTo(1L);
         // Assert: the agent's assignment queued a run on the first ticket, so its absence below means something.

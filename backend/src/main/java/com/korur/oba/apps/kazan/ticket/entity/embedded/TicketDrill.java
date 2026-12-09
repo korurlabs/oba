@@ -22,12 +22,12 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
 
 /**
- * What makes a ticket a drill: the kind of exercise, the playbook it follows, how often it repeats and the drill
+ * What makes a ticket a drill: the kind of exercise, the runbook it follows, how often it repeats and the drill
  * ticket it follows up. Null on every ticket that is not of type DRILL: Hibernate loads an embedded value whose
- * columns are all null as null, and the checks on the tickets table keep the drill type and the playbook set
+ * columns are all null as null, and the checks on the tickets table keep the drill type and the runbook set
  * exactly on a DRILL ticket, and the interval and the previous ticket empty on any other.
  *
- * The playbook and the previous ticket are plain ids, not relations, so loading a ticket adds no join. The due
+ * The runbook and the previous ticket are plain ids, not relations, so loading a ticket adds no join. The due
  * date, the board, the assignees and the reviewers of a drill are the ticket's own.
  */
 @Embeddable
@@ -47,10 +47,10 @@ public class TicketDrill {
     private TicketDrillType type;
 
     /**
-     * The playbook whose steps the drill performs; a live playbook of the ticket's organization when it is set.
+     * The runbook whose steps the drill performs; a live runbook of the ticket's organization when it is set.
      */
-    @Column(name = "drill_playbook_id", nullable = true)
-    private UUID playbookId;
+    @Column(name = "drill_runbook_id", nullable = true)
+    private UUID runbookId;
 
     /**
      * Months from the completion of this drill to the due date of the next one, 1 to 36; null for a one-off

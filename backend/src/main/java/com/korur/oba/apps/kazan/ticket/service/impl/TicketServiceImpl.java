@@ -170,11 +170,11 @@ public class TicketServiceImpl implements TicketService {
             agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_TICKET_DONE);
         }
 
-        // Only a DRILL ticket carries drill details, risks and controls, and it needs its drill type and playbook.
+        // Only a DRILL ticket carries drill details, risks and controls, and it needs its drill type and runbook.
         ticketDrillValidator.ensureDrillDetailsMatchType(request.type(), request.drill(), request.riskIds(),
                 request.controlIds(), null);
-        // The drill follows a live playbook of this organization.
-        ticketDrillValidator.ensurePlaybookUsable(organizationId, request.drill());
+        // The drill follows a live runbook of this organization.
+        ticketDrillValidator.ensureRunbookUsable(organizationId, request.drill());
         // The risks and controls the drill proves are live ones of this organization.
         List<ComplianceRisk> drillRisks = ticketDrillValidator.ensureRisksExist(organizationId, request.riskIds());
         List<ComplianceControl> drillControls = ticketDrillValidator.ensureControlsExist(organizationId,
@@ -356,11 +356,11 @@ public class TicketServiceImpl implements TicketService {
             agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_TICKET_TEXT_EDIT);
         }
 
-        // Only a DRILL ticket carries drill details, risks and controls, and it needs its drill type and playbook.
+        // Only a DRILL ticket carries drill details, risks and controls, and it needs its drill type and runbook.
         // The checks and lookups run before the entity changes, so no query flushes a half-applied type.
         ticketDrillValidator.ensureDrillDetailsMatchType(selectTypeAfterUpdate(request.type(), ticket.getType()),
                 request.drill(), request.riskIds(), request.controlIds(), ticket.getDrill());
-        ticketDrillValidator.ensurePlaybookUsable(organizationId, request.drill());
+        ticketDrillValidator.ensureRunbookUsable(organizationId, request.drill());
         List<ComplianceRisk> drillRisks = ticketDrillValidator.ensureRisksExist(organizationId, request.riskIds());
         List<ComplianceControl> drillControls = ticketDrillValidator.ensureControlsExist(organizationId,
                 request.controlIds());

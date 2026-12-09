@@ -1,0 +1,69 @@
+package com.korur.oba.apps.kazan.runbook.repository;
+
+// 1. Framework-level
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.stereotype.Repository;
+
+// 2. Third-party
+
+// 3. Java SDK
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kazan.runbook.entity.Runbook;
+import com.korur.oba.dojo.repository.SoftDeleteRepository;
+
+/**
+ * Purpose:
+ * Reads and writes the runbooks of an organization.
+ *
+ * Bigger picture:
+ * Every read is scoped by organization, and the soft delete mapping of the entity leaves deleted runbooks out, so
+ * another organization's or a deleted runbook reads as missing. Lists go through the runbook specification.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-08
+ * @updated 2026-12-08
+ */
+@Repository
+public interface RunbookRepository
+        extends SoftDeleteRepository<Runbook, UUID>, JpaSpecificationExecutor<Runbook> {
+
+    /**
+     * Purpose:
+     * Finds a live runbook of the organization by its ID.
+     *
+     * Bigger picture:
+     * Used by every single read and write, so a runbook of another organization reads as missing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param id             the runbook ID
+     * @param organizationId the organization of the request
+     * @return the runbook, empty when the organization has no live runbook with that ID
+     */
+    Optional<Runbook> findByIdAndOrganizationId(UUID id, UUID organizationId);
+
+    /**
+     * Purpose:
+     * Finds the live runbooks of the organization among the given IDs.
+     *
+     * Bigger picture:
+     * Lets another domain check a runbook it names and show its key, for a whole page in one query.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @param ids            the runbook IDs, not empty
+     * @return the live runbooks of the organization among them; foreign and deleted ones are left out
+     */
+    List<Runbook> findByOrganizationIdAndIdIn(UUID organizationId, Collection<UUID> ids);
+}
