@@ -11,6 +11,7 @@ import type {
   PlanVersionSource,
   PlanVersionSummaryResponse,
 } from "../schemas";
+import type { PlansTranslator } from "./plan-data";
 
 export const DECISION_LABELS: Readonly<Record<PlanFeedbackDecision, string>> = {
   APPROVE: "Approved",
@@ -93,6 +94,7 @@ export function agentDecisionNote(
 
 /** The status of a unit: that of the first feature handoff that implements it, if any. */
 export function unitStatus(
+  t: PlansTranslator,
   handoffs: readonly PlanHandoffResponse[],
   unitNumber: number | null
 ): { handoff: PlanHandoffResponse | null; text: string } {
@@ -100,8 +102,8 @@ export function unitStatus(
     unitNumber === null
       ? undefined
       : handoffs.find((candidate: PlanHandoffResponse) => candidate.unitNumber === unitNumber);
-  if (handoff === undefined) return { handoff: null, text: "No handoff yet" };
-  return { handoff, text: handoff.status ?? "No status line" };
+  if (handoff === undefined) return { handoff: null, text: t("outline.noHandoffYet") };
+  return { handoff, text: handoff.status ?? t("outline.noStatusLine") };
 }
 
 export type FeedbackAction = "feedback" | "withdraw";

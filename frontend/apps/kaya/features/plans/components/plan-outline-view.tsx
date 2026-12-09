@@ -1,15 +1,9 @@
 import type { ReactNode } from "react";
 import { CheckSquare, Square } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { Badge } from "@oba/ui/sky/badge";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@oba/ui/sky/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
 import { Markdown } from "@/components/common/markdown";
 import { showHiddenCharacters } from "@/components/common/markdown-blocks";
 
@@ -54,16 +48,18 @@ function TextSection({ title, text }: { title: string; text: string | null }) {
 
 /** A handoff's status as a badge with its word, so it does not rest on colour. */
 export function HandoffStatusBadge({ status }: { status: string | null | undefined }) {
-  if (!status) return <Badge variant="muted">No status line</Badge>;
+  const t = useTranslations("plans.outline");
+  if (!status) return <Badge variant="muted">{t("noStatusLine")}</Badge>;
   return <Badge variant={STATUS_VARIANTS[status] ?? "muted"}>{status}</Badge>;
 }
 
 function SessionOutlineView({ outline }: { outline: SessionOutline }) {
+  const t = useTranslations("plans.outline");
   return (
     <div className="flex flex-col gap-6">
-      <TextSection title="Goal" text={outline.goal} />
+      <TextSection title={t("goal")} text={outline.goal} />
       {outline.steps !== null && (
-        <OutlineSection title="Steps">
+        <OutlineSection title={t("steps")}>
           <ol className="flex flex-col gap-3">
             {outline.steps.map((step: OutlineStep) => (
               <li key={step.number} className="flex gap-3">
@@ -73,7 +69,7 @@ function SessionOutlineView({ outline }: { outline: SessionOutline }) {
                 <div className="flex min-w-0 flex-col gap-1">
                   <Markdown source={step.text} />
                   {step.paths.length > 0 && (
-                    <ul className="flex flex-wrap gap-1" aria-label="Files">
+                    <ul className="flex flex-wrap gap-1" aria-label={t("files")}>
                       {step.paths.map((path: string) => (
                         <li key={path}>
                           <code className="bg-muted rounded px-1 py-0.5 font-mono text-xs break-all">
@@ -89,8 +85,8 @@ function SessionOutlineView({ outline }: { outline: SessionOutline }) {
           </ol>
         </OutlineSection>
       )}
-      <TextSection title="Verification" text={outline.verification} />
-      <TextSection title="Risks" text={outline.risks} />
+      <TextSection title={t("verification")} text={outline.verification} />
+      <TextSection title={t("risks")} text={outline.risks} />
     </div>
   );
 }
@@ -105,6 +101,7 @@ function Checkbox({ checked, label }: { checked: boolean; label: string }) {
 }
 
 function Stories({ stories }: { stories: readonly OutlineStory[] }) {
+  const t = useTranslations("plans.outline");
   return (
     <ol className="flex flex-col gap-4">
       {stories.map((story: OutlineStory, index: number) => (
@@ -119,7 +116,7 @@ function Stories({ stories }: { stories: readonly OutlineStory[] }) {
                 <li key={at} className="flex items-start gap-2 text-sm">
                   <Checkbox
                     checked={criterion.checked}
-                    label={criterion.checked ? "Met" : "Not checked yet"}
+                    label={t(criterion.checked ? "met" : "notCheckedYet")}
                   />
                   <Markdown source={criterion.text} />
                 </li>
@@ -139,6 +136,7 @@ function Units({
   units: UnitTable;
   handoffs: readonly PlanHandoffResponse[];
 }) {
+  const t = useTranslations("plans");
   return (
     <div className="flex flex-col gap-3">
       <div className="rounded-md border">
@@ -148,12 +146,12 @@ function Units({
               {units.headers.map((header: string, index: number) => (
                 <TableHead key={index}>{header}</TableHead>
               ))}
-              <TableHead>Status</TableHead>
+              <TableHead>{t("outline.status")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {units.rows.map((row: UnitRow, index: number) => {
-              const status = unitStatus(handoffs, row.number);
+              const status = unitStatus(t, handoffs, row.number);
               return (
                 <TableRow key={index} className="align-top">
                   {units.headers.map((_header: string, column: number) => (
@@ -181,16 +179,19 @@ function Units({
 
 /** The feature's handoffs, left out while there is none. */
 function FeatureHandoffs({ handoffs }: { handoffs: readonly PlanHandoffResponse[] }) {
+  const t = useTranslations("plans.outline");
   if (handoffs.length === 0) return null;
   return (
-    <OutlineSection title="Handoffs of the feature">
+    <OutlineSection title={t("featureHandoffs")}>
       <ul className="flex flex-col gap-1.5">
         {handoffs.map((handoff: PlanHandoffResponse) => (
           <li key={handoff.path} className="flex flex-wrap items-center gap-2 text-sm">
             <HandoffStatusBadge status={handoff.status} />
             <code className="font-mono text-xs break-all">{handoff.path}</code>
             {handoff.unitNumber != null && (
-              <span className="text-muted-foreground text-xs">unit {handoff.unitNumber}</span>
+              <span className="text-muted-foreground text-xs">
+                {t("unit", { number: handoff.unitNumber })}
+              </span>
             )}
           </li>
         ))}
@@ -206,26 +207,27 @@ function SpecOutlineView({
   outline: SpecOutline;
   handoffs: readonly PlanHandoffResponse[];
 }) {
+  const t = useTranslations("plans.outline");
   return (
     <div className="flex flex-col gap-6">
-      <TextSection title="Summary" text={outline.summary} />
+      <TextSection title={t("summary")} text={outline.summary} />
       {outline.stories !== null && (
-        <OutlineSection title="User stories">
+        <OutlineSection title={t("userStories")}>
           <Stories stories={outline.stories} />
         </OutlineSection>
       )}
       {outline.units !== null && (
-        <OutlineSection title="Implementation units">
+        <OutlineSection title={t("implementationUnits")}>
           <Units units={outline.units} handoffs={handoffs} />
         </OutlineSection>
       )}
       <FeatureHandoffs handoffs={handoffs} />
       {outline.assumptions !== null && (
-        <OutlineSection title="Assumptions to confirm">
+        <OutlineSection title={t("assumptions")}>
           <ul className="flex flex-col gap-1.5">
             {outline.assumptions.map((assumption: string, index: number) => (
               <li key={index} className="flex items-start gap-2 text-sm">
-                <Checkbox checked={false} label="To confirm" />
+                <Checkbox checked={false} label={t("toConfirm")} />
                 <Markdown source={assumption} />
               </li>
             ))}
@@ -258,6 +260,7 @@ export type PlanOutlineViewProps = {
  * full instead of as an empty outline.
  */
 export function PlanOutlineView({ kind, content, handoffs }: PlanOutlineViewProps) {
+  const t = useTranslations("plans.outline");
   // Story text, unit headers and paths render outside the Markdown reader, so they get the markers here.
   const outline = parsePlanOutline(kind, showHiddenCharacters(content));
   if (hasNoSection(outline)) {
@@ -265,9 +268,7 @@ export function PlanOutlineView({ kind, content, handoffs }: PlanOutlineViewProp
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-3">
           <p className="text-muted-foreground text-sm">
-            {kind === "SPEC"
-              ? "This spec does not follow the spec format, so it is shown in full."
-              : "This plan does not follow the plan format, so it is shown in full."}
+            {t(kind === "SPEC" ? "specNotFormatted" : "planNotFormatted")}
           </p>
           <Markdown source={content} />
         </div>

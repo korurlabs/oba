@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 
 import { Alert, AlertDescription, AlertTitle } from "@oba/ui/sky/alert";
 import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@oba/ui/sky/button";
-import { REVIEW_BADGES } from "@/features/plans/components/plan-data";
+import { REVIEW_VARIANTS } from "@/features/plans/components/plan-data";
 import { PlanFeedbackList } from "@/features/plans/components/plan-detail";
 import { usePlan } from "@/features/plans/hooks/use-plans";
 import type { PlanFeedbackResponse } from "@/features/plans/schemas";
@@ -83,7 +84,13 @@ export function PlanVersionView({
   feedback: readonly PlanFeedbackResponse[] | undefined;
   userId: string;
 }) {
-  const state = plan.reviewState ? REVIEW_BADGES[plan.reviewState] : EARLIER_PLAN_BADGE;
+  const tPlans = useTranslations("plans");
+  const state = plan.reviewState
+    ? {
+        label: tPlans(`reviewState.${plan.reviewState}`),
+        variant: REVIEW_VARIANTS[plan.reviewState],
+      }
+    : EARLIER_PLAN_BADGE;
   const decider = [plan.decidedByFirstName, plan.decidedByLastName].filter(Boolean).join(" ");
   return (
     <article className="flex flex-col gap-3 rounded-md border p-3">

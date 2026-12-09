@@ -582,5 +582,80 @@
       "folderReserved": "The folder cannot start with .agents, .claude or docs, the folders of the delivered config.",
       "packsTooMany": "A repository uses at most {max} packs."
     }
+  },
+  "plans": {
+    "kind": {
+      "SPEC": "Spec",
+      "SESSION": "Session plan",
+      "AGENT": "Agent plan"
+    },
+    "reviewState": {
+      "OPEN": "Open",
+      "APPROVED": "Approved",
+      "CHANGES_REQUESTED": "Changes requested",
+      "CLOSED": "Closed"
+    },
+    "fields": {
+      "title": "Title",
+      "kind": "Kind",
+      "repository": "Repository",
+      "pack": "Pack",
+      "user": "User",
+      "ticket": "Ticket",
+      "latestSession": "Latest session",
+      "branch": "Branch",
+      "review": "Review",
+      "versions": "Versions",
+      "openFeedback": "Open feedback",
+      "updated": "Updated"
+    },
+    "list": {
+      "title": "Plans",
+      "description": "Specs and plan-mode plans written by sessions. Approve them, request changes or comment, and Kaya passes your feedback to the session.",
+      "searchLabel": "Search plans",
+      "searchPlaceholder": "Title or path",
+      "allReviewStates": "All",
+      "filterOptionsFailed": "The filter options could not be loaded: {reason}",
+      "loadFailed": "Could not load the plans",
+      "loading": "Loading the plans",
+      "emptyTitle": "Nothing to review",
+      "emptyTitleNoPlans": "No plans yet",
+      "filteredTitle": "No plan matches",
+      "noPlans": "No plans recorded yet. Plans appear when a session writes a spec or leaves plan mode, or when an agent plans a ticket.",
+      "noneWaiting": "No plan waits for review.",
+      "noneMatches": "No plan matches these filters.",
+      "pageNoun": "plans"
+    },
+    "pack": {
+      "none": "None",
+      "noPackTitle": "No pack the repository uses, nor a parent of one, is named after the folder of this spec."
+    },
+    "sessionPanel": {
+      "loadFailed": "The plans of this session could not be loaded: {reason}",
+      "empty": "This session wrote no spec and left no plan mode plan.",
+      "versions": "{count, plural, one {# version} other {# versions}}",
+      "versionsWithFeedback": "{count, plural, one {# version} other {# versions}}, {feedback} open feedback"
+    },
+    "outline": {
+      "specNotFormatted": "This spec does not follow the spec format, so it is shown in full.",
+      "planNotFormatted": "This plan does not follow the plan format, so it is shown in full.",
+      "goal": "Goal",
+      "steps": "Steps",
+      "files": "Files",
+      "verification": "Verification",
+      "risks": "Risks",
+      "summary": "Summary",
+      "userStories": "User stories",
+      "met": "Met",
+      "notCheckedYet": "Not checked yet",
+      "implementationUnits": "Implementation units",
+      "status": "Status",
+      "noHandoffYet": "No handoff yet",
+      "noStatusLine": "No status line",
+      "featureHandoffs": "Handoffs of the feature",
+      "unit": "unit {number}",
+      "assumptions": "Assumptions to confirm",
+      "toConfirm": "To confirm"
+    }
   }
 }

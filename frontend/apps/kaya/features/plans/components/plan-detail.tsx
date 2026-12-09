@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@oba/ui/sky/button";
@@ -29,7 +30,7 @@ import type {
   PlanKind,
   PlanVersionSummaryResponse,
 } from "../schemas";
-import { KIND_LABELS, REVIEW_BADGES, referenceName } from "./plan-data";
+import { REVIEW_VARIANTS, referenceName } from "./plan-data";
 import {
   DECISION_LABELS,
   agentDecisionNote,
@@ -339,11 +340,11 @@ function VersionTabs({ plan, version }: { plan: PlanDetailResponse; version: num
 }
 
 function PlanView({ plan }: { plan: PlanDetailResponse }) {
+  const t = useTranslations("plans");
   const identity = useIdentity();
   // Null follows the latest version, so a new capture shows without choosing it.
   const [chosen, setChosen] = useState<number | null>(null);
   const version = chosen ?? plan.latestVersionNumber;
-  const review = REVIEW_BADGES[plan.reviewState];
   const planning = planningHandoff(plan);
   const session = plan.latestSession;
 
@@ -355,8 +356,10 @@ function PlanView({ plan }: { plan: PlanDetailResponse }) {
         description={
           <div className="mt-2 flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="secondary">{KIND_LABELS[plan.kind]}</Badge>
-              <Badge variant={review.variant}>{review.label}</Badge>
+              <Badge variant="secondary">{t(`kind.${plan.kind}`)}</Badge>
+              <Badge variant={REVIEW_VARIANTS[plan.reviewState]}>
+                {t(`reviewState.${plan.reviewState}`)}
+              </Badge>
             </div>
             {plan.path && (
               <code className="text-muted-foreground font-mono text-sm break-all">{plan.path}</code>
