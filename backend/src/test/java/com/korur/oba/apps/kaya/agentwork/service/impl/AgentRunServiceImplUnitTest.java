@@ -199,6 +199,8 @@ class AgentRunServiceImplUnitTest {
 
     private AgentRunServiceImpl service;
 
+    private final AgentRunProperties agentRunProperties = new AgentRunProperties();
+
     private final UUID organizationId = UUID.randomUUID();
     private final UUID ticketId = UUID.randomUUID();
     private final UUID agentId = UUID.randomUUID();
@@ -217,7 +219,7 @@ class AgentRunServiceImplUnitTest {
                                 && invocation.<UUID>getArgument(1).equals(ticket.boardId())));
         service = new AgentRunServiceImpl(agentRunRepository, agentTicketReader, agentPlanVersionRepository, agentPlanReader,
                 new AgentRunValidator(agentRunRepository, loggingService), planService, planQueryService, releaseQueryService,
-                repositoryQueryService, new AgentRunProperties(), agentRoutineService, agentTicketLock,
+                repositoryQueryService, agentRunProperties, agentRoutineService, agentTicketLock,
                 applicationEventPublisher, Clock.fixed(NOW, ZoneOffset.UTC), loggingService,
                 agentPullRequestRepository, agentRunMapper, userAccessHelper, agentValidator, userAuditRecorder,
                 githubClient, fileScopeOverlap, agentRunTicketReporter, agentRunSessionLinker, runAgentReader,
@@ -3516,13 +3518,10 @@ class AgentRunServiceImplUnitTest {
         }
     }
 
-    /**
-     * A start from another session than the one the run's fire started, such as a plan run's session of the same
-     * agent, is refused with a ConflictException of code KAY_AGW_044 before any lock is taken, and the run is not
-     * started.
-     */
+    /** Once the run session is required, another session than the fired one gets KAY_AGW_044 before any lock. */
     @Test
-    void start_anotherSessionThanTheFiredOne_answersConflictAndStartsNothing() {
+    void start_anotherSessionThanTheFiredOneWhileRequired_answersConflictAndStartsNothing() {
+        agentRunProperties.setRequireRunSession(true);
         AgentRun fired = run(AgentRunKind.BUILD, AgentRunState.QUEUED);
         fired.setFiredSessionId("session_01Fired");
         when(agentRunRepository.findByIdAndOrganizationId(fired.getId(), organizationId))
@@ -3537,12 +3536,32 @@ class AgentRunServiceImplUnitTest {
         verifyNoInteractions(agentTicketLock);
     }
 
-    /**
-     * The session the fire started reports its id in the cloud form (cse_), while the fire stored it in the routine
-     * API's form (session_); the start accepts it and records the id the session reported.
-     */
+    /** While the run session is not required, another session than the fired one starts the run, as before. */
+    @Test
+    void start_anotherSessionThanTheFiredOneWhileNotRequired_startsTheRun() {
+        AgentRun fired = run(AgentRunKind.PLAN, AgentRunState.QUEUED);
+        fired.setFiredSessionId("session_01Fired");
+        when(agentRunRepository.findByIdAndOrganizationId(fired.getId(), organizationId))
+                .thenReturn(Optional.of(fired));
+        when(agentTicketLock.lock(organizationId, ticketId)).thenReturn(true);
+        when(agentTicketReader.findLive(organizationId, ticketId))
+                .thenReturn(Optional.of(ticket(AgentTicketStage.TODO, organizationId, agentId)));
+        workflowsPublished();
+        when(agentRunRepository.start(eq(fired.getId()), any(), any(), any(), any(), eq("cse_01Plan"), any(), any(),
+                any(), any(), any())).thenReturn(1);
+        AgentRun running = run(AgentRunKind.PLAN, AgentRunState.RUNNING);
+        running.setId(fired.getId());
+        when(agentRunRepository.findById(fired.getId())).thenReturn(Optional.of(running));
+
+        AgentRun result = service.start(agent(), fired.getId(), "cse_01Plan", SESSION_URL, null);
+
+        assertThat(result.getState()).isEqualTo(AgentRunState.RUNNING);
+    }
+
+    /** The fired session reporting its id in the cloud form (cse_) starts the run while the check is required. */
     @Test
     void start_firedSessionInItsCloudForm_startsTheRun() {
+        agentRunProperties.setRequireRunSession(true);
         AgentRun fired = run(AgentRunKind.PLAN, AgentRunState.QUEUED);
         fired.setFiredSessionId("session_01Fired");
         when(agentRunRepository.findByIdAndOrganizationId(fired.getId(), organizationId))

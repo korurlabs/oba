@@ -67,13 +67,17 @@ public class AgentRunProperties {
     private Duration fixDeadline = Duration.ofHours(3);
 
     /**
-     * Whether a push allowance request without a session id is refused. All sessions of an agent send the
-     * same machine token, so only the session id tells the session of the run that owns the branch apart
-     * from another session of the same agent, such as a plan run's. An oba older than the one that sends the
-     * id sends none: while this is false, such a request is decided as before and logged as a warning, so it
-     * can be turned on once those warnings stop; true refuses it.
+     * Whether the two session checks of a run refuse, or only log a warning. All sessions of an agent send
+     * the same machine token, so only the session id tells the session of a run apart from another session
+     * of the same agent, such as a plan run's.
+     *
+     * A push allowance request without a session id comes from an oba older than the one that sends it, and
+     * a start from another session than the one the run's fire started rests on matching the id the session
+     * reports ({@code cse_<id>}) with the one the fire answered ({@code session_<id>}). While this is false,
+     * both are allowed and logged as a warning, so a wrong match never stops every run; true refuses both.
+     * A push that names another session than the run's is refused either way.
      */
-    private boolean requirePushSessionId = false;
+    private boolean requireRunSession = false;
 
     /**
      * The deadline of a run of the kind, counted from its start.

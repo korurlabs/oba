@@ -189,26 +189,18 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
         assertEquals("session-own", stored.get("session_id"));
     }
 
-    /**
-     * A fire that names its session binds the run to it: a start from another session of the agent, such as a plan
-     * run's, answers 409 KAY_AGW_044 and leaves the run QUEUED, and the fired session, which reports its id in the
-     * cloud form, starts it.
-     */
+    /** While the run session setting is off, the default, another session than the fired one starts the run. */
     @Test
-    void startRun_anotherSessionThanTheFiredOne_answers409AndOnlyTheFiredSessionStartsIt() throws Exception {
+    void startRun_anotherSessionThanTheFiredOneWhileNotRequired_startsTheRun() throws Exception {
         doReturn(new RoutineFireResult(RoutineFireStatus.FIRED, 200, "session_01Fired", SESSION_URL))
                 .when(anthropicRoutineClient).fire(anyString(), anyString(), anyString());
         String firedRunId = runIdOf(createTicket(agentId), agentId);
         awaitFired(firedRunId);
 
         mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + firedRunId + "/start"), startBody("cse_01Plan")))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_AGW_044"));
-        assertEquals("QUEUED", run(firedRunId).get("state"));
-
-        mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + firedRunId + "/start"), startBody("cse_01Fired")))
                 .andExpect(status().isOk());
-        assertEquals("cse_01Fired", run(firedRunId).get("session_id"));
+        assertEquals("RUNNING", run(firedRunId).get("state"));
+        assertEquals("cse_01Plan", run(firedRunId).get("session_id"));
     }
 
     /**

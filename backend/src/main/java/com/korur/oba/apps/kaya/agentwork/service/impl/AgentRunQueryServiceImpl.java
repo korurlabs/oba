@@ -297,7 +297,7 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     private AgentPushAllowanceResponse decidePush(User agent, UUID organizationId, String repository,
                                                   String branch, String sessionId) {
         int maxPushes = agentPullRequestProperties.getMaxFixRuns();
-        boolean sessionIdRequired = agentRunProperties.isRequirePushSessionId();
+        boolean sessionIdRequired = agentRunProperties.isRequireRunSession();
         // A caller without an agent organization is a person. Only agents are held to their own branches and
         // capped: a person is the one who takes a pull request over once its agent used every push, so a
         // person's push is never refused.

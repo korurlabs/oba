@@ -662,7 +662,7 @@ class AgentRunQueryServiceImplUnitTest {
     @Test
     void findPushAllowance_noSessionIdWhileRequired_refusesItAsNotTheRunSession() {
         // Arrange: the setting is on, and the agent's own pull request has pushes left.
-        agentRunProperties.setRequirePushSessionId(true);
+        agentRunProperties.setRequireRunSession(true);
         User agent = agentIn(organizationId);
         branchHas(openPullRequestOf(agent.getId(), 0));
 

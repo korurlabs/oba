@@ -398,8 +398,11 @@ public class AgentRunServiceImpl implements AgentRunService {
             throw agentRunValidator.notQueued(run);
         }
         agentRunValidator.ensureNotWaiting(run);
-        // Every session of the agent holds the same token, so only the session the fire started may take the run.
-        agentRunValidator.ensureStartedByFiredSession(run, sessionId);
+        // Every session of the agent holds the same token, so only the session the fire started may take the run,
+        // once the setting requires it.
+        if (!agentRunValidator.isStartFromFiredSession(run, sessionId, agentRunProperties.isRequireRunSession())) {
+            throw agentRunValidator.notFiredSession(run);
+        }
 
         agentRunRepository.lockFires(AgentRunConstant.FIRE_LOCK_KEY_PREFIX + agent.getId());
         boolean ticketLive = agentTicketLock.lock(organizationId, run.getTicketId());

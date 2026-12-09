@@ -914,7 +914,7 @@ public class AgentRunValidator {
      * reason instead.
      *
      * A request without a session id comes from an oba older than the one that sends it. It is decided as
-     * before while {@link com.korur.oba.apps.kaya.agentwork.properties.AgentRunProperties#isRequirePushSessionId}
+     * before while {@link com.korur.oba.apps.kaya.agentwork.properties.AgentRunProperties#isRequireRunSession}
      * is false, and refused once it is true; it is logged either way, so the switch can wait until the warnings
      * stop.
      *
@@ -1195,27 +1195,43 @@ public class AgentRunValidator {
     }
 
     /**
-     * Refuses the start of a run from another session than the one its fire started. Every session of an agent
-     * calls Kaya with the same machine token, so without this a session steered by text it read, such as a
-     * plan run's, could start the agent's queued build run as itself and then push as that run, which
-     * {@link #isPushFromRunSession} would allow.
+     * Whether a run may be started from the session that asks: the one its fire started, or any session while
+     * the check is not required. Every session of an agent calls Kaya with the same machine token, so without
+     * this a session steered by text it read, such as a plan run's, could start the agent's queued build run as
+     * itself and then push as that run, which {@link #isPushFromRunSession} would allow. Not refused here, so
+     * the caller throws {@link #notFiredSession} only when this is false.
      *
      * The session reports its id as CLAUDE_CODE_REMOTE_SESSION_ID gives it ({@code cse_<id>}), while the fire
      * stored it as the routine API answered ({@code session_<id>}), so the two are compared in the fire's form.
-     * A run that no fire answered with a session id, such as one fired before Kaya stored it, starts from any
-     * session of its agent, as before.
+     * That match rests on the Claude Code docs, so a start from another session is allowed and logged while
+     * {@link com.korur.oba.apps.kaya.agentwork.properties.AgentRunProperties#isRequireRunSession} is false; the
+     * warning then shows whether the match holds on real fires before the setting is turned on. A run that no
+     * fire answered with a session id, such as one fired before Kaya stored it, starts from any session of its
+     * agent, as before. The log names the run and the agent, never a session id.
      *
-     * @param run       the QUEUED run to start, with {@link AgentRun#getFiredSessionId()}
-     * @param sessionId the id the starting session reported
-     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_NOT_FIRED_SESSION} naming the run
+     * @param run                the QUEUED run to start, with {@link AgentRun#getFiredSessionId()}
+     * @param sessionId          the id the starting session reported
+     * @param runSessionRequired whether a start from another session than the fired one is refused
+     * @return true when the run names no fired session or the session is the fired one, or is another one
+     *         while not required; false otherwise
      */
-    public void ensureStartedByFiredSession(AgentRun run, String sessionId) {
+    public boolean isStartFromFiredSession(AgentRun run, String sessionId, boolean runSessionRequired) {
+        // A run no fire named a session for, or the session its fire started, may start it.
         if (run.getFiredSessionId() == null || run.getFiredSessionId().equals(toFiredSessionId(sessionId))) {
-            return;
+            return true;
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_NOT_FIRED_SESSION,
-                run.getId(), run.getAgentUserId());
-        throw new ConflictException(ExceptionDomainKayaError.AGW_RUN_NOT_FIRED_SESSION,
+                run.getId(), run.getAgentUserId(), runSessionRequired);
+        return !runSessionRequired;
+    }
+
+    /**
+     * @param run the QUEUED run another session than the fired one asked to start
+     * @return {@link ExceptionDomainKayaError#AGW_RUN_NOT_FIRED_SESSION} naming the run; not logged again,
+     *         because {@link #isStartFromFiredSession} logged it
+     */
+    public ConflictException notFiredSession(AgentRun run) {
+        return new ConflictException(ExceptionDomainKayaError.AGW_RUN_NOT_FIRED_SESSION,
                 Map.of(AgentRunConstant.FIELD_RUN_ID, run.getId().toString()));
     }
 
