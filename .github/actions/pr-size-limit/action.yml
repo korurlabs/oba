@@ -1,0 +1,210 @@
+name: 'Pull Request Size Limit'
+description: 'Fail a pull request that changes more lines than a reviewer can review well. Counts added plus deleted lines between the merge base and the head, without whitespace-only changes, binary files, renames without edits and generated, vendored or excluded files. A label applied by someone other than the author overrides the limit.'
+
+# A copy of actions/pr-size-limit of korurlabs/global-pipeline, which this public repository cannot
+# call because that repository is private. Carry a fix over in both directions.
+
+# Built for pull_request_target: the caller, this action and the .gitattributes that marks
+# generated code all come from the base branch, so a pull request cannot raise its own limit
+# or widen its exclusions. The pull request's commits are fetched as data into a new, empty
+# repository and never checked out, built or run, so the job is safe for a fork with the
+# read-only token it already holds. Nothing here needs a secret.
+#
+# The counting lives in count-lines.sh and the fetch in fetch-commits.sh, so
+# test-count-lines.sh can run both against a fixture repository.
+
+inputs:
+  max-lines:
+    description: 'Counted lines a pull request may change.'
+    required: false
+    default: '600'
+  exclude-paths:
+    description: 'Globs in the syntax of a workflow paths filter, one per line, whose files count 0 lines, on top of the built-in list of lockfiles, snapshots, minified, map and vendored files and the Kaya agent configuration. `*` stays within a directory, `**` crosses directories, `?` makes the preceding character optional (zero or one of it); every other character is literal.'
+    required: false
+    default: ''
+  override-label:
+    description: 'Label that lets a larger pull request pass when someone other than its author applied it.'
+    required: false
+    default: 'size/override'
+  token:
+    description: 'Token that reads the repository contents and the pull request events.'
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  counted-lines:
+    description: 'Lines counted against the limit.'
+    value: ${{ steps.measure.outputs.counted-lines }}
+  raw-lines:
+    description: 'Added plus deleted lines as GitHub reports them for the pull request, without any exclusion.'
+    value: ${{ steps.measure.outputs.raw-lines }}
+  verdict:
+    description: 'pass, override or fail.'
+    value: ${{ steps.judge.outputs.verdict }}
+
+runs:
+  using: composite
+  steps:
+    - name: Measure the pull request
+      id: measure
+      shell: bash
+      env:
+        TOKEN: ${{ inputs.token }}
+        GH_TOKEN: ${{ inputs.token }}
+        EXCLUDE_PATHS: ${{ inputs.exclude-paths }}
+      run: |
+        set -euo pipefail
+        STATE="$RUNNER_TEMP/pr-size-limit"
+        rm -rf "$STATE"
+        mkdir -p "$STATE"
+
+        if [ "$(jq -r '.pull_request.number // empty' "$GITHUB_EVENT_PATH")" = '' ]; then
+          echo "::error::The ${GITHUB_EVENT_NAME} event carries no pull request to measure. Call this action on pull_request_target."
+          exit 1
+        fi
+        HEAD_SHA="$(jq -r '.pull_request.head.sha' "$GITHUB_EVENT_PATH")"
+        RAW_LINES="$(jq -r 'if .pull_request.additions == null then "unknown" else .pull_request.additions + .pull_request.deletions end' "$GITHUB_EVENT_PATH")"
+
+        # git check-attr --source, which reads main's attributes without a working tree, came in 2.40.
+        GIT_VERSION="$(git version | awk '{print $3}')"
+        IFS=. read -r GIT_MAJOR GIT_MINOR _ <<< "$GIT_VERSION"
+        if [ "$GIT_MAJOR" -lt 2 ] || { [ "$GIT_MAJOR" -eq 2 ] && [ "$GIT_MINOR" -lt 40 ]; }; then
+          echo "::error::git ${GIT_VERSION} is older than 2.40, which this action needs for check-attr --source."
+          exit 1
+        fi
+
+        # GITHUB_SHA is the tip of the base branch under pull_request_target.
+        if ! MERGE_BASE="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${GITHUB_SHA}...${HEAD_SHA}?per_page=1" --jq '.merge_base_commit.sha')"; then
+          echo "::error::The GitHub API did not return the merge base of ${GITHUB_SHA} and ${HEAD_SHA}; the error is printed above."
+          exit 1
+        fi
+        if ! [[ "$MERGE_BASE" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "::error::The GitHub API returned '${MERGE_BASE}' as the merge base of ${GITHUB_SHA} and ${HEAD_SHA}, which is no commit."
+          exit 1
+        fi
+
+        # The token reaches git as a header in the environment of this step only; it is never
+        # written to a git config file. The lazy blob fetches of the diff need it as well.
+        BASIC_AUTH="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+        echo "::add-mask::${BASIC_AUTH}"
+        export GIT_CONFIG_COUNT=1
+        export GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL}/.extraheader"
+        export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${BASIC_AUTH}"
+
+        "$GITHUB_ACTION_PATH/fetch-commits.sh" "$STATE/repository" "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+          "$MERGE_BASE" "$HEAD_SHA" "$GITHUB_SHA"
+        "$GITHUB_ACTION_PATH/count-lines.sh" "$STATE/repository" "$MERGE_BASE" "$HEAD_SHA" "$GITHUB_SHA" \
+          > "$STATE/files.json"
+
+        COUNTED_LINES="$(jq '[.[].lines] | add // 0' "$STATE/files.json")"
+        {
+          echo "counted-lines=${COUNTED_LINES}"
+          echo "raw-lines=${RAW_LINES}"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Judge the size
+      id: judge
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        MAX_LINES: ${{ inputs.max-lines }}
+        OVERRIDE_LABEL: ${{ inputs.override-label }}
+        COUNTED_LINES: ${{ steps.measure.outputs.counted-lines }}
+      run: |
+        set -euo pipefail
+        if ! [[ "$MAX_LINES" =~ ^[0-9]+$ ]]; then
+          echo "::error::Input max-lines is '${MAX_LINES}', which is no whole number of lines."
+          exit 1
+        fi
+        PR_NUMBER="$(jq -r '.pull_request.number' "$GITHUB_EVENT_PATH")"
+        AUTHOR="$(jq -r '.pull_request.user.login' "$GITHUB_EVENT_PATH")"
+
+        VERDICT='fail'
+        OVERRIDE_ACTOR=''
+        if [ "$COUNTED_LINES" -le "$MAX_LINES" ]; then
+          VERDICT='pass'
+        elif jq -e --arg label "$OVERRIDE_LABEL" 'any(.pull_request.labels[]?; .name == $label)' "$GITHUB_EVENT_PATH" > /dev/null; then
+          # Whoever applied the label last decides, since removing and re-applying it starts over.
+          if ! gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/events" > "$RUNNER_TEMP/pr-size-limit/events.json"; then
+            echo "::error::The GitHub API did not return the events of pull request #${PR_NUMBER}, so the ${OVERRIDE_LABEL} label cannot be checked; the error is printed above."
+            exit 1
+          fi
+          OVERRIDE_ACTOR="$(jq -r --arg label "$OVERRIDE_LABEL" \
+            '.[] | select(.event == "labeled" and .label.name == $label) | .actor.login' \
+            "$RUNNER_TEMP/pr-size-limit/events.json" | tail -n 1)"
+          if [ -z "$OVERRIDE_ACTOR" ]; then
+            echo "::error::The pull request carries the ${OVERRIDE_LABEL} label, but its events do not say who applied it, so the override is not accepted."
+          elif [ "$OVERRIDE_ACTOR" = "$AUTHOR" ]; then
+            echo "::error::${COUNTED_LINES} counted lines exceed the limit of ${MAX_LINES}. The ${OVERRIDE_LABEL} label was applied by the author; someone other than the author must apply it."
+          else
+            VERDICT='override'
+            echo "::warning::${COUNTED_LINES} counted lines exceed the limit of ${MAX_LINES}; passed because ${OVERRIDE_ACTOR} applied the ${OVERRIDE_LABEL} label."
+          fi
+        else
+          echo "::error::${COUNTED_LINES} counted lines exceed the limit of ${MAX_LINES}. Split the pull request, or ask a reviewer to apply the ${OVERRIDE_LABEL} label. The job summary lists the largest files."
+        fi
+
+        {
+          echo "verdict=${VERDICT}"
+          echo "override-actor=${OVERRIDE_ACTOR}"
+        } >> "$GITHUB_OUTPUT"
+        if [ "$VERDICT" = 'fail' ]; then
+          exit 1
+        fi
+
+    - name: Write the job summary
+      if: always()
+      shell: bash
+      env:
+        MAX_LINES: ${{ inputs.max-lines }}
+        OVERRIDE_LABEL: ${{ inputs.override-label }}
+        COUNTED_LINES: ${{ steps.measure.outputs.counted-lines }}
+        RAW_LINES: ${{ steps.measure.outputs.raw-lines }}
+        VERDICT: ${{ steps.judge.outputs.verdict }}
+        OVERRIDE_ACTOR: ${{ steps.judge.outputs.override-actor }}
+      run: |
+        set -euo pipefail
+        FILES="$RUNNER_TEMP/pr-size-limit/files.json"
+        # File names come from the pull request: rendered as escaped HTML in a code element, with
+        # pipes and newlines made visible, so a name cannot break the table or add markup.
+        CELL='def cell: "<code>" + (gsub("\n"; "\\n") | @html | gsub("\\|"; "&#124;")) + "</code>";'
+        {
+          echo "## Pull request size"
+          echo
+          if [ -z "$COUNTED_LINES" ]; then
+            echo "The pull request was not measured; the step log says why."
+            exit 0
+          fi
+          echo "| Counted lines | Limit | GitHub's raw total | Verdict |"
+          echo "|---|---|---|---|"
+          echo "| ${COUNTED_LINES} | ${MAX_LINES} | ${RAW_LINES} | ${VERDICT:-not judged} |"
+          echo
+          if [ "$VERDICT" = 'override' ]; then
+            echo "Over the limit, passed because ${OVERRIDE_ACTOR} applied the \`${OVERRIDE_LABEL}\` label."
+            echo
+          fi
+          echo "Counted: added plus deleted lines from the merge base to the head, without whitespace-only changes and blank lines. Removed files, binary files and renames without edits count 0."
+          echo
+          if [ "$(jq '[.[] | select(.lines > 0)] | length' "$FILES")" -gt 0 ]; then
+            echo "### Largest counted files"
+            echo
+            echo "| File | Added | Deleted |"
+            echo "|---|---|---|"
+            jq -r "${CELL}"' [.[] | select(.lines > 0)] | sort_by(-.lines) | .[:10][]
+              | "| \(.path | cell) | \(.added) | \(.deleted) |"' "$FILES"
+            echo
+          fi
+          EXCLUDED="$(jq '[.[] | select(.reason != null)] | length' "$FILES")"
+          if [ "$EXCLUDED" -gt 0 ]; then
+            echo "### Excluded files (${EXCLUDED})"
+            echo
+            echo "| File | Reason | Lines not counted |"
+            echo "|---|---|---|"
+            jq -r "${CELL}"' [.[] | select(.reason != null)] | .[:100][]
+              | "| \(.path | cell) | \(.reason | cell) | \(.added + .deleted) |"' "$FILES"
+            if [ "$EXCLUDED" -gt 100 ]; then
+              echo
+              echo "And $((EXCLUDED - 100)) more."
+            fi
+          fi
+        } >> "$GITHUB_STEP_SUMMARY"
