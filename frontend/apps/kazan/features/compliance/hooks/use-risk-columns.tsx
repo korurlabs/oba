@@ -5,6 +5,8 @@ import { useTranslations } from "next-intl";
 import { Pencil, Trash2 } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
+import { ItemTitleLink } from "../components/detail/item-link";
+import { riskHref } from "../lib/compliance-routes";
 import { RiskLevelChip } from "../components/register-chips";
 import { NO_VALUE } from "../lib/display";
 import type { RiskListResponse } from "../schemas";
@@ -44,7 +46,7 @@ export function useRiskColumns({ canManage, onEdit, onDelete }: RiskColumnsOptio
         header: t("columns.title"),
         meta: { flex: true },
         cell: ({ row }) => (
-          <span className="text-foreground text-sm font-medium">{row.original.title}</span>
+          <ItemTitleLink href={riskHref(row.original.key)}>{row.original.title}</ItemTitleLink>
         ),
       },
       {

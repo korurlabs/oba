@@ -330,9 +330,13 @@ export const controlStatusUpdateRequestSchema = z.object({
   version: controlVersionSchema,
 });
 
-/** Query of the control list; no status lists every control. */
+/**
+ * Query of the control list; no status lists every control. `key` is an
+ * exact match, case ignored, so it finds at most one control.
+ */
 export const controlListParamsSchema = z.object({
   status: ControlStatusSchema.optional(),
+  key: z.string().optional(),
 });
 
 /** Query of the framework list; `key` is an exact match, case ignored. */
@@ -341,12 +345,14 @@ export const frameworkListParamsSchema = z.object({
 });
 
 /**
- * Query of the requirement list, which is not paged. `search` matches the key,
- * code, title or description in part, case ignored; `applicable` keeps only
- * the applicable or the excluded rows.
+ * Query of the requirement list, which is not paged. `key` (the framework
+ * key, a slash and the code) is an exact match, case ignored; `search`
+ * matches the key, code, title or description in part, case ignored;
+ * `applicable` keeps only the applicable or the excluded rows.
  */
 export const requirementListParamsSchema = z.object({
   frameworkKey: z.string(),
+  key: z.string().optional(),
   search: z.string().optional(),
   applicable: z.boolean().optional(),
   sortBy: RequirementSortBySchema,

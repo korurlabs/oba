@@ -4,12 +4,11 @@ import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { Pencil } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Link } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { RequirementStatusChip } from "../components/requirement-status-chip";
-import { RequirementTitle } from "../components/requirement-title";
-import { controlKeyHref } from "../lib/compliance-routes";
+import { ItemKeyLink, ItemTitleLink } from "../components/detail/item-link";
+import { controlHref, requirementHref } from "../lib/compliance-routes";
 import { NO_VALUE } from "../lib/display";
 import { applicabilityDeciderName } from "../lib/requirement-display";
 import type { RequirementListResponse } from "../schemas";
@@ -18,9 +17,6 @@ interface RequirementColumnsOptions {
   /** True for an organization OWNER or ADMIN, the only roles the server lets set applicability. */
   canManage: boolean;
   onEditApplicability: (requirement: RequirementListResponse) => void;
-  /** The rows opened to show what the requirement asks and how it looks in practice. */
-  expandedIds: ReadonlySet<string>;
-  onToggleExpanded: (requirementId: string) => void;
 }
 
 /**
@@ -29,14 +25,12 @@ interface RequirementColumnsOptions {
  * A.5.9 comes before A.5.10, and the title alphabetically.
  * The other columns have no server sort. Titles are ISO's short English
  * titles in every locale. Linked controls are shown, not edited here.
- * The title opens its row inline to show the requirement's description
- * ("What it asks") and guidance ("In practice"), so the table stays compact.
+ * The title leads to the requirement's page, which shows what it asks and
+ * how it looks in practice, so the table stays compact.
  */
 export function useRequirementColumns({
   canManage,
   onEditApplicability,
-  expandedIds,
-  onToggleExpanded,
 }: RequirementColumnsOptions) {
   const t = useTranslations("compliance.soa");
 
@@ -59,11 +53,9 @@ export function useRequirementColumns({
         header: t("columns.title"),
         meta: { flex: true },
         cell: ({ row }) => (
-          <RequirementTitle
-            requirement={row.original}
-            isExpanded={expandedIds.has(row.original.id)}
-            onToggle={onToggleExpanded}
-          />
+          <ItemTitleLink href={requirementHref(row.original.code)}>
+            <span lang="en">{row.original.title}</span>
+          </ItemTitleLink>
         ),
       },
       {
@@ -127,13 +119,9 @@ export function useRequirementColumns({
             <ul className="flex flex-wrap gap-1">
               {row.original.controls.map((control) => (
                 <li key={control.id}>
-                  <Link
-                    href={controlKeyHref(control.key)}
-                    title={control.name}
-                    className="text-primary font-mono text-xs underline-offset-2 hover:underline"
-                  >
+                  <ItemKeyLink href={controlHref(control.key)} title={control.name}>
                     {control.key}
-                  </Link>
+                  </ItemKeyLink>
                 </li>
               ))}
             </ul>
@@ -163,7 +151,11 @@ export function useRequirementColumns({
             className="size-8"
             aria-label={t("editApplicability", { code: row.original.code })}
             title={t("editApplicability", { code: row.original.code })}
-            onClick={() => onEditApplicability(row.original)}
+            onClick={(event) => {
+              // The row leads to the requirement's page; the button only edits.
+              event.stopPropagation();
+              onEditApplicability(row.original);
+            }}
           >
             <Pencil aria-hidden className="size-4" />
           </Button>
@@ -171,5 +163,5 @@ export function useRequirementColumns({
       });
     }
     return columns;
-  }, [t, canManage, onEditApplicability, expandedIds, onToggleExpanded]);
+  }, [t, canManage, onEditApplicability]);
 }

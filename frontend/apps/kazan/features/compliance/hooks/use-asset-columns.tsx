@@ -7,6 +7,8 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
+import { ItemTitleLink } from "../components/detail/item-link";
+import { assetHref } from "../lib/compliance-routes";
 import { DiscoveryWarningChips } from "../components/discovery-chips";
 import { CiaTriple, CriticalityChip } from "../components/register-chips";
 import { assetLabel } from "../lib/asset-inventory";
@@ -63,9 +65,12 @@ export function useAssetColumns({ tab, canManage, onEdit, onDelete }: AssetColum
           header: t("columns.resourceName"),
           meta: { flex: true },
           cell: ({ row }) => (
-            <span className="text-foreground text-sm font-medium break-all">
+            <ItemTitleLink
+              href={assetHref(row.original.key ?? row.original.id)}
+              className="break-all"
+            >
               {row.original.resourceName ?? row.original.name}
-            </span>
+            </ItemTitleLink>
           ),
         },
         {
@@ -158,7 +163,9 @@ export function useAssetColumns({ tab, canManage, onEdit, onDelete }: AssetColum
         header: t("columns.name"),
         meta: { flex: true },
         cell: ({ row }) => (
-          <span className="text-foreground text-sm font-medium">{row.original.name}</span>
+          <ItemTitleLink href={assetHref(row.original.key ?? row.original.id)}>
+            {row.original.name}
+          </ItemTitleLink>
         ),
       },
       {
