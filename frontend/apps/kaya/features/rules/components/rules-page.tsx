@@ -24,6 +24,7 @@ import { describeError } from "@/lib/api/error-text";
 import { RULE_KIND_VERSIONS_MAX, useRuleTabKind } from "../hooks/use-rule-kinds";
 import { RULE_NEW_LABELS, newFileStart, ruleNewHref } from "./rule-links";
 import { filterRuleRows, ruleTabRows, tabVersionIds } from "./rule-rows";
+import { RulesIntro } from "./rules-intro";
 import { RulesTable } from "./rules-table";
 
 /** The open tab, kept in the URL so a link and the detail page's back link open the same tab. */
@@ -183,10 +184,7 @@ function RulesView({ ready }: { ready: ReadyScope }) {
 /** The rules, `AGENTS.md`, roles, subagents, workflows, templates and hooks of a scope. */
 export function RulesPage() {
   return (
-    <ScopePage
-      title="Rules"
-      description="The rules and agent files a repository's release or a pack delivers."
-    >
+    <ScopePage title="Rules" description={<RulesIntro />}>
       {(ready: ReadyScope) => <RulesView ready={ready} />}
     </ScopePage>
   );
