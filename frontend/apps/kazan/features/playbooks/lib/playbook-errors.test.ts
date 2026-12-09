@@ -65,9 +65,17 @@ describe("refusedRunbookIds", () => {
   test("reads the repeated runbooks of a validation refusal", () => {
     const error = new ApiError("refused", {
       code: "GEN_VAL_001",
-      errorValues: { runbooks: ["rb-2"] },
+      errorValues: { runbookIds: ["rb-2"] },
     });
     expect(refusedRunbookIds(error)).toEqual(["rb-2"]);
+  });
+
+  test("ignores the old runbooks key of a validation refusal", () => {
+    const error = new ApiError("refused", {
+      code: "GEN_VAL_001",
+      errorValues: { runbooks: ["rb-2"] },
+    });
+    expect(refusedRunbookIds(error)).toEqual([]);
   });
 
   test("is empty for any other failure", () => {

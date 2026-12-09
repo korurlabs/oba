@@ -1,29 +1,21 @@
 import { describe, expect, test } from "bun:test";
 import {
   createPlaybookFormSchema,
+  playbookCreateRequestSchema,
   PLAYBOOK_RUNBOOKS_MAX,
   type Playbook,
   type PlaybookFormInput,
 } from "../schemas";
-import {
-  emptyPlaybookEntry,
-  playbookEditorName,
-  playbookFormDefaults,
-  playbookFormToRequest,
-} from "./playbook-form";
+import { playbookEditorName, playbookFormDefaults, playbookFormToRequest } from "./playbook-form";
 
 /** Each message is its own key, so a test reads which rule failed. */
 const schema = createPlaybookFormSchema((key) => key);
-
-function entry(runbookId: string, condition = "When the alert names the database") {
-  return { runbookId, condition };
-}
 
 function values(overrides: Partial<PlaybookFormInput> = {}): PlaybookFormInput {
   return {
     title: "Ransomware response",
     description: "",
-    runbooks: [entry("rb-1")],
+    runbookIds: ["rb-1"],
     ...overrides,
   };
 }
@@ -37,6 +29,10 @@ function issues(input: PlaybookFormInput): { path: string; message: string }[] {
   }));
 }
 
+function runbookIds(count: number): string[] {
+  return Array.from({ length: count }, (_, index) => `rb-${index}`);
+}
+
 const stored: Playbook = {
   id: "pb-1",
   key: "KPBK-02",
@@ -44,20 +40,8 @@ const stored: Playbook = {
   title: "Ransomware response",
   description: null,
   runbooks: [
-    {
-      id: "e-1",
-      runbookId: "rb-2",
-      runbookKey: "KRBK-02",
-      runbookTitle: "Isolate hosts",
-      condition: "Always first",
-    },
-    {
-      id: "e-2",
-      runbookId: "rb-1",
-      runbookKey: "KRBK-01",
-      runbookTitle: "Restore",
-      condition: "Once hosts are clean",
-    },
+    { runbookId: "rb-1", runbookKey: "KRBK-01", runbookTitle: "Restore" },
+    { runbookId: "rb-2", runbookKey: "KRBK-02", runbookTitle: "Isolate hosts" },
   ],
   updatedById: "u-1",
   updatedByFirstName: "Ada",
@@ -68,71 +52,70 @@ const stored: Playbook = {
 };
 
 describe("playbook form schema", () => {
-  test("accepts a playbook with one runbook and a condition", () => {
+  test("accepts a playbook with one runbook", () => {
     expect(issues(values())).toEqual([]);
   });
 
-  test("needs a title, at least one runbook, a chosen runbook and a condition per row", () => {
+  test("needs a title and at least one runbook", () => {
     expect(issues(values({ title: "  " }))).toEqual([
       { path: "title", message: "errors.titleRequired" },
     ]);
-    expect(issues(values({ runbooks: [] }))).toEqual([
-      { path: "runbooks", message: "errors.runbooksRequired" },
-    ]);
-    expect(issues(values({ runbooks: [entry("", " ")] }))).toEqual([
-      { path: "runbooks.0.runbookId", message: "errors.runbookRequired" },
-      { path: "runbooks.0.condition", message: "errors.conditionRequired" },
+    expect(issues(values({ runbookIds: [] }))).toEqual([
+      { path: "runbookIds", message: "errors.runbooksRequired" },
     ]);
   });
 
   test("takes at most twenty runbooks", () => {
-    const full = Array.from({ length: PLAYBOOK_RUNBOOKS_MAX }, (_, index) => entry(`rb-${index}`));
-    expect(issues(values({ runbooks: full }))).toEqual([]);
-    expect(issues(values({ runbooks: [...full, entry("rb-extra")] }))).toEqual([
-      { path: "runbooks", message: "errors.runbooksTooMany" },
-    ]);
-  });
-
-  test("marks a runbook listed twice on the row that repeats it", () => {
-    expect(issues(values({ runbooks: [entry("rb-1"), entry("rb-2"), entry("rb-1")] }))).toEqual([
-      { path: "runbooks.2.runbookId", message: "errors.runbookDuplicate" },
+    expect(issues(values({ runbookIds: runbookIds(PLAYBOOK_RUNBOOKS_MAX) }))).toEqual([]);
+    expect(issues(values({ runbookIds: runbookIds(PLAYBOOK_RUNBOOKS_MAX + 1) }))).toEqual([
+      { path: "runbookIds", message: "errors.runbooksTooMany" },
     ]);
   });
 });
 
+describe("playbook create request schema", () => {
+  test("takes 1 to 20 runbooks, each once", () => {
+    const body = { title: "Ransomware response", description: null };
+    expect(playbookCreateRequestSchema.safeParse({ ...body, runbookIds: ["rb-1"] }).success).toBe(
+      true
+    );
+    expect(playbookCreateRequestSchema.safeParse({ ...body, runbookIds: [] }).success).toBe(false);
+    expect(
+      playbookCreateRequestSchema.safeParse({ ...body, runbookIds: runbookIds(21) }).success
+    ).toBe(false);
+    expect(
+      playbookCreateRequestSchema.safeParse({ ...body, runbookIds: ["rb-1", "rb-1"] }).success
+    ).toBe(false);
+  });
+});
+
 describe("playbookFormDefaults", () => {
-  test("a new playbook starts with one empty entry", () => {
-    expect(playbookFormDefaults()).toEqual({
-      title: "",
-      description: "",
-      runbooks: [emptyPlaybookEntry()],
-    });
+  test("a new playbook starts with no runbook chosen", () => {
+    expect(playbookFormDefaults()).toEqual({ title: "", description: "", runbookIds: [] });
   });
 
-  test("an edit keeps the stored order of the runbooks and their conditions", () => {
+  test("an edit selects the stored runbooks", () => {
     expect(playbookFormDefaults(stored)).toEqual({
       title: "Ransomware response",
       description: "",
-      runbooks: [entry("rb-2", "Always first"), entry("rb-1", "Once hosts are clean")],
+      runbookIds: ["rb-1", "rb-2"],
     });
   });
 });
 
 describe("playbookFormToRequest", () => {
-  test("sends the entries in the order shown and an empty description as null", () => {
-    const parsed = schema.parse(
-      values({ runbooks: [entry("rb-2", " Always first "), entry("rb-1")] })
-    );
+  test("sends the chosen runbooks as runbookIds and an empty description as null", () => {
+    const parsed = schema.parse(values({ runbookIds: ["rb-2", "rb-1"] }));
     expect(playbookFormToRequest(parsed)).toEqual({
       title: "Ransomware response",
       description: null,
-      runbooks: [entry("rb-2", "Always first"), entry("rb-1")],
+      runbookIds: ["rb-2", "rb-1"],
     });
   });
 
   test("sends a written description as it is", () => {
-    const parsed = schema.parse(values({ description: "Files are encrypted" }));
-    expect(playbookFormToRequest(parsed).description).toBe("Files are encrypted");
+    const parsed = schema.parse(values({ description: "Contain first" }));
+    expect(playbookFormToRequest(parsed).description).toBe("Contain first");
   });
 });
 

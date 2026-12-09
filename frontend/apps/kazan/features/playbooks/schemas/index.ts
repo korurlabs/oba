@@ -7,7 +7,6 @@ export const PLAYBOOK_TITLE_MAX_LENGTH = 255;
 export const PLAYBOOK_DESCRIPTION_MAX_LENGTH = 20000;
 export const PLAYBOOK_RUNBOOKS_MIN = 1;
 export const PLAYBOOK_RUNBOOKS_MAX = 20;
-export const PLAYBOOK_CONDITION_MAX_LENGTH = 2000;
 export const PLAYBOOK_SEARCH_MAX_LENGTH = 255;
 /** The longest key filter the server takes. */
 export const PLAYBOOK_KEY_MAX_LENGTH = 32;
@@ -41,20 +40,19 @@ export const PLAYBOOK_SORT_BYS: readonly PlaybookSortBy[] = PlaybookSortBySchema
 
 // ── Request Schemas ─────────────────────────────────────────────────
 
-/** One entry: the runbook to consider and when to run it. */
-export const playbookRunbookRequestSchema = z.object({
-  runbookId: z.string().min(1),
-  condition: z.string().trim().min(1).max(PLAYBOOK_CONDITION_MAX_LENGTH),
-});
-
-/** Body of create: the entries in the order the agent considers them. */
+/**
+ * Body of create. `runbookIds` is the set the agent may choose from, each
+ * once; the agent decides which apply and their order, so the server keeps
+ * no order.
+ */
 export const playbookCreateRequestSchema = z.object({
   title: z.string().trim().min(1).max(PLAYBOOK_TITLE_MAX_LENGTH),
   description: z.string().max(PLAYBOOK_DESCRIPTION_MAX_LENGTH).nullable(),
-  runbooks: z
-    .array(playbookRunbookRequestSchema)
+  runbookIds: z
+    .array(z.string().min(1))
     .min(PLAYBOOK_RUNBOOKS_MIN)
-    .max(PLAYBOOK_RUNBOOKS_MAX),
+    .max(PLAYBOOK_RUNBOOKS_MAX)
+    .refine((ids) => new Set(ids).size === ids.length),
 });
 
 /** Body of the full edit: create plus the version that was read. A null description clears it. */
@@ -75,9 +73,8 @@ export const playbookListParamsSchema = z.object({
 
 /**
  * Builds the create and edit form schema with translated messages. `t` is the
- * `playbooks` translator. A runbook may appear once per playbook, as the
- * server requires (422 `GEN_VAL_001` on `runbooks`), so a repeat is marked on
- * the row that repeats it.
+ * `playbooks` translator. The runbooks come from one multi-select, which holds
+ * each runbook at most once, as the server requires.
  */
 export const createPlaybookFormSchema = (t: (key: string) => string) =>
   z.object({
@@ -90,50 +87,25 @@ export const createPlaybookFormSchema = (t: (key: string) => string) =>
       .string()
       .trim()
       .max(PLAYBOOK_DESCRIPTION_MAX_LENGTH, t("errors.descriptionTooLong")),
-    runbooks: z
-      .array(
-        z.object({
-          runbookId: z.string().min(1, t("errors.runbookRequired")),
-          condition: z
-            .string()
-            .trim()
-            .min(1, t("errors.conditionRequired"))
-            .max(PLAYBOOK_CONDITION_MAX_LENGTH, t("errors.conditionTooLong")),
-        })
-      )
+    runbookIds: z
+      .array(z.string())
       .min(PLAYBOOK_RUNBOOKS_MIN, t("errors.runbooksRequired"))
-      .max(PLAYBOOK_RUNBOOKS_MAX, t("errors.runbooksTooMany"))
-      .superRefine((entries, ctx) => {
-        const seen = new Set<string>();
-        entries.forEach((entry, index) => {
-          if (!entry.runbookId) return;
-          if (seen.has(entry.runbookId)) {
-            ctx.addIssue({
-              code: "custom",
-              path: [index, "runbookId"],
-              message: t("errors.runbookDuplicate"),
-            });
-          }
-          seen.add(entry.runbookId);
-        });
-      }),
+      .max(PLAYBOOK_RUNBOOKS_MAX, t("errors.runbooksTooMany")),
   });
 
 // ── Response Schemas ────────────────────────────────────────────────
 
 /**
- * A stored entry with the runbook's key and title. An entry whose runbook
- * was deleted is left out by the server.
+ * A runbook of the playbook with its key and title. The server lists them by
+ * runbook number and leaves out a runbook that was deleted.
  */
 export const playbookRunbookResponseSchema = z.object({
-  id: z.string(),
   runbookId: z.string(),
   runbookKey: z.string(),
   runbookTitle: z.string(),
-  condition: z.string(),
 });
 
-/** A row of the list: the entries are only counted. */
+/** A row of the list: the runbooks are only counted. */
 export const playbookListItemSchema = z.object({
   id: z.string(),
   key: z.string(),

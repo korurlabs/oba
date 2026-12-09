@@ -41,28 +41,16 @@ function BackLink() {
   );
 }
 
-/** One entry as the agent reads it: the runbook, a link to it, and when to run it. */
-function EntryItem({ entry, number }: { entry: PlaybookRunbook; number: number }) {
-  const t = useTranslations("playbooks");
+/** One runbook the agent may choose, with a link to it. */
+function RunbookItem({ runbook }: { runbook: PlaybookRunbook }) {
   return (
-    <li className="kazan-grid-frame bg-card flex flex-col gap-3 p-4">
-      <h3 className="text-foreground flex items-baseline gap-2 text-sm font-semibold">
-        <span className="text-muted-foreground font-mono text-xs tabular-nums">
-          {t("entryNumber", { number })}
-        </span>
-        <Link
-          href={runbookDetailHref(entry.runbookId)}
-          className="min-w-0 break-words underline-offset-2 hover:underline"
-        >
-          <span className="font-mono text-xs">{entry.runbookKey}</span> {entry.runbookTitle}
-        </Link>
-      </h3>
-      <div className="flex flex-col gap-1">
-        <span className="kazan-grid-label">{t("fields.condition")}</span>
-        <p className="text-foreground text-sm break-words whitespace-pre-wrap">
-          {entry.condition}
-        </p>
-      </div>
+    <li className="kazan-grid-frame bg-card p-4">
+      <Link
+        href={runbookDetailHref(runbook.runbookId)}
+        className="text-foreground min-w-0 text-sm font-semibold break-words underline-offset-2 hover:underline"
+      >
+        <span className="font-mono text-xs">{runbook.runbookKey}</span> {runbook.runbookTitle}
+      </Link>
     </li>
   );
 }
@@ -79,8 +67,9 @@ function PlaybookDetailSkeleton() {
 }
 
 /**
- * One playbook: its scenario and its runbooks in the order the agent
- * considers them, each with the condition that decides whether it runs. An
+ * One playbook: its scenario with any guidance for the agent, and the
+ * runbooks the agent may choose from, by runbook number. The agent decides
+ * which apply and their order, so the list shows no order of its own. An
  * OWNER or ADMIN of the default organization may edit and delete it, as the
  * server enforces; a delete returns to the list.
  */
@@ -182,11 +171,11 @@ export function PlaybookDetail({ playbookId }: PlaybookDetailProps) {
         {playbook.runbooks.length === 0 ? (
           <p className="text-muted-foreground text-sm">{t("detail.noRunbooks")}</p>
         ) : (
-          <ol className="flex flex-col gap-3">
-            {playbook.runbooks.map((entry, index) => (
-              <EntryItem key={entry.id} entry={entry} number={index + 1} />
+          <ul className="flex flex-col gap-2">
+            {playbook.runbooks.map((runbook) => (
+              <RunbookItem key={runbook.runbookId} runbook={runbook} />
             ))}
-          </ol>
+          </ul>
         )}
       </section>
 
