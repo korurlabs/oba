@@ -153,4 +153,31 @@ public interface DailyUpdateService {
      *         thread under that entry is closed
      */
     void postAgentReminder(User agent, UUID organizationId, List<AgentWaitingItem> waitingItems);
+
+    /**
+     * Keeps a person's reply in an agent's thread as input for the agent's next plan of one ticket, and posts the
+     * agent's answer in the thread. A reply counts when it sits in a thread whose first message an agent wrote in
+     * the Updates channel, a person wrote it, and it mentions that agent; any other message is skipped with a log
+     * line and nothing is posted.
+     *
+     * The ticket is the one the reply names by key or chip, or, when the reply names none, the one the quoted
+     * message of the same agent names. It counts only when the agent finds it among its assigned tickets with its
+     * own rights and the person can open it as well, so a reply never steers a ticket the person cannot read.
+     * Exactly one such ticket is kept through
+     * {@link com.korur.oba.shrine.agent.service.AgentChatInputWriter#keep}; for none or several the agent asks for
+     * one key, and a ticket the person cannot open gets the same answer as none, so the answer reveals nothing.
+     *
+     * The answer mentions the person and names only the ticket's key, never the reply's text. It carries
+     * {@link com.korur.oba.apps.kazan.dailyupdate.constant.DailyUpdateConstant#AGENT_INPUT_ANSWER_NONCE} of the
+     * reply, so a second delivery gets the first answer back. The input and the answer are one transaction.
+     *
+     * @param organizationId the organization of the chat
+     * @param messageId      the person's reply
+     * @param text           the reply as plain text, mentions as names and tickets as keys, as the push carries it
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException when the reply or the thread's first
+     *         message is deleted since, or the agent, its membership or its organization is gone
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException when the agent may no longer write in
+     *         Kazan
+     */
+    void takeInputForAgent(UUID organizationId, UUID messageId, String text);
 }

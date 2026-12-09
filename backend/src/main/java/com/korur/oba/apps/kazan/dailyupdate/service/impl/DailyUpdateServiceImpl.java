@@ -13,6 +13,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +24,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
 import com.korur.oba.apps.kazan.chat.constant.service.ChatServiceLogConstant;
+import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
 import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatMessageQueryService;
@@ -53,7 +55,10 @@ import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.agent.dto.AgentWaitingItem;
 import com.korur.oba.shrine.agent.enums.AgentWorkPhase;
+import com.korur.oba.shrine.agent.service.AgentChatInputWriter;
+import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
@@ -73,7 +78,9 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * one over the send rate, rolls the new update back.
  *
  * An agent posts no update itself: its runs write its daily update card, one per agent and business day, through
- * the same create and edit, and its notices and morning reminder reply under that card's channel entry.
+ * the same create and edit, and its notices and morning reminder reply under that card's channel entry. A person's
+ * reply in that thread that mentions the agent is kept as input for the agent's next plan of one ticket, through
+ * {@link AgentChatInputWriter}, and the agent answers it in the thread.
  */
 @Service
 @RequiredArgsConstructor
@@ -96,6 +103,8 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
     private final ChatTokenParser chatTokenParser;
     private final AppAccessQueryService appAccessQueryService;
     private final BusinessCalendar businessCalendar;
+    private final AgentTicketReader agentTicketReader;
+    private final AgentChatInputWriter agentChatInputWriter;
     private final LoggingService loggingService;
 
     @Override
@@ -280,6 +289,144 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
         // Record the reply that carries the reminder, none when it was skipped, and who was mentioned.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DailyUpdateServiceLogConstant.AGENT_REMINDER_POSTED,
                 agent.getId(), waitingTicketKeys, postedReminderId, recipientsWhoCanRead);
+    }
+
+    @Override
+    @Transactional
+    public void takeInputForAgent(UUID organizationId, UUID messageId, String text) {
+        // Record which reply is read for input, so a reply the agent never answered can be traced.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DailyUpdateServiceLogConstant.AGENT_INPUT_TAKING, messageId);
+        ChatMessage reply = chatChannelQueryService.getMessageEntityById(messageId);
+        User person = reply.getAuthor();
+        // An agent never gives input, so an agent's own answer in the thread starts nothing.
+        if (person.getKind() == UserKind.AGENT) {
+            loggingService.debug(LOG_PREFIX, LogLayer.SERVICE,
+                    DailyUpdateServiceLogConstant.AGENT_INPUT_SKIPPED_AUTHOR_IS_AN_AGENT, messageId);
+            return;
+        }
+        // Only a reply that still reads as sent, in a thread under an agent's message in the Updates channel, is
+        // input for that agent: an edit or delete since the send changed the words a plan would read.
+        UUID threadAgentId = findTheAgentOfTheThread(organizationId, reply);
+        if (threadAgentId == null || reply.isDeleted() || reply.getEditedAt() != null) {
+            loggingService.debug(LOG_PREFIX, LogLayer.SERVICE,
+                    DailyUpdateServiceLogConstant.AGENT_INPUT_SKIPPED_NOT_IN_AN_AGENT_THREAD, messageId);
+            return;
+        }
+        // A person who writes in the agent's thread without mentioning it talks to the others in the thread.
+        if (!chatTokenParser.parse(reply.getContent()).userIds().contains(threadAgentId)) {
+            loggingService.debug(LOG_PREFIX, LogLayer.SERVICE,
+                    DailyUpdateServiceLogConstant.AGENT_INPUT_SKIPPED_AGENT_NOT_MENTIONED, messageId, threadAgentId);
+            return;
+        }
+        // The answer is posted in the agent's name, so the agent must pass every check a person's post passes.
+        User agent = dailyUpdateValidator.ensureAgentMayPost(organizationId, threadAgentId);
+        List<Ticket> tickets = findAgentTicketsNamedIn(agent, person, organizationId,
+                findTheTextThatNamesTheTicket(reply, agent.getId()));
+        String personMention = ChatConstant.TOKEN_USER_PREFIX + person.getId() + ChatConstant.TOKEN_SUFFIX;
+        String answer = String.format(tickets.isEmpty() ? DailyUpdateConstant.AGENT_INPUT_NO_TICKET
+                : DailyUpdateConstant.AGENT_INPUT_SEVERAL_TICKETS, personMention);
+        // Exactly one ticket keeps the reply; none or several keep nothing, and the agent asks for one key.
+        if (tickets.size() == 1) {
+            Ticket ticket = tickets.getFirst();
+            // A chip renders as key and title, so the plain text can outgrow the message; an input holds at most
+            // what one chat message holds.
+            agentChatInputWriter.keep(person, organizationId, ticket.getId(), messageId, chatTokenParser.truncate(text,
+                    ChatConstant.MAX_CONTENT_LENGTH - DailyUpdateConstant.AGENT_NOTICE_ELLIPSIS.length(),
+                    DailyUpdateConstant.AGENT_NOTICE_ELLIPSIS));
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DailyUpdateServiceLogConstant.AGENT_INPUT_KEPT,
+                    messageId, agent.getId(), ticket.getKey());
+            // The key's board prefix may hold a token start, so the key starts no token, as in a notice.
+            answer = String.format(DailyUpdateConstant.AGENT_INPUT_KEPT, personMention, ticket.getKey()
+                    .replace(ChatConstant.TOKEN_START, DailyUpdateConstant.AGENT_NOTICE_SAFE_LESS_THAN_SIGN));
+        }
+        // The answer names only the key and never repeats the reply; its nonce makes a second delivery a no-op.
+        UUID answerId = chatThreadService.replyInThread(agent, organizationId, reply.getThread().getRootMessageId(),
+                answer, String.format(DailyUpdateConstant.AGENT_INPUT_ANSWER_NONCE, messageId)).id();
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DailyUpdateServiceLogConstant.AGENT_INPUT_ANSWERED,
+                messageId, agent.getId(), tickets.size(), answerId);
+    }
+
+    /**
+     * The agent who wrote the message a reply's thread hangs under, when that thread is in the organization's
+     * Updates channel; null for a channel message, a thread of another channel, or a thread under a person's
+     * message. Agents post their notices only in the Updates channel, so no other thread is an agent's.
+     */
+    private UUID findTheAgentOfTheThread(UUID organizationId, ChatMessage reply) {
+        // A channel message sits in no thread.
+        if (reply.getThread() == null) {
+            return null;
+        }
+        // A thread of any other channel is not where an agent posts.
+        boolean inTheUpdatesChannel = chatChannelQueryService.findDailyUpdateChannelId(organizationId)
+                .filter(reply.getChannelId()::equals)
+                .isPresent();
+        if (!inTheUpdatesChannel) {
+            return null;
+        }
+        User threadStarter = chatChannelQueryService.getMessageEntityById(reply.getThread().getRootMessageId())
+                .getAuthor();
+        return threadStarter.getKind() == UserKind.AGENT ? threadStarter.getId() : null;
+    }
+
+    /**
+     * The text whose tickets the input is for: the reply when it names a ticket by key or chip, else the quoted
+     * message when the same agent wrote it, such as the notice the person answers; the reply otherwise.
+     */
+    private String findTheTextThatNamesTheTicket(ChatMessage reply, UUID agentUserId) {
+        // A reply that names a ticket, or quotes nothing, is read itself.
+        if (isTicketNamedIn(reply.getContent()) || reply.getReplyToMessageId() == null) {
+            return reply.getContent();
+        }
+        ChatMessage quoted = chatChannelQueryService.getMessageEntityById(reply.getReplyToMessageId());
+        // Only the agent's own message names its ticket for it; a person's quoted words are not read.
+        return agentUserId.equals(quoted.getAuthor().getId()) ? quoted.getContent() : reply.getContent();
+    }
+
+    /**
+     * Whether a text names a ticket by chip or by typed key, outside code.
+     */
+    private boolean isTicketNamedIn(String content) {
+        return !chatTokenParser.parse(content).ticketIds().isEmpty()
+                || !chatTokenParser.extractTicketKeys(content).isEmpty();
+    }
+
+    /**
+     * The tickets a text names, by chip or typed key, that the agent finds among its assigned tickets with its own
+     * rights and that the person can open as well, each once in the order found. A ticket the person cannot open
+     * is left out, so it counts as no ticket and the answer tells nothing about it.
+     */
+    private List<Ticket> findAgentTicketsNamedIn(User agent, User person, UUID organizationId, String content) {
+        List<UUID> chipTicketIds = chatTokenParser.parse(content).ticketIds();
+        List<String> typedKeys = new ArrayList<>();
+        // Keys are stored in upper case and matched exactly, as the chat reads them.
+        for (String typedKey : chatTokenParser.extractTicketKeys(content)) {
+            typedKeys.add(chatTokenParser.normalizeTicketKey(typedKey));
+        }
+        Set<UUID> ticketIdsThePersonCanOpen = new HashSet<>();
+        // The person's own rights: a reply never steers a ticket its author cannot read.
+        for (Ticket ticket : findNamedTicketsOpenableBy(person.getId(), organizationId, chipTicketIds, typedKeys)) {
+            ticketIdsThePersonCanOpen.add(ticket.getId());
+        }
+        Map<UUID, Ticket> agentTicketsById = new LinkedHashMap<>();
+        // The agent's rights and assignment: input is only ever for the agent's own work.
+        for (Ticket ticket : findNamedTicketsOpenableBy(agent.getId(), organizationId, chipTicketIds, typedKeys)) {
+            if (ticketIdsThePersonCanOpen.contains(ticket.getId())
+                    && agentTicketReader.isAgentAssigned(organizationId, ticket.getId(), agent.getId())) {
+                agentTicketsById.put(ticket.getId(), ticket);
+            }
+        }
+        return List.copyOf(agentTicketsById.values());
+    }
+
+    /**
+     * The named tickets a user can open: the chips, then the typed keys.
+     */
+    private List<Ticket> findNamedTicketsOpenableBy(UUID userId, UUID organizationId, List<UUID> chipTicketIds,
+                                                    List<String> typedKeys) {
+        List<Ticket> tickets = new ArrayList<>(ticketQueryService.getAccessibleTickets(userId, organizationId,
+                chipTicketIds));
+        tickets.addAll(ticketQueryService.getAccessibleTicketsByKeys(userId, organizationId, typedKeys));
+        return tickets;
     }
 
     /**
