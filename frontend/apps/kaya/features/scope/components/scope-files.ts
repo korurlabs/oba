@@ -12,6 +12,7 @@ import {
 } from "@/features/versions/schemas";
 
 import type { Owner } from "../schemas";
+import type { ScopeTranslator } from "./scope-source";
 
 export type ScopeFile = {
   path: string;
@@ -191,6 +192,7 @@ export type FileOrigin =
 
 /** The origin of each marked file of a scope, by path; unmarked files are left out. */
 export function fileOrigins(
+  t: ScopeTranslator,
   files: readonly ScopeFile[],
   owners: readonly Owner[]
 ): Map<string, FileOrigin> {
@@ -198,13 +200,16 @@ export function fileOrigins(
     files.flatMap((file: ScopeFile): [string, FileOrigin][] => {
       if (file.overridesPath) {
         const target = file.overridesPath;
-        return [[file.path, { kind: "OVERRIDES", label: `Overrides ${target}`, target }]];
+        return [
+          [file.path, { kind: "OVERRIDES", label: t("origins.overrides", { target }), target }],
+        ];
       }
       if (file.narrowedBy) {
         const by = owners.find((owner: Owner) => owner.id === file.narrowedBy);
-        return [
-          [file.path, { kind: "NARROWED", label: `Narrowed for ${by?.name ?? "a mounted pack"}` }],
-        ];
+        const label = by
+          ? t("origins.narrowedFor", { name: by.name })
+          : t("origins.narrowedForUnknown");
+        return [[file.path, { kind: "NARROWED", label }]];
       }
       return [];
     })

@@ -19,6 +19,7 @@ import {
 // refusal is checked as a reader sees it.
 const messages: Messages = en;
 const t = createTranslator({ locale: "en", messages, namespace: "repositories" });
+const tScope = createTranslator({ locale: "en", messages, namespace: "scope" });
 
 function pack(id: string, parentPackId: string | null = null, required = false): PackResponse {
   return {
@@ -76,7 +77,9 @@ describe("rows of a repository's pack list", () => {
 describe("checkRows", () => {
   /** The rows become the request body in their order, a blank folder as the repository root. */
   test("an empty folder is the repository root, a folder mounts the pack", () => {
-    expect(checkRows(t, [row("a", "village"), row("b", "kagi", " projects/kagi ")])).toEqual({
+    expect(
+      checkRows(t, tScope, [row("a", "village"), row("b", "kagi", " projects/kagi ")])
+    ).toEqual({
       ok: true,
       data: {
         packs: [
@@ -89,7 +92,7 @@ describe("checkRows", () => {
 
   /** A row left without a pack is marked before anything is sent. */
   test("a row without a pack is named", () => {
-    expect(checkRows(t, [row("a", "village"), row("b", "")])).toMatchObject({
+    expect(checkRows(t, tScope, [row("a", "village"), row("b", "")])).toMatchObject({
       ok: false,
       rowKey: "b",
     });
@@ -97,10 +100,13 @@ describe("checkRows", () => {
 
   /** A folder the server would refuse is marked on its own row, with the reason from the folder check. */
   test("an invalid or reserved folder is refused on its row", () => {
-    expect(checkRows(t, [row("a", "kagi", "../kagi")])).toMatchObject({ ok: false, rowKey: "a" });
-    const reserved = checkRows(t, [row("a", "kagi", ".agents/kagi")]);
+    expect(checkRows(t, tScope, [row("a", "kagi", "../kagi")])).toMatchObject({
+      ok: false,
+      rowKey: "a",
+    });
+    const reserved = checkRows(t, tScope, [row("a", "kagi", ".agents/kagi")]);
     expect(reserved).toMatchObject({ ok: false, rowKey: "a" });
-    expect(checkRows(t, [row("a", "kagi", "docs/kagi")])).toMatchObject({
+    expect(checkRows(t, tScope, [row("a", "kagi", "docs/kagi")])).toMatchObject({
       ok: false,
       message:
         "The folder cannot start with .agents, .claude or docs, the folders of the delivered config.",
@@ -110,21 +116,21 @@ describe("checkRows", () => {
   /** Overlapping folders are named in the locale text and marked on the row that adds the overlap. */
   test("a folder given twice or inside another is refused on the later row", () => {
     expect(
-      checkRows(t, [row("a", "kagi", "projects/kagi"), row("b", "kazan", "projects/kagi")])
+      checkRows(t, tScope, [row("a", "kagi", "projects/kagi"), row("b", "kazan", "projects/kagi")])
     ).toEqual({
       ok: false,
       message: "The folder projects/kagi is given twice.",
       rowKey: "b",
     });
     expect(
-      checkRows(t, [row("a", "kagi", "projects"), row("b", "kazan", "projects/kazan")])
+      checkRows(t, tScope, [row("a", "kagi", "projects"), row("b", "kazan", "projects/kazan")])
     ).toEqual({
       ok: false,
       message: "The folders projects and projects/kazan lie inside one another.",
       rowKey: "b",
     });
     expect(
-      checkRows(t, [row("a", "kagi", "projects/kagi"), row("b", "kazan", "projects/kagi2")])
+      checkRows(t, tScope, [row("a", "kagi", "projects/kagi"), row("b", "kazan", "projects/kagi2")])
     ).toMatchObject({
       ok: true,
     });

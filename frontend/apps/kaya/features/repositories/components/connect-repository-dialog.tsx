@@ -83,6 +83,7 @@ export function ConnectRepositoryDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const t = useTranslations("repositories");
+  const tScope = useTranslations("scope");
   const create = useCreateRepository();
   const packs = useOrganizationPacksForPicker(open);
   const [remoteUrl, setRemoteUrl] = useState("");
@@ -109,13 +110,13 @@ export function ConnectRepositoryDialog({
    */
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const checked = checkRows(t, rows);
+    const checked = checkRows(t, tScope, rows);
     if (!checked.ok) {
       setFailure({ message: checked.message, rowKey: checked.rowKey });
       return;
     }
     const chosen = checked.data.packs;
-    const parsed = createRepositoryCreateRequestSchema(t).safeParse({
+    const parsed = createRepositoryCreateRequestSchema(t, tScope).safeParse({
       remoteUrl,
       name,
       packs: chosen.length > 0 ? chosen : undefined,

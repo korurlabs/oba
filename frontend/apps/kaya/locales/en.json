@@ -569,6 +569,18 @@
       "checkValues": "Check the values entered.",
       "cancel": "Cancel",
       "create": "Create"
+    },
+    "origins": {
+      "overrides": "Overrides {target}",
+      "narrowedFor": "Narrowed for {name}",
+      "narrowedForUnknown": "Narrowed for a mounted pack"
+    },
+    "schema": {
+      "folderRequired": "Enter the folder.",
+      "folderTooLong": "A folder has at most {max} characters.",
+      "folderInvalid": "The folder must be 1 to 4 repository-relative segments of letters, digits, '.', '_' or '-', none starting with '.' or '-'.",
+      "folderReserved": "The folder cannot start with .agents, .claude or docs, the folders of the delivered config.",
+      "packsTooMany": "A repository uses at most {max} packs."
     }
   }
 }

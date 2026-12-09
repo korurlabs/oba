@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator, type Messages } from "next-intl";
 
 import { mountNewFileFolder } from "@/features/conventions/components/convention-files";
 import { skillOrigin } from "@/features/skills/components/skill-rows";
+import en from "@/locales/en.json";
 import {
   checkFile,
   isAllowedPath,
@@ -72,6 +74,11 @@ describe("a pack as a mount", () => {
 });
 
 describe("origin badges", () => {
+  // The real English messages, so each badge is checked as a reader sees it.
+  const scopeMessages: Messages = en;
+  const tScope = createTranslator({ locale: "en", messages: scopeMessages, namespace: "scope" });
+
+  /** A narrowed rule names the pack it serves, and an override names the file it replaces. */
   test("a rule narrowed for a mounted pack and an override name what they change", () => {
     const files = [
       file(".agents/rules/core.md", "p-org"),
@@ -81,7 +88,7 @@ describe("origin badges", () => {
       }),
       file(".agents/rules/kagi/own.md", "s-kagi"),
     ];
-    expect(Object.fromEntries(fileOrigins(files, OWNERS))).toEqual({
+    expect(Object.fromEntries(fileOrigins(tScope, files, OWNERS))).toEqual({
       ".agents/rules/11-backend.md": { kind: "NARROWED", label: "Narrowed for kagi" },
       ".agents/rules/kagi/16-api.md": {
         kind: "OVERRIDES",
@@ -91,17 +98,23 @@ describe("origin badges", () => {
     });
   });
 
+  /** A narrowing pack missing from the owner list still gets a badge, with a general name. */
   test("a narrowing pack the list does not hold is named generally", () => {
-    const origins = fileOrigins([file(".agents/rules/x.md", "p-org", { narrowedBy: "gone" })], OWNERS);
+    const origins = fileOrigins(
+      tScope,
+      [file(".agents/rules/x.md", "p-org", { narrowedBy: "gone" })],
+      OWNERS
+    );
     expect(origins.get(".agents/rules/x.md")).toEqual({
       kind: "NARROWED",
       label: "Narrowed for a mounted pack",
     });
   });
 
+  /** Only a narrowed or an overriding file gets an origin badge. */
   test("a file with neither marker has no origin badge", () => {
-    expect(fileOrigins([file("AGENTS.md", "p-org")], OWNERS).size).toBe(0);
-    expect(fileOrigins([], OWNERS).size).toBe(0);
+    expect(fileOrigins(tScope, [file("AGENTS.md", "p-org")], OWNERS).size).toBe(0);
+    expect(fileOrigins(tScope, [], OWNERS).size).toBe(0);
   });
 
   test("a skill's origin names its pack", () => {

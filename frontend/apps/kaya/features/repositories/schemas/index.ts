@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { releaseResponseSchema } from "@/features/releases/schemas";
-import { PACK_LIMITS, repositoryPackItemRequestSchema } from "@/features/scope/schemas";
+import { PACK_LIMITS, createRepositoryPackItemRequestSchema } from "@/features/scope/schemas";
 
 // ── Enum Schemas ───────────────────────────────────────────────────
 export const RepositoryStatusSchema = z.enum(["ACTIVE", "ARCHIVED"]);
@@ -12,10 +12,11 @@ export const RepositoryStatus = RepositoryStatusSchema.enum;
 /**
  * `POST /repositories`: the client checks presence and length of the remote
  * only; the server alone decides whether it has an accepted git form. `t` is
- * the `repositories` translator.
+ * the `repositories` translator, `tScope` the `scope` one of the pack rows.
  */
 export const createRepositoryCreateRequestSchema = (
-  t: (key: string, values?: Record<string, number>) => string
+  t: (key: string, values?: Record<string, number>) => string,
+  tScope: (key: string, values?: Record<string, number>) => string
 ) =>
   z.object({
     remoteUrl: z.string().trim().min(1, t("form.remoteRequired")).max(500, t("form.remoteTooLong")),
@@ -31,7 +32,7 @@ export const createRepositoryCreateRequestSchema = (
      * folder; left out, the first release composes the required packs only.
      */
     packs: z
-      .array(repositoryPackItemRequestSchema)
+      .array(createRepositoryPackItemRequestSchema(tScope))
       .max(
         PACK_LIMITS.repositoryPacksMax,
         t("form.packsTooMany", { max: PACK_LIMITS.repositoryPacksMax })

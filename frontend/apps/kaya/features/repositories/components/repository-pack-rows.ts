@@ -1,9 +1,10 @@
 import type { useTranslations } from "next-intl";
 
 import { flattenPackTree, ownersOf, packTree } from "@/features/scope/components/owners";
+import type { ScopeTranslator } from "@/features/scope/components/scope-source";
 import {
-  mountFolderSchema,
-  repositoryPackUpdateRequestSchema,
+  createMountFolderSchema,
+  createRepositoryPackUpdateRequestSchema,
   type PackResponse,
   type RepositoryPackEntryResponse,
   type RepositoryPackUpdateRequest,
@@ -84,7 +85,11 @@ function inside(folder: string, other: string): boolean {
  * mounted pack that another used pack inherits, a rule not scoped to its
  * folder), so its refusal is shown too.
  */
-export function checkRows(t: RepositoriesTranslator, rows: readonly PackRow[]): RowsCheck {
+export function checkRows(
+  t: RepositoriesTranslator,
+  tScope: ScopeTranslator,
+  rows: readonly PackRow[]
+): RowsCheck {
   const folders: { key: string; folder: string }[] = [];
   for (const row of rows) {
     if (row.packId === "") {
@@ -92,7 +97,7 @@ export function checkRows(t: RepositoriesTranslator, rows: readonly PackRow[]): 
     }
     const typed = row.folder.trim();
     if (typed === "") continue;
-    const parsed = mountFolderSchema.safeParse(typed);
+    const parsed = createMountFolderSchema(tScope).safeParse(typed);
     if (!parsed.success) {
       return {
         ok: false,
@@ -118,7 +123,7 @@ export function checkRows(t: RepositoriesTranslator, rows: readonly PackRow[]): 
     }
     folders.push({ key: row.key, folder: parsed.data });
   }
-  const parsed = repositoryPackUpdateRequestSchema.safeParse({
+  const parsed = createRepositoryPackUpdateRequestSchema(tScope).safeParse({
     packs: rows.map((row: PackRow) => ({
       packId: row.packId,
       rootPath: row.folder.trim() === "" ? null : row.folder.trim(),

@@ -9,7 +9,8 @@ import { createRepositoryCreateRequestSchema, repositoryCreateResponseSchema } f
 // message is checked as a reader sees it.
 const messages: Messages = en;
 const t = createTranslator({ locale: "en", messages, namespace: "repositories" });
-const repositoryCreateRequestSchema = createRepositoryCreateRequestSchema(t);
+const tScope = createTranslator({ locale: "en", messages, namespace: "scope" });
+const repositoryCreateRequestSchema = createRepositoryCreateRequestSchema(t, tScope);
 
 describe("repositoryCreateRequestSchema", () => {
   test("trims the remote and keeps a name", () => {

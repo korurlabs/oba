@@ -64,6 +64,7 @@ function PacksForm({
   onCancel: () => void;
 }) {
   const t = useTranslations("repositories");
+  const tScope = useTranslations("scope");
   const tRoot = useTranslations();
   const update = useUpdateRepositoryPacks();
   const [rows, setRows] = useState<PackRow[]>(() =>
@@ -80,7 +81,7 @@ function PacksForm({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const checked = checkRows(t, rows);
+    const checked = checkRows(t, tScope, rows);
     if (!checked.ok) {
       setFailure({ message: checked.message, rowKey: checked.rowKey });
       return;

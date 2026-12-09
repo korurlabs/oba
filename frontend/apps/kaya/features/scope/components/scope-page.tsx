@@ -139,6 +139,7 @@ function ScopeSource({ ready, compact = false }: { ready: ReadyScope; compact?: 
  */
 export function ScopePage({ title, description, children, variant = "list" }: ScopePageProps) {
   const t = useTranslations("scope.page");
+  const tScope = useTranslations("scope");
   const list = variant === "list";
   const scopeState = useScope();
   const owners = scopeState.loading || scopeState.error !== null ? undefined : scopeState.owners;
@@ -216,7 +217,7 @@ export function ScopePage({ title, description, children, variant = "list" }: Sc
       scope: scopeState.scope,
       options: scopeState.options,
       edit,
-      origins: fileOrigins(files, content.owners),
+      origins: fileOrigins(tScope, files, content.owners),
       effective: effectiveByItem(items),
       inherited: listInherited,
       inheritedFilter:
