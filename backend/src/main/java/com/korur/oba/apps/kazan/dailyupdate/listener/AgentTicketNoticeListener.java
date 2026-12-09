@@ -74,7 +74,7 @@ public class AgentTicketNoticeListener {
                     event.agentUserId(), event.recipientUserIds());
             // The notice is posted in the agent's name, so the agent must pass every check a person's post passes.
             User agent = dailyUpdateValidator.ensureAgentMayPost(event.organizationId(), event.agentUserId());
-            // The notice leads with the ticket's key; a ticket deleted since gets no notice.
+            // The notice names the ticket by its key; a ticket deleted since gets no notice.
             Ticket ticket = ticketQueryService.getEntityById(event.ticketId());
             // Post the notice in the agent's thread of the day in the Updates channel, naming the recipients.
             dailyUpdateService.postAgentNotice(agent, event.organizationId(), ticket.getKey(), event.text(),

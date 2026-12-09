@@ -380,6 +380,14 @@ public final class AgentRunConstant {
     public static final String LIST_SEPARATOR = ", ";
     public static final String FIELD_WAITING_FOR_TICKET_ID = "waitingForTicketId";
     public static final String COMMENT_BUILD_WAITS = "Build waits for %s: shared files %s";
+
+    /**
+     * The owner's notice of a build that waits, with the absolute link of the ticket's agent runs in Kaya. The
+     * notice is read by the whole organization in the Updates channel, so it names neither the shared files nor
+     * the other ticket, which may sit on a board the reader cannot open; the ticket comment keeps both.
+     */
+    public static final String NOTICE_BUILD_WAITS = "The build waits for another ticket's build on the same files: "
+            + "see [the ticket's agent runs in Kaya](%s).";
     public static final String COMMENT_PLAN_REJECTED_TOO_OFTEN = "Plan v%d was rejected. The ticket has %d rejected "
             + "plan versions, so no new plan run is queued. Clarify the ticket, then press Start on "
             + "[the ticket's agent runs in Kaya](%s).";

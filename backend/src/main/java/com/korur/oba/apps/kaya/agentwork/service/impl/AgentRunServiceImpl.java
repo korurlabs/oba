@@ -1264,14 +1264,17 @@ public class AgentRunServiceImpl implements AgentRunService {
             if (blockingTicket != null && blockingTicket.key() != null) {
                 blockingKey = blockingTicket.key();
             }
-            // The build waits for another ticket: say so on the ticket, and tell the agent's owner directly,
-            // because a ticket comment alone reaches nobody.
+            // The build waits for another ticket: say so on the ticket, with the other ticket and the shared files.
             String buildWaits = String.format(AgentRunConstant.COMMENT_BUILD_WAITS, blockingKey,
                     String.join(AgentRunConstant.LIST_SEPARATOR, overlap.paths()));
             agentRunTicketReporter.comment(plan.row().getOrganizationId(), plan.row().getAgentUserId(),
                     plan.row().getTicketId(), buildWaits);
+            // A ticket comment alone reaches nobody, so the agent's owner is told too. The whole organization reads
+            // that notice, so it carries only the fact and the link to the ticket's runs, not the files or the
+            // other ticket.
             agentRunTicketReporter.notifyOwner(plan.row().getOrganizationId(), plan.row().getAgentUserId(),
-                    plan.row().getTicketId(), buildWaits);
+                    plan.row().getTicketId(), String.format(AgentRunConstant.NOTICE_BUILD_WAITS,
+                            agentRunTicketReporter.ticketRunsUrl(ticket.boardId(), plan.row().getTicketId())));
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.BUILD_WAITS,
                     run.getId(), plan.row().getTicketId(), blockingTicketId, overlap.paths());
             return true;

@@ -2694,16 +2694,27 @@ class AgentRunServiceImplUnitTest {
 
         /**
          * An approval whose plan shares a file with another ticket's build tells the agent's owner, through the ticket
-         * reporter and for this ticket, the same text the ticket comment carries.
+         * reporter and for this ticket, that the build waits, with the link to this ticket's runs in Kaya. The whole
+         * organization reads that notice, so it names neither the shared files nor the other ticket's key; the
+         * ticket comment keeps both.
          */
         @Test
-        @DisplayName("An approved plan that shares files with another ticket's build tells the owner the build waits")
-        void anotherTicketBuildsOnTheSameFiles_tellsTheOwnerTheBuildWaits() {
-            // Arrange: an approved newest version whose files overlap the build of KZN-3, and an agent that fires.
-            decidedPlan(PlanReviewState.APPROVED, 1, 1);
+        @DisplayName("An approved plan that shares files with another ticket's build tells the owner the build waits, "
+                + "with the link to the ticket's runs and without the files or the other ticket")
+        void anotherTicketBuildsOnTheSameFiles_tellsTheOwnerTheBuildWaitsWithoutTheFilesOrTheOtherTicket() {
+            // Arrange
+            // The approved newest version of a ticket on its own board.
+            AgentTicketView ticket = ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId);
+            AgentPlanVersionView plan = planOnLockedTicket(PlanReviewState.APPROVED, 1, ticket);
+            when(agentPlanReader.findLatest(ticketId)).thenReturn(Optional.of(plan));
+            // This ticket's runs page in Kaya, on this ticket's board.
+            String runsUrl = "https://kaya.example.com/runs/boards/board/tickets/ticket";
+            when(agentRunTicketReporter.ticketRunsUrl(ticket.boardId(), ticketId)).thenReturn(runsUrl);
+            // No open run and no build yet on the ticket, and an agent that fires.
             openRun(false);
             when(agentRunRepository.existsByPlanIdAndKind(planId, AgentRunKind.BUILD)).thenReturn(false);
             ownerFiresAndRunIsStored();
+            // The plan's files overlap the build of KZN-3, another ticket.
             when(fileScopeOverlap.findOverlap(any(AgentPlanVersion.class)))
                     .thenReturn(Optional.of(new FileScopeOverlapInternal(otherTicketId, List.of(SHARED_PATH))));
             when(agentTicketReader.findLive(organizationId, otherTicketId)).thenReturn(Optional.of(
@@ -2713,9 +2724,10 @@ class AgentRunServiceImplUnitTest {
             // Act: queue the work that follows the decision.
             service.queueAfterDecision(organizationId, ticketId, planId);
 
-            // Assert: the owner is told the build waits for KZN-3, with the text of the ticket comment.
+            // Assert: the owner is told only that the build waits, with the link to this ticket's runs.
             verify(agentRunTicketReporter).notifyOwner(organizationId, agentId, ticketId,
-                    "Build waits for KZN-3: shared files backend/src/");
+                    "The build waits for another ticket's build on the same files: "
+                            + "see [the ticket's agent runs in Kaya](" + runsUrl + ").");
         }
 
         /**

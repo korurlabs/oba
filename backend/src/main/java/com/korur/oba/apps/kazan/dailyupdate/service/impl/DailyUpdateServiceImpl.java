@@ -21,6 +21,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
 import com.korur.oba.apps.kazan.chat.constant.service.ChatServiceLogConstant;
+import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatMessageService;
 import com.korur.oba.apps.kazan.chat.service.ChatThreadService;
@@ -44,6 +45,8 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.time.BusinessCalendar;
+import com.korur.oba.shrine.access.enums.App;
+import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
@@ -78,6 +81,8 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
     private final ChatMessageService chatMessageService;
     private final ChatChannelQueryService chatChannelQueryService;
     private final ChatThreadService chatThreadService;
+    private final ChatTokenParser chatTokenParser;
+    private final AppAccessQueryService appAccessQueryService;
     private final BusinessCalendar businessCalendar;
     private final LoggingService loggingService;
 
@@ -173,8 +178,8 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
                 agent.getId(), ticketKey, recipientUserIds);
         // An agent's notices go to the Updates channel, where the team reads what happened during the day.
         UUID updatesChannelId = chatChannelQueryService.findDailyUpdateChannelId(organizationId).orElse(null);
-        // Only people who can read that channel are named, so one recipient who cannot never costs the others
-        // their notice.
+        // Only people who can read that channel and may open Kazan are named, so one recipient who cannot never
+        // costs the others their notice.
         List<UUID> recipientsWhoCanRead = findRecipientsWhoCanRead(organizationId, updatesChannelId,
                 recipientUserIds);
         // A notice is posted only in an Updates channel and only for someone who can read it; the validator logs a
@@ -184,7 +189,7 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
         // Every notice of a business day goes under one root of the agent, so the channel shows one entry per
         // agent and day.
         UUID todaysRootId = postTodaysRoot(noticeToPost, agent, organizationId, updatesChannelId);
-        // The reply names the ticket, says what happened and, after the label, mentions each person who must act.
+        // The reply mentions each person who must act after the label, then names the ticket and says what happened.
         String noticeReply = buildNoticeReply(ticketKey, text, recipientLabel, recipientsWhoCanRead);
         // The notice is a reply in the thread under today's root, so the day's notices stay together.
         UUID postedNoticeId = postTheNoticeUnderTodaysRoot(todaysRootId, agent, organizationId, noticeReply);
@@ -211,7 +216,8 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
     }
 
     /**
-     * The recipients who can read the Updates channel, in the order given; nobody without that channel.
+     * The recipients who can read the Updates channel and may open Kazan, in the order given; nobody without that
+     * channel. The chat refuses a mention of anyone else, so one such recipient would cost the others the notice.
      */
     private List<UUID> findRecipientsWhoCanRead(UUID organizationId, UUID updatesChannelId,
                                                 Collection<UUID> recipientUserIds) {
@@ -226,6 +232,14 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
                 recipientsWhoCanRead.add(recipientUserId);
             }
         }
+        // Without a reader left, nobody's Kazan access is read.
+        if (recipientsWhoCanRead.isEmpty()) {
+            return recipientsWhoCanRead;
+        }
+        // The channel's reader check leaves out the Kazan grant, which the chat also asks of a mentioned person,
+        // so keep only the readers who may open Kazan.
+        recipientsWhoCanRead.retainAll(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN,
+                recipientsWhoCanRead));
         return recipientsWhoCanRead;
     }
 
@@ -245,18 +259,33 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
     }
 
     /**
-     * The text of the notice's reply: the ticket's key and the text, and below them the label with a mention of
-     * each recipient, written as a person writes a mention in the chat.
+     * The text of the notice's reply: on the first line the label with a mention of each recipient, written as a
+     * person writes a mention in the chat, and below it the ticket's key and the text. The mentions lead, so
+     * nothing in the text, such as a code block left open, can hide them.
+     *
+     * The text can carry what the agent's session reported, such as its link, so every user and ticket token in
+     * it is written as plain text: it mentions nobody beyond the recipients, and refers to no ticket, which the
+     * chat would refuse the whole reply for when the agent cannot open it. Only the text is cut, so the
+     * mentions and the key always fit in one chat message.
      */
-    private static String buildNoticeReply(String ticketKey, String text, String recipientLabel,
-                                           List<UUID> recipientsWhoCanRead) {
+    private String buildNoticeReply(String ticketKey, String text, String recipientLabel,
+                                    List<UUID> recipientsWhoCanRead) {
         List<String> mentions = new ArrayList<>();
         // Mention each person who must act.
         for (UUID recipientUserId : recipientsWhoCanRead) {
             mentions.add(ChatConstant.TOKEN_USER_PREFIX + recipientUserId + ChatConstant.TOKEN_SUFFIX);
         }
-        return String.format(DailyUpdateConstant.AGENT_NOTICE_REPLY, ticketKey, text, recipientLabel,
-                String.join(DailyUpdateConstant.AGENT_NOTICE_MENTION_SEPARATOR, mentions));
+        String replyBeforeTheText = String.format(DailyUpdateConstant.AGENT_NOTICE_REPLY_BEFORE_TEXT, recipientLabel,
+                String.join(DailyUpdateConstant.AGENT_NOTICE_MENTION_SEPARATOR, mentions), ticketKey);
+        // No user is looked up and no ticket is known, so each user token reads "@unknown member" and each ticket
+        // token "#unknown ticket"; "@everyone" and "@here" stay as words.
+        String plainText = chatTokenParser.renderPlain(text, Map.of(), Map.of());
+        // The text gets what the chat's limit leaves after the mentions and the key, and never less than nothing:
+        // mentions that fill the limit alone are more than the chat accepts, and it refuses the reply for them.
+        int roomForTheText = Math.max(0, ChatConstant.MAX_CONTENT_LENGTH - replyBeforeTheText.length()
+                - DailyUpdateConstant.AGENT_NOTICE_ELLIPSIS.length());
+        return replyBeforeTheText + chatTokenParser.truncate(plainText, roomForTheText,
+                DailyUpdateConstant.AGENT_NOTICE_ELLIPSIS);
     }
 
     /**

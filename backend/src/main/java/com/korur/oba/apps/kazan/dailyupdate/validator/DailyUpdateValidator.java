@@ -251,6 +251,7 @@ public class DailyUpdateValidator {
      *         membership or the organization is disabled, the role is below MEMBER or Kazan is not granted
      */
     public User ensureAgentMayPost(UUID organizationId, UUID agentUserId) {
+        // The notice is posted in the agent's name, so the agent must still belong to the organization.
         User agent = userQueryService.findAgent(organizationId, agentUserId).orElseThrow(() -> {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, DailyUpdateExceptionLogConstant.AGENT_NOT_FOUND,
                     organizationId, agentUserId);

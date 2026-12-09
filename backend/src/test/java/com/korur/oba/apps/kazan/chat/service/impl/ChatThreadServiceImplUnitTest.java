@@ -798,13 +798,6 @@ class ChatThreadServiceImplUnitTest {
             return postedReply;
         }
 
-        /** The reply's send request as the chat got it. */
-        private ChatMessageCreateRequest sentReply() {
-            ArgumentCaptor<ChatMessageCreateRequest> captor = ArgumentCaptor.forClass(ChatMessageCreateRequest.class);
-            verify(chatMessageService).postMessage(eq(user), eq(organizationId), captor.capture(), eq(List.of()));
-            return captor.getValue();
-        }
-
         /**
          * A message without a thread gets one started in the sender's name, and the reply is sent into that
          * thread, in its channel, with the text and the sender's nonce.
@@ -828,7 +821,10 @@ class ChatThreadServiceImplUnitTest {
 
             // Assert: a thread was started, and the reply went into it with the text and the nonce.
             verify(chatThreadRepository).insertIfAbsent(any(), any(), any(), any(), any(), any(), any(), anyInt());
-            ChatMessageCreateRequest sent = sentReply();
+            ArgumentCaptor<ChatMessageCreateRequest> sentReply =
+                    ArgumentCaptor.forClass(ChatMessageCreateRequest.class);
+            verify(chatMessageService).postMessage(eq(user), eq(organizationId), sentReply.capture(), eq(List.of()));
+            ChatMessageCreateRequest sent = sentReply.getValue();
             assertThat(sent.threadId()).isEqualTo(startedThreadId);
             assertThat(sent.content()).isEqualTo(REPLY);
             assertThat(sent.clientNonce()).isEqualTo(NONCE);
@@ -852,7 +848,10 @@ class ChatThreadServiceImplUnitTest {
 
             // Assert: no thread was started, and the reply went into the existing thread and its channel.
             verifyNoInsert();
-            ChatMessageCreateRequest sent = sentReply();
+            ArgumentCaptor<ChatMessageCreateRequest> sentReply =
+                    ArgumentCaptor.forClass(ChatMessageCreateRequest.class);
+            verify(chatMessageService).postMessage(eq(user), eq(organizationId), sentReply.capture(), eq(List.of()));
+            ChatMessageCreateRequest sent = sentReply.getValue();
             assertThat(sent.threadId()).isEqualTo(existing.getId());
             assertThat(sent.channelId()).isEqualTo(existing.getChannelId());
         }
@@ -879,7 +878,10 @@ class ChatThreadServiceImplUnitTest {
             service.replyInThread(user, organizationId, root.getId(), REPLY, NONCE);
 
             // Assert: the reply went into the winner's thread.
-            assertThat(sentReply().threadId()).isEqualTo(winner.getId());
+            ArgumentCaptor<ChatMessageCreateRequest> sentReply =
+                    ArgumentCaptor.forClass(ChatMessageCreateRequest.class);
+            verify(chatMessageService).postMessage(eq(user), eq(organizationId), sentReply.capture(), eq(List.of()));
+            assertThat(sentReply.getValue().threadId()).isEqualTo(winner.getId());
         }
     }
 }

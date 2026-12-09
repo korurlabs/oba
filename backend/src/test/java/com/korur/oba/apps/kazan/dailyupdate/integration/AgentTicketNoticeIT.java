@@ -122,10 +122,11 @@ class AgentTicketNoticeIT extends AbstractAgentIT {
 
         /**
          * Two notices of one agent on one business day share one root message, one thread on it and two replies.
-         * Each reply starts with the ticket's key and carries a mention row for each recipient.
+         * Each reply starts with the label line, then holds the ticket's key on the next line, and carries a
+         * mention row for each recipient.
          */
         @Test
-        @DisplayName("Two notices of one agent on one day make one root, one thread and two replies, each led by the ticket's key and mentioning the recipients")
+        @DisplayName("Two notices of one agent on one day make one root, one thread and two replies, each led by the label, mentioning the recipients, then the ticket's key")
         void twoNoticesOnOneDay_giveOneRootOneThreadAndTwoRepliesWithMentions() {
             // Arrange: the owner and the admin are the recipients; the Updates channel and the ticket exist.
             User owner = tenant.owner().getUser();
@@ -138,7 +139,8 @@ class AgentTicketNoticeIT extends AbstractAgentIT {
                             + "AND thread_id IS NOT NULL", updatesChannelId)));
             publishNotice("The run ended", owner, admin);
 
-            // Assert: one root, one thread, two replies that lead with the key and mention both recipients.
+            // Assert: one root, one thread, two replies that lead with the label, mention both recipients and
+            // then name the ticket by its key.
             Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
                 List<UUID> roots = rootMessageIds();
                 assertEquals(1, roots.size());
@@ -153,7 +155,8 @@ class AgentTicketNoticeIT extends AbstractAgentIT {
                 for (UUID reply : replies) {
                     String content = jdbcTemplate.queryForObject(
                             "SELECT content FROM kazan.chat_messages WHERE id = ?", String.class, reply);
-                    assertTrue(content.startsWith(ticketKey + ": "), content);
+                    assertTrue(content.startsWith(NOTICE_LABEL + ": "), content);
+                    assertTrue(content.contains("\n" + ticketKey + ": "), content);
                     assertEquals(1L, mentionRows(reply, owner.getId()));
                     assertEquals(1L, mentionRows(reply, admin.getId()));
                 }

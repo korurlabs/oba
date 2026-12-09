@@ -294,7 +294,7 @@ class DailyUpdateValidatorUnitTest {
             User agent = anAgent(UserStatus.ACTIVE);
             when(userQueryService.findAgent(organizationId, agentUserId)).thenReturn(Optional.of(agent));
 
-            // Act
+            // Act: the agent's right to post is checked.
             User checked = validator.ensureAgentMayPost(organizationId, agentUserId);
 
             // Assert: the agent is returned after the organization, role and app check.
@@ -310,7 +310,7 @@ class DailyUpdateValidatorUnitTest {
             // Arrange: the organization has no such agent.
             when(userQueryService.findAgent(organizationId, agentUserId)).thenReturn(Optional.empty());
 
-            // Act and Assert
+            // Act and Assert: an agent the organization does not have is not found, and no access is checked.
             assertThatThrownBy(() -> validator.ensureAgentMayPost(organizationId, agentUserId))
                     .isInstanceOf(NotFoundException.class);
             verifyNoInteractions(organizationAccessService);
@@ -324,7 +324,7 @@ class DailyUpdateValidatorUnitTest {
             when(userQueryService.findAgent(organizationId, agentUserId))
                     .thenReturn(Optional.of(anAgent(UserStatus.DISABLED)));
 
-            // Act and Assert
+            // Act and Assert: a disabled agent is refused, and no access is checked.
             assertThatThrownBy(() -> validator.ensureAgentMayPost(organizationId, agentUserId))
                     .isInstanceOf(ForbiddenException.class);
             verifyNoInteractions(organizationAccessService);
@@ -340,7 +340,7 @@ class DailyUpdateValidatorUnitTest {
             doThrow(new ForbiddenException(ExceptionSecurityError.FORBIDDEN)).when(organizationAccessService)
                     .verifyOrganizationAccess(organizationId, agentUserId, OrganizationMemberRole.MEMBER, App.KAZAN);
 
-            // Act and Assert
+            // Act and Assert: the agent is refused as the access check refused it.
             assertThatThrownBy(() -> validator.ensureAgentMayPost(organizationId, agentUserId))
                     .isInstanceOf(ForbiddenException.class);
         }
@@ -357,11 +357,11 @@ class DailyUpdateValidatorUnitTest {
         @Test
         @DisplayName("A channel and a reader make the notice postable")
         void channelAndReader_isPostable() {
-            // Act
+            // Act: a notice with an Updates channel and one reader is weighed.
             boolean postable = validator.isAgentNoticePostable(organizationId, agentUserId, "KZN-7",
                     UUID.randomUUID(), List.of(UUID.randomUUID()));
 
-            // Assert
+            // Assert: the notice is postable.
             assertThat(postable).isTrue();
         }
 
@@ -369,11 +369,11 @@ class DailyUpdateValidatorUnitTest {
         @Test
         @DisplayName("Without an Updates channel the notice is not postable")
         void noChannel_isNotPostable() {
-            // Act
+            // Act: a notice without an Updates channel is weighed.
             boolean postable = validator.isAgentNoticePostable(organizationId, agentUserId, "KZN-7", null,
                     List.of());
 
-            // Assert
+            // Assert: the notice is not postable.
             assertThat(postable).isFalse();
         }
 
@@ -381,11 +381,11 @@ class DailyUpdateValidatorUnitTest {
         @Test
         @DisplayName("Without a recipient who can read the channel the notice is not postable")
         void noReader_isNotPostable() {
-            // Act
+            // Act: a notice with an Updates channel and no reader is weighed.
             boolean postable = validator.isAgentNoticePostable(organizationId, agentUserId, "KZN-7",
                     UUID.randomUUID(), List.of());
 
-            // Assert
+            // Assert: the notice is not postable.
             assertThat(postable).isFalse();
         }
     }

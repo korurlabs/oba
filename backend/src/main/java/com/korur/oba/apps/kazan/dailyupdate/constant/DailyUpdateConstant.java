@@ -225,11 +225,18 @@ public final class DailyUpdateConstant {
     public static final String AGENT_NOTICE_ROOT_NONCE = "%s:%s";
 
     /**
-     * Text of an agent's notice in the thread of its root: the ticket's key and the notice, and on a line of its
-     * own the label and the people it names, as in "KZN-7: Plan v2 is waiting for approval" followed by
-     * "Reviewer: @Ada @Alan". Chat shows the key as a link for a reader who may open the ticket.
+     * Start of an agent's notice in the thread of its root, before the notice's text: on the first line the label
+     * and the people it names, and on the second the ticket's key, as in "Reviewer: @Ada @Alan" followed by
+     * "KZN-7: Plan v2 is waiting for approval". The mentions lead, so nothing in the text, such as a code block
+     * left open, can hide them; the text comes last, so only the text is cut to fit one chat message. Chat shows
+     * the key as a link for a reader who may open the ticket.
      */
-    public static final String AGENT_NOTICE_REPLY = "%s: %s\n%s: %s";
+    public static final String AGENT_NOTICE_REPLY_BEFORE_TEXT = "%s: %s\n%s: ";
+
+    /**
+     * Ends the text of an agent's notice that was cut to fit one chat message.
+     */
+    public static final String AGENT_NOTICE_ELLIPSIS = "…";
 
     /**
      * Separator between the mentions of the people an agent's notice names.

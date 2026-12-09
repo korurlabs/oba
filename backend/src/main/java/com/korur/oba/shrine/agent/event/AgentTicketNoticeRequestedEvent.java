@@ -21,7 +21,7 @@ import java.util.UUID;
  * that cannot be posted never refuses the change.
  *
  * @param organizationId   organization of the ticket's board
- * @param ticketId         the ticket the notice is about; its key leads the notice
+ * @param ticketId         the ticket the notice is about; its key leads the notice's text
  * @param agentUserId      the agent that posts the notice, in its own name
  * @param text             what the people must know or do, with the link to act on
  * @param recipientLabel   why the people are named, such as "Owner"; it leads the line that mentions them
