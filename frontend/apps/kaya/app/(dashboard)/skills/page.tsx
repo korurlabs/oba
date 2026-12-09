@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { SkillsPage } from "@/features/skills/components";
 import { legacySkillRedirect } from "@/features/skills/components/skill-links";
 
-export const metadata: Metadata = {
-  title: "Skills",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("pages.titles");
+  return { title: t("skills") };
+}
 
 type SkillsRouteProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;

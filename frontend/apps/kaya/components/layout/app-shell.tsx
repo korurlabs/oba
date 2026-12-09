@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
@@ -14,7 +15,7 @@ import { ChangeModeFrame, OpenChangeProvider } from "@/features/versions/compone
 import { useIdentity } from "@/lib/identity/identity-context";
 import type { MembershipResponse } from "@/lib/identity/schemas";
 
-import { guardNavigation, KAYA_NAV_SECTIONS, KAYA_CHANGES_ITEM } from "./kaya-sidebar";
+import { guardNavigation, kayaChangesItem, kayaNavSections } from "./kaya-sidebar";
 import { KayaLogo } from "./kaya-logo";
 
 export type AppShellProps = {
@@ -53,6 +54,7 @@ function KayaOrganizationSelector() {
  * the whole window. A menu link asks first while a config edit is unsaved.
  */
 export function AppShell({ children }: AppShellProps) {
+  const t = useTranslations("shell");
   // Profile is Account's page; Kaya has none of its own. Read on render,
   // because the account origin arrives with the run-time config.
   const profileHref = ACCOUNT_LINKS.profile;
@@ -61,7 +63,7 @@ export function AppShell({ children }: AppShellProps) {
     <OpenChangeProvider>
       <SkyAppShell
         logo={<KayaLogo className="h-6 w-auto sm:h-7" />}
-        homeLabel="Kaya home"
+        homeLabel={t("homeLabel")}
         actions={
           <>
             <ChangeControl />
@@ -70,8 +72,8 @@ export function AppShell({ children }: AppShellProps) {
             <ProfileDropdown profileHref={profileHref} />
           </>
         }
-        sections={KAYA_NAV_SECTIONS}
-        footerItems={[KAYA_CHANGES_ITEM]}
+        sections={kayaNavSections(t)}
+        footerItems={[kayaChangesItem(t)]}
         footerMark={
           <Image
             src="/assets/korur-mark.png"

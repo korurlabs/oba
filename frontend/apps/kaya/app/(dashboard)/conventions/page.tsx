@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { ConventionsPage } from "@/features/conventions/components";
 import { legacyConventionRedirect } from "@/features/conventions/components/convention-links";
 
-export const metadata: Metadata = {
-  title: "Conventions",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("pages.titles");
+  return { title: t("conventions") };
+}
 
 type ConventionsRouteProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;

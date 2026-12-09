@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { RuleDetail } from "@/features/rules/components";
 import { kindOfSegment } from "@/features/rules/components/rule-links";
 
-export const metadata: Metadata = {
-  title: "Rules file",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("pages.titles");
+  return { title: t("rulesFile") };
+}
 
 type RuleFileRouteProps = {
   params: Promise<{ kind: string; id: string }>;

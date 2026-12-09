@@ -1,0 +1,16 @@
+import type { Messages } from "next-intl";
+
+import sharedMessages from "@oba/shared/locales/en";
+
+import appMessages from "@/locales/en.json";
+
+/**
+ * Kaya is English only. The shared top bar (organization selector, app
+ * switcher, user menu) takes its words from the shared messages and Kaya's
+ * own pages from `locales/en.json`, so both are given without locale routing,
+ * Kaya's on top as in the other apps. The client provider, the server request
+ * config and the helpers that build text outside React all read this one
+ * object, so a word reads the same wherever it is rendered.
+ */
+export const LOCALE = "en";
+export const messages: Messages = { ...sharedMessages, ...appMessages };
