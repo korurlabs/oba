@@ -413,6 +413,14 @@ public final class AgentRunConstant {
      */
     public static final String NOTICE_BUILD_WAITS = "The build waits for another ticket's build on the same files: "
             + "see [the ticket's agent runs in Kaya](%s).";
+    public static final String COMMENT_PLAN_REJECTED_TOO_OFTEN = "Plan v%d was rejected. The ticket has %d rejected "
+            + "plan versions, so no new plan run is queued. Clarify the ticket, then press Start on "
+            + "[the ticket's agent runs in Kaya](%s).";
+    public static final String COMMENT_PLAN_RUN_CAP_REACHED = "Plan v%d was rejected. No new plan run is queued: the "
+            + "ticket used its %d plan runs of the last 24 hours. Press Start on [the ticket's agent runs in Kaya](%s) "
+            + "later.";
+    public static final String COMMENT_DECISION_NOT_QUEUED = "Plan v%d was %s, but no run was queued: the agent is no "
+            + "longer assigned or cannot be started.";
 
     // ── Morning reminders of the tickets that wait for people ───────────────
     // Each has the absolute link of the ticket's agent runs in Kaya. The whole organization reads a reminder in the
@@ -435,14 +443,6 @@ public final class AgentRunConstant {
      */
     public static final String REMINDER_RETRY = "The agent's last run did not finish and the ticket is back in TODO: "
             + "retry it or take the ticket over on [the ticket's agent runs in Kaya](%s).";
-    public static final String COMMENT_PLAN_REJECTED_TOO_OFTEN = "Plan v%d was rejected. The ticket has %d rejected "
-            + "plan versions, so no new plan run is queued. Clarify the ticket, then press Start on "
-            + "[the ticket's agent runs in Kaya](%s).";
-    public static final String COMMENT_PLAN_RUN_CAP_REACHED = "Plan v%d was rejected. No new plan run is queued: the "
-            + "ticket used its %d plan runs of the last 24 hours. Press Start on [the ticket's agent runs in Kaya](%s) "
-            + "later.";
-    public static final String COMMENT_DECISION_NOT_QUEUED = "Plan v%d was %s, but no run was queued: the agent is no "
-            + "longer assigned or cannot be started.";
 
     // ── Direct messages from the agent to the person who made an assignment ────
 

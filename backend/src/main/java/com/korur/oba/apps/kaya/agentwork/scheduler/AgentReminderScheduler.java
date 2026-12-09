@@ -54,6 +54,7 @@ public class AgentReminderScheduler {
     @Scheduled(cron = AgentRunConstant.REMINDER_CRON, zone = BusinessCalendar.ZONE_ID)
     public void remindWaitingTickets() {
         List<AgentWaitingTicket> waitingTickets;
+        // Read every ticket that waits for people; when the read fails, nobody is reminded today.
         try {
             waitingTickets = agentRunQueryService.listWaitingTickets();
         } catch (RuntimeException e) {
@@ -63,20 +64,12 @@ public class AgentReminderScheduler {
                     e);
             return;
         }
-        // One reminder lists all of an agent's waiting tickets, so the tickets are grouped per agent; an agent
-        // has one organization, so the agent alone is the key. The order of the list is kept.
-        Map<UUID, List<AgentWaitingTicket>> ticketsByAgent = new LinkedHashMap<>();
-        for (AgentWaitingTicket waitingTicket : waitingTickets) {
-            List<AgentWaitingTicket> ticketsOfTheAgent = ticketsByAgent.get(waitingTicket.agentUserId());
-            // The first waiting ticket of an agent starts that agent's list.
-            if (ticketsOfTheAgent == null) {
-                ticketsOfTheAgent = new ArrayList<>();
-                ticketsByAgent.put(waitingTicket.agentUserId(), ticketsOfTheAgent);
-            }
-            ticketsOfTheAgent.add(waitingTicket);
-        }
+        // One reminder lists all of an agent's waiting tickets, so the tickets are grouped per agent.
+        Map<UUID, List<AgentWaitingTicket>> ticketsByAgent = selectWaitingTicketsOfEachAgent(waitingTickets);
+        // Count the reminders asked for and the ones that failed, for the run's closing log.
         int requested = 0;
         int failed = 0;
+        // Ask for each agent's reminder on its own, so one failure stops no other agent's reminder.
         for (Map.Entry<UUID, List<AgentWaitingTicket>> agentTickets : ticketsByAgent.entrySet()) {
             UUID organizationId = agentTickets.getValue().get(0).organizationId();
             try {
@@ -92,7 +85,29 @@ public class AgentReminderScheduler {
                         e, agentTickets.getKey(), organizationId);
             }
         }
+        // Record how many tickets and agents the run covered and how many reminders failed, so a missing
+        // reminder can be traced to its run.
         loggingService.info(LOG_PREFIX, LogLayer.SCHEDULER, AgentReminderSchedulerLogConstant.RUN_COMPLETED,
                 waitingTickets.size(), ticketsByAgent.size(), requested, failed);
+    }
+
+    /**
+     * The waiting tickets of each agent, agents in the order of their first ticket and each agent's tickets in the
+     * listed order; an agent has one organization, so the agent alone is the key.
+     */
+    private Map<UUID, List<AgentWaitingTicket>> selectWaitingTicketsOfEachAgent(
+            List<AgentWaitingTicket> waitingTickets) {
+        Map<UUID, List<AgentWaitingTicket>> ticketsByAgent = new LinkedHashMap<>();
+        // Put every waiting ticket on its agent's list, keeping the listed order.
+        for (AgentWaitingTicket waitingTicket : waitingTickets) {
+            List<AgentWaitingTicket> ticketsOfTheAgent = ticketsByAgent.get(waitingTicket.agentUserId());
+            // The first waiting ticket of an agent starts that agent's list.
+            if (ticketsOfTheAgent == null) {
+                ticketsOfTheAgent = new ArrayList<>();
+                ticketsByAgent.put(waitingTicket.agentUserId(), ticketsOfTheAgent);
+            }
+            ticketsOfTheAgent.add(waitingTicket);
+        }
+        return ticketsByAgent;
     }
 }

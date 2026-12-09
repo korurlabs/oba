@@ -432,12 +432,12 @@ class AgentRunTicketReporterUnitTest {
                     Set.of(OrganizationMemberRole.ADMIN, OrganizationMemberRole.OWNER))).thenReturn(Set.of(admin));
             when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAYA, Set.of(admin)))
                     .thenReturn(Set.of(admin));
-            agentIsLiveWithOwner(ownerUserId);
+            when(agentHelper.findOwnerOfAgent(organizationId, agentUserId)).thenReturn(Set.of(ownerUserId));
             // Three tickets on one board wait: a plan, a build and a run to retry.
             UUID boardId = UUID.randomUUID();
-            AgentTicketView planTicket = ticket(boardId, "KZN-1");
-            AgentTicketView buildTicket = ticket(boardId, "KZN-2");
-            AgentTicketView retryTicket = ticket(boardId, "KZN-3");
+            AgentTicketView planTicket = aTicket(boardId, "KZN-1");
+            AgentTicketView buildTicket = aTicket(boardId, "KZN-2");
+            AgentTicketView retryTicket = aTicket(boardId, "KZN-3");
             List<AgentWaitingTicket> waitingTickets = List.of(
                     new AgentWaitingTicket(organizationId, agentUserId, planTicket, AgentWorkPhase.PLAN_WAITING),
                     new AgentWaitingTicket(organizationId, agentUserId, buildTicket, AgentWorkPhase.BUILD_WAITING),
@@ -464,21 +464,22 @@ class AgentRunTicketReporterUnitTest {
         }
 
         /**
-         * When the organization's agent lookup no longer finds the agent, requestReminder still publishes the
-         * reminder, whose owner blocks name nobody, so the card still shows each ticket's phase.
+         * When the agent has no owner in the organization, because it left the organization or its owner was
+         * removed, requestReminder still publishes the reminder, whose owner block names nobody, so the card still
+         * shows the ticket's phase.
          */
         @Test
-        @DisplayName("An agent that left the organization names no owner, and the reminder is still asked for")
-        void agentLeftTheOrganization_namesNoOwner() {
+        @DisplayName("An agent with no owner to remind names nobody, and the reminder is still asked for")
+        void agentWithNoOwner_namesNobodyAndStillAsksForTheReminder() {
             // Arrange
-            // Nobody may decide a plan, and the organization no longer has the agent.
+            // Nobody may decide a plan, and the agent has no owner in the organization.
             when(organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
                     Set.of(OrganizationMemberRole.ADMIN, OrganizationMemberRole.OWNER))).thenReturn(Set.of());
             when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAYA, Set.of()))
                     .thenReturn(Set.of());
-            when(userQueryService.findAgent(organizationId, agentUserId)).thenReturn(Optional.empty());
+            when(agentHelper.findOwnerOfAgent(organizationId, agentUserId)).thenReturn(Set.of());
             UUID boardId = UUID.randomUUID();
-            AgentTicketView retryTicket = ticket(boardId, "KZN-4");
+            AgentTicketView retryTicket = aTicket(boardId, "KZN-4");
 
             // Act: the morning run asks for the reminder of a run to retry.
             reporter.requestReminder(organizationId, agentUserId, List.of(
@@ -491,34 +492,6 @@ class AgentRunTicketReporterUnitTest {
                                     reporter.ticketRunsUrl(boardId, retryTicket.id())),
                             AgentConstant.NOTICE_LABEL_OWNER, Set.of()))));
         }
-
-        /**
-         * For an agent whose owner was removed (a null owner id), requestReminder names nobody in the owner blocks.
-         */
-        @Test
-        @DisplayName("An agent without an owner names nobody for a waiting build")
-        void agentWithoutOwner_namesNobody() {
-            // Arrange
-            // Nobody may decide a plan, and the agent's owner was removed.
-            when(organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
-                    Set.of(OrganizationMemberRole.ADMIN, OrganizationMemberRole.OWNER))).thenReturn(Set.of());
-            when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAYA, Set.of()))
-                    .thenReturn(Set.of());
-            agentIsLiveWithOwner(null);
-            UUID boardId = UUID.randomUUID();
-            AgentTicketView buildTicket = ticket(boardId, "KZN-5");
-
-            // Act: the morning run asks for the reminder of a waiting build.
-            reporter.requestReminder(organizationId, agentUserId, List.of(
-                    new AgentWaitingTicket(organizationId, agentUserId, buildTicket, AgentWorkPhase.BUILD_WAITING)));
-
-            // Assert: the reminder's block names nobody under the owner label.
-            verify(applicationEventPublisher).publishEvent(new AgentReminderRequestedEvent(organizationId,
-                    agentUserId, List.of(new AgentWaitingItem(buildTicket.id(), "KZN-5",
-                            AgentWorkPhase.BUILD_WAITING, String.format(AgentRunConstant.REMINDER_BUILD_WAITING,
-                                    reporter.ticketRunsUrl(boardId, buildTicket.id())),
-                            AgentConstant.NOTICE_LABEL_OWNER, Set.of()))));
-        }
     }
 
     private AgentRunTicketReporter reporterFor(String webUrl) {
@@ -526,16 +499,8 @@ class AgentRunTicketReporterUnitTest {
                 agentHelper, applicationEventPublisher, new DeliveryProposalProperties(webUrl), new LoggingService());
     }
 
-    /** An agent the organization still has, with the given owner, who may be null when the owner was removed. */
-    private void agentIsLiveWithOwner(UUID ownerUserId) {
-        when(userQueryService.findAgent(organizationId, agentUserId))
-                .thenReturn(Optional.of(User.builder().id(agentUserId).kind(UserKind.AGENT)
-                        .agentDetail(UserAgentDetail.builder().organizationId(organizationId).ownerUserId(ownerUserId)
-                                .build()).build()));
-    }
-
     /** A live TODO ticket of the organization on the board, with the key. */
-    private AgentTicketView ticket(UUID boardId, String key) {
+    private AgentTicketView aTicket(UUID boardId, String key) {
         return new AgentTicketView(UUID.randomUUID(), key, "Title", "Description", AgentTicketStage.TODO, false,
                 boardId, organizationId, false);
     }

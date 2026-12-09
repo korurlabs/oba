@@ -68,12 +68,12 @@ class AgentReminderSchedulerUnitTest {
         @DisplayName("Each agent asks for one reminder with all its waiting tickets, in the listed order")
         void ticketsOfTwoAgents_oneReminderPerAgentWithItsTickets() {
             // Arrange: the first agent has a plan and a run to retry waiting, the second a waiting build.
-            AgentWaitingTicket firstPlan = waiting(firstAgentId, AgentWorkPhase.PLAN_WAITING);
-            AgentWaitingTicket secondBuild = waiting(secondAgentId, AgentWorkPhase.BUILD_WAITING);
-            AgentWaitingTicket firstRetry = waiting(firstAgentId, AgentWorkPhase.BACK_TO_TODO);
+            AgentWaitingTicket firstPlan = aWaitingTicket(firstAgentId, AgentWorkPhase.PLAN_WAITING);
+            AgentWaitingTicket secondBuild = aWaitingTicket(secondAgentId, AgentWorkPhase.BUILD_WAITING);
+            AgentWaitingTicket firstRetry = aWaitingTicket(firstAgentId, AgentWorkPhase.BACK_TO_TODO);
             when(agentRunQueryService.listWaitingTickets()).thenReturn(List.of(firstPlan, secondBuild, firstRetry));
 
-            // Act
+            // Act: the morning run reminds the agents.
             scheduler.remindWaitingTickets();
 
             // Assert: one reminder per agent, each with its own tickets in the listed order.
@@ -88,13 +88,13 @@ class AgentReminderSchedulerUnitTest {
         @Test
         @DisplayName("Without waiting tickets nobody is reminded")
         void noWaitingTickets_asksForNoReminder() {
-            // Arrange
+            // Arrange: no ticket waits for people.
             when(agentRunQueryService.listWaitingTickets()).thenReturn(List.of());
 
-            // Act
+            // Act: the morning run reminds the agents.
             scheduler.remindWaitingTickets();
 
-            // Assert
+            // Assert: no reminder is asked for.
             verifyNoInteractions(agentRunTicketReporter);
         }
 
@@ -105,13 +105,13 @@ class AgentReminderSchedulerUnitTest {
         @DisplayName("A reminder that fails for one agent stops no other agent's reminder")
         void oneAgentFails_theOtherAgentIsStillReminded() {
             // Arrange: the first agent's reminder cannot be posted.
-            AgentWaitingTicket firstPlan = waiting(firstAgentId, AgentWorkPhase.PLAN_WAITING);
-            AgentWaitingTicket secondBuild = waiting(secondAgentId, AgentWorkPhase.BUILD_WAITING);
+            AgentWaitingTicket firstPlan = aWaitingTicket(firstAgentId, AgentWorkPhase.PLAN_WAITING);
+            AgentWaitingTicket secondBuild = aWaitingTicket(secondAgentId, AgentWorkPhase.BUILD_WAITING);
             when(agentRunQueryService.listWaitingTickets()).thenReturn(List.of(firstPlan, secondBuild));
             doThrow(new QueryTimeoutException("statement timeout")).when(agentRunTicketReporter)
                     .requestReminder(organizationId, firstAgentId, List.of(firstPlan));
 
-            // Act
+            // Act: the morning run reminds the agents.
             scheduler.remindWaitingTickets();
 
             // Assert: the second agent is still reminded.
@@ -124,13 +124,13 @@ class AgentReminderSchedulerUnitTest {
         @Test
         @DisplayName("Waiting tickets that cannot be read remind nobody")
         void ticketsCannotBeRead_asksForNoReminder() {
-            // Arrange
+            // Arrange: the waiting tickets cannot be read.
             when(agentRunQueryService.listWaitingTickets()).thenThrow(new QueryTimeoutException("statement timeout"));
 
-            // Act
+            // Act: the morning run reminds the agents.
             scheduler.remindWaitingTickets();
 
-            // Assert
+            // Assert: no reminder is asked for.
             verifyNoInteractions(agentRunTicketReporter);
         }
 
@@ -142,24 +142,28 @@ class AgentReminderSchedulerUnitTest {
         @DisplayName("The reminder runs at 09:00 Istanbul time on workdays only")
         void schedule_runsAtNineOnWorkdaysInIstanbul() throws NoSuchMethodException {
             // Arrange
+            // The job's schedule as declared on it, and a Friday morning before nine in Istanbul.
             Scheduled scheduled = AgentReminderScheduler.class.getMethod("remindWaitingTickets")
                     .getAnnotation(Scheduled.class);
             CronExpression cron = CronExpression.parse(scheduled.cron());
             ZonedDateTime fridayMorning = ZonedDateTime.parse("2026-12-11T08:00:00+03:00[Europe/Istanbul]");
 
             // Act
+            // The run of that Friday, and the run after it.
             ZonedDateTime friday = cron.next(fridayMorning);
             ZonedDateTime next = cron.next(friday);
 
             // Assert
+            // The job runs in the business zone, which is Istanbul.
             assertThat(scheduled.zone()).isEqualTo(BusinessCalendar.ZONE_ID).isEqualTo("Europe/Istanbul");
+            // It runs that Friday at nine, and next on Monday at nine, skipping the weekend.
             assertThat(friday).isEqualTo(ZonedDateTime.parse("2026-12-11T09:00:00+03:00[Europe/Istanbul]"));
             assertThat(next).isEqualTo(ZonedDateTime.parse("2026-12-14T09:00:00+03:00[Europe/Istanbul]"));
         }
     }
 
     /** A waiting ticket of the agent in the organization, in the phase. */
-    private AgentWaitingTicket waiting(UUID agentUserId, AgentWorkPhase phase) {
+    private AgentWaitingTicket aWaitingTicket(UUID agentUserId, AgentWorkPhase phase) {
         UUID ticketId = UUID.randomUUID();
         AgentTicketView ticket = new AgentTicketView(ticketId, "KZN-1", "Title", "Description", AgentTicketStage.TODO,
                 false, UUID.randomUUID(), organizationId, false);

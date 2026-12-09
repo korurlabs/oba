@@ -110,9 +110,11 @@ public interface AgentRunQueryService {
     /**
      * Lists every ticket, across organizations, on which an agent's work waits for people, for the morning
      * reminder: the latest version of an OPEN plan whose ticket has no open run waits for a decision
-     * (PLAN_WAITING); a queued build that waits for another ticket's build waits for that ticket (BUILD_WAITING);
-     * the newest run of a ticket that FAILED or TIMED_OUT, while the ticket is back in TODO, waits to be retried
-     * or taken over (BACK_TO_TODO). A cancelled run waits for nobody. A deleted ticket is never listed, and a
+     * (PLAN_WAITING), but only while the ticket is not DONE and the plan's agent is still assigned to it, because
+     * otherwise a decision queues no run; a queued build that waits for another ticket's build waits for that
+     * ticket (BUILD_WAITING);
+     * the newest run of a ticket that FAILED or TIMED_OUT, while the ticket is back in TODO and the run's agent is
+     * still assigned to it, waits to be retried or taken over (BACK_TO_TODO). A cancelled run waits for nobody. A deleted ticket is never listed, and a
      * ticket is listed once: a plan that waits for a decision is named before a run to retry on the same ticket.
      *
      * @return the waiting tickets: the plans first, then the builds, then the runs to retry, each oldest first

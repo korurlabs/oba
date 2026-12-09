@@ -143,7 +143,7 @@ class AgentHelperUnitTest {
             // The agent belongs to the organization and has an owner.
             UUID ownerUserId = UUID.randomUUID();
             when(userQueryService.findAgent(organizationId, agentUserId))
-                    .thenReturn(Optional.of(anAgentOwnedBy(ownerUserId)));
+                    .thenReturn(Optional.of(anAgentOwnedBy(organizationId, agentUserId, ownerUserId)));
 
             // Act: the agent tells its owner about the ticket.
             Set<UUID> ownerTold = agentHelper.notifyOwnerAboutTicket(organizationId, agentUserId, ticketId,
@@ -168,7 +168,7 @@ class AgentHelperUnitTest {
             // Arrange
             // The agent belongs to the organization, but its owner was removed.
             when(userQueryService.findAgent(organizationId, agentUserId))
-                    .thenReturn(Optional.of(anAgentOwnedBy(null)));
+                    .thenReturn(Optional.of(anAgentOwnedBy(organizationId, agentUserId, null)));
 
             // Act: the agent tries to tell its owner about the ticket.
             Set<UUID> ownerTold = agentHelper.notifyOwnerAboutTicket(organizationId, agentUserId, ticketId,
@@ -216,13 +216,68 @@ class AgentHelperUnitTest {
             verifyNoInteractions(userQueryService, applicationEventPublisher);
             assertEquals(Set.of(), ownerTold);
         }
+    }
 
-        /** An agent of the organization with this owner, or without an owner when it is null. */
-        private User anAgentOwnedBy(UUID ownerUserId) {
-            return User.builder().id(agentUserId).kind(UserKind.AGENT)
-                    .agentDetail(UserAgentDetail.builder().organizationId(organizationId).ownerUserId(ownerUserId)
-                            .build())
-                    .build();
+    @Nested
+    @DisplayName("Finding the owner of an agent of the organization")
+    class FindOwnerOfAgent {
+
+        private final UUID organizationId = UUID.randomUUID();
+        private final UUID agentUserId = UUID.randomUUID();
+
+        /**
+         * For an agent of the organization with an owner, findOwnerOfAgent returns that owner alone.
+         */
+        @Test
+        @DisplayName("The owner of an agent of the organization is found")
+        void agentWithOwner_findsTheOwner() {
+            // Arrange
+            // The agent belongs to the organization and has an owner.
+            UUID ownerUserId = UUID.randomUUID();
+            when(userQueryService.findAgent(organizationId, agentUserId))
+                    .thenReturn(Optional.of(anAgentOwnedBy(organizationId, agentUserId, ownerUserId)));
+
+            // Act: the agent's owner is looked up.
+            Set<UUID> owner = agentHelper.findOwnerOfAgent(organizationId, agentUserId);
+
+            // Assert: the owner alone is found.
+            assertEquals(Set.of(ownerUserId), owner);
+        }
+
+        /**
+         * For an agent of the organization whose owner was removed (a null owner id), findOwnerOfAgent returns an
+         * empty set.
+         */
+        @Test
+        @DisplayName("An agent without an owner has nobody")
+        void agentWithoutOwner_findsNobody() {
+            // Arrange
+            // The agent belongs to the organization, but its owner was removed.
+            when(userQueryService.findAgent(organizationId, agentUserId))
+                    .thenReturn(Optional.of(anAgentOwnedBy(organizationId, agentUserId, null)));
+
+            // Act: the agent's owner is looked up.
+            Set<UUID> owner = agentHelper.findOwnerOfAgent(organizationId, agentUserId);
+
+            // Assert: nobody is found.
+            assertEquals(Set.of(), owner);
+        }
+
+        /**
+         * When the organization's agent lookup no longer finds the agent, findOwnerOfAgent returns an empty set.
+         */
+        @Test
+        @DisplayName("An agent that left the organization has nobody")
+        void agentLeftTheOrganization_findsNobody() {
+            // Arrange
+            // The organization no longer has the agent.
+            when(userQueryService.findAgent(organizationId, agentUserId)).thenReturn(Optional.empty());
+
+            // Act: the gone agent's owner is looked up.
+            Set<UUID> owner = agentHelper.findOwnerOfAgent(organizationId, agentUserId);
+
+            // Assert: nobody is found.
+            assertEquals(Set.of(), owner);
         }
     }
 
@@ -272,6 +327,13 @@ class AgentHelperUnitTest {
             // Assert: no message is asked for.
             verifyNoInteractions(applicationEventPublisher);
         }
+    }
+
+    /** An agent of the organization with this owner, or without an owner when it is null. */
+    private static User anAgentOwnedBy(UUID organizationId, UUID agentUserId, UUID ownerUserId) {
+        return User.builder().id(agentUserId).kind(UserKind.AGENT)
+                .agentDetail(UserAgentDetail.builder().organizationId(organizationId).ownerUserId(ownerUserId).build())
+                .build();
     }
 
     private static AppGrantResponse grant(UUID id, App app, AppGrantTargetType targetType, UUID userId) {

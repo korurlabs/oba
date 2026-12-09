@@ -178,21 +178,20 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
         return answer;
     }
 
-    /**
-     * Decides a push in the order of its reasons: a person's machine, then the open agent pull requests on
-     * the branch, then the branch of a running run; any other branch is refused.
-     */
     @Override
     public List<AgentWaitingTicket> listWaitingTickets() {
         // Record that the morning reminder reads, so a reminder that never came can be traced to its read.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentRunQueryServiceLogConstant.LISTING_WAITING_TICKETS);
-        // A plan whose latest version is OPEN and whose ticket has no open run waits for a person's decision.
+        // A plan whose latest version is OPEN and whose ticket has no open run waits for a person's decision, as
+        // long as a decision can still queue a run: the ticket is not DONE and the agent is still assigned to it.
         List<AgentWaitingTicket> plansWaiting = findPlansWaitingForDecision();
         // A queued build that shares files with another ticket's build waits for that ticket.
         List<AgentWaitingTicket> buildsWaiting = findBuildsWaitingForAnotherTicket();
-        // A ticket back in TODO whose newest run failed or timed out waits to be retried or taken over, unless
-        // its plan already waits for a decision, which is the step a person takes first.
+        // A ticket back in TODO whose newest run failed or timed out waits to be retried or taken over while its
+        // agent is still assigned, unless its plan already waits for a decision, which is the step a person takes
+        // first.
         List<AgentWaitingTicket> runsToRetry = findRunsToRetry(plansWaiting);
+        // The reminder names the plans first, then the builds, then the runs to retry.
         List<AgentWaitingTicket> waitingTickets = new ArrayList<>(plansWaiting);
         waitingTickets.addAll(buildsWaiting);
         waitingTickets.addAll(runsToRetry);
@@ -203,18 +202,26 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     }
 
     /**
-     * The tickets whose agent's plan waits for a decision; the plan version names its own agent and
-     * organization, so no run is read for them.
+     * The tickets whose agent's plan waits for a decision that can still queue a run; the plan version names its
+     * own agent and organization, so no run is read for them.
      */
     private List<AgentWaitingTicket> findPlansWaitingForDecision() {
         List<AgentWaitingTicket> plansWaiting = new ArrayList<>();
         List<AgentPlanVersion> versions = agentPlanVersionRepository.findWaitingForDecision(PlanReviewState.OPEN,
                 AgentRunConstant.OPEN_STATES);
+        // Look at every OPEN plan version whose ticket has no open run.
         for (AgentPlanVersion version : versions) {
             AgentTicketView ticket = agentTicketReader.findLive(version.getOrganizationId(), version.getTicketId())
                     .orElse(null);
-            // A deleted ticket has nobody left to decide its plan for.
-            if (ticket != null) {
+            // A deleted ticket has nobody left to decide its plan for, and a decision on a DONE ticket queues no
+            // run, so neither waits for anyone.
+            if (ticket == null || ticket.stage() == AgentTicketStage.DONE) {
+                continue;
+            }
+            // A decision queues no run for an agent a person unassigned from the ticket, so only a plan of an agent
+            // still assigned waits.
+            if (agentTicketReader.isAgentAssigned(version.getOrganizationId(), version.getTicketId(),
+                    version.getAgentUserId())) {
                 plansWaiting.add(new AgentWaitingTicket(version.getOrganizationId(), version.getAgentUserId(),
                         ticket, AgentWorkPhase.PLAN_WAITING));
             }
@@ -228,6 +235,7 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     private List<AgentWaitingTicket> findBuildsWaitingForAnotherTicket() {
         List<AgentWaitingTicket> buildsWaiting = new ArrayList<>();
         List<AgentRun> runs = agentRunRepository.findAllByStateAndWaitingForTicketIdIsNotNull(AgentRunState.QUEUED);
+        // Look at every queued build that waits for another ticket's build.
         for (AgentRun run : runs) {
             AgentTicketView ticket = agentTicketReader.findLive(run.getOrganizationId(), run.getTicketId())
                     .orElse(null);
@@ -241,16 +249,18 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     }
 
     /**
-     * The tickets back in TODO whose newest run failed or timed out, leaving out the tickets whose plan already
-     * waits for a decision.
+     * The tickets back in TODO whose newest run failed or timed out and whose agent is still assigned, leaving out
+     * the tickets whose plan already waits for a decision.
      */
     private List<AgentWaitingTicket> findRunsToRetry(List<AgentWaitingTicket> plansWaiting) {
         Set<UUID> ticketsWithAPlanWaiting = new HashSet<>();
+        // Note the ticket of every plan that waits, so the same ticket is not named again as a run to retry.
         for (AgentWaitingTicket planWaiting : plansWaiting) {
             ticketsWithAPlanWaiting.add(planWaiting.ticket().id());
         }
         List<AgentWaitingTicket> runsToRetry = new ArrayList<>();
         List<AgentRun> runs = agentRunRepository.findNewestInStates(AgentRunConstant.FAILED_STATES_TO_RETRY);
+        // Look at the newest run of every ticket whose newest run failed or timed out.
         for (AgentRun run : runs) {
             // A plan that waits for a decision is the step a person takes first, so its ticket is named once.
             if (ticketsWithAPlanWaiting.contains(run.getTicketId())) {
@@ -259,7 +269,13 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
             AgentTicketView ticket = agentTicketReader.findLive(run.getOrganizationId(), run.getTicketId())
                     .orElse(null);
             // Only a live ticket still in TODO waits; one a person moved on is already taken over.
-            if (ticket != null && ticket.stage() == AgentTicketStage.TODO) {
+            if (ticket == null || ticket.stage() != AgentTicketStage.TODO) {
+                continue;
+            }
+            // An agent a person unassigned from the ticket gets no retry, so only a run of an agent still assigned
+            // waits.
+            if (agentTicketReader.isAgentAssigned(run.getOrganizationId(), run.getTicketId(),
+                    run.getAgentUserId())) {
                 runsToRetry.add(new AgentWaitingTicket(run.getOrganizationId(), run.getAgentUserId(), ticket,
                         AgentWorkPhase.BACK_TO_TODO));
             }
@@ -267,6 +283,10 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
         return runsToRetry;
     }
 
+    /**
+     * Decides a push in the order of its reasons: a person's machine, then the open agent pull requests on
+     * the branch, then the branch of a running run; any other branch is refused.
+     */
     private AgentPushAllowanceResponse decidePush(User agent, UUID organizationId, String repository,
                                                   String branch) {
         int maxPushes = agentPullRequestProperties.getMaxFixRuns();

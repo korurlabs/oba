@@ -576,17 +576,23 @@ class AgentRunQueryServiceImplUnitTest {
         void planBuildAndRetry_areListedInThatOrderWithTheirPhases() {
             // Arrange
             // One OPEN plan waits for a decision, one queued build waits, and one ticket's newest run failed.
-            AgentTicketView planTicket = liveTicket(planTicketId, AgentTicketStage.IN_PROGRESS);
-            AgentTicketView buildTicket = liveTicket(buildTicketId, AgentTicketStage.IN_PROGRESS);
-            AgentTicketView retryTicket = liveTicket(retryTicketId, AgentTicketStage.TODO);
-            plansWaitOn(planTicketId);
-            buildWaitsOn(buildTicketId);
-            runFailedOn(retryTicketId);
+            AgentTicketView planTicket = aLiveTicket(planTicketId, AgentTicketStage.IN_PROGRESS);
+            AgentTicketView buildTicket = aLiveTicket(buildTicketId, AgentTicketStage.IN_PROGRESS);
+            AgentTicketView retryTicket = aLiveTicket(retryTicketId, AgentTicketStage.TODO);
+            when(agentPlanVersionRepository.findWaitingForDecision(PlanReviewState.OPEN, AgentRunConstant.OPEN_STATES))
+                    .thenReturn(List.of(anOpenPlanVersionOn(planTicketId)));
+            when(agentRunRepository.findAllByStateAndWaitingForTicketIdIsNotNull(AgentRunState.QUEUED))
+                    .thenReturn(List.of(aWaitingBuildOn(buildTicketId)));
+            when(agentRunRepository.findNewestInStates(AgentRunConstant.FAILED_STATES_TO_RETRY))
+                    .thenReturn(List.of(aFailedRunOn(retryTicketId)));
             when(agentTicketReader.findLive(organizationId, planTicketId)).thenReturn(Optional.of(planTicket));
             when(agentTicketReader.findLive(organizationId, buildTicketId)).thenReturn(Optional.of(buildTicket));
             when(agentTicketReader.findLive(organizationId, retryTicketId)).thenReturn(Optional.of(retryTicket));
+            // The agent is still assigned to the ticket of its plan and to the ticket of its failed run.
+            when(agentTicketReader.isAgentAssigned(organizationId, planTicketId, agentUserId)).thenReturn(true);
+            when(agentTicketReader.isAgentAssigned(organizationId, retryTicketId, agentUserId)).thenReturn(true);
 
-            // Act
+            // Act: the morning reminder reads the waiting tickets.
             List<AgentWaitingTicket> waiting = service.listWaitingTickets();
 
             // Assert: the plan first, then the build, then the run to retry, each with its phase.
@@ -604,15 +610,61 @@ class AgentRunQueryServiceImplUnitTest {
         @DisplayName("A deleted ticket is never listed")
         void deletedTickets_areLeftOut() {
             // Arrange: a plan and a build wait, but both tickets were deleted.
-            plansWaitOn(planTicketId);
-            buildWaitsOn(buildTicketId);
+            when(agentPlanVersionRepository.findWaitingForDecision(PlanReviewState.OPEN, AgentRunConstant.OPEN_STATES))
+                    .thenReturn(List.of(anOpenPlanVersionOn(planTicketId)));
+            when(agentRunRepository.findAllByStateAndWaitingForTicketIdIsNotNull(AgentRunState.QUEUED))
+                    .thenReturn(List.of(aWaitingBuildOn(buildTicketId)));
             when(agentTicketReader.findLive(organizationId, planTicketId)).thenReturn(Optional.empty());
             when(agentTicketReader.findLive(organizationId, buildTicketId)).thenReturn(Optional.empty());
 
-            // Act
+            // Act: the morning reminder reads the waiting tickets.
             List<AgentWaitingTicket> waiting = service.listWaitingTickets();
 
-            // Assert
+            // Assert: no ticket is listed.
+            assertThat(waiting).isEmpty();
+        }
+
+        /**
+         * An OPEN plan on a ticket a person moved to DONE is not listed, because a decision on a DONE ticket queues
+         * no run.
+         */
+        @Test
+        @DisplayName("A plan whose ticket is DONE is not listed")
+        void planOnDoneTicket_isLeftOut() {
+            // Arrange
+            // The plan on the ticket is still OPEN, but a person moved the ticket to DONE.
+            when(agentPlanVersionRepository.findWaitingForDecision(PlanReviewState.OPEN, AgentRunConstant.OPEN_STATES))
+                    .thenReturn(List.of(anOpenPlanVersionOn(planTicketId)));
+            when(agentTicketReader.findLive(organizationId, planTicketId))
+                    .thenReturn(Optional.of(aLiveTicket(planTicketId, AgentTicketStage.DONE)));
+
+            // Act: the morning reminder reads the waiting tickets.
+            List<AgentWaitingTicket> waiting = service.listWaitingTickets();
+
+            // Assert: the plan is not listed.
+            assertThat(waiting).isEmpty();
+        }
+
+        /**
+         * An OPEN plan whose agent a person unassigned from the ticket is not listed, because a decision then
+         * queues no run for that agent.
+         */
+        @Test
+        @DisplayName("A plan whose agent is no longer assigned to the ticket is not listed")
+        void planOfUnassignedAgent_isLeftOut() {
+            // Arrange
+            // The plan on the ticket is still OPEN and the ticket is in progress.
+            when(agentPlanVersionRepository.findWaitingForDecision(PlanReviewState.OPEN, AgentRunConstant.OPEN_STATES))
+                    .thenReturn(List.of(anOpenPlanVersionOn(planTicketId)));
+            when(agentTicketReader.findLive(organizationId, planTicketId))
+                    .thenReturn(Optional.of(aLiveTicket(planTicketId, AgentTicketStage.IN_PROGRESS)));
+            // A person unassigned the agent from the ticket.
+            when(agentTicketReader.isAgentAssigned(organizationId, planTicketId, agentUserId)).thenReturn(false);
+
+            // Act: the morning reminder reads the waiting tickets.
+            List<AgentWaitingTicket> waiting = service.listWaitingTickets();
+
+            // Assert: the plan is not listed.
             assertThat(waiting).isEmpty();
         }
 
@@ -623,14 +675,38 @@ class AgentRunQueryServiceImplUnitTest {
         @DisplayName("A failed run whose ticket left TODO is not listed")
         void failedRunOnTicketNoLongerInTodo_isLeftOut() {
             // Arrange: the newest run failed, and a person moved the ticket on to IN_PROGRESS.
-            runFailedOn(retryTicketId);
+            when(agentRunRepository.findNewestInStates(AgentRunConstant.FAILED_STATES_TO_RETRY))
+                    .thenReturn(List.of(aFailedRunOn(retryTicketId)));
             when(agentTicketReader.findLive(organizationId, retryTicketId))
-                    .thenReturn(Optional.of(liveTicket(retryTicketId, AgentTicketStage.IN_PROGRESS)));
+                    .thenReturn(Optional.of(aLiveTicket(retryTicketId, AgentTicketStage.IN_PROGRESS)));
 
-            // Act
+            // Act: the morning reminder reads the waiting tickets.
             List<AgentWaitingTicket> waiting = service.listWaitingTickets();
 
-            // Assert
+            // Assert: the run is not listed.
+            assertThat(waiting).isEmpty();
+        }
+
+        /**
+         * A failed run on a TODO ticket whose agent a person unassigned from the ticket is not listed, because that
+         * agent gets no retry there and its owner would be reminded every workday for nothing.
+         */
+        @Test
+        @DisplayName("A failed run whose agent is no longer assigned to the ticket is not listed")
+        void failedRunOfUnassignedAgent_isLeftOut() {
+            // Arrange
+            // The newest run failed and the ticket is back in TODO.
+            when(agentRunRepository.findNewestInStates(AgentRunConstant.FAILED_STATES_TO_RETRY))
+                    .thenReturn(List.of(aFailedRunOn(retryTicketId)));
+            when(agentTicketReader.findLive(organizationId, retryTicketId))
+                    .thenReturn(Optional.of(aLiveTicket(retryTicketId, AgentTicketStage.TODO)));
+            // A person unassigned the agent from the ticket.
+            when(agentTicketReader.isAgentAssigned(organizationId, retryTicketId, agentUserId)).thenReturn(false);
+
+            // Act: the morning reminder reads the waiting tickets.
+            List<AgentWaitingTicket> waiting = service.listWaitingTickets();
+
+            // Assert: the run is not listed.
             assertThat(waiting).isEmpty();
         }
 
@@ -641,13 +717,17 @@ class AgentRunQueryServiceImplUnitTest {
         @Test
         @DisplayName("A ticket with a plan waiting is not listed again as a run to retry")
         void planWaitingAndFailedRunOnOneTicket_isListedOnceAsThePlan() {
-            // Arrange: the plan on the ticket waits, and the ticket's newest run timed out.
-            AgentTicketView planTicket = liveTicket(planTicketId, AgentTicketStage.TODO);
-            plansWaitOn(planTicketId);
-            runFailedOn(planTicketId);
+            // Arrange
+            // The plan on the ticket waits, the agent is still assigned, and the ticket's newest run failed.
+            AgentTicketView planTicket = aLiveTicket(planTicketId, AgentTicketStage.TODO);
+            when(agentPlanVersionRepository.findWaitingForDecision(PlanReviewState.OPEN, AgentRunConstant.OPEN_STATES))
+                    .thenReturn(List.of(anOpenPlanVersionOn(planTicketId)));
+            when(agentRunRepository.findNewestInStates(AgentRunConstant.FAILED_STATES_TO_RETRY))
+                    .thenReturn(List.of(aFailedRunOn(planTicketId)));
             when(agentTicketReader.findLive(organizationId, planTicketId)).thenReturn(Optional.of(planTicket));
+            when(agentTicketReader.isAgentAssigned(organizationId, planTicketId, agentUserId)).thenReturn(true);
 
-            // Act
+            // Act: the morning reminder reads the waiting tickets.
             List<AgentWaitingTicket> waiting = service.listWaitingTickets();
 
             // Assert: one item, the waiting plan, from one read of the ticket.
@@ -657,30 +737,26 @@ class AgentRunQueryServiceImplUnitTest {
         }
 
         /** The latest version of an OPEN plan of the agent on the ticket, with no open run on the ticket. */
-        private void plansWaitOn(UUID waitingTicketId) {
-            when(agentPlanVersionRepository.findWaitingForDecision(PlanReviewState.OPEN, AgentRunConstant.OPEN_STATES))
-                    .thenReturn(List.of(AgentPlanVersion.builder().id(UUID.randomUUID()).organizationId(organizationId)
-                            .ticketId(waitingTicketId).agentUserId(agentUserId).build()));
+        private AgentPlanVersion anOpenPlanVersionOn(UUID waitingTicketId) {
+            return AgentPlanVersion.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                    .ticketId(waitingTicketId).agentUserId(agentUserId).build();
         }
 
         /** A queued build of the agent on the ticket that waits for another ticket's build. */
-        private void buildWaitsOn(UUID waitingTicketId) {
-            when(agentRunRepository.findAllByStateAndWaitingForTicketIdIsNotNull(AgentRunState.QUEUED))
-                    .thenReturn(List.of(AgentRun.builder().id(UUID.randomUUID()).organizationId(organizationId)
-                            .ticketId(waitingTicketId).agentUserId(agentUserId).kind(AgentRunKind.BUILD)
-                            .state(AgentRunState.QUEUED).waitingForTicketId(UUID.randomUUID()).build()));
+        private AgentRun aWaitingBuildOn(UUID waitingTicketId) {
+            return AgentRun.builder().id(UUID.randomUUID()).organizationId(organizationId).ticketId(waitingTicketId)
+                    .agentUserId(agentUserId).kind(AgentRunKind.BUILD).state(AgentRunState.QUEUED)
+                    .waitingForTicketId(UUID.randomUUID()).build();
         }
 
         /** The agent's newest run on the ticket, which failed. */
-        private void runFailedOn(UUID failedTicketId) {
-            when(agentRunRepository.findNewestInStates(AgentRunConstant.FAILED_STATES_TO_RETRY))
-                    .thenReturn(List.of(AgentRun.builder().id(UUID.randomUUID()).organizationId(organizationId)
-                            .ticketId(failedTicketId).agentUserId(agentUserId).kind(AgentRunKind.PLAN)
-                            .state(AgentRunState.FAILED).build()));
+        private AgentRun aFailedRunOn(UUID failedTicketId) {
+            return AgentRun.builder().id(UUID.randomUUID()).organizationId(organizationId).ticketId(failedTicketId)
+                    .agentUserId(agentUserId).kind(AgentRunKind.PLAN).state(AgentRunState.FAILED).build();
         }
 
         /** A live ticket of the organization in the stage. */
-        private AgentTicketView liveTicket(UUID id, AgentTicketStage stage) {
+        private AgentTicketView aLiveTicket(UUID id, AgentTicketStage stage) {
             return new AgentTicketView(id, "KZN-" + id.toString().substring(0, 4), TITLE, DESCRIPTION, stage, false,
                     UUID.randomUUID(), organizationId, false);
         }

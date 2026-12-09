@@ -33,7 +33,6 @@ import com.korur.oba.shrine.agent.event.AgentTicketNoticeRequestedEvent;
 import com.korur.oba.shrine.agent.event.AgentTicketPhaseChangedEvent;
 import com.korur.oba.shrine.agent.event.AgentTicketUpdateRequestedEvent;
 import com.korur.oba.shrine.agent.helper.AgentHelper;
-import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
@@ -269,7 +268,7 @@ public class AgentRunTicketReporter {
         // A plan that waits is decided by an active ADMIN or OWNER who is a person and may open Kaya.
         Set<UUID> decidersToRemind = findDecidersToRemind(organizationId);
         // A build that waits or a run to retry is the owner's to act on, because the owner answers for the agent.
-        Set<UUID> ownerToRemind = findOwnerToRemind(organizationId, agentUserId);
+        Set<UUID> ownerToRemind = agentHelper.findOwnerOfAgent(organizationId, agentUserId);
         // One block per ticket: what the people must do, with the link where they do it, and who they are.
         List<AgentWaitingItem> reminderItems = buildReminderItems(waitingTickets, decidersToRemind, ownerToRemind);
         // Ask Kazan to post the reminder under the agent's card now; the caller has no transaction to wait for.
@@ -367,24 +366,6 @@ public class AgentRunTicketReporter {
         Set<UUID> adminsAndOwners = organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
                 Set.of(OrganizationMemberRole.ADMIN, OrganizationMemberRole.OWNER));
         return appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAYA, adminsAndOwners);
-    }
-
-    /**
-     * The owner a waiting build or a run to retry reminds; nobody for an agent that left the organization or an
-     * agent without an owner, as {@link AgentHelper#notifyOwnerAboutTicket} decides.
-     */
-    private Set<UUID> findOwnerToRemind(UUID organizationId, UUID agentUserId) {
-        User agent = userQueryService.findAgent(organizationId, agentUserId).orElse(null);
-        // An agent that is not, or no longer, one of this organization's has no owner here to remind.
-        if (agent == null) {
-            return Set.of();
-        }
-        UUID ownerUserId = agent.getAgentDetail().getOwnerUserId();
-        // An agent whose owner was removed has nobody to remind.
-        if (ownerUserId == null) {
-            return Set.of();
-        }
-        return Set.of(ownerUserId);
     }
 
     /**

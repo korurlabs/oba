@@ -206,21 +206,44 @@ public class AgentHelper {
     }
 
     /**
-     * The owner of an agent of the organization, as the one person to tell; nobody for a deleted ticket, an
-     * agent that left the organization or an agent without an owner.
+     * Finds the owner of an agent of the organization, the one person who answers for the agent's work and so
+     * must act when it waits. The agent is read through {@link UserQueryService#findAgent}, so only an agent of
+     * this organization counts. An agent that left the organization, or whose owner was removed, has nobody.
+     *
+     * @param organizationId the organization of the agent
+     * @param agentUserId    the agent
+     * @return the owner, or an empty set when the agent has none in this organization
+     */
+    public Set<UUID> findOwnerOfAgent(UUID organizationId, UUID agentUserId) {
+        // Only an agent of this organization counts, so the agent is read in this organization.
+        User agent = userQueryService.findAgent(organizationId, agentUserId).orElse(null);
+        // The owner answers for the agent's work; an agent that is gone or lost its owner leaves nobody.
+        return selectTheAgentsOwner(agent);
+    }
+
+    /**
+     * The owner of an agent of the organization, as the one person to tell; nobody for a deleted ticket, and
+     * otherwise the owner {@link #findOwnerOfAgent} finds.
      */
     private Set<UUID> findOwnerToTell(UUID organizationId, UUID agentUserId, UUID ticketId) {
         // A deleted ticket has no key to name, so nobody is told about it and the agent is not read.
         if (ticketId == null) {
             return Set.of();
         }
-        User agent = userQueryService.findAgent(organizationId, agentUserId).orElse(null);
-        // An agent that is not, or no longer, one of this organization's has no owner here to tell.
+        return findOwnerOfAgent(organizationId, agentUserId);
+    }
+
+    /**
+     * The owner of the agent read in the organization; nobody for an agent that is not, or no longer, one of the
+     * organization's, or whose owner was removed.
+     */
+    private Set<UUID> selectTheAgentsOwner(User agent) {
+        // An agent that is not, or no longer, one of this organization's has no owner here.
         if (agent == null) {
             return Set.of();
         }
         UUID ownerUserId = agent.getAgentDetail().getOwnerUserId();
-        // An agent whose owner was removed has nobody to tell.
+        // An agent whose owner was removed has nobody.
         if (ownerUserId == null) {
             return Set.of();
         }
