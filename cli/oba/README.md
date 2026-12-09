@@ -595,11 +595,11 @@ Grants sit on root pages only and reach every page below them: `view` reads, `ed
 
 ## Kaya
 
-`oba kaya` keeps the agent config of Claude Code with Kaya: it seeds an organization's agent config from its repositories (`seed`), creates packs and makes every repository of the organization compose one (`pack create`, `pack required`), connects a repository that has no agent config yet (`repository add`), delivers that config to Claude Code sessions as signed releases (`install`, `launch`, `sync`, `refresh`, `status`, `watch`, `hook`), checks that delivery on the machine and in a checkout (`doctor`), proposes changes of that config for review (`propose`), shares lessons between sessions and repositories (`lessons`), and records Claude Code sessions for Kaya (`hook record`, `sender`, `statusline`).
+`oba kaya` keeps the agent config of Claude Code with Kaya: it seeds an organization's agent config from its repositories (`seed`), creates packs and makes every repository of the organization compose one (`pack create`, `pack required`), connects a repository that has no agent config yet and sets its packs (`repository add`, `repository packs`), delivers that config to Claude Code sessions as signed releases (`install`, `launch`, `sync`, `refresh`, `status`, `watch`, `hook`), checks that delivery on the machine and in a checkout (`doctor`), proposes changes of that config for review (`propose`), shares lessons between sessions and repositories (`lessons`), and records Claude Code sessions for Kaya (`hook record`, `sender`, `statusline`).
 
 Kaya works in the checkouts of the repositories on the organization's repository list. It recognises a checkout by its git remotes, so no file in the repository names Kaya. Its Claude Code hooks and status line come from a managed settings drop-in, and two entries in your global git config run its git hooks in every repository (see Kaya config delivery).
 
-`seed`, `pack`, `repository add`, `signing-keys` and the signing key check of `doctor` act as you, with the sign-in of `oba login` (or `OBA_TOKEN`) in the current organization. Everything that runs inside sessions, in git hooks or in the background sends the machine token instead (see Kaya config delivery).
+`seed`, `pack`, `repository`, `signing-keys` and the signing key check of `doctor` act as you, with the sign-in of `oba login` (or `OBA_TOKEN`) in the current organization. Everything that runs inside sessions, in git hooks or in the background sends the machine token instead (see Kaya config delivery).
 
 ## Kaya seed
 
@@ -646,6 +646,13 @@ Only an OWNER connects a repository, signed in with `oba login` (or `OBA_TOKEN`)
 Kaya adds the repository and, in the same transaction, builds its first release from the organization's required packs plus the packs `--pack` names, which the repository composes at its root in the order given (repeat `--pack` for more; a folder is set later in the Kaya app). Each `--pack` is a pack name or id: the command reads the organization's pack list once and matches the id, then the exact name, then the name with case ignored. An unknown pack exits 2 and lists the pack names there are, a name that matches several packs with case ignored is refused with their ids, and a pack given twice is refused, all before anything is sent. Connect a repository only when a pack it would compose, or a pack above one, has an approved version: until then Kaya refuses with 409 `KAY_CFG_038` and connects nothing, because a delivered checkout without a release would refuse every tool but the read-only ones. Pass a pack with an approved version with `--pack`, or mark a pack required (see Kaya packs). A remote the organization already has, active or archived, is refused with 409 `KAY_VAL_019` and the error names that repository's id and status; an archived one is set Active again in the Kaya app. When the composition breaks a rule, nothing is connected and the error lists every violation. A 403 means that you are not an OWNER of the organization.
 
 The command prints the repository, its normalised remote and the release, such as `Connected kara (github.com/korurlabs/kara): release 1, 12 files.` It does not sync: run `oba kaya sync` in a checkout of the repository, which refreshes the repository list and delivers the release. Exit status: 0 when the repository is connected, 2 for a pack the organization does not have, 1 on any other error.
+
+```sh
+oba kaya repository packs github.com/korurlabs/kara               # the packs kara composes, in order, with their folders
+oba kaya repository packs git@github.com:korurlabs/kara.git --pack korur --pack web   # kara composes exactly korur, then web
+```
+
+`repository packs` finds the connected repository whose stored remote is exactly the one given after normalising (host/owner/name; never a part of it) and lists the organization's required packs, then the repository's own, each with its folder. With `--pack` it replaces the repository's own packs with exactly those, at the root and in flag order, matched as `repository add` matches them; a pack mounted in a folder is set in the Kaya app. Kaya releases the repository in the same transaction; an unchanged list creates no release, and while nothing it composes has an approved version the packs are stored without one. A list that breaks a rule is refused with every violation. Only an OWNER replaces the packs. Exit status 2 for a repository or pack the organization does not have.
 
 ## Kaya config delivery
 

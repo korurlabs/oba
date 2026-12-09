@@ -31,6 +31,25 @@ func explainRefusal(err error) error {
 	return client.WithViolations(err)
 }
 
+// explainReplaceRefusal says why Kaya refused a new pack list: a 403 means the user is not an
+// OWNER, a 404 that the repository or a pack was deleted since it was looked up, and a broken rule
+// of the composition lists every violation. Any other error is returned as it is.
+func explainReplaceRefusal(err error) error {
+	var apiErr *client.APIError
+	if !errors.As(err, &apiErr) {
+		return err
+	}
+	switch {
+	case apiErr.Status == http.StatusForbidden:
+		return fmt.Errorf("only an OWNER of the organization may replace the packs of a repository: %w", err)
+	case apiErr.Code == client.CodeNotFound:
+		return fmt.Errorf("packs not replaced: the repository or a pack no longer exists in this organization: %w", err)
+	case apiErr.Code == client.CodeCompositionInvalid || apiErr.Code == client.CodePathConflict:
+		return fmt.Errorf("packs not replaced: the pack list breaks a rule of the composition: %w", client.WithViolations(err))
+	}
+	return err
+}
+
 // errorValue is the error value key of a refusal as text, "unknown" when Kaya sent none.
 func errorValue(apiErr *client.APIError, key string) string {
 	text, ok := apiErr.ErrorValues[key].(string)

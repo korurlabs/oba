@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 )
 
 const (
@@ -18,6 +19,12 @@ const (
 	CodeNotFound = "KAY_NF_001"
 	// CodePackNameTaken is Kaya's refusal of a new pack whose name the organization already has.
 	CodePackNameTaken = "KAY_CFG_008"
+	// CodeCompositionInvalid is Kaya's refusal of a pack list that names a pack twice or breaks a
+	// rule of the composition; errorValues.violations lists every violation.
+	CodeCompositionInvalid = "KAY_CFG_001"
+	// CodePathConflict is Kaya's refusal of a pack list whose packs, not on one chain, give one
+	// path; errorValues.violations lists them.
+	CodePathConflict = "KAY_CFG_003"
 )
 
 // RepositoryCreated is the answer of POST /kaya/repositories: the connected repository and its
@@ -71,5 +78,70 @@ func (c *Client) CreateRepository(ctx context.Context, remoteURL, name string, p
 	}
 	var out RepositoryCreated
 	err := c.doJSON(ctx, http.MethodPost, "/kaya/repositories", request, &out)
+	return out, err
+}
+
+// RepositoryPacks is the pack list of a repository: the organization's required packs by name,
+// then the repository's own packs in display order, and its latest release, nil while nothing it
+// composes has an approved version.
+type RepositoryPacks struct {
+	RepositoryID string                `json:"repositoryId"`
+	Packs        []RepositoryPackEntry `json:"packs"`
+	Release      *Release              `json:"release"`
+	// Answer is the data of Kaya's answer as it was sent, so --json prints every field of it.
+	Answer json.RawMessage `json:"-"`
+}
+
+// UnmarshalJSON decodes the answer and keeps a copy of it in Answer.
+func (r *RepositoryPacks) UnmarshalJSON(data []byte) error {
+	type fields RepositoryPacks
+	var decoded fields
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	*r = RepositoryPacks(decoded)
+	r.Answer = append(json.RawMessage(nil), data...)
+	return nil
+}
+
+// RepositoryPackEntry is one pack a repository composes. RootPath is the folder it is mounted in,
+// empty for a pack at the repository root.
+type RepositoryPackEntry struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Required bool   `json:"required"`
+	RootPath string `json:"rootPath"`
+}
+
+// RepositoryPackItem is one pack of a new pack list. A nil RootPath composes the pack at the
+// repository root.
+type RepositoryPackItem struct {
+	PackID   string  `json:"packId"`
+	RootPath *string `json:"rootPath"`
+}
+
+// repositoryPackUpdateRequest is the body of PUT /kaya/repositories/{id}/packs.
+type repositoryPackUpdateRequest struct {
+	Packs []RepositoryPackItem `json:"packs"`
+}
+
+// RepositoryPacks reads the packs a repository composes (MEMBER).
+func (c *Client) RepositoryPacks(ctx context.Context, repositoryID string) (RepositoryPacks, error) {
+	var out RepositoryPacks
+	err := c.doJSON(ctx, http.MethodGet, "/kaya/repositories/"+url.PathEscape(repositoryID)+"/packs", nil, &out)
+	return out, err
+}
+
+// ReplaceRepositoryPacks replaces the repository's own packs with items, in that display order
+// (OWNER). Kaya stores them with a new release in one transaction; an unchanged list creates no
+// release, and a composition without an approved version stores the packs without one. Nil items
+// send an empty list, which composes no pack of the repository's own.
+func (c *Client) ReplaceRepositoryPacks(ctx context.Context, repositoryID string, items []RepositoryPackItem) (RepositoryPacks, error) {
+	request := repositoryPackUpdateRequest{Packs: items}
+	if request.Packs == nil {
+		request.Packs = []RepositoryPackItem{}
+	}
+	var out RepositoryPacks
+	err := c.doJSON(ctx, http.MethodPut, "/kaya/repositories/"+url.PathEscape(repositoryID)+"/packs", request, &out)
 	return out, err
 }

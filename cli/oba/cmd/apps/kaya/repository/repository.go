@@ -13,13 +13,20 @@ type addOptions struct {
 
 var addOpts addOptions
 
+type packsOptions struct {
+	packs []string
+}
+
+var packsOpts packsOptions
+
 // NewCmd builds the oba kaya repository command.
 func NewCmd() *cobra.Command {
 	addOpts = addOptions{}
+	packsOpts = packsOptions{}
 	var repositoryCmd = &cobra.Command{
 		Use:     "repository",
 		Aliases: []string{"repo"},
-		Short:   "Connect repositories of the organization to Kaya (OWNER)",
+		Short:   "Connect repositories of the organization to Kaya and set their packs",
 		Long: `A repository Kaya delivers to receives the organization's required packs as signed releases.
 These commands act as you, in the organization --org names, else the chosen one, with the sign-in
 of oba login (or OBA_TOKEN).`,
@@ -55,5 +62,29 @@ organization does not have, 1 on any other error.`,
 	addCmd.Flags().StringVar(&addOpts.name, "name", "", "the repository's name in Kaya (default: the last part of the remote)")
 	addCmd.Flags().StringArrayVar(&addOpts.packs, "pack", nil, "a pack the repository composes at its root, by name or id; repeat for more")
 	repositoryCmd.AddCommand(addCmd)
+
+	var packsCmd = &cobra.Command{
+		Use:   "packs <remote> [--pack <name|id>]...",
+		Short: "List the packs a connected repository composes, or replace them (OWNER to replace)",
+		Long: `Without --pack, lists the packs the repository of <remote> composes, in order: the
+organization's required packs, then the repository's own, each with its folder.
+
+With --pack, replaces the repository's own packs with exactly the packs named, at the repository
+root, in the order given; a pack mounted in a folder is set in the Kaya web app. Each --pack is a
+pack name or id; an unknown or ambiguous pack, or one given twice, changes nothing. Kaya releases
+the repository in the same transaction; an unchanged list creates no release, and while nothing it
+composes has an approved version the packs are stored without one. When the list breaks a rule,
+the error lists every violation and nothing changes. Only an OWNER may replace the packs.
+
+<remote> is the git remote of a connected repository in any form (https, ssh, or host/owner/name
+as this command prints it); only the repository stored with exactly that remote is used. It
+prints the packs; --json prints Kaya's answer: repositoryId, packs and release. Exit status 2 for a
+repository or pack the organization does not have.`,
+		Args: cobra.ExactArgs(1),
+		RunE: runPacks,
+	}
+
+	packsCmd.Flags().StringArrayVar(&packsOpts.packs, "pack", nil, "a pack the repository composes at its root, by name or id; repeat for more")
+	repositoryCmd.AddCommand(packsCmd)
 	return repositoryCmd
 }
