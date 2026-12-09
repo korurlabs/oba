@@ -346,6 +346,13 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
                 messageId, agent.getId(), tickets.size(), answerId);
     }
 
+    @Override
+    @Transactional
+    public void forgetInputForAgent(UUID messageId) {
+        // The writer removes the message's input when it gave one, and logs whether it did.
+        agentChatInputWriter.forget(messageId);
+    }
+
     /**
      * The agent who wrote the message a reply's thread hangs under, when that thread is in the organization's
      * Updates channel; null for a channel message, a thread of another channel, or a thread under a person's

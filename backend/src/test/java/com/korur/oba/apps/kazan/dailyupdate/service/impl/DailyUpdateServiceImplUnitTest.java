@@ -1942,4 +1942,23 @@ class DailyUpdateServiceImplUnitTest {
             verifyNoInteractions(agentChatInputWriter, chatThreadService, ticketQueryService);
         }
     }
+
+    @Nested
+    @DisplayName("Forgetting an agent's input when its chat message changes")
+    class ForgetInputForAgent {
+
+        /** An edited or deleted reply reaches the writer, which removes the input the reply gave. */
+        @Test
+        @DisplayName("The changed message is handed to the writer, which removes its input")
+        void changedMessage_isForgotten() {
+            // Arrange
+            UUID messageId = UUID.randomUUID();
+
+            // Act
+            service.forgetInputForAgent(messageId);
+
+            // Assert
+            verify(agentChatInputWriter).forget(messageId);
+        }
+    }
 }

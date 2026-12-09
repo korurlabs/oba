@@ -15,10 +15,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.chat.event.ChatMessageChangedEvent;
 import com.korur.oba.apps.kazan.chat.event.ChatPushRequestedEvent;
 import com.korur.oba.apps.kazan.dailyupdate.service.DailyUpdateService;
 import com.korur.oba.connect.push.enums.PushKind;
@@ -78,6 +80,61 @@ class AgentChatInputListenerUnitTest {
             listener.onChatPushRequested(aSend(UUID.randomUUID(), PushKind.REPLY));
 
             // Assert: nothing is taken.
+            verifyNoInteractions(dailyUpdateService);
+        }
+    }
+
+    /** A committed change of the given type to a message, in a thread when a thread is given. */
+    private ChatMessageChangedEvent aChange(ChatMessageChangedEvent.Type type, UUID threadId) {
+        return new ChatMessageChangedEvent(type, organizationId, UUID.randomUUID(), messageId, threadId,
+                UUID.randomUUID(), Instant.now(), null);
+    }
+
+    @Nested
+    @DisplayName("Forgetting the input of an edited or deleted thread message")
+    class OnChatMessageChanged {
+
+        /** An edit changes the words a plan would read, so the input of the message is forgotten. */
+        @Test
+        @DisplayName("An edit in a thread is handed to the service to forget")
+        void editInAThread_isForgotten() {
+            // Act
+            listener.onChatMessageChanged(aChange(ChatMessageChangedEvent.Type.UPDATED, UUID.randomUUID()));
+
+            // Assert
+            verify(dailyUpdateService).forgetInputForAgent(messageId);
+        }
+
+        /** A deleted reply is gone from the thread, so the input of the message is forgotten. */
+        @Test
+        @DisplayName("A delete in a thread is handed to the service to forget")
+        void deleteInAThread_isForgotten() {
+            // Act
+            listener.onChatMessageChanged(aChange(ChatMessageChangedEvent.Type.DELETED, UUID.randomUUID()));
+
+            // Assert
+            verify(dailyUpdateService).forgetInputForAgent(messageId);
+        }
+
+        /** A pin leaves the words as they are, so the input stays. */
+        @Test
+        @DisplayName("A pin in a thread is left alone")
+        void pinInAThread_isLeftAlone() {
+            // Act
+            listener.onChatMessageChanged(aChange(ChatMessageChangedEvent.Type.PINNED, UUID.randomUUID()));
+
+            // Assert
+            verifyNoInteractions(dailyUpdateService);
+        }
+
+        /** A channel message never gave input, so its edit asks nothing of the service. */
+        @Test
+        @DisplayName("An edit outside a thread is left alone")
+        void editOutsideAThread_isLeftAlone() {
+            // Act
+            listener.onChatMessageChanged(aChange(ChatMessageChangedEvent.Type.UPDATED, null));
+
+            // Assert
             verifyNoInteractions(dailyUpdateService);
         }
     }

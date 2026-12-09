@@ -180,4 +180,14 @@ public interface DailyUpdateService {
      *         Kazan
      */
     void takeInputForAgent(UUID organizationId, UUID messageId, String text);
+
+    /**
+     * Removes the input an agent kept from a person's reply, because the reply was edited or deleted and the thread
+     * no longer shows the words a plan would read. It calls
+     * {@link com.korur.oba.shrine.agent.service.AgentChatInputWriter#forget}, which does nothing for a message that
+     * gave no input, so the caller does not need to know whether it gave one.
+     *
+     * @param messageId the chat message that was edited or deleted
+     */
+    void forgetInputForAgent(UUID messageId);
 }

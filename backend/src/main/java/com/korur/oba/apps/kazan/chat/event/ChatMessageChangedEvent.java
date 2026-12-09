@@ -19,7 +19,10 @@ import java.util.UUID;
  * {@link com.korur.oba.apps.kazan.chat.listener.ChatRealtimeListener} reads
  * the message again and sends its reader-neutral copy on the channel topic,
  * which only the channel's readers may subscribe to; when that copy would
- * differ per reader, each client reads the message for itself.
+ * differ per reader, each client reads the message for itself. For an edited
+ * or deleted thread message,
+ * {@link com.korur.oba.apps.kazan.dailyupdate.listener.AgentChatInputListener}
+ * removes the input an agent kept from it.
  *
  * @param type           what happened to the message
  * @param organizationId organization whose chat holds the message
