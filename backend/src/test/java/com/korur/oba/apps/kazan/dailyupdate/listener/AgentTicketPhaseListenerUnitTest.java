@@ -12,7 +12,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -82,38 +83,46 @@ class AgentTicketPhaseListenerUnitTest {
         }
 
         /**
-         * An agent that may no longer write in Kazan, such as one that lost Kazan, writes no card, and the refusal
-         * does not leave the listener.
+         * An agent that may no longer write in Kazan, such as one that lost Kazan, writes no card, and the
+         * validator's refusal leaves the listener unchanged for Spring's async handler to log at error.
          */
         @Test
-        @DisplayName("An agent that may no longer write in Kazan writes no card, and the listener does not fail")
-        void agentMayNotPost_writesNothing() {
+        @DisplayName("An agent that may no longer write in Kazan writes no card, and the refusal leaves the listener")
+        void agentMayNotPost_throwsTheRefusalAndWritesNothing() {
             // Arrange: the check of the agent refuses it.
-            when(dailyUpdateValidator.ensureAgentMayPost(organizationId, agentId))
-                    .thenThrow(new ForbiddenException(ExceptionSecurityError.FORBIDDEN));
+            ForbiddenException refusal = new ForbiddenException(ExceptionSecurityError.FORBIDDEN);
+            when(dailyUpdateValidator.ensureAgentMayPost(organizationId, agentId)).thenThrow(refusal);
 
-            // Act and Assert: the phase change is delivered without an error.
-            assertThatCode(() -> listener.onAgentTicketPhaseChanged(phaseChange)).doesNotThrowAnyException();
+            // Act: the phase change is delivered.
+            ForbiddenException escaped = assertThrows(ForbiddenException.class,
+                    () -> listener.onAgentTicketPhaseChanged(phaseChange));
 
-            // Assert: nothing is recorded.
+            // Assert
+            // The refusal leaves the listener as the validator threw it.
+            assertThat(escaped).isSameAs(refusal);
+            // Nothing is recorded.
             verifyNoInteractions(dailyUpdateService);
         }
 
         /**
-         * An agent that left the organization since the change has nobody to write in the name of, so nothing is
-         * written and the listener does not fail.
+         * An agent that left the organization since the change has nobody to write in the name of: nothing is
+         * written, and the missing agent leaves the listener unchanged for Spring's async handler to log at error.
          */
         @Test
-        @DisplayName("An agent that is gone writes no card, and the listener does not fail")
-        void agentGone_writesNothing() {
+        @DisplayName("An agent that is gone writes no card, and the missing agent leaves the listener")
+        void agentGone_throwsNotFoundAndWritesNothing() {
             // Arrange: the agent is no agent of the organization any more.
-            when(dailyUpdateValidator.ensureAgentMayPost(organizationId, agentId))
-                    .thenThrow(new NotFoundException(ExceptionDomainAgentError.NOT_AGENT_FOUND));
+            NotFoundException agentGone = new NotFoundException(ExceptionDomainAgentError.NOT_AGENT_FOUND);
+            when(dailyUpdateValidator.ensureAgentMayPost(organizationId, agentId)).thenThrow(agentGone);
 
-            // Act and Assert: the phase change is delivered without an error.
-            assertThatCode(() -> listener.onAgentTicketPhaseChanged(phaseChange)).doesNotThrowAnyException();
+            // Act: the phase change is delivered.
+            NotFoundException escaped = assertThrows(NotFoundException.class,
+                    () -> listener.onAgentTicketPhaseChanged(phaseChange));
 
-            // Assert: nothing is recorded.
+            // Assert
+            // The missing agent leaves the listener as the validator threw it.
+            assertThat(escaped).isSameAs(agentGone);
+            // Nothing is recorded.
             verifyNoInteractions(dailyUpdateService);
         }
     }

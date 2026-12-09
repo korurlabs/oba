@@ -12,7 +12,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -99,57 +100,70 @@ class AgentTicketNoticeListenerUnitTest {
         }
 
         /**
-         * An agent that may no longer write in Kazan, such as one that lost Kazan, posts nothing, and the refusal
-         * does not leave the listener.
+         * An agent that may no longer write in Kazan, such as one that lost Kazan, posts nothing, and the
+         * validator's refusal leaves the listener unchanged for Spring's async handler to log at error.
          */
         @Test
-        @DisplayName("An agent that may no longer write in Kazan posts nothing, and the listener does not fail")
-        void agentMayNotPost_postsNothing() {
+        @DisplayName("An agent that may no longer write in Kazan posts nothing, and the refusal leaves the listener")
+        void agentMayNotPost_throwsTheRefusalAndPostsNothing() {
             // Arrange: the check of the agent refuses it.
-            when(dailyUpdateValidator.ensureAgentMayPost(organizationId, agentId))
-                    .thenThrow(new ForbiddenException(ExceptionSecurityError.FORBIDDEN));
+            ForbiddenException refusal = new ForbiddenException(ExceptionSecurityError.FORBIDDEN);
+            when(dailyUpdateValidator.ensureAgentMayPost(organizationId, agentId)).thenThrow(refusal);
 
-            // Act and Assert: the notice is delivered without an error.
-            assertThatCode(() -> listener.onAgentTicketNoticeRequested(notice)).doesNotThrowAnyException();
+            // Act: the notice is delivered.
+            ForbiddenException escaped = assertThrows(ForbiddenException.class,
+                    () -> listener.onAgentTicketNoticeRequested(notice));
 
-            // Assert: the ticket is not read and nothing is posted.
+            // Assert
+            // The refusal leaves the listener as the validator threw it.
+            assertThat(escaped).isSameAs(refusal);
+            // The ticket is not read and nothing is posted.
             verifyNoInteractions(ticketQueryService, dailyUpdateService);
         }
 
         /**
-         * A ticket deleted since the notice was asked for has nothing to post about, so nothing is posted and the
-         * listener does not fail.
+         * A ticket deleted since the notice was asked for has nothing to post about: nothing is posted, and the
+         * missing ticket leaves the listener unchanged for Spring's async handler to log at error.
          */
         @Test
-        @DisplayName("A ticket deleted since posts nothing, and the listener does not fail")
-        void ticketGone_postsNothing() {
+        @DisplayName("A ticket deleted since posts nothing, and the missing ticket leaves the listener")
+        void ticketGone_throwsNotFoundAndPostsNothing() {
             // Arrange: the agent passes the checks, but the ticket is gone.
             when(dailyUpdateValidator.ensureAgentMayPost(organizationId, agentId)).thenReturn(agent);
-            when(ticketQueryService.getEntityById(ticketId))
-                    .thenThrow(new NotFoundException(ExceptionDomainKazanError.NOT_TICKET_FOUND));
+            NotFoundException ticketGone = new NotFoundException(ExceptionDomainKazanError.NOT_TICKET_FOUND);
+            when(ticketQueryService.getEntityById(ticketId)).thenThrow(ticketGone);
 
-            // Act and Assert: the notice is delivered without an error.
-            assertThatCode(() -> listener.onAgentTicketNoticeRequested(notice)).doesNotThrowAnyException();
+            // Act: the notice is delivered.
+            NotFoundException escaped = assertThrows(NotFoundException.class,
+                    () -> listener.onAgentTicketNoticeRequested(notice));
 
-            // Assert: nothing is posted.
+            // Assert
+            // The missing ticket leaves the listener as the ticket read threw it.
+            assertThat(escaped).isSameAs(ticketGone);
+            // Nothing is posted.
             verifyNoInteractions(dailyUpdateService);
         }
 
         /**
-         * An agent that left the organization since the notice was asked for has nobody to post in the name of,
-         * so nothing is posted and the listener does not fail.
+         * An agent that left the organization since the notice was asked for has nobody to post in the name of:
+         * nothing is posted, and the missing agent leaves the listener unchanged for Spring's async handler to log
+         * at error.
          */
         @Test
-        @DisplayName("An agent that is gone posts nothing, and the listener does not fail")
-        void agentGone_postsNothing() {
+        @DisplayName("An agent that is gone posts nothing, and the missing agent leaves the listener")
+        void agentGone_throwsNotFoundAndPostsNothing() {
             // Arrange: the agent is no agent of the organization any more.
-            when(dailyUpdateValidator.ensureAgentMayPost(organizationId, agentId))
-                    .thenThrow(new NotFoundException(ExceptionDomainAgentError.NOT_AGENT_FOUND));
+            NotFoundException agentGone = new NotFoundException(ExceptionDomainAgentError.NOT_AGENT_FOUND);
+            when(dailyUpdateValidator.ensureAgentMayPost(organizationId, agentId)).thenThrow(agentGone);
 
-            // Act and Assert: the notice is delivered without an error.
-            assertThatCode(() -> listener.onAgentTicketNoticeRequested(notice)).doesNotThrowAnyException();
+            // Act: the notice is delivered.
+            NotFoundException escaped = assertThrows(NotFoundException.class,
+                    () -> listener.onAgentTicketNoticeRequested(notice));
 
-            // Assert: the ticket is not read and nothing is posted.
+            // Assert
+            // The missing agent leaves the listener as the validator threw it.
+            assertThat(escaped).isSameAs(agentGone);
+            // The ticket is not read and nothing is posted.
             verifyNoInteractions(ticketQueryService, dailyUpdateService);
         }
     }
