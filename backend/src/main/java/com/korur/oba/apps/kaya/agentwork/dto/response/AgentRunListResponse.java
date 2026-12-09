@@ -15,7 +15,8 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 
 /**
  * One row of the agent runs list: the run with its agent by name, the ticket it works on, the Kaya session
- * that recorded it, whether it waits for a person, and the pull request it opened or fixes.
+ * that recorded it, whether it waits for a person, the pull request it opened or fixes, and why a queued
+ * run has not started yet.
  */
 @Schema(description = "Agent run in the runs list")
 public record AgentRunListResponse(
@@ -58,6 +59,8 @@ public record AgentRunListResponse(
         @Schema(description = "URL of the pull request the run opened, or for a fix run the ticket's pull request "
                 + "it fixes; null for a plan run and for a build run that opened none", nullable = true,
                 example = "https://github.com/korurlabs/oba/pull/12")
-        String pullRequestUrl
+        String pullRequestUrl,
+        @Schema(description = "Why the run has not started yet; null unless the run is QUEUED", nullable = true)
+        AgentRunQueueResponse queue
 ) {
 }

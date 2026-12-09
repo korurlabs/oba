@@ -52,6 +52,7 @@ import com.korur.oba.shrine.access.exception.ExceptionDomainAccessError;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.enums.UserStatus;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 import com.korur.oba.shrine.organization.entity.Organization;
@@ -224,25 +225,87 @@ class PullRequestShareValidatorUnitTest {
         }
     }
 
+    /**
+     * Who may edit or delete a share: its author, and on a share an agent posted also an OWNER or ADMIN of the
+     * organization, because an agent cannot manage the shares it posted.
+     */
     @Nested
-    class EnsureAuthor {
+    @DisplayName("Checking who may manage a share")
+    class EnsureCanManage {
 
-        @Test
-        void author_passes() {
-            // Arrange
-            PullRequestShare share = PullRequestMocks.share(author, organizationId);
-
-            // Act and Assert
-            assertThatCode(() -> validator.ensureAuthor(share, author)).doesNotThrowAnyException();
+        /** A share an agent of the organization posted. */
+        private PullRequestShare anAgentsShare() {
+            User agent = PullRequestMocks.user("Build", "Agent");
+            agent.setKind(UserKind.AGENT);
+            return PullRequestMocks.share(agent, organizationId);
         }
 
+        /** The reviewer is an ACTIVE member of the organization with the given role. */
+        private void reviewerHasRole(OrganizationMemberRole role) {
+            OrganizationMember membership = OrganizationMember.builder().user(reviewer).role(role)
+                    .status(OrganizationMemberStatus.ACTIVE).build();
+            when(organizationMemberQueryService.findMember(organizationId, reviewer.getId()))
+                    .thenReturn(Optional.of(membership));
+        }
+
+        /**
+         * The author manages their own share without any role being read.
+         */
         @Test
-        void otherUser_throwsForbidden() {
-            // Arrange
+        @DisplayName("The author may manage their own share")
+        void author_passes() {
+            // Arrange: a share a person posted.
             PullRequestShare share = PullRequestMocks.share(author, organizationId);
 
-            // Act and Assert
-            assertThatThrownBy(() -> validator.ensureAuthor(share, reviewer))
+            // Act and Assert: the author passes, and no role is read.
+            assertThatCode(() -> validator.ensureCanManage(organizationId, share, author)).doesNotThrowAnyException();
+            verifyNoInteractions(organizationMemberQueryService);
+        }
+
+        /**
+         * An ADMIN manages a share an agent posted, so a share the agent cannot fix itself is never stuck.
+         */
+        @Test
+        @DisplayName("An ADMIN may manage a share an agent posted")
+        void adminOnAnAgentsShare_passes() {
+            // Arrange: an agent's share, and a reviewer who is an ADMIN.
+            PullRequestShare share = anAgentsShare();
+            reviewerHasRole(OrganizationMemberRole.ADMIN);
+
+            // Act and Assert: the ADMIN passes.
+            assertThatCode(() -> validator.ensureCanManage(organizationId, share, reviewer))
+                    .doesNotThrowAnyException();
+        }
+
+        /**
+         * A person's share stays theirs alone: an ADMIN is refused, and no role is even read.
+         */
+        @Test
+        @DisplayName("Someone else, also an ADMIN, may not manage a share a person posted")
+        void adminOnAPersonsShare_throwsForbidden() {
+            // Arrange: a share a person posted.
+            PullRequestShare share = PullRequestMocks.share(author, organizationId);
+
+            // Act and Assert: anyone but the author is refused without a role read.
+            assertThatThrownBy(() -> validator.ensureCanManage(organizationId, share, reviewer))
+                    .isInstanceOf(ForbiddenException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.SEC_CANNOT_EDIT_OTHERS_SHARE.getCode());
+            verifyNoInteractions(organizationMemberQueryService);
+        }
+
+        /**
+         * A MEMBER may not manage an agent's share, which only an OWNER or ADMIN takes over.
+         */
+        @Test
+        @DisplayName("A MEMBER may not manage a share an agent posted")
+        void memberOnAnAgentsShare_throwsForbidden() {
+            // Arrange: an agent's share, and a reviewer who is a MEMBER.
+            PullRequestShare share = anAgentsShare();
+            reviewerHasRole(OrganizationMemberRole.MEMBER);
+
+            // Act and Assert: the MEMBER is refused.
+            assertThatThrownBy(() -> validator.ensureCanManage(organizationId, share, reviewer))
                     .isInstanceOf(ForbiddenException.class)
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainKazanError.SEC_CANNOT_EDIT_OTHERS_SHARE.getCode());

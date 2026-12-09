@@ -87,6 +87,7 @@ import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
 import com.korur.oba.dojo.exception.enums.ExceptionNotFoundError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.service.AgentTicketRunReader;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.dojo.dto.SortResolver;
 
@@ -133,6 +134,9 @@ class TicketQueryServiceImplUnitTest {
 
     @Mock
     private TicketComplianceLinkReader ticketComplianceLinkReader;
+
+    @Mock
+    private AgentTicketRunReader agentTicketRunReader;
 
     @InjectMocks
     private TicketQueryServiceImpl ticketQueryServiceImpl;
@@ -456,7 +460,7 @@ class TicketQueryServiceImplUnitTest {
 
             when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.VIEWER)).thenReturn(board);
             when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
-            when(ticketMapper.toDetailResponse(eq(ticket), isNull(), isNull(), any())).thenReturn(expectedResponse);
+            when(ticketMapper.toDetailResponse(eq(ticket), isNull(), isNull(), eq(false), any())).thenReturn(expectedResponse);
 
             // Act
             TicketDetailResponse result = ticketQueryServiceImpl.getTicket(user, organizationId, boardId, ticketId);
@@ -1001,7 +1005,7 @@ class TicketQueryServiceImplUnitTest {
             when(ticketRepository.findFirstByDrill_PreviousTicketId(ticket.getId())).thenReturn(Optional.of(next));
             when(ticketMapper.toDrillResponse(drill, runbook, null, previous, next)).thenReturn(drillResponse);
             TicketComplianceLinksInternal complianceLinks = new TicketComplianceLinksInternal(Map.of());
-            when(ticketMapper.toDetailResponse(ticket, drillResponse, null, complianceLinks))
+            when(ticketMapper.toDetailResponse(ticket, drillResponse, null, false, complianceLinks))
                     .thenReturn(expected);
 
             // Act
@@ -1096,7 +1100,7 @@ class TicketQueryServiceImplUnitTest {
             ticketQueryServiceImpl.toDetailResponse(ticket, complianceLinks);
 
             // Assert: the detail is mapped with the playbook, read once.
-            verify(ticketMapper).toDetailResponse(ticket, null, playbook, complianceLinks);
+            verify(ticketMapper).toDetailResponse(ticket, null, playbook, false, complianceLinks);
             verify(playbookQueryService).getEntitiesByIds(organizationId, List.of(playbookId));
             verify(playbookQueryService, never()).getEntityById(any(), any());
             verify(playbookQueryService, never()).getKeysByIds(any(), any());
@@ -1118,7 +1122,7 @@ class TicketQueryServiceImplUnitTest {
             ticketQueryServiceImpl.toDetailResponse(ticket, complianceLinks);
 
             // Assert: the detail is mapped without the playbook, and no 404 lookup follows.
-            verify(ticketMapper).toDetailResponse(ticket, null, null, complianceLinks);
+            verify(ticketMapper).toDetailResponse(ticket, null, null, false, complianceLinks);
             verify(playbookQueryService, never()).getEntityById(any(), any());
         }
 
@@ -1134,8 +1138,28 @@ class TicketQueryServiceImplUnitTest {
             ticketQueryServiceImpl.toDetailResponse(ticket, complianceLinks);
 
             // Assert
-            verify(ticketMapper).toDetailResponse(eq(ticket), isNull(), isNull(), eq(complianceLinks));
+            verify(ticketMapper).toDetailResponse(eq(ticket), isNull(), isNull(), eq(false), eq(complianceLinks));
             verifyNoInteractions(runbookQueryService);
+        }
+
+        /**
+         * A ticket agents ran on tells the mapper so, which keeps its link to the runs in Kaya after its agents are
+         * unassigned.
+         */
+        @Test
+        @DisplayName("A ticket agents ran on is marked as having agent runs")
+        void ticketWithAgentRuns_marksTheDetail() {
+            // Arrange: a ticket an agent ran on before it was unassigned.
+            Ticket ticket = Ticket.builder().key("B-1").type(TicketType.FEATURE).build();
+            ticket.setId(UUID.randomUUID());
+            when(agentTicketRunReader.hasRuns(ticket.getId())).thenReturn(true);
+            TicketComplianceLinksInternal complianceLinks = new TicketComplianceLinksInternal(Map.of());
+
+            // Act: the ticket's detail is built.
+            ticketQueryServiceImpl.toDetailResponse(ticket, complianceLinks);
+
+            // Assert: the mapper is told the ticket has agent runs.
+            verify(ticketMapper).toDetailResponse(ticket, null, null, true, complianceLinks);
         }
     }
 

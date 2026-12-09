@@ -69,7 +69,11 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
@@ -154,6 +158,24 @@ class PullRequestShareServiceImplUnitTest {
         when(pullRequestShareRepository.findByIdAndOrganizationId(share.getId(), organizationId))
                 .thenReturn(Optional.of(share));
         return share;
+    }
+
+    /** A stored share an agent of the organization posted. */
+    private PullRequestShare anAgentsStoredShare() {
+        User agent = PullRequestMocks.user("Build", "Agent");
+        agent.setKind(UserKind.AGENT);
+        PullRequestShare share = PullRequestMocks.share(agent, organizationId);
+        when(pullRequestShareRepository.findByIdAndOrganizationId(share.getId(), organizationId))
+                .thenReturn(Optional.of(share));
+        return share;
+    }
+
+    /** The user is an ACTIVE member of the organization with the given role. */
+    private void userHasRole(User user, OrganizationMemberRole role) {
+        OrganizationMember membership = OrganizationMember.builder().user(user).role(role)
+                .status(OrganizationMemberStatus.ACTIVE).build();
+        when(organizationMemberQueryService.findMember(organizationId, user.getId()))
+                .thenReturn(Optional.of(membership));
     }
 
     @Nested
@@ -633,6 +655,28 @@ class PullRequestShareServiceImplUnitTest {
                     .isInstanceOf(ValidationException.class);
             verifyNoInteractions(chatMessageService);
         }
+
+        /**
+         * An ADMIN edits a share an agent posted and names themselves as its reviewer: the reviewers are checked
+         * against the agent that wrote the share, not against the ADMIN who edits it.
+         */
+        @Test
+        @DisplayName("An ADMIN edits an agent's share and may stay its reviewer")
+        void adminOnAnAgentsShare_editsItAndMayBeItsReviewer() {
+            // Arrange: an agent's share, edited by an ADMIN who is an eligible reviewer.
+            PullRequestShare share = anAgentsStoredShare();
+            userHasRole(reviewerOne, OrganizationMemberRole.ADMIN);
+            reviewersEligible(reviewerOne);
+
+            // Act: the ADMIN names themselves as the reviewer.
+            service.editShare(reviewerOne, organizationId, share.getId(),
+                    PullRequestMocks.updateRequest(PullRequestShareStatus.OPEN, null, List.of(reviewerOne.getId())));
+
+            // Assert: the edit is saved with the ADMIN as reviewer, and the entry is touched.
+            assertThat(share.getReviewers()).extracting(row -> row.getUser().getId())
+                    .containsExactly(reviewerOne.getId());
+            verify(chatMessageService).touchPullRequestShareMessage(eq(share), any(), eq(true));
+        }
     }
 
     @Nested
@@ -662,6 +706,24 @@ class PullRequestShareServiceImplUnitTest {
                     .isInstanceOf(ForbiddenException.class);
             verify(pullRequestShareRepository, never()).deleteByIdWithoutRelations(any());
             verifyNoInteractions(chatMessageService);
+        }
+
+        /**
+         * An ADMIN deletes a share an agent posted, which the agent cannot take down itself.
+         */
+        @Test
+        @DisplayName("An ADMIN deletes a share an agent posted")
+        void adminOnAnAgentsShare_deletesItAndRemovesItsEntry() {
+            // Arrange: an agent's share, and a user who is an ADMIN.
+            PullRequestShare share = anAgentsStoredShare();
+            userHasRole(reviewerOne, OrganizationMemberRole.ADMIN);
+
+            // Act: the ADMIN deletes the share.
+            service.deleteShare(reviewerOne, organizationId, share.getId());
+
+            // Assert: the share is marked deleted and its entry removed.
+            verify(pullRequestShareRepository).deleteByIdWithoutRelations(share.getId());
+            verify(chatMessageService).removePullRequestShareMessage(share);
         }
 
         @Test

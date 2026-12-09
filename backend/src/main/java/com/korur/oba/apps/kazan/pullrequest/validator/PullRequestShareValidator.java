@@ -41,6 +41,7 @@ import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.enums.UserStatus;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
@@ -110,20 +111,45 @@ public class PullRequestShareValidator {
     }
 
     /**
-     * Ensures the user wrote the share; only the author may edit or delete it.
+     * Ensures the user may edit or delete the share: its author, or an OWNER or ADMIN of the organization when
+     * an agent wrote it, because an agent does not tidy up its own share once its pull request is closed and a
+     * person must be able to. The role is read only for a caller who is not the author.
      *
-     * @param share the share
-     * @param user  the current user
-     * @throws ForbiddenException SEC_CANNOT_EDIT_OTHERS_SHARE when the user is not the author
+     * @param organizationId the share's organization
+     * @param share          the share
+     * @param user           the current user
+     * @throws ForbiddenException SEC_CANNOT_EDIT_OTHERS_SHARE otherwise
      */
-    public void ensureAuthor(PullRequestShare share, User user) {
-        if (!share.getAuthor().getId().equals(user.getId())) {
+    public void ensureCanManage(UUID organizationId, PullRequestShare share, User user) {
+        // The author manages the share; anyone else only as an OWNER or ADMIN on an agent's share.
+        if (!share.getAuthor().getId().equals(user.getId())
+                && !isOwnerOrAdminOnAgentShare(organizationId, share, user)) {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
                     PullRequestShareExceptionLogConstant.PULL_REQUEST_SHARE_NOT_AUTHOR, share.getId(), user.getId());
             throw new ForbiddenException(
                     ExceptionDomainKazanError.SEC_CANNOT_EDIT_OTHERS_SHARE,
                     Map.of(PullRequestShareConstant.FIELD_SHARE_ID, share.getId()));
         }
+    }
+
+    /**
+     * Tells whether an agent wrote the share and the user is an OWNER or ADMIN of the organization, who looks
+     * after the organization's agents.
+     *
+     * @return false for a person's share, without reading the user's role
+     */
+    private boolean isOwnerOrAdminOnAgentShare(UUID organizationId, PullRequestShare share, User user) {
+        // A person's share stays theirs alone, so no role is read for it.
+        if (share.getAuthor().getKind() != UserKind.AGENT) {
+            return false;
+        }
+        OrganizationMember member = organizationMemberQueryService.findMember(organizationId, user.getId())
+                .orElse(null);
+        // A user who is no member of the organization holds no role in it.
+        if (member == null) {
+            return false;
+        }
+        return member.getRole() == OrganizationMemberRole.OWNER || member.getRole() == OrganizationMemberRole.ADMIN;
     }
 
     /**

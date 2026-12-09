@@ -82,6 +82,8 @@ import com.korur.oba.apps.kaya.session.dto.response.SessionHandoffResponse;
 import com.korur.oba.apps.kaya.session.entity.Session;
 import com.korur.oba.apps.kaya.session.service.SessionQueryService;
 import com.korur.oba.apps.kaya.version.helper.UnifiedDiff;
+import com.korur.oba.shrine.agent.dto.AgentTicketView;
+import com.korur.oba.shrine.agent.service.AgentTicketReader;
 
 @Service
 @RequiredArgsConstructor
@@ -104,6 +106,8 @@ public class PlanQueryServiceImpl implements PlanQueryService {
     private final PlanMapper planMapper;
     private final LoggingService loggingService;
     private final SortResolver sortResolver;
+    // Names the ticket of an agent plan, which lives in the ticket app.
+    private final AgentTicketReader agentTicketReader;
 
     @Override
     public Page<PlanListResponse> listPlans(User user, UUID organizationId, PlanQueryRequest request) {
@@ -163,6 +167,8 @@ public class PlanQueryServiceImpl implements PlanQueryService {
 
         List<PlanHandoffResponse> handoffs = featureHandoffs(organizationId, plan);
         Map<UUID, String> userNames = kayaUserQueryService.getDisplayNames(organizationId, List.of(plan.getUserId()));
+        // An agent plan names its ticket by key and board, so the page can link to the ticket's runs.
+        AgentTicketView ticket = findAgentPlanTicket(organizationId, plan);
         return planMapper.toDetailResponse(plan,
                 planMapper.toReferenceResponse(plan.getRepositoryId(),
                         repositoryQueryService.getEntityById(organizationId, plan.getRepositoryId()).getName()),
@@ -176,7 +182,22 @@ public class PlanQueryServiceImpl implements PlanQueryService {
                 feedbackResponses(versions, feedback),
                 handoffs,
                 planningHandoffPath(plan, handoffs),
-                canApprove(user, organizationId, plan));
+                canApprove(user, organizationId, plan),
+                ticket);
+    }
+
+    /**
+     * Finds the ticket of an agent plan through {@link AgentTicketReader#findAllByIds}, the read that still
+     * names a ticket deleted since.
+     *
+     * @return the ticket; null for a plan of another kind, which has no ticket, and when the ticket row was removed
+     */
+    private AgentTicketView findAgentPlanTicket(UUID organizationId, Plan plan) {
+        // Only an agent plan has a ticket; the other kinds name none.
+        if (plan.getTicketId() == null) {
+            return null;
+        }
+        return agentTicketReader.findAllByIds(organizationId, List.of(plan.getTicketId())).get(plan.getTicketId());
     }
 
     @Override

@@ -13,7 +13,8 @@ import java.util.List;
 /**
  * Everything the ticket's runs in Kaya show: the runs, the plan versions, the pull request, whether the
  * reader may decide a plan, and which of the ticket's agents the reader may start, so a person who may not
- * list the organization's agents can still pick their own.
+ * list the organization's agents can still pick their own. It also names the ticket by its key and says why
+ * a queued run has not started yet.
  */
 @Schema(description = "Agent work of a ticket")
 public record AgentWorkResponse(
@@ -31,6 +32,11 @@ public record AgentWorkResponse(
                 + "every assigned agent for a person who is an ADMIN or OWNER of the organization, else the "
                 + "assigned agents the reader owns. Empty when there are none or the reader is an agent. A start "
                 + "can still be refused for the ticket's state, an open run or an agent without a routine")
-        List<AgentRef> startableAgents
+        List<AgentRef> startableAgents,
+        @Schema(description = "Why the ticket's QUEUED run has not started yet; null when no run of the ticket is "
+                + "QUEUED", nullable = true)
+        AgentRunQueueResponse queue,
+        @Schema(description = "Key of the ticket", example = "KZN-311")
+        String ticketKey
 ) {
 }

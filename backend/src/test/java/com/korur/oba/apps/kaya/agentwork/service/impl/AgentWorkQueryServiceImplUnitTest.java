@@ -6,6 +6,8 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentMatchers;
@@ -15,6 +17,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -42,6 +45,7 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPullRequestResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRef;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunListResponse;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunQueueResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentWorkResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
@@ -56,6 +60,7 @@ import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
 import com.korur.oba.apps.kaya.agentwork.helper.RunAgentReader;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapperImpl;
 import com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks;
+import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
@@ -127,11 +132,26 @@ class AgentWorkQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new AgentWorkQueryServiceImpl(agentRunRepository, agentPlanReader, agentPullRequestRepository,
-                agentRunQueryService, new AgentRunMapperImpl(), agentTicketReader, agentRunValidator,
-                userAccessHelper, organizationMemberQueryService, userQueryService, loggingService,
+                new AgentPullRequestProperties(), agentRunQueryService, new AgentRunMapperImpl(), agentTicketReader,
+                agentRunValidator, userAccessHelper, organizationMemberQueryService, userQueryService, loggingService,
                 agentRunSessionLinker, runAgentReader, new SortResolver(new LoggingService()));
         lenient().when(agentTicketReader.findLiveOnBoard(organizationId, boardId, ticketId))
                 .thenReturn(Optional.of(ticket()));
+        // The validator hands back the live ticket of the board, whose key the page shows.
+        lenient().when(agentRunValidator.ensureTicketOnBoard(any(), eq(boardId), eq(ticketId))).thenReturn(ticket());
+    }
+
+    /** Another ticket of the organization, which a queued build may be held for. */
+    private AgentTicketView anotherTicket(UUID otherTicketId) {
+        return new AgentTicketView(otherTicketId, "KZN-312", "Other title", null, AgentTicketStage.IN_PROGRESS, false,
+                boardId, organizationId, false);
+    }
+
+    /** A QUEUED build of the ticket, held for another ticket that changes the same files. */
+    private AgentRun aBuildHeldFor(UUID otherTicketId) {
+        AgentRun run = run(AgentRunKind.BUILD, AgentRunState.QUEUED, AT);
+        run.setWaitingForTicketId(otherTicketId);
+        return run;
     }
 
     private AgentTicketView ticket() {
@@ -584,5 +604,136 @@ class AgentWorkQueryServiceImplUnitTest {
                 .isInstanceOf(ForbiddenException.class);
 
         verifyNoInteractions(agentRunRepository);
+    }
+
+    /**
+     * The ticket's runs in Kaya: the ticket's key, why its queued run has not started yet, and how many pushes its
+     * pull request used.
+     */
+    @Nested
+    @DisplayName("Reading the agent work of a ticket")
+    class GetAgentWork {
+
+        /**
+         * A queued build held for another ticket names that ticket by key, so a person sees what it waits on.
+         */
+        @Test
+        @DisplayName("A queued build held for another ticket names that ticket by key")
+        void heldBuild_namesTheOtherTicketByKey() {
+            // Arrange: the ticket's only run is a queued build held for another ticket.
+            UUID otherTicketId = UUID.randomUUID();
+            when(agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId))
+                    .thenReturn(List.of(aBuildHeldFor(otherTicketId)));
+            when(agentTicketReader.findAllByIds(organizationId, Set.of(otherTicketId)))
+                    .thenReturn(Map.of(otherTicketId, anotherTicket(otherTicketId)));
+
+            // Act: the reader opens the ticket's runs.
+            AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+            // Assert: the queue names the other ticket by id and key.
+            AgentRunQueueResponse queue = response.queue();
+            assertThat(queue.waitingForTicketId()).isEqualTo(otherTicketId);
+            assertThat(queue.waitingForTicketKey()).isEqualTo("KZN-312");
+        }
+
+        /**
+         * A ticket without a queued run has no queue to explain.
+         */
+        @Test
+        @DisplayName("A ticket without a queued run shows no queue")
+        void noQueuedRun_showsNoQueue() {
+            // Arrange: the ticket's only run has ended.
+            when(agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId))
+                    .thenReturn(List.of(run(AgentRunKind.BUILD, AgentRunState.SUCCEEDED, AT)));
+
+            // Act: the reader opens the ticket's runs.
+            AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+            // Assert: no queue is shown.
+            assertThat(response.queue()).isNull();
+        }
+
+        /**
+         * The page names the ticket by the key of the live ticket the validator handed back.
+         */
+        @Test
+        @DisplayName("The ticket's runs name the ticket by its key")
+        void anyTicket_isNamedByItsKey() {
+            // Arrange: the ticket has no runs; its live view carries the key KZN-311.
+
+            // Act: the reader opens the ticket's runs.
+            AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+            // Assert: the response carries the ticket's key.
+            assertThat(response.ticketKey()).isEqualTo("KZN-311");
+        }
+
+        /**
+         * The pull request shows the pushes it got and the configured limit of ten, so a person sees how close the
+         * agent is to handing the ticket back.
+         */
+        @Test
+        @DisplayName("The pull request shows the pushes used and the limit of ten")
+        void pullRequestWithPushes_showsThePushesUsedAndTheLimit() {
+            // Arrange: the ticket's open pull request got three pushes since it was linked.
+            AgentPullRequest pullRequest = openPullRequest();
+            pullRequest.setFixRunsUsed(3);
+
+            // Act: the reader opens the ticket's runs.
+            AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+            // Assert: the pull request shows three pushes used of ten.
+            assertThat(response.pullRequest().fixRunsUsed()).isEqualTo(3);
+            assertThat(response.pullRequest().maxFixRuns()).isEqualTo(10);
+        }
+    }
+
+    /**
+     * The runs list in Kaya: a queued run says why it has not started yet, a run that ended does not.
+     */
+    @Nested
+    @DisplayName("Listing the organization's agent runs")
+    class ListRuns {
+
+        /**
+         * A queued build held for another ticket names that ticket by key, read in the same query as the runs'
+         * own tickets.
+         */
+        @Test
+        @DisplayName("A queued run in the list names the ticket it is held for by key")
+        void queuedRun_hasItsQueue() {
+            // Arrange: an ADMIN lists a page with one queued build held for another ticket.
+            callerHasRole(OrganizationMemberRole.ADMIN);
+            UUID otherTicketId = UUID.randomUUID();
+            givenRunsPage(List.of(aBuildHeldFor(otherTicketId)));
+            // The run's ticket and the ticket it is held for are read in one query.
+            when(agentTicketReader.findAllByIds(organizationId, Set.of(ticketId, otherTicketId)))
+                    .thenReturn(Map.of(ticketId, ticket(), otherTicketId, anotherTicket(otherTicketId)));
+
+            // Act: the ADMIN opens the runs list.
+            Page<AgentRunListResponse> page = service.listRuns(caller, organizationId, new AgentRunQueryRequest());
+
+            // Assert: the row names its own ticket and, in its queue, the ticket it is held for.
+            AgentRunListResponse row = page.getContent().getFirst();
+            assertThat(row.ticketKey()).isEqualTo("KZN-311");
+            assertThat(row.queue().waitingForTicketKey()).isEqualTo("KZN-312");
+        }
+
+        /**
+         * A run that ended no longer waits to start, so it has no queue.
+         */
+        @Test
+        @DisplayName("A run that ended has no queue in the list")
+        void endedRun_hasNoQueue() {
+            // Arrange: an ADMIN lists a page with one run that ended.
+            callerHasRole(OrganizationMemberRole.ADMIN);
+            givenRunsPage(List.of(run(AgentRunKind.BUILD, AgentRunState.SUCCEEDED, AT)));
+
+            // Act: the ADMIN opens the runs list.
+            Page<AgentRunListResponse> page = service.listRuns(caller, organizationId, new AgentRunQueryRequest());
+
+            // Assert: the row has no queue.
+            assertThat(page.getContent().getFirst().queue()).isNull();
+        }
     }
 }

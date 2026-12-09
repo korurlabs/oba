@@ -171,6 +171,9 @@ public interface TicketMapper {
      * The playbook an INCIDENT ticket is worked by comes in already read, as the live playbook
      * of the organization; one deleted since is null and named by its id alone. Its fields
      * share names with the ticket's, so the ticket's are mapped by name here.
+     *
+     * Whether agents ever ran on the ticket comes in already read from Kaya through
+     * {@link com.korur.oba.shrine.agent.service.AgentTicketRunReader#hasRuns}, because the runs live there.
      */
     @Mapping(source = "ticket.id", target = "id")
     @Mapping(source = "ticket.key", target = "key")
@@ -188,7 +191,9 @@ public interface TicketMapper {
     @Mapping(source = "incidentPlaybook.title", target = "playbookTitle")
     @Mapping(source = "ticket.controlId", target = "control", qualifiedByName = "toLinkedControl")
     @Mapping(source = "drill", target = "drill")
+    @Mapping(source = "hasAgentRuns", target = "hasAgentRuns")
     TicketDetailResponse toDetailResponse(Ticket ticket, TicketDrillResponse drill, Playbook incidentPlaybook,
+                                          boolean hasAgentRuns,
                                           @Context TicketComplianceLinksInternal complianceLinks);
 
     /**
