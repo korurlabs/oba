@@ -1,0 +1,278 @@
+package com.korur.oba.apps.kazan.playbook.service.impl;
+
+// 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+// 3. Java SDK
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookCreateRequest;
+import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookRunbookRequest;
+import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookUpdateRequest;
+import com.korur.oba.apps.kazan.playbook.entity.Playbook;
+import com.korur.oba.apps.kazan.playbook.entity.PlaybookRunbook;
+import com.korur.oba.apps.kazan.playbook.mapper.PlaybookMapper;
+import com.korur.oba.apps.kazan.playbook.mapper.PlaybookMapperHelper;
+import com.korur.oba.apps.kazan.playbook.mapper.PlaybookMapperImpl;
+import com.korur.oba.apps.kazan.playbook.repository.PlaybookRepository;
+import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
+import com.korur.oba.apps.kazan.playbook.validator.PlaybookValidator;
+import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
+import com.korur.oba.shrine.keysequence.service.KeySequenceQueryService;
+import com.korur.oba.shrine.keysequence.service.KeySequenceService;
+
+/**
+ * Purpose:
+ * Pins the write rules of the playbook service over a real mapper, mapper helper and validator: the key joins the
+ * prefix in force with the counter's number, the entries must name live runbooks once, an update must be based on
+ * the stored version and raises it, and a delete is soft.
+ *
+ * Bigger picture:
+ * The key is what an alert route and a ticket cite, so it must be unique and stable; a playbook naming a runbook the
+ * organization does not have would leave the agent without its guide.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-09
+ * @updated 2026-12-09
+ */
+@ExtendWith(MockitoExtension.class)
+@DisplayName("Writing playbooks")
+class PlaybookServiceImplUnitTest {
+
+    // The organization the request acts in.
+    private final UUID organizationId = UUID.randomUUID();
+
+    // The playbook the update and delete act on.
+    private final UUID playbookId = UUID.randomUUID();
+
+    // A live runbook of the organization the entries name.
+    private final UUID runbookId = UUID.randomUUID();
+
+    // Saves and deletes the playbooks.
+    @Mock
+    private PlaybookRepository playbookRepository;
+
+    // Builds the answer of a write; its output is not what these tests check.
+    @Mock
+    private PlaybookQueryService playbookQueryService;
+
+    // Answers which runbooks are live runbooks of the organization.
+    @Mock
+    private RunbookQueryService runbookQueryService;
+
+    // Hands out the playbook numbers of the key sequence.
+    @Mock
+    private KeySequenceService keySequenceService;
+
+    // Answers the playbook key prefix in force.
+    @Mock
+    private KeySequenceQueryService keySequenceQueryService;
+
+    // Takes the logs, which the tests do not check.
+    @Mock
+    private LoggingService loggingService;
+
+    // Raises the version of an updated playbook.
+    @Mock
+    private EntityManager entityManager;
+
+    // The service under test.
+    private PlaybookServiceImpl service;
+
+    // The admin who writes.
+    private User admin;
+
+    @BeforeEach
+    void setUp() {
+        PlaybookValidator validator = new PlaybookValidator(playbookRepository, runbookQueryService, loggingService);
+        PlaybookMapper mapper = new PlaybookMapperImpl();
+        service = new PlaybookServiceImpl(playbookRepository, entityManager, mapper, new PlaybookMapperHelper(mapper),
+                validator, playbookQueryService, keySequenceService, keySequenceQueryService, loggingService);
+        admin = User.builder().id(UUID.randomUUID()).build();
+    }
+
+    private List<PlaybookRunbookRequest> oneEntry() {
+        return List.of(new PlaybookRunbookRequest(runbookId, " If the database is down "));
+    }
+
+    private void theRunbookIsLive() {
+        when(runbookQueryService.getKeysByIds(eq(organizationId), anyCollection()))
+                .thenReturn(Map.of(runbookId, "KRBK-01"));
+    }
+
+    private void theSaveAnswersTheSavedPlaybook() {
+        when(playbookRepository.saveAndFlush(any(Playbook.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+    }
+
+    private Playbook aStoredPlaybookAtVersion(long version) {
+        Playbook storedPlaybook = Playbook.builder().id(playbookId).organizationId(organizationId)
+                .number(1).key("KPBK-01").title("Old").version(version).build();
+        PlaybookRunbook storedEntry = PlaybookRunbook.builder().id(UUID.randomUUID()).runbookId(runbookId)
+                .position(0).condition("Old").playbook(storedPlaybook).build();
+        storedPlaybook.getRunbooks().add(storedEntry);
+        when(playbookRepository.findByIdAndOrganizationId(playbookId, organizationId))
+                .thenReturn(Optional.of(storedPlaybook));
+        return storedPlaybook;
+    }
+
+    private static String codeOf(Throwable exception) {
+        return ((ApplicationException) exception).getErrorCode();
+    }
+
+    @Nested
+    @DisplayName("Creating a playbook")
+    class CreatePlaybook {
+
+        @Test
+        @DisplayName("The first playbook is keyed KPBK-01 and stored with stripped texts and its entries")
+        void firstPlaybook_isKeyedWithThePrefixInForce() {
+            // Arrange: the runbook is live, the counter hands out 1 and the prefix in force is KPBK.
+            theRunbookIsLive();
+            when(keySequenceService.nextNumber(organizationId, KeySequenceKind.PLAYBOOK)).thenReturn(1);
+            when(keySequenceQueryService.getPrefix(organizationId, KeySequenceKind.PLAYBOOK)).thenReturn("KPBK");
+            theSaveAnswersTheSavedPlaybook();
+            PlaybookCreateRequest request = new PlaybookCreateRequest(" Outage ", "  ", oneEntry());
+
+            // Act: an admin creates the playbook.
+            service.createPlaybook(admin, organizationId, request);
+
+            // Assert: the stored playbook carries the key, the organization, the editor and the entry.
+            ArgumentCaptor<Playbook> saved = ArgumentCaptor.forClass(Playbook.class);
+            verify(playbookRepository).saveAndFlush(saved.capture());
+            assertThat(saved.getValue().getKey()).isEqualTo("KPBK-01");
+            assertThat(saved.getValue().getNumber()).isEqualTo(1);
+            assertThat(saved.getValue().getOrganizationId()).isEqualTo(organizationId);
+            assertThat(saved.getValue().getTitle()).isEqualTo("Outage");
+            assertThat(saved.getValue().getDescription()).isNull();
+            assertThat(saved.getValue().getCreatedById()).isEqualTo(admin.getId());
+            assertThat(saved.getValue().getRunbooks())
+                    .extracting(PlaybookRunbook::getRunbookId, PlaybookRunbook::getPosition,
+                            PlaybookRunbook::getCondition)
+                    .containsExactly(tuple(runbookId, 0, "If the database is down"));
+        }
+
+        @Test
+        @DisplayName("Entries naming a runbook the organization does not have are refused before a number is taken")
+        void unknownRunbook_isRefusedBeforeANumberIsTaken() {
+            // Arrange: the runbook is no live runbook of the organization.
+            when(runbookQueryService.getKeysByIds(eq(organizationId), anyCollection())).thenReturn(Map.of());
+            PlaybookCreateRequest request = new PlaybookCreateRequest("Outage", null, oneEntry());
+
+            // Act and Assert: the create is refused with KAZ_VAL_081, no number is used and nothing is saved.
+            assertThatThrownBy(() -> service.createPlaybook(admin, organizationId, request))
+                    .isInstanceOf(ValidationException.class)
+                    .satisfies(exception -> assertThat(codeOf(exception))
+                            .isEqualTo(ExceptionDomainKazanError.VAL_RUNBOOK_NOT_FOUND.getCode()));
+            verifyNoInteractions(keySequenceService);
+            verify(playbookRepository, never()).saveAndFlush(any(Playbook.class));
+        }
+    }
+
+    @Nested
+    @DisplayName("Updating a playbook")
+    class UpdatePlaybook {
+
+        @Test
+        @DisplayName("An update based on the stored version raises the version and replaces the fields and entries")
+        void currentVersion_isSavedWithARaisedVersion() {
+            // Arrange: the playbook is stored at version 3 and the runbook is live.
+            Playbook storedPlaybook = aStoredPlaybookAtVersion(3);
+            theRunbookIsLive();
+            theSaveAnswersTheSavedPlaybook();
+            PlaybookUpdateRequest request = new PlaybookUpdateRequest("New", "Scenario", oneEntry(), 3);
+
+            // Act: an admin updates the playbook.
+            service.updatePlaybook(admin, organizationId, playbookId, request);
+
+            // Assert: the version is raised, the fields are copied and the entry takes the new condition.
+            verify(entityManager).lock(storedPlaybook, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+            assertThat(storedPlaybook.getTitle()).isEqualTo("New");
+            assertThat(storedPlaybook.getDescription()).isEqualTo("Scenario");
+            assertThat(storedPlaybook.getUpdatedById()).isEqualTo(admin.getId());
+            assertThat(storedPlaybook.getRunbooks()).extracting(PlaybookRunbook::getCondition)
+                    .containsExactly("If the database is down");
+        }
+
+        @Test
+        @DisplayName("An update based on an older version is refused with 409 and changes nothing")
+        void olderVersion_isRefused() {
+            // Arrange: the playbook is stored at version 3, the client read version 2.
+            Playbook storedPlaybook = aStoredPlaybookAtVersion(3);
+            PlaybookUpdateRequest request = new PlaybookUpdateRequest("New", null, oneEntry(), 2);
+
+            // Act and Assert: the update is refused with KAZ_STA_041 and the playbook keeps its title.
+            assertThatThrownBy(() -> service.updatePlaybook(admin, organizationId, playbookId, request))
+                    .isInstanceOf(ConflictException.class)
+                    .satisfies(exception -> assertThat(codeOf(exception))
+                            .isEqualTo(ExceptionDomainKazanError.STA_PLAYBOOK_VERSION_OUTDATED.getCode()));
+            assertThat(storedPlaybook.getTitle()).isEqualTo("Old");
+            verifyNoInteractions(entityManager);
+        }
+    }
+
+    @Nested
+    @DisplayName("Deleting a playbook")
+    class DeletePlaybook {
+
+        @Test
+        @DisplayName("A playbook of the organization is soft deleted")
+        void playbookOfTheOrganization_isSoftDeleted() {
+            // Arrange: the organization has the playbook.
+            aStoredPlaybookAtVersion(0);
+
+            // Act: an admin deletes the playbook.
+            service.deletePlaybook(admin, organizationId, playbookId);
+
+            // Assert: the playbook is marked deleted.
+            verify(playbookRepository).deleteByIdWithoutRelations(playbookId);
+        }
+
+        @Test
+        @DisplayName("A playbook the organization does not have reads as missing and stays")
+        void playbookOfAnotherOrganization_readsAsMissing() {
+            // Arrange: the organization has no live playbook with the ID.
+            when(playbookRepository.findByIdAndOrganizationId(playbookId, organizationId))
+                    .thenReturn(Optional.empty());
+
+            // Act and Assert: the delete answers not found and deletes nothing.
+            assertThatThrownBy(() -> service.deletePlaybook(admin, organizationId, playbookId))
+                    .isInstanceOf(NotFoundException.class);
+            verify(playbookRepository, never()).deleteByIdWithoutRelations(any(UUID.class));
+        }
+    }
+}

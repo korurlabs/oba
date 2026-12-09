@@ -71,7 +71,7 @@ public interface RunbookService {
 
     /**
      * Purpose:
-     * Soft deletes a runbook that no open drill ticket and no vulnerability uses.
+     * Soft deletes a runbook that no open drill ticket, vulnerability or playbook uses.
      *
      * Bigger picture:
      * The number and key are never reused; a runbook in use is refused with 409 naming the users.

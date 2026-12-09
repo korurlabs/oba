@@ -219,12 +219,12 @@ class TicketDrillMigrationIT extends ObaIntegrationTest {
     }
 
     @Test
-    void drillTypeEnumHoldsExactlyProcedureTestAndChaosExperiment() {
+    void drillTypeEnumHoldsExactlyProcedureTestChaosExperimentAndResponseExercise() {
         List<String> labels = jdbcTemplate.queryForList(
                 "SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = 'kazan_ticket_drill_type_enum' ORDER BY e.enumsortorder",
                 String.class);
 
-        assertEquals(List.of("PROCEDURE_TEST", "CHAOS_EXPERIMENT"), labels);
+        assertEquals(List.of("PROCEDURE_TEST", "CHAOS_EXPERIMENT", "RESPONSE_EXERCISE"), labels);
     }
 
     @Test

@@ -28,17 +28,17 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 /**
  * Purpose:
  * Holds the checks of the runbook writes and reads: the runbook exists in the organization, an update is based on
- * the stored version, and a delete leaves no open drill ticket or vulnerability without its runbook.
+ * the stored version, and a delete leaves no open drill ticket, vulnerability or playbook without its runbook.
  *
  * Bigger picture:
  * Called by the runbook command and query services as one step each. The delete check takes the keys of the open
- * drill tickets and vulnerabilities that use the runbook from the command service, which reads them through their
- * own domains, so this validator reads only runbooks and never depends on another domain.
+ * drill tickets, vulnerabilities and playbooks that use the runbook from the command service, which reads them
+ * through their own domains, so this validator reads only runbooks and never depends on another domain.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-09
  */
 @Component
 @RequiredArgsConstructor
@@ -113,33 +113,36 @@ public class RunbookValidator {
 
     /**
      * Purpose:
-     * Refuses the delete of a runbook that open drill tickets or vulnerabilities still use, with 409 naming their
-     * keys.
+     * Refuses the delete of a runbook that open drill tickets, vulnerabilities or playbooks still use, with 409
+     * naming their keys.
      *
      * Bigger picture:
-     * A drill ticket that is not DONE has its agent read the runbook's steps, and a vulnerability names the runbook
-     * that answers it; deleting the runbook would leave them pointing at nothing. The keys tell the admin what to
-     * change first.
+     * A drill ticket that is not DONE has its agent read the runbook's steps, a vulnerability names the runbook that
+     * answers it, and a playbook lists it among the runbooks its agent may run; deleting the runbook would leave them
+     * pointing at nothing. The keys tell the admin what to change first.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-08
-     * @updated 2026-12-08
+     * @updated 2026-12-09
      * @param runbook           the runbook to delete
      * @param ticketKeys        the keys of the live drill tickets that are not DONE and use it, oldest first
      * @param vulnerabilityKeys the keys of the live vulnerabilities that name it, by vulnerability number
-     * @throws ConflictException if any open drill ticket or vulnerability uses the runbook
+     * @param playbookKeys      the keys of the live playbooks that list it, by playbook number
+     * @throws ConflictException if any open drill ticket, vulnerability or playbook uses the runbook
      */
-    public void ensureDeletable(Runbook runbook, List<String> ticketKeys, List<String> vulnerabilityKeys) {
+    public void ensureDeletable(Runbook runbook, List<String> ticketKeys, List<String> vulnerabilityKeys,
+                                List<String> playbookKeys) {
         // Nothing names the runbook any more, so it can go.
-        if (ticketKeys.isEmpty() && vulnerabilityKeys.isEmpty()) {
+        if (ticketKeys.isEmpty() && vulnerabilityKeys.isEmpty() && playbookKeys.isEmpty()) {
             return;
         }
         loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, RunbookExceptionLogConstant.RUNBOOK_IN_USE,
-                runbook.getId(), runbook.getOrganizationId(), ticketKeys, vulnerabilityKeys);
+                runbook.getId(), runbook.getOrganizationId(), ticketKeys, vulnerabilityKeys, playbookKeys);
         Map<String, Object> errorValues = new HashMap<>();
         errorValues.put(RunbookConstant.FIELD_TICKET_KEYS, ticketKeys);
         errorValues.put(RunbookConstant.FIELD_VULNERABILITY_KEYS, vulnerabilityKeys);
+        errorValues.put(RunbookConstant.FIELD_PLAYBOOK_KEYS, playbookKeys);
         throw new ConflictException(ExceptionDomainKazanError.STA_RUNBOOK_IN_USE, errorValues);
     }
 }

@@ -144,7 +144,7 @@ class KeySequenceQueryServiceImplUnitTest {
             assertThat(prefixes).extracting(KeySequencePrefixResponse::kind)
                     .containsExactly(KeySequenceKind.values());
             assertThat(prefixes).extracting(KeySequencePrefixResponse::prefix)
-                    .containsExactly("KCTL", "KAST", "KRSK", "KEVD", "POLX", "KVE", "KRBK");
+                    .containsExactly("KCTL", "KAST", "KRSK", "KEVD", "POLX", "KVE", "KRBK", "KPBK");
         }
     }
 }
