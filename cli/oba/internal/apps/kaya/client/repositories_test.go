@@ -116,7 +116,8 @@ func TestRepositoryCreated_unmarshalRejectsAMalformedAnswer(t *testing.T) {
 }
 
 func TestRepositoryCodes_matchKaya(t *testing.T) {
-	if CodeRepositoryExists != "KAY_VAL_019" || CodeNothingApproved != "KAY_CFG_038" {
+	if CodeRepositoryExists != "KAY_VAL_019" || CodeNothingApproved != "KAY_CFG_038" || CodeNotFound != "KAY_NF_001" ||
+		CodePackNameTaken != "KAY_CFG_008" {
 		t.Fatalf("codes = %q, %q", CodeRepositoryExists, CodeNothingApproved)
 	}
 }
