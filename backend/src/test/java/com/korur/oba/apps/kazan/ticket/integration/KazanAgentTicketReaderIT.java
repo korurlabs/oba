@@ -136,7 +136,7 @@ class KazanAgentTicketReaderIT extends ObaIntegrationTest {
                                            created_by_id, deleted, drill_type, drill_runbook_id)
                 VALUES (?, 'Restore the backup', 'Drill', ?, 'DRILL'::kazan_ticket_type_enum,
                         'TODO'::kazan_ticket_status_enum, 'M'::kazan_mission_rank_enum, ?, ?, FALSE,
-                        'BACKUP_RESTORE'::kazan_ticket_drill_type_enum, ?)
+                        'PROCEDURE_TEST'::kazan_ticket_drill_type_enum, ?)
                 """, id, "KEY-" + id, ticketBoard, creator, runbook);
         return id;
     }

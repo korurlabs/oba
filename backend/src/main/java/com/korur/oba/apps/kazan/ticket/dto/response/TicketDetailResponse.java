@@ -145,14 +145,6 @@ public record TicketDetailResponse(
 
         // Drill details of a DRILL ticket; null on every other type.
         @Schema(description = "Drill details; null unless the type is DRILL", nullable = true)
-        TicketDrillResponse drill,
-
-        // Risks a DRILL ticket proves, by risk number; empty on every other type.
-        @Schema(description = "Risks the drill proves; empty unless the type is DRILL", nullable = false)
-        List<TicketComplianceLinkResponse> risks,
-
-        // Controls a DRILL ticket proves, by control number; empty on every other type.
-        @Schema(description = "Controls the drill proves; empty unless the type is DRILL", nullable = false)
-        List<TicketComplianceLinkResponse> controls
+        TicketDrillResponse drill
 ) {
 }

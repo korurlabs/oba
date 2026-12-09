@@ -49,6 +49,14 @@ public final class ComplianceEvidenceExceptionLogConstant {
     public static final String EVIDENCE_DRILL_TICKET_INVALID = "Evidence drill ticket invalid: ticketId={}, "
             + "ticketType={}, organizationId={}";
 
+    // Logged when ticket evidence names a drill ticket, which only drill evidence may cite.
+    public static final String EVIDENCE_TICKET_IS_DRILL = "Ticket evidence cites a drill ticket: ticketId={}, "
+            + "organizationId={}";
+
+    // Logged when drill evidence leaves out the control its drill ticket exercises.
+    public static final String EVIDENCE_DRILL_CONTROL_MISSING = "Drill evidence misses the control of its drill "
+            + "ticket: ticketId={}, controlId={}, controlIds={}";
+
     // Logged when the validity end lies before the collection date.
     public static final String EVIDENCE_VALIDITY_INVALID = "Evidence valid until before collected at: collectedAt={}, "
             + "validUntil={}";

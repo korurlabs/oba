@@ -43,11 +43,11 @@ public interface TicketQueryService {
 
     /**
      * Builds the detail response of a ticket the caller already loaded and checked. For a DRILL ticket it adds
-     * the drill details with the runbook's key and title and the previous and next drill tickets, and the risks
-     * and controls the drill proves, by number. Every read and write of a ticket answers through it, so they all
-     * return the same fields.
+     * the drill details with the runbook's key and title, the previous and next drill tickets and the experiment
+     * fields of a chaos experiment; the control the drill exercises is the ticket's control. Every read and write
+     * of a ticket answers through it, so they all return the same fields.
      *
-     * @param ticket          the ticket, with its risk and control sets still loadable in this transaction
+     * @param ticket          the ticket
      * @param complianceLinks the control summaries of the ticket and its sub-tickets, read for the user the answer
      *                        is for
      * @return the ticket's detail

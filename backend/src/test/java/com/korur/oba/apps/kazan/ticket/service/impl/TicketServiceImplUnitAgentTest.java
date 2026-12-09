@@ -370,7 +370,7 @@ class TicketServiceImplUnitAgentTest {
         ticketService.updateTicket(agent, organizationId, boardId, ticket.getId(),
                 new TicketUpdateRequest(ticket.getTitle(), ticket.getDescription(), null, TicketStatus.IN_REVIEW,
                         null, null, null, null, null, null, null, null, 80, null, null, null, null, null, null, null, null,
-                        null, null, null));
+                        null));
 
         verify(ticketRepository).save(ticket);
     }
@@ -381,7 +381,7 @@ class TicketServiceImplUnitAgentTest {
 
         ticketService.updateTicket(agent, organizationId, boardId, ticket.getId(),
                 new TicketUpdateRequest(null, null, null, null, TicketPriority.HIGH, null, null, null, null, null, null, null,
-                        50, null, null, null, null, null, null, null, List.of(), null, null, null));
+                        50, null, null, null, null, null, null, null, List.of(), null));
 
         verify(ticketRepository).save(ticket);
     }
@@ -660,7 +660,7 @@ class TicketServiceImplUnitAgentTest {
     private Ticket drillTicket(TicketStatus status) {
         Ticket ticket = sprintTicket(status);
         ticket.setType(TicketType.DRILL);
-        ticket.setDrill(TicketDrill.builder().type(TicketDrillType.BACKUP_RESTORE).runbookId(UUID.randomUUID())
+        ticket.setDrill(TicketDrill.builder().type(TicketDrillType.PROCEDURE_TEST).runbookId(UUID.randomUUID())
                 .build());
         return ticket;
     }
@@ -867,20 +867,20 @@ class TicketServiceImplUnitAgentTest {
                 null, null, null, null, null,
                 null, backlogId, null, null, null,
                 null,
-                assigneeIds, reviewerIds, null, null, null, null);
+                assigneeIds, reviewerIds, null, null);
     }
 
     private static TicketUpdateRequest updateRequest(TicketStatus status, List<UUID> assigneeIds,
                                                      List<UUID> reviewerIds) {
         return new TicketUpdateRequest(
                 null, null, null, status, null, null, null, null, null, null, null, null, null, null, null, null, null,
-                null, assigneeIds, reviewerIds, null, null, null, null);
+                null, assigneeIds, reviewerIds, null, null);
     }
 
     private static TicketUpdateRequest textRequest(String title, String description) {
         return new TicketUpdateRequest(
                 title, description, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null);
+                null, null, null, null, null);
     }
 
     private static User user(UserKind kind) {

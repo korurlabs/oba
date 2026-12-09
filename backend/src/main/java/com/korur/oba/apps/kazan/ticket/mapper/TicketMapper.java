@@ -13,15 +13,12 @@ import org.mapstruct.Named;
 import org.mapstruct.NullValuePropertyMappingStrategy;
 
 // 3. Java SDK
-import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.board.dto.response.BoardListResponse;
 import com.korur.oba.apps.kazan.board.entity.Board;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.label.mapper.LabelMapper;
 import com.korur.oba.apps.kazan.milestone.entity.Milestone;
 import com.korur.oba.apps.kazan.runbook.entity.Runbook;
@@ -32,7 +29,6 @@ import com.korur.oba.apps.kazan.ticket.dto.request.TicketDrillRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.response.AllTicketListResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.HomeSummaryResponse;
-import com.korur.oba.apps.kazan.ticket.dto.response.TicketComplianceLinkResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketDetailResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketDrillResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketListResponse;
@@ -90,8 +86,6 @@ public interface TicketMapper {
     @Mapping(source = "rca", target = "incident.rca")
     @Mapping(source = "lessonsLearned", target = "incident.lessonsLearned")
     @Mapping(target = "drill", ignore = true)
-    @Mapping(target = "risks", ignore = true)
-    @Mapping(target = "controls", ignore = true)
     @Mapping(target = "controlId", ignore = true)
     Ticket toEntity(TicketCreateRequest request);
 
@@ -166,8 +160,8 @@ public interface TicketMapper {
      * detail response carries the ticket's placement for sub-tickets too --
      * those never appear in the cross-board list.
      * <p>
-     * The drill details, risks and controls of a DRILL ticket come in already built, because they name the
-     * runbook and the neighbouring drill tickets, which the ticket does not hold.
+     * The drill details of a DRILL ticket come in already built, because they name the runbook and the
+     * neighbouring drill tickets, which the ticket does not hold.
      * <p>
      * The control of the ticket and of its sub-tickets comes from the summaries read once
      * for the answer; one deleted since, or one the reader may not see, maps to null.
@@ -180,16 +174,13 @@ public interface TicketMapper {
     @Mapping(source = "ticket.incident.lessonsLearned", target = "lessonsLearned")
     @Mapping(source = "ticket.controlId", target = "control", qualifiedByName = "toLinkedControl")
     @Mapping(source = "drill", target = "drill")
-    @Mapping(source = "risks", target = "risks")
-    @Mapping(source = "controls", target = "controls")
     TicketDetailResponse toDetailResponse(Ticket ticket, TicketDrillResponse drill,
-                                          List<TicketComplianceLinkResponse> risks,
-                                          List<TicketComplianceLinkResponse> controls,
                                           @Context TicketComplianceLinksInternal complianceLinks);
 
     /**
-     * Maps the drill details of a DRILL ticket with its runbook and its previous and next drill tickets. A
-     * runbook or ticket that is gone is null, and so are its key and title.
+     * Maps the drill details of a DRILL ticket with its runbook and its previous and next drill tickets, and the
+     * five experiment fields of a chaos experiment. A runbook or ticket that is gone, or a chaos experiment's
+     * runbook that never was, is null, and so are its key and title.
      */
     @Mapping(source = "drill.type", target = "type")
     @Mapping(source = "drill.runbookId", target = "runbookId")
@@ -200,40 +191,25 @@ public interface TicketMapper {
     @Mapping(source = "previousTicket.key", target = "previousTicketKey")
     @Mapping(source = "nextTicket.id", target = "nextTicketId")
     @Mapping(source = "nextTicket.key", target = "nextTicketKey")
+    @Mapping(source = "drill.hypothesis", target = "hypothesis")
+    @Mapping(source = "drill.scope", target = "scope")
+    @Mapping(source = "drill.allowedFaults", target = "allowedFaults")
+    @Mapping(source = "drill.abortConditions", target = "abortConditions")
+    @Mapping(source = "drill.rollback", target = "rollback")
     TicketDrillResponse toDrillResponse(TicketDrill drill, Runbook runbook, Ticket previousTicket,
                                         Ticket nextTicket);
 
     /**
-     * Maps the risks a DRILL ticket proves, in the given order.
-     */
-    List<TicketComplianceLinkResponse> toRiskLinkResponses(List<ComplianceRisk> risks);
-
-    /**
-     * Maps one risk a DRILL ticket proves to its key and title.
-     */
-    TicketComplianceLinkResponse toRiskLinkResponse(ComplianceRisk risk);
-
-    /**
-     * Maps the controls a DRILL ticket proves, in the given order.
-     */
-    List<TicketComplianceLinkResponse> toControlLinkResponses(List<ComplianceControl> controls);
-
-    /**
-     * Maps one control a DRILL ticket proves to its key, with its name as the title.
-     */
-    @Mapping(source = "name", target = "title")
-    TicketComplianceLinkResponse toControlLinkResponse(ComplianceControl control);
-
-    /**
-     * Maps the drill details of a create request onto new drill details. The previous ticket is set only when the
-     * next drill ticket of a series is opened.
+     * Maps the drill details of a create request onto new drill details, the five experiment fields included.
+     * The previous ticket is set only when the next drill ticket of a series is opened.
      */
     @Mapping(target = "previousTicketId", ignore = true)
     TicketDrill toDrill(TicketDrillRequest request);
 
     /**
      * Replaces the drill details of a DRILL ticket with those of an update, as a full update: a null interval
-     * makes the drill a one-off. The previous ticket stays.
+     * makes the drill a one-off, and a null runbook or experiment field clears it, so a move between drill types
+     * leaves nothing of the old type behind. The previous ticket stays.
      */
     @Mapping(target = "previousTicketId", ignore = true)
     void updateDrill(@MappingTarget TicketDrill drill, TicketDrillRequest request);
@@ -269,8 +245,6 @@ public interface TicketMapper {
     @Mapping(source = "rca", target = "incident.rca")
     @Mapping(source = "lessonsLearned", target = "incident.lessonsLearned")
     @Mapping(target = "drill", ignore = true)
-    @Mapping(target = "risks", ignore = true)
-    @Mapping(target = "controls", ignore = true)
     @Mapping(target = "controlId", ignore = true)
     @BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     void updateEntity(@MappingTarget Ticket ticket, TicketUpdateRequest request);

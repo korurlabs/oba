@@ -17,7 +17,6 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -58,8 +57,6 @@ import com.korur.oba.apps.kazan.board.enums.BoardMemberRole;
 import com.korur.oba.apps.kazan.board.helper.BoardHelper;
 import com.korur.oba.apps.kazan.board.service.BoardAccessService;
 import com.korur.oba.apps.kazan.board.service.BoardMemberQueryService;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.runbook.entity.Runbook;
 import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
@@ -69,7 +66,6 @@ import com.korur.oba.apps.kazan.ticket.dto.request.AllTicketQueryRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketQueryRequest;
 import com.korur.oba.apps.kazan.ticket.dto.response.AllTicketListResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.HomeSummaryResponse;
-import com.korur.oba.apps.kazan.ticket.dto.response.TicketComplianceLinkResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketDetailResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketDrillResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketListResponse;
@@ -454,8 +450,7 @@ class TicketQueryServiceImplUnitTest {
 
             when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.VIEWER)).thenReturn(board);
             when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
-            when(ticketMapper.toDetailResponse(eq(ticket), isNull(), anyList(), anyList(), any()))
-                    .thenReturn(expectedResponse);
+            when(ticketMapper.toDetailResponse(eq(ticket), isNull(), any())).thenReturn(expectedResponse);
 
             // Act
             TicketDetailResponse result = ticketQueryServiceImpl.getTicket(user, organizationId, boardId, ticketId);
@@ -955,29 +950,21 @@ class TicketQueryServiceImplUnitTest {
     class ToDetailResponse {
 
         @Test
-        @DisplayName("A DRILL ticket's detail names its runbook, its neighbours, and its risks and controls by number")
-        void drillTicket_buildsDrillDetailAndSortedLinks() {
-            // Arrange: a DRILL ticket with a live runbook, a previous and a next drill ticket, and links out of order.
+        @DisplayName("A procedure test's detail names its runbook and its neighbours")
+        void procedureTest_buildsDrillDetailWithRunbook() {
+            // Arrange: a procedure test with a live runbook and a previous and a next drill ticket.
             Board board = Board.builder().name("Board").prefix("B").build();
             board.setOrganizationId(organizationId);
             UUID runbookId = UUID.randomUUID();
             UUID previousId = UUID.randomUUID();
-            TicketDrill drill = TicketDrill.builder().type(TicketDrillType.BACKUP_RESTORE).runbookId(runbookId)
+            TicketDrill drill = TicketDrill.builder().type(TicketDrillType.PROCEDURE_TEST).runbookId(runbookId)
                     .previousTicketId(previousId).build();
             Ticket ticket = Ticket.builder().key("B-9").type(TicketType.DRILL).board(board).drill(drill).build();
             ticket.setId(UUID.randomUUID());
-            ComplianceRisk riskTwo = ComplianceRisk.builder().number(2).key("KRSK-02").build();
-            ComplianceRisk riskOne = ComplianceRisk.builder().number(1).key("KRSK-01").build();
-            ticket.getRisks().add(riskTwo);
-            ticket.getRisks().add(riskOne);
-            ComplianceControl control = ComplianceControl.builder().number(4).key("KCTL-04").build();
-            ticket.getControls().add(control);
             Runbook runbook = Runbook.builder().key("KRBK-01").title("Restore").build();
             Ticket previous = Ticket.builder().key("B-3").build();
             Ticket next = Ticket.builder().key("B-12").build();
             TicketDrillResponse drillResponse = mock(TicketDrillResponse.class);
-            List<TicketComplianceLinkResponse> riskLinks = List.of(mock(TicketComplianceLinkResponse.class));
-            List<TicketComplianceLinkResponse> controlLinks = List.of(mock(TicketComplianceLinkResponse.class));
             TicketDetailResponse expected = mock(TicketDetailResponse.class);
             when(runbookQueryService.getKeysByIds(organizationId, List.of(runbookId)))
                     .thenReturn(Map.of(runbookId, "KRBK-01"));
@@ -985,10 +972,8 @@ class TicketQueryServiceImplUnitTest {
             when(ticketRepository.findById(previousId)).thenReturn(Optional.of(previous));
             when(ticketRepository.findFirstByDrill_PreviousTicketId(ticket.getId())).thenReturn(Optional.of(next));
             when(ticketMapper.toDrillResponse(drill, runbook, previous, next)).thenReturn(drillResponse);
-            when(ticketMapper.toRiskLinkResponses(List.of(riskOne, riskTwo))).thenReturn(riskLinks);
-            when(ticketMapper.toControlLinkResponses(List.of(control))).thenReturn(controlLinks);
             TicketComplianceLinksInternal complianceLinks = new TicketComplianceLinksInternal(Map.of());
-            when(ticketMapper.toDetailResponse(ticket, drillResponse, riskLinks, controlLinks, complianceLinks))
+            when(ticketMapper.toDetailResponse(ticket, drillResponse, complianceLinks))
                     .thenReturn(expected);
 
             // Act
@@ -1005,7 +990,7 @@ class TicketQueryServiceImplUnitTest {
             Board board = Board.builder().name("Board").prefix("B").build();
             board.setOrganizationId(organizationId);
             UUID runbookId = UUID.randomUUID();
-            TicketDrill drill = TicketDrill.builder().type(TicketDrillType.CHAOS_ENGINEERING).runbookId(runbookId)
+            TicketDrill drill = TicketDrill.builder().type(TicketDrillType.PROCEDURE_TEST).runbookId(runbookId)
                     .build();
             Ticket ticket = Ticket.builder().key("B-9").type(TicketType.DRILL).board(board).drill(drill).build();
             ticket.setId(UUID.randomUUID());
@@ -1021,7 +1006,28 @@ class TicketQueryServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("Another ticket's detail has no drill details and reads no links")
+        @DisplayName("A chaos experiment's detail names no runbook and reads none")
+        void chaosExperiment_buildsWithoutRunbookRead() {
+            // Arrange: a chaos experiment names no runbook and has no previous or next ticket.
+            Board board = Board.builder().name("Board").prefix("B").build();
+            board.setOrganizationId(organizationId);
+            TicketDrill drill = TicketDrill.builder().type(TicketDrillType.CHAOS_EXPERIMENT).hypothesis("Holds")
+                    .scope("Staging").allowedFaults("Kill a pod").abortConditions("Errors").rollback("Restart")
+                    .build();
+            Ticket ticket = Ticket.builder().key("B-9").type(TicketType.DRILL).board(board).drill(drill).build();
+            ticket.setId(UUID.randomUUID());
+            when(ticketRepository.findFirstByDrill_PreviousTicketId(ticket.getId())).thenReturn(Optional.empty());
+
+            // Act
+            ticketQueryServiceImpl.toDetailResponse(ticket, new TicketComplianceLinksInternal(Map.of()));
+
+            // Assert: the drill is mapped without a runbook, and the runbook domain is never asked.
+            verify(ticketMapper).toDrillResponse(drill, null, null, null);
+            verifyNoInteractions(runbookQueryService);
+        }
+
+        @Test
+        @DisplayName("Another ticket's detail has no drill details")
         void otherTicket_buildsWithoutDrillData() {
             // Arrange
             Ticket ticket = Ticket.builder().key("B-1").type(TicketType.BUG).build();
@@ -1032,8 +1038,7 @@ class TicketQueryServiceImplUnitTest {
             ticketQueryServiceImpl.toDetailResponse(ticket, complianceLinks);
 
             // Assert
-            verify(ticketMapper).toDetailResponse(eq(ticket), isNull(), eq(List.of()), eq(List.of()),
-                    eq(complianceLinks));
+            verify(ticketMapper).toDetailResponse(eq(ticket), isNull(), eq(complianceLinks));
             verifyNoInteractions(runbookQueryService);
         }
     }

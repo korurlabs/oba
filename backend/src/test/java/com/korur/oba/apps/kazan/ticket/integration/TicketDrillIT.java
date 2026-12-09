@@ -11,7 +11,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -27,13 +26,19 @@ import com.korur.oba.shrine.identity.enums.AgentFlow;
 import com.korur.oba.shrine.identity.enums.AgentProvider;
 
 /**
- * Drill tickets over HTTP on the real application and database: create and read back with their runbook, risks and
- * controls, the tenant check on runbook, risk and control ids of another organization, a risk delete that keeps its
- * link to a drill ticket, and the PLAN run that assigning an agent queues like on any other ticket.
+ * Drill tickets over HTTP on the real application and database: a procedure test and a chaos experiment created and
+ * read back with their control, the per-type field rules, the full replacement an update makes of the drill details,
+ * the tenant check on a runbook of another organization, and the PLAN run that assigning an agent queues like on any
+ * other ticket.
  */
 class TicketDrillIT extends AbstractAgentIT {
 
     private static final String SECRET = "sk-ant-routine-secret-0123456789";
+
+    private static final String CHAOS_DRILL = "{\"type\":\"CHAOS_EXPERIMENT\",\"intervalMonths\":3,"
+            + "\"hypothesis\":\"Checkout stays up\",\"scope\":\"API pods in staging\","
+            + "\"allowedFaults\":\"Kill one pod\",\"abortConditions\":\"Error rate above 5%\","
+            + "\"rollback\":\"Scale back to three pods\"}";
 
     @MockitoSpyBean
     private AnthropicRoutineClient anthropicRoutineClient;
@@ -42,7 +47,6 @@ class TicketDrillIT extends AbstractAgentIT {
     private String boardId;
     private String sprintId;
     private String runbookId;
-    private String riskId;
     private String controlId;
 
     @BeforeEach
@@ -55,7 +59,6 @@ class TicketDrillIT extends AbstractAgentIT {
         sprintId = read(mockMvc.perform(in(tenant, post("/kazan/boards/" + boardId + "/sprints"), ownerJwt(tenant),
                 "{\"name\":\"Sprint\"}")).andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
         runbookId = createRunbook(tenant);
-        riskId = createRisk(tenant);
         controlId = createControl(tenant);
     }
 
@@ -73,46 +76,142 @@ class TicketDrillIT extends AbstractAgentIT {
                 .andExpect(status().isCreated()).andReturn(), "$.data.id");
     }
 
-    private String createRisk(Tenant owner) throws Exception {
-        String asset = read(mockMvc.perform(in(owner, post("/kazan/compliance/assets"), ownerJwt(owner),
-                        "{\"name\":\"AKS\",\"category\":\"INFRASTRUCTURE\",\"ownerRole\":\"Lead Engineer\","
-                                + "\"confidentiality\":\"HIGH\",\"integrity\":\"HIGH\",\"availability\":\"LOW\"}"))
-                .andExpect(status().isCreated()).andReturn(), "$.data.id");
-        return read(mockMvc.perform(in(owner, post("/kazan/compliance/risks"), ownerJwt(owner),
-                        ("{\"title\":\"Backup loss\",\"ownerRole\":\"CISO\",\"likelihood\":5,\"impact\":4,"
-                                + "\"treatment\":\"REDUCTION\",\"status\":\"OPEN\",\"approval\":\"DRAFT\","
-                                + "\"assetIds\":[\"%s\"]}").formatted(asset)))
-                .andExpect(status().isCreated()).andReturn(), "$.data.id");
+    private static String procedureTest(String runbook) {
+        return "{\"type\":\"PROCEDURE_TEST\",\"runbookId\":\"" + runbook + "\",\"intervalMonths\":6}";
     }
 
-    private String drillBody(String runbook, String risk, String control, String assigneeIds) {
+    private String drillBody(String drill, String assigneeIds) {
         return "{\"title\":\"Backup restore drill\",\"description\":\"Restore it.\",\"type\":\"DRILL\","
                 + "\"priority\":\"MEDIUM\",\"status\":\"TODO\",\"missionRank\":\"M\",\"sprintId\":\"" + sprintId
-                + "\",\"assigneeIds\":[" + assigneeIds + "],"
-                + "\"drill\":{\"type\":\"BACKUP_RESTORE\",\"runbookId\":\"" + runbook + "\",\"intervalMonths\":6},"
-                + "\"riskIds\":[\"" + risk + "\"],\"controlIds\":[\"" + control + "\"]}";
+                + "\",\"assigneeIds\":[" + assigneeIds + "],\"drill\":" + drill + ",\"controlId\":\"" + controlId
+                + "\"}";
     }
 
     private ResultActions postDrill(String body) throws Exception {
         return mockMvc.perform(in(tenant, post("/kazan/boards/" + boardId + "/tickets"), ownerJwt(tenant), body));
     }
 
+    private ResultActions getTicket(String ticketId) throws Exception {
+        return mockMvc.perform(in(tenant, get("/kazan/boards/" + boardId + "/tickets/" + ticketId), ownerJwt(tenant),
+                null));
+    }
+
+    private long ticketsOnBoard() {
+        return count("SELECT count(*) FROM kazan.tickets WHERE board_id = ?::uuid", boardId);
+    }
+
     @Test
-    @DisplayName("A drill ticket is created and read back with its drill details, risk and control")
-    void createAndGetDrillTicket_returnsDrillRiskAndControl() throws Exception {
+    @DisplayName("A procedure test is created and read back with its runbook and control")
+    void createAndGetProcedureTest_returnsRunbookAndControl() throws Exception {
         // Arrange and Act: the owner creates the drill ticket.
-        String ticketId = read(postDrill(drillBody(runbookId, riskId, controlId, ""))
+        String ticketId = read(postDrill(drillBody(procedureTest(runbookId), ""))
                 .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
 
-        // Assert: the detail returns the type, the drill details and the linked risk and control.
-        mockMvc.perform(in(tenant, get("/kazan/boards/" + boardId + "/tickets/" + ticketId), ownerJwt(tenant), null))
+        // Assert: the detail returns the type, the drill details and the control.
+        getTicket(ticketId)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.type").value("DRILL"))
-                .andExpect(jsonPath("$.data.drill.type").value("BACKUP_RESTORE"))
+                .andExpect(jsonPath("$.data.drill.type").value("PROCEDURE_TEST"))
                 .andExpect(jsonPath("$.data.drill.runbookId").value(runbookId))
                 .andExpect(jsonPath("$.data.drill.intervalMonths").value(6))
-                .andExpect(jsonPath("$.data.risks[0].id").value(riskId))
-                .andExpect(jsonPath("$.data.controls[0].id").value(controlId));
+                .andExpect(jsonPath("$.data.drill.hypothesis").doesNotExist())
+                .andExpect(jsonPath("$.data.control.id").value(controlId))
+                .andExpect(jsonPath("$.data.risks").doesNotExist())
+                .andExpect(jsonPath("$.data.controls").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("A chaos experiment is created and read back with its five fields and no runbook")
+    void createAndGetChaosExperiment_returnsTheExperiment() throws Exception {
+        // Arrange and Act
+        String ticketId = read(postDrill(drillBody(CHAOS_DRILL, ""))
+                .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
+
+        // Assert
+        getTicket(ticketId)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.drill.type").value("CHAOS_EXPERIMENT"))
+                .andExpect(jsonPath("$.data.drill.runbookId").doesNotExist())
+                .andExpect(jsonPath("$.data.drill.hypothesis").value("Checkout stays up"))
+                .andExpect(jsonPath("$.data.drill.scope").value("API pods in staging"))
+                .andExpect(jsonPath("$.data.drill.allowedFaults").value("Kill one pod"))
+                .andExpect(jsonPath("$.data.drill.abortConditions").value("Error rate above 5%"))
+                .andExpect(jsonPath("$.data.drill.rollback").value("Scale back to three pods"))
+                .andExpect(jsonPath("$.data.control.id").value(controlId));
+    }
+
+    @Test
+    @DisplayName("A DRILL ticket without drill details is refused with KAZ_VAL_084 and creates no ticket")
+    void createDrillTicket_noDrillDetails_answers422() throws Exception {
+        // Act and Assert: drill details without a type are refused earlier, by the request's bean validation.
+        postDrill(drillBody("null", ""))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_084"));
+        assertThat(ticketsOnBoard()).isZero();
+    }
+
+    @Test
+    @DisplayName("A procedure test without a runbook is refused with KAZ_VAL_093 naming runbookId")
+    void createProcedureTest_noRunbook_answers422() throws Exception {
+        // Act and Assert
+        postDrill(drillBody("{\"type\":\"PROCEDURE_TEST\"}", ""))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_093"));
+        assertThat(ticketsOnBoard()).isZero();
+    }
+
+    @Test
+    @DisplayName("A procedure test with an experiment field is refused with KAZ_VAL_094")
+    void createProcedureTest_experimentField_answers422() throws Exception {
+        // Act and Assert
+        postDrill(drillBody("{\"type\":\"PROCEDURE_TEST\",\"runbookId\":\"" + runbookId
+                + "\",\"hypothesis\":\"Holds\"}", ""))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_094"));
+        assertThat(ticketsOnBoard()).isZero();
+    }
+
+    @Test
+    @DisplayName("A chaos experiment missing fields is refused with KAZ_VAL_093")
+    void createChaosExperiment_missingFields_answers422() throws Exception {
+        // Act and Assert
+        postDrill(drillBody("{\"type\":\"CHAOS_EXPERIMENT\",\"hypothesis\":\"Holds\"}", ""))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_093"));
+        assertThat(ticketsOnBoard()).isZero();
+    }
+
+    @Test
+    @DisplayName("A chaos experiment with a runbook is refused with KAZ_VAL_094")
+    void createChaosExperiment_withRunbook_answers422() throws Exception {
+        // Arrange: a complete experiment that also names a runbook.
+        String drill = CHAOS_DRILL.replace("{\"type\"", "{\"runbookId\":\"" + runbookId + "\",\"type\"");
+
+        // Act and Assert
+        postDrill(drillBody(drill, ""))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_094"));
+        assertThat(ticketsOnBoard()).isZero();
+    }
+
+    @Test
+    @DisplayName("An update that turns a procedure test into a chaos experiment replaces the drill details whole")
+    void updateProcedureTestToChaos_replacesTheDrillDetails() throws Exception {
+        // Arrange: a procedure test.
+        String ticketId = read(postDrill(drillBody(procedureTest(runbookId), ""))
+                .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
+
+        // Act: the owner sends the experiment as the new drill details.
+        mockMvc.perform(in(tenant, put("/kazan/boards/" + boardId + "/tickets/" + ticketId), ownerJwt(tenant),
+                        "{\"drill\":" + CHAOS_DRILL + "}"))
+                .andExpect(status().is2xxSuccessful());
+
+        // Assert: the runbook and the old interval are gone; the experiment and the control are stored.
+        assertThat(count("SELECT count(*) FROM kazan.tickets WHERE id = ?::uuid "
+                        + "AND drill_type::text = 'CHAOS_EXPERIMENT' AND drill_runbook_id IS NULL "
+                        + "AND drill_interval_months = 3 AND drill_rollback = 'Scale back to three pods' "
+                        + "AND control_id = ?::uuid",
+                ticketId, controlId)).isEqualTo(1L);
     }
 
     @Test
@@ -123,54 +222,10 @@ class TicketDrillIT extends AbstractAgentIT {
         String foreignRunbook = createRunbook(other);
 
         // Act and Assert
-        postDrill(drillBody(foreignRunbook, riskId, controlId, ""))
+        postDrill(drillBody(procedureTest(foreignRunbook), ""))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_081"));
-        assertThat(count("SELECT count(*) FROM kazan.tickets WHERE board_id = ?::uuid", boardId)).isZero();
-    }
-
-    @Test
-    @DisplayName("A risk of another organization is refused with KAZ_VAL_082 and creates no ticket")
-    void createDrillTicket_foreignRisk_answers422() throws Exception {
-        // Arrange: a risk of another organization.
-        String foreignRisk = createRisk(newTenant());
-
-        // Act and Assert
-        postDrill(drillBody(runbookId, foreignRisk, controlId, ""))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_082"));
-        assertThat(count("SELECT count(*) FROM kazan.tickets WHERE board_id = ?::uuid", boardId)).isZero();
-    }
-
-    @Test
-    @DisplayName("A control of another organization is refused with KAZ_VAL_083 and creates no ticket")
-    void createDrillTicket_foreignControl_answers422() throws Exception {
-        // Arrange: a control of another organization.
-        String foreignControl = createControl(newTenant());
-
-        // Act and Assert
-        postDrill(drillBody(runbookId, riskId, foreignControl, ""))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_083"));
-        assertThat(count("SELECT count(*) FROM kazan.tickets WHERE board_id = ?::uuid", boardId)).isZero();
-    }
-
-    @Test
-    @DisplayName("Deleting a risk that a drill ticket proves succeeds and keeps the link")
-    void deleteRisk_linkedToDrillTicket_succeedsAndKeepsTheLink() throws Exception {
-        // Arrange: a drill ticket linked to the risk.
-        String ticketId = read(postDrill(drillBody(runbookId, riskId, controlId, ""))
-                .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
-
-        // Act: the owner deletes the risk.
-        mockMvc.perform(in(tenant, delete("/kazan/compliance/risks/" + riskId), ownerJwt(tenant), null))
-                .andExpect(status().isOk());
-
-        // Assert: the risk is marked deleted and the ticket keeps its link row.
-        assertThat(count("SELECT count(*) FROM kazan.compliance_risks WHERE id = ?::uuid AND deleted", riskId))
-                .isEqualTo(1L);
-        assertThat(count("SELECT count(*) FROM kazan.ticket_risks WHERE ticket_id = ?::uuid AND risk_id = ?::uuid",
-                ticketId, riskId)).isEqualTo(1L);
+        assertThat(ticketsOnBoard()).isZero();
     }
 
     @Test
@@ -187,7 +242,7 @@ class TicketDrillIT extends AbstractAgentIT {
         publishAgentWorkflows(tenant);
 
         // Act: the owner creates a drill ticket assigned to the agent.
-        String ticketId = read(postDrill(drillBody(runbookId, riskId, controlId, "\"" + agentId + "\""))
+        String ticketId = read(postDrill(drillBody(procedureTest(runbookId), "\"" + agentId + "\""))
                 .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
 
         // Assert: exactly one run, of kind PLAN, for the agent.

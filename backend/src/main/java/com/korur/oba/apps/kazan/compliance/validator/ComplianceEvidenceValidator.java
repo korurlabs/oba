@@ -273,10 +273,12 @@ public class ComplianceEvidenceValidator {
 
     /**
      * Purpose:
-     * Ensures the ticket is a live ticket on a board of the organization that the user can see, and returns it.
+     * Ensures the ticket is a live ticket on a board of the organization that the user can see, and no DRILL
+     * ticket, and returns it.
      *
      * Bigger picture:
-     * Used when a TICKET item is created or updated. Evidence shows the ticket's key and title to every member, so an
+     * Used when a TICKET item is created or updated. A drill is proven by DRILL evidence only, so a drill ticket
+     * cited as TICKET is refused and is never counted twice. Evidence shows the ticket's key and title to every member, so an
      * admin may only cite work they could open in Kazan themselves. Visibility is the rule of the ticket API: a
      * member of the ticket's board in any role, whatever the organization role, applied by
      * {@link TicketQueryService#getAccessibleTickets}. An unknown, deleted or foreign ticket and one on a board the
@@ -285,12 +287,13 @@ public class ComplianceEvidenceValidator {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-07
+     * @updated 2026-12-09
      * @param userId the user who cites the ticket, whose board memberships decide
      * @param organizationId organization of the request
      * @param ticketId ID of the ticket
      * @return the ticket
-     * @throws ValidationException if the organization has no live ticket with the ID on a board the user can see
+     * @throws ValidationException if the organization has no live ticket with the ID on a board the user can see,
+     *         or with {@link ExceptionDomainKazanError#VAL_COMPLIANCE_EVIDENCE_TICKET_IS_DRILL} for a DRILL ticket
      */
     public Ticket ensureTicket(UUID userId, UUID organizationId, UUID ticketId) {
         // Read the ticket only when it is live, of the organization and on a board the user is a member of.
@@ -300,7 +303,16 @@ public class ComplianceEvidenceValidator {
         if (ticketsTheUserMaySee.isEmpty()) {
             throw sourceNotFound(ComplianceEvidenceType.TICKET, ticketId, organizationId);
         }
-        return ticketsTheUserMaySee.getFirst();
+        Ticket ticket = ticketsTheUserMaySee.getFirst();
+        // A drill ticket is cited as DRILL evidence, which also checks the control it exercises.
+        if (ticket.getType() == TicketType.DRILL) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ComplianceEvidenceExceptionLogConstant.EVIDENCE_TICKET_IS_DRILL, ticketId, organizationId);
+            throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_EVIDENCE_TICKET_IS_DRILL,
+                    Map.of(ComplianceEvidenceConstant.FIELD_TYPE, ComplianceEvidenceType.TICKET,
+                            ComplianceEvidenceConstant.FIELD_SOURCE_ID, ticketId));
+        }
+        return ticket;
     }
 
     /**
@@ -345,6 +357,41 @@ public class ComplianceEvidenceValidator {
         throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_EVIDENCE_DRILL_TICKET_INVALID,
                 Map.of(ComplianceEvidenceConstant.FIELD_TYPE, ComplianceEvidenceType.DRILL,
                         ComplianceEvidenceConstant.FIELD_SOURCE_ID, ticketId));
+    }
+
+    /**
+     * Purpose:
+     * Ensures DRILL evidence lists the control its drill ticket exercises among the controls it proves.
+     *
+     * Bigger picture:
+     * A drill ticket names one control, and the drill evidence citing it is the proof that this control works, so
+     * the two may not disagree. The evidence may prove further controls beside it. A drill ticket without a
+     * control asks for none.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @param drillTicket the drill ticket the evidence cites
+     * @param controlIds the IDs of the controls the evidence proves after the write, or null for none
+     * @throws ValidationException with {@link ExceptionDomainKazanError#VAL_COMPLIANCE_EVIDENCE_DRILL_CONTROL_MISSING}
+     *         naming the drill ticket's control when the list leaves it out
+     */
+    public void ensureDrillControlListed(Ticket drillTicket, Collection<UUID> controlIds) {
+        UUID drillControlId = drillTicket.getControlId();
+        // A drill ticket without a control asks the evidence for none.
+        if (drillControlId == null) {
+            return;
+        }
+        // The evidence proves the drill's control, and maybe more.
+        if (controlIds != null && controlIds.contains(drillControlId)) {
+            return;
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
+                ComplianceEvidenceExceptionLogConstant.EVIDENCE_DRILL_CONTROL_MISSING, drillTicket.getId(),
+                drillControlId, controlIds);
+        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_EVIDENCE_DRILL_CONTROL_MISSING,
+                Map.of(ComplianceEvidenceConstant.FIELD_CONTROL_ID, drillControlId));
     }
 
     /**

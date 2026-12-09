@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.enums.MissionRank;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
@@ -118,18 +117,6 @@ public record TicketCreateRequest(
         // Drill details; sent only with type DRILL, which needs them.
         @Schema(description = "Drill details; required for type DRILL and refused for any other type", nullable = true)
         @Valid
-        TicketDrillRequest drill,
-
-        // Risks the drill proves are treated; sent only with type DRILL.
-        @Schema(description = "Ids of the compliance risks a DRILL ticket proves; refused for any other type",
-                nullable = true)
-        @Size(max = TicketConstant.DRILL_LINKS_MAX, message = TicketConstant.DRILL_RISKS_SIZE_MESSAGE)
-        List<UUID> riskIds,
-
-        // Controls the drill proves work; sent only with type DRILL.
-        @Schema(description = "Ids of the compliance controls a DRILL ticket proves; refused for any other type",
-                nullable = true)
-        @Size(max = TicketConstant.DRILL_LINKS_MAX, message = TicketConstant.DRILL_CONTROLS_SIZE_MESSAGE)
-        List<UUID> controlIds
+        TicketDrillRequest drill
 ) {
 }

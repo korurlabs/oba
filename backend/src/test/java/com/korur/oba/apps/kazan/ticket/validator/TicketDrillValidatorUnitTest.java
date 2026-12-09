@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -15,7 +16,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -27,10 +27,6 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
 import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
@@ -48,12 +44,6 @@ class TicketDrillValidatorUnitTest {
     private RunbookQueryService runbookQueryService;
 
     @Mock
-    private ComplianceRiskQueryService complianceRiskQueryService;
-
-    @Mock
-    private ComplianceControlQueryService complianceControlQueryService;
-
-    @Mock
     private LoggingService loggingService;
 
     private TicketDrillValidator ticketDrillValidator;
@@ -62,28 +52,21 @@ class TicketDrillValidatorUnitTest {
 
     @BeforeEach
     void setUp() {
-        ticketDrillValidator = new TicketDrillValidator(runbookQueryService, complianceRiskQueryService,
-                complianceControlQueryService, loggingService);
+        ticketDrillValidator = new TicketDrillValidator(runbookQueryService, loggingService);
     }
 
-    private static TicketDrillRequest drill() {
-        return new TicketDrillRequest(TicketDrillType.BACKUP_RESTORE, UUID.randomUUID(), 6);
+    private static TicketDrillRequest procedureTest() {
+        return new TicketDrillRequest(TicketDrillType.PROCEDURE_TEST, UUID.randomUUID(), 6, null, null, null, null,
+                null);
     }
 
-    private static ComplianceRisk risk(UUID id) {
-        ComplianceRisk risk = ComplianceRisk.builder().key("KRSK-01").title("Data loss").build();
-        risk.setId(id);
-        return risk;
-    }
-
-    private static ComplianceControl control(UUID id) {
-        ComplianceControl control = ComplianceControl.builder().key("KCTL-01").name("Backups").build();
-        control.setId(id);
-        return control;
+    private static TicketDrillRequest chaosExperiment() {
+        return new TicketDrillRequest(TicketDrillType.CHAOS_EXPERIMENT, null, 3, "Checkout stays up",
+                "API pods in staging", "Kill one pod", "Error rate above 5%", "Scale back to three pods");
     }
 
     @Nested
-    @DisplayName("Checking that the drill data fits the ticket type")
+    @DisplayName("Checking that the drill details fit the ticket type")
     class EnsureDrillDetailsMatchType {
 
         @ParameterizedTest
@@ -91,10 +74,10 @@ class TicketDrillValidatorUnitTest {
         @DisplayName("A ticket of another type with drill details is refused")
         void otherTypeWithDrillDetails_throwsDrillNotAllowed(TicketType type) {
             // Arrange: drill details on a ticket that is no DRILL ticket.
-            TicketDrillRequest drill = drill();
+            TicketDrillRequest drill = procedureTest();
 
             // Act and Assert: the write is refused naming the type.
-            assertThatThrownBy(() -> ticketDrillValidator.ensureDrillDetailsMatchType(type, drill, null, null, null))
+            assertThatThrownBy(() -> ticketDrillValidator.ensureDrillDetailsMatchType(type, drill, null))
                     .isInstanceOfSatisfying(ValidationException.class, ex -> {
                         assertThat(ex.getErrorCode())
                                 .isEqualTo(ExceptionDomainKazanError.VAL_TICKET_DRILL_NOT_ALLOWED.getCode());
@@ -103,83 +86,201 @@ class TicketDrillValidatorUnitTest {
         }
 
         @Test
-        @DisplayName("A ticket of another type with a risk is refused")
-        void otherTypeWithRisks_throwsDrillNotAllowed() {
-            // Arrange: one risk on a bug.
-            List<UUID> riskIds = List.of(UUID.randomUUID());
-
-            // Act and Assert: the write is refused.
-            assertThatThrownBy(() -> ticketDrillValidator.ensureDrillDetailsMatchType(TicketType.BUG, null, riskIds,
-                    null, null))
-                    .isInstanceOfSatisfying(ValidationException.class, ex -> assertThat(ex.getErrorCode())
-                            .isEqualTo(ExceptionDomainKazanError.VAL_TICKET_DRILL_NOT_ALLOWED.getCode()));
+        @DisplayName("A ticket of another type without drill details passes")
+        void otherTypeWithoutDrillDetails_passes() {
+            // Act and Assert
+            assertThatCode(() -> ticketDrillValidator.ensureDrillDetailsMatchType(TicketType.BUG, null, null))
+                    .doesNotThrowAnyException();
         }
 
         @Test
-        @DisplayName("A ticket of another type with a control is refused")
-        void otherTypeWithControls_throwsDrillNotAllowed() {
-            // Arrange: one control on a feature.
-            List<UUID> controlIds = List.of(UUID.randomUUID());
-
-            // Act and Assert: the write is refused.
-            assertThatThrownBy(() -> ticketDrillValidator.ensureDrillDetailsMatchType(TicketType.FEATURE, null,
-                    null, controlIds, null))
-                    .isInstanceOfSatisfying(ValidationException.class, ex -> assertThat(ex.getErrorCode())
-                            .isEqualTo(ExceptionDomainKazanError.VAL_TICKET_DRILL_NOT_ALLOWED.getCode()));
-        }
-
-        @Test
-        @DisplayName("A ticket of another type with empty risk and control lists passes, as a full edit form sends")
-        void otherTypeWithEmptyLists_passes() {
-            // Act and Assert: empty lists send nothing of a drill.
-            assertThatCode(() -> ticketDrillValidator.ensureDrillDetailsMatchType(TicketType.FEATURE, null,
-                    List.of(), List.of(), null)).doesNotThrowAnyException();
-        }
-
-        @Test
-        @DisplayName("A DRILL ticket without drill details is refused")
+        @DisplayName("A new DRILL ticket without drill details is refused")
         void drillWithoutDetails_throwsDrillRequired() {
-            // Act and Assert: a new DRILL ticket must name its drill type and runbook.
-            assertThatThrownBy(() -> ticketDrillValidator.ensureDrillDetailsMatchType(TicketType.DRILL, null, null,
-                    null, null))
-                    .isInstanceOfSatisfying(ValidationException.class, ex -> {
-                        assertThat(ex.getErrorCode())
-                                .isEqualTo(ExceptionDomainKazanError.VAL_TICKET_DRILL_REQUIRED.getCode());
-                        assertThat(ex.getErrorValues()).containsEntry(TicketConstant.FIELD_DRILL, "DRILL");
-                    });
-        }
-
-        @Test
-        @DisplayName("A DRILL ticket whose drill details lack the runbook is refused")
-        void drillWithoutRunbook_throwsDrillRequired() {
-            // Arrange: drill details without a runbook.
-            TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.CHAOS_ENGINEERING, null, null);
-
-            // Act and Assert: the drill cannot follow no runbook.
-            assertThatThrownBy(() -> ticketDrillValidator.ensureDrillDetailsMatchType(TicketType.DRILL, drill, null,
-                    null, null))
+            // Act and Assert
+            assertThatThrownBy(() -> ticketDrillValidator.ensureDrillDetailsMatchType(TicketType.DRILL, null, null))
                     .isInstanceOfSatisfying(ValidationException.class, ex -> assertThat(ex.getErrorCode())
                             .isEqualTo(ExceptionDomainKazanError.VAL_TICKET_DRILL_REQUIRED.getCode()));
         }
 
         @Test
-        @DisplayName("An update of a DRILL ticket that leaves the drill details out keeps the stored ones")
-        void drillUpdateWithoutDetails_storedDetails_passes() {
-            // Arrange: the ticket already holds its drill details.
-            TicketDrill stored = TicketDrill.builder().type(TicketDrillType.DISASTER_RECOVERY)
-                    .runbookId(UUID.randomUUID()).build();
+        @DisplayName("A DRILL ticket whose drill details lack a type is refused")
+        void drillWithoutType_throwsDrillRequired() {
+            // Arrange: drill details without their type.
+            TicketDrillRequest drill = new TicketDrillRequest(null, UUID.randomUUID(), null, null, null, null, null,
+                    null);
 
-            // Act and Assert: nothing is missing.
-            assertThatCode(() -> ticketDrillValidator.ensureDrillDetailsMatchType(TicketType.DRILL, null, null, null,
-                    stored)).doesNotThrowAnyException();
+            // Act and Assert
+            assertThatThrownBy(() -> ticketDrillValidator.ensureDrillDetailsMatchType(TicketType.DRILL, drill, null))
+                    .isInstanceOfSatisfying(ValidationException.class, ex -> assertThat(ex.getErrorCode())
+                            .isEqualTo(ExceptionDomainKazanError.VAL_TICKET_DRILL_REQUIRED.getCode()));
         }
 
         @Test
-        @DisplayName("A DRILL ticket with its drill type and runbook passes")
-        void drillWithDetails_passes() {
-            // Act and Assert: the drill details are complete.
-            assertThatCode(() -> ticketDrillValidator.ensureDrillDetailsMatchType(TicketType.DRILL, drill(),
-                    List.of(UUID.randomUUID()), List.of(UUID.randomUUID()), null)).doesNotThrowAnyException();
+        @DisplayName("A chaos experiment without a runbook has all this check asks for")
+        void chaosWithoutRunbook_passes() {
+            // Act and Assert: the runbook is decided by the type, in ensureDrillFieldsMatchType.
+            assertThatCode(() -> ticketDrillValidator.ensureDrillDetailsMatchType(TicketType.DRILL,
+                    chaosExperiment(), null)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("An update of a DRILL ticket that leaves the drill details out keeps the stored ones")
+        void drillUpdateWithoutDetails_keepsStored() {
+            // Arrange
+            TicketDrill stored = TicketDrill.builder().type(TicketDrillType.PROCEDURE_TEST)
+                    .runbookId(UUID.randomUUID()).build();
+
+            // Act and Assert
+            assertThatCode(() -> ticketDrillValidator.ensureDrillDetailsMatchType(TicketType.DRILL, null, stored))
+                    .doesNotThrowAnyException();
+        }
+    }
+
+    @Nested
+    @DisplayName("Checking the drill fields against the drill type")
+    class EnsureDrillFieldsMatchType {
+
+        @Test
+        @DisplayName("A procedure test with its runbook and no experiment field passes")
+        void procedureTestWithRunbook_passes() {
+            // Act and Assert
+            assertThatCode(() -> ticketDrillValidator.ensureDrillFieldsMatchType(procedureTest()))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A procedure test without a runbook is refused naming runbookId")
+        void procedureTestWithoutRunbook_throwsFieldsRequired() {
+            // Arrange
+            TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.PROCEDURE_TEST, null, null, null, null,
+                    null, null, null);
+
+            // Act and Assert
+            assertThatThrownBy(() -> ticketDrillValidator.ensureDrillFieldsMatchType(drill))
+                    .isInstanceOfSatisfying(ValidationException.class, ex -> {
+                        assertThat(ex.getErrorCode())
+                                .isEqualTo(ExceptionDomainKazanError.VAL_TICKET_DRILL_FIELDS_REQUIRED.getCode());
+                        assertThat(ex.getErrorValues())
+                                .containsEntry(TicketConstant.FIELD_TYPE, "PROCEDURE_TEST")
+                                .containsEntry(TicketConstant.FIELD_FIELDS, List.of(TicketConstant.FIELD_RUNBOOK_ID));
+                    });
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"hypothesis", "scope", "allowedFaults", "abortConditions", "rollback"})
+        @DisplayName("A procedure test with one experiment field is refused naming that field")
+        void procedureTestWithExperimentField_throwsFieldsNotAllowed(String field) {
+            // Arrange: a procedure test that sends one experiment field.
+            TicketDrillRequest drill = withOneExperimentField(field, "Something");
+
+            // Act and Assert
+            assertThatThrownBy(() -> ticketDrillValidator.ensureDrillFieldsMatchType(drill))
+                    .isInstanceOfSatisfying(ValidationException.class, ex -> {
+                        assertThat(ex.getErrorCode())
+                                .isEqualTo(ExceptionDomainKazanError.VAL_TICKET_DRILL_FIELDS_NOT_ALLOWED.getCode());
+                        assertThat(ex.getErrorValues()).containsEntry(TicketConstant.FIELD_FIELDS, List.of(field));
+                    });
+        }
+
+        @Test
+        @DisplayName("A procedure test with a blank experiment field is refused too, never silently dropped")
+        void procedureTestWithBlankExperimentField_throwsFieldsNotAllowed() {
+            // Arrange
+            TicketDrillRequest drill = withOneExperimentField("scope", " ");
+
+            // Act and Assert
+            assertThatThrownBy(() -> ticketDrillValidator.ensureDrillFieldsMatchType(drill))
+                    .isInstanceOfSatisfying(ValidationException.class, ex -> assertThat(ex.getErrorCode())
+                            .isEqualTo(ExceptionDomainKazanError.VAL_TICKET_DRILL_FIELDS_NOT_ALLOWED.getCode()));
+        }
+
+        @Test
+        @DisplayName("A chaos experiment with its five fields and no runbook passes")
+        void chaosExperimentComplete_passes() {
+            // Act and Assert
+            assertThatCode(() -> ticketDrillValidator.ensureDrillFieldsMatchType(chaosExperiment()))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A chaos experiment with a runbook is refused naming runbookId")
+        void chaosExperimentWithRunbook_throwsFieldsNotAllowed() {
+            // Arrange
+            TicketDrillRequest chaos = chaosExperiment();
+            TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.CHAOS_EXPERIMENT, UUID.randomUUID(),
+                    null, chaos.hypothesis(), chaos.scope(), chaos.allowedFaults(), chaos.abortConditions(),
+                    chaos.rollback());
+
+            // Act and Assert
+            assertThatThrownBy(() -> ticketDrillValidator.ensureDrillFieldsMatchType(drill))
+                    .isInstanceOfSatisfying(ValidationException.class, ex -> {
+                        assertThat(ex.getErrorCode())
+                                .isEqualTo(ExceptionDomainKazanError.VAL_TICKET_DRILL_FIELDS_NOT_ALLOWED.getCode());
+                        assertThat(ex.getErrorValues())
+                                .containsEntry(TicketConstant.FIELD_TYPE, "CHAOS_EXPERIMENT")
+                                .containsEntry(TicketConstant.FIELD_FIELDS, List.of(TicketConstant.FIELD_RUNBOOK_ID));
+                    });
+        }
+
+        @Test
+        @DisplayName("A chaos experiment missing fields is refused naming all of them, blank ones included")
+        void chaosExperimentMissingSeveral_throwsFieldsRequiredNamingAll() {
+            // Arrange: the scope is blank and the rollback is missing.
+            TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.CHAOS_EXPERIMENT, null, null,
+                    "Checkout stays up", "  ", "Kill one pod", "Error rate above 5%", null);
+
+            // Act and Assert
+            assertThatThrownBy(() -> ticketDrillValidator.ensureDrillFieldsMatchType(drill))
+                    .isInstanceOfSatisfying(ValidationException.class, ex -> {
+                        assertThat(ex.getErrorCode())
+                                .isEqualTo(ExceptionDomainKazanError.VAL_TICKET_DRILL_FIELDS_REQUIRED.getCode());
+                        assertThat(ex.getErrorValues()).containsEntry(TicketConstant.FIELD_FIELDS,
+                                List.of(TicketConstant.FIELD_SCOPE, TicketConstant.FIELD_ROLLBACK));
+                    });
+        }
+
+        @Test
+        @DisplayName("A chaos experiment missing a field and sending a runbook is refused for the missing field first")
+        void chaosExperimentMissingAndForbidden_throwsFieldsRequired() {
+            // Arrange
+            TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.CHAOS_EXPERIMENT, UUID.randomUUID(),
+                    null, null, "Staging", "Kill one pod", "Errors", "Restart");
+
+            // Act and Assert
+            assertThatThrownBy(() -> ticketDrillValidator.ensureDrillFieldsMatchType(drill))
+                    .isInstanceOfSatisfying(ValidationException.class, ex -> assertThat(ex.getErrorValues())
+                            .containsEntry(TicketConstant.FIELD_FIELDS, List.of(TicketConstant.FIELD_HYPOTHESIS)));
+        }
+
+        @Test
+        @DisplayName("A write without drill details is left to the drill details check")
+        void noDrill_passes() {
+            // Act and Assert
+            assertThatCode(() -> ticketDrillValidator.ensureDrillFieldsMatchType(null)).doesNotThrowAnyException();
+        }
+
+        /**
+         * A procedure test with its runbook that also sends one experiment field.
+         */
+        private TicketDrillRequest withOneExperimentField(String field, String value) {
+            String hypothesis = null;
+            String scope = null;
+            String allowedFaults = null;
+            String abortConditions = null;
+            String rollback = null;
+            if (field.equals(TicketConstant.FIELD_HYPOTHESIS)) {
+                hypothesis = value;
+            } else if (field.equals(TicketConstant.FIELD_SCOPE)) {
+                scope = value;
+            } else if (field.equals(TicketConstant.FIELD_ALLOWED_FAULTS)) {
+                allowedFaults = value;
+            } else if (field.equals(TicketConstant.FIELD_ABORT_CONDITIONS)) {
+                abortConditions = value;
+            } else {
+                rollback = value;
+            }
+            return new TicketDrillRequest(TicketDrillType.PROCEDURE_TEST, UUID.randomUUID(), null, hypothesis, scope,
+                    allowedFaults, abortConditions, rollback);
         }
     }
 
@@ -191,7 +292,7 @@ class TicketDrillValidatorUnitTest {
         @DisplayName("A runbook that is no live runbook of the organization is refused")
         void runbookNotLive_throwsRunbookNotFound() {
             // Arrange: the runbook is not among the organization's live runbooks.
-            TicketDrillRequest drill = drill();
+            TicketDrillRequest drill = procedureTest();
             when(runbookQueryService.getKeysByIds(organizationId, List.of(drill.runbookId()))).thenReturn(Map.of());
 
             // Act and Assert: the write is refused naming the runbook.
@@ -208,7 +309,7 @@ class TicketDrillValidatorUnitTest {
         @DisplayName("A live runbook of the organization passes without loading the runbook")
         void liveRunbook_passes() {
             // Arrange: the runbook is live in the organization.
-            TicketDrillRequest drill = drill();
+            TicketDrillRequest drill = procedureTest();
             when(runbookQueryService.getKeysByIds(organizationId, List.of(drill.runbookId())))
                     .thenReturn(Map.of(drill.runbookId(), "KRBK-01"));
 
@@ -227,95 +328,15 @@ class TicketDrillValidatorUnitTest {
             // Assert
             verifyNoInteractions(runbookQueryService);
         }
-    }
-
-    @Nested
-    @DisplayName("Checking the drill's risks")
-    class EnsureRisksExist {
 
         @Test
-        @DisplayName("A risk that is no live risk of the organization is refused, naming only that risk")
-        void unknownRisk_throwsRiskNotFoundNamingIt() {
-            // Arrange: two risks asked, one found.
-            UUID known = UUID.randomUUID();
-            UUID unknown = UUID.randomUUID();
-            when(complianceRiskQueryService.getEntitiesByIds(any(UUID.class), anyCollection()))
-                    .thenReturn(List.of(risk(known)));
-
-            // Act and Assert: the refusal names the missing risk alone.
-            assertThatThrownBy(() -> ticketDrillValidator.ensureRisksExist(organizationId, List.of(known, unknown)))
-                    .isInstanceOfSatisfying(ValidationException.class, ex -> {
-                        assertThat(ex.getErrorCode())
-                                .isEqualTo(ExceptionDomainKazanError.VAL_TICKET_DRILL_RISK_NOT_FOUND.getCode());
-                        assertThat(ex.getErrorValues())
-                                .containsEntry(TicketConstant.FIELD_RISK_IDS, List.of(unknown));
-                    });
-        }
-
-        @Test
-        @DisplayName("Risks of the organization are returned, a repeated ID counted once")
-        void knownRisks_returnsThem() {
-            // Arrange: the same risk sent twice.
-            UUID id = UUID.randomUUID();
-            ComplianceRisk risk = risk(id);
-            when(complianceRiskQueryService.getEntitiesByIds(any(UUID.class), anyCollection()))
-                    .thenReturn(List.of(risk));
-
+        @DisplayName("A chaos experiment names no runbook and reads none")
+        void chaosExperiment_readsNoRunbook() {
             // Act
-            List<ComplianceRisk> result = ticketDrillValidator.ensureRisksExist(organizationId, List.of(id, id));
+            ticketDrillValidator.ensureRunbookUsable(organizationId, chaosExperiment());
 
             // Assert
-            assertThat(result).containsExactly(risk);
-        }
-
-        @Test
-        @DisplayName("No risks need no lookup")
-        void noRisks_returnsEmptyWithoutLookup() {
-            // Act
-            List<ComplianceRisk> result = ticketDrillValidator.ensureRisksExist(organizationId, null);
-
-            // Assert
-            assertThat(result).isEmpty();
-            verifyNoInteractions(complianceRiskQueryService);
-        }
-    }
-
-    @Nested
-    @DisplayName("Checking the drill's controls")
-    class EnsureControlsExist {
-
-        @Test
-        @DisplayName("A control that is no control of the organization is refused, naming it")
-        void unknownControl_throwsControlNotFoundNamingIt() {
-            // Arrange: the control is not found in the organization.
-            UUID unknown = UUID.randomUUID();
-            when(complianceControlQueryService.getEntitiesByIds(any(UUID.class), anyCollection()))
-                    .thenReturn(List.of());
-
-            // Act and Assert: the refusal names the missing control.
-            assertThatThrownBy(() -> ticketDrillValidator.ensureControlsExist(organizationId, List.of(unknown)))
-                    .isInstanceOfSatisfying(ValidationException.class, ex -> {
-                        assertThat(ex.getErrorCode())
-                                .isEqualTo(ExceptionDomainKazanError.VAL_TICKET_DRILL_CONTROL_NOT_FOUND.getCode());
-                        assertThat(ex.getErrorValues())
-                                .containsEntry(TicketConstant.FIELD_CONTROL_IDS, List.of(unknown));
-                    });
-        }
-
-        @Test
-        @DisplayName("Controls of the organization are returned")
-        void knownControls_returnsThem() {
-            // Arrange: the control is found in the organization.
-            UUID id = UUID.randomUUID();
-            ComplianceControl control = control(id);
-            when(complianceControlQueryService.getEntitiesByIds(any(UUID.class), anyCollection()))
-                    .thenReturn(List.of(control));
-
-            // Act
-            List<ComplianceControl> result = ticketDrillValidator.ensureControlsExist(organizationId, List.of(id));
-
-            // Assert
-            assertThat(result).containsExactly(control);
+            verifyNoInteractions(runbookQueryService);
         }
     }
 }

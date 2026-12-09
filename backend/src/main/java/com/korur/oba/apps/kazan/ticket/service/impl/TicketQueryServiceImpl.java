@@ -40,8 +40,6 @@ import com.korur.oba.apps.kazan.board.enums.BoardMemberRole;
 import com.korur.oba.apps.kazan.board.helper.BoardHelper;
 import com.korur.oba.apps.kazan.board.service.BoardAccessService;
 import com.korur.oba.apps.kazan.board.service.BoardMemberQueryService;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.runbook.entity.Runbook;
 import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
@@ -65,7 +63,6 @@ import com.korur.oba.apps.kazan.ticket.dto.response.HomeSprintResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.HomeStaleBacklogResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.HomeStaleTicketResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.HomeSummaryResponse;
-import com.korur.oba.apps.kazan.ticket.dto.response.TicketComplianceLinkResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketDetailResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketDrillResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketListResponse;
@@ -158,10 +155,7 @@ public class TicketQueryServiceImpl implements TicketQueryService {
                 ticket.getId());
         // A DRILL ticket names its runbook and its previous and next drill tickets; any other ticket has none.
         TicketDrillResponse drill = buildDrillResponse(ticket);
-        // The risks and controls a DRILL ticket proves, by number; empty on any other ticket.
-        List<TicketComplianceLinkResponse> risks = buildRiskLinks(ticket);
-        List<TicketComplianceLinkResponse> controls = buildControlLinks(ticket);
-        TicketDetailResponse detail = ticketMapper.toDetailResponse(ticket, drill, risks, controls, complianceLinks);
+        TicketDetailResponse detail = ticketMapper.toDetailResponse(ticket, drill, complianceLinks);
         // Record that the detail was built.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKET_DETAIL_BUILT,
                 ticket.getId());
@@ -178,13 +172,7 @@ public class TicketQueryServiceImpl implements TicketQueryService {
         if (drill == null) {
             return null;
         }
-        UUID organizationId = ticket.getBoard().getOrganizationId();
-        Map<UUID, String> liveRunbooks = runbookQueryService.getKeysByIds(organizationId,
-                List.of(drill.getRunbookId()));
-        Runbook runbook = null;
-        if (liveRunbooks.containsKey(drill.getRunbookId())) {
-            runbook = runbookQueryService.getEntityById(organizationId, drill.getRunbookId());
-        }
+        Runbook runbook = findLiveRunbook(ticket.getBoard().getOrganizationId(), drill.getRunbookId());
         Ticket previousTicket = null;
         if (drill.getPreviousTicketId() != null) {
             previousTicket = ticketRepository.findById(drill.getPreviousTicketId()).orElse(null);
@@ -194,27 +182,20 @@ public class TicketQueryServiceImpl implements TicketQueryService {
     }
 
     /**
-     * The risks a DRILL ticket proves, by number. Another ticket has none, so its link set is not read.
+     * The runbook a procedure test follows while it is a live runbook of the organization; null for a chaos
+     * experiment, which names none, and for a runbook deleted since.
      */
-    private List<TicketComplianceLinkResponse> buildRiskLinks(Ticket ticket) {
-        if (ticket.getType() != TicketType.DRILL) {
-            return new ArrayList<>();
+    private Runbook findLiveRunbook(UUID organizationId, UUID runbookId) {
+        // A chaos experiment names no runbook, so nothing is read.
+        if (runbookId == null) {
+            return null;
         }
-        List<ComplianceRisk> risks = new ArrayList<>(ticket.getRisks());
-        risks.sort(Comparator.comparingInt(ComplianceRisk::getNumber));
-        return ticketMapper.toRiskLinkResponses(risks);
-    }
-
-    /**
-     * The controls a DRILL ticket proves, by number. Another ticket has none, so its link set is not read.
-     */
-    private List<TicketComplianceLinkResponse> buildControlLinks(Ticket ticket) {
-        if (ticket.getType() != TicketType.DRILL) {
-            return new ArrayList<>();
+        Map<UUID, String> liveRunbooks = runbookQueryService.getKeysByIds(organizationId, List.of(runbookId));
+        // A deleted runbook is named by its id alone.
+        if (!liveRunbooks.containsKey(runbookId)) {
+            return null;
         }
-        List<ComplianceControl> controls = new ArrayList<>(ticket.getControls());
-        controls.sort(Comparator.comparingInt(ComplianceControl::getNumber));
-        return ticketMapper.toControlLinkResponses(controls);
+        return runbookQueryService.getEntityById(organizationId, runbookId);
     }
 
     @Override

@@ -80,6 +80,9 @@ public final class ComplianceEvidenceConstant {
     // Names the control list of a link replace that holds a foreign or deleted control.
     public static final String FIELD_CONTROL_IDS = "controlIds";
 
+    // Names the control a drill ticket exercises that its drill evidence leaves out.
+    public static final String FIELD_CONTROL_ID = "controlId";
+
     // Names the source ID that does not exist in the organization or does not fit the evidence type.
     public static final String FIELD_SOURCE_ID = "sourceId";
 

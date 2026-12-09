@@ -296,7 +296,7 @@ class TicketRepositoryIT extends ObaIntegrationTest {
                 INSERT INTO kazan.tickets (id, title, key, type, status, mission_rank, board_id, created_by_id,
                                            deleted, created_at, drill_type, drill_runbook_id)
                 VALUES (?, 'itest drill', ?, 'DRILL'::kazan_ticket_type_enum, ?::kazan_ticket_status_enum,
-                        'M'::kazan_mission_rank_enum, ?, ?, ?, ?, 'BACKUP_RESTORE'::kazan_ticket_drill_type_enum, ?)
+                        'M'::kazan_mission_rank_enum, ?, ?, ?, ?, 'PROCEDURE_TEST'::kazan_ticket_drill_type_enum, ?)
                 """, id, key, status, boardId, userId, deleted, Timestamp.from(createdAt), runbookId);
         ticketIds.add(id);
         return id;

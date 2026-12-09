@@ -131,17 +131,11 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // A vulnerability may only name a live runbook of its own organization.
     VAL_RUNBOOK_NOT_FOUND("KAZ_VAL_081", "The runbook must be a runbook of this organization.", ExceptionCategory.VAL),
 
-    // A DRILL ticket may only prove live risks of its own organization; the link table has no organization column.
-    VAL_TICKET_DRILL_RISK_NOT_FOUND("KAZ_VAL_082", "The risks must be risks of this organization.", ExceptionCategory.VAL),
+    // A DRILL ticket names the kind of test it is; the type decides what else the drill needs.
+    VAL_TICKET_DRILL_REQUIRED("KAZ_VAL_084", "A Drill ticket needs a drill type.", ExceptionCategory.VAL),
 
-    // A DRILL ticket may only prove controls of its own organization; the link table has no organization column.
-    VAL_TICKET_DRILL_CONTROL_NOT_FOUND("KAZ_VAL_083", "The controls must be controls of this organization.", ExceptionCategory.VAL),
-
-    // A DRILL ticket is an exercise of a runbook, so it cannot exist without its drill type and runbook.
-    VAL_TICKET_DRILL_REQUIRED("KAZ_VAL_084", "A Drill ticket needs a drill type and a runbook.", ExceptionCategory.VAL),
-
-    // Drill details, risks and controls describe a drill only, so another type carries none of them.
-    VAL_TICKET_DRILL_NOT_ALLOWED("KAZ_VAL_085", "Only a Drill ticket has drill details, risks and controls.", ExceptionCategory.VAL),
+    // Drill details describe a drill only, so another type carries none of them.
+    VAL_TICKET_DRILL_NOT_ALLOWED("KAZ_VAL_085", "Only a Drill ticket has drill details.", ExceptionCategory.VAL),
 
     // A vulnerability names only active inventory assets of its own organization; one linked before it was retired stays.
     VAL_VULNERABILITY_ASSET_NOT_LINKABLE("KAZ_VAL_086", "Link only active inventory assets of this organization.", ExceptionCategory.VAL),
@@ -152,6 +146,18 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
 
     // Drill evidence proves that a drill was run, so it must cite a drill ticket the person can see in the organization.
     VAL_COMPLIANCE_EVIDENCE_DRILL_TICKET_INVALID("KAZ_VAL_087", "Drill evidence must cite a Drill ticket of this organization.", ExceptionCategory.VAL),
+
+    // A drill is proven by DRILL evidence only, so a drill ticket is never cited as plain ticket evidence beside it.
+    VAL_COMPLIANCE_EVIDENCE_TICKET_IS_DRILL("KAZ_VAL_091", "This ticket is a drill. Record it as Drill evidence instead.", ExceptionCategory.VAL),
+
+    // Drill evidence proves the control the drill ticket exercises, so it must list that control; it may add others.
+    VAL_COMPLIANCE_EVIDENCE_DRILL_CONTROL_MISSING("KAZ_VAL_092", "Drill evidence must include the control of its drill ticket.", ExceptionCategory.VAL),
+
+    // The drill type decides what the drill needs: a procedure test its runbook, a chaos experiment its five experiment fields.
+    VAL_TICKET_DRILL_FIELDS_REQUIRED("KAZ_VAL_093", "This drill type needs more fields: a procedure test its runbook, a chaos experiment its hypothesis, scope, allowed faults, abort conditions and rollback.", ExceptionCategory.VAL),
+
+    // The drill type decides what the drill may carry, so a field of another type is refused rather than dropped.
+    VAL_TICKET_DRILL_FIELDS_NOT_ALLOWED("KAZ_VAL_094", "This drill type does not take these fields: a runbook only on a procedure test, the experiment fields only on a chaos experiment.", ExceptionCategory.VAL),
 
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),

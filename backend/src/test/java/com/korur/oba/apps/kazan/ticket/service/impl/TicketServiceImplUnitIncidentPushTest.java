@@ -226,7 +226,7 @@ class TicketServiceImplUnitIncidentPushTest {
                 null, null, null, null, null,
                 null, backlogId, null, null, null,
                 null,
-                null, null, null, null, null, null);
+                null, null, null, null);
         when(ticketMapper.toEntity(request)).thenReturn(mapped);
         when(backlogValidator.ensureBacklogExistsByBoard(backlogId, boardId)).thenReturn(backlog);
         ticketServiceImpl.createTicket(user, organizationId, boardId, request);
@@ -247,7 +247,7 @@ class TicketServiceImplUnitIncidentPushTest {
                 null, null, null, null, null, null, null, null,
                 null,
                 null,
-                null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null);
         when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
         doAnswer(invocation -> {
             Ticket target = invocation.getArgument(0);

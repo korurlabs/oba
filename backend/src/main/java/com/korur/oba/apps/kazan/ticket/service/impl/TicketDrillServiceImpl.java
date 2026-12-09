@@ -92,8 +92,8 @@ public class TicketDrillServiceImpl implements TicketDrillService {
      *
      * Bigger picture:
      * For example, KZN-311 "Quarterly backup restore drill" (DRILL, runbook KRBK-03, every 3 months) reaches
-     * DONE on 9 December. This opens KZN-342 in the backlog with the same title, runbook, risks, controls and
-     * people, due 9 March, with KZN-311 as its previous ticket, and the agent assigned but held until someone
+     * DONE on 9 December. This opens KZN-342 in the backlog with the same title, runbook, control and people,
+     * due 9 March, with KZN-311 as its previous ticket, and the agent assigned but held until someone
      * presses Start. A FEATURE ticket that reaches DONE has no drill, and this returns without a change.
      *
      * @docType STANDARD
@@ -154,8 +154,7 @@ public class TicketDrillServiceImpl implements TicketDrillService {
         // Record the new ticket, what it took over, and who was left out for lack of Kazan access.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, TicketDrillServiceLogConstant.NEXT_DRILL_TICKET_OPENED,
                 nextTicket.getKey(), boardId, previousTicketId, nextTicket.getAssignees().size(),
-                nextTicket.getReviewers().size(), nextTicket.getRisks().size(), nextTicket.getControls().size(),
-                peopleLeftOut);
+                nextTicket.getReviewers().size(), nextTicket.getControlId(), peopleLeftOut);
         return nextTicket;
     }
 
@@ -233,8 +232,12 @@ public class TicketDrillServiceImpl implements TicketDrillService {
 
     /**
      * Gives the next drill ticket, before its first save, what it takes over from the finished one: the
-     * creator, the due date, the drill details with the previous ticket, the assignees and reviewers who may
-     * still open Kazan, and the live risks and controls.
+     * creator, the due date, the control it exercises, the drill details with the previous ticket, and the
+     * assignees and reviewers who may still open Kazan.
+     *
+     * A chaos experiment takes over its five experiment fields but never the fault and target an agent picked
+     * for the finished one: those live only in that run's plan, so each drill of the series picks again within
+     * the same scope.
      */
     private static void fillNextDrillTicket(Ticket nextTicket, Ticket previousTicket, Instant dueDate,
                                             Set<UUID> peopleWithKazanAccess) {
@@ -242,12 +245,20 @@ public class TicketDrillServiceImpl implements TicketDrillService {
         nextTicket.setCreatedBy(previousTicket.getCreatedBy());
         nextTicket.setCreatedBySystemActor(previousTicket.getCreatedBySystemActor());
         nextTicket.setDueDate(dueDate);
+        // The next drill exercises the same control; its risks follow from that control. A control deleted since
+        // was cleared by the database, so the id is either live or null.
+        nextTicket.setControlId(previousTicket.getControlId());
         // The next ticket repeats the drill of the finished one and names it, so the chain is the drill's history.
         TicketDrill previousDrill = previousTicket.getDrill();
         nextTicket.setDrill(TicketDrill.builder()
                 .type(previousDrill.getType())
                 .runbookId(previousDrill.getRunbookId())
                 .intervalMonths(previousDrill.getIntervalMonths())
+                .hypothesis(previousDrill.getHypothesis())
+                .scope(previousDrill.getScope())
+                .allowedFaults(previousDrill.getAllowedFaults())
+                .abortConditions(previousDrill.getAbortConditions())
+                .rollback(previousDrill.getRollback())
                 .previousTicketId(previousTicket.getId())
                 .build());
         // Keep every assignee, agents included, who may still open Kazan.
@@ -268,8 +279,5 @@ public class TicketDrillServiceImpl implements TicketDrillService {
                         .build());
             }
         }
-        // A deleted risk is not read into the set, so only the live risks and the controls move on.
-        nextTicket.getRisks().addAll(previousTicket.getRisks());
-        nextTicket.getControls().addAll(previousTicket.getControls());
     }
 }

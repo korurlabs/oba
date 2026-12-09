@@ -7,7 +7,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 // 3. Java SDK
 import java.util.UUID;
@@ -17,26 +17,34 @@ import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
 
 /**
- * The drill details of a DRILL ticket in a create or update request: the kind of exercise, the runbook it
- * follows and how often it repeats. Sent only with type DRILL.
+ * The drill details of a DRILL ticket in a create or update request: the kind of test, the runbook a procedure
+ * test follows, how often the drill repeats and the five fields of a chaos experiment. Sent only with type DRILL,
+ * and always as a whole: a field left out is cleared.
  *
- * @param type           the kind of exercise
- * @param runbookId      the runbook whose steps the drill performs, a live runbook of the organization
- * @param intervalMonths months from completion to the next drill, or null for a one-off drill
+ * Which fields a drill must and may send depends on its type, so only their lengths are checked here; the drill
+ * validator refuses a missing field (KAZ_VAL_093) and a field the type does not take (KAZ_VAL_094).
+ *
+ * @param type            the kind of test
+ * @param runbookId       the runbook whose steps a procedure test performs; refused on a chaos experiment
+ * @param intervalMonths  months from completion to the next drill, or null for a one-off drill
+ * @param hypothesis      the steady state a chaos experiment expects to hold; refused on another drill type
+ * @param scope           the targets and environment a chaos experiment may hit
+ * @param allowedFaults   the kinds of fault a chaos experiment may inject
+ * @param abortConditions when a chaos experiment stops and rolls back
+ * @param rollback        how a chaos experiment undoes the fault
  */
 @Schema(description = "Drill details of a DRILL ticket")
 public record TicketDrillRequest(
 
-        // The kind of exercise, shown in the drill register.
-        @Schema(description = "Drill type: CHAOS_ENGINEERING, BACKUP_RESTORE, DISASTER_RECOVERY or SECURITY_INCIDENT",
-                requiredMode = Schema.RequiredMode.REQUIRED, example = "BACKUP_RESTORE")
-        @NotNull(message = TicketConstant.DRILL_TYPE_REQUIRED_MESSAGE)
+        // The kind of test, which decides the fields the drill needs. A DRILL ticket without it is refused by the
+        // drill validator (KAZ_VAL_084), so the client learns that the ticket type needs a drill type.
+        @Schema(description = "Drill type: PROCEDURE_TEST or CHAOS_EXPERIMENT",
+                requiredMode = Schema.RequiredMode.REQUIRED, example = "PROCEDURE_TEST")
         TicketDrillType type,
 
-        // The runbook the drill follows; the agent reads its steps from the runbook itself.
-        @Schema(description = "Runbook id", requiredMode = Schema.RequiredMode.REQUIRED,
+        // The runbook a procedure test follows; the agent reads its steps from the runbook itself.
+        @Schema(description = "Runbook id; required for PROCEDURE_TEST, refused otherwise", nullable = true,
                 example = "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d")
-        @NotNull(message = TicketConstant.DRILL_RUNBOOK_REQUIRED_MESSAGE)
         UUID runbookId,
 
         // Months from completion to the next drill ticket; null for a one-off drill.
@@ -44,6 +52,39 @@ public record TicketDrillRequest(
                 nullable = true, example = "6")
         @Min(value = TicketConstant.DRILL_INTERVAL_MONTHS_MIN, message = TicketConstant.DRILL_INTERVAL_MONTHS_MESSAGE)
         @Max(value = TicketConstant.DRILL_INTERVAL_MONTHS_MAX, message = TicketConstant.DRILL_INTERVAL_MONTHS_MESSAGE)
-        Integer intervalMonths
+        Integer intervalMonths,
+
+        // The steady state of a chaos experiment and what should stay true.
+        @Schema(description = "Hypothesis: the steady state and what should stay true; required for "
+                + "CHAOS_EXPERIMENT, refused otherwise", nullable = true,
+                example = "Checkout answers 99% of requests within 500 ms while one API pod is down")
+        @Size(max = TicketConstant.DRILL_HYPOTHESIS_MAX_LENGTH, message = TicketConstant.DRILL_HYPOTHESIS_SIZE_MESSAGE)
+        String hypothesis,
+
+        // The targets and environment the experiment may hit.
+        @Schema(description = "Scope: allowed targets and environment; required for CHAOS_EXPERIMENT, refused "
+                + "otherwise", nullable = true, example = "API pods in the staging cluster")
+        @Size(max = TicketConstant.DRILL_SCOPE_MAX_LENGTH, message = TicketConstant.DRILL_SCOPE_SIZE_MESSAGE)
+        String scope,
+
+        // The kinds of fault the experiment may inject.
+        @Schema(description = "Allowed faults; required for CHAOS_EXPERIMENT, refused otherwise", nullable = true,
+                example = "Kill one pod, add 300 ms latency")
+        @Size(max = TicketConstant.DRILL_ALLOWED_FAULTS_MAX_LENGTH,
+                message = TicketConstant.DRILL_ALLOWED_FAULTS_SIZE_MESSAGE)
+        String allowedFaults,
+
+        // When the experiment stops at once and rolls back.
+        @Schema(description = "Abort conditions; required for CHAOS_EXPERIMENT, refused otherwise", nullable = true,
+                example = "Error rate above 5% for two minutes")
+        @Size(max = TicketConstant.DRILL_ABORT_CONDITIONS_MAX_LENGTH,
+                message = TicketConstant.DRILL_ABORT_CONDITIONS_SIZE_MESSAGE)
+        String abortConditions,
+
+        // How the experiment undoes the fault.
+        @Schema(description = "Rollback; required for CHAOS_EXPERIMENT, refused otherwise", nullable = true,
+                example = "Remove the latency rule and scale the deployment back to three pods")
+        @Size(max = TicketConstant.DRILL_ROLLBACK_MAX_LENGTH, message = TicketConstant.DRILL_ROLLBACK_SIZE_MESSAGE)
+        String rollback
 ) {
 }

@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -141,8 +142,9 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
         // Copy the request onto a new item, clean its texts and point it at the one source its type names.
         ComplianceEvidence evidence = evidenceMapper.toEntity(request);
         normalizeTexts(evidence);
+        // A create links no controls yet, so the control of a drill ticket is checked by the update that does.
         applySource(user, organizationId, evidence, request.type(), request.pullRequestId(), request.ticketId(),
-                request.backupRunId());
+                request.backupRunId(), null);
 
         // 2. Take the next number and build the key
         // The counter's upsert holds the key sequence row lock, so two creates at once never get the same number.
@@ -233,8 +235,9 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
         // Copy the new fields, clean the texts, repoint the source and make the control set match the request.
         evidenceMapper.updateEntity(evidence, request);
         normalizeTexts(evidence);
+        // Drill evidence must keep proving the control of its drill ticket.
         applySource(user, organizationId, evidence, request.type(), request.pullRequestId(), request.ticketId(),
-                request.backupRunId());
+                request.backupRunId(), request.controlIds());
         ComplianceLinkReplacementInternal<ComplianceControl> controls = evidenceMapperHelper.replaceControls(
                 organizationId, evidence, request.controlIds());
 
@@ -290,12 +293,13 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
      * An evidence item has exactly one source, as the table check asks, so the other two
      * are cleared first; a FILE item has none, its files live in shrine. Takes the
      * fields rather than a request, so a create and an update share it. A ticket must
-     * also be on a board the user can see.
+     * also be on a board the user can see. A TICKET item may not cite a drill ticket, and a DRILL item must list
+     * the control its drill ticket exercises among the controls the write sets.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-08
+     * @updated 2026-12-09
      * @param user           the admin who saves the item, whose board memberships decide which tickets they may cite
      * @param organizationId the organization of the request
      * @param evidence       the evidence item to set the source on
@@ -303,9 +307,10 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
      * @param pullRequestId  the pull request share of a PULL_REQUEST item, or null
      * @param ticketId       the ticket of a TICKET item or the drill ticket of a DRILL item, or null
      * @param backupRunId    the backup run of a BACKUP_RUN item, or null
+     * @param controlIds     the controls the write sets on the item, or null when it sets none, as a create
      */
     private void applySource(User user, UUID organizationId, ComplianceEvidence evidence, ComplianceEvidenceType type,
-                             UUID pullRequestId, UUID ticketId, UUID backupRunId) {
+                             UUID pullRequestId, UUID ticketId, UUID backupRunId, List<UUID> controlIds) {
         // Clear every source first, so a changed type never keeps the source of the old one.
         evidence.setPullRequestShareId(null);
         evidence.setTicketId(null);
@@ -324,6 +329,10 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
         } else if (type == ComplianceEvidenceType.DRILL) {
             // A DRILL item cites a DRILL ticket on a board of this organization that the admin can see.
             Ticket ticket = evidenceValidator.ensureDrillTicket(user.getId(), organizationId, ticketId);
+            // A write that sets the controls must keep the control the drill exercises among them.
+            if (controlIds != null) {
+                evidenceValidator.ensureDrillControlListed(ticket, controlIds);
+            }
             evidence.setTicketId(ticket.getId());
         } else if (type == ComplianceEvidenceType.BACKUP_RUN) {
             // A BACKUP_RUN item cites a run of a backup source of this organization.

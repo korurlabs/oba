@@ -46,5 +46,5 @@ public final class TicketDrillServiceLogConstant {
 
     // Logged after the next drill ticket is stored, with what it took over and who was left out.
     public static final String NEXT_DRILL_TICKET_OPENED = "Next drill ticket {} opened on board {} after ticket {}: "
-            + "assignees={}, reviewers={}, risks={}, controls={}, usersLeftOutWithoutKazanAccess={}";
+            + "assignees={}, reviewers={}, controlId={}, usersLeftOutWithoutKazanAccess={}";
 }

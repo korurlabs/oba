@@ -27,7 +27,8 @@ import java.util.UUID;
  * collector, each source type carries its display fields, a source that does not match the type or a validity before
  * the collection answers 422, an update can change the type, the control links are replaced, a delete hides the item
  * while its row, control links and files stay in the database, the attachment endpoints refuse the files of
- * deleted evidence, and drill evidence cites only a drill ticket of the organization.
+ * deleted evidence, drill evidence cites only a drill ticket of the organization and keeps the drill's control, and
+ * TICKET evidence refuses a drill ticket.
  *
  * Bigger picture:
  * Evidence is what proves to a certification auditor that a control works, so an item an audit cited must never
@@ -503,7 +504,15 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
          * the admin is on the ticket's board, and answers the ticket ID.
          */
         private UUID createDrillTicketOnTheAdminsBoard(Tenant tenant) throws Exception {
-            // 1. A runbook, which every drill ticket runs.
+            return createDrillTicketOnTheAdminsBoard(tenant, null);
+        }
+
+        /**
+         * Creates the DRILL ticket of {@link #createDrillTicketOnTheAdminsBoard(Tenant)}, testing the given control
+         * when it is not null, and answers the ticket ID.
+         */
+        private UUID createDrillTicketOnTheAdminsBoard(Tenant tenant, String controlId) throws Exception {
+            // 1. A runbook, which a procedure test runs.
             String runbookId = createdId(postAsAdmin(tenant, "/kazan/runbooks",
                     "{\"title\":\"Backup restore\",\"steps\":[{\"title\":\"Restore\",\"instructions\":"
                             + "\"Restore the latest backup.\",\"expectedOutcome\":\"Rows match.\"}]}"));
@@ -521,10 +530,21 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
                             jwtOf(tenant.admin().getUser()),
                             "{\"title\":\"Backup restore drill\",\"type\":\"DRILL\",\"priority\":\"MEDIUM\","
                                     + "\"status\":\"TODO\",\"missionRank\":\"M\",\"sprintId\":\"" + sprintId + "\","
-                                    + "\"drill\":{\"type\":\"BACKUP_RESTORE\",\"runbookId\":\"" + runbookId
+                                    + controlField(controlId)
+                                    + "\"drill\":{\"type\":\"PROCEDURE_TEST\",\"runbookId\":\"" + runbookId
                                     + "\"}}"))
                     .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
             return UUID.fromString(ticketId);
+        }
+
+        /**
+         * Answers the controlId member of a ticket body ending in a comma, or nothing without a control.
+         */
+        private String controlField(String controlId) {
+            if (controlId == null) {
+                return "";
+            }
+            return "\"controlId\":\"" + controlId + "\",";
         }
 
         @Test
@@ -576,6 +596,49 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
             // Assert: the refused creates left no evidence and took no number.
             postAsAdmin(tenant, EVIDENCE, evidenceBody("FILE", null, null))
                     .andExpect(jsonPath("$.data.key").value("KEVD-01"));
+        }
+
+        @Test
+        @DisplayName("A drill ticket cited as TICKET evidence is refused with KAZ_VAL_091 and takes no number")
+        void drillTicketAsTicketEvidence_isRefusedAndTakesNoNumber() throws Exception {
+            // Arrange: a drill ticket the admin can see.
+            Tenant tenant = newTenant();
+            UUID ticketId = createDrillTicketOnTheAdminsBoard(tenant);
+
+            // Act and Assert: the drill must be proven as DRILL evidence instead.
+            postAsAdmin(tenant, EVIDENCE, evidenceBody("TICKET", "ticketId", ticketId))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_091"))
+                    .andExpect(jsonPath("$.error.errorValues.type").value("TICKET"))
+                    .andExpect(jsonPath("$.error.errorValues.sourceId").value(ticketId.toString()));
+
+            // Assert: the refused create took no number.
+            postAsAdmin(tenant, EVIDENCE, evidenceBody("FILE", null, null))
+                    .andExpect(jsonPath("$.data.key").value("KEVD-01"));
+        }
+
+        @Test
+        @DisplayName("An edit of DRILL evidence that leaves out the drill's control is refused with KAZ_VAL_092, one that lists it is saved")
+        void drillEvidenceEdit_mustKeepTheDrillControl() throws Exception {
+            // Arrange: a drill ticket testing a control, and DRILL evidence citing it.
+            Tenant tenant = newTenant();
+            String controlId = createControl(tenant, "Backups");
+            String otherControlId = createControl(tenant, "Logging");
+            UUID ticketId = createDrillTicketOnTheAdminsBoard(tenant, controlId);
+            String evidenceId = createdId(postAsAdmin(tenant, EVIDENCE, evidenceBody("DRILL", "ticketId", ticketId)));
+
+            // Act and Assert: a control list without the drill's control is refused, naming that control.
+            putAsAdmin(tenant, EVIDENCE + "/" + evidenceId,
+                    evidenceUpdateBody("DRILL", "ticketId", ticketId, idArray(otherControlId), 0))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_092"))
+                    .andExpect(jsonPath("$.error.errorValues.controlId").value(controlId));
+
+            // Act and Assert: a list that holds the drill's control is saved.
+            putAsAdmin(tenant, EVIDENCE + "/" + evidenceId,
+                    evidenceUpdateBody("DRILL", "ticketId", ticketId, idArray(controlId, otherControlId), 0))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.controls.length()").value(2));
         }
     }
 }

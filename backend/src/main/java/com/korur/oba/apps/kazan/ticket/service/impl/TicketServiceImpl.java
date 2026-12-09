@@ -30,8 +30,6 @@ import com.korur.oba.apps.kazan.board.service.BoardMemberQueryService;
 import com.korur.oba.apps.kazan.board.service.BoardQueryService;
 import com.korur.oba.apps.kazan.board.validator.BoardValidator;
 import com.korur.oba.apps.kazan.comment.repository.CommentRepository;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.label.entity.Label;
 import com.korur.oba.apps.kazan.label.validator.LabelValidator;
@@ -170,15 +168,12 @@ public class TicketServiceImpl implements TicketService {
             agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_TICKET_DONE);
         }
 
-        // Only a DRILL ticket carries drill details, risks and controls, and it needs its drill type and runbook.
-        ticketDrillValidator.ensureDrillDetailsMatchType(request.type(), request.drill(), request.riskIds(),
-                request.controlIds(), null);
-        // The drill follows a live runbook of this organization.
+        // Only a DRILL ticket carries drill details, and it needs its drill type.
+        ticketDrillValidator.ensureDrillDetailsMatchType(request.type(), request.drill(), null);
+        // The drill type decides whether the drill names a runbook or states an experiment.
+        ticketDrillValidator.ensureDrillFieldsMatchType(request.drill());
+        // A procedure test follows a live runbook of this organization.
         ticketDrillValidator.ensureRunbookUsable(organizationId, request.drill());
-        // The risks and controls the drill proves are live ones of this organization.
-        List<ComplianceRisk> drillRisks = ticketDrillValidator.ensureRisksExist(organizationId, request.riskIds());
-        List<ComplianceControl> drillControls = ticketDrillValidator.ensureControlsExist(organizationId,
-                request.controlIds());
 
         // Auto-generate the ticket key from board prefix + atomic counter.
         long nextNumber = boardRepository.incrementAndGetTicketCounter(boardId);
@@ -305,8 +300,8 @@ public class TicketServiceImpl implements TicketService {
             }
         }
 
-        // A DRILL ticket carries its drill details and the risks and controls it proves.
-        setCreatedDrill(ticket, request.drill(), drillRisks, drillControls);
+        // A DRILL ticket carries its drill details; the control it exercises is the ticket's control.
+        setCreatedDrill(ticket, request.drill());
 
         // The persist cascades to the labels, assignees and reviewers added above, so
         // each gets its id now. A child added after it would only be persisted at the
@@ -356,14 +351,13 @@ public class TicketServiceImpl implements TicketService {
             agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_TICKET_TEXT_EDIT);
         }
 
-        // Only a DRILL ticket carries drill details, risks and controls, and it needs its drill type and runbook.
-        // The checks and lookups run before the entity changes, so no query flushes a half-applied type.
+        // Only a DRILL ticket carries drill details, and it needs its drill type; the type decides whether the
+        // drill names a runbook or states an experiment. The checks and lookups run before the entity changes, so
+        // no query flushes a half-applied type.
         ticketDrillValidator.ensureDrillDetailsMatchType(selectTypeAfterUpdate(request.type(), ticket.getType()),
-                request.drill(), request.riskIds(), request.controlIds(), ticket.getDrill());
+                request.drill(), ticket.getDrill());
+        ticketDrillValidator.ensureDrillFieldsMatchType(request.drill());
         ticketDrillValidator.ensureRunbookUsable(organizationId, request.drill());
-        List<ComplianceRisk> drillRisks = ticketDrillValidator.ensureRisksExist(organizationId, request.riskIds());
-        List<ComplianceControl> drillControls = ticketDrillValidator.ensureControlsExist(organizationId,
-                request.controlIds());
 
         ticketMapper.updateEntity(ticket, request);
 
@@ -373,7 +367,7 @@ public class TicketServiceImpl implements TicketService {
 
         // The drill details follow the type before anything flushes the ticket, because the database checks
         // that a DRILL ticket has them and every other ticket has none.
-        applyUpdatedDrill(ticket, request, drillRisks, drillControls);
+        applyUpdatedDrill(ticket, request);
 
         // Users already on the ticket are read before the lists are replaced. An update sends
         // the full lists, so a user who has since left the organization or lost Kazan can stay
@@ -783,7 +777,7 @@ public class TicketServiceImpl implements TicketService {
             TicketPriority priority) {
 
         // A suggestion carries no drill details, so it cannot become a DRILL ticket.
-        ticketDrillValidator.ensureDrillDetailsMatchType(type, null, null, null, null);
+        ticketDrillValidator.ensureDrillDetailsMatchType(type, null, null);
 
         Ticket ticket = ticketCreationHelper.saveTodoBacklogTicket(board, backlog, title, description, key, type,
                 priority, created -> created.setCreatedBy(user));
@@ -855,31 +849,24 @@ public class TicketServiceImpl implements TicketService {
     }
 
     /**
-     * Sets the drill details and the proven risks and controls of a new DRILL ticket; a ticket of another type
-     * gets none.
+     * Sets the drill details of a new DRILL ticket; a ticket of another type gets none.
      */
-    private void setCreatedDrill(Ticket ticket, TicketDrillRequest drill, List<ComplianceRisk> risks,
-                                 List<ComplianceControl> controls) {
+    private void setCreatedDrill(Ticket ticket, TicketDrillRequest drill) {
         if (drill == null) {
             return;
         }
         ticket.setDrill(ticketMapper.toDrill(drill));
-        ticket.getRisks().addAll(risks);
-        ticket.getControls().addAll(controls);
     }
 
     /**
      * Brings the drill details of an updated ticket in line with its type. A ticket that is no DRILL ticket loses
-     * its drill details, risks and controls. A DRILL ticket takes the drill details the update sends, and the
-     * risk and control lists it sends replace the stored ones; what the update leaves out stays.
+     * its drill details, experiment fields included. A DRILL ticket takes the drill details the update sends as a
+     * whole, so a field they leave out is cleared; an update without drill details keeps the stored ones.
      */
-    private void applyUpdatedDrill(Ticket ticket, TicketUpdateRequest request, List<ComplianceRisk> risks,
-                                   List<ComplianceControl> controls) {
-        // Another type carries no drill data.
+    private void applyUpdatedDrill(Ticket ticket, TicketUpdateRequest request) {
+        // Another type carries no drill details.
         if (ticket.getType() != TicketType.DRILL) {
             ticket.setDrill(null);
-            ticket.getRisks().clear();
-            ticket.getControls().clear();
             return;
         }
         // A ticket that just became a DRILL ticket gets new drill details; one that was keeps its previous ticket.
@@ -887,14 +874,6 @@ public class TicketServiceImpl implements TicketService {
             ticket.setDrill(ticketMapper.toDrill(request.drill()));
         } else if (request.drill() != null) {
             ticketMapper.updateDrill(ticket.getDrill(), request.drill());
-        }
-        if (request.riskIds() != null) {
-            ticket.getRisks().clear();
-            ticket.getRisks().addAll(risks);
-        }
-        if (request.controlIds() != null) {
-            ticket.getControls().clear();
-            ticket.getControls().addAll(controls);
         }
     }
 
@@ -1156,8 +1135,8 @@ public class TicketServiceImpl implements TicketService {
 
     /**
      * Maps a ticket to its detail response, with the control summaries of the ticket and
-     * its sub-tickets read in one call for the user the answer is for. The drill details, risks and controls of
-     * a DRILL ticket come from the query service, which every read and write of a ticket answers through.
+     * its sub-tickets read in one call for the user the answer is for. The drill details of a DRILL ticket
+     * come from the query service, which every read and write of a ticket answers through.
      */
     private TicketDetailResponse buildDetailResponse(UUID organizationId, User user, Ticket ticket) {
         // Read the controls the ticket and its sub-tickets implement, as far as the user may see them.

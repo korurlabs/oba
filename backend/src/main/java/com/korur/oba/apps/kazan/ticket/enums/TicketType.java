@@ -28,8 +28,9 @@ public enum TicketType {
     // Code restructuring with no change in behaviour.
     REFACTOR,
 
-    // An exercise that proves a runbook works and the controls it covers hold. Any board member may create
-    // one; it carries its drill type, runbook, risks and controls, and follows the flow of any ticket.
+    // A test that proves a procedure or the system holds: a procedure test of a runbook or a chaos experiment.
+    // Any board member may create one; it carries its drill details, exercises the ticket's control, and
+    // follows the flow of any ticket.
     DRILL,
 
     /**

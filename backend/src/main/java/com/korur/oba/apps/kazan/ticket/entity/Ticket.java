@@ -9,8 +9,6 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.JoinTable;
-import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
@@ -31,16 +29,12 @@ import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 // 3. Java SDK
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.backlog.entity.Backlog;
 import com.korur.oba.apps.kazan.board.entity.Board;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.comment.entity.Comment;
 import com.korur.oba.apps.kazan.milestone.entity.Milestone;
 import com.korur.oba.apps.kazan.project.entity.Project;
@@ -330,38 +324,6 @@ public class Ticket extends SoftDeleteBaseEntity {
             cascade = {CascadeType.PERSIST, CascadeType.MERGE, CascadeType.REMOVE},
             orphanRemoval = true)
     private List<TicketLabel> ticketLabels = new ArrayList<>();
-
-    /**
-     * The compliance risks a DRILL ticket proves are treated: the drill rehearses the response to these
-     * risks. Only a DRILL ticket uses it; on every other type it is empty, and a change of type away from
-     * DRILL clears it. Each risk is a live risk of the ticket's organization when it is linked; a risk deleted
-     * later drops out of the set and its link row stays.
-     *
-     * No cascade: a risk lives on its own in the risk register. The join table carries no organization, so
-     * the ticket service checks the organization of every risk it links.
-     */
-    @Builder.Default
-    @ManyToMany(fetch = FetchType.LAZY)
-    @JoinTable(name = "ticket_risks", schema = "kazan",
-            joinColumns = @JoinColumn(name = "ticket_id", nullable = false),
-            inverseJoinColumns = @JoinColumn(name = "risk_id", nullable = false))
-    private Set<ComplianceRisk> risks = new HashSet<>();
-
-    /**
-     * The compliance controls a DRILL ticket proves work. Only a DRILL ticket uses it; on every other type it
-     * is empty, and a change of type away from DRILL clears it. Completing the ticket records no evidence: a
-     * person who ran the drill records evidence of type DRILL that cites the ticket on a control. Each control
-     * is a control of the ticket's organization when it is linked.
-     *
-     * No cascade: a control lives on its own in the control register. The join table carries no organization,
-     * so the ticket service checks the organization of every control it links.
-     */
-    @Builder.Default
-    @ManyToMany(fetch = FetchType.LAZY)
-    @JoinTable(name = "ticket_controls", schema = "kazan",
-            joinColumns = @JoinColumn(name = "ticket_id", nullable = false),
-            inverseJoinColumns = @JoinColumn(name = "control_id", nullable = false))
-    private Set<ComplianceControl> controls = new HashSet<>();
 
     // -------------Callbacks-----------//
 

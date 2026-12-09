@@ -15,8 +15,8 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
  * The drill details of a DRILL ticket in its detail, with the runbook and the neighbouring tickets of its
  * series named, so the detail can link to them.
  *
- * @param type              the kind of exercise
- * @param runbookId         the runbook the drill follows
+ * @param type              the kind of test
+ * @param runbookId         the runbook a procedure test follows, or null on a chaos experiment
  * @param runbookKey        the runbook key, or null when the runbook was deleted
  * @param runbookTitle      the runbook title, or null when the runbook was deleted
  * @param intervalMonths    months from completion to the next drill, or null for a one-off drill
@@ -24,14 +24,20 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
  * @param previousTicketKey the previous ticket's key, or null when there is none or it was deleted
  * @param nextTicketId      the live drill ticket this one's completion opened, or null
  * @param nextTicketKey     the next ticket's key, or null
+ * @param hypothesis        the hypothesis of a chaos experiment, or null on another drill type
+ * @param scope             the scope of a chaos experiment, or null
+ * @param allowedFaults     the allowed faults of a chaos experiment, or null
+ * @param abortConditions   the abort conditions of a chaos experiment, or null
+ * @param rollback          the rollback of a chaos experiment, or null
  */
 @Schema(description = "Drill details of a DRILL ticket")
 public record TicketDrillResponse(
 
-        @Schema(description = "Drill type", example = "BACKUP_RESTORE")
+        @Schema(description = "Drill type: PROCEDURE_TEST or CHAOS_EXPERIMENT", example = "PROCEDURE_TEST")
         TicketDrillType type,
 
-        @Schema(description = "Runbook id", example = "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d")
+        @Schema(description = "Runbook id; null on a chaos experiment", nullable = true,
+                example = "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d")
         UUID runbookId,
 
         @Schema(description = "Runbook key; null when the runbook was deleted", nullable = true, example = "KRBK-03")
@@ -57,6 +63,26 @@ public record TicketDrillResponse(
         UUID nextTicketId,
 
         @Schema(description = "Key of the next drill ticket", nullable = true, example = "OPS-87")
-        String nextTicketKey
+        String nextTicketKey,
+
+        @Schema(description = "Hypothesis of a chaos experiment; null on another drill type", nullable = true,
+                example = "Checkout answers 99% of requests within 500 ms while one API pod is down")
+        String hypothesis,
+
+        @Schema(description = "Scope of a chaos experiment; null on another drill type", nullable = true,
+                example = "API pods in the staging cluster")
+        String scope,
+
+        @Schema(description = "Allowed faults of a chaos experiment; null on another drill type", nullable = true,
+                example = "Kill one pod, add 300 ms latency")
+        String allowedFaults,
+
+        @Schema(description = "Abort conditions of a chaos experiment; null on another drill type", nullable = true,
+                example = "Error rate above 5% for two minutes")
+        String abortConditions,
+
+        @Schema(description = "Rollback of a chaos experiment; null on another drill type", nullable = true,
+                example = "Remove the latency rule and scale the deployment back to three pods")
+        String rollback
 ) {
 }

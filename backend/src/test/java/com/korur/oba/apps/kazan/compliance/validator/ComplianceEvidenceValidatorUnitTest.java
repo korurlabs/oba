@@ -800,6 +800,130 @@ class ComplianceEvidenceValidatorUnitTest {
                                 ComplianceEvidenceConstant.FIELD_SOURCE_ID, sourceId));
                     });
         }
+
+        /**
+         * Purpose:
+         * Pins that a DRILL ticket the admin can see is refused for TICKET evidence with KAZ_VAL_091.
+         *
+         * Bigger picture:
+         * A drill is proven by DRILL evidence, which also holds the drill ticket's control, so a drill ticket cited
+         * as plain TICKET evidence would prove the drill without that link.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @Test
+        @DisplayName("A DRILL ticket is refused as TICKET evidence with KAZ_VAL_091")
+        void drillTicket_isRefusedAsTicketEvidence() {
+            // Arrange: the admin can see the ticket, and it is a DRILL ticket.
+            Ticket ticket = Ticket.builder().id(sourceId).type(TicketType.DRILL).build();
+            when(ticketQueryService.getAccessibleTickets(userId, organizationId, List.of(sourceId)))
+                    .thenReturn(List.of(ticket));
+
+            // Act and Assert: the citation is refused, naming TICKET and the ticket.
+            assertThatThrownBy(() -> validator.ensureTicket(userId, organizationId, sourceId))
+                    .isInstanceOfSatisfying(ValidationException.class, exception -> {
+                        assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_EVIDENCE_TICKET_IS_DRILL);
+                        assertThat(exception.getErrorValues()).isEqualTo(Map.of(
+                                ComplianceEvidenceConstant.FIELD_TYPE, ComplianceEvidenceType.TICKET,
+                                ComplianceEvidenceConstant.FIELD_SOURCE_ID, sourceId));
+                    });
+        }
+    }
+
+    /**
+     * Purpose:
+     * Pins the rules of {@link ComplianceEvidenceValidator#ensureDrillControlListed}.
+     *
+     * Bigger picture:
+     * A drill tests one control, so evidence of that drill must support that control.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     */
+    @Nested
+    @DisplayName("Checking that DRILL evidence supports the drill's control")
+    class EnsureDrillControlListed {
+
+        /**
+         * Purpose:
+         * Pins that a control list holding the drill's control is accepted.
+         *
+         * Bigger picture:
+         * Evidence may support more controls than the drill's own.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @Test
+        @DisplayName("A list that holds the drill's control is accepted")
+        void listWithDrillControl_isAccepted() {
+            // Arrange
+            UUID controlId = UUID.randomUUID();
+            Ticket drillTicket = Ticket.builder().id(sourceId).type(TicketType.DRILL).controlId(controlId).build();
+
+            // Act and Assert
+            assertThatCode(() -> validator.ensureDrillControlListed(drillTicket,
+                    List.of(UUID.randomUUID(), controlId))).doesNotThrowAnyException();
+        }
+
+        /**
+         * Purpose:
+         * Pins that a drill ticket without a control accepts any list, the empty one included.
+         *
+         * Bigger picture:
+         * A drill without a control asks the evidence to support none.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @Test
+        @DisplayName("A drill ticket without a control accepts an empty list")
+        void drillWithoutControl_isAccepted() {
+            // Arrange
+            Ticket drillTicket = Ticket.builder().id(sourceId).type(TicketType.DRILL).build();
+
+            // Act and Assert
+            assertThatCode(() -> validator.ensureDrillControlListed(drillTicket, List.of()))
+                    .doesNotThrowAnyException();
+        }
+
+        /**
+         * Purpose:
+         * Pins that a list without the drill's control is refused with KAZ_VAL_092 naming that control.
+         *
+         * Bigger picture:
+         * Otherwise the evidence would prove a drill without proving the control the drill tests.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @Test
+        @DisplayName("A list without the drill's control is refused with KAZ_VAL_092")
+        void listWithoutDrillControl_isRefusedNamingTheControl() {
+            // Arrange
+            UUID controlId = UUID.randomUUID();
+            Ticket drillTicket = Ticket.builder().id(sourceId).type(TicketType.DRILL).controlId(controlId).build();
+
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensureDrillControlListed(drillTicket, List.of(UUID.randomUUID())))
+                    .isInstanceOfSatisfying(ValidationException.class, exception -> {
+                        assertCode(exception,
+                                ExceptionDomainKazanError.VAL_COMPLIANCE_EVIDENCE_DRILL_CONTROL_MISSING);
+                        assertThat(exception.getErrorValues())
+                                .isEqualTo(Map.of(ComplianceEvidenceConstant.FIELD_CONTROL_ID, controlId));
+                    });
+        }
     }
 
     /**

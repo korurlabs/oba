@@ -19,16 +19,21 @@ import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
 
 /**
- * What makes a ticket a drill: the kind of exercise, the runbook it follows, how often it repeats and the drill
- * ticket it follows up. Null on every ticket that is not of type DRILL: Hibernate loads an embedded value whose
- * columns are all null as null, and the checks on the tickets table keep the drill type and the runbook set
- * exactly on a DRILL ticket, and the interval and the previous ticket empty on any other.
+ * What makes a ticket a drill: the kind of test, the runbook a procedure test follows, the experiment a chaos
+ * experiment runs, how often it repeats and the drill ticket it follows up. Null on every ticket that is not of
+ * type DRILL: Hibernate loads an embedded value whose columns are all null as null, and the checks on the tickets
+ * table keep the drill type set exactly on a DRILL ticket, the runbook exactly on a procedure test, the five
+ * experiment fields exactly on a chaos experiment, and the interval and the previous ticket empty on any other
+ * ticket.
  *
+ * The experiment (hypothesis, scope, allowed faults, abort conditions, rollback) is text for the agent that plans
+ * the chaos experiment and for the person who approves that plan; the server checks only that each is present.
  * The runbook and the previous ticket are plain ids, not relations, so loading a ticket adds no join. The due
- * date, the board, the assignees and the reviewers of a drill are the ticket's own.
+ * date, the board, the control, the assignees and the reviewers of a drill are the ticket's own.
  */
 @Embeddable
 @Getter
@@ -39,7 +44,7 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
 public class TicketDrill {
 
     /**
-     * The kind of exercise, shown in the drill register.
+     * The kind of test, which decides whether the drill names a runbook or states an experiment.
      */
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
@@ -47,10 +52,46 @@ public class TicketDrill {
     private TicketDrillType type;
 
     /**
-     * The runbook whose steps the drill performs; a live runbook of the ticket's organization when it is set.
+     * The runbook whose steps a procedure test performs; a live runbook of the ticket's organization when it is
+     * set. Null on a chaos experiment, which names none.
      */
     @Column(name = "drill_runbook_id", nullable = true)
     private UUID runbookId;
+
+    /**
+     * The steady state of a chaos experiment and what should stay true while the fault is injected. Null on any
+     * other drill type.
+     */
+    @Column(name = "drill_hypothesis", length = TicketConstant.DRILL_HYPOTHESIS_MAX_LENGTH, nullable = true)
+    private String hypothesis;
+
+    /**
+     * The targets and environment a chaos experiment may hit, non-production at first. The agent picks the
+     * concrete target within it while planning. Null on any other drill type.
+     */
+    @Column(name = "drill_scope", length = TicketConstant.DRILL_SCOPE_MAX_LENGTH, nullable = true)
+    private String scope;
+
+    /**
+     * The kinds of fault a chaos experiment may inject; the agent picks one while planning. Null on any other
+     * drill type.
+     */
+    @Column(name = "drill_allowed_faults", length = TicketConstant.DRILL_ALLOWED_FAULTS_MAX_LENGTH,
+            nullable = true)
+    private String allowedFaults;
+
+    /**
+     * The conditions under which a chaos experiment stops at once and rolls back. Null on any other drill type.
+     */
+    @Column(name = "drill_abort_conditions", length = TicketConstant.DRILL_ABORT_CONDITIONS_MAX_LENGTH,
+            nullable = true)
+    private String abortConditions;
+
+    /**
+     * How a chaos experiment undoes the injected fault. Null on any other drill type.
+     */
+    @Column(name = "drill_rollback", length = TicketConstant.DRILL_ROLLBACK_MAX_LENGTH, nullable = true)
+    private String rollback;
 
     /**
      * Months from the completion of this drill to the due date of the next one, 1 to 36; null for a one-off

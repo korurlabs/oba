@@ -90,12 +90,17 @@ class TicketDrillCompletionIT extends AbstractAgentIT {
     }
 
     private String createDrillTicket(String ticketStatus, String assigneeId) throws Exception {
+        return createTicketWithDrill(ticketStatus, assigneeId,
+                "{\"type\":\"PROCEDURE_TEST\",\"runbookId\":\"" + runbookId + "\",\"intervalMonths\":6}");
+    }
+
+    private String createTicketWithDrill(String ticketStatus, String assigneeId, String drill) throws Exception {
         String body = "{\"title\":\"Backup restore drill\",\"description\":\"" + DESCRIPTION + "\","
                 + "\"type\":\"DRILL\",\"priority\":\"MEDIUM\",\"status\":\"" + ticketStatus + "\","
                 + "\"missionRank\":\"M\",\"sprintId\":\"" + sprintId + "\","
                 + "\"assigneeIds\":[\"" + assigneeId + "\"],"
-                + "\"drill\":{\"type\":\"BACKUP_RESTORE\",\"runbookId\":\"" + runbookId + "\",\"intervalMonths\":6},"
-                + "\"controlIds\":[\"" + controlId + "\"]}";
+                + "\"drill\":" + drill + ","
+                + "\"controlId\":\"" + controlId + "\"}";
         return read(mockMvc.perform(in(tenant, post("/kazan/boards/" + boardId + "/tickets"), ownerJwt(tenant), body))
                 .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
     }
@@ -140,10 +145,9 @@ class TicketDrillCompletionIT extends AbstractAgentIT {
                 .atStartOfDay(ZoneOffset.UTC).toInstant());
         assertThat(count("SELECT count(*) FROM kazan.tickets WHERE id = ?::uuid AND status::text = 'TODO' "
                         + "AND type::text = 'DRILL' AND backlog_id IS NOT NULL AND sprint_id IS NULL "
-                        + "AND description = ? AND drill_runbook_id = ?::uuid AND drill_interval_months = 6",
-                nextTicketId, DESCRIPTION, runbookId)).isEqualTo(1L);
-        assertThat(count("SELECT count(*) FROM kazan.ticket_controls WHERE ticket_id = ?::uuid "
-                + "AND control_id = ?::uuid", nextTicketId, controlId)).isEqualTo(1L);
+                        + "AND description = ? AND drill_runbook_id = ?::uuid AND drill_interval_months = 6 "
+                        + "AND drill_type::text = 'PROCEDURE_TEST' AND control_id = ?::uuid",
+                nextTicketId, DESCRIPTION, runbookId, controlId)).isEqualTo(1L);
         // Assert: the agent's assignment queued a run on the first ticket, so its absence below means something.
         assertThat(count("SELECT count(*) FROM kaya.agent_runs WHERE ticket_id = ?::uuid", ticketId))
                 .isGreaterThan(0L);
@@ -192,5 +196,28 @@ class TicketDrillCompletionIT extends AbstractAgentIT {
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasStackTraceContaining("tickets_drill_previous_ticket_id_uk");
         assertThat(liveSuccessors(ticketId)).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("A chaos experiment's next ticket keeps the control and the five experiment fields, without a runbook")
+    void chaosExperimentDone_opensTheNextTicketWithTheExperiment() throws Exception {
+        // Arrange: a chaos experiment on the control, worked by a person.
+        String ticketId = createTicketWithDrill("TODO", tenant.owner().getUser().getId().toString(),
+                "{\"type\":\"CHAOS_EXPERIMENT\",\"intervalMonths\":3,\"hypothesis\":\"Checkout stays up\","
+                        + "\"scope\":\"API pods in staging\",\"allowedFaults\":\"Kill one pod\","
+                        + "\"abortConditions\":\"Error rate above 5%\",\"rollback\":\"Scale back to three pods\"}");
+
+        // Act: the owner closes the experiment.
+        moveAsOwner(ticketId, "DONE");
+
+        // Assert: the next ticket repeats the experiment on the same control and names no runbook.
+        String nextTicketId = successorOf(ticketId);
+        assertThat(count("SELECT count(*) FROM kazan.tickets WHERE id = ?::uuid "
+                        + "AND drill_type::text = 'CHAOS_EXPERIMENT' AND drill_runbook_id IS NULL "
+                        + "AND drill_interval_months = 3 AND control_id = ?::uuid "
+                        + "AND drill_hypothesis = 'Checkout stays up' AND drill_scope = 'API pods in staging' "
+                        + "AND drill_allowed_faults = 'Kill one pod' AND drill_abort_conditions = 'Error rate above 5%' "
+                        + "AND drill_rollback = 'Scale back to three pods'",
+                nextTicketId, controlId)).isEqualTo(1L);
     }
 }

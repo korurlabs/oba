@@ -38,8 +38,6 @@ import com.korur.oba.apps.kazan.board.entity.Board;
 import com.korur.oba.apps.kazan.board.repository.BoardRepository;
 import com.korur.oba.apps.kazan.board.service.BoardQueryService;
 import com.korur.oba.apps.kazan.board.validator.BoardValidator;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
@@ -124,7 +122,7 @@ class TicketDrillServiceImplUnitTest {
                     .type(TicketType.DRILL)
                     .status(TicketStatus.DONE)
                     .board(board)
-                    .drill(TicketDrill.builder().type(TicketDrillType.BACKUP_RESTORE).runbookId(UUID.randomUUID())
+                    .drill(TicketDrill.builder().type(TicketDrillType.PROCEDURE_TEST).runbookId(UUID.randomUUID())
                             .intervalMonths(intervalMonths).build())
                     .build();
             ticket.setId(UUID.randomUUID());
@@ -218,8 +216,7 @@ class TicketDrillServiceImplUnitTest {
         private User creator;
         private User agent;
         private User reviewer;
-        private ComplianceRisk risk;
-        private ComplianceControl control;
+        private UUID controlId;
 
         @BeforeEach
         void setUpFixtures() {
@@ -231,10 +228,7 @@ class TicketDrillServiceImplUnitTest {
             creator = aUser();
             agent = aUser();
             reviewer = aUser();
-            risk = ComplianceRisk.builder().key("KRSK-01").title("Data loss").build();
-            risk.setId(UUID.randomUUID());
-            control = ComplianceControl.builder().key("KCTL-52").name("Backups restore").build();
-            control.setId(UUID.randomUUID());
+            controlId = UUID.randomUUID();
             previousTicket = aFinishedDrillTicket();
             lenient().when(ticketQueryService.getEntityById(previousTicket.getId())).thenReturn(previousTicket);
             lenient().when(backlogValidator.ensureBacklogExistsByBoardId(board.getId())).thenReturn(backlog);
@@ -260,14 +254,13 @@ class TicketDrillServiceImplUnitTest {
                     .status(TicketStatus.DONE)
                     .board(board)
                     .createdBy(creator)
-                    .drill(TicketDrill.builder().type(TicketDrillType.BACKUP_RESTORE)
+                    .controlId(controlId)
+                    .drill(TicketDrill.builder().type(TicketDrillType.PROCEDURE_TEST)
                             .runbookId(UUID.randomUUID()).intervalMonths(6).build())
                     .build();
             ticket.setId(UUID.randomUUID());
             ticket.getAssignees().add(TicketAssignee.builder().ticket(ticket).user(agent).build());
             ticket.getReviewers().add(TicketReviewer.builder().ticket(ticket).user(reviewer).build());
-            ticket.getRisks().add(risk);
-            ticket.getControls().add(control);
             return ticket;
         }
 
@@ -304,10 +297,36 @@ class TicketDrillServiceImplUnitTest {
             assertThat(nextTicket.getPriority()).isEqualTo(TicketPriority.P2);
             assertThat(nextTicket.getCreatedBy()).isSameAs(creator);
             assertThat(nextTicket.getDueDate()).isEqualTo(dueDate);
-            assertThat(nextTicket.getDrill().getType()).isEqualTo(TicketDrillType.BACKUP_RESTORE);
+            assertThat(nextTicket.getDrill().getType()).isEqualTo(TicketDrillType.PROCEDURE_TEST);
             assertThat(nextTicket.getDrill().getRunbookId()).isEqualTo(previousTicket.getDrill().getRunbookId());
             assertThat(nextTicket.getDrill().getIntervalMonths()).isEqualTo(6);
             assertThat(nextTicket.getDrill().getPreviousTicketId()).isEqualTo(previousTicket.getId());
+        }
+
+        @Test
+        @DisplayName("A chaos experiment's successor takes over the five experiment fields and names no runbook")
+        void recurringChaosExperiment_copiesTheExperiment() {
+            // Arrange: the finished drill is a chaos experiment.
+            previousTicket.setDrill(TicketDrill.builder().type(TicketDrillType.CHAOS_EXPERIMENT).intervalMonths(3)
+                    .hypothesis("Checkout stays up").scope("API pods in staging").allowedFaults("Kill one pod")
+                    .abortConditions("Error rate above 5%").rollback("Scale back to three pods").build());
+            when(appAccessQueryService.findUserIdsWithAppAccess(eq(organizationId), eq(App.KAZAN), anyCollection()))
+                    .thenReturn(Set.of(agent.getId(), reviewer.getId()));
+
+            // Act
+            Ticket nextTicket = ticketDrillService.openNextDrillTicket(organizationId, previousTicket.getId(),
+                    dueDate);
+
+            // Assert: the experiment repeats as stated; the next run picks its own fault and target.
+            TicketDrill nextDrill = nextTicket.getDrill();
+            assertThat(nextDrill.getType()).isEqualTo(TicketDrillType.CHAOS_EXPERIMENT);
+            assertThat(nextDrill.getRunbookId()).isNull();
+            assertThat(nextDrill.getHypothesis()).isEqualTo("Checkout stays up");
+            assertThat(nextDrill.getScope()).isEqualTo("API pods in staging");
+            assertThat(nextDrill.getAllowedFaults()).isEqualTo("Kill one pod");
+            assertThat(nextDrill.getAbortConditions()).isEqualTo("Error rate above 5%");
+            assertThat(nextDrill.getRollback()).isEqualTo("Scale back to three pods");
+            assertThat(nextTicket.getControlId()).isEqualTo(controlId);
         }
 
         @Test
@@ -326,7 +345,7 @@ class TicketDrillServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("The agent assignee, the reviewer, the risks and the controls move on, and no assignment is "
+        @DisplayName("The agent assignee, the reviewer and the control move on, and no assignment is "
                 + "announced, so no agent run starts")
         void recurringDrill_keepsPeopleAndLinksWithoutStartingARun() {
             // Arrange
@@ -343,8 +362,7 @@ class TicketDrillServiceImplUnitTest {
             assertThat(nextTicket.getAssignees().getFirst().getTicket()).isSameAs(nextTicket);
             assertThat(nextTicket.getReviewers()).hasSize(1);
             assertThat(nextTicket.getReviewers().getFirst().getUser()).isSameAs(reviewer);
-            assertThat(nextTicket.getRisks()).containsExactly(risk);
-            assertThat(nextTicket.getControls()).containsExactly(control);
+            assertThat(nextTicket.getControlId()).isEqualTo(controlId);
             // The drill service holds no event publisher, so no assignment is announced and the agent waits for a
             // person to press Start.
         }

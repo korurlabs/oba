@@ -120,7 +120,7 @@ public record AllTicketListResponse(
         TicketBacklogResponse backlog,
 
         // Drill type of a DRILL ticket, for the drill register's column; null on every other type.
-        @Schema(description = "Drill type; null unless the type is DRILL", nullable = true, example = "BACKUP_RESTORE")
+        @Schema(description = "Drill type; null unless the type is DRILL", nullable = true, example = "PROCEDURE_TEST")
         TicketDrillType drillType
 ) {
 }
