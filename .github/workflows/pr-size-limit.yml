@@ -1,0 +1,55 @@
+name: Pull Request Size Limit
+
+# Fails a pull request into main that changes more than 400 counted lines: added plus deleted
+# lines, without whitespace-only changes and without lockfiles, generated, vendored and other
+# excluded files. A `size/override` label applied by someone other than the author lets a
+# necessarily large change through. The logic lives in .github/actions/pr-size-limit.
+#
+# The job name is meant to become the required check `pr-size-limit` of the main branch
+# ruleset. Renaming it then leaves the ruleset waiting for a check that never reports.
+#
+# Fork safety: `pull_request_target`, so the workflow, the action and the .gitattributes that
+# marks generated code come from main and a pull request cannot raise its own limit or widen
+# its exclusions. The job checks out only the action's directory from main, never the pull
+# request: the action fetches its commits as data into an empty repository and runs nothing
+# from them. A run from a fork gets a read-only token and no secret.
+# It runs on every label change as well, because a skipped run on the head commit counts as
+# passed and any label would then bypass the check.
+# On `merge_group` the job is skipped, which counts as passed, so the merge queue does not
+# wait for it.
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+  merge_group:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: pr-size-limit
+    if: github.event_name == 'pull_request_target'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+    steps:
+      # Without a ref, checkout takes main under pull_request_target, so the action is the
+      # reviewed one and not the pull request's version of it.
+      - name: Checkout the action from main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions/pr-size-limit
+          sparse-checkout-cone-mode: false
+
+      - name: Pull request size limit
+        uses: ./.github/actions/pr-size-limit
