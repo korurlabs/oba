@@ -1,9 +1,9 @@
 -- Oba Database Schema - Kazan: Create Playbooks
 -- V1_2_198__Kazan_Create_Playbooks.sql
 --
--- A playbook is the response to one scenario: an ordered list of runbooks, each with the
--- condition under which it is run. The runbooks stay reusable; the playbook owns their order and
--- conditions in kazan.playbook_runbooks. A playbook gets a number and a key (KPBK-03) from the
+-- A playbook is the response to one scenario: a set of runbooks. The runbooks stay reusable and a
+-- playbook lists each at most once in the plain join table kazan.playbook_runbooks. There is no
+-- order and no condition; the agent decides which runbooks apply and in what order. A playbook gets a number and a key (KPBK-03) from the
 -- PLAYBOOK kind of shrine.key_sequences and is soft deleted, as a runbook is.
 --
 -- Links to a playbook:
@@ -28,8 +28,8 @@
 -- Delete rules:
 --   playbooks_organization_id_fk ON DELETE CASCADE: deleting an organization deletes its
 --     playbooks.
---   playbook_runbooks_playbook_id_fk ON DELETE CASCADE: an entry exists only inside its
---     playbook. A soft deleted playbook keeps its entries.
+--   playbook_runbooks_playbook_id_fk ON DELETE CASCADE: a join row exists only inside its
+--     playbook. A soft deleted playbook keeps its rows.
 --   playbook_runbooks_runbook_id_fk NO ACTION: a runbook that a playbook lists cannot be hard
 --     deleted; runbooks are soft deleted and the application refuses to delete a listed one.
 --   the created_by and updated_by foreign keys ON DELETE SET NULL: rows outlive the users who
@@ -60,7 +60,7 @@
 -- 1. Create tables
 -- =====================================================
 
--- A playbook: the response to one scenario, an ordered list of runbooks with their conditions.
+-- A playbook: the response to one scenario, a set of runbooks.
 CREATE TABLE kazan.playbooks (
     id UUID NOT NULL DEFAULT gen_random_uuid(),
     organization_id UUID NOT NULL,
@@ -90,24 +90,13 @@ CREATE TABLE kazan.playbooks (
     CONSTRAINT playbooks_title_ck CHECK (btrim(title) <> '')
 );
 
--- One runbook of a playbook with the condition under which it is run. 1 to 20 entries per playbook (application).
+-- The runbooks of a playbook, a set: each runbook at most once per playbook, 1 to 20 per playbook (application).
 CREATE TABLE kazan.playbook_runbooks (
-    id UUID NOT NULL DEFAULT gen_random_uuid(),
     playbook_id UUID NOT NULL,
     runbook_id UUID NOT NULL,
-    -- Zero-based place of the runbook in the order the playbook runs them.
-    position INTEGER NOT NULL,
-    -- When this runbook is run, for example "if the database is unreachable".
-    condition VARCHAR(2000) NOT NULL,
-    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT playbook_runbooks_pk PRIMARY KEY (id),
-    CONSTRAINT playbook_runbooks_playbook_id_position_uk UNIQUE (playbook_id, position) DEFERRABLE INITIALLY DEFERRED,
-    CONSTRAINT playbook_runbooks_playbook_id_runbook_id_uk UNIQUE (playbook_id, runbook_id),
+    CONSTRAINT playbook_runbooks_pk PRIMARY KEY (playbook_id, runbook_id),
     CONSTRAINT playbook_runbooks_playbook_id_fk FOREIGN KEY (playbook_id) REFERENCES kazan.playbooks (id) ON DELETE CASCADE,
-    CONSTRAINT playbook_runbooks_runbook_id_fk FOREIGN KEY (runbook_id) REFERENCES kazan.runbooks (id) ON DELETE NO ACTION,
-    CONSTRAINT playbook_runbooks_position_ck CHECK (position >= 0),
-    CONSTRAINT playbook_runbooks_condition_ck CHECK (btrim(condition) <> '')
+    CONSTRAINT playbook_runbooks_runbook_id_fk FOREIGN KEY (runbook_id) REFERENCES kazan.runbooks (id) ON DELETE NO ACTION
 );
 
 -- =====================================================

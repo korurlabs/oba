@@ -16,9 +16,9 @@ import java.util.UUID;
 import com.korur.oba.support.ObaIntegrationTest;
 
 /**
- * Proves the constraints of V1_2_197 and V1_2_198 (playbooks, their runbook entries and the playbook links of
+ * Proves the constraints of V1_2_197 and V1_2_198 (playbooks, their runbook join rows and the playbook links of
  * tickets and alert routes) on the schema the application runs on: the key sequence kind, the drill type value, the
- * entry table limits and keys, the per-type playbook check, the incident playbook check, the organization-scoped alert
+ * join table columns and key, the per-type playbook check, the incident playbook check, the organization-scoped alert
  * route link and the delete rules.
  */
 class PlaybookMigrationIT extends ObaIntegrationTest {
@@ -65,54 +65,38 @@ class PlaybookMigrationIT extends ObaIntegrationTest {
     }
 
     @Test
-    void playbookRunbookEntriesStoreAndReadInOrder() {
+    void joinTableHasExactlyThePlaybookAndRunbookColumns() {
+        List<String> columns = jdbcTemplate.queryForList(
+                "SELECT column_name FROM information_schema.columns WHERE table_schema = 'kazan' "
+                        + "AND table_name = 'playbook_runbooks' ORDER BY column_name",
+                String.class);
+
+        assertEquals(List.of("playbook_id", "runbook_id"), columns);
+    }
+
+    @Test
+    void playbookRunbooksStoreAndReadBack() {
         UUID secondRunbookId = insertRunbook(organizationId, 2);
-        insertEntry(playbookId, secondRunbookId, 1, "second");
-        insertEntry(playbookId, runbookId, 0, "first");
+        insertEntry(playbookId, secondRunbookId);
+        insertEntry(playbookId, runbookId);
 
-        List<String> conditions = jdbcTemplate.queryForList(
-                "SELECT condition FROM kazan.playbook_runbooks WHERE playbook_id = ? ORDER BY position",
-                String.class, playbookId);
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM kazan.playbook_runbooks WHERE playbook_id = ?", Integer.class, playbookId);
 
-        assertEquals(List.of("first", "second"), conditions);
+        assertEquals(2, count);
     }
 
     @Test
     void sameRunbookTwiceInOnePlaybookIsRefusedButAnotherPlaybookMayUseIt() {
-        insertEntry(playbookId, runbookId, 0, "first");
+        insertEntry(playbookId, runbookId);
 
-        assertThrows(DataIntegrityViolationException.class, () -> insertEntry(playbookId, runbookId, 1, "again"));
-        insertEntry(insertPlaybook(organizationId, 2), runbookId, 0, "elsewhere");
-    }
-
-    @Test
-    void secondEntryAtTheSamePositionIsRefusedButPositionsAreCheckedAtCommit() {
-        UUID secondRunbookId = insertRunbook(organizationId, 2);
-        insertEntry(playbookId, runbookId, 0, "first");
-        insertEntry(playbookId, secondRunbookId, 1, "second");
-
-        assertThrows(DataIntegrityViolationException.class,
-                () -> insertEntry(playbookId, insertRunbook(organizationId, 3), 0, "clash"));
-        jdbcTemplate.update("UPDATE kazan.playbook_runbooks SET position = 1 - position WHERE playbook_id = ?", playbookId);
-
-        String firstCondition = jdbcTemplate.queryForObject(
-                "SELECT condition FROM kazan.playbook_runbooks WHERE playbook_id = ? AND position = 0",
-                String.class, playbookId);
-        assertEquals("second", firstCondition);
-    }
-
-    @Test
-    void entryWithABlankOrTooLongConditionOrANegativePositionIsRefused() {
-        assertThrows(DataIntegrityViolationException.class, () -> insertEntry(playbookId, runbookId, 0, "  "));
-        assertThrows(DataIntegrityViolationException.class, () -> insertEntry(playbookId, runbookId, -1, "when"));
-        assertThrows(DataIntegrityViolationException.class,
-                () -> insertEntry(playbookId, runbookId, 0, "c".repeat(2001)));
-        insertEntry(playbookId, runbookId, 0, "c".repeat(2000));
+        assertThrows(DataIntegrityViolationException.class, () -> insertEntry(playbookId, runbookId));
+        insertEntry(insertPlaybook(organizationId, 2), runbookId);
     }
 
     @Test
     void hardDeletingAPlaybookDeletesItsEntriesAndLeavesTheRunbook() {
-        insertEntry(playbookId, runbookId, 0, "first");
+        insertEntry(playbookId, runbookId);
 
         jdbcTemplate.update("DELETE FROM kazan.playbooks WHERE id = ?", playbookId);
 
@@ -126,7 +110,7 @@ class PlaybookMigrationIT extends ObaIntegrationTest {
 
     @Test
     void runbookListedByAPlaybookCannotBeHardDeleted() {
-        insertEntry(playbookId, runbookId, 0, "first");
+        insertEntry(playbookId, runbookId);
 
         assertThrows(DataIntegrityViolationException.class,
                 () -> jdbcTemplate.update("DELETE FROM kazan.runbooks WHERE id = ?", runbookId));
@@ -262,11 +246,9 @@ class PlaybookMigrationIT extends ObaIntegrationTest {
         return id;
     }
 
-    private void insertEntry(UUID playbook, UUID runbook, int position, String condition) {
-        jdbcTemplate.update("""
-                INSERT INTO kazan.playbook_runbooks (playbook_id, runbook_id, position, condition)
-                VALUES (?, ?, ?, ?)
-                """, playbook, runbook, position, condition);
+    private void insertEntry(UUID playbook, UUID runbook) {
+        jdbcTemplate.update(
+                "INSERT INTO kazan.playbook_runbooks (playbook_id, runbook_id) VALUES (?, ?)", playbook, runbook);
     }
 
     private UUID insertDrill(String drillType, UUID drillRunbookId, UUID drillPlaybookId, String[] experiment) {
