@@ -95,6 +95,7 @@ describe("useCreateRepository", () => {
     expect(invalidated).toEqual([
       ["repositories", "org-1"],
       ["versioned", "org-1", "owners"],
+      ["versioned", "org-1", "owners", "packs"],
     ]);
   });
 

@@ -12,18 +12,29 @@ import {
   DialogTitle,
 } from "@oba/ui/sky/dialog";
 import { Field, Input } from "@oba/ui/sky/field";
+import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
+import type { PackResponse } from "@/features/scope/schemas";
 import { describeError } from "@/lib/api/error-text";
 import { KayaApiError } from "@/lib/api/errors";
 import { firstIssue } from "@/lib/forms";
 
 import { useCreateRepository } from "../hooks/use-repositories";
+import { usePackList } from "../hooks/use-repository-packs";
 import { repositoryCreateRequestSchema, type RepositoryCreateResponse } from "../schemas";
+import { PackRowsEditor } from "./pack-rows-editor";
+import { checkRows, refusedRowKey, type PackRow } from "./repository-pack-rows";
 
-/** The refusal when no required pack has an approved version, so there is nothing to release. */
+/** The refusal when no pack the repository would compose has an approved version, so there is nothing to release. */
 const NOTHING_APPROVED = "KAY_CFG_038";
 
 const NOTHING_APPROVED_TEXT =
-  "No required pack has an approved version yet, so the repository would get no release. Mark a pack required and approve a version of it, then connect the repository.";
+  "No pack the repository would receive has an approved version yet, so it would get no release. Choose a pack with an approved version, or approve a version first.";
+
+const DESCRIPTION_TEXT =
+  "Kaya delivers the organization's required packs and the packs you choose.";
+
+/** A refusal to show, and the pack row it points at, if any. */
+type Failure = { message: string; rowKey: string | null };
 
 function refusalText(failure: unknown): string {
   return failure instanceof KayaApiError && failure.code === NOTHING_APPROVED
@@ -31,12 +42,29 @@ function refusalText(failure: unknown): string {
     : describeError(failure);
 }
 
+function RequiredPackNames({ packs }: { packs: readonly PackResponse[] }) {
+  const names = packs
+    .filter((pack: PackResponse) => pack.required)
+    .map((pack: PackResponse) => pack.name);
+  if (names.length === 0) {
+    return <p className="text-muted-foreground text-sm">No pack is required.</p>;
+  }
+  return (
+    <p className="text-sm">
+      Every repository receives: <span className="font-mono">{names.join(", ")}</span>.
+    </p>
+  );
+}
+
 /**
- * An owner connects a repository by its git remote. Kaya builds its first
- * release from the organization's required packs in the same request, and
- * connects nothing when there is no approved version to release (409
- * KAY_CFG_038) or the organization already has the remote (409
- * KAY_VAL_019); the dialog shows the refusal. The open state belongs to the
+ * An owner connects a repository by its git remote and chooses its own
+ * packs, each at the root or in a folder. Kaya builds its first release from
+ * the organization's required packs and the chosen ones in the same request,
+ * and connects nothing when there is no approved version to release (409
+ * KAY_CFG_038), the organization already has the remote (409 KAY_VAL_019)
+ * or a chosen pack or folder is refused; the dialog shows the refusal and
+ * marks the row it names. Connect waits for the pack list, so a connect
+ * never leaves out packs the owner meant to choose. The open state belongs to the
  * page: the first connect replaces the empty state that holds one of the
  * triggers, and the dialog must outlive it to show the release it built.
  * The page gives it a new `key` each time it opens, so every connect starts
@@ -50,29 +78,52 @@ export function ConnectRepositoryDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const create = useCreateRepository();
+  const packs = usePackList(open);
   const [remoteUrl, setRemoteUrl] = useState("");
   const [name, setName] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [rows, setRows] = useState<PackRow[]>([]);
+  const [failure, setFailure] = useState<Failure | null>(null);
   const [connected, setConnected] = useState<RepositoryCreateResponse | null>(null);
+  const packData = packs.data?.data ?? undefined;
+  const packsFailed = packs.error !== null && packData === undefined;
+
+  const changeRows = (next: PackRow[]) => {
+    setRows(next);
+    setFailure(null);
+  };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const parsed = repositoryCreateRequestSchema.safeParse({ remoteUrl, name });
-    if (!parsed.success) {
-      setError(firstIssue(parsed.error));
+    const checked = checkRows(rows);
+    if (!checked.ok) {
+      setFailure({ message: checked.message, rowKey: checked.rowKey });
       return;
     }
-    setError(null);
+    const chosen = checked.data.packs;
+    const parsed = repositoryCreateRequestSchema.safeParse({
+      remoteUrl,
+      name,
+      packs: chosen.length > 0 ? chosen : undefined,
+    });
+    if (!parsed.success) {
+      setFailure({ message: firstIssue(parsed.error), rowKey: null });
+      return;
+    }
+    setFailure(null);
     create.mutate(parsed.data, {
       onSuccess: (response) => {
         const data = response.data;
         if (data === null || data === undefined) {
-          setError("Kaya connected the repository but sent no release. Reload the page.");
+          setFailure({
+            message: "Kaya connected the repository but sent no release. Reload the page.",
+            rowKey: null,
+          });
           return;
         }
         setConnected(data);
       },
-      onError: (failure: unknown) => setError(refusalText(failure)),
+      onError: (refusal: unknown) =>
+        setFailure({ message: refusalText(refusal), rowKey: refusedRowKey(refusal, rows) }),
     });
   };
 
@@ -83,9 +134,7 @@ export function ConnectRepositoryDialog({
           <div className="flex flex-col gap-4">
             <DialogHeader>
               <DialogTitle>Connect a repository</DialogTitle>
-              <DialogDescription>
-                Kaya delivers the organization&apos;s required packs to it at once.
-              </DialogDescription>
+              <DialogDescription>{DESCRIPTION_TEXT}</DialogDescription>
             </DialogHeader>
             <div className="flex flex-col gap-2 text-sm" role="status">
               <p>
@@ -108,9 +157,7 @@ export function ConnectRepositoryDialog({
           <form onSubmit={submit} className="flex flex-col gap-4">
             <DialogHeader>
               <DialogTitle>Connect a repository</DialogTitle>
-              <DialogDescription>
-                Kaya delivers the organization&apos;s required packs to it at once.
-              </DialogDescription>
+              <DialogDescription>{DESCRIPTION_TEXT}</DialogDescription>
             </DialogHeader>
             <Field
               label="Remote"
@@ -132,9 +179,32 @@ export function ConnectRepositoryDialog({
                 onChange={(event) => setName(event.target.value)}
               />
             </Field>
-            {error !== null && (
+            <fieldset className="flex flex-col gap-3">
+              <legend className="mb-2 text-sm font-medium">Packs</legend>
+              {packsFailed ? (
+                <LoadError
+                  title="Could not load the packs"
+                  message={describeError(packs.error)}
+                  onRetry={() => void packs.refetch()}
+                />
+              ) : packData === undefined ? (
+                <TableLoading label="Loading the packs" />
+              ) : (
+                <>
+                  <RequiredPackNames packs={packData} />
+                  <PackRowsEditor
+                    packs={packData}
+                    rows={rows}
+                    invalidRowKey={failure?.rowKey ?? null}
+                    disabled={create.isPending}
+                    onChange={changeRows}
+                  />
+                </>
+              )}
+            </fieldset>
+            {failure !== null && (
               <p className="text-error text-sm" role="alert">
-                {error}
+                {failure.message}
               </p>
             )}
             <DialogFooter>
@@ -146,7 +216,7 @@ export function ConnectRepositoryDialog({
               >
                 Cancel
               </Button>
-              <Button type="submit" disabled={create.isPending}>
+              <Button type="submit" disabled={create.isPending || packData === undefined}>
                 Connect
               </Button>
             </DialogFooter>

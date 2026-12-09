@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { releaseResponseSchema } from "@/features/releases/schemas";
+import { PACK_LIMITS, repositoryPackItemRequestSchema } from "@/features/scope/schemas";
 
 // ── Enum Schemas ───────────────────────────────────────────────────
 export const RepositoryStatusSchema = z.enum(["ACTIVE", "ARCHIVED"]);
@@ -9,8 +10,8 @@ export const RepositoryStatus = RepositoryStatusSchema.enum;
 
 // ── Request Schemas ─────────────────────────────────────────────────
 /**
- * `POST /repositories`: the client checks presence and length only; the
- * server alone decides whether the remote has an accepted git form.
+ * `POST /repositories`: the client checks presence and length of the remote
+ * only; the server alone decides whether it has an accepted git form.
  */
 export const repositoryCreateRequestSchema = z.object({
   remoteUrl: z
@@ -24,6 +25,17 @@ export const repositoryCreateRequestSchema = z.object({
     .trim()
     .max(100, "A name has at most 100 characters.")
     .transform((name) => (name === "" ? undefined : name))
+    .optional(),
+  /**
+   * The repository's own packs in display order, each at the root or in a
+   * folder; left out, the first release composes the required packs only.
+   */
+  packs: z
+    .array(repositoryPackItemRequestSchema)
+    .max(
+      PACK_LIMITS.repositoryPacksMax,
+      `A repository uses at most ${PACK_LIMITS.repositoryPacksMax} packs.`
+    )
     .optional(),
 });
 
