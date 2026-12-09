@@ -10,11 +10,15 @@ import { VERSIONED_KEYS } from "@/lib/versioned-keys";
 import { updateRepositoryPacks } from "../api";
 
 /**
- * The packs of the organization, the choices of a repository's pack rows.
- * It shares the key of the scope tree, so its cached read serves the
- * dialogs too.
+ * Loads every pack of the organization, the choices a pack row's select
+ * offers. It shares the key of the scope tree, so its cached read serves the
+ * dialogs too. Pass `enabled` false to skip the read while a dialog is closed.
+ *
+ * Example: in an organization with the required pack korur and the pack
+ * backend-java, `useOrganizationPacksForPicker(true).data?.data` holds both
+ * packs, korur with `required: true`.
  */
-export function usePackList(enabled: boolean) {
+export function useOrganizationPacksForPicker(enabled: boolean) {
   const { organization } = useIdentity();
   return useQuery({
     queryKey: VERSIONED_KEYS.packs(organization.organizationId),
@@ -31,7 +35,7 @@ export function usePackList(enabled: boolean) {
 export function useRepositoryPackChoice(repositoryId: string, enabled: boolean) {
   const { organization } = useIdentity();
   const organizationId = organization.organizationId;
-  const packs = usePackList(enabled);
+  const packs = useOrganizationPacksForPicker(enabled);
   const list = useQuery({
     queryKey: VERSIONED_KEYS.repositoryPacks(organizationId, repositoryId),
     queryFn: () => getRepositoryPacks(repositoryId),

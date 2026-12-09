@@ -50,7 +50,11 @@ const PACKS = [
 ];
 mock.module("../hooks/use-repository-packs", () => ({
   ...actualPackHooks,
-  usePackList: () => ({ data: { data: PACKS }, error: null, refetch: () => undefined }),
+  useOrganizationPacksForPicker: () => ({
+    data: { data: PACKS },
+    error: null,
+    refetch: () => undefined,
+  }),
 }));
 afterAll(() => {
   mock.module("@oba/ui/sky/dialog", () => actualDialog);

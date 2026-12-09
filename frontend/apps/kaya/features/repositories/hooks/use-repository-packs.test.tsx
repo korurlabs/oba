@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { cleanup, renderLive } from "@oba/shared/testing/live-render";
 
-// usePackList runs for real on a live query client; only the API and the identity are fixed.
+// useOrganizationPacksForPicker runs for real on a live query client; only the API and the identity are fixed.
 let listCalls = 0;
 let answer: () => Promise<unknown>;
 
@@ -25,10 +25,10 @@ afterAll(() => {
   mock.module("@/lib/identity/identity-context", () => actualIdentity);
 });
 
-const { usePackList } = await import("./use-repository-packs");
+const { useOrganizationPacksForPicker } = await import("./use-repository-packs");
 
 function Probe({ enabled }: { enabled: boolean }) {
-  const packs = usePackList(enabled);
+  const packs = useOrganizationPacksForPicker(enabled);
   const names = (packs.data?.data ?? []).map((pack: { name: string }) => pack.name).join(",");
   return <p>{`names:${names} error:${packs.error === null ? "none" : "failed"}`}</p>;
 }
@@ -45,7 +45,7 @@ afterEach(async () => {
   await cleanup();
 });
 
-describe("usePackList", () => {
+describe("useOrganizationPacksForPicker", () => {
   test("reads the organization's packs when enabled and caches them under the packs key", async () => {
     answer = async () => ({ data: [{ id: "p-1", name: "korur" }] });
     const client = newClient();

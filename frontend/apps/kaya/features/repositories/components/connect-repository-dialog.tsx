@@ -19,7 +19,7 @@ import { KayaApiError } from "@/lib/api/errors";
 import { firstIssue } from "@/lib/forms";
 
 import { useCreateRepository } from "../hooks/use-repositories";
-import { usePackList } from "../hooks/use-repository-packs";
+import { useOrganizationPacksForPicker } from "../hooks/use-repository-packs";
 import { repositoryCreateRequestSchema, type RepositoryCreateResponse } from "../schemas";
 import { PackRowsEditor } from "./pack-rows-editor";
 import { checkRows, refusedRowKey, type PackRow } from "./repository-pack-rows";
@@ -42,7 +42,8 @@ function refusalText(failure: unknown): string {
     : describeError(failure);
 }
 
-function RequiredPackNames({ packs }: { packs: readonly PackResponse[] }) {
+/** Lists the packs the organization marks required, which Kaya adds to every repository, such as "korur". */
+function RequiredPacksEveryRepositoryGets({ packs }: { packs: readonly PackResponse[] }) {
   const names = packs
     .filter((pack: PackResponse) => pack.required)
     .map((pack: PackResponse) => pack.name);
@@ -78,7 +79,7 @@ export function ConnectRepositoryDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const create = useCreateRepository();
-  const packs = usePackList(open);
+  const packs = useOrganizationPacksForPicker(open);
   const [remoteUrl, setRemoteUrl] = useState("");
   const [name, setName] = useState("");
   const [rows, setRows] = useState<PackRow[]>([]);
@@ -87,11 +88,20 @@ export function ConnectRepositoryDialog({
   const packData = packs.data?.data ?? undefined;
   const packsFailed = packs.error !== null && packData === undefined;
 
-  const changeRows = (next: PackRow[]) => {
+  // An edited row may fix what was refused, so the old refusal goes away.
+  const updatePackRowsAndClearRefusal = (next: PackRow[]) => {
     setRows(next);
     setFailure(null);
   };
 
+  /**
+   * Checks the pack rows, then asks Kaya to connect the repository with the
+   * chosen packs in the order the rows show. A row Kaya refuses is marked.
+   *
+   * Example: rows korur at the root and backend-java in services/api are sent
+   * as `packs: [{ packId: <korur id>, rootPath: null }, { packId: <backend-java id>, rootPath: "services/api" }]`,
+   * in that order. With no rows, `packs` is left out.
+   */
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const checked = checkRows(rows);
@@ -191,13 +201,13 @@ export function ConnectRepositoryDialog({
                 <TableLoading label="Loading the packs" />
               ) : (
                 <>
-                  <RequiredPackNames packs={packData} />
+                  <RequiredPacksEveryRepositoryGets packs={packData} />
                   <PackRowsEditor
                     packs={packData}
                     rows={rows}
                     invalidRowKey={failure?.rowKey ?? null}
                     disabled={create.isPending}
-                    onChange={changeRows}
+                    onChange={updatePackRowsAndClearRefusal}
                   />
                 </>
               )}

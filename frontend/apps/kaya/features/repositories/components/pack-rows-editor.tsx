@@ -11,8 +11,14 @@ import { packOptions, type PackOption, type PackRow } from "./repository-pack-ro
 /** Indents a child pack under its parent; a native option holds text only. */
 const LEVEL_INDENT = "    ";
 
+/** Counts the rows added in this page session, so each new row gets its own key. */
 let nextRowKey = 0;
-function newRowKey(): string {
+
+/**
+ * Gives a row the owner just added a key no other row has, such as `new-3`.
+ * React needs it to tell the rows apart, and a refusal uses it to mark one row.
+ */
+function createUniqueKeyForNewPackRow(): string {
   nextRowKey += 1;
   return `new-${nextRowKey}`;
 }
@@ -79,6 +85,11 @@ function PackRowFields({
  * use it, so a pack list is chosen the same way when a repository is
  * connected and when its list changes later. The caller holds the rows and
  * checks them before sending; `invalidRowKey` marks the row a refusal names.
+ *
+ * Example: the owner adds two rows, pack korur with an empty folder (the
+ * repository root) and pack backend-java with folder services/api. Each
+ * change calls `onChange` with the whole new list:
+ * `[{ key: "new-1", packId: <korur id>, folder: "" }, { key: "new-2", packId: <backend-java id>, folder: "services/api" }]`.
  */
 export function PackRowsEditor({
   packs,
@@ -120,7 +131,9 @@ export function PackRowsEditor({
         size="sm"
         className="w-fit"
         disabled={disabled || rows.length >= PACK_LIMITS.repositoryPacksMax}
-        onClick={() => onChange([...rows, { key: newRowKey(), packId: "", folder: "" }])}
+        onClick={() =>
+          onChange([...rows, { key: createUniqueKeyForNewPackRow(), packId: "", folder: "" }])
+        }
       >
         <Plus aria-hidden />
         Add pack
