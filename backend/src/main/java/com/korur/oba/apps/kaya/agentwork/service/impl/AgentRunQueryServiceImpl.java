@@ -9,7 +9,6 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -30,7 +29,6 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionRef;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPushAllowanceResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunBriefResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
-import com.korur.oba.apps.kaya.agentwork.entity.AgentChatInput;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
@@ -44,10 +42,10 @@ import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentRunProperties;
-import com.korur.oba.apps.kaya.agentwork.repository.AgentChatInputRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
+import com.korur.oba.apps.kaya.agentwork.service.AgentChatInputQueryService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
@@ -63,8 +61,6 @@ import com.korur.oba.shrine.agent.enums.AgentWorkPhase;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
-import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
-import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Implementation of agent run read operations.
@@ -90,8 +86,7 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     private final GithubApprovalsClient githubApprovalsClient;
     private final GithubClient githubClient;
     private final LoggingService loggingService;
-    private final AgentChatInputRepository agentChatInputRepository;
-    private final OrganizationMemberQueryService organizationMemberQueryService;
+    private final AgentChatInputQueryService agentChatInputQueryService;
 
     @Override
     public List<AgentRunOfPullRequestProjection> findRunsOfPullRequest(UUID organizationId,
@@ -180,23 +175,16 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     }
 
     /**
-     * The newest 20 chat inputs of the run's ticket, oldest first, for a plan run; none for a build or fix run, which
-     * follows its plan. Only inputs of people who are still active members count, from
-     * {@link OrganizationMemberQueryService#findActiveHumanUserIdsByRoles}, so an author who left never takes a place
-     * among the 20.
+     * The newest 20 chat inputs of the run's ticket, oldest first, from
+     * {@link AgentChatInputQueryService#findNewestChatInputs}, for a plan run; none for a build or fix run, which
+     * follows its plan.
      */
     private List<AgentChatInputRef> findChatInputsForPlanRun(AgentRun run) {
         // Only a plan, which a person approves before any build, may take up what people asked in Updates.
         if (run.getKind() != AgentRunKind.PLAN) {
             return List.of();
         }
-        Set<UUID> activePeople = organizationMemberQueryService.findActiveHumanUserIdsByRoles(run.getOrganizationId(),
-                EnumSet.allOf(OrganizationMemberRole.class));
-        List<AgentChatInput> newestInputs = agentChatInputRepository
-                .findTop20ByOrganizationIdAndTicketIdAndAuthorUserIdInOrderByCreatedAtDescIdDesc(
-                        run.getOrganizationId(), run.getTicketId(), activePeople);
-        // The agent reads the inputs like the thread, oldest first.
-        return agentRunMapper.toChatInputRefs(newestInputs.reversed());
+        return agentChatInputQueryService.findNewestChatInputs(run.getOrganizationId(), run.getTicketId());
     }
 
     @Override

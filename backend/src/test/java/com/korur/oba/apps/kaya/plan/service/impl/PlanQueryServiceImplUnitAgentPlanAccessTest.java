@@ -30,6 +30,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.service.AgentChatInputQueryService;
 import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.identity.mock_data.IdentityMocks;
@@ -95,6 +96,8 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
     private PlanMapper planMapper;
     @Mock
     private AgentTicketReader agentTicketReader;
+    @Mock
+    private AgentChatInputQueryService agentChatInputQueryService;
 
     private PlanQueryServiceImpl planQueryService;
     private Organization organization;
@@ -106,7 +109,7 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
         planQueryService = new PlanQueryServiceImpl(planRepository, planVersionRepository, planFeedbackRepository,
                 sessionQueryService, kayaUserQueryService, repositoryQueryService, packQueryService,
                 organizationAccessQueryService, userAccessHelper, deliveryProposalProperties, planMapper,
-                new LoggingService(), new SortResolver(new LoggingService()), agentTicketReader);
+                new LoggingService(), new SortResolver(new LoggingService()), agentTicketReader, agentChatInputQueryService);
         organization = IdentityMocks.organization(OrganizationStatus.ACTIVE);
         reader = IdentityMocks.user("ada@example.com");
     }
