@@ -94,8 +94,10 @@ func NewCmd() *cobra.Command {
 		Use:   "plan",
 		Short: "Submit a plan for a run",
 		Long: fmt.Sprintf("Submits the plan in --file for run --id, for the repository --repository, with the "+
-			"repository paths the plan may change listed in --scope-file, one per line. A plan over %d "+
-			"UTF-16 code units, or a scope of no path, over %d paths or with a path over %d UTF-16 code units, "+
+			"repository paths the plan may change listed in --scope-file, one per line. Without --scope-file, "+
+			"or with a file of blank lines, the scope is empty, which the API takes only for a plan of a DRILL "+
+			"ticket (KAY_AGW_043 on any other). A plan over %d "+
+			"UTF-16 code units, or a scope over %d paths or with a path over %d UTF-16 code units, "+
 			"is refused before it is sent. A character above U+FFFF counts as two code units, any other as "+
 			"one, as the API counts them.\n\n"+
 			"  oba kaya agent-run plan --id <run> --file plan.md --repository org/repo --scope-file scope.txt",
@@ -108,7 +110,7 @@ func NewCmd() *cobra.Command {
 	planCmd.Flags().StringVar(&planID, "id", "", "the run (required)")
 	planCmd.Flags().StringVar(&planFile, "file", "", "the file that holds the plan (required)")
 	planCmd.Flags().StringVar(&planRepository, "repository", "", "the repository the plan changes, as owner/name (required)")
-	planCmd.Flags().StringVar(&planScopeFile, "scope-file", "", "the file that lists the paths the plan may change, one per line (required)")
+	planCmd.Flags().StringVar(&planScopeFile, "scope-file", "", "the file that lists the paths the plan may change, one per line; without it the scope is empty, for a drill that changes no file")
 
 	var finishID, finishPRURL string
 	finishCmd := &cobra.Command{
@@ -234,16 +236,15 @@ func runPlan(cmd *cobra.Command, runID, file, repository, scopeFile string) erro
 	if err != nil {
 		return err
 	}
-	if _, err := required("--scope-file", scopeFile); err != nil {
-		return err
-	}
 	content, err := agentrun.ReadText("--file", file, agentrun.MaxPlanLength)
 	if err != nil {
 		return err
 	}
-	scope, err := agentrun.ReadScope(scopeFile)
-	if err != nil {
-		return err
+	scope := []string{}
+	if strings.TrimSpace(scopeFile) != "" {
+		if scope, err = agentrun.ReadScope(scopeFile); err != nil {
+			return err
+		}
 	}
 	api, err := agentrun.Connect(cmd.Context())
 	if err != nil {

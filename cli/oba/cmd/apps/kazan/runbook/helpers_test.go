@@ -1,4 +1,4 @@
-package playbook
+package runbook
 
 import (
 	"bytes"
@@ -12,15 +12,15 @@ import (
 )
 
 const (
-	idKPBK1   = "f0000000-0000-4000-8000-000000000001"
+	idKRBK1   = "f0000000-0000-4000-8000-000000000001"
 	idStep1   = "f1000000-0000-4000-8000-000000000001"
 	idStep2   = "f1000000-0000-4000-8000-000000000002"
-	listURL   = "/kazan/playbooks"
-	itemURL   = "/kazan/playbooks/" + idKPBK1
-	kpbk1Row  = `{"id":"` + idKPBK1 + `","key":"KPBK-01","number":1,"title":"Restore database","stepCount":2,"updatedAt":"2026-12-08T09:02:00Z"}`
-	kpbk1List = `{"data":[` + kpbk1Row + `]}`
+	listURL   = "/kazan/runbooks"
+	itemURL   = "/kazan/runbooks/" + idKRBK1
+	krbk1Row  = `{"id":"` + idKRBK1 + `","key":"KRBK-01","number":1,"title":"Restore database","stepCount":2,"updatedAt":"2026-12-08T09:02:00Z"}`
+	krbk1List = `{"data":[` + krbk1Row + `]}`
 	noneList  = `{"data":[]}`
-	kpbk1JSON = `{"id":"` + idKPBK1 + `","key":"KPBK-01","number":1,"title":"Restore database",` +
+	krbk1JSON = `{"id":"` + idKRBK1 + `","key":"KRBK-01","number":1,"title":"Restore database",` +
 		`"description":"Proves the restore.\nWithin the RTO.",` +
 		`"steps":[{"id":"` + idStep1 + `","title":"Find the restore point","instructions":"Read the earliest\nand latest restore time.",` +
 		`"command":"az postgres flexible-server show --name production-db","expectedOutcome":"Both times are printed."},` +
@@ -28,7 +28,7 @@ const (
 		`"expectedOutcome":"The count matches production."}],` +
 		`"updatedById":"u1","updatedByFirstName":"Ada","updatedByLastName":"Lovelace",` +
 		`"createdAt":"2026-12-08T08:15:00Z","updatedAt":"2026-12-08T09:02:00Z","version":3}`
-	kpbk1Body = `{"data":` + kpbk1JSON + `}`
+	krbk1Body = `{"data":` + krbk1JSON + `}`
 )
 
 func newRoot() *cobra.Command {
@@ -40,15 +40,15 @@ func runCLI(t *testing.T, stdin string, args ...string) (string, string, error) 
 	return clitest.RunCLI(t, newRoot(), stdin, args...)
 }
 
-// newPlaybookAPI starts a mock API serving the playbook request schemas, signed in to OrgIDAcme
+// newRunbookAPI starts a mock API serving the runbook request schemas, signed in to OrgIDAcme
 // with no terminal on stdin. SetupHome clears OBA_TOKEN and the API URL variables, so no call
 // leaves the test.
-func newPlaybookAPI(t *testing.T) *clitest.MockAPI {
+func newRunbookAPI(t *testing.T) *clitest.MockAPI {
 	t.Helper()
 	clitest.SetupHome(t)
 	clitest.FakeTerminal(t, &stdinIsTerminal, false)
 	api := clitest.NewMockAPI(t)
-	api.ServeDocs("testdata/api-docs-playbook.json")
+	api.ServeDocs("testdata/api-docs-runbook.json")
 	clitest.LoginTo(t, api.URL(), clitest.OrgIDAcme)
 	return api
 }

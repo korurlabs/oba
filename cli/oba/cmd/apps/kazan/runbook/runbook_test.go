@@ -1,4 +1,4 @@
-package playbook
+package runbook
 
 import (
 	"io"
@@ -13,48 +13,48 @@ import (
 )
 
 func TestListPrintsTheTableAndSendsTheSearch(t *testing.T) {
-	api := newPlaybookAPI(t)
+	api := newRunbookAPI(t)
 	api.Handle("GET "+listURL, func(w http.ResponseWriter, r *http.Request) {
 		if got := r.URL.RawQuery; got != "search=restore" {
 			t.Errorf("query = %q", got)
 		}
-		_, _ = io.WriteString(w, kpbk1List)
+		_, _ = io.WriteString(w, krbk1List)
 	})
-	out, _, err := runCLI(t, "", "kazan", "playbook", "list", "--search", " restore ")
+	out, _, err := runCLI(t, "", "kazan", "runbook", "list", "--search", " restore ")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(out, "KEY      TITLE             STEPS  UPDATED\nKPBK-01  Restore database  2      ") {
+	if !strings.HasPrefix(out, "KEY      TITLE             STEPS  UPDATED\nKRBK-01  Restore database  2      ") {
 		t.Errorf("out = %q", out)
 	}
 }
 
-func TestListWithoutPlaybooks(t *testing.T) {
-	api := newPlaybookAPI(t)
+func TestListWithoutRunbooks(t *testing.T) {
+	api := newRunbookAPI(t)
 	api.Respond("GET "+listURL, http.StatusOK, noneList)
-	out, _, err := runCLI(t, "", "kazan", "playbook", "list")
+	out, _, err := runCLI(t, "", "kazan", "runbook", "list")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out != "No playbooks found.\n" {
+	if out != "No runbooks found.\n" {
 		t.Errorf("out = %q", out)
 	}
 }
 
 func TestGetPrintsEveryStepInFull(t *testing.T) {
-	api := newPlaybookAPI(t)
-	respondByKey(t, api, "KPBK-01", kpbk1List)
-	api.Respond("GET "+itemURL, http.StatusOK, kpbk1Body)
-	out, _, err := runCLI(t, "", "kazan", "playbook", "get", " kpbk-01 ")
+	api := newRunbookAPI(t)
+	respondByKey(t, api, "KRBK-01", krbk1List)
+	api.Respond("GET "+itemURL, http.StatusOK, krbk1Body)
+	out, _, err := runCLI(t, "", "kazan", "runbook", "get", " krbk-01 ")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"Key:         KPBK-01\n",
+		"Key:         KRBK-01\n",
 		"Title:       Restore database\n",
 		"Updated by:  Ada Lovelace\n",
 		"Version:     3\n",
-		"ID:          " + idKPBK1 + "\n",
+		"ID:          " + idKRBK1 + "\n",
 		"\nDescription:\n  Proves the restore.\n  Within the RTO.\n",
 		"\nSteps (2):\n",
 		"\n1. Find the restore point\n" +
@@ -79,12 +79,12 @@ func TestGetPrintsEveryStepInFull(t *testing.T) {
 	}
 }
 
-func TestGetJSONPrintsThePlaybookNotTheLookup(t *testing.T) {
-	api := newPlaybookAPI(t)
-	respondByKey(t, api, "KPBK-01", kpbk1List)
-	api.Respond("GET "+itemURL, http.StatusOK, kpbk1Body)
+func TestGetJSONPrintsTheRunbookNotTheLookup(t *testing.T) {
+	api := newRunbookAPI(t)
+	respondByKey(t, api, "KRBK-01", krbk1List)
+	api.Respond("GET "+itemURL, http.StatusOK, krbk1Body)
 	buf := withJSON(t)
-	if _, _, err := runCLI(t, "", "kazan", "playbook", "get", "KPBK-01"); err != nil {
+	if _, _, err := runCLI(t, "", "kazan", "runbook", "get", "KRBK-01"); err != nil {
 		t.Fatal(err)
 	}
 	if err := jsonout.Flush(); err != nil {
@@ -97,11 +97,11 @@ func TestGetJSONPrintsThePlaybookNotTheLookup(t *testing.T) {
 }
 
 func TestGetUnknownKeyExits2(t *testing.T) {
-	api := newPlaybookAPI(t)
-	// An exact filter for KPBK-1 finds nothing; a search would have found KPBK-10 to KPBK-19.
-	respondByKey(t, api, "KPBK-1", noneList)
-	_, _, err := runCLI(t, "", "kazan", "playbook", "get", "kpbk-1")
-	if err == nil || err.Error() != "KAZ_NOT_032: playbook KPBK-1 not found in this organization" || client.ExitCode(err) != 2 {
+	api := newRunbookAPI(t)
+	// An exact filter for KRBK-1 finds nothing; a search would have found KRBK-10 to KRBK-19.
+	respondByKey(t, api, "KRBK-1", noneList)
+	_, _, err := runCLI(t, "", "kazan", "runbook", "get", "krbk-1")
+	if err == nil || err.Error() != "KAZ_NOT_032: runbook KRBK-1 not found in this organization" || client.ExitCode(err) != 2 {
 		t.Fatalf("err = %v, exit = %d", err, client.ExitCode(err))
 	}
 	if calls := api.Calls(); len(calls) != 1 {
@@ -110,12 +110,12 @@ func TestGetUnknownKeyExits2(t *testing.T) {
 }
 
 func TestGetSeveralMatchesAreRefusedWithTheirIDs(t *testing.T) {
-	api := newPlaybookAPI(t)
-	second := strings.Replace(kpbk1Row, idKPBK1, "f0000000-0000-4000-8000-000000000002", 1)
-	respondByKey(t, api, "KPBK-01", `{"data":[`+kpbk1Row+`,`+second+`]}`)
-	_, _, err := runCLI(t, "", "kazan", "playbook", "get", "KPBK-01")
-	if err == nil || !strings.Contains(err.Error(), "2 playbooks have the key KPBK-01; pass the id instead") ||
-		!strings.Contains(err.Error(), idKPBK1) || !strings.Contains(err.Error(), "f0000000-0000-4000-8000-000000000002") {
+	api := newRunbookAPI(t)
+	second := strings.Replace(krbk1Row, idKRBK1, "f0000000-0000-4000-8000-000000000002", 1)
+	respondByKey(t, api, "KRBK-01", `{"data":[`+krbk1Row+`,`+second+`]}`)
+	_, _, err := runCLI(t, "", "kazan", "runbook", "get", "KRBK-01")
+	if err == nil || !strings.Contains(err.Error(), "2 runbooks have the key KRBK-01; pass the id instead") ||
+		!strings.Contains(err.Error(), idKRBK1) || !strings.Contains(err.Error(), "f0000000-0000-4000-8000-000000000002") {
 		t.Fatalf("err = %v", err)
 	}
 	if calls := api.Calls(); len(calls) != 1 {
@@ -124,9 +124,9 @@ func TestGetSeveralMatchesAreRefusedWithTheirIDs(t *testing.T) {
 }
 
 func TestGetBareNumberIsRefusedBeforeAnyCall(t *testing.T) {
-	api := newPlaybookAPI(t)
-	_, _, err := runCLI(t, "", "kazan", "playbook", "get", "7")
-	if err == nil || !strings.Contains(err.Error(), "KPBK-07") {
+	api := newRunbookAPI(t)
+	_, _, err := runCLI(t, "", "kazan", "runbook", "get", "7")
+	if err == nil || !strings.Contains(err.Error(), "KRBK-07") {
 		t.Fatalf("err = %v", err)
 	}
 	if calls := api.Calls(); len(calls) != 0 {
@@ -135,14 +135,14 @@ func TestGetBareNumberIsRefusedBeforeAnyCall(t *testing.T) {
 }
 
 func TestCreateSendsStdinUnchanged(t *testing.T) {
-	api := newPlaybookAPI(t)
-	api.Respond("POST "+listURL, http.StatusCreated, kpbk1Body)
+	api := newRunbookAPI(t)
+	api.Respond("POST "+listURL, http.StatusCreated, krbk1Body)
 	in := `{"title": "Restore database", "steps": [{"title": "a", "instructions": "b", "command": null, "expectedOutcome": "c"}]}`
-	out, _, err := runCLI(t, in, "kazan", "playbook", "create")
+	out, _, err := runCLI(t, in, "kazan", "runbook", "create")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out != "Created playbook KPBK-01 \"Restore database\"\n" {
+	if out != "Created runbook KRBK-01 \"Restore database\"\n" {
 		t.Errorf("out = %q", out)
 	}
 	want := `{"title":"Restore database","steps":[{"title":"a","instructions":"b","command":null,"expectedOutcome":"c"}]}`
@@ -160,15 +160,15 @@ func TestCreateRefusals(t *testing.T) {
 		{"unknown step key", `{"title":"x","steps":[{"title":"a"},{"title":"b","expectedOutcom":"c"}]}`,
 			`step 2: unknown field "expectedOutcom". Did you mean "expectedOutcome"?`, false},
 		{"not an object", `[1]`, "not an array", false},
-		{"no stdin", ``, "no JSON on stdin; pass one JSON object, as 'oba kazan playbook create --help' shows", true},
+		{"no stdin", ``, "no JSON on stdin; pass one JSON object, as 'oba kazan runbook create --help' shows", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			api := newPlaybookAPI(t)
+			api := newRunbookAPI(t)
 			if tt.terminal {
 				clitest.FakeTerminal(t, &stdinIsTerminal, true)
 			}
-			_, _, err := runCLI(t, tt.stdin, "kazan", "playbook", "create")
+			_, _, err := runCLI(t, tt.stdin, "kazan", "runbook", "create")
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("err = %v, want %q", err, tt.want)
 			}
@@ -180,8 +180,8 @@ func TestCreateRefusals(t *testing.T) {
 }
 
 func TestCreateHelpListsTheLiveFieldsAndTheStepFields(t *testing.T) {
-	newPlaybookAPI(t)
-	out, _, err := runCLI(t, "", "kazan", "playbook", "create", "--help")
+	newRunbookAPI(t)
+	out, _, err := runCLI(t, "", "kazan", "runbook", "create", "--help")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,15 +194,15 @@ func TestCreateHelpListsTheLiveFieldsAndTheStepFields(t *testing.T) {
 }
 
 func TestUpdateMergesGivenKeysAndSendsTheVersionRead(t *testing.T) {
-	api := newPlaybookAPI(t)
-	respondByKey(t, api, "KPBK-01", kpbk1List)
-	api.Respond("GET "+itemURL, http.StatusOK, kpbk1Body)
-	api.Respond("PUT "+itemURL, http.StatusOK, kpbk1Body)
-	out, _, err := runCLI(t, `{"description": null}`, "kazan", "playbook", "update", "kpbk-01")
+	api := newRunbookAPI(t)
+	respondByKey(t, api, "KRBK-01", krbk1List)
+	api.Respond("GET "+itemURL, http.StatusOK, krbk1Body)
+	api.Respond("PUT "+itemURL, http.StatusOK, krbk1Body)
+	out, _, err := runCLI(t, `{"description": null}`, "kazan", "runbook", "update", "krbk-01")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out != "Updated playbook KPBK-01 \"Restore database\"\n" {
+	if out != "Updated runbook KRBK-01 \"Restore database\"\n" {
 		t.Errorf("out = %q", out)
 	}
 	body := api.Request("PUT " + itemURL).Body
@@ -225,20 +225,20 @@ func TestUpdateTakesStepsWithTheirIDsFromGetJSON(t *testing.T) {
 		`{"id":"` + idStep2 + `","title":"Check the data","instructions":"Count the rows of the orders table.","command":null,` +
 		`"expectedOutcome":"The count matches production."}]`
 
-	api := newPlaybookAPI(t)
-	respondByKey(t, api, "KPBK-01", kpbk1List)
-	api.Respond("GET "+itemURL, http.StatusOK, kpbk1Body)
-	out, _, err := runCLI(t, `{"steps": `+steps+`}`, "kazan", "playbook", "update", "KPBK-01")
+	api := newRunbookAPI(t)
+	respondByKey(t, api, "KRBK-01", krbk1List)
+	api.Respond("GET "+itemURL, http.StatusOK, krbk1Body)
+	out, _, err := runCLI(t, `{"steps": `+steps+`}`, "kazan", "runbook", "update", "KRBK-01")
 	if err != nil || !strings.HasPrefix(out, "Nothing to update:") {
 		t.Fatalf("equal steps with ids: out %q err %v", out, err)
 	}
 
-	api = newPlaybookAPI(t)
-	respondByKey(t, api, "KPBK-01", kpbk1List)
-	api.Respond("GET "+itemURL, http.StatusOK, kpbk1Body)
-	api.Respond("PUT "+itemURL, http.StatusOK, kpbk1Body)
+	api = newRunbookAPI(t)
+	respondByKey(t, api, "KRBK-01", krbk1List)
+	api.Respond("GET "+itemURL, http.StatusOK, krbk1Body)
+	api.Respond("PUT "+itemURL, http.StatusOK, krbk1Body)
 	changed := strings.Replace(steps, `"Check the data"`, `"Check the orders"`, 1)
-	if _, _, err := runCLI(t, `{"steps": `+changed+`}`, "kazan", "playbook", "update", "KPBK-01"); err != nil {
+	if _, _, err := runCLI(t, `{"steps": `+changed+`}`, "kazan", "runbook", "update", "KRBK-01"); err != nil {
 		t.Fatal(err)
 	}
 	body := api.Request("PUT " + itemURL).Body
@@ -248,14 +248,14 @@ func TestUpdateTakesStepsWithTheirIDsFromGetJSON(t *testing.T) {
 }
 
 func TestUpdateEqualValuesSendsNoPut(t *testing.T) {
-	api := newPlaybookAPI(t)
-	respondByKey(t, api, "KPBK-01", kpbk1List)
-	api.Respond("GET "+itemURL, http.StatusOK, kpbk1Body)
-	out, _, err := runCLI(t, `{"title": "Restore database"}`, "kazan", "playbook", "update", "KPBK-01")
+	api := newRunbookAPI(t)
+	respondByKey(t, api, "KRBK-01", krbk1List)
+	api.Respond("GET "+itemURL, http.StatusOK, krbk1Body)
+	out, _, err := runCLI(t, `{"title": "Restore database"}`, "kazan", "runbook", "update", "KRBK-01")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out != "Nothing to update: KPBK-01 \"Restore database\" already has these values.\n" {
+	if out != "Nothing to update: KRBK-01 \"Restore database\" already has these values.\n" {
 		t.Errorf("out = %q", out)
 	}
 	if calls := api.Calls(); len(calls) != 2 || calls[1] != "GET "+itemURL {
@@ -267,14 +267,14 @@ func TestUpdateRefusals(t *testing.T) {
 	tests := []struct {
 		name, stdin, key, want string
 	}{
-		{"empty object", `{}`, "KPBK-01", terminal.ErrNothingToUpdate.Error()},
-		{"unknown key", `{"titel":"x"}`, "KPBK-01", `unknown field "titel". Did you mean "title"?`},
-		{"bare number", `{"title":"x"}`, "1", "KPBK-01"},
+		{"empty object", `{}`, "KRBK-01", terminal.ErrNothingToUpdate.Error()},
+		{"unknown key", `{"titel":"x"}`, "KRBK-01", `unknown field "titel". Did you mean "title"?`},
+		{"bare number", `{"title":"x"}`, "1", "KRBK-01"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			api := newPlaybookAPI(t)
-			_, _, err := runCLI(t, tt.stdin, "kazan", "playbook", "update", tt.key)
+			api := newRunbookAPI(t)
+			_, _, err := runCLI(t, tt.stdin, "kazan", "runbook", "update", tt.key)
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("err = %v, want %q", err, tt.want)
 			}
@@ -286,25 +286,25 @@ func TestUpdateRefusals(t *testing.T) {
 }
 
 func TestDeleteWithoutTerminalDeletes(t *testing.T) {
-	api := newPlaybookAPI(t)
-	respondByKey(t, api, "KPBK-01", kpbk1List)
+	api := newRunbookAPI(t)
+	respondByKey(t, api, "KRBK-01", krbk1List)
 	api.Respond("DELETE "+itemURL, http.StatusNoContent, "")
-	out, _, err := runCLI(t, "", "kazan", "playbook", "delete", "KPBK-01")
+	out, _, err := runCLI(t, "", "kazan", "runbook", "delete", "KRBK-01")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out != "Deleted playbook KPBK-01 \"Restore database\"\n" {
+	if out != "Deleted runbook KRBK-01 \"Restore database\"\n" {
 		t.Errorf("out = %q", out)
 	}
 }
 
 func TestDeleteInUseNamesTheTicketsAndVulnerabilities(t *testing.T) {
-	api := newPlaybookAPI(t)
-	respondByKey(t, api, "KPBK-01", kpbk1List)
+	api := newRunbookAPI(t)
+	respondByKey(t, api, "KRBK-01", krbk1List)
 	api.Respond("DELETE "+itemURL, http.StatusConflict, `{"error":{"code":"KAZ_STA_040",`+
-		`"message":"Open drill tickets or vulnerabilities use this playbook. Point them at another playbook first.",`+
+		`"message":"Open drill tickets or vulnerabilities use this runbook. Point them at another runbook first.",`+
 		`"errorValues":{"ticketKeys":["OPS-41"],"vulnerabilityKeys":["KVE-03"]}}}`)
-	_, _, err := runCLI(t, "", "kazan", "playbook", "delete", "KPBK-01")
+	_, _, err := runCLI(t, "", "kazan", "runbook", "delete", "KRBK-01")
 	if err == nil || !strings.Contains(err.Error(), "KAZ_STA_040") || !strings.Contains(err.Error(), `ticketKeys: ["OPS-41"]`) ||
 		!strings.Contains(err.Error(), `vulnerabilityKeys: ["KVE-03"]`) {
 		t.Fatalf("err = %v", err)
@@ -312,10 +312,10 @@ func TestDeleteInUseNamesTheTicketsAndVulnerabilities(t *testing.T) {
 }
 
 func TestDeleteOnTerminalCanBeCancelled(t *testing.T) {
-	api := newPlaybookAPI(t)
+	api := newRunbookAPI(t)
 	clitest.FakeTerminal(t, &stdinIsTerminal, true)
-	respondByKey(t, api, "KPBK-01", kpbk1List)
-	out, _, err := runCLI(t, "n\n", "kazan", "playbook", "delete", "KPBK-01")
+	respondByKey(t, api, "KRBK-01", krbk1List)
+	out, _, err := runCLI(t, "n\n", "kazan", "runbook", "delete", "KRBK-01")
 	if err != nil {
 		t.Fatal(err)
 	}

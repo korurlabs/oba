@@ -14,10 +14,10 @@ import (
 	"github.com/korurlabs/oba-cli/cmd/apps/kazan/label"
 	"github.com/korurlabs/oba-cli/cmd/apps/kazan/member"
 	"github.com/korurlabs/oba-cli/cmd/apps/kazan/milestone"
-	"github.com/korurlabs/oba-cli/cmd/apps/kazan/playbook"
 	"github.com/korurlabs/oba-cli/cmd/apps/kazan/pr"
 	"github.com/korurlabs/oba-cli/cmd/apps/kazan/project"
 	"github.com/korurlabs/oba-cli/cmd/apps/kazan/roadmap"
+	"github.com/korurlabs/oba-cli/cmd/apps/kazan/runbook"
 	"github.com/korurlabs/oba-cli/cmd/apps/kazan/sprint"
 	"github.com/korurlabs/oba-cli/cmd/apps/kazan/ticket"
 	"github.com/korurlabs/oba-cli/cmd/apps/kazan/updates"
@@ -35,7 +35,7 @@ func NewCmd() *cobra.Command {
 			"'oba kazan board use <board>' for the current organization. The compliance score and the " +
 			"vulnerabilities belong to the organization, not to a board: 'oba kazan compliance' reads the " +
 			"score and manages its controls, 'oba kazan vulnerability' manages the vulnerabilities and 'oba kazan " +
-			"playbook' the playbooks drills follow; all three ignore --board.",
+			"runbook' the runbooks drills follow; all three ignore --board.",
 	}
 	boardflag.Add(cmd)
 	cmd.AddCommand(
@@ -54,7 +54,7 @@ func NewCmd() *cobra.Command {
 		pr.NewCmd(),
 		compliance.NewCmd(),
 		vulnerability.NewCmd(),
-		playbook.NewCmd(),
+		runbook.NewCmd(),
 	)
 	return cmd
 }

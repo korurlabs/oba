@@ -1,4 +1,4 @@
-package playbook
+package runbook
 
 import (
 	"encoding/json"
@@ -10,15 +10,15 @@ import (
 	"github.com/korurlabs/oba-cli/internal/shrine/session"
 )
 
-const createHelp = `Creates one playbook from one JSON object on stdin and prints its new key; it needs the owner or
+const createHelp = `Creates one runbook from one JSON object on stdin and prints its new key; it needs the owner or
 admin role. The keys are the API's field names and the values go to the API unchanged; a key the
-API does not know, in the playbook or in a step, is refused before anything is sent. A playbook
+API does not know, in the runbook or in a step, is refused before anything is sent. A runbook
 has 1 to 50 steps, in the order the agent works them; command is optional.
 
 Agents and scripts pass the object as a quoted heredoc: stdin does not show in 'ps', and the
 quoted 'EOF' stops the shell from expanding $ and backticks inside it:
 
-  oba kazan playbook create <<'EOF'
+  oba kazan runbook create <<'EOF'
   {"title": "Restore production database to scratch",
    "description": "Proves that the production database can be restored within the RTO.",
    "steps": [{"title": "Find the latest restore point",
@@ -30,12 +30,12 @@ quoted 'EOF' stops the shell from expanding $ and backticks inside it:
 People typing by hand write the object to a file and redirect it, because a heredoc typed at
 the prompt lands in the shell history:
 
-  oba kazan playbook create < playbook.json`
+  oba kazan runbook create < runbook.json`
 
 func newCreateCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "create",
-		Short: "Create a playbook from one JSON object on stdin",
+		Short: "Create a runbook from one JSON object on stdin",
 		Long:  createHelp,
 		Args:  cobra.NoArgs,
 		RunE:  runCreate,
@@ -71,10 +71,10 @@ func runCreate(cmd *cobra.Command, _ []string) error {
 	if err := fields.checkKeys(obj); err != nil {
 		return err
 	}
-	created, err := c.CreatePlaybook(json.RawMessage(data))
+	created, err := c.CreateRunbook(json.RawMessage(data))
 	if err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Created playbook %s\n", label(created.Key, created.Title))
+	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Created runbook %s\n", label(created.Key, created.Title))
 	return nil
 }

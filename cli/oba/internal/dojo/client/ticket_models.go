@@ -79,43 +79,46 @@ type TicketDetail struct {
 	RCA            *string `json:"rca"`
 	LessonsLearned *string `json:"lessonsLearned"`
 	MissionRank    *string `json:"missionRank"`
-	// Drill is set on a DRILL ticket only; Risks and Controls are empty on every other type.
-	Drill    *TicketDrill           `json:"drill"`
-	Risks    []TicketComplianceLink `json:"risks"`
-	Controls []TicketComplianceLink `json:"controls"`
+	// Drill is set on a DRILL ticket only. The control a drill proves is Control.
+	Drill *TicketDrill `json:"drill"`
 }
 
-// TicketDrill is the drill of a DRILL ticket (TicketDrillResponse). PlaybookKey and PlaybookTitle
-// are nil when the playbook was deleted. IntervalMonths is nil for a one-off drill. The previous
-// ticket is the drill ticket whose completion opened this one, the next the one this ticket's
-// completion opened; each is nil when there is none.
+// TicketDrill is the drill of a DRILL ticket (TicketDrillResponse). The runbook fields are set on
+// a PROCEDURE_TEST only; RunbookKey and RunbookTitle are also nil when the runbook was deleted.
+// The five experiment fields, Hypothesis to Rollback, are set on a CHAOS_EXPERIMENT only.
+// IntervalMonths is nil for a one-off drill. The previous ticket is the drill ticket whose
+// completion opened this one, the next the one this ticket's completion opened; each is nil when
+// there is none.
 type TicketDrill struct {
 	Type              string  `json:"type"`
-	PlaybookID        string  `json:"playbookId"`
-	PlaybookKey       *string `json:"playbookKey"`
-	PlaybookTitle     *string `json:"playbookTitle"`
+	RunbookID         *string `json:"runbookId"`
+	RunbookKey        *string `json:"runbookKey"`
+	RunbookTitle      *string `json:"runbookTitle"`
 	IntervalMonths    *int    `json:"intervalMonths"`
 	PreviousTicketID  *string `json:"previousTicketId"`
 	PreviousTicketKey *string `json:"previousTicketKey"`
 	NextTicketID      *string `json:"nextTicketId"`
 	NextTicketKey     *string `json:"nextTicketKey"`
-}
-
-// TicketComplianceLink is a compliance risk or control a drill ticket proves; Title is the
-// risk's title or the control's name.
-type TicketComplianceLink struct {
-	ID    string `json:"id"`
-	Key   string `json:"key"`
-	Title string `json:"title"`
+	Hypothesis        *string `json:"hypothesis"`
+	Scope             *string `json:"scope"`
+	AllowedFaults     *string `json:"allowedFaults"`
+	AbortConditions   *string `json:"abortConditions"`
+	Rollback          *string `json:"rollback"`
 }
 
 // TicketDrillRequest is the drill of a DRILL ticket in a create or update. The API replaces the
 // stored drill with it as a whole, so IntervalMonths is always sent: null makes the drill
-// one-off.
+// one-off. RunbookID is sent for a PROCEDURE_TEST only and the five experiment fields for a
+// CHAOS_EXPERIMENT only; the API refuses either on the other type, so a nil one is left out.
 type TicketDrillRequest struct {
-	Type           string `json:"type"`
-	PlaybookID     string `json:"playbookId"`
-	IntervalMonths *int   `json:"intervalMonths"`
+	Type            string  `json:"type"`
+	RunbookID       *string `json:"runbookId,omitempty"`
+	IntervalMonths  *int    `json:"intervalMonths"`
+	Hypothesis      *string `json:"hypothesis,omitempty"`
+	Scope           *string `json:"scope,omitempty"`
+	AllowedFaults   *string `json:"allowedFaults,omitempty"`
+	AbortConditions *string `json:"abortConditions,omitempty"`
+	Rollback        *string `json:"rollback,omitempty"`
 }
 
 // TicketCreateRequest is the body of POST /kazan/boards/{boardId}/tickets. MissionRank is
@@ -141,11 +144,8 @@ type TicketCreateRequest struct {
 	RCA            *string  `json:"rca,omitempty"`
 	LessonsLearned *string  `json:"lessonsLearned,omitempty"`
 	DueDate        *string  `json:"dueDate,omitempty"`
-	// Drill, RiskIDs and ControlIDs are sent with type DRILL only; the API refuses them on
-	// any other type.
-	Drill      *TicketDrillRequest `json:"drill,omitempty"`
-	RiskIDs    []string            `json:"riskIds,omitempty"`
-	ControlIDs []string            `json:"controlIds,omitempty"`
+	// Drill is sent with type DRILL only; the API refuses it on any other type.
+	Drill *TicketDrillRequest `json:"drill,omitempty"`
 }
 
 // TicketUpdateRequest is the body of PUT /kazan/boards/{boardId}/tickets/{id}; a nil field is
@@ -173,12 +173,8 @@ type TicketUpdateRequest struct {
 	AssigneeIDs    []string `json:"assigneeIds,omitempty"`
 	ReviewerIDs    []string `json:"reviewerIds,omitempty"`
 	LabelIDs       []string `json:"labelIds,omitempty"`
-	// Drill replaces the stored drill as a whole. RiskIDs and ControlIDs replace the stored
-	// links when set; an empty list unlinks them all, so they are pointers that tell nil (keep)
-	// from empty (clear).
-	Drill      *TicketDrillRequest `json:"drill,omitempty"`
-	RiskIDs    *[]string           `json:"riskIds,omitempty"`
-	ControlIDs *[]string           `json:"controlIds,omitempty"`
+	// Drill replaces the stored drill as a whole.
+	Drill *TicketDrillRequest `json:"drill,omitempty"`
 }
 
 // TicketMoveRequest is the body of a move of one ticket within its own board: exactly one of

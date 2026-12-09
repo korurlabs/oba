@@ -148,6 +148,30 @@ func TestPlanSendsTheTextAndScope(t *testing.T) {
 	}
 }
 
+// TestPlanWithoutScopeFileSendsAnEmptyScope checks that plan without --scope-file, and with a scope
+// file of blank lines, sends "fileScope":[] and never null: the API takes an empty scope for a
+// drill ticket and refuses a missing one.
+func TestPlanWithoutScopeFileSendsAnEmptyScope(t *testing.T) {
+	blank := writeFile(t, "scope.txt", "\n  \n")
+	for name, extra := range map[string][]string{"no flag": nil, "blank file": {"--scope-file", blank}} {
+		t.Run(name, func(t *testing.T) {
+			api := newAPI(t)
+			api.Respond("POST "+planPath, http.StatusCreated,
+				`{"data":{"id":"p1","planId":"pl1","versionNumber":1,"sha256":"`+agentrun.SHA256("Run the drill.\n")+`","reviewState":"OPEN"}}`)
+			plan := writeFile(t, "plan.md", "Run the drill.\n")
+
+			args := append([]string{"agent-run", "plan", "--id", idRun, "--file", plan, "--repository", "korurlabs/sandbox"}, extra...)
+			if _, _, err := run(t, args...); err != nil {
+				t.Fatal(err)
+			}
+			want := `{"repository":"korurlabs/sandbox","content":"Run the drill.\n","fileScope":[]}`
+			if body := api.Request("POST " + planPath).Body; body != want {
+				t.Errorf("body = %s\nwant   %s", body, want)
+			}
+		})
+	}
+}
+
 // TestNextWhenNoneIsQueued checks that next, when Kaya answers 204 because no run is queued, says
 // so and prints null with --json.
 func TestNextWhenNoneIsQueued(t *testing.T) {

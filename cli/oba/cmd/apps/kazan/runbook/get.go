@@ -1,4 +1,4 @@
-package playbook
+package runbook
 
 import (
 	"fmt"
@@ -13,22 +13,22 @@ import (
 	"github.com/korurlabs/oba-cli/internal/shrine/session"
 )
 
-const getHelp = `Shows a playbook and every step in full: its title, id, instructions, shell command and
+const getHelp = `Shows a runbook and every step in full: its title, id, instructions, shell command and
 expected outcome, nothing shortened, so that the agent working a drill ticket reads its steps here.
---json prints the playbook as the API sends it, with its steps and its version.
+--json prints the runbook as the API sends it, with its steps and its version.
 
-  oba kazan playbook get KPBK-01
+  oba kazan runbook get KRBK-01
 
 ` + keyHelp
 
 func newGetCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "get <key>",
-		Short: "Show a playbook with all its steps",
+		Short: "Show a runbook with all its steps",
 		Long:  getHelp,
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if _, err := client.ParsePlaybookKey(args[0]); err != nil {
+			if _, err := client.ParseRunbookKey(args[0]); err != nil {
 				return err
 			}
 			c, err := session.OrganizationClient()
@@ -39,20 +39,20 @@ func newGetCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			p, err := c.GetPlaybook(row.ID)
+			p, err := c.GetRunbook(row.ID)
 			if err != nil {
 				return err
 			}
-			printPlaybook(cmd.OutOrStdout(), p)
+			printRunbook(cmd.OutOrStdout(), p)
 			return nil
 		},
 	}
 }
 
-// printPlaybook writes the playbook as labelled lines, then its description and each step in
+// printRunbook writes the runbook as labelled lines, then its description and each step in
 // full. Texts of several lines keep their line breaks and are indented under their label; every
 // text from the API is made terminal-safe first.
-func printPlaybook(out io.Writer, p client.Playbook) {
+func printRunbook(out io.Writer, p client.Runbook) {
 	line := func(label, value string) {
 		_, _ = fmt.Fprintf(out, "%-12s %s\n", label, value)
 	}
@@ -100,8 +100,8 @@ func indent(value, prefix string) string {
 	return strings.Join(lines, "\n")
 }
 
-// editorName is the name of the member who last saved the playbook, empty when unknown.
-func editorName(p client.Playbook) string {
+// editorName is the name of the member who last saved the runbook, empty when unknown.
+func editorName(p client.Runbook) string {
 	first, last := "", ""
 	if p.UpdatedByFirstName != nil {
 		first = *p.UpdatedByFirstName

@@ -21,12 +21,13 @@ its parent's sprint or backlog.
 --title, --type, --priority, --status and --mission-rank are required. Each --attach adds a local
 file to the new ticket; the files are checked before the ticket is created.
 
-A DRILL ticket needs --drill-type and --playbook (a playbook key, such as KPBK-01, or its id);
---interval-months (1 to 36) makes the drill recurring, and --risk and --drill-control name the
-compliance risks and controls it proves, by key or id, comma separated. Each key resolves to
-exactly one item of the organization, or the command exits 2 before anything is created. These
-flags are refused on any other type. The description is what you write; the agent working the
-ticket reads the steps with 'oba kazan playbook get'.
+A DRILL ticket needs --drill-type. A PROCEDURE_TEST needs --runbook (a runbook key, such as
+KRBK-01, or its id), which resolves to exactly one runbook of the organization or exits 2 before
+anything is created; the agent working the ticket reads its steps with 'oba kazan runbook get'.
+A CHAOS_EXPERIMENT follows no runbook and needs --hypothesis, --chaos-scope, --allowed-faults,
+--abort-conditions and --rollback, none blank. Each type refuses the other's flags, and every
+drill flag is refused on any other ticket type, all before any call. --interval-months (1 to 36)
+makes the drill recurring. --control names the compliance control the drill proves.
 
 With --attach and --json, the output is {"ticket": ..., "attachments": [...]}, plus
 "attachmentError" when the ticket was created but its files could not be attached.
@@ -34,13 +35,16 @@ With --attach and --json, the output is {"ticket": ..., "attachments": [...]}, p
   oba kazan ticket create --title "Login crash" --type BUG --priority HIGH --status TODO \
     --mission-rank S --attach ./screenshot.png --attach ./server.log
   oba kazan ticket create --title "Restore drill" --type DRILL --priority MEDIUM --status TODO \
-    --mission-rank S --drill-type BACKUP_RESTORE --playbook KPBK-03 --interval-months 6 \
-    --risk KRSK-07 --drill-control KCTL-52`
+    --mission-rank S --drill-type PROCEDURE_TEST --runbook KRBK-03 --interval-months 6 --control KCTL-52
+  oba kazan ticket create --title "Database failover" --type DRILL --priority MEDIUM --status TODO \
+    --mission-rank M --drill-type CHAOS_EXPERIMENT --hypothesis "Writes resume within 60 seconds" \
+    --chaos-scope "Staging database cluster" --allowed-faults "Stop the primary node" \
+    --abort-conditions "Errors above 5% for 2 minutes" --rollback "Start the primary node again"`
 
 func newCreateCmd() *cobra.Command {
 	var in ticket.CreateInput
-	var storyPoints, intervalMonths int
-	var drillType, playbook, risks, controls string
+	var storyPoints int
+	var drill drillFlags
 	cmd := &cobra.Command{
 		Use:   "create",
 		Short: "Create a ticket",
@@ -48,7 +52,7 @@ func newCreateCmd() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			in.StoryPoints = changedInt(cmd, "story-points", storyPoints)
-			in.Drill = drillInput(cmd, drillType, playbook, intervalMonths, risks, controls)
+			in.Drill = drill.input(cmd)
 			return runCreate(cmd, in)
 		},
 	}
@@ -72,7 +76,7 @@ func newCreateCmd() *cobra.Command {
 	f.StringVar(&in.Parent, "parent", "", "parent ticket key or id; a sub-ticket lives on its parent's board")
 	f.StringVar(&in.RCA, "rca", "", "root cause analysis")
 	f.StringVar(&in.LessonsLearned, "lessons-learned", "", "lessons learned")
-	addDrillFlags(cmd, &drillType, &playbook, &intervalMonths, &risks, &controls)
+	addDrillFlags(cmd, &drill)
 	f.StringArrayVarP(&in.Attach, "attach", "a", nil, "attach a local file to the new ticket; repeat for more files (12 MB together at most)")
 	return cmd
 }

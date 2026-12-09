@@ -1,4 +1,4 @@
-package playbook
+package runbook
 
 import (
 	"encoding/json"
@@ -9,11 +9,11 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 )
 
-// The request schemas of POST and PUT /kazan/playbooks, and of one step inside them.
+// The request schemas of POST and PUT /kazan/runbooks, and of one step inside them.
 const (
-	createSchema = "PlaybookCreateRequest"
-	updateSchema = "PlaybookUpdateRequest"
-	stepSchema   = "PlaybookStepRequest"
+	createSchema = "RunbookCreateRequest"
+	updateSchema = "RunbookUpdateRequest"
+	stepSchema   = "RunbookStepRequest"
 	fieldSteps   = "steps"
 	// fieldStepID is the id of a stored step, which the detail carries and the requests do not take:
 	// an update replaces the steps as a whole. It is accepted in a step and left out of the body, so

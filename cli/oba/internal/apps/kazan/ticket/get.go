@@ -103,44 +103,58 @@ func creatorName(t client.Ticket) string {
 	return ""
 }
 
-// printDrill writes the drill of a DRILL ticket and the risks and controls it proves: the drill
-// type, the playbook by key and title (by id when it was deleted), the interval, and the previous
-// and next drill tickets of its series. A ticket without a drill writes nothing.
+// printDrill writes the drill of a DRILL ticket: the drill type, the runbook of a procedure test
+// by key and title (by id when it was deleted), the interval, the previous and next drill tickets
+// of its series, and the five experiment fields of a chaos experiment in full, line breaks kept.
+// A ticket without a drill writes nothing.
 func printDrill(line func(label, value string), t client.TicketDetail) {
-	if d := t.Drill; d != nil {
-		line("Drill Type:", cell(d.Type))
-		line("Playbook:", playbookLabel(*d))
-		if d.IntervalMonths != nil {
-			line("Interval:", fmt.Sprintf("every %d months", *d.IntervalMonths))
-		} else {
-			line("Interval:", "one-off")
-		}
-		if key := ticketLink(d.PreviousTicketKey, d.PreviousTicketID); key != "" {
-			line("Previous Drill:", key)
-		}
-		if key := ticketLink(d.NextTicketKey, d.NextTicketID); key != "" {
-			line("Next Drill:", key)
-		}
+	d := t.Drill
+	if d == nil {
+		return
 	}
-	if len(t.Risks) > 0 {
-		line("Risks:   ", links(t.Risks))
+	line("Drill Type:", cell(d.Type))
+	if d.RunbookID != nil {
+		line("Runbook:", runbookLabel(*d))
 	}
-	if len(t.Controls) > 0 {
-		line("Controls:", links(t.Controls))
+	if d.IntervalMonths != nil {
+		line("Interval:", fmt.Sprintf("every %d months", *d.IntervalMonths))
+	} else {
+		line("Interval:", "one-off")
+	}
+	if key := ticketLink(d.PreviousTicketKey, d.PreviousTicketID); key != "" {
+		line("Previous Drill:", key)
+	}
+	if key := ticketLink(d.NextTicketKey, d.NextTicketID); key != "" {
+		line("Next Drill:", key)
+	}
+	experiment := []struct {
+		label string
+		value *string
+	}{
+		{"Hypothesis:", d.Hypothesis},
+		{"Scope:", d.Scope},
+		{"Allowed Faults:", d.AllowedFaults},
+		{"Abort Conditions:", d.AbortConditions},
+		{"Rollback:", d.Rollback},
+	}
+	for _, f := range experiment {
+		if f.value != nil {
+			line(f.label, text(*f.value))
+		}
 	}
 }
 
-// playbookLabel names the playbook of a drill by its key and title, which 'oba kazan playbook get'
-// takes, or by its id when the playbook was deleted.
-func playbookLabel(d client.TicketDrill) string {
-	if d.PlaybookKey == nil {
-		return d.PlaybookID + " (deleted)"
+// runbookLabel names the runbook of a procedure test by its key and title, which
+// 'oba kazan runbook get' takes, or by its id when the runbook was deleted.
+func runbookLabel(d client.TicketDrill) string {
+	if d.RunbookKey == nil {
+		return *d.RunbookID + " (deleted)"
 	}
 	title := ""
-	if d.PlaybookTitle != nil {
-		title = " " + cell(*d.PlaybookTitle)
+	if d.RunbookTitle != nil {
+		title = " " + cell(*d.RunbookTitle)
 	}
-	return cell(*d.PlaybookKey) + title
+	return cell(*d.RunbookKey) + title
 }
 
 // ticketLink names a linked ticket by its key, else by its id when the ticket is gone; empty when
@@ -153,13 +167,4 @@ func ticketLink(key, id *string) string {
 		return *id + " (deleted)"
 	}
 	return ""
-}
-
-// links writes risks or controls as "KEY title", comma separated.
-func links(list []client.TicketComplianceLink) string {
-	parts := make([]string, len(list))
-	for i, l := range list {
-		parts[i] = cell(l.Key) + " " + cell(l.Title)
-	}
-	return strings.Join(parts, ", ")
 }

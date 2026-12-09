@@ -94,23 +94,37 @@ func warnRetiredType(cmd *cobra.Command, retired bool) {
 	}
 }
 
-// addDrillFlags adds the drill flags that create and update share.
-func addDrillFlags(cmd *cobra.Command, drillType, playbook *string, intervalMonths *int, risks, controls *string) {
-	f := cmd.Flags()
-	f.StringVar(drillType, "drill-type", "", "drill type of a DRILL ticket: "+strings.Join(ticket.DrillTypes, ", "))
-	f.StringVar(playbook, "playbook", "", "playbook key, such as KPBK-01, or id, that a DRILL ticket follows")
-	f.IntVar(intervalMonths, "interval-months", 0, "months from completion to the next drill ticket, 1 to 36; 0 for a one-off drill")
-	f.StringVar(risks, "risk", "", "compliance risk keys or ids a DRILL ticket proves (comma separated)")
-	f.StringVar(controls, "drill-control", "", "compliance control keys or ids a DRILL ticket proves (comma separated)")
+// drillFlags holds the values of the drill flags that create and update share.
+type drillFlags struct {
+	typ, runbook                                                     string
+	intervalMonths                                                   int
+	hypothesis, chaosScope, allowedFaults, abortConditions, rollback string
 }
 
-// drillInput is the drill flags as given; a flag that was not given stays nil.
-func drillInput(cmd *cobra.Command, drillType, playbook string, intervalMonths int, risks, controls string) ticket.DrillInput {
+// addDrillFlags adds the drill flags that create and update share. The scope of a chaos
+// experiment is --chaos-scope, since --scope reads as the file scope of an agent's plan.
+func addDrillFlags(cmd *cobra.Command, d *drillFlags) {
+	f := cmd.Flags()
+	f.StringVar(&d.typ, "drill-type", "", "drill type of a DRILL ticket: "+strings.Join(ticket.DrillTypes, ", "))
+	f.StringVar(&d.runbook, "runbook", "", "runbook key, such as KRBK-01, or id, that a PROCEDURE_TEST drill follows")
+	f.IntVar(&d.intervalMonths, "interval-months", 0, "months from completion to the next drill ticket, 1 to 36; 0 for a one-off drill")
+	f.StringVar(&d.hypothesis, "hypothesis", "", "CHAOS_EXPERIMENT: what the system should do under the fault")
+	f.StringVar(&d.chaosScope, "chaos-scope", "", "CHAOS_EXPERIMENT: the systems and environment the experiment touches")
+	f.StringVar(&d.allowedFaults, "allowed-faults", "", "CHAOS_EXPERIMENT: the faults the experiment may inject")
+	f.StringVar(&d.abortConditions, "abort-conditions", "", "CHAOS_EXPERIMENT: when the experiment stops at once")
+	f.StringVar(&d.rollback, "rollback", "", "CHAOS_EXPERIMENT: how the system is brought back")
+}
+
+// input is the drill flags as given; a flag that was not given stays nil.
+func (d drillFlags) input(cmd *cobra.Command) ticket.DrillInput {
 	return ticket.DrillInput{
-		Type:           changed(cmd, "drill-type", drillType),
-		Playbook:       changed(cmd, "playbook", playbook),
-		IntervalMonths: changedInt(cmd, "interval-months", intervalMonths),
-		Risks:          changed(cmd, "risk", risks),
-		Controls:       changed(cmd, "drill-control", controls),
+		Type:            changed(cmd, "drill-type", d.typ),
+		Runbook:         changed(cmd, "runbook", d.runbook),
+		IntervalMonths:  changedInt(cmd, "interval-months", d.intervalMonths),
+		Hypothesis:      changed(cmd, "hypothesis", d.hypothesis),
+		ChaosScope:      changed(cmd, "chaos-scope", d.chaosScope),
+		AllowedFaults:   changed(cmd, "allowed-faults", d.allowedFaults),
+		AbortConditions: changed(cmd, "abort-conditions", d.abortConditions),
+		Rollback:        changed(cmd, "rollback", d.rollback),
 	}
 }

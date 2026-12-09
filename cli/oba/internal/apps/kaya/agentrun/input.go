@@ -39,8 +39,9 @@ func ReadText(flag, path string, maxLength int) (string, error) {
 }
 
 // ReadScope reads the file scope of a plan from path: one repository path per line, trimmed,
-// blank lines skipped. The plan's scope is what a later build run may change, so it is never
-// empty.
+// blank lines skipped. The plan's scope is what a later build run may change. A file of blank
+// lines gives an empty, never a nil, scope, so that the request sends [] rather than null: a
+// drill that changes no file has an empty scope, and the API refuses one on any other ticket.
 func ReadScope(path string) ([]string, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -49,7 +50,7 @@ func ReadScope(path string) ([]string, error) {
 	if !utf8.Valid(raw) {
 		return nil, fmt.Errorf("--scope-file: %s is not UTF-8 text", path)
 	}
-	var entries []string
+	entries := []string{}
 	scanner := bufio.NewScanner(bytes.NewReader(raw))
 	scanner.Buffer(make([]byte, 0, 64*1024), len(raw)+1)
 	for scanner.Scan() {
@@ -64,9 +65,6 @@ func ReadScope(path string) ([]string, error) {
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, fmt.Errorf("--scope-file: %w", err)
-	}
-	if len(entries) == 0 {
-		return nil, fmt.Errorf("--scope-file: %s names no path", path)
 	}
 	if len(entries) > MaxScopeEntries {
 		return nil, fmt.Errorf("--scope-file: %s names %d paths; the API takes at most %d", path, len(entries), MaxScopeEntries)

@@ -111,10 +111,7 @@ func PrepareCreate(in CreateInput) (PreparedCreate, error) {
 	p.req.ProjectID = given(in.Project)
 	p.req.LabelIDs = userinput.SplitCSV(in.Label)
 	p.req.Weight = in.StoryPoints
-	if in.Drill, err = in.Drill.check(); err != nil {
-		return PreparedCreate{}, err
-	}
-	if err := checkCreateDrill(p.req.Type, in.Drill); err != nil {
+	if in.Drill, err = checkCreateDrill(p.req.Type, in.Drill); err != nil {
 		return PreparedCreate{}, err
 	}
 	p.in = in
