@@ -1033,5 +1033,66 @@
       "stopped": "stopped",
       "stoppedAfter": "stopped after {duration}"
     }
+  },
+  "releases": {
+    "repositoryFilter": "Repository",
+    "repositoriesLoadError": "Could not load the repositories",
+    "repositoriesLoading": "Loading the repositories",
+    "noRepositoryTitle": "No repository yet",
+    "noRepositoryDescription": "A repository appears once it records sessions.",
+    "loadError": "Could not load the releases",
+    "loading": "Loading the releases",
+    "emptyTitle": "No release yet",
+    "emptyDescription": "A release is created when the repository's packs are set or a change to one of its packs is approved.",
+    "columnRelease": "Release",
+    "columnCreated": "Created",
+    "columnCause": "Cause",
+    "columnPaths": "Delivered paths",
+    "releaseNumber": "Release {number}",
+    "cause": "The approved version",
+    "paginationNoun": "releases"
+  },
+  "changes": {
+    "page": {
+      "title": "Changes",
+      "description": "Config changes proposed in Kaya, on the web or with <code>oba kaya propose</code>. A change is released once an admin or owner other than its proposer approves it.",
+      "proposalsTab": "Proposals",
+      "releasesTab": "Releases"
+    },
+    "list": {
+      "statusFilter": "Status",
+      "packFilter": "Pack",
+      "lookupError": "Names of members or packs could not be loaded: {reason}",
+      "loadError": "Could not load the changes",
+      "loading": "Loading the changes",
+      "emptyTitle": "No changes yet",
+      "emptyDescription": "Propose a change from a pack's rules, skills or conventions, or with oba kaya propose.",
+      "filteredTitle": "No change matches",
+      "filteredDescription": "No change matches these filters.",
+      "columnChange": "Change",
+      "columnStatus": "Status",
+      "columnSource": "Source",
+      "columnProposedBy": "Proposed by",
+      "columnReason": "Reason",
+      "columnApproval": "Approval",
+      "columnUpdated": "Updated",
+      "changeName": "{owner} #{number}",
+      "notSubmitted": "Not submitted",
+      "reviewCount": "{count, plural, one {# review} other {# reviews}}",
+      "paginationNoun": "changes"
+    },
+    "status": {
+      "DRAFT": "Open",
+      "IN_REVIEW": "In review",
+      "APPROVED": "Approved",
+      "REJECTED": "Rejected",
+      "SUPERSEDED": "Superseded"
+    },
+    "source": {
+      "MANUAL": "Kaya web",
+      "CLI": "oba kaya propose",
+      "SEED": "Seed",
+      "ROLLBACK": "Restore"
+    }
   }
 }

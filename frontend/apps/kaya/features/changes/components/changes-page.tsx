@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { parseAsStringEnum, useQueryState } from "nuqs";
 
 import { Badge } from "@oba/ui/sky/badge";
@@ -32,7 +33,6 @@ import { useChangeFilterParams } from "../hooks/use-change-filter-params";
 import { useChanges } from "../hooks/use-changes";
 import type { ChangeResponse } from "../schemas";
 import {
-  SOURCE_LABELS,
   STATUS_BADGES,
   STATUS_FILTERS,
   approverText,
@@ -50,17 +50,18 @@ export type ChangeRowsProps = {
 
 /** The changes as table rows: pack and number, status, source, proposer, reason, approver. */
 export function ChangeRows({ changes, owners, memberNames, now }: ChangeRowsProps) {
+  const t = useTranslations("changes");
   return (
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Change</TableHead>
-          <TableHead>Status</TableHead>
-          <TableHead>Source</TableHead>
-          <TableHead>Proposed by</TableHead>
-          <TableHead>Reason</TableHead>
-          <TableHead>Approval</TableHead>
-          <TableHead>Updated</TableHead>
+          <TableHead>{t("list.columnChange")}</TableHead>
+          <TableHead>{t("list.columnStatus")}</TableHead>
+          <TableHead>{t("list.columnSource")}</TableHead>
+          <TableHead>{t("list.columnProposedBy")}</TableHead>
+          <TableHead>{t("list.columnReason")}</TableHead>
+          <TableHead>{t("list.columnApproval")}</TableHead>
+          <TableHead>{t("list.columnUpdated")}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -74,23 +75,28 @@ export function ChangeRows({ changes, owners, memberNames, now }: ChangeRowsProp
                   href={`/changes/${encodeURIComponent(version.id)}`}
                   className="hover:underline"
                 >
-                  {versionOwnerLabel(version, owners)} #{version.number}
+                  {t("list.changeName", {
+                    owner: versionOwnerLabel(version, owners),
+                    number: version.number,
+                  })}
                 </Link>
               </TableCell>
               <TableCell>
-                <Badge variant={status.variant}>{status.label}</Badge>
+                <Badge variant={status.variant}>{t(`status.${version.status}`)}</Badge>
               </TableCell>
-              <TableCell className="whitespace-nowrap">{SOURCE_LABELS[version.source]}</TableCell>
+              <TableCell className="whitespace-nowrap">{t(`source.${version.source}`)}</TableCell>
               <TableCell className="whitespace-nowrap">
                 {memberName(version.proposedBy, memberNames)}
               </TableCell>
               <TableCell className="max-w-sm break-words whitespace-normal">
-                {version.reason ?? <span className="text-muted-foreground">Not submitted</span>}
+                {version.reason ?? (
+                  <span className="text-muted-foreground">{t("list.notSubmitted")}</span>
+                )}
               </TableCell>
               <TableCell className="whitespace-nowrap">
                 <div>{approverText(change.requiredRole)}</div>
                 <div className="text-muted-foreground text-xs">
-                  {change.reviews.length} {change.reviews.length === 1 ? "review" : "reviews"}
+                  {t("list.reviewCount", { count: change.reviews.length })}
                 </div>
               </TableCell>
               <TableCell className="whitespace-nowrap">
@@ -112,24 +118,24 @@ const VIEWS = ["changes", "releases"] as const;
  * kept in the URL as `view`; each list brings its own filters.
  */
 export function ChangesPage() {
+  const t = useTranslations("changes");
   const [view, setView] = useQueryState(
     "view",
     parseAsStringEnum([...VIEWS]).withDefault("changes")
   );
   const tabs = (
     <TabsList>
-      <TabsTrigger value="changes">Proposals</TabsTrigger>
-      <TabsTrigger value="releases">Releases</TabsTrigger>
+      <TabsTrigger value="changes">{t("page.proposalsTab")}</TabsTrigger>
+      <TabsTrigger value="releases">{t("page.releasesTab")}</TabsTrigger>
     </TabsList>
   );
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
-        title="Changes"
+        title={t("page.title")}
         description={
           <p className="text-muted-foreground">
-            Config changes proposed in Kaya, on the web or with <code>oba kaya propose</code>. A
-            change is released once an admin or owner other than its proposer approves it.
+            {t.rich("page.description", { code: (chunks) => <code>{chunks}</code> })}
           </p>
         }
       />
@@ -156,6 +162,7 @@ export function ChangesPage() {
  * changes in review and released versions, filtered by status and by pack.
  */
 function ChangeList({ tabs }: { tabs: ReactNode }) {
+  const t = useTranslations("changes");
   const [filters, setFilters] = useChangeFilterParams();
   const changes = useChanges(toChangeQuery(filters));
   const { owners, error: ownersError } = useOwners();
@@ -172,11 +179,11 @@ function ChangeList({ tabs }: { tabs: ReactNode }) {
   const categories: FilterCategory[] = [
     {
       key: "status",
-      label: "Status",
+      label: t("list.statusFilter"),
       mode: "single",
       options: STATUS_FILTERS.map((status: VersionStatus) => ({
         value: status,
-        label: STATUS_BADGES[status].label,
+        label: t(`status.${status}`),
       })),
       value: filters.status,
       onChange: (value: string | null) =>
@@ -187,7 +194,7 @@ function ChangeList({ tabs }: { tabs: ReactNode }) {
     },
     {
       key: "packId",
-      label: "Pack",
+      label: t("list.packFilter"),
       mode: "single",
       searchable: true,
       options: withChosen(
@@ -207,27 +214,26 @@ function ChangeList({ tabs }: { tabs: ReactNode }) {
       />
       {lookupError !== null && (
         <p className="text-warning-text text-sm" role="status">
-          Names of members or packs could not be loaded: {describeError(lookupError)}
+          {t("list.lookupError", { reason: describeError(lookupError) })}
         </p>
       )}
       {changes.error !== null && changes.data === undefined ? (
         <LoadError
-          title="Could not load the changes"
+          title={t("list.loadError")}
           message={describeError(changes.error)}
           onRetry={() => void changes.refetch()}
         />
       ) : changes.data === undefined ? (
-        <TableLoading label="Loading the changes" />
+        <TableLoading label={t("list.loading")} />
       ) : rows.length === 0 ? (
         <ListEmptyState
           filtered={filtered || filters.page > 1}
           onClearFilters={clear}
           labels={{
-            emptyTitle: "No changes yet",
-            emptyDescription:
-              "Propose a change from a pack's rules, skills or conventions, or with oba kaya propose.",
-            filteredTitle: "No change matches",
-            filteredDescription: "No change matches these filters.",
+            emptyTitle: t("list.emptyTitle"),
+            emptyDescription: t("list.emptyDescription"),
+            filteredTitle: t("list.filteredTitle"),
+            filteredDescription: t("list.filteredDescription"),
             clearFilters: CLEAR_FILTERS_LABEL,
           }}
         />
@@ -236,7 +242,7 @@ function ChangeList({ tabs }: { tabs: ReactNode }) {
       )}
       <ListPagination
         pagination={pagination}
-        noun="changes"
+        noun={t("list.paginationNoun")}
         onPageChange={(page: number) => void setFilters({ page })}
       />
     </div>
