@@ -92,6 +92,10 @@ class AgentTicketNoticeIT extends AbstractAgentIT {
                 .andExpect(status().is2xxSuccessful()).andReturn();
         ticketId = read(created, "$.data.id");
         ticketKey = read(created, "$.data.key");
+        // Only an agent assigned to the ticket writes its card line and the ticket's progress. The assignment is
+        // stored without the event the ticket routes publish, so no routine fires.
+        jdbcTemplate.update("INSERT INTO kazan.ticket_assignees (id, ticket_id, user_id) VALUES (?, ?, ?)",
+                UUID.randomUUID(), UUID.fromString(ticketId), UUID.fromString(agentId));
     }
 
     /** Publishes the event inside a transaction, as the production code does, so the listener runs after commit. */

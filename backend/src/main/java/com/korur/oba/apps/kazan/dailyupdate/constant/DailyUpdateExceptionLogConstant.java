@@ -102,6 +102,12 @@ public final class DailyUpdateExceptionLogConstant {
     public static final String AGENT_CARD_TICKET_NOT_NAMEABLE = "Agent card line not written, the agent may not name the ticket on an update or it is gone: organizationId={}, agentUserId={}, ticketId={}, phase={}";
 
     /**
+     * Log message for when an agent's card gets no line for a ticket, because the agent is no longer among its
+     * assignees, so a person who took the ticket over keeps the progress they set.
+     */
+    public static final String AGENT_CARD_TICKET_NOT_ASSIGNED = "Agent card line not written, the agent is not assigned to the ticket: organizationId={}, agentUserId={}, ticketId={}, phase={}";
+
+    /**
      * Log message for when an agent's card gets no line for a ticket, because the card already names the most
      * tickets an update may name.
      */

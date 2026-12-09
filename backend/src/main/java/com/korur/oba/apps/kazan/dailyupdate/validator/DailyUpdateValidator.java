@@ -25,6 +25,7 @@ import com.korur.oba.apps.kazan.dailyupdate.repository.DailyUpdateRepository;
 import com.korur.oba.apps.kazan.dailyupdate.specification.DailyUpdateSpecification;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
 import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
@@ -306,10 +307,13 @@ public class DailyUpdateValidator {
      * Whether a ticket's line on an agent's daily update card is to be written for a phase. An update may only
      * name a live ticket on a board its author is a member of, and an agent may be assigned to a ticket on a board
      * it is not a member of; such a ticket gets no line, logged at warn, while the card and the agent's notices
-     * carry on. A card that already names {@link DailyUpdateConstant#MAX_TICKETS} tickets gets no new line either,
-     * because the edit would be refused and take the notice with it; that is logged at warn too. A line that already
-     * shows the phase's percentage and note is not written again, which would only mark the card edited; that is
-     * logged at debug.
+     * carry on. The line's percentage is written to the ticket, so a ticket the agent is no longer assigned to gets
+     * no line either: a person who took the ticket over keeps the progress they set, whatever phase the agent's
+     * earlier work still reports, such as a closed pull request or a morning reminder; that is logged at warn. A
+     * card that already names {@link DailyUpdateConstant#MAX_TICKETS} tickets gets no new line either, because the
+     * edit would be refused and take the notice with it; that is logged at warn too. A line that already shows the
+     * phase's percentage and note is not written again, which would only mark the card edited; that is logged at
+     * debug.
      *
      * @param organizationId         the organization of the card
      * @param agentUserId            the agent, the author of the card
@@ -327,6 +331,13 @@ public class DailyUpdateValidator {
         if (ticketsTheAgentMayName.isEmpty()) {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
                     DailyUpdateExceptionLogConstant.AGENT_CARD_TICKET_NOT_NAMEABLE, organizationId, agentUserId,
+                    ticketId, phase);
+            return false;
+        }
+        // A ticket a person took over from the agent keeps the progress that person set.
+        if (!isAssignedToTheAgent(ticketsTheAgentMayName.getFirst(), agentUserId)) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                    DailyUpdateExceptionLogConstant.AGENT_CARD_TICKET_NOT_ASSIGNED, organizationId, agentUserId,
                     ticketId, phase);
             return false;
         }
@@ -354,6 +365,20 @@ public class DailyUpdateValidator {
             return false;
         }
         return true;
+    }
+
+    /**
+     * Whether the agent is among the ticket's live assignees, so the ticket is still the agent's work.
+     */
+    private static boolean isAssignedToTheAgent(Ticket ticket, UUID agentUserId) {
+        // Look at every live assignee of the ticket.
+        for (TicketAssignee assignee : ticket.getAssignees()) {
+            // The agent's own assignment means the ticket is still the agent's work.
+            if (agentUserId.equals(assignee.getUser().getId())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

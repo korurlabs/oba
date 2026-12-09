@@ -54,6 +54,7 @@ import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.agent.dto.AgentWaitingItem;
 import com.korur.oba.shrine.agent.enums.AgentWorkPhase;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
@@ -218,8 +219,8 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
         recordAgentTicketPhase(agent, organizationId, ticket.getId(), phase);
         // An agent's notices go to the Updates channel, where the team reads what happened during the day.
         UUID updatesChannelId = chatChannelQueryService.findDailyUpdateChannelId(organizationId).orElse(null);
-        // Only people who can read that channel and may open Kazan are named, so one recipient who cannot never
-        // costs the others their notice.
+        // Only people who can read that channel, have an active account and may open Kazan are named, so one
+        // recipient who cannot never costs the others their notice.
         List<UUID> recipientsWhoCanRead = findRecipientsWhoCanRead(organizationId, updatesChannelId,
                 recipientUserIds);
         // A notice is posted only in an Updates channel and only for someone who can read it; the validator logs a
@@ -228,7 +229,7 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
                 ticket.getKey(), updatesChannelId, recipientsWhoCanRead);
         // Every notice of a business day goes under the agent's card of that day, else under its plain root, so the
         // channel shows one entry per agent and day.
-        UUID todaysRootId = findTodaysRoot(noticeToPost, agent, organizationId, updatesChannelId,
+        UUID todaysRootId = findOrPostTodaysRoot(noticeToPost, agent, organizationId, updatesChannelId,
                 businessCalendar.today());
         // The reply mentions each person who must act after the label, then names the ticket and says what happened.
         String noticeReply = buildNoticeReply(ticket.getKey(), text, recipientLabel, recipientsWhoCanRead);
@@ -257,7 +258,8 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
         UUID updatesChannelId = chatChannelQueryService.findDailyUpdateChannelId(organizationId).orElse(null);
         // Each person a waiting ticket names is named once, however many tickets wait for them.
         Set<UUID> everyRecipient = selectEveryRecipient(waitingItems);
-        // Only people who can read that channel and may open Kazan are named, as in a notice.
+        // Only people who can read that channel, have an active account and may open Kazan are named, as in a
+        // notice.
         List<UUID> recipientsWhoCanRead = findRecipientsWhoCanRead(organizationId, updatesChannelId, everyRecipient);
         // A reminder is posted only in an Updates channel and only for someone who can read it; the validator logs a
         // skip.
@@ -266,7 +268,7 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
         // The business day names the root and the reply's nonce alike.
         LocalDate today = businessCalendar.today();
         // The reminder goes under the agent's card of today, else under its plain root, as the day's notices do.
-        UUID todaysRootId = findTodaysRoot(reminderToPost, agent, organizationId, updatesChannelId, today);
+        UUID todaysRootId = findOrPostTodaysRoot(reminderToPost, agent, organizationId, updatesChannelId, today);
         // One block per waiting ticket, each written as a notice is, as many as one chat message holds.
         String reminderReply = buildReminderReply(waitingItems, recipientsWhoCanRead);
         // The nonce is the same all day, so a second run of the job gets the first run's reply back from the chat.
@@ -295,8 +297,10 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
     }
 
     /**
-     * The recipients who can read the Updates channel and may open Kazan, in the order given; nobody without that
-     * channel. The chat refuses a mention of anyone else, so one such recipient would cost the others the notice.
+     * The recipients who can read the Updates channel, have an active user account and may open Kazan, in the
+     * order given; nobody without that channel. The chat refuses a message that mentions anyone else, and a
+     * reminder puts every waiting ticket in one message, so one such recipient would cost the others the whole
+     * notice or reminder.
      */
     private List<UUID> findRecipientsWhoCanRead(UUID organizationId, UUID updatesChannelId,
                                                 Collection<UUID> recipientUserIds) {
@@ -311,10 +315,19 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
                 recipientsWhoCanRead.add(recipientUserId);
             }
         }
-        // Without a reader left, nobody's Kazan access is read.
+        // Without a reader left, nobody's account or Kazan access is read.
         if (recipientsWhoCanRead.isEmpty()) {
             return recipientsWhoCanRead;
         }
+        Set<UUID> peopleWithAnActiveAccount = new HashSet<>();
+        // The channel's reader check leaves out the account status, which the chat also asks of a mentioned person,
+        // so note the members whose account is active, from the same list the chat reads.
+        for (OrganizationMemberSummaryProjection activeMember
+                : organizationMemberQueryService.listActiveMemberSummaries(organizationId, Instant.now())) {
+            peopleWithAnActiveAccount.add(activeMember.getUserId());
+        }
+        // Keep only the readers whose account is active, so a disabled or not yet onboarded account is not named.
+        recipientsWhoCanRead.retainAll(peopleWithAnActiveAccount);
         // The channel's reader check leaves out the Kazan grant, which the chat also asks of a mentioned person,
         // so keep only the readers who may open Kazan.
         recipientsWhoCanRead.retainAll(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN,
@@ -354,14 +367,14 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
     }
 
     /**
-     * The message the agent's notices and reminder of a business day reply under; null when nothing is posted.
-     * That is the channel entry of the agent's card of the day. While the agent has no card, or its entry is gone,
-     * it is the agent's plain root of the day: the first reply posts it, and the client nonce is
+     * Finds or posts the message the agent's notices and reminder of a business day reply under; null when nothing
+     * is posted. It finds the channel entry of the agent's card of the day. While the agent has no card, or its
+     * entry is gone, it posts the agent's plain root of the day: the client nonce is
      * {@link DailyUpdateConstant#AGENT_NOTICE_ROOT_NONCE} of the agent and the day, the same all day, so every later
-     * one gets the stored root back from the chat.
+     * post gets the stored root back from the chat.
      */
-    private UUID findTodaysRoot(boolean replyToPost, User agent, UUID organizationId, UUID updatesChannelId,
-                                LocalDate today) {
+    private UUID findOrPostTodaysRoot(boolean replyToPost, User agent, UUID organizationId, UUID updatesChannelId,
+                                      LocalDate today) {
         // A skipped reply needs no root.
         if (!replyToPost) {
             return null;
@@ -375,6 +388,7 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
         if (todaysCard != null) {
             cardEntryId = chatMessageQueryService.findDailyUpdateEntryId(todaysCard.getId()).orElse(null);
         }
+        // The card's live entry is the day's root, so the replies read as one entry with the card.
         if (cardEntryId != null) {
             return cardEntryId;
         }

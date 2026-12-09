@@ -99,9 +99,10 @@ public interface DailyUpdateService {
      * the text is written as plain text, so they mention and refer to nothing, and only the text is cut when the
      * reply would not fit in one chat message.
      *
-     * Only recipients who can read the channel and may open Kazan are mentioned, because the chat refuses a message
-     * that mentions anyone else, and one such recipient would cost the others their notice. An organization without
-     * an Updates channel, or a notice none of whose recipients can read it, posts no reply; each skip is logged.
+     * Only recipients who can read the channel, have an active user account and may open Kazan are mentioned,
+     * because the chat refuses a message that mentions anyone else, and one such recipient would cost the others
+     * their notice. An organization without an Updates channel, or a notice none of whose recipients can read it,
+     * posts no reply; each skip is logged.
      *
      * The card line, the root and the reply are one transaction under the agent's card lock, so two notices of one
      * agent at once post one card or one root, and a reply the chat refuses leaves no card line without its notice.
@@ -130,9 +131,10 @@ public interface DailyUpdateService {
      *
      * The reply holds a header and one block per ticket, each written by the rules of a notice: its label and
      * mentions on the first line, then the ticket's key and the text, every token written as plain text, only the
-     * text cut. Only recipients who can read the channel and may open Kazan are mentioned, and a ticket none of
-     * whose people can read the channel gets no block. The first block is always written; a later one only while
-     * it fits in one chat message with the people it mentions, and a last line counts the blocks left out.
+     * text cut. Only recipients who can read the channel, have an active user account and may open Kazan are
+     * mentioned, because one such recipient would cost everyone the whole reminder, and a ticket none of whose
+     * people can read the channel gets no block. The first block is always written; a later one only while it fits
+     * in one chat message with the people it mentions, and a last line counts the blocks left out.
      *
      * The reply carries
      * {@link com.korur.oba.apps.kazan.dailyupdate.constant.DailyUpdateConstant#AGENT_REMINDER_NONCE} of the agent
