@@ -902,14 +902,16 @@ func isGitPush(command string) bool {
 // the 60 seconds Claude Code gives the hook. A check that runs out refuses the push.
 const pushCheckTimeout = 15 * time.Second
 
-// pushAllowance asks Kaya whether the agent of this cloud run may push to branch of repository. It
+// pushAllowance asks Kaya whether the agent of this cloud run may push to branch of repository,
+// with the id of this session on the web, which its run recorded at its start, so that Kaya allows
+// only the session of the run that owns the branch. A session that is not on the web sends none. It
 // is a variable so that a test can point it elsewhere; the hook tests answer through a fake Kaya.
 var pushAllowance = func(ctx context.Context, repository, branch string) (client.PushAllowance, error) {
 	kaya, err := machine.Client(ctx, pushCheckTimeout)
 	if err != nil {
 		return client.PushAllowance{}, err
 	}
-	return kaya.PushAllowance(ctx, repository, branch)
+	return kaya.PushAllowance(ctx, repository, branch, strings.TrimSpace(os.Getenv(machine.EnvRemoteSessionID)))
 }
 
 // pushRefusal checks a git push of command, run in dir, and answers why it is refused, or "" when
@@ -1013,6 +1015,10 @@ func allowanceRefusal(allowance client.PushAllowance, branch, repository string)
 	case allowance.Reason == client.PushReasonNotOwnBranch:
 		// An agent pushes only to the branch of its own running run or open pull request.
 		return refused + "the branch is neither the branch of a running run of this agent nor the head of its open pull request"
+	case allowance.Reason == client.PushReasonNotTheRunSession:
+		// The branch is this agent's, but another session of it owns the branch, such as the build run's
+		// while this one plans another ticket.
+		return refused + "the branch belongs to a run of this agent that another session works"
 	}
 	// A missing reason, one this oba does not know, or an allowance that does not fit its reason:
 	// the hook cannot tell what Kaya decided, so it fails closed.
