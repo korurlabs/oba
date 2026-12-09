@@ -173,6 +173,32 @@ describe("RiskDialog approval fields", () => {
     expect(html).toContain(fields.approvedByHint);
     expect(html).toContain("2026-12-01");
     expect(html).toContain("CISO and CEO");
+    expect(requiredMarkBefore(html, fields.approvedOn)).toBe(true);
+  });
+});
+
+/** True when the field labelled `label` carries the required mark. */
+function requiredMarkBefore(html: string, label: string): boolean {
+  const labelAt = html.indexOf(label);
+  return html.slice(labelAt, html.indexOf("<input", labelAt)).includes("text-destructive");
+}
+
+describe("RiskDialog approval fields in review", () => {
+  test("a risk in review shows the last approval, without requiring it", () => {
+    const html = render(
+      makeRisk({ approval: "IN_REVIEW", approvedOn: "2026-12-01", approvedBy: "CISO and CEO" })
+    );
+    expect(html).toContain(fields.approvedOn);
+    expect(html).toContain(fields.approvedByHint);
+    expect(html).toContain("2026-12-01");
+    expect(html).toContain("CISO and CEO");
+    expect(requiredMarkBefore(html, fields.approvedOn)).toBe(false);
+  });
+
+  test("a risk in review without an approval shows both fields empty", () => {
+    const html = render(makeRisk({ approval: "IN_REVIEW" }));
+    expect(html).toContain(fields.approvedOn);
+    expect(html).toContain(fields.approvedByHint);
   });
 });
 

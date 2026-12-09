@@ -1,9 +1,14 @@
 import { describe, expect, test } from "bun:test";
+import { ApiError } from "@oba/shared/api/axios";
+import type { OrganizationMember } from "@oba/shared/features/organizations/schemas";
 import { riskFormDefaults, riskFormToRequest } from "../lib/register-forms";
 import {
   defaultNextReviewAt,
+  followedNextReviewAt,
   isReviewOverdue,
+  reviewFieldError,
   reviewerName,
+  reviewerOptions,
   riskReviewFormDefaults,
   riskReviewFormToRequest,
 } from "../lib/risk-review";
@@ -217,5 +222,71 @@ describe("review state", () => {
       "Ada Lovelace"
     );
     expect(reviewerName({ id: USER_ID, firstName: null, lastName: " " })).toBe(USER_ID);
+  });
+});
+
+describe("next review proposal", () => {
+  const proposed = defaultNextReviewAt(TODAY);
+
+  test("follows a changed review day while the user kept the proposal", () => {
+    expect(followedNextReviewAt("2026-11-30", proposed, proposed)).toBe("2027-05-30");
+  });
+
+  test("keeps a date the user chose", () => {
+    expect(followedNextReviewAt("2026-11-30", "2027-01-15", proposed)).toBeNull();
+  });
+
+  test("proposes nothing for a review day that is not a full date", () => {
+    expect(followedNextReviewAt("", proposed, proposed)).toBeNull();
+    expect(followedNextReviewAt("2026-13-01", proposed, proposed)).toBeNull();
+  });
+
+  test("proposes nothing when the proposal is unchanged", () => {
+    expect(followedNextReviewAt(TODAY, proposed, proposed)).toBeNull();
+  });
+});
+
+describe("reviewer options", () => {
+  function member(overrides: Partial<OrganizationMember>): OrganizationMember {
+    return {
+      id: SEEDED_ID,
+      userId: USER_ID,
+      firstName: "Ada",
+      lastName: "Lovelace",
+      email: "ada@example.com",
+      role: "ADMIN",
+      status: "ACTIVE",
+      ...overrides,
+    };
+  }
+
+  test("lists the active members by user id, named or by email", () => {
+    const options = reviewerOptions([
+      member({}),
+      member({ userId: "u-2", firstName: " ", lastName: "", email: "grace@example.com" }),
+      member({ userId: "u-3", status: "DISABLED", email: "gone@example.com" }),
+    ]);
+    expect(options).toEqual([
+      { value: USER_ID, label: "Ada Lovelace" },
+      { value: "u-2", label: "grace@example.com" },
+    ]);
+  });
+});
+
+describe("review refusals on a field", () => {
+  test.each([
+    ["KAZ_VAL_097", "reviewedOn", "reviewDateInFuture"],
+    ["KAZ_VAL_098", "nextReviewAt", "nextReviewOutOfRange"],
+    ["KAZ_VAL_099", "reviewerIds", "reviewerNotMember"],
+  ])("%s is marked on %s", (code, field, key) => {
+    expect(reviewFieldError(new ApiError("refused", { code }))).toEqual({
+      field: field as "reviewedOn",
+      key: key as "reviewDateInFuture",
+    });
+  });
+
+  test("a refusal of no single field marks none", () => {
+    expect(reviewFieldError(new ApiError("refused", { code: "KAZ_STA_033" }))).toBeNull();
+    expect(reviewFieldError(new Error("boom"))).toBeNull();
   });
 });

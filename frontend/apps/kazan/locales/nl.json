@@ -2663,7 +2663,10 @@
         "stale": "Dit risico is door iemand anders gewijzigd. De nieuwste versie is geladen; breng je wijziging opnieuw aan.",
         "assetNotInInventory": "Een gekoppeld asset is een gevonden resource die niet in de inventaris staat.",
         "controlNotFound": "Een gekoppelde maatregel is geen maatregel van deze organisatie.",
-        "approvalPairIncomplete": "Vul de goedkeuringsdatum en de goedkeurders allebei in, of geen van beide."
+        "approvalPairIncomplete": "Vul de goedkeuringsdatum en de goedkeurders allebei in, of geen van beide.",
+        "reviewDateInFuture": "De beoordelingsdatum kan niet in de toekomst liggen.",
+        "nextReviewOutOfRange": "De volgende beoordeling moet na de beoordelingsdatum liggen en hoogstens 24 maanden later.",
+        "reviewerNotMember": "Een beoordelaar is geen lid van deze organisatie."
       },
       "toast": {
         "created": "Risico toegevoegd",

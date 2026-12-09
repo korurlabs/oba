@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
-import { FormProvider, useForm } from "react-hook-form";
+import { useEffect, useMemo, useRef } from "react";
+import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import {
@@ -20,9 +20,15 @@ import {
   type SelectOption,
 } from "@oba/shared/features/form";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
-import { useOrganizationUsers } from "@/features/users/hooks/use-users";
+import { useOrganizationMembers } from "@/features/users/hooks/use-organization-members";
 import { useReviewRisk, useRiskDetail } from "../hooks/use-risks";
-import { riskReviewFormDefaults, riskReviewFormToRequest } from "../lib/risk-review";
+import {
+  followedNextReviewAt,
+  reviewFieldError,
+  reviewerOptions as toReviewerOptions,
+  riskReviewFormDefaults,
+  riskReviewFormToRequest,
+} from "../lib/risk-review";
 import {
   RISK_REVIEW_NOTE_MAX_LENGTH,
   RISK_REVIEW_OUTCOMES,
@@ -64,16 +70,10 @@ function RiskReviewForm({ risk, reviewRisk, onClose }: RiskReviewFormProps) {
 
   const { data: meResponse } = useGetMe();
   const me = meResponse?.data;
-  const usersQuery = useOrganizationUsers();
+  const membersQuery = useOrganizationMembers();
   const reviewerOptions = useMemo(
-    (): SelectOption[] =>
-      (usersQuery.data?.data ?? []).map((user) => {
-        const name = [user.profile?.firstName, user.profile?.lastName]
-          .filter((part): part is string => !!part?.trim())
-          .join(" ");
-        return { value: user.id, label: name || user.email };
-      }),
-    [usersQuery.data?.data]
+    (): SelectOption[] => toReviewerOptions(membersQuery.data?.data ?? []),
+    [membersQuery.data?.data]
   );
   const outcomeOptions = useMemo(
     (): SelectOption[] =>
@@ -87,12 +87,32 @@ function RiskReviewForm({ risk, reviewRisk, onClose }: RiskReviewFormProps) {
     mode: "onChange",
   });
 
+  // The next review keeps the usual interval after the review day until the
+  // user picks a date of their own.
+  const nextReviewProposal = useRef(form.getValues("nextReviewAt"));
+  const reviewedOn = useWatch({ control: form.control, name: "reviewedOn" });
+  useEffect(() => {
+    const proposal = followedNextReviewAt(
+      reviewedOn,
+      form.getValues("nextReviewAt"),
+      nextReviewProposal.current
+    );
+    if (proposal === null) return;
+    nextReviewProposal.current = proposal;
+    form.setValue("nextReviewAt", proposal, { shouldValidate: true });
+  }, [form, reviewedOn]);
+
   // A failed request is surfaced by the mutation's toast; the dialog then
-  // stays open with the entered values.
+  // stays open with the entered values. A refusal of one field is also
+  // marked on that field, where the reader corrects it.
+  const onError = (error: Error) => {
+    const refused = reviewFieldError(error);
+    if (refused) form.setError(refused.field, { message: t(`risks.errors.${refused.key}`) });
+  };
   const onSubmit = (values: RiskReviewFormValues) => {
     reviewRisk.mutate(
       { riskId: risk.id, data: riskReviewFormToRequest(values, risk.version) },
-      { onSuccess: onClose }
+      { onSuccess: onClose, onError }
     );
   };
 
@@ -135,13 +155,13 @@ function RiskReviewForm({ risk, reviewRisk, onClose }: RiskReviewFormProps) {
               control={form.control}
               options={reviewerOptions}
               placeholder={tReview("fields.reviewersPlaceholder")}
-              isLoading={usersQuery.isPending}
+              isLoading={membersQuery.isPending}
               disabled={isPending}
             />
-            {usersQuery.isError && (
+            {membersQuery.isError && (
               <PickerLoadError
-                isRetrying={usersQuery.isFetching}
-                onRetry={() => void usersQuery.refetch()}
+                isRetrying={membersQuery.isFetching}
+                onRetry={() => void membersQuery.refetch()}
               />
             )}
           </div>

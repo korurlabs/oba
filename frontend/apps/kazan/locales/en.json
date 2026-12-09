@@ -2663,7 +2663,10 @@
         "stale": "This risk was changed by someone else. The latest version is loaded; make your change again.",
         "assetNotInInventory": "A linked asset is a discovered find that is not in the inventory.",
         "controlNotFound": "A linked control is not a control of this organization.",
-        "approvalPairIncomplete": "Enter both the approval date and the approvers, or neither."
+        "approvalPairIncomplete": "Enter both the approval date and the approvers, or neither.",
+        "reviewDateInFuture": "The review date cannot be in the future.",
+        "nextReviewOutOfRange": "The next review must be after the review date and at most 24 months later.",
+        "reviewerNotMember": "A reviewer is not a member of this organization."
       },
       "toast": {
         "created": "Risk added",

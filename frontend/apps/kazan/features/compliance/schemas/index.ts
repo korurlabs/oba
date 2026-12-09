@@ -124,6 +124,12 @@ export const RISK_ERROR_CODES = {
   assetNotInInventory: "KAZ_VAL_080",
   /** A linked control is not a control of the organization (422). */
   controlNotFound: "KAZ_VAL_076",
+  /** A review dated after today, judged on the UTC day (422). */
+  reviewDateInFuture: "KAZ_VAL_097",
+  /** A next review not after the review day, or more than 24 months after it (422). */
+  nextReviewOutOfRange: "KAZ_VAL_098",
+  /** A reviewer is not an active member of the organization (422). */
+  reviewerNotMember: "KAZ_VAL_099",
   /** Someone changed the risk after this copy was read (409); nothing was written. */
   stale: "KAZ_STA_033",
   /** The member is not an organization admin (403). */

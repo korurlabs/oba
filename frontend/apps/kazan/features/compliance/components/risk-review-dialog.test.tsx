@@ -12,7 +12,7 @@ import type { RiskDetailResponse, RiskListResponse } from "../schemas";
 // and the current member are replaced. The form body is real.
 const actualDialog = { ...(await import("@/components/ui/dialog")) };
 const actualRisks = { ...(await import("../hooks/use-risks")) };
-const actualUsers = { ...(await import("@/features/users/hooks/use-users")) };
+const actualMembers = { ...(await import("@/features/users/hooks/use-organization-members")) };
 const actualMe = { ...(await import("@oba/shared/features/users/hooks/use-get-me")) };
 const passthrough = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
 const idleMutation = () => ({ isPending: false, mutate: () => undefined });
@@ -46,11 +46,20 @@ mock.module("../hooks/use-risks", () => ({
     isError: detail === null,
   }),
 }));
-// The member list; a failure shows the picker's error with a retry.
+// The organization's members; a failure shows the picker's error with a retry.
 let usersFail = false;
-mock.module("@/features/users/hooks/use-users", () => ({
-  ...actualUsers,
-  useOrganizationUsers: () => ({
+const member = (userId: string, firstName: string, email: string, status = "ACTIVE") => ({
+  id: `m-${userId}`,
+  userId,
+  firstName,
+  lastName: firstName ? "Lovelace" : "",
+  email,
+  role: "ADMIN",
+  status,
+});
+mock.module("@/features/users/hooks/use-organization-members", () => ({
+  ...actualMembers,
+  useOrganizationMembers: () => ({
     ...emptyQuery(),
     isError: usersFail,
     data: usersFail
@@ -59,12 +68,9 @@ mock.module("@/features/users/hooks/use-users", () => ({
           success: true,
           message: "ok",
           data: [
-            {
-              id: ME_ID,
-              email: "ada@example.com",
-              profile: { firstName: "Ada", lastName: "Lovelace" },
-            },
-            { id: "u-2", email: "grace@example.com", profile: null },
+            member(ME_ID, "Ada", "ada@example.com"),
+            member("u-2", "", "grace@example.com"),
+            member("u-3", "", "gone@example.com", "DISABLED"),
           ],
         },
   }),
@@ -76,7 +82,7 @@ mock.module("@oba/shared/features/users/hooks/use-get-me", () => ({
 afterAll(() => {
   mock.module("@/components/ui/dialog", () => actualDialog);
   mock.module("../hooks/use-risks", () => actualRisks);
-  mock.module("@/features/users/hooks/use-users", () => actualUsers);
+  mock.module("@/features/users/hooks/use-organization-members", () => actualMembers);
   mock.module("@oba/shared/features/users/hooks/use-get-me", () => actualMe);
 });
 

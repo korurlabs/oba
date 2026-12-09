@@ -193,6 +193,9 @@ export const API_ROUTES = {
   users: {
     list: "/users",
   },
+  organizationMembers: {
+    list: (organizationId: string) => `/organizations/${organizationId}/members`,
+  },
   realtime: {
     tickets: "/realtime/tickets",
   },

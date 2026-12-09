@@ -2663,7 +2663,10 @@
         "stale": "Bu risk başka biri tarafından değiştirildi. En son sürüm yüklendi; değişikliğinizi yeniden yapın.",
         "assetNotInInventory": "Bağlı bir varlık, envanterde olmayan keşfedilmiş bir bulgu.",
         "controlNotFound": "Bağlı bir kontrol bu kuruluşa ait değil.",
-        "approvalPairIncomplete": "Onay tarihini ve onaylayanları birlikte girin ya da ikisini de boş bırakın."
+        "approvalPairIncomplete": "Onay tarihini ve onaylayanları birlikte girin ya da ikisini de boş bırakın.",
+        "reviewDateInFuture": "İnceleme tarihi gelecekte olamaz.",
+        "nextReviewOutOfRange": "Sonraki inceleme, inceleme tarihinden sonra ve en fazla 24 ay sonra olmalıdır.",
+        "reviewerNotMember": "İnceleyenlerden biri bu kuruluşun üyesi değil."
       },
       "toast": {
         "created": "Risk eklendi",
