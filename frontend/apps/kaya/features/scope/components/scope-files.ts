@@ -158,9 +158,20 @@ function fitsTab(path: string, tab: RuleTab): boolean {
   return prefixes.some((prefix: string) => path.startsWith(prefix));
 }
 
+/**
+ * Guardrails sit in the rules folder so that Claude Code tells the agent each
+ * one exists, but they are enforced by code, not followed like a rule. The
+ * Guardrails pages list them, so the Rules tab leaves them out; a link to one
+ * still opens in the Rules tab, as `ruleTabOf` keeps placing it there.
+ */
+const GUARDRAILS_FOLDER = ".agents/rules/guardrails/";
+
 /** The files a Rules tab lists, in the scope's path order. */
 export function filesForTab(files: readonly ScopeFile[], tab: RuleTab): ScopeFile[] {
-  return files.filter((file: ScopeFile) => fitsTab(file.path, tab));
+  return files.filter(
+    (file: ScopeFile) =>
+      fitsTab(file.path, tab) && !(tab === "rules" && file.path.startsWith(GUARDRAILS_FOLDER))
+  );
 }
 
 /** The Rules tab that lists a path, or null when no tab does. */
@@ -176,8 +187,7 @@ export function ruleTabOf(path: string): RuleTab | null {
  * mounted pack. Every other file has no origin badge.
  */
 export type FileOrigin =
-  | { kind: "OVERRIDES"; label: string; target: string }
-  | { kind: "NARROWED"; label: string };
+  { kind: "OVERRIDES"; label: string; target: string } | { kind: "NARROWED"; label: string };
 
 /** The origin of each marked file of a scope, by path; unmarked files are left out. */
 export function fileOrigins(
@@ -192,7 +202,9 @@ export function fileOrigins(
       }
       if (file.narrowedBy) {
         const by = owners.find((owner: Owner) => owner.id === file.narrowedBy);
-        return [[file.path, { kind: "NARROWED", label: `Narrowed for ${by?.name ?? "a mounted pack"}` }]];
+        return [
+          [file.path, { kind: "NARROWED", label: `Narrowed for ${by?.name ?? "a mounted pack"}` }],
+        ];
       }
       return [];
     })

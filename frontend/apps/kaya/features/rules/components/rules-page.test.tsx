@@ -23,7 +23,7 @@ const RULE: ScopeFile = {
 };
 const INHERITED: ScopeFile = {
   ...RULE,
-  path: ".agents/rules/guardrails/no-push.md",
+  path: ".agents/rules/org-rules.md",
   versionId: "v-org",
   ownerId: "p-org",
 };
@@ -46,11 +46,11 @@ const READY = {
       INHERITED.path,
       {
         path: INHERITED.path,
-        kind: "GUARDRAIL",
+        kind: "RULE",
         sourcePackId: "p-org",
         sourceVersionId: "v-org",
         own: false,
-        locked: "GUARDRAIL",
+        locked: "REQUIRED",
         override: null,
       },
     ],
@@ -182,9 +182,20 @@ describe("RulesPage", () => {
     );
     expect(html).toContain("Overrides org");
     expect(html).toContain("Parent updated");
-    expect(html).toContain('title="Guardrail, set by org"');
+    expect(html).toContain('title="Required by org"');
     expect(html).toContain(">from pack org<");
     expect(html).not.toContain("from pack village");
+  });
+
+  test("the Rules tab leaves out guardrails, which the Guardrails pages list", () => {
+    reset();
+    const guardrail: ScopeFile = { ...INHERITED, path: ".agents/rules/guardrails/no-push.md" };
+    ready = { ...READY, files: [...READY.files, guardrail] } as unknown as ReadyScope;
+    const html = render();
+    expect(html).toContain(".agents/rules/core.md");
+    expect(html).not.toContain(guardrail.path);
+    expect(html).toContain('Rules<span class="text-muted-foreground text-xs">3</span>');
+    reset();
   });
 
   test("the list is a table of Path, Title, the tab's kind field and From, with no inline document or file badges", () => {
