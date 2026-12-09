@@ -321,7 +321,7 @@ class AgentRunValidatorUnitTest {
 
     @Nested
     @DisplayName("Refusing a plan run of a ticket that used its plan runs of the day")
-    class EnsurePlanRunCapNotReached {
+    class EnsurePlanRunLimitNotReached {
 
         private static final Instant NOW = Instant.parse("2026-11-30T10:00:00Z");
         private static final Duration WINDOW = Duration.ofHours(24);
@@ -338,8 +338,8 @@ class AgentRunValidatorUnitTest {
                     NOW.minus(WINDOW))).thenReturn(2L);
 
             // Act: ask for a third plan run.
-            Throwable refusal = catchThrowable(() -> validator.ensurePlanRunCapNotReached(ticketId, agentId, 3, WINDOW,
-                    NOW));
+            Throwable refusal = catchThrowable(() -> validator.ensurePlanRunLimitNotReached(ticketId, agentId, 3,
+                    WINDOW, NOW));
 
             // Assert: it is allowed, and the oldest plan run was never looked up.
             assertThat(refusal).isNull();
@@ -362,8 +362,8 @@ class AgentRunValidatorUnitTest {
                     NOW.minus(Duration.ofHours(20)))));
 
             // Act: ask for a fourth plan run.
-            Throwable refusal = catchThrowable(() -> validator.ensurePlanRunCapNotReached(ticketId, agentId, 3, WINDOW,
-                    NOW));
+            Throwable refusal = catchThrowable(() -> validator.ensurePlanRunLimitNotReached(ticketId, agentId, 3,
+                    WINDOW, NOW));
 
             // Assert: it is refused, with four hours to wait.
             assertThat(refusal).isInstanceOfSatisfying(TooManyRequestsException.class,
@@ -388,8 +388,8 @@ class AgentRunValidatorUnitTest {
                     AgentRunKind.PLAN, NOW.minus(WINDOW))).thenReturn(Optional.empty());
 
             // Act: ask for a fourth plan run.
-            Throwable refusal = catchThrowable(() -> validator.ensurePlanRunCapNotReached(ticketId, agentId, 3, WINDOW,
-                    NOW));
+            Throwable refusal = catchThrowable(() -> validator.ensurePlanRunLimitNotReached(ticketId, agentId, 3,
+                    WINDOW, NOW));
 
             // Assert: the refusal names the least wait.
             assertThat(refusal).isInstanceOfSatisfying(TooManyRequestsException.class,
@@ -412,8 +412,8 @@ class AgentRunValidatorUnitTest {
                     NOW.minus(WINDOW).plus(Duration.ofMillis(500)))));
 
             // Act: ask for a fourth plan run.
-            Throwable refusal = catchThrowable(() -> validator.ensurePlanRunCapNotReached(ticketId, agentId, 3, WINDOW,
-                    NOW));
+            Throwable refusal = catchThrowable(() -> validator.ensurePlanRunLimitNotReached(ticketId, agentId, 3,
+                    WINDOW, NOW));
 
             // Assert: the refusal names the least wait, not the half second.
             assertThat(refusal).isInstanceOfSatisfying(TooManyRequestsException.class,

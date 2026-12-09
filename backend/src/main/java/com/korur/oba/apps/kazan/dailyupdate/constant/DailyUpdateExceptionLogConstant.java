@@ -99,7 +99,7 @@ public final class DailyUpdateExceptionLogConstant {
      * Log message for when an agent's card gets no line for a ticket, because the ticket is gone or on a board the
      * agent is not a member of, so the agent may not name it on an update.
      */
-    public static final String AGENT_CARD_TICKET_NOT_NAMEABLE = "Agent card line not written, the agent may not name the ticket on an update or it is gone: organizationId={}, agentUserId={}, ticketId={}, phase={}";
+    public static final String AGENT_CARD_TICKET_HIDDEN_OR_GONE = "Agent card line not written, the agent may not name the ticket on an update or it is gone: organizationId={}, agentUserId={}, ticketId={}, phase={}";
 
     /**
      * Log message for when an agent's card gets no line for a ticket, because the agent is no longer among its

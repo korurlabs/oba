@@ -235,14 +235,14 @@ public final class DailyUpdateConstant {
      * block left open, can hide them; the text comes last, so only the text is cut to fit one chat message. Chat
      * shows the key as a link for a reader who may open the ticket.
      */
-    public static final String AGENT_NOTICE_REPLY_BEFORE_TEXT = "%s: %s\n%s: ";
+    public static final String AGENT_NOTICE_PEOPLE_AND_TICKET_LINES = "%s: %s\n%s: ";
 
     /**
      * Stands in for every {@link com.korur.oba.apps.kazan.chat.constant.ChatConstant#TOKEN_START} in an agent's
      * notice text and ticket key (U+2039, one character like the one it replaces), so both read the same but start
      * no chat token.
      */
-    public static final String AGENT_NOTICE_TOKEN_START_LOOK_ALIKE = "‹";
+    public static final String AGENT_NOTICE_SAFE_LESS_THAN_SIGN = "‹";
 
     /**
      * Ends the text of an agent's notice that was cut to fit one chat message.
@@ -316,7 +316,7 @@ public final class DailyUpdateConstant {
     /**
      * Last line of a reminder whose blocks do not all fit in one chat message, with the number left out.
      */
-    public static final String AGENT_REMINDER_MORE = "And %d more.";
+    public static final String AGENT_REMINDER_TICKETS_LEFT_OUT = "And %d more.";
 
     /**
      * Separator between the header, the blocks and the last line of a reminder: an empty line, so each block

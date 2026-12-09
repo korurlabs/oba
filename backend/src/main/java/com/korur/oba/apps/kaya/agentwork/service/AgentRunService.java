@@ -62,8 +62,8 @@ public interface AgentRunService {
      * @throws com.korur.oba.dojo.exception.internal.business.TooManyRequestsException GEN_API_004 when the
      *         ticket used its PLAN runs of the day
      */
-    Optional<AgentRun> enqueuePlan(UUID organizationId, UUID ticketId, UUID agentUserId, UserKind actorKind,
-                                   UUID actorId);
+    Optional<AgentRun> queuePlanRun(UUID organizationId, UUID ticketId, UUID agentUserId, UserKind actorKind,
+                                    UUID actorId);
 
     /**
      * Claims the next run of an agent for a fire, in its own transaction, serialised per agent. The next

@@ -117,8 +117,8 @@ public class AgentRunValidator {
      * @param now         the time of the request
      * @throws TooManyRequestsException GEN_API_004 with the wait before a retry in Retry-After
      */
-    public void ensurePlanRunCapNotReached(UUID ticketId, UUID agentUserId, int maxPlanRuns, Duration window,
-                                           Instant now) {
+    public void ensurePlanRunLimitNotReached(UUID ticketId, UUID agentUserId, int maxPlanRuns, Duration window,
+                                             Instant now) {
         Instant since = now.minus(window);
         long planRuns = agentRunRepository.countByTicketIdAndKindAndCreatedAtAfter(ticketId, AgentRunKind.PLAN,
                 since);

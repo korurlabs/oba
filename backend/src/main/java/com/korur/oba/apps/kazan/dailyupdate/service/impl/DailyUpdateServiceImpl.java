@@ -196,7 +196,7 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
                 List.of(ticketId));
         // A line is written only for a ticket the agent may name, on a card with room, when the line shows another
         // phase; the validator logs a skip.
-        boolean lineToWrite = dailyUpdateValidator.isAgentCardLineToWrite(organizationId, agent.getId(), ticketId,
+        boolean lineToWrite = dailyUpdateValidator.shouldWriteAgentCardLine(organizationId, agent.getId(), ticketId,
                 phase, ticketsTheAgentMayName, todaysCard);
         // The day's first line posts the card; a later one edits it, as a person's own update is posted and edited.
         UUID writtenCardId = writeTheCardLine(lineToWrite, agent, organizationId, ticketId, phase, todaysCard);
@@ -225,7 +225,7 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
                 recipientUserIds);
         // A notice is posted only in an Updates channel and only for someone who can read it; the validator logs a
         // skip.
-        boolean noticeToPost = dailyUpdateValidator.isAgentNoticePostable(organizationId, agent.getId(),
+        boolean noticeToPost = dailyUpdateValidator.shouldPostAgentNotice(organizationId, agent.getId(),
                 ticket.getKey(), updatesChannelId, recipientsWhoCanRead);
         // Every notice of a business day goes under the agent's card of that day, else under its plain message of
         // the day, so the channel shows one entry per agent and day.
@@ -264,7 +264,7 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
         List<UUID> recipientsWhoCanRead = findRecipientsWhoCanRead(organizationId, updatesChannelId, everyRecipient);
         // A reminder is posted only in an Updates channel and only for someone who can read it; the validator logs a
         // skip.
-        boolean reminderToPost = dailyUpdateValidator.isAgentNoticePostable(organizationId, agent.getId(),
+        boolean reminderToPost = dailyUpdateValidator.shouldPostAgentNotice(organizationId, agent.getId(),
                 waitingTicketKeys.toString(), updatesChannelId, recipientsWhoCanRead);
         // The business day names the message of the day and the reply's nonce alike.
         LocalDate today = businessCalendar.today();
@@ -412,7 +412,7 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
      *
      * The text can carry what the agent's session reported, such as its link, and the key starts with a board's
      * prefix, which may hold any characters. So every {@link ChatConstant#TOKEN_START} in the key and the text
-     * becomes {@link DailyUpdateConstant#AGENT_NOTICE_TOKEN_START_LOOK_ALIKE}: with no token start left, neither
+     * becomes {@link DailyUpdateConstant#AGENT_NOTICE_SAFE_LESS_THAN_SIGN}: with no token start left, neither
      * can mention anybody beyond the recipients or refer to a ticket, which the chat would refuse the whole reply
      * for when the agent cannot open it. That holds inside code or not, and wherever the text is cut. Only the
      * text is cut, so the mentions and the key always fit in one chat message.
@@ -426,9 +426,10 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
         }
         // The key's board prefix may hold a token start, so the key starts no token either.
         String keyWithoutTokens = ticketKey.replace(ChatConstant.TOKEN_START,
-                DailyUpdateConstant.AGENT_NOTICE_TOKEN_START_LOOK_ALIKE);
-        String replyBeforeTheText = String.format(DailyUpdateConstant.AGENT_NOTICE_REPLY_BEFORE_TEXT, recipientLabel,
-                String.join(DailyUpdateConstant.AGENT_NOTICE_MENTION_SEPARATOR, mentions), keyWithoutTokens);
+                DailyUpdateConstant.AGENT_NOTICE_SAFE_LESS_THAN_SIGN);
+        String replyBeforeTheText = String.format(DailyUpdateConstant.AGENT_NOTICE_PEOPLE_AND_TICKET_LINES,
+                recipientLabel, String.join(DailyUpdateConstant.AGENT_NOTICE_MENTION_SEPARATOR, mentions),
+                keyWithoutTokens);
         // The text gets what the chat's limit leaves after the mentions and the key, and never less than nothing:
         // mentions that fill the limit alone are more than the chat accepts, and it refuses the reply for them.
         int roomForTheText = Math.max(0, ChatConstant.MAX_CONTENT_LENGTH - replyBeforeTheText.length()
@@ -437,14 +438,14 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
         // No token start is left in the text the reply carries, so nothing in it mentions anybody or refers to a
         // ticket; the look-alike is one character like the one it replaces, so the cut text still fits.
         return replyBeforeTheText + textThatFits.replace(ChatConstant.TOKEN_START,
-                DailyUpdateConstant.AGENT_NOTICE_TOKEN_START_LOOK_ALIKE);
+                DailyUpdateConstant.AGENT_NOTICE_SAFE_LESS_THAN_SIGN);
     }
 
     /**
      * The text of the reminder's reply: the header, then one block per waiting ticket, each written as a notice's
      * reply is: the label with a mention of each of the ticket's people who can read the channel, then the
      * ticket's key and the text, with every {@link ChatConstant#TOKEN_START} in the key and the text replaced by
-     * {@link DailyUpdateConstant#AGENT_NOTICE_TOKEN_START_LOOK_ALIKE} and only the text cut. A ticket none of whose
+     * {@link DailyUpdateConstant#AGENT_NOTICE_SAFE_LESS_THAN_SIGN} and only the text cut. A ticket none of whose
      * people can read the channel gets no block.
      *
      * The first block is always written, as a notice is. A later block is written only while its part before the
@@ -457,7 +458,7 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
         Set<UUID> mentionedUserIds = new HashSet<>();
         int blocksLeftOut = 0;
         int roomForTheLastLine = DailyUpdateConstant.AGENT_REMINDER_BLOCK_SEPARATOR.length()
-                + String.format(DailyUpdateConstant.AGENT_REMINDER_MORE, waitingItems.size()).length();
+                + String.format(DailyUpdateConstant.AGENT_REMINDER_TICKETS_LEFT_OUT, waitingItems.size()).length();
         // Write a block for each ticket that waits for people.
         for (AgentWaitingItem waitingItem : waitingItems) {
             List<UUID> blockRecipients = new ArrayList<>();
@@ -476,8 +477,8 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
             }
             // The key's board prefix may hold a token start, so the key starts no token either.
             String keyWithoutTokens = waitingItem.ticketKey().replace(ChatConstant.TOKEN_START,
-                    DailyUpdateConstant.AGENT_NOTICE_TOKEN_START_LOOK_ALIKE);
-            String blockBeforeTheText = String.format(DailyUpdateConstant.AGENT_NOTICE_REPLY_BEFORE_TEXT,
+                    DailyUpdateConstant.AGENT_NOTICE_SAFE_LESS_THAN_SIGN);
+            String blockBeforeTheText = String.format(DailyUpdateConstant.AGENT_NOTICE_PEOPLE_AND_TICKET_LINES,
                     waitingItem.recipientLabel(), String.join(DailyUpdateConstant.AGENT_NOTICE_MENTION_SEPARATOR,
                             mentions), keyWithoutTokens);
             Set<UUID> mentionedWithTheBlock = new HashSet<>(mentionedUserIds);
@@ -496,13 +497,13 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
                     DailyUpdateConstant.AGENT_NOTICE_ELLIPSIS);
             reminderReply.append(DailyUpdateConstant.AGENT_REMINDER_BLOCK_SEPARATOR).append(blockBeforeTheText)
                     .append(textThatFits.replace(ChatConstant.TOKEN_START,
-                            DailyUpdateConstant.AGENT_NOTICE_TOKEN_START_LOOK_ALIKE));
+                            DailyUpdateConstant.AGENT_NOTICE_SAFE_LESS_THAN_SIGN));
             mentionedUserIds.addAll(blockRecipients);
         }
         // The last line says how many waiting tickets the reply could not hold.
         if (blocksLeftOut > 0) {
             reminderReply.append(DailyUpdateConstant.AGENT_REMINDER_BLOCK_SEPARATOR)
-                    .append(String.format(DailyUpdateConstant.AGENT_REMINDER_MORE, blocksLeftOut));
+                    .append(String.format(DailyUpdateConstant.AGENT_REMINDER_TICKETS_LEFT_OUT, blocksLeftOut));
         }
         return reminderReply.toString();
     }

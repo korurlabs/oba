@@ -334,7 +334,7 @@ class AgentRunServiceImplUnitTest {
     }
 
     @Nested
-    class EnqueuePlan {
+    class QueuePlanRun {
 
         private void fireableAgentOnTodoTicket() {
             when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.of(ownerId));
@@ -370,7 +370,7 @@ class AgentRunServiceImplUnitTest {
                     .thenReturn(Optional.of(anAgentThatRunsIn(AgentFlow.ROUTINE)));
 
             // Act: a person assigns the agent to the ticket.
-            service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN, personId);
+            service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN, personId);
 
             // Assert: that person, and only that person, is told the agent cannot be started.
             verify(agentRunTicketReporter).notifyAssigner(organizationId, agentId, ticketId, personId,
@@ -390,7 +390,7 @@ class AgentRunServiceImplUnitTest {
                     .thenReturn(Optional.of(anAgentThatRunsIn(AgentFlow.API)));
 
             // Act: a person assigns the agent to the ticket.
-            Optional<AgentRun> queuedRun = service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN,
+            Optional<AgentRun> queuedRun = service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN,
                     personId);
 
             // Assert: no run is queued, no notice is asked for, and nothing at all is published.
@@ -415,7 +415,7 @@ class AgentRunServiceImplUnitTest {
             when(agentRunTicketReporter.ticketRunsUrl(any(UUID.class), eq(ticketId))).thenReturn(RUNS_URL);
 
             // Act: a person assigns the agent to the ticket.
-            service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN, personId);
+            service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN, personId);
 
             // Assert: that person is told to move the ticket to TODO, with the link to its agent runs.
             verify(agentRunTicketReporter).notifyAssigner(organizationId, agentId, ticketId, personId,
@@ -438,7 +438,7 @@ class AgentRunServiceImplUnitTest {
             when(agentRunTicketReporter.ticketRunsUrl(any(UUID.class), eq(ticketId))).thenReturn(RUNS_URL);
 
             // Act: a person assigns the agent to the ticket.
-            service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN, personId);
+            service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN, personId);
 
             // Assert: that person is told the approved plan is built, with the link to the ticket's agent runs.
             verify(agentRunTicketReporter).notifyAssigner(organizationId, agentId, ticketId, personId,
@@ -455,7 +455,7 @@ class AgentRunServiceImplUnitTest {
             // Arrange: nothing is stubbed, because an agent's assignment reads nothing.
 
             // Act: an agent assigns the agent to the ticket.
-            service.enqueuePlan(organizationId, ticketId, agentId, UserKind.AGENT, personId);
+            service.queuePlanRun(organizationId, ticketId, agentId, UserKind.AGENT, personId);
 
             // Assert: no notice is asked for.
             verifyNoInteractions(agentRunTicketReporter);
@@ -473,7 +473,7 @@ class AgentRunServiceImplUnitTest {
             when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.empty());
 
             // Act: a person assigns the agent to the ticket.
-            service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN, personId);
+            service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN, personId);
 
             // Assert: no notice is asked for.
             verifyNoInteractions(agentRunTicketReporter);
@@ -495,7 +495,8 @@ class AgentRunServiceImplUnitTest {
             planRunsInWindow(2);
             when(agentRunRepository.saveAndFlush(any(AgentRun.class))).thenAnswer((InvocationOnMock invocation) -> invocation.getArgument(0));
 
-            Optional<AgentRun> result = service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN, personId);
+            Optional<AgentRun> result = service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN,
+                    personId);
 
             ArgumentCaptor<AgentRun> saved = ArgumentCaptor.forClass(AgentRun.class);
             verify(agentRunRepository).saveAndFlush(saved.capture());
@@ -518,7 +519,8 @@ class AgentRunServiceImplUnitTest {
          */
         @Test
         void assignmentByAnAgent_queuesNothingAndReadsNothing() {
-            Optional<AgentRun> result = service.enqueuePlan(organizationId, ticketId, agentId, UserKind.AGENT, personId);
+            Optional<AgentRun> result = service.queuePlanRun(organizationId, ticketId, agentId, UserKind.AGENT,
+                    personId);
 
             assertThat(result).isEmpty();
             verifyNoInteractions(agentRoutineService, agentTicketLock, agentRunRepository, applicationEventPublisher);
@@ -533,7 +535,8 @@ class AgentRunServiceImplUnitTest {
         void userThatCannotBeFired_queuesNothingAndChecksNoLimit() {
             when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.empty());
 
-            Optional<AgentRun> result = service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN, personId);
+            Optional<AgentRun> result = service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN,
+                    personId);
 
             assertThat(result).isEmpty();
             verifyNoInteractions(agentTicketLock, agentRunRepository);
@@ -550,7 +553,8 @@ class AgentRunServiceImplUnitTest {
             when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.of(ownerId));
             when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.of(ticket(status, organizationId)));
 
-            Optional<AgentRun> result = service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN, personId);
+            Optional<AgentRun> result = service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN,
+                    personId);
 
             assertThat(result).isEmpty();
             verifyNoInteractions(agentRunRepository);
@@ -566,7 +570,7 @@ class AgentRunServiceImplUnitTest {
             when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.of(ownerId));
             when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.empty());
 
-            assertThat(service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN, personId)).isEmpty();
+            assertThat(service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN, personId)).isEmpty();
             verifyNoInteractions(agentRunRepository, applicationEventPublisher);
         }
 
@@ -581,7 +585,7 @@ class AgentRunServiceImplUnitTest {
                     .thenReturn(Optional.of(ticket(AgentTicketStage.TODO, organizationId)));
             when(agentPlanReader.hasApproved(ticketId)).thenReturn(true);
 
-            assertThat(service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN, personId)).isEmpty();
+            assertThat(service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN, personId)).isEmpty();
             verifyNoInteractions(agentRunRepository);
             verify(applicationEventPublisher, never()).publishEvent(any(AgentRunFireRequestedEvent.class));
         }
@@ -598,7 +602,7 @@ class AgentRunServiceImplUnitTest {
             when(agentRunRepository.existsByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES))
                     .thenReturn(true);
 
-            assertThatThrownBy(() -> service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN, personId))
+            assertThatThrownBy(() -> service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN, personId))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
                         assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_016");
                         assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
@@ -616,7 +620,7 @@ class AgentRunServiceImplUnitTest {
             planRunsInWindow(2);
             when(agentRunRepository.saveAndFlush(any(AgentRun.class))).thenAnswer((InvocationOnMock invocation) -> invocation.getArgument(0));
 
-            assertThat(service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN, personId)).isPresent();
+            assertThat(service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN, personId)).isPresent();
         }
 
         /**
@@ -638,7 +642,7 @@ class AgentRunServiceImplUnitTest {
             when(agentRunRepository.findFirstByTicketIdAndKindAndCreatedAtAfterOrderByCreatedAtAsc(ticketId,
                     AgentRunKind.PLAN, NOW.minus(Duration.ofHours(24)))).thenReturn(Optional.of(oldest));
 
-            assertThatThrownBy(() -> service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN, personId))
+            assertThatThrownBy(() -> service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN, personId))
                     .isInstanceOfSatisfying(TooManyRequestsException.class, (TooManyRequestsException exception) -> {
                         assertThat(exception.getErrorCode()).isEqualTo("GEN_API_004");
                         assertThat(exception.getRetryAfter()).isEqualTo(Duration.ofHours(4));
@@ -659,14 +663,14 @@ class AgentRunServiceImplUnitTest {
             when(agentRunRepository.findFirstByTicketIdAndKindAndCreatedAtAfterOrderByCreatedAtAsc(ticketId,
                     AgentRunKind.PLAN, NOW.minus(Duration.ofHours(24)))).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN, personId))
+            assertThatThrownBy(() -> service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN, personId))
                     .isInstanceOfSatisfying(TooManyRequestsException.class, (TooManyRequestsException exception) ->
                             assertThat(exception.getRetryAfter()).isEqualTo(AgentRunConstant.MIN_RETRY_AFTER));
         }
 
         // Two assignments that pass the check at once: the partial unique index refuses the second as the same 409.
         /**
-         * When storing the new run hits the one-open-run unique constraint, the enqueue throws the same
+         * When storing the new run hits the one-open-run unique constraint, queuing the plan run throws the same
          * ConflictException of code KAY_AGW_016 as the check before it and requests no fire.
          */
         @Test
@@ -676,7 +680,7 @@ class AgentRunServiceImplUnitTest {
             when(agentRunRepository.saveAndFlush(any(AgentRun.class)))
                     .thenThrow(violationOf(AgentRunConstant.OPEN_RUN_UNIQUE_CONSTRAINT));
 
-            assertThatThrownBy(() -> service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN, personId))
+            assertThatThrownBy(() -> service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN, personId))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
                             assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_016"));
             verifyNoInteractions(applicationEventPublisher);
@@ -693,7 +697,7 @@ class AgentRunServiceImplUnitTest {
             DataIntegrityViolationException violation = violationOf("agent_runs_agent_owner_user_id_fk");
             when(agentRunRepository.saveAndFlush(any(AgentRun.class))).thenThrow(violation);
 
-            assertThatThrownBy(() -> service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN, personId))
+            assertThatThrownBy(() -> service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN, personId))
                     .isSameAs(violation);
             verifyNoInteractions(applicationEventPublisher);
         }

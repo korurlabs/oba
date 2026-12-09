@@ -348,7 +348,7 @@ class DailyUpdateValidatorUnitTest {
 
     @Nested
     @DisplayName("Deciding whether an agent's notice has a channel and somebody to tell")
-    class IsAgentNoticePostable {
+    class ShouldPostAgentNotice {
 
         private final UUID organizationId = UUID.randomUUID();
         private final UUID agentUserId = UUID.randomUUID();
@@ -358,7 +358,7 @@ class DailyUpdateValidatorUnitTest {
         @DisplayName("A channel and a reader make the notice postable")
         void channelAndReader_isPostable() {
             // Act: a notice with an Updates channel and one reader is weighed.
-            boolean postable = validator.isAgentNoticePostable(organizationId, agentUserId, "KZN-7",
+            boolean postable = validator.shouldPostAgentNotice(organizationId, agentUserId, "KZN-7",
                     UUID.randomUUID(), List.of(UUID.randomUUID()));
 
             // Assert: the notice is postable.
@@ -370,7 +370,7 @@ class DailyUpdateValidatorUnitTest {
         @DisplayName("Without an Updates channel the notice is not postable")
         void noChannel_isNotPostable() {
             // Act: a notice without an Updates channel is weighed.
-            boolean postable = validator.isAgentNoticePostable(organizationId, agentUserId, "KZN-7", null,
+            boolean postable = validator.shouldPostAgentNotice(organizationId, agentUserId, "KZN-7", null,
                     List.of());
 
             // Assert: the notice is not postable.
@@ -382,7 +382,7 @@ class DailyUpdateValidatorUnitTest {
         @DisplayName("Without a recipient who can read the channel the notice is not postable")
         void noReader_isNotPostable() {
             // Act: a notice with an Updates channel and no reader is weighed.
-            boolean postable = validator.isAgentNoticePostable(organizationId, agentUserId, "KZN-7",
+            boolean postable = validator.shouldPostAgentNotice(organizationId, agentUserId, "KZN-7",
                     UUID.randomUUID(), List.of());
 
             // Assert: the notice is not postable.
