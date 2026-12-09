@@ -52,32 +52,25 @@ export const sessionQueryRequestSchema = z.object({
 export const KAZAN_TICKET_KEY_PATTERN = /^[A-Z][A-Z0-9]+-[0-9]+$/;
 export const PULL_REQUEST_URL_PATTERN = /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/[0-9]+$/;
 
-/** The body of `POST /sessions/{sessionId}/links`; the server strips the same whitespace. */
-export const sessionLinkCreateRequestSchema = z
-  .object({
-    kind: SessionLinkKindSchema,
-    reference: z
-      .string()
-      .trim()
-      .min(1, "Enter a ticket key or a pull request URL.")
-      .max(500, "A link has at most 500 characters."),
-  })
-  .superRefine((link, context) => {
-    if (link.kind === "KAZAN_TICKET" && !KAZAN_TICKET_KEY_PATTERN.test(link.reference)) {
-      context.addIssue({
-        code: "custom",
-        path: ["reference"],
-        message: "A ticket key looks like KAYA-42.",
-      });
-    }
-    if (link.kind === "PULL_REQUEST" && !PULL_REQUEST_URL_PATTERN.test(link.reference)) {
-      context.addIssue({
-        code: "custom",
-        path: ["reference"],
-        message: "A pull request URL looks like https://github.com/owner/repo/pull/42.",
-      });
-    }
-  });
+/**
+ * The body of `POST /sessions/{sessionId}/links`; the server strips the same
+ * whitespace. `t` is the `sessions.links.validation` translator, which words
+ * each refusal.
+ */
+export const createSessionLinkCreateRequestSchema = (t: (key: string) => string) =>
+  z
+    .object({
+      kind: SessionLinkKindSchema,
+      reference: z.string().trim().min(1, t("reference")).max(500, t("referenceMax")),
+    })
+    .superRefine((link, context) => {
+      if (link.kind === "KAZAN_TICKET" && !KAZAN_TICKET_KEY_PATTERN.test(link.reference)) {
+        context.addIssue({ code: "custom", path: ["reference"], message: t("ticketKey") });
+      }
+      if (link.kind === "PULL_REQUEST" && !PULL_REQUEST_URL_PATTERN.test(link.reference)) {
+        context.addIssue({ code: "custom", path: ["reference"], message: t("pullRequestUrl") });
+      }
+    });
 
 // ── Response Schemas ────────────────────────────────────────────────
 export const sessionLinkResponseSchema = z.object({
@@ -199,7 +192,9 @@ export type SessionFilterMachine = z.infer<typeof sessionFilterMachineSchema>;
 export type SessionFilterSubscription = z.infer<typeof sessionFilterSubscriptionSchema>;
 export type SessionFiltersResponse = z.infer<typeof sessionFiltersResponseSchema>;
 export type RepositoryResponse = z.infer<typeof repositoryResponseSchema>;
-export type SessionLinkCreateRequest = z.infer<typeof sessionLinkCreateRequestSchema>;
+export type SessionLinkCreateRequest = z.infer<
+  ReturnType<typeof createSessionLinkCreateRequestSchema>
+>;
 export type SessionSubagentResponse = z.infer<typeof sessionSubagentResponseSchema>;
 export type SessionSkillUseResponse = z.infer<typeof sessionSkillUseResponseSchema>;
 export type SessionHandoffSummaryResponse = z.infer<typeof sessionHandoffSummaryResponseSchema>;

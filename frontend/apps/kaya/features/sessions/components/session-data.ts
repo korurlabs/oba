@@ -10,6 +10,7 @@ import { parseEventRecords, type EventProblem } from "@/lib/runs";
 import type { RunEvent } from "@/types/run";
 
 import type { SessionDetailResponse, SessionHandoffResponse } from "../schemas";
+import type { SessionsTranslator } from "./wall-data";
 
 /** One handoff snapshot as the sheet shows it. */
 export type LoadedHandoff = {
@@ -99,7 +100,7 @@ export function verdictOf(
 }
 
 /** "45 s", "3 min 05 s", "1 h 02 min" between two ISO times; null when either is unknown. */
-export function duration(from: string, to: string | null): string | null {
+export function duration(t: SessionsTranslator, from: string, to: string | null): string | null {
   if (to === null) {
     return null;
   }
@@ -109,10 +110,15 @@ export function duration(from: string, to: string | null): string | null {
     return null;
   }
   const seconds = Math.max(0, Math.round((end - start) / 1000));
-  if (seconds < 60) return `${seconds} s`;
+  if (seconds < 60) return t("duration.seconds", { seconds });
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} min ${String(seconds % 60).padStart(2, "0")} s`;
-  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} min`;
+  if (minutes < 60) {
+    return t("duration.minutes", { minutes, seconds: String(seconds % 60).padStart(2, "0") });
+  }
+  return t("duration.hours", {
+    hours: Math.floor(minutes / 60),
+    minutes: String(minutes % 60).padStart(2, "0"),
+  });
 }
 
 /** The local time of day of an ISO time, for the timeline and the sheet. */

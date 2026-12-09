@@ -877,6 +877,11 @@
       "hours": "{hours} h ago",
       "days": "{days} d ago"
     },
+    "duration": {
+      "seconds": "{seconds} s",
+      "minutes": "{minutes} min {seconds} s",
+      "hours": "{hours} h {minutes} min"
+    },
     "liveUpdatesPaused": "Live updates paused. Sessions reload every 10 seconds until the connection to Kaya is back.",
     "wall": {
       "title": "Sessions",
@@ -936,6 +941,97 @@
         "LAUNCHER": "Delivered by the launcher",
         "HOOK": "Delivered by the SessionStart hook"
       }
+    },
+    "view": {
+      "back": "Sessions",
+      "reloadFailed": "The latest reload failed, showing the previous data: {reason}",
+      "eventsFailed": "The latest events could not be reloaded: {reason}",
+      "handoffsFailed": "The handoffs could not be loaded: {reason}",
+      "unreadable": "{count, plural, one {# unreadable event was} other {# unreadable events were}} left out (first: number {line}, {reason}).",
+      "facts": {
+        "user": "User",
+        "machine": "Machine",
+        "claudeCode": "Claude Code",
+        "model": "Model",
+        "subscription": "Subscription",
+        "unknown": "Unknown"
+      },
+      "subagents": "{count, plural, one {# subagent} other {# subagents}}",
+      "lastActivity": "last activity {time}",
+      "ended": "session ended",
+      "plansTitle": "Plans",
+      "plansDescription": "Specs and plan mode plans this session wrote.",
+      "handoffsTitle": "Handoffs",
+      "handoffsDescription": "The latest snapshot of every handoff it wrote.",
+      "handoffsEmpty": "This session wrote no handoff.",
+      "lessonsTitle": "Lessons",
+      "timelineTitle": "Timeline",
+      "loading": "Loading the session",
+      "deletedTitle": "Session deleted",
+      "deletedDescription": "Its events, links and handoffs are gone.",
+      "notFoundTitle": "Session not found",
+      "notFoundNoId": "The link names no session.",
+      "notFound": "Your organization has no session with the id <code>{id}</code>.",
+      "errorTitle": "Could not load this session",
+      "retry": "Try again",
+      "backToSessions": "Back to the sessions"
+    },
+    "links": {
+      "label": "Links",
+      "empty": "No pull request or ticket linked yet.",
+      "remove": "Remove {link}",
+      "removeConfirm": "Remove",
+      "removal": {
+        "RECORDER": "The session no longer shows this link. The recorder found it, so it comes back when a later batch names it again.",
+        "MANUAL": "The session no longer shows this link.",
+        "AGENT_RUN": "The session no longer shows this link. Kaya added it for the agent run this session records, so it comes back with the next batch while the run is running."
+      },
+      "kindLabel": "Link kind",
+      "kind": {
+        "KAZAN_TICKET": "Kazan ticket",
+        "PULL_REQUEST": "Pull request"
+      },
+      "addLabel": "Add a link",
+      "add": "Add",
+      "checkInput": "Check the link entered.",
+      "validation": {
+        "reference": "Enter a ticket key or a pull request URL.",
+        "referenceMax": "A link has at most 500 characters.",
+        "ticketKey": "A ticket key looks like KAYA-42.",
+        "pullRequestUrl": "A pull request URL looks like https://github.com/owner/repo/pull/42."
+      }
+    },
+    "delete": {
+      "button": "Delete session",
+      "title": "Delete this session",
+      "description": "Its events, links and handoffs are deleted for everyone in the organization. This cannot be undone.",
+      "confirm": "Delete session"
+    },
+    "waiting": {
+      "title": "Waiting for you",
+      "noMessage": "The last message was not recorded."
+    },
+    "timeline": {
+      "empty": "Nothing recorded yet.",
+      "label": "Timeline",
+      "prompt": "Prompt:",
+      "skill": {
+        "preloaded": "Preloaded",
+        "command": "Typed as a command",
+        "loaded": "Loaded"
+      },
+      "command": {
+        "push": "Push",
+        "pullRequest": "Pull request",
+        "kazan": "Kazan"
+      },
+      "ok": "ok",
+      "failed": "failed",
+      "refused": "refused",
+      "started": "started",
+      "workOf": "Work of {agent}",
+      "stopped": "stopped",
+      "stoppedAfter": "stopped after {duration}"
     }
   }
 }

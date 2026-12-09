@@ -1,6 +1,8 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
+import { NextIntlClientProvider } from "next-intl";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import appMessages from "@/locales/en.json";
 import type { OrganizationRole } from "@/lib/identity/schemas";
 import { hasRole } from "@/lib/identity/schemas";
 
@@ -86,9 +88,14 @@ function session(overrides: Partial<SessionDetailResponse> = {}): SessionDetailR
   };
 }
 
+/** A static render as the given role, inside the app's real English messages. */
 function render(as: OrganizationRole, node: () => React.ReactElement) {
   role = as;
-  return renderToStaticMarkup(node());
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={appMessages} timeZone="UTC">
+      {node()}
+    </NextIntlClientProvider>
+  );
 }
 
 describe("deleting a session", () => {

@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
+import { createTranslator, type Messages } from "next-intl";
 
 import { readFixture } from "@/fixtures/load";
+import en from "@/locales/en.json";
 import { handoffPathsOf, type AgentRun } from "@/lib/session-activity";
 import { parseEvents } from "@/lib/runs";
 
@@ -118,10 +120,13 @@ describe("verdictOf", () => {
 });
 
 describe("duration", () => {
+  /** A span reads in the real English units, with minutes and seconds kept two digits wide. */
   test("formats seconds, minutes and hours", () => {
-    expect(duration("2026-10-20T09:00:00Z", "2026-10-20T09:00:45Z")).toBe("45 s");
-    expect(duration("2026-10-20T09:00:00Z", "2026-10-20T09:03:05Z")).toBe("3 min 05 s");
-    expect(duration("2026-10-20T09:00:00Z", "2026-10-20T10:02:00Z")).toBe("1 h 02 min");
-    expect(duration("2026-10-20T09:00:00Z", null)).toBeNull();
+    const messages: Messages = en;
+    const t = createTranslator({ locale: "en", messages, namespace: "sessions" });
+    expect(duration(t, "2026-10-20T09:00:00Z", "2026-10-20T09:00:45Z")).toBe("45 s");
+    expect(duration(t, "2026-10-20T09:00:00Z", "2026-10-20T09:03:05Z")).toBe("3 min 05 s");
+    expect(duration(t, "2026-10-20T09:00:00Z", "2026-10-20T10:02:00Z")).toBe("1 h 02 min");
+    expect(duration(t, "2026-10-20T09:00:00Z", null)).toBeNull();
   });
 });
