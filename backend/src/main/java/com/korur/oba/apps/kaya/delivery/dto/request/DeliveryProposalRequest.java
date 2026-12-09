@@ -12,6 +12,7 @@ import jakarta.validation.constraints.Size;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.delivery.constant.DeliveryConstant;
@@ -47,6 +48,12 @@ public record DeliveryProposalRequest(
         @NotNull(message = DeliveryConstant.PROPOSAL_FILES_SIZE_MESSAGE)
         @Size(min = DeliveryConstant.PROPOSAL_FILES_MIN, max = DeliveryConstant.PROPOSAL_FILES_MAX,
                 message = DeliveryConstant.PROPOSAL_FILES_SIZE_MESSAGE)
-        List<@NotNull(message = DeliveryConstant.PROPOSAL_FILE_REQUIRED_MESSAGE) @Valid ProposalFileRequest> files
+        List<@NotNull(message = DeliveryConstant.PROPOSAL_FILE_REQUIRED_MESSAGE) @Valid ProposalFileRequest> files,
+
+        @Schema(description = "The pack every proposed path goes to, so that a child pack overrides a file its parent "
+                + "pack delivers; it must be composed in the release and be the delivering pack or a child of it. "
+                + "Null sends each path to the pack that delivered it", nullable = true,
+                example = "2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f")
+        UUID targetPackId
 ) {
 }
