@@ -35,8 +35,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * disabled, deleted or loses its Kaya grant,
  * on the Agents page or the app grants page. While the organization is disabled, its machine tokens, the
  * agent's and a person's, record nothing but stay valid, and record again once it is enabled; once it is deleted,
- * they are refused for good. The agent token is refused on Kazan's GitHub pull request reads and pull request
- * shares too, which a person's JWT still reaches.
+ * they are refused for good. The agent token is refused on Kazan's GitHub pull request reads, pull request
+ * shares, chat and daily updates too, which a person's JWT still reaches.
  */
 class AgentKayaAccessIT extends AbstractAgentIT {
 
@@ -207,6 +207,56 @@ class AgentKayaAccessIT extends AbstractAgentIT {
         mockMvc.perform(in(tenant, get("/kazan/pull-request-shares/" + UUID.randomUUID()), ownerJwt(tenant), null))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("KAZ_NOT_019"));
+    }
+
+    /** A steered run cannot read or post Kazan chat, where every member of the organization reads along. */
+    @Test
+    void agentToken_onKazanChat_answers403AgentActionRefused() throws Exception {
+        Tenant tenant = newTenant();
+        String token = issueToken(tenant, routineAgent(tenant));
+        List<MockHttpServletRequestBuilder> requests = List.of(
+                get("/kazan/chat/channels"),
+                get("/kazan/chat/messages"),
+                post("/kazan/chat/messages").contentType(MediaType.MULTIPART_FORM_DATA),
+                post("/kazan/chat/threads").contentType(MediaType.APPLICATION_JSON).content("{}"),
+                post("/kazan/chat/direct").contentType(MediaType.APPLICATION_JSON).content("{}"));
+
+        for (MockHttpServletRequestBuilder request : requests) {
+            mockMvc.perform(bearer(request, token).header("X-Organization-ID", tenant.id()))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value(AGENT_ACTION_REFUSED))
+                    .andExpect(jsonPath("$.error.errorValues.action").value("KAZAN_CHAT_ACCESS"));
+        }
+    }
+
+    /** A steered run cannot post or read daily updates, which every member of the organization reads. */
+    @Test
+    void agentToken_onKazanDailyUpdates_answers403AgentActionRefused() throws Exception {
+        Tenant tenant = newTenant();
+        String token = issueToken(tenant, routineAgent(tenant));
+        List<MockHttpServletRequestBuilder> requests = List.of(
+                get("/kazan/updates"),
+                get("/kazan/updates/suggested-tickets"),
+                post("/kazan/updates").contentType(MediaType.APPLICATION_JSON).content("{}"),
+                put("/kazan/updates/" + UUID.randomUUID()).contentType(MediaType.APPLICATION_JSON).content("{}"));
+
+        for (MockHttpServletRequestBuilder request : requests) {
+            mockMvc.perform(bearer(request, token).header("X-Organization-ID", tenant.id()))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value(AGENT_ACTION_REFUSED))
+                    .andExpect(jsonPath("$.error.errorValues.action").value("KAZAN_UPDATES_ACCESS"));
+        }
+    }
+
+    /** The refusal is for the agent token only: a person's JWT still reaches chat and daily updates. */
+    @Test
+    void personJwt_onKazanChatAndDailyUpdates_stillReachesTheHandlers() throws Exception {
+        Tenant tenant = newTenant();
+
+        mockMvc.perform(in(tenant, get("/kazan/chat/channels"), ownerJwt(tenant), null))
+                .andExpect(status().isOk());
+        mockMvc.perform(in(tenant, get("/kazan/updates/suggested-tickets"), ownerJwt(tenant), null))
+                .andExpect(status().isOk());
     }
 
     @Test

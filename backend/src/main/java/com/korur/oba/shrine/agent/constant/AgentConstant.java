@@ -70,6 +70,10 @@ public final class AgentConstant {
     // BUILD run links, with the checks a person's share passes.
     public static final String ACTION_KAZAN_GITHUB_ACCESS = "KAZAN_GITHUB_ACCESS";
     public static final String ACTION_KAZAN_PULL_REQUEST_SHARE_ACCESS = "KAZAN_PULL_REQUEST_SHARE_ACCESS";
+    // Nor does an agent use Kazan chat or daily updates through the API: a steered run must not post private
+    // text where every member reads it. The server itself posts the agent's notices, replies and daily card.
+    public static final String ACTION_KAZAN_CHAT_ACCESS = "KAZAN_CHAT_ACCESS";
+    public static final String ACTION_KAZAN_UPDATES_ACCESS = "KAZAN_UPDATES_ACCESS";
     // Nor does an agent propose configuration: an approved version releases hooks and settings that
     // run on every machine of the organization, so only a person drafts and proposes one.
     public static final String ACTION_KAYA_CONFIG_DRAFT = "KAYA_CONFIG_DRAFT";
