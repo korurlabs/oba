@@ -1,33 +1,64 @@
 import { describe, expect, test } from "bun:test";
 import {
   MissionRank,
-  TICKET_DRILL_LINKS_MAX,
+  TICKET_DRILL_ABORT_CONDITIONS_MAX_LENGTH,
+  TICKET_DRILL_ALLOWED_FAULTS_MAX_LENGTH,
+  TICKET_DRILL_CHAOS_FORM_FIELDS,
+  TICKET_DRILL_HYPOTHESIS_MAX_LENGTH,
+  TICKET_DRILL_ROLLBACK_MAX_LENGTH,
+  TICKET_DRILL_SCOPE_MAX_LENGTH,
   TicketDrillType,
+  TicketDrillTypeSchema,
   TicketPriority,
   TicketType,
   ticketCreateRequestSchema,
   ticketFormSchema,
   ticketUpdateRequestSchema,
   type TicketDetailResponse,
+  type TicketDrillResponse,
 } from "../schemas";
 import {
   EMPTY_TICKET_DRILL_FORM_VALUES,
+  drillFieldsClearedByType,
   ticketDrillFormValues,
   ticketDrillRequestFields,
 } from "./ticket-drill-form";
 
-const ids = (count: number) => Array.from({ length: count }, (_, index) => `id-${index}`);
+const CHAOS_FORM_VALUES = {
+  drillHypothesis: "Checkout answers within 2 seconds",
+  drillScope: "Staging cluster only",
+  drillAllowedFaults: "Stop one node",
+  drillAbortConditions: "Error rate above 5%",
+  drillRollback: "Restart the node",
+};
 
-function formValues(overrides: Record<string, unknown> = {}) {
+const CHAOS_REQUEST_FIELDS = {
+  hypothesis: "Checkout answers within 2 seconds",
+  scope: "Staging cluster only",
+  allowedFaults: "Stop one node",
+  abortConditions: "Error rate above 5%",
+  rollback: "Restart the node",
+};
+
+function procedureValues(overrides: Record<string, unknown> = {}) {
   return {
     title: "Restore the backup",
     type: TicketType.DRILL,
     priority: TicketPriority.MEDIUM,
     missionRank: MissionRank.M,
-    drillType: TicketDrillType.BACKUP_RESTORE,
-    drillPlaybookId: "pb-1",
+    drillType: TicketDrillType.PROCEDURE_TEST,
+    drillRunbookId: "rb-1",
     ...overrides,
   };
+}
+
+function chaosValues(overrides: Record<string, unknown> = {}) {
+  return procedureValues({
+    drillType: TicketDrillType.CHAOS_EXPERIMENT,
+    drillRunbookId: undefined,
+    ...CHAOS_FORM_VALUES,
+    ...overrides,
+  });
 }
 
 function issuePaths(values: Record<string, unknown>): string[] {
@@ -35,185 +66,338 @@ function issuePaths(values: Record<string, unknown>): string[] {
   return result.success ? [] : result.error.issues.map((issue) => issue.path.join("."));
 }
 
+function issueMessages(values: Record<string, unknown>): string[] {
+  const result = ticketFormSchema.safeParse(values);
+  return result.success ? [] : result.error.issues.map((issue) => issue.message);
+}
+
+const LIMITS: Record<(typeof TICKET_DRILL_CHAOS_FORM_FIELDS)[number], number> = {
+  drillHypothesis: TICKET_DRILL_HYPOTHESIS_MAX_LENGTH,
+  drillScope: TICKET_DRILL_SCOPE_MAX_LENGTH,
+  drillAllowedFaults: TICKET_DRILL_ALLOWED_FAULTS_MAX_LENGTH,
+  drillAbortConditions: TICKET_DRILL_ABORT_CONDITIONS_MAX_LENGTH,
+  drillRollback: TICKET_DRILL_ROLLBACK_MAX_LENGTH,
+};
+
+describe("drill types", () => {
+  test("are a procedure test and a chaos experiment only", () => {
+    expect(TicketDrillTypeSchema.options).toEqual(["PROCEDURE_TEST", "CHAOS_EXPERIMENT"]);
+    expect(TicketDrillTypeSchema.safeParse("BACKUP_RESTORE").success).toBe(false);
+  });
+});
+
 describe("ticketFormSchema drill rules", () => {
-  test("accepts a drill with a type and a playbook and no interval", () => {
-    const result = ticketFormSchema.safeParse(formValues({ drillIntervalMonths: "" }));
+  test("accepts a procedure test with a runbook and no interval", () => {
+    const result = ticketFormSchema.safeParse(procedureValues({ drillIntervalMonths: "" }));
     expect(result.success).toBe(true);
     expect(result.data?.drillIntervalMonths).toBeUndefined();
   });
 
   test("reads the interval from the number input's text", () => {
     expect(
-      ticketFormSchema.parse(formValues({ drillIntervalMonths: "6" })).drillIntervalMonths
+      ticketFormSchema.parse(procedureValues({ drillIntervalMonths: "6" })).drillIntervalMonths
     ).toBe(6);
   });
 
-  test("needs a drill type and a playbook on a DRILL ticket, as the server does", () => {
-    expect(issuePaths(formValues({ drillType: undefined, drillPlaybookId: undefined }))).toEqual([
-      "drillType",
-      "drillPlaybookId",
+  test("needs a drill type on a DRILL ticket, as the server does", () => {
+    expect(
+      issuePaths(procedureValues({ drillType: undefined, drillRunbookId: undefined }))
+    ).toEqual(["drillType"]);
+  });
+
+  test("needs a runbook on a procedure test, and none of the experiment fields", () => {
+    expect(issuePaths(procedureValues({ drillRunbookId: undefined }))).toEqual(["drillRunbookId"]);
+    expect(issueMessages(procedureValues({ drillRunbookId: undefined }))).toEqual([
+      "ticket.drill.runbookRequired",
     ]);
   });
 
-  test("needs neither on another type", () => {
+  test("needs no runbook on a chaos experiment", () => {
+    expect(issuePaths(chaosValues())).toEqual([]);
+  });
+
+  test("needs each experiment field on a chaos experiment, a blank one counting as missing", () => {
+    for (const field of TICKET_DRILL_CHAOS_FORM_FIELDS) {
+      expect(issuePaths(chaosValues({ [field]: "" }))).toEqual([field]);
+      expect(issuePaths(chaosValues({ [field]: "   " }))).toEqual([field]);
+      expect(issuePaths(chaosValues({ [field]: undefined }))).toEqual([field]);
+    }
+    expect(
+      issueMessages(
+        chaosValues({
+          drillHypothesis: "",
+          drillScope: "",
+          drillAllowedFaults: "",
+          drillAbortConditions: "",
+          drillRollback: "",
+        })
+      )
+    ).toEqual([
+      "ticket.drill.hypothesisRequired",
+      "ticket.drill.scopeRequired",
+      "ticket.drill.allowedFaultsRequired",
+      "ticket.drill.abortConditionsRequired",
+      "ticket.drill.rollbackRequired",
+    ]);
+  });
+
+  test("keeps each experiment field within the server's limit", () => {
+    for (const field of TICKET_DRILL_CHAOS_FORM_FIELDS) {
+      const limit = LIMITS[field];
+      expect(issuePaths(chaosValues({ [field]: "a".repeat(limit) }))).toEqual([]);
+      expect(issuePaths(chaosValues({ [field]: "a".repeat(limit + 1) }))).toEqual([field]);
+    }
+    expect(issueMessages(chaosValues({ drillScope: "a".repeat(5001) }))).toEqual([
+      "ticket.drill.scopeTooLong",
+    ]);
+  });
+
+  test("needs nothing on another ticket type", () => {
     expect(
       issuePaths(
-        formValues({ type: TicketType.FEATURE, drillType: undefined, drillPlaybookId: undefined })
+        procedureValues({
+          type: TicketType.FEATURE,
+          drillType: undefined,
+          drillRunbookId: undefined,
+        })
       )
     ).toEqual([]);
+    expect(issuePaths(chaosValues({ type: TicketType.FEATURE, drillHypothesis: "" }))).toEqual([]);
   });
 
   test("keeps the interval within 1 to 36 months, as the server does", () => {
-    expect(issuePaths(formValues({ drillIntervalMonths: "0" }))).toEqual(["drillIntervalMonths"]);
-    expect(issuePaths(formValues({ drillIntervalMonths: "37" }))).toEqual(["drillIntervalMonths"]);
-    expect(issuePaths(formValues({ drillIntervalMonths: "1.5" }))).toEqual(["drillIntervalMonths"]);
-    expect(issuePaths(formValues({ drillIntervalMonths: "36" }))).toEqual([]);
-  });
-
-  test("allows at most 20 risks and 20 controls", () => {
-    expect(TICKET_DRILL_LINKS_MAX).toBe(20);
-    expect(issuePaths(formValues({ drillRiskIds: ids(20), drillControlIds: ids(20) }))).toEqual([]);
-    expect(issuePaths(formValues({ drillRiskIds: ids(21), drillControlIds: ids(21) }))).toEqual([
-      "drillRiskIds",
-      "drillControlIds",
+    expect(issuePaths(procedureValues({ drillIntervalMonths: "0" }))).toEqual([
+      "drillIntervalMonths",
     ]);
+    expect(issuePaths(procedureValues({ drillIntervalMonths: "37" }))).toEqual([
+      "drillIntervalMonths",
+    ]);
+    expect(issuePaths(procedureValues({ drillIntervalMonths: "1.5" }))).toEqual([
+      "drillIntervalMonths",
+    ]);
+    expect(issuePaths(procedureValues({ drillIntervalMonths: "36" }))).toEqual([]);
   });
 });
 
 describe("ticket request schemas", () => {
-  const drill = {
-    type: TicketDrillType.CHAOS_ENGINEERING,
-    playbookId: "pb-1",
+  const base = { title: "Drill", missionRank: MissionRank.M };
+  const procedureDrill = {
+    type: TicketDrillType.PROCEDURE_TEST,
+    runbookId: "rb-1",
     intervalMonths: null,
   };
+  const chaosDrill = {
+    type: TicketDrillType.CHAOS_EXPERIMENT,
+    intervalMonths: 6,
+    ...CHAOS_REQUEST_FIELDS,
+  };
 
-  test("carry the drill, risks and controls with the server's limits", () => {
+  test("carry a procedure test and a chaos experiment with the server's limits", () => {
     for (const schema of [ticketCreateRequestSchema, ticketUpdateRequestSchema]) {
-      const base = { title: "Drill", missionRank: MissionRank.M };
+      expect(schema.safeParse({ ...base, drill: procedureDrill }).success).toBe(true);
+      expect(schema.safeParse({ ...base, drill: chaosDrill }).success).toBe(true);
       expect(
-        schema.safeParse({ ...base, drill, riskIds: ids(20), controlIds: ids(20) }).success
-      ).toBe(true);
-      expect(schema.safeParse({ ...base, drill: { ...drill, intervalMonths: 37 } }).success).toBe(
-        false
-      );
-      expect(schema.safeParse({ ...base, drill: { ...drill, intervalMonths: 0 } }).success).toBe(
-        false
-      );
-      expect(schema.safeParse({ ...base, riskIds: ids(21) }).success).toBe(false);
-      expect(schema.safeParse({ ...base, controlIds: ids(21) }).success).toBe(false);
+        schema.safeParse({ ...base, drill: { ...procedureDrill, intervalMonths: 37 } }).success
+      ).toBe(false);
+      expect(
+        schema.safeParse({ ...base, drill: { ...chaosDrill, rollback: "a".repeat(5001) } }).success
+      ).toBe(false);
     }
+  });
+
+  test("no longer carry drill risks or controls; the drill uses the ticket's control", () => {
+    const parsed = ticketCreateRequestSchema.parse({
+      ...base,
+      controlId: "c-1",
+      drill: procedureDrill,
+      riskIds: ["r-1"],
+      controlIds: ["c-2"],
+    });
+    expect(parsed.controlId).toBe("c-1");
+    expect("riskIds" in parsed).toBe(false);
+    expect("controlIds" in parsed).toBe(false);
   });
 });
 
 describe("ticketDrillFormValues", () => {
-  test("reads the drill, risks and controls of a saved drill ticket", () => {
-    const ticket: Pick<TicketDetailResponse, "drill" | "risks" | "controls"> = {
-      drill: { type: TicketDrillType.BACKUP_RESTORE, playbookId: "pb-1", intervalMonths: 6 },
-      risks: [{ id: "r-1", key: "KRSK-01", title: "Lost backup" }],
-      controls: [{ id: "c-1", key: "KCTL-52", title: "Backups are restored" }],
+  test("reads a saved procedure test, with empty experiment fields", () => {
+    const ticket: Pick<TicketDetailResponse, "drill"> = {
+      drill: { type: TicketDrillType.PROCEDURE_TEST, runbookId: "rb-1", intervalMonths: 6 },
     };
     expect(ticketDrillFormValues(ticket)).toEqual({
-      drillType: TicketDrillType.BACKUP_RESTORE,
-      drillPlaybookId: "pb-1",
+      drillType: TicketDrillType.PROCEDURE_TEST,
+      drillRunbookId: "rb-1",
       drillIntervalMonths: 6,
-      drillRiskIds: ["r-1"],
-      drillControlIds: ["c-1"],
+      drillHypothesis: "",
+      drillScope: "",
+      drillAllowedFaults: "",
+      drillAbortConditions: "",
+      drillRollback: "",
     });
   });
 
-  test("leaves the interval empty for a one-off drill", () => {
-    const values = ticketDrillFormValues({
-      drill: { type: TicketDrillType.BACKUP_RESTORE, playbookId: "pb-1", intervalMonths: null },
-      risks: [],
-      controls: [],
+  test("reads a saved chaos experiment, with no runbook", () => {
+    const ticket: Pick<TicketDetailResponse, "drill"> = {
+      drill: {
+        type: TicketDrillType.CHAOS_EXPERIMENT,
+        runbookId: null,
+        intervalMonths: null,
+        ...CHAOS_REQUEST_FIELDS,
+      },
+    };
+    expect(ticketDrillFormValues(ticket)).toEqual({
+      drillType: TicketDrillType.CHAOS_EXPERIMENT,
+      drillRunbookId: undefined,
+      drillIntervalMonths: undefined,
+      ...CHAOS_FORM_VALUES,
     });
-    expect(values.drillIntervalMonths).toBeUndefined();
   });
 
   test("is empty for a ticket that is not a drill", () => {
-    expect(ticketDrillFormValues({ drill: null, risks: [], controls: [] })).toEqual(
-      EMPTY_TICKET_DRILL_FORM_VALUES
-    );
+    expect(ticketDrillFormValues({ drill: null })).toEqual(EMPTY_TICKET_DRILL_FORM_VALUES);
+  });
+});
+
+describe("drillFieldsClearedByType", () => {
+  const emptyChaos = {
+    drillHypothesis: "",
+    drillScope: "",
+    drillAllowedFaults: "",
+    drillAbortConditions: "",
+    drillRollback: "",
+  };
+
+  test("a move to a procedure test empties the experiment fields and keeps the runbook", () => {
+    expect(drillFieldsClearedByType(TicketDrillType.PROCEDURE_TEST)).toEqual(emptyChaos);
+  });
+
+  test("a move to a chaos experiment empties the runbook and keeps the experiment fields", () => {
+    expect(drillFieldsClearedByType(TicketDrillType.CHAOS_EXPERIMENT)).toEqual({
+      drillRunbookId: undefined,
+    });
+  });
+
+  test("no type empties both", () => {
+    expect(drillFieldsClearedByType(undefined)).toEqual({
+      drillRunbookId: undefined,
+      ...emptyChaos,
+    });
   });
 });
 
 describe("ticketDrillRequestFields", () => {
-  test("sends the drill and both lists for a DRILL ticket, a missing interval as null", () => {
+  const procedureForm = {
+    type: TicketType.DRILL,
+    drillType: TicketDrillType.PROCEDURE_TEST,
+    drillRunbookId: "rb-1",
+    drillIntervalMonths: undefined,
+    ...CHAOS_FORM_VALUES,
+  };
+  const chaosForm = {
+    type: TicketType.DRILL,
+    drillType: TicketDrillType.CHAOS_EXPERIMENT,
+    drillRunbookId: "rb-1",
+    drillIntervalMonths: 6,
+    ...CHAOS_FORM_VALUES,
+  };
+
+  test("a procedure test sends its runbook and leaves the experiment fields out", () => {
+    expect(ticketDrillRequestFields(procedureForm)).toEqual({
+      drill: { type: TicketDrillType.PROCEDURE_TEST, runbookId: "rb-1", intervalMonths: null },
+    });
+  });
+
+  test("a chaos experiment sends the five fields, trimmed, and leaves the runbook out", () => {
     expect(
       ticketDrillRequestFields({
-        type: TicketType.DRILL,
-        drillType: TicketDrillType.DISASTER_RECOVERY,
-        drillPlaybookId: "pb-1",
-        drillIntervalMonths: undefined,
-        drillRiskIds: ["r-1"],
-        drillControlIds: undefined,
+        ...chaosForm,
+        drillHypothesis: "  Checkout answers within 2 seconds\n",
       })
     ).toEqual({
-      drill: { type: TicketDrillType.DISASTER_RECOVERY, playbookId: "pb-1", intervalMonths: null },
-      riskIds: ["r-1"],
-      controlIds: [],
+      drill: { type: TicketDrillType.CHAOS_EXPERIMENT, intervalMonths: 6, ...CHAOS_REQUEST_FIELDS },
     });
+  });
+
+  test("sends no drill risks or controls", () => {
+    const fields = ticketDrillRequestFields(procedureForm);
+    expect(Object.keys(fields)).toEqual(["drill"]);
   });
 
   test("sends nothing for another type, which the server refuses drill fields on", () => {
+    expect(ticketDrillRequestFields({ ...procedureForm, type: TicketType.BUG })).toEqual({});
+    expect(ticketDrillRequestFields({ ...chaosForm, type: TicketType.BUG })).toEqual({});
+  });
+
+  const storedProcedure: TicketDrillResponse = {
+    type: TicketDrillType.PROCEDURE_TEST,
+    runbookId: "rb-deleted",
+    intervalMonths: 6,
+  };
+  const storedProcedureForm = {
+    ...procedureForm,
+    drillRunbookId: "rb-deleted",
+    drillIntervalMonths: 6,
+  };
+
+  test("leaves the drill out of an update that keeps it, so a deleted runbook is not checked", () => {
+    expect(ticketDrillRequestFields(storedProcedureForm, storedProcedure)).toEqual({});
     expect(
-      ticketDrillRequestFields({
-        type: TicketType.BUG,
-        drillType: TicketDrillType.DISASTER_RECOVERY,
-        drillPlaybookId: "pb-1",
-        drillIntervalMonths: 6,
-        drillRiskIds: ["r-1"],
-        drillControlIds: ["c-1"],
-      })
+      ticketDrillRequestFields(
+        { ...storedProcedureForm, drillIntervalMonths: undefined },
+        { ...storedProcedure, intervalMonths: null }
+      )
     ).toEqual({});
   });
 
-  const storedDrill = {
-    type: TicketDrillType.BACKUP_RESTORE,
-    playbookId: "pb-deleted",
-    intervalMonths: 6,
-  };
-  const storedValues = {
-    type: TicketType.DRILL,
-    drillType: TicketDrillType.BACKUP_RESTORE,
-    drillPlaybookId: "pb-deleted",
-    drillIntervalMonths: 6,
-    drillRiskIds: ["r-1"],
-    drillControlIds: [],
-  };
-
-  test("leaves the drill out of an update that keeps it, so a deleted playbook is not checked", () => {
-    expect(ticketDrillRequestFields(storedValues, storedDrill)).toEqual({
-      riskIds: ["r-1"],
-      controlIds: [],
-    });
-    expect(
-      ticketDrillRequestFields(
-        { ...storedValues, drillIntervalMonths: undefined },
-        { ...storedDrill, intervalMonths: null }
-      )
-    ).toEqual({ riskIds: ["r-1"], controlIds: [] });
-  });
-
-  test("sends the drill on an update that changes a drill field", () => {
-    for (const change of [
-      { drillType: TicketDrillType.DISASTER_RECOVERY },
-      { drillPlaybookId: "pb-2" },
-      { drillIntervalMonths: undefined },
-    ]) {
-      const values = { ...storedValues, ...change };
-      expect(ticketDrillRequestFields(values, storedDrill).drill).toEqual({
-        type: values.drillType,
-        playbookId: values.drillPlaybookId,
+  test("sends the drill on an update that changes a procedure test field", () => {
+    for (const change of [{ drillRunbookId: "rb-2" }, { drillIntervalMonths: undefined }]) {
+      const values = { ...storedProcedureForm, ...change };
+      expect(ticketDrillRequestFields(values, storedProcedure).drill).toEqual({
+        type: TicketDrillType.PROCEDURE_TEST,
+        runbookId: values.drillRunbookId,
         intervalMonths: values.drillIntervalMonths ?? null,
       });
     }
   });
 
+  const storedChaos: TicketDrillResponse = {
+    type: TicketDrillType.CHAOS_EXPERIMENT,
+    runbookId: null,
+    intervalMonths: 6,
+    ...CHAOS_REQUEST_FIELDS,
+  };
+
+  test("compares the experiment fields: an unchanged chaos drill is left out", () => {
+    expect(ticketDrillRequestFields(chaosForm, storedChaos)).toEqual({});
+    expect(
+      ticketDrillRequestFields({ ...chaosForm, drillScope: " Staging cluster only " }, storedChaos)
+    ).toEqual({});
+  });
+
+  test("sends the chaos drill when one experiment field changes", () => {
+    for (const field of TICKET_DRILL_CHAOS_FORM_FIELDS) {
+      expect(
+        ticketDrillRequestFields({ ...chaosForm, [field]: "Changed" }, storedChaos).drill
+      ).toBeDefined();
+    }
+  });
+
+  test("a move from a procedure test to chaos sends no runbook, which clears it", () => {
+    expect(ticketDrillRequestFields(chaosForm, storedProcedure)).toEqual({
+      drill: { type: TicketDrillType.CHAOS_EXPERIMENT, intervalMonths: 6, ...CHAOS_REQUEST_FIELDS },
+    });
+  });
+
+  test("a move from chaos to a procedure test sends no experiment fields, which clears them", () => {
+    expect(ticketDrillRequestFields(procedureForm, storedChaos)).toEqual({
+      drill: { type: TicketDrillType.PROCEDURE_TEST, runbookId: "rb-1", intervalMonths: null },
+    });
+  });
+
   test("sends the drill on an update that makes a ticket a drill", () => {
-    expect(ticketDrillRequestFields(storedValues, null).drill).toEqual({
-      type: TicketDrillType.BACKUP_RESTORE,
-      playbookId: "pb-deleted",
+    expect(ticketDrillRequestFields(storedProcedureForm, null).drill).toEqual({
+      type: TicketDrillType.PROCEDURE_TEST,
+      runbookId: "rb-deleted",
       intervalMonths: 6,
     });
   });

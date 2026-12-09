@@ -1,0 +1,51 @@
+import { isApiError } from "@oba/shared/api/axios";
+import { RUNBOOK_ERROR_CODES } from "../schemas";
+
+export type RunbookErrorKey = keyof typeof RUNBOOK_ERROR_CODES;
+
+const KEY_BY_CODE: ReadonlyMap<string, RunbookErrorKey> = new Map(
+  (Object.entries(RUNBOOK_ERROR_CODES) as [RunbookErrorKey, string][]).map(([key, code]) => [
+    code,
+    key,
+  ])
+);
+
+/**
+ * The `runbooks.errors` key of a refused runbook call, or null for any
+ * other failure, which the caller reports with the server's own message.
+ */
+export function runbookErrorKey(error: unknown): RunbookErrorKey | null {
+  if (!isApiError(error) || !error.code) return null;
+  return KEY_BY_CODE.get(error.code) ?? null;
+}
+
+/** The keys that use a runbook, from the refusal of its delete. */
+export interface RunbookUsage {
+  /** Open drill tickets that run the runbook, oldest first. */
+  ticketKeys: string[];
+  /** Vulnerabilities that point at the runbook, in number order. */
+  vulnerabilityKeys: string[];
+}
+
+/** The non-empty strings of an error value; anything that is not a list gives an empty list. */
+function keysOf(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const keys: string[] = [];
+  for (const key of value) {
+    if (typeof key === "string" && key !== "") keys.push(key);
+  }
+  return keys;
+}
+
+/**
+ * What still uses a runbook whose delete was refused as in use. The server
+ * names the tickets and vulnerabilities, so the reader sees what to point at
+ * another runbook first.
+ */
+export function runbookUsage(error: unknown): RunbookUsage {
+  if (!isApiError(error)) return { ticketKeys: [], vulnerabilityKeys: [] };
+  return {
+    ticketKeys: keysOf(error.errorValues.ticketKeys),
+    vulnerabilityKeys: keysOf(error.errorValues.vulnerabilityKeys),
+  };
+}

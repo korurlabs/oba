@@ -126,13 +126,13 @@ const CARDS = [
     existingKeys: kazan.existingKeys,
   },
   {
-    kind: "PLAYBOOK",
-    saved: "KPBK",
-    title: kazan.playbookKeysTitle,
-    label: kazan.playbookKeyPrefix,
-    rule: kazan.playbookKeyPrefixRule,
-    invalid: kazan.playbookKeyPrefixInvalid,
-    existingKeys: kazan.playbookExistingKeys,
+    kind: "RUNBOOK",
+    saved: "KRBK",
+    title: kazan.runbookKeysTitle,
+    label: kazan.runbookKeyPrefix,
+    rule: kazan.runbookKeyPrefixRule,
+    invalid: kazan.runbookKeyPrefixInvalid,
+    existingKeys: kazan.runbookExistingKeys,
   },
 ] as const;
 
@@ -165,7 +165,7 @@ beforeEach(() => {
         { kind: "EVIDENCE", prefix: "KEVD" },
         { kind: "POLICY", prefix: "KPOL" },
         { kind: "VULNERABILITY", prefix: "KVE" },
-        { kind: "PLAYBOOK", prefix: "KPBK" },
+        { kind: "RUNBOOK", prefix: "KRBK" },
       ],
     },
   };
@@ -178,7 +178,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("KazanSettingsSection", () => {
-  test("shows the control, asset, risk, evidence, policy, vulnerability and playbook cards in that order, one field each", async () => {
+  test("shows the control, asset, risk, evidence, policy, vulnerability and runbook cards in that order, one field each", async () => {
     const screen = await show();
     const text = screen.text();
     const positions = CARDS.map((card) => text.indexOf(card.title));

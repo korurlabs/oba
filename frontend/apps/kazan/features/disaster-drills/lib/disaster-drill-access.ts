@@ -2,9 +2,9 @@ import type { OrganizationRole, UserMe } from "@oba/shared/features/users/schema
 
 /**
  * Roles that see the Disaster Drills register. A drill names the systems the
- * organization must be able to recover and the playbook that recovers them,
+ * organization must be able to recover and the runbook that recovers them,
  * which a guest may not read, so a guest gets neither the sidebar row nor the
- * register, the same rule as the playbooks.
+ * register, the same rule as the runbooks.
  */
 const DISASTER_DRILL_READER_ROLES: readonly OrganizationRole[] = ["OWNER", "ADMIN", "MEMBER"];
 

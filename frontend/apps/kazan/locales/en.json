@@ -426,29 +426,45 @@
       "section": "Drill",
       "type": "Drill type",
       "typePlaceholder": "Choose a drill type",
-      "playbook": "Playbook",
-      "playbookPlaceholder": "Choose a playbook",
+      "runbook": "Runbook",
+      "runbookPlaceholder": "Choose a runbook",
       "interval": "Repeat every (months)",
       "intervalPlaceholder": "One-off",
       "intervalHint": "When this drill is done, the next drill ticket is due this many months later. Leave it empty for a one-off drill.",
-      "risks": "Risks",
-      "risksPlaceholder": "Choose the risks it proves",
-      "controls": "Controls",
-      "controlsPlaceholder": "Choose the controls it proves",
+      "hypothesis": "Hypothesis",
+      "hypothesisPlaceholder": "For example: checkout keeps answering within 2 seconds while one database node is down.",
+      "scope": "Scope",
+      "scopePlaceholder": "For example: the staging cluster only, the orders and payments services.",
+      "allowedFaults": "Allowed faults",
+      "allowedFaultsPlaceholder": "For example: stop one node, kill pods, add 500 ms of network latency.",
+      "abortConditions": "Abort conditions",
+      "abortConditionsPlaceholder": "For example: stop when the error rate passes 5% or a customer reports a failure.",
+      "rollback": "Rollback",
+      "rollbackPlaceholder": "For example: restart the stopped node and remove the latency rule, then check the health page.",
       "previousTicket": "Previous drill",
       "nextTicket": "Next drill",
-      "deletedPlaybook": "Deleted playbook",
-      "listsLoadError": "The playbooks, risks or controls could not be loaded. Reload the page to try again.",
+      "deletedRunbook": "Deleted runbook",
+      "listsLoadError": "The runbooks could not be loaded. Reload the page to try again.",
       "intervalRange": "Enter a whole number of months from 1 to 36.",
       "typeRequired": "Choose a drill type.",
-      "playbookRequired": "Choose a playbook.",
-      "tooManyRisks": "A drill proves at most 20 risks.",
-      "tooManyControls": "A drill proves at most 20 controls.",
+      "runbookRequired": "Choose a runbook.",
+      "hypothesisRequired": "Describe the hypothesis.",
+      "scopeRequired": "Describe the scope.",
+      "allowedFaultsRequired": "Describe the allowed faults.",
+      "abortConditionsRequired": "Describe the abort conditions.",
+      "rollbackRequired": "Describe the rollback.",
+      "hypothesisTooLong": "The hypothesis holds at most 2000 characters.",
+      "scopeTooLong": "The scope holds at most 5000 characters.",
+      "allowedFaultsTooLong": "The allowed faults hold at most 2000 characters.",
+      "abortConditionsTooLong": "The abort conditions hold at most 2000 characters.",
+      "rollbackTooLong": "The rollback holds at most 5000 characters.",
       "types": {
-        "CHAOS_ENGINEERING": "Chaos engineering",
-        "BACKUP_RESTORE": "Backup restore",
-        "DISASTER_RECOVERY": "Disaster recovery",
-        "SECURITY_INCIDENT": "Security incident"
+        "PROCEDURE_TEST": "Procedure test",
+        "CHAOS_EXPERIMENT": "Chaos experiment"
+      },
+      "typeHints": {
+        "PROCEDURE_TEST": "Can we carry out this task correctly? Follows a runbook, such as a backup restore or a certificate rotation.",
+        "CHAOS_EXPERIMENT": "Does the system hold when this breaks? States the experiment, such as stopping a node or adding latency."
       }
     }
   },
@@ -1066,7 +1082,7 @@
     "incidents": "Incidents",
     "vulnerabilities": "Vulnerabilities",
     "disasterDrills": "Disaster Drills",
-    "playbooks": "Playbooks",
+    "runbooks": "Runbooks",
     "backupRuns": "Backups",
     "compliance": "Compliance",
     "complianceScore": "Score",
@@ -1580,7 +1596,7 @@
   },
   "disasterDrills": {
     "title": "Disaster Drills",
-    "description": "The drill tickets of your boards: the planned exercises that prove a playbook recovers your work, and the controls they prove.",
+    "description": "The drill tickets of your boards: the planned exercises that prove a runbook recovers your work, and the controls they prove.",
     "emptyTitle": "No disaster drills yet",
     "emptyDescription": "Create a ticket of type Drill on a board, and it appears here.",
     "noAccess": {
@@ -1588,28 +1604,28 @@
       "description": "You are a guest in {organization}, and guests do not see its disaster drills. An owner or admin of the organization can make you a member in Ulak."
     }
   },
-  "playbooks": {
-    "title": "Playbooks",
+  "runbooks": {
+    "title": "Runbooks",
     "description": "The step-by-step procedures your disaster drills prove, each under its own key.",
-    "emptyTitle": "No playbooks yet",
-    "emptyDescription": "Write a playbook with the steps that recover a system, and drills can run it.",
-    "emptyDescriptionReader": "An owner or admin of the organization writes the playbooks.",
-    "emptyFiltered": "No playbook matches this search",
-    "add": "New playbook",
+    "emptyTitle": "No runbooks yet",
+    "emptyDescription": "Write a runbook with the steps that recover a system, and drills can run it.",
+    "emptyDescriptionReader": "An owner or admin of the organization writes the runbooks.",
+    "emptyFiltered": "No runbook matches this search",
+    "add": "New runbook",
     "addDescription": "The key is given when you save, and it never changes.",
     "editTitle": "Edit {key}",
     "editDescription": "Change the title, the description or the steps. Every step is saved in the order shown.",
     "edit": "Edit",
     "delete": "Delete",
     "deleteTitle": "Delete {key}?",
-    "deleteConfirm": "{key} \"{title}\" leaves every list. Its key is never given to another playbook.",
-    "backToList": "All playbooks",
+    "deleteConfirm": "{key} \"{title}\" leaves every list. Its key is never given to another runbook.",
+    "backToList": "All runbooks",
     "editorUnknown": "Unknown",
     "stepCount": "{count, plural, one {# step} other {# steps}}",
     "stepLimit": "{count} of {max}",
     "stepNumber": "Step {number}",
     "addStep": "Add step",
-    "stepsFull": "A playbook holds at most {max} steps",
+    "stepsFull": "A runbook holds at most {max} steps",
     "moveStepUp": "Move step {number} up",
     "moveStepDown": "Move step {number} down",
     "removeStep": "Remove step {number}",
@@ -1637,36 +1653,36 @@
     },
     "filter": {
       "search": "Search key or title",
-      "clearKey": "Show every playbook, not only {key}",
+      "clearKey": "Show every runbook, not only {key}",
       "clear": "Clear search"
     },
     "inUse": {
-      "description": "{key} is still in use. Point these open drill tickets and vulnerabilities at another playbook first, then delete it.",
+      "description": "{key} is still in use. Point these open drill tickets and vulnerabilities at another runbook first, then delete it.",
       "tickets": "Open drill tickets",
       "vulnerabilities": "Vulnerabilities"
     },
     "notFound": {
-      "title": "Playbook not found",
-      "description": "This playbook was deleted, or it belongs to another organization."
+      "title": "Runbook not found",
+      "description": "This runbook was deleted, or it belongs to another organization."
     },
     "toast": {
       "created": "{key} created",
-      "updated": "Playbook updated",
-      "deleted": "Playbook deleted",
-      "saveError": "The playbook could not be saved",
-      "deleteError": "The playbook could not be deleted"
+      "updated": "Runbook updated",
+      "deleted": "Runbook deleted",
+      "saveError": "The runbook could not be saved",
+      "deleteError": "The runbook could not be deleted"
     },
     "errors": {
-      "notFound": "This playbook no longer exists.",
-      "versionOutdated": "Someone else changed this playbook meanwhile. It has been reloaded; apply your change again.",
-      "inUse": "Open drill tickets or vulnerabilities use this playbook. Point them at another playbook first.",
+      "notFound": "This runbook no longer exists.",
+      "versionOutdated": "Someone else changed this runbook meanwhile. It has been reloaded; apply your change again.",
+      "inUse": "Open drill tickets or vulnerabilities use this runbook. Point them at another runbook first.",
       "notAllowed": "Your role in this organization does not allow this.",
       "invalid": "A field is not valid. Check the values and try again.",
       "titleRequired": "Enter a title.",
       "titleTooLong": "The title can have at most 255 characters.",
       "descriptionTooLong": "The description can have at most 20000 characters.",
       "stepsRequired": "Add at least one step.",
-      "stepsTooMany": "A playbook holds at most 50 steps.",
+      "stepsTooMany": "A runbook holds at most 50 steps.",
       "stepTitleRequired": "Enter a step title.",
       "stepTitleTooLong": "The step title can have at most 255 characters.",
       "instructionsRequired": "Enter the instructions.",
@@ -1676,8 +1692,8 @@
       "expectedOutcomeTooLong": "The expected outcome can have at most 1000 characters."
     },
     "noAccess": {
-      "title": "Playbooks are for organization members",
-      "description": "You are a guest in {organization}, and guests do not see its playbooks. An owner or admin of the organization can make you a member in Ulak."
+      "title": "Runbooks are for organization members",
+      "description": "You are a guest in {organization}, and guests do not see its runbooks. An owner or admin of the organization can make you a member in Ulak."
     }
   },
   "backupRuns": {
@@ -2689,6 +2705,8 @@
         "validityInvalid": "Valid until cannot be before the collection date.",
         "controlNotFound": "A linked control no longer exists.",
         "drillTicketInvalid": "Choose a drill ticket of this organization. This ticket is not a drill, or you cannot see it.",
+        "ticketIsDrill": "This ticket is a drill. Record it as a Drill evidence, which keeps the control the drill exercises.",
+        "drillControlMissing": "A drill evidence must keep the control its drill ticket exercises. Add that control again.",
         "stale": "This evidence was changed by someone else. The latest version is loaded; make your change again."
       },
       "toast": {

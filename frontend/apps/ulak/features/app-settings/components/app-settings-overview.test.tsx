@@ -99,7 +99,7 @@ beforeEach(() => {
         { kind: "EVIDENCE", prefix: "EVD" },
         { kind: "POLICY", prefix: "POL" },
         { kind: "VULNERABILITY", prefix: "KSE" },
-        { kind: "PLAYBOOK", prefix: "PBK" },
+        { kind: "RUNBOOK", prefix: "RBK" },
       ],
     },
     isError: false,
@@ -155,7 +155,7 @@ describe("AppSettingsOverview", () => {
       `${texts.kazan.evidenceKeyPrefix}: EVD`,
       `${texts.kazan.policyKeyPrefix}: POL`,
       `${texts.kazan.vulnerabilityKeyPrefix}: KSE`,
-      `${texts.kazan.playbookKeyPrefix}: PBK`,
+      `${texts.kazan.runbookKeyPrefix}: RBK`,
     ];
     const positions = lines.map((line) => text.indexOf(line));
     expect(positions.every((position) => position > -1)).toBe(true);
