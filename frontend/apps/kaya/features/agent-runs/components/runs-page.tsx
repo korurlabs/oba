@@ -157,6 +157,8 @@ export function RunRows({ runs, now }: RunRowsProps) {
  * shows. An admin or owner sees every run, anyone else the runs of their agents.
  */
 export function RunsPage() {
+  const t = useTranslations("agentRuns");
+  const tErrors = useTranslations("agentRuns.errors");
   const [filters, setFilters] = useAgentRunFilterParams();
   const runs = useAgentRuns(toAgentRunQuery(filters));
   const agents = useAgents();
@@ -194,7 +196,7 @@ export function RunsPage() {
       {runs.error !== null && runs.data === undefined ? (
         <LoadError
           title={cannotShow ? "The runs cannot be shown" : "Could not load the runs"}
-          message={agentRunErrorText(runs.error)}
+          message={agentRunErrorText(tErrors, runs.error)}
           onRetry={() => void runs.refetch()}
         />
       ) : runs.data === undefined ? (
@@ -203,7 +205,7 @@ export function RunsPage() {
         <>
           {runs.error !== null && (
             <p className="text-warning-text text-sm" role="status">
-              The latest reload failed, showing the previous data: {agentRunErrorText(runs.error)}
+              {t("reloadFailed", { reason: agentRunErrorText(tErrors, runs.error) })}
             </p>
           )}
           {rows.length === 0 ? (

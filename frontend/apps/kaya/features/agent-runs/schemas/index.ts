@@ -15,8 +15,8 @@ export const AGENT_RUN_PAGE_SIZE_MAX = 50;
 
 /**
  * The refusals of the agent run endpoints, keyed by the name of their words in
- * `agent-run-errors.ts`. A code that is not listed reads as every other
- * refusal in Kaya reads.
+ * the `agentRuns.errors` messages. A code that is not listed reads as every
+ * other refusal in Kaya reads.
  */
 export const AGENT_RUN_ERROR_CODES = {
   /** An agent called; only a person starts, retries or cancels (403). */

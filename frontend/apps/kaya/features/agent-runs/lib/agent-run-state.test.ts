@@ -362,6 +362,10 @@ describe("queueReasonText", () => {
 
 describe("agentRunErrorText", () => {
   const refusal = (status: number, code: string) => new KayaApiError("Refused", status, code);
+  // The real English messages, as in queueReasonText, so each refusal is
+  // checked as a reader sees it.
+  const messages: Messages = en;
+  const t = createTranslator({ locale: "en", messages, namespace: "agentRuns.errors" });
 
   /**
    * agentRunErrorText turns each refusal the page knows, by its code, into the words that explain
@@ -388,7 +392,7 @@ describe("agentRunErrorText", () => {
     ["a cancel of an ended run", refusal(409, "KAY_AGW_019"), "already ended"],
     ["a run that is gone", refusal(404, "KAY_AGW_012"), "no longer exists"],
   ] as const)("names %s", (_name, error, words) => {
-    expect(agentRunErrorText(error)).toContain(words);
+    expect(agentRunErrorText(t, error)).toContain(words);
   });
 
   /**
@@ -397,7 +401,7 @@ describe("agentRunErrorText", () => {
    */
   test("every code it reacts to has its own words", () => {
     const texts = Object.values(AGENT_RUN_ERROR_CODES).map((code: string) =>
-      agentRunErrorText(new KayaApiError("Refused", 409, code))
+      agentRunErrorText(t, new KayaApiError("Refused", 409, code))
     );
     expect(texts).not.toContain("Refused");
     expect(new Set(texts).size).toBe(texts.length);
@@ -408,8 +412,8 @@ describe("agentRunErrorText", () => {
    * the status.
    */
   test("leaves an unknown refusal to the server's message, whatever its status", () => {
-    expect(agentRunErrorText(refusal(500, "GEN_INT_001"))).toBe("Refused");
-    expect(agentRunErrorText(refusal(409, "KAY_AGW_099"))).toBe("Refused");
-    expect(agentRunErrorText(new KayaApiError("Boom", 500, null))).toBe("Boom");
+    expect(agentRunErrorText(t, refusal(500, "GEN_INT_001"))).toBe("Refused");
+    expect(agentRunErrorText(t, refusal(409, "KAY_AGW_099"))).toBe("Refused");
+    expect(agentRunErrorText(t, new KayaApiError("Boom", 500, null))).toBe("Boom");
   });
 });
