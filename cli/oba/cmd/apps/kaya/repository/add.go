@@ -29,7 +29,11 @@ func runAdd(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	created, err := api.CreateRepository(cmd.Context(), remote, strings.TrimSpace(addOpts.name))
+	packIDs, err := chosenPacks(cmd, api)
+	if err != nil {
+		return err
+	}
+	created, err := api.CreateRepository(cmd.Context(), remote, strings.TrimSpace(addOpts.name), packIDs...)
 	if err != nil {
 		return explainRefusal(err)
 	}
@@ -38,6 +42,20 @@ func runAdd(cmd *cobra.Command, args []string) error {
 	}
 	printCreated(cmd.OutOrStdout(), created)
 	return nil
+}
+
+// chosenPacks resolves the --pack values against the organization's pack list, read once, so an
+// unknown or ambiguous pack fails before anything is sent. Without --pack it reads nothing and
+// the connect composes the required packs only.
+func chosenPacks(cmd *cobra.Command, api *client.Client) ([]string, error) {
+	if len(addOpts.packs) == 0 {
+		return nil, nil
+	}
+	packs, err := api.Packs(cmd.Context())
+	if err != nil {
+		return nil, err
+	}
+	return packsNamed(packs, addOpts.packs)
 }
 
 // remoteToConnect is the remote given, else the origin remote of the checkout the command runs
