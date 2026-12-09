@@ -25,8 +25,8 @@ interface PlaybooksPageProps {
 }
 
 /**
- * Playbooks: the response to one scenario, as an ordered list of runbooks
- * with the condition for each. Server-prefetches the "me" query, which
+ * Playbooks: the response to one scenario, as a set of runbooks the agent
+ * chooses from. Server-prefetches the "me" query, which
  * decides whether the write controls show, and the list the URL names,
  * parsed with the client's own parsers. A guest of the organization, whom
  * the API refuses the playbooks, gets the gate's no-access state instead.

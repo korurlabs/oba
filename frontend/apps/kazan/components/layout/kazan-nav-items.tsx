@@ -48,7 +48,7 @@ export interface KazanNavGroups {
  * Vulnerabilities, Runbooks, Playbooks, Backup Runs and Compliance rows are
  * left out for a guest of the organization, whom the API refuses all five,
  * and so is Drills, whose drills name the systems to recover. Runbooks and
- * Playbooks follow Drills, whose drills run them; a playbook orders runbooks,
+ * Playbooks follow Drills, whose drills run them; a playbook groups runbooks,
  * so it shares their access rule. Each channel row shows only once its channel
  * exists. The chat rows follow channel changes on every page, not only in
  * the chat view.

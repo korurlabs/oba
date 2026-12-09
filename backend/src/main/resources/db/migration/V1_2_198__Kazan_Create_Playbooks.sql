@@ -45,11 +45,8 @@
 --     foreign key and the by-key lookup.
 --   playbooks_id_organization_id_uk: target of the composite foreign key of the alert route.
 --   playbooks_created_by_id_idx and playbooks_updated_by_id_idx: the SET NULL foreign keys.
---   playbook_runbooks_playbook_id_position_uk: one entry per place in a playbook; it leads with
---     playbook_id, so it also serves the foreign key and reads the entries in order. It is
---     checked at commit, because an update deletes the old entries and inserts the new ones at
---     the same positions in one transaction.
---   playbook_runbooks_playbook_id_runbook_id_uk: a runbook appears at most once per playbook.
+--   playbook_runbooks_pk (playbook_id, runbook_id): a runbook appears at most once per playbook;
+--     it leads with playbook_id, so it also serves the playbook foreign key.
 --   playbook_runbooks_runbook_id_idx: the foreign key and the "playbooks using this runbook"
 --     lookup behind the runbook delete refusal.
 --   tickets_incident_playbook_id_idx, tickets_drill_playbook_id_idx and

@@ -21,7 +21,7 @@ interface PlaybookPageProps {
 }
 
 /**
- * One playbook with its ordered runbooks. Server-prefetches the "me" query,
+ * One playbook with its runbooks. Server-prefetches the "me" query,
  * which decides whether the edit and delete controls show, and the playbook.
  * Both are best-effort: on a failure, including a playbook that is gone, the
  * client fetches again and shows the server's answer. A guest gets the
