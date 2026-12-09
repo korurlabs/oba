@@ -10,6 +10,20 @@ import { VERSIONED_KEYS } from "@/lib/versioned-keys";
 import { updateRepositoryPacks } from "../api";
 
 /**
+ * The packs of the organization, the choices of a repository's pack rows.
+ * It shares the key of the scope tree, so its cached read serves the
+ * dialogs too.
+ */
+export function usePackList(enabled: boolean) {
+  const { organization } = useIdentity();
+  return useQuery({
+    queryKey: VERSIONED_KEYS.packs(organization.organizationId),
+    queryFn: () => listPacks(),
+    enabled,
+  });
+}
+
+/**
  * The packs of the organization and the pack list of one repository, the
  * two reads the repository packs dialog edits. They share the keys of the
  * scope tree, so its cached reads serve the dialog too.
@@ -17,11 +31,7 @@ import { updateRepositoryPacks } from "../api";
 export function useRepositoryPackChoice(repositoryId: string, enabled: boolean) {
   const { organization } = useIdentity();
   const organizationId = organization.organizationId;
-  const packs = useQuery({
-    queryKey: VERSIONED_KEYS.packs(organizationId),
-    queryFn: () => listPacks(),
-    enabled,
-  });
+  const packs = usePackList(enabled);
   const list = useQuery({
     queryKey: VERSIONED_KEYS.repositoryPacks(organizationId, repositoryId),
     queryFn: () => getRepositoryPacks(repositoryId),

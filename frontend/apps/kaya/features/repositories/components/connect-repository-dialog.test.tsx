@@ -11,6 +11,7 @@ let pending = false;
 // afterAll restore would otherwise put the mocks back for the files that run later.
 const actualDialog = { ...(await import("@oba/ui/sky/dialog")) };
 const actualHooks = { ...(await import("../hooks/use-repositories")) };
+const actualPackHooks = { ...(await import("../hooks/use-repository-packs")) };
 const passThrough = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
 mock.module("@oba/ui/sky/dialog", () => ({
   ...actualDialog,
@@ -26,9 +27,15 @@ mock.module("../hooks/use-repositories", () => ({
   ...actualHooks,
   useCreateRepository: () => ({ isPending: pending, mutate: () => undefined }),
 }));
+// A loaded, empty pack list: the form renders without an identity provider.
+mock.module("../hooks/use-repository-packs", () => ({
+  ...actualPackHooks,
+  usePackList: () => ({ data: { data: [] }, error: null, refetch: () => undefined }),
+}));
 afterAll(() => {
   mock.module("@oba/ui/sky/dialog", () => actualDialog);
   mock.module("../hooks/use-repositories", () => actualHooks);
+  mock.module("../hooks/use-repository-packs", () => actualPackHooks);
 });
 
 const { ConnectRepositoryDialog } = await import("./connect-repository-dialog");
