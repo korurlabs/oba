@@ -13,12 +13,12 @@ import (
 const (
 	idReviewer = "u0000000-0000-4000-8000-000000000001"
 	// krsk07ReviewsJSON is the history of KRSK-07 after two reviews, newest first as the API orders it.
-	krsk07ReviewsJSON = `"lastReviewedAt":"2026-12-09","nextReviewAt":"2027-06-09","reviews":[` +
+	krsk07ReviewsJSON = `"lastReviewedOn":"2026-12-09","nextReviewOn":"2027-06-09","reviews":[` +
 		`{"id":"r2","reviewedOn":"2026-12-09","outcome":"RESIDUAL_ACCEPTED","note":"Residual MEDIUM accepted by the CISO ` +
-		`in the weekly ISMS meeting after the restore drill","nextReviewAt":"2027-06-09",` +
+		`in the weekly ISMS meeting after the restore drill","nextReviewOn":"2027-06-09",` +
 		`"reviewers":[{"id":"` + idReviewer + `","firstName":"Merthan","lastName":"Tukus"},` +
 		`{"id":"u2","firstName":"Berkhan","lastName":"Tukus"}],"createdById":"` + idReviewer + `","createdAt":"2026-12-09T10:00:00Z"},` +
-		`{"id":"r1","reviewedOn":"2026-06-01","outcome":"NO_CHANGE","note":"Nothing changed","nextReviewAt":"2026-12-01",` +
+		`{"id":"r1","reviewedOn":"2026-06-01","outcome":"NO_CHANGE","note":"Nothing changed","nextReviewOn":"2026-12-01",` +
 		`"reviewers":[],"createdById":"` + idReviewer + `","createdAt":"2026-06-01T10:00:00Z"}]`
 )
 
@@ -39,13 +39,13 @@ func TestRiskReviewAddFillsTheVersionFromTheRead(t *testing.T) {
 	api := newWriteAPI(t)
 	serveItem(api, risksURL, "KRSK-07", idKRSK07, krsk07JSON)
 	api.Respond(reviewRoute(idKRSK07), http.StatusCreated, one(krsk07Reviewed()))
-	in := `{"reviewedOn": "2026-12-09", "outcome": "RESIDUAL_ACCEPTED", "note": "Accepted", "nextReviewAt": "2027-06-09",
+	in := `{"reviewedOn": "2026-12-09", "outcome": "RESIDUAL_ACCEPTED", "note": "Accepted", "nextReviewOn": "2027-06-09",
 	  "reviewerIds": ["` + idReviewer + `"]}`
 	out, _, err := runCLI(t, in, "kazan", "compliance", "risk", "review", "add", "krsk-07")
 	if err != nil || out != `Reviewed risk KRSK-07 "Single source" (`+idKRSK07+"): approval APPROVED, next review 2027-06-09\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
-	want := `{"nextReviewAt":"2027-06-09","note":"Accepted","outcome":"RESIDUAL_ACCEPTED","reviewedOn":"2026-12-09",` +
+	want := `{"nextReviewOn":"2027-06-09","note":"Accepted","outcome":"RESIDUAL_ACCEPTED","reviewedOn":"2026-12-09",` +
 		`"reviewerIds":["` + idReviewer + `"],"version":4}`
 	if body := api.Request(reviewRoute(idKRSK07)).Body; body != want {
 		t.Errorf("body = %s", body)
@@ -62,11 +62,11 @@ func TestRiskReviewAddWithVersionSendsStdinUnchanged(t *testing.T) {
 	api := newWriteAPI(t)
 	serveItem(api, risksURL, "KRSK-07", idKRSK07, krsk07JSON)
 	api.Respond(reviewRoute(idKRSK07), http.StatusCreated, one(krsk07Reviewed()))
-	in := `{"version": 3, "reviewedOn": "2026-12-09", "outcome": "NO_CHANGE", "note": "Same", "nextReviewAt": "2027-06-09"}`
+	in := `{"version": 3, "reviewedOn": "2026-12-09", "outcome": "NO_CHANGE", "note": "Same", "nextReviewOn": "2027-06-09"}`
 	if _, _, err := runCLI(t, in, "kazan", "compliance", "risk", "review", "add", "KRSK-07"); err != nil {
 		t.Fatal(err)
 	}
-	want := `{"version":3,"reviewedOn":"2026-12-09","outcome":"NO_CHANGE","note":"Same","nextReviewAt":"2027-06-09"}`
+	want := `{"version":3,"reviewedOn":"2026-12-09","outcome":"NO_CHANGE","note":"Same","nextReviewOn":"2027-06-09"}`
 	if body := api.Request(reviewRoute(idKRSK07)).Body; body != want {
 		t.Errorf("body = %s", body)
 	}
@@ -77,7 +77,7 @@ func TestRiskReviewAddStaleVersionSaysTheRiskChanged(t *testing.T) {
 	serveItem(api, risksURL, "KRSK-07", idKRSK07, krsk07JSON)
 	api.Respond(reviewRoute(idKRSK07), http.StatusConflict,
 		`{"success":false,"error":{"code":"KAZ_STA_033","message":"changed","errorValues":{"riskId":"`+idKRSK07+`","version":"6"}}}`)
-	_, _, err := runCLI(t, `{"reviewedOn": "2026-12-09", "outcome": "CHANGED", "note": "x", "nextReviewAt": "2027-01-09"}`,
+	_, _, err := runCLI(t, `{"reviewedOn": "2026-12-09", "outcome": "CHANGED", "note": "x", "nextReviewOn": "2027-01-09"}`,
 		"kazan", "compliance", "risk", "review", "add", "KRSK-07")
 	if err == nil || err.Error() != "risk KRSK-07 changed since you read it (now version 6), run get again" {
 		t.Errorf("err = %v", err)
@@ -91,7 +91,7 @@ func TestRiskReviewAddJSONIsThePost(t *testing.T) {
 	var buf bytes.Buffer
 	jsonout.Start(&buf)
 	t.Cleanup(jsonout.Stop)
-	in := `{"reviewedOn": "2026-12-09", "outcome": "APPROVED", "note": "Plan approved", "nextReviewAt": "2027-06-09"}`
+	in := `{"reviewedOn": "2026-12-09", "outcome": "APPROVED", "note": "Plan approved", "nextReviewOn": "2027-06-09"}`
 	if _, _, err := runCLI(t, in, "kazan", "compliance", "risk", "review", "add", "KRSK-07"); err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,7 @@ func TestRiskReviewAddJSONIsThePost(t *testing.T) {
 func TestRiskReviewAddRefusals(t *testing.T) {
 	args := []string{"kazan", "compliance", "risk", "review", "add", "KRSK-07"}
 	assertWriteRefused(t, `{"reviewedOn": "2026-12-09", "comment": "x"}`, `unknown field "comment"`, args...)
-	assertWriteRefused(t, `{"reviewedOn": "2026-12-09", "nextReviewOn": "2027-06-09"}`, `Did you mean "nextReviewAt"?`, args...)
+	assertWriteRefused(t, `{"reviewedOn": "2026-12-09", "nextReviewAt": "2027-06-09"}`, `Did you mean "nextReviewOn"?`, args...)
 	assertWriteRefused(t, `{"note": "x"`, "stdin is not valid JSON", args...)
 	assertWriteRefused(t, `[{"note": "x"}]`, "stdin must hold one JSON object", args...)
 	assertWriteRefused(t, "", "no JSON on stdin", args...)
@@ -158,9 +158,9 @@ func TestRiskReviewListWithoutReviews(t *testing.T) {
 // the table shows both review dates.
 func TestRiskListReviewOverdueSendsTheFilter(t *testing.T) {
 	api := newAPI(t)
-	api.Respond("GET "+risksURL+"?reviewOverdue=true&sortBy=nextReviewAt&sortDirection=ASC", http.StatusOK,
+	api.Respond("GET "+risksURL+"?reviewOverdue=true&sortBy=nextReviewOn&sortDirection=ASC", http.StatusOK,
 		data(krsk01JSON, krsk07Reviewed()))
-	out, _, err := runCLI(t, "", "kazan", "compliance", "risk", "list", "--review-overdue", "--sort-by", "nextReviewAt",
+	out, _, err := runCLI(t, "", "kazan", "compliance", "risk", "list", "--review-overdue", "--sort-by", "nextReviewOn",
 		"--sort-dir", "asc")
 	if err != nil {
 		t.Fatal(err)
@@ -201,6 +201,21 @@ func TestRiskGetPrintsTheReviewDates(t *testing.T) {
 		if !strings.Contains(out, s) {
 			t.Errorf("out lacks %q:\n%s", s, out)
 		}
+	}
+}
+
+// The API decides whether a review is overdue; the detail marks the next review day with it.
+func TestRiskGetMarksAnOverdueReview(t *testing.T) {
+	api := newAPI(t)
+	overdue := strings.Replace(krsk07Reviewed(), `"nextReviewOn":"2027-06-09","reviews"`,
+		`"nextReviewOn":"2026-12-01","reviewOverdue":true,"reviews"`, 1)
+	serveItem(api, risksURL, "KRSK-07", idKRSK07, overdue)
+	out, _, err := runCLI(t, "", "kazan", "compliance", "risk", "get", "KRSK-07")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "Next review:     2026-12-01 (overdue)\n"; !strings.Contains(out, want) {
+		t.Errorf("out lacks %q:\n%s", want, out)
 	}
 }
 

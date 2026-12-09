@@ -186,7 +186,7 @@ func PrintRisks(out io.Writer, list []client.ComplianceRisk) error {
 		}
 		_, _ = fmt.Fprintf(w, "%s\t%d\t%s\t%d×%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", guardrail.OneLine(r.Key), r.Score,
 			guardrail.OneLine(r.Level), r.Likelihood, r.Impact, guardrail.OneLine(r.Treatment), orDash(r.ResidualLevel),
-			guardrail.OneLine(r.Status), guardrail.OneLine(r.Approval), orDash(r.LastReviewedAt), orDash(r.NextReviewAt),
+			guardrail.OneLine(r.Status), guardrail.OneLine(r.Approval), orDash(r.LastReviewedOn), orDash(r.NextReviewOn),
 			guardrail.OneLine(r.OwnerRole), joinKeys(keys), guardrail.OneLine(r.Title))
 	}
 	return w.Flush()
@@ -215,8 +215,12 @@ func PrintRisk(out io.Writer, r client.ComplianceRisk) {
 		approval += " by " + guardrail.OneLine(*r.ApprovedBy)
 	}
 	line("Approval:", approval)
-	line("Last review:", orDash(r.LastReviewedAt))
-	line("Next review:", orDash(r.NextReviewAt))
+	line("Last review:", orDash(r.LastReviewedOn))
+	nextReview := orDash(r.NextReviewOn)
+	if r.ReviewOverdue {
+		nextReview += " (overdue)"
+	}
+	line("Next review:", nextReview)
 	if r.AcceptanceJustification != nil && *r.AcceptanceJustification != "" {
 		line("Acceptance:", guardrail.OneLine(*r.AcceptanceJustification))
 	}

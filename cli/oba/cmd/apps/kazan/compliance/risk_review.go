@@ -14,7 +14,7 @@ import (
 const riskReviewAddHelp = `Records one review of a risk from one JSON object on stdin and prints the risk's approval and
 next review date after it. The keys are the API's field names and the values go to the API
 unchanged; a key the API does not know is refused before anything is sent. Dates are written as
-YYYY-MM-DD. "reviewedOn", "outcome", "note" and "nextReviewAt" are required; nextReviewAt lies
+YYYY-MM-DD. "reviewedOn", "outcome", "note" and "nextReviewOn" are required; nextReviewOn lies
 after reviewedOn and at most 24 months after it. "reviewerIds" holds the user ids of the
 reviewers, at most 10; without them you are the reviewer.
 
@@ -32,7 +32,7 @@ Agents and scripts pass the object as a quoted heredoc: stdin does not show in '
 quoted 'EOF' stops the shell from expanding $ and backticks inside it:
 
   oba kazan compliance risk review add KRSK-07 <<'EOF'
-  {"reviewedOn": "2026-12-09", "outcome": "RESIDUAL_ACCEPTED", "nextReviewAt": "2027-06-09",
+  {"reviewedOn": "2026-12-09", "outcome": "RESIDUAL_ACCEPTED", "nextReviewOn": "2027-06-09",
    "note": "Residual MEDIUM accepted by the CISO in the weekly ISMS meeting."}
   EOF
 

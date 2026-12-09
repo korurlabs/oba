@@ -34,7 +34,7 @@ type ComplianceRiskReview struct {
 	ReviewedOn   string                   `json:"reviewedOn"`
 	Outcome      string                   `json:"outcome"`
 	Note         string                   `json:"note"`
-	NextReviewAt string                   `json:"nextReviewAt"`
+	NextReviewOn string                   `json:"nextReviewOn"`
 	Reviewers    []ComplianceRiskReviewer `json:"reviewers"`
 	CreatedByID  string                   `json:"createdById"`
 	CreatedAt    string                   `json:"createdAt"`
@@ -43,8 +43,9 @@ type ComplianceRiskReview struct {
 // ComplianceRisk is one risk of the register. As a list row (ComplianceRiskListResponse) it has no
 // version and no id lists; the detail of GET by id, POST and PUT (ComplianceRiskDetailResponse)
 // adds AssetIDs, ControlIDs and VulnerabilityIDs, the stored link sets an update sends back,
-// Version and the review history, newest first. LastReviewedAt and NextReviewAt are dates set by
-// the latest review, null before the first one. Score is likelihood × impact and Level its band, both derived by the API. Controls are
+// Version and the review history, newest first. LastReviewedOn and NextReviewOn are dates set by
+// the latest review, null before the first one. ReviewOverdue says whether the next review day has
+// passed or was never set, decided by the API on the business calendar. Score is likelihood × impact and Level its band, both derived by the API. Controls are
 // the organization's controls chosen to treat the risk; Requirements are the distinct requirements
 // those controls meet, derived by the API and never sent. Raw keeps the risk as the API sent it.
 type ComplianceRisk struct {
@@ -74,8 +75,9 @@ type ComplianceRisk struct {
 	AssetIDs                []string                      `json:"assetIds"`
 	ControlIDs              []string                      `json:"controlIds"`
 	VulnerabilityIDs        []string                      `json:"vulnerabilityIds"`
-	LastReviewedAt          *string                       `json:"lastReviewedAt"`
-	NextReviewAt            *string                       `json:"nextReviewAt"`
+	LastReviewedOn          *string                       `json:"lastReviewedOn"`
+	NextReviewOn            *string                       `json:"nextReviewOn"`
+	ReviewOverdue           bool                          `json:"reviewOverdue"`
 	Reviews                 []ComplianceRiskReview        `json:"reviews"`
 	Version                 int64                         `json:"version"`
 	UpdatedAt               string                        `json:"updatedAt"`

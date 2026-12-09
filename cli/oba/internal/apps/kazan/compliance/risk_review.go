@@ -64,7 +64,7 @@ func RiskReviewItems(r client.ComplianceRisk) ([]json.RawMessage, error) {
 // date of its next review.
 func PrintRiskReviewed(out io.Writer, r client.ComplianceRisk) {
 	_, _ = fmt.Fprintf(out, "Reviewed risk %s: approval %s, next review %s\n", RiskLabel(r),
-		guardrail.OneLine(r.Approval), orDash(r.NextReviewAt))
+		guardrail.OneLine(r.Approval), orDash(r.NextReviewOn))
 }
 
 // PrintRiskReviews writes the review history, newest first as the API orders it, or "No reviews
@@ -86,7 +86,7 @@ func PrintRiskReviews(out io.Writer, reviews []client.ComplianceRiskReview) erro
 			reviewers = strings.Join(names, ", ")
 		}
 		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", guardrail.OneLine(rv.ReviewedOn), guardrail.OneLine(rv.Outcome),
-			reviewers, guardrail.OneLine(rv.NextReviewAt), shortenNote(rv.Note))
+			reviewers, guardrail.OneLine(rv.NextReviewOn), shortenNote(rv.Note))
 	}
 	return w.Flush()
 }

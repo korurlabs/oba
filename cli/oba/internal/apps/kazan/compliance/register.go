@@ -30,7 +30,7 @@ var (
 	AssetSortFields = []string{"key", "name", "category", "status", "updatedAt", "source", "discoveryStatus",
 		"resourceType", "firstSeenAt", "lastSeenAt"}
 	RiskSortFields = []string{"key", "title", "score", "likelihood", "impact", "status", "treatment", "updatedAt",
-		"nextReviewAt"}
+		"nextReviewOn"}
 	EvidenceSortFields = []string{"key", "title", "type", "collectedAt", "validUntil", "updatedAt"}
 )
 

@@ -50,7 +50,7 @@ func newRiskListCmd() *cobra.Command {
 			"  oba kazan compliance risk list --treatment acceptance\n" +
 			"  oba kazan compliance risk list --asset KAST-03 --status open\n" +
 			"  oba kazan compliance risk list --control KCTL-01\n" +
-			"  oba kazan compliance risk list --review-overdue --sort-by nextReviewAt --sort-dir ASC\n" +
+			"  oba kazan compliance risk list --review-overdue --sort-by nextReviewOn --sort-dir ASC\n" +
 			"  oba kazan compliance risk list --requirement A.8.13 --sort-by key --sort-dir ASC --json",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
