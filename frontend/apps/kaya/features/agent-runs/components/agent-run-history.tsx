@@ -18,7 +18,7 @@ import {
 } from "../lib/agent-run-state";
 import { AgentRunState, type AgentRunQueueResponse, type AgentRunResponse } from "../schemas";
 import { AgentRunError } from "./agent-run-error";
-import { RUN_KIND_LABELS, RUN_STATE_BADGES, runAgentName } from "./agent-run-data";
+import { RUN_STATE_VARIANTS, runAgentName } from "./agent-run-data";
 
 export type AgentRunHistoryProps = {
   boardId: string;
@@ -43,22 +43,23 @@ export function AgentRunHistory({
   canRetry,
   queue,
 }: AgentRunHistoryProps) {
+  const t = useTranslations("agentRuns");
   const cancel = useCancelAgentRun(boardId, ticketId);
   const retry = useRetryAgentRun(boardId, ticketId);
   const ordered = runsNewestFirst(runs);
 
   return (
     <section className="flex flex-col gap-2" aria-labelledby="agent-runs-title">
-      <h2 id="agent-runs-title">Runs</h2>
+      <h2 id="agent-runs-title">{t("history.title")}</h2>
       {ordered.length === 0 ? (
-        <p className="text-muted-foreground text-sm">No agent runs yet.</p>
+        <p className="text-muted-foreground text-sm">{t("history.empty")}</p>
       ) : (
         <ul className="divide-y rounded-md border">
           {ordered.map((run: AgentRunResponse, index: number) => (
             <AgentRunRow
               key={run.id}
               run={run}
-              agent={runAgentName(run)}
+              agent={runAgentName(t, run)}
               onCancel={isOpenRun(run) ? () => cancel.mutate(run.id) : undefined}
               isCancelling={cancel.isPending && cancel.variables === run.id}
               onRetry={canRetry && index === 0 ? () => retry.mutate() : undefined}
@@ -68,10 +69,8 @@ export function AgentRunHistory({
           ))}
         </ul>
       )}
-      {cancel.isError && <AgentRunError error={cancel.error} title="The run was not cancelled." />}
-      {retry.isError && (
-        <AgentRunError error={retry.error} title="The run was not started again." />
-      )}
+      {cancel.isError && <AgentRunError error={cancel.error} title={t("history.cancelFailed")} />}
+      {retry.isError && <AgentRunError error={retry.error} title={t("history.retryFailed")} />}
     </section>
   );
 }
@@ -93,27 +92,28 @@ function AgentRunRow({
   isRetrying: boolean;
   queue?: AgentRunQueueResponse | null;
 }) {
+  const t = useTranslations("agentRuns.history");
+  const tRuns = useTranslations("agentRuns");
   const tQueue = useTranslations("agentRuns.queue");
-  const state = RUN_STATE_BADGES[run.state];
   const session = runSessionLink(run);
   const times: [string, string | null | undefined][] = [
-    ["Created", run.createdAt],
-    ["Started", run.startedAt],
-    ["Finished", run.finishedAt],
-    ["Deadline", run.state === AgentRunState.RUNNING ? run.deadlineAt : null],
+    ["created", run.createdAt],
+    ["started", run.startedAt],
+    ["finished", run.finishedAt],
+    ["deadline", run.state === AgentRunState.RUNNING ? run.deadlineAt : null],
   ];
 
   return (
     <li className="flex flex-col gap-1.5 px-3 py-2">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-medium">{RUN_KIND_LABELS[run.kind]}</span>
-        <Badge variant={state.variant}>{state.label}</Badge>
+        <span className="text-sm font-medium">{tRuns(`kind.${run.kind}`)}</span>
+        <Badge variant={RUN_STATE_VARIANTS[run.state]}>{tRuns(`state.${run.state}`)}</Badge>
         {run.waiting && <StateBadge state="waiting" />}
         <span className="text-muted-foreground text-xs">{agent}</span>
         {session !== null &&
           (session.inKaya ? (
             <Link href={session.href} className="text-primary text-xs font-medium hover:underline">
-              Open session
+              {tRuns("openSession")}
             </Link>
           ) : (
             <a
@@ -122,7 +122,7 @@ function AgentRunRow({
               rel="noopener noreferrer"
               className="text-primary inline-flex items-center gap-1 text-xs font-medium hover:underline"
             >
-              Open session
+              {tRuns("openSession")}
               <ExternalLink className="size-3" aria-hidden />
             </a>
           ))}
@@ -135,7 +135,7 @@ function AgentRunRow({
               onClick={onRetry}
               disabled={isRetrying}
             >
-              Retry
+              {t("retry")}
             </Button>
           )}
           {onCancel && (
@@ -146,7 +146,7 @@ function AgentRunRow({
               onClick={onCancel}
               disabled={isCancelling}
             >
-              Cancel run
+              {t("cancel")}
             </Button>
           )}
         </span>
@@ -154,26 +154,29 @@ function AgentRunRow({
       <p className="text-muted-foreground flex flex-wrap gap-x-3 text-xs">
         {times
           .filter((entry): entry is [string, string] => typeof entry[1] === "string")
-          .map(([label, value]: [string, string]) => (
-            <span key={label}>
-              {label}: {dateTimeText(value)}
-            </span>
+          .map(([key, value]: [string, string]) => (
+            <span key={key}>{t(key, { time: dateTimeText(value) })}</span>
           ))}
       </p>
       <p className="text-muted-foreground flex flex-wrap gap-x-3 text-xs">
         {run.workflowPath !== null && (
           <span className="break-all">
-            Workflow: <code className="font-mono">{run.workflowPath}</code>
+            {t.rich("workflow", {
+              path: run.workflowPath,
+              code: (chunks) => <code className="font-mono">{chunks}</code>,
+            })}
           </span>
         )}
         {/* A release page is one repository's, and the run names no repository, so the number stays plain text. */}
         <span>
-          {run.releaseNumber !== null ? `Release ${run.releaseNumber}` : "Release not reported"}
+          {run.releaseNumber !== null
+            ? t("release", { number: String(run.releaseNumber) })
+            : t("releaseNotReported")}
         </span>
       </p>
       {run.failureReason && (
         <p className="text-xs break-words whitespace-pre-wrap">
-          <span className="text-muted-foreground font-medium">Reason: </span>
+          <span className="text-muted-foreground font-medium">{t("reason")} </span>
           {run.failureReason}
         </p>
       )}

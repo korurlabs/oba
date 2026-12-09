@@ -30,6 +30,114 @@
       },
       "fired": "{count, plural, one {Fired once so far; the next fire is pending.} other {Fired # times so far; the next fire is pending.}}",
       "notFired": "Not fired yet: its agent may be at its limit of open runs or fires."
+    },
+    "kind": {
+      "PLAN": "Plan",
+      "BUILD": "Build"
+    },
+    "state": {
+      "QUEUED": "Queued",
+      "RUNNING": "Running",
+      "SUCCEEDED": "Succeeded",
+      "FAILED": "Failed",
+      "TIMED_OUT": "Timed out",
+      "CANCELLED": "Cancelled"
+    },
+    "superseded": "Superseded",
+    "pullRequestState": {
+      "OPEN": "Open",
+      "MERGED": "Merged",
+      "CLOSED": "Closed"
+    },
+    "ci": {
+      "PENDING": "CI running",
+      "GREEN": "CI passed",
+      "RED": "CI failed",
+      "NONE": "No CI"
+    },
+    "agentName": "Agent {id}",
+    "openSession": "Open session",
+    "list": {
+      "title": "Runs",
+      "description": "The plan and build runs agents make for Kazan tickets. Open a run's ticket to start, cancel or retry it.",
+      "agent": "Agent",
+      "state": "State",
+      "kind": "Kind",
+      "agentsFailed": "The agents could not be loaded: {reason}",
+      "cannotShow": "The runs cannot be shown",
+      "loadFailed": "Could not load the runs",
+      "loading": "Loading the runs",
+      "emptyTitle": "No runs yet",
+      "emptyDescription": "Runs appear when an agent assigned to a Kazan ticket plans or builds it.",
+      "filteredTitle": "No run matches",
+      "filteredDescription": "No run matches these filters.",
+      "pageNoun": "runs"
+    },
+    "columns": {
+      "ticket": "Ticket",
+      "kind": "Kind",
+      "state": "State",
+      "agent": "Agent",
+      "session": "Session",
+      "pullRequest": "Pull request",
+      "created": "Created",
+      "started": "Started",
+      "finished": "Finished"
+    },
+    "ticket": {
+      "title": "Agent runs of a ticket",
+      "back": "Runs",
+      "cannotShow": "This ticket's runs cannot be shown",
+      "loadFailed": "Could not load the agent runs",
+      "loading": "Loading the agent runs"
+    },
+    "start": {
+      "capReached": "Not started: an agent makes at most {cap} plans for a ticket in {hours} hours. Try again later.",
+      "title": "Start a plan run",
+      "noAgents": "No agent assigned to this ticket is one you may start. Only an admin or owner of the organization, or the agent's owner, may start an agent.",
+      "agent": "Agent",
+      "submit": "Start",
+      "note": "Only an agent assigned to the ticket starts, on a ticket in TODO; Kaya refuses any other.",
+      "failed": "The run was not started."
+    },
+    "history": {
+      "title": "Runs",
+      "empty": "No agent runs yet.",
+      "retry": "Retry",
+      "cancel": "Cancel run",
+      "created": "Created: {time}",
+      "started": "Started: {time}",
+      "finished": "Finished: {time}",
+      "deadline": "Deadline: {time}",
+      "workflow": "Workflow: <code>{path}</code>",
+      "release": "Release {number}",
+      "releaseNotReported": "Release not reported",
+      "reason": "Reason:",
+      "cancelFailed": "The run was not cancelled.",
+      "retryFailed": "The run was not started again."
+    },
+    "plans": {
+      "title": "Plans",
+      "review": "Review plan v{version}",
+      "openInPlans": "Open in Plans",
+      "feedbackFailed": "The feedback could not be loaded, so each version shows only its decision: {reason}",
+      "version": "Plan v{version}",
+      "ticketChangedTitle": "The ticket changed after this plan",
+      "ticketChanged": "The agent planned from the title and description below. Check that the plan still fits the ticket before you decide.",
+      "servedTitle": "Title the plan used:",
+      "servedDescription": "Description the plan used:",
+      "files": "Files it will change",
+      "noFiles": "No files named.",
+      "feedback": "Feedback",
+      "decidedBy": "Decided by {decider} on {time}",
+      "decided": "Decided on {time}",
+      "comment": "Comment:"
+    },
+    "pullRequest": {
+      "title": "Pull request",
+      "openOnGitHub": "Open on GitHub",
+      "branch": "Branch <code>{branch}</code>.",
+      "reviewOnGitHub": "Review it on GitHub: the agent's session watches the pull request and acts on new review comments and failed checks."
     }
   },
   "pages": {

@@ -26,7 +26,7 @@ import { useAgentRuns } from "../hooks/use-agent-runs";
 import { agentRunErrorText } from "../lib/agent-run-errors";
 import { queueReasonText, runSessionLink, safeHttpsUrl } from "../lib/agent-run-state";
 import { AGENT_RUN_ERROR_CODES, type AgentRunListResponse } from "../schemas";
-import { RUN_KIND_LABELS, RUN_STATE_BADGES, runAgentName, ticketRunsHref } from "./agent-run-data";
+import { RUN_STATE_VARIANTS, runAgentName, ticketRunsHref } from "./agent-run-data";
 import {
   NO_RUN_FILTERS,
   agentOptions,
@@ -72,25 +72,25 @@ export type RunRowsProps = {
 
 /** The runs as table rows, in the order the API answers: newest first. */
 export function RunRows({ runs, now }: RunRowsProps) {
+  const t = useTranslations("agentRuns");
   const tQueue = useTranslations("agentRuns.queue");
   return (
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Ticket</TableHead>
-          <TableHead>Kind</TableHead>
-          <TableHead>State</TableHead>
-          <TableHead>Agent</TableHead>
-          <TableHead>Session</TableHead>
-          <TableHead>Pull request</TableHead>
-          <TableHead>Created</TableHead>
-          <TableHead>Started</TableHead>
-          <TableHead>Finished</TableHead>
+          <TableHead>{t("columns.ticket")}</TableHead>
+          <TableHead>{t("columns.kind")}</TableHead>
+          <TableHead>{t("columns.state")}</TableHead>
+          <TableHead>{t("columns.agent")}</TableHead>
+          <TableHead>{t("columns.session")}</TableHead>
+          <TableHead>{t("columns.pullRequest")}</TableHead>
+          <TableHead>{t("columns.created")}</TableHead>
+          <TableHead>{t("columns.started")}</TableHead>
+          <TableHead>{t("columns.finished")}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         {runs.map((run: AgentRunListResponse) => {
-          const state = RUN_STATE_BADGES[run.state];
           const session = runSessionLink(run);
           const pullRequest = safeHttpsUrl(run.pullRequestUrl);
           return (
@@ -98,10 +98,10 @@ export function RunRows({ runs, now }: RunRowsProps) {
               <TableCell className="whitespace-nowrap">
                 <TicketCell run={run} />
               </TableCell>
-              <TableCell className="whitespace-nowrap">{RUN_KIND_LABELS[run.kind]}</TableCell>
+              <TableCell className="whitespace-nowrap">{t(`kind.${run.kind}`)}</TableCell>
               <TableCell>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <Badge variant={state.variant}>{state.label}</Badge>
+                  <Badge variant={RUN_STATE_VARIANTS[run.state]}>{t(`state.${run.state}`)}</Badge>
                   {run.waiting && <StateBadge state="waiting" />}
                 </div>
                 {run.queue && (
@@ -110,14 +110,14 @@ export function RunRows({ runs, now }: RunRowsProps) {
                   </span>
                 )}
               </TableCell>
-              <TableCell className="whitespace-nowrap">{runAgentName(run)}</TableCell>
+              <TableCell className="whitespace-nowrap">{runAgentName(t, run)}</TableCell>
               <TableCell className="whitespace-nowrap">
                 {session !== null && (
                   <Link
                     href={session.href}
                     className="text-primary text-xs font-medium hover:underline"
                   >
-                    Open session
+                    {t("openSession")}
                   </Link>
                 )}
               </TableCell>
@@ -168,24 +168,22 @@ export function RunsPage() {
   const onChange = (change: Partial<AgentRunFilterParams>) =>
     void setFilters({ ...change, page: 1 });
   const agentsError =
-    agents.error === null ? null : `The agents could not be loaded: ${describeError(agents.error)}`;
+    agents.error === null ? null : t("list.agentsFailed", { reason: describeError(agents.error) });
   const cannotShow =
     runs.error instanceof KayaApiError &&
     runs.error.code === AGENT_RUN_ERROR_CODES.notAdminOrAgentOwner;
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeading
-        title="Runs"
-        description="The plan and build runs agents make for Kazan tickets. Open a run's ticket to start, cancel or retry it."
-      />
+      <PageHeading title={t("list.title")} description={t("list.description")} />
       <ListToolbar
         filters={
           <FilterPopover
             categories={runFilterCategories(
+              t,
               filters,
               onChange,
-              agentOptions(agents.data?.data ?? [], rows),
+              agentOptions(t, agents.data?.data ?? [], rows),
               agentsError
             )}
             onClear={() => onChange(NO_RUN_FILTERS)}
@@ -195,12 +193,12 @@ export function RunsPage() {
       />
       {runs.error !== null && runs.data === undefined ? (
         <LoadError
-          title={cannotShow ? "The runs cannot be shown" : "Could not load the runs"}
+          title={t(cannotShow ? "list.cannotShow" : "list.loadFailed")}
           message={agentRunErrorText(tErrors, runs.error)}
           onRetry={() => void runs.refetch()}
         />
       ) : runs.data === undefined ? (
-        <TableLoading label="Loading the runs" />
+        <TableLoading label={t("list.loading")} />
       ) : (
         <>
           {runs.error !== null && (
@@ -213,11 +211,10 @@ export function RunsPage() {
               filtered={hasActiveRunFilter(filters) || filters.page > 1}
               onClearFilters={() => onChange(NO_RUN_FILTERS)}
               labels={{
-                emptyTitle: "No runs yet",
-                emptyDescription:
-                  "Runs appear when an agent assigned to a Kazan ticket plans or builds it.",
-                filteredTitle: "No run matches",
-                filteredDescription: "No run matches these filters.",
+                emptyTitle: t("list.emptyTitle"),
+                emptyDescription: t("list.emptyDescription"),
+                filteredTitle: t("list.filteredTitle"),
+                filteredDescription: t("list.filteredDescription"),
                 clearFilters: CLEAR_FILTERS_LABEL,
               }}
             />
@@ -228,7 +225,7 @@ export function RunsPage() {
       )}
       <ListPagination
         pagination={runs.data?.pagination ?? null}
-        noun="runs"
+        noun={t("list.pageNoun")}
         onPageChange={(page: number) => void setFilters({ page })}
       />
     </div>

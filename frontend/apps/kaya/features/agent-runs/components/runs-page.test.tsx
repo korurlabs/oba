@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
-import { NextIntlClientProvider } from "next-intl";
+import { NextIntlClientProvider, createTranslator, type Messages } from "next-intl";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -255,7 +255,10 @@ describe("run list filters", () => {
    * sorted by name.
    */
   test("offers the organization's agents and the agents of the rows, once each, by name", () => {
+    const runMessages: Messages = appMessages;
+    const t = createTranslator({ locale: "en", messages: runMessages, namespace: "agentRuns" });
     const options = agentOptions(
+      t,
       [{ id: "agent-2", name: "Zulu Bot" }],
       [row(), row({ id: "run-2", agentUserId: "agent-2", agentName: "Zulu Bot" })]
     );
