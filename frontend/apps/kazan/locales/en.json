@@ -2705,6 +2705,8 @@
         "validityInvalid": "Valid until cannot be before the collection date.",
         "controlNotFound": "A linked control no longer exists.",
         "drillTicketInvalid": "Choose a drill ticket of this organization. This ticket is not a drill, or you cannot see it.",
+        "ticketIsDrill": "This ticket is a drill. Record it as a Drill evidence, which keeps the control the drill exercises.",
+        "drillControlMissing": "A drill evidence must keep the control its drill ticket exercises. Add that control again.",
         "stale": "This evidence was changed by someone else. The latest version is loaded; make your change again."
       },
       "toast": {

@@ -162,6 +162,16 @@ export const EVIDENCE_ERROR_CODES = {
    * get the same answer, so a hidden ticket does not leak.
    */
   drillTicketInvalid: "KAZ_VAL_087",
+  /**
+   * A ticket evidence cites a drill ticket (422): a drill is proven by a drill
+   * evidence, which ties it to the control the drill exercises.
+   */
+  ticketIsDrill: "KAZ_VAL_091",
+  /**
+   * The controls of a drill evidence leave out the control the drill ticket
+   * exercises (422). `errorValues.controlId` names that control.
+   */
+  drillControlMissing: "KAZ_VAL_092",
   /** Someone changed the evidence after this copy was read (409); nothing was written. */
   stale: "KAZ_STA_034",
   /** The member is not an organization admin (403). */

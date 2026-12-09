@@ -15,11 +15,13 @@ let runParams: BackupRunListParams | undefined;
 let ticketParams: Record<string, unknown> | undefined;
 let runs: BackupRunListResponse[];
 let pickerOptions: Record<string, SelectOption[]>;
+let ticketKeyLookup: { key: string | null | undefined; enabled: boolean | undefined } | undefined;
 
 const actualDialog = { ...(await import("@/components/ui/dialog")) };
 const actualForm = { ...(await import("@oba/shared/features/form")) };
 const actualBackups = { ...(await import("@/features/backups/hooks/use-backups")) };
 const actualAllTickets = { ...(await import("@/features/all-tickets/hooks/use-all-tickets")) };
+const actualTicketByKey = { ...(await import("@/features/all-tickets/hooks/use-ticket-by-key")) };
 const actualEvidence = { ...(await import("../hooks/use-evidence")) };
 const actualControls = { ...(await import("../hooks/use-controls")) };
 const passthrough = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
@@ -81,6 +83,19 @@ mock.module("@/features/all-tickets/hooks/use-all-tickets", () => ({
     };
   },
 }));
+mock.module("@/features/all-tickets/hooks/use-ticket-by-key", () => ({
+  ...actualTicketByKey,
+  useTicketByKey: (key: string | null | undefined, options?: { enabled?: boolean }) => {
+    ticketKeyLookup = { key, enabled: options?.enabled };
+    return {
+      isPending: false,
+      isError: false,
+      isFetching: false,
+      refetch: () => undefined,
+      data: undefined,
+    };
+  },
+}));
 mock.module("../hooks/use-evidence", () => ({
   ...actualEvidence,
   useCreateEvidence: idleMutation,
@@ -108,6 +123,7 @@ afterAll(() => {
   mock.module("@oba/shared/features/form", () => actualForm);
   mock.module("@/features/backups/hooks/use-backups", () => actualBackups);
   mock.module("@/features/all-tickets/hooks/use-all-tickets", () => actualAllTickets);
+  mock.module("@/features/all-tickets/hooks/use-ticket-by-key", () => actualTicketByKey);
   mock.module("../hooks/use-evidence", () => actualEvidence);
   mock.module("../hooks/use-controls", () => actualControls);
 });
@@ -174,6 +190,7 @@ beforeEach(() => {
   ticketParams = undefined;
   runs = [];
   pickerOptions = {};
+  ticketKeyLookup = undefined;
   detail = { ...row, controlIds: [], version: 1 };
 });
 
@@ -243,6 +260,24 @@ describe("EvidenceDialog ticket picker", () => {
       { value: "t-1", label: "OPS-7 Restore drill" },
       { value: "t-9", label: "OPS-9 · Failover drill" },
     ]);
+  });
+
+  test("a drill evidence looks its stored drill ticket up by key, for the control to keep", () => {
+    detail = {
+      ...detail,
+      type: "DRILL",
+      ticketId: "t-1",
+      ticketKey: "OPS-7",
+      ticketTitle: "Restore drill",
+    };
+    render();
+    expect(ticketKeyLookup).toEqual({ key: "OPS-7", enabled: true });
+  });
+
+  test("a ticket evidence reads no drill control", () => {
+    detail = { ...detail, type: "TICKET", ticketId: "t-1", ticketKey: "OPS-7", ticketTitle: "X" };
+    render();
+    expect(ticketKeyLookup?.enabled).toBe(false);
   });
 
   test("a ticket evidence asks for tickets of every type", () => {

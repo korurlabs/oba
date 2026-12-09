@@ -13,6 +13,7 @@ import {
   type AssetFormValues,
   type AssetCreateRequest,
   type AssetUpdateRequest,
+  type EvidenceControl,
   type EvidenceDetailResponse,
   type EvidenceFormInput,
   type EvidenceFormValues,
@@ -245,6 +246,30 @@ export function evidenceFormDefaults(evidence?: EvidenceDetailResponse): Evidenc
 /** True for the types whose source is a ticket: a ticket, or a drill ticket. */
 export function citesTicket(type: EvidenceType): boolean {
   return type === EvidenceType.TICKET || type === EvidenceType.DRILL;
+}
+
+/**
+ * The control a drill ticket exercises, read from the listed tickets: null
+ * when the ticket is not among them or has no control, which the reader
+ * cannot tell apart from a control hidden from them.
+ */
+export function drillTicketControl(
+  ticketId: string,
+  tickets: readonly { id: string; control?: EvidenceControl | null }[]
+): EvidenceControl | null {
+  if (ticketId === "") return null;
+  return tickets.find((ticket) => ticket.id === ticketId)?.control ?? null;
+}
+
+/**
+ * The control ids with the drill's control added when it is missing. A drill
+ * evidence whose controls leave out the control the drill exercises is
+ * refused on save, so the form starts from a set that holds it. The same
+ * array comes back when it already holds the control.
+ */
+export function withDrillControl(controlIds: string[], drillControlId: string): string[] {
+  if (controlIds.includes(drillControlId)) return controlIds;
+  return [...controlIds, drillControlId];
 }
 
 /** The request body: only the source of the chosen type is set, the others are null. */

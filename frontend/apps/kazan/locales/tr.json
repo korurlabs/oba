@@ -2705,6 +2705,8 @@
         "validityInvalid": "Geçerlilik bitişi toplama tarihinden önce olamaz.",
         "controlNotFound": "Bağlı bir kontrol artık yok.",
         "drillTicketInvalid": "Bu organizasyona ait bir tatbikat talebi seçin. Bu talep bir tatbikat değil veya onu göremiyorsunuz.",
+        "ticketIsDrill": "Bu talep bir tatbikat. Onu, tatbikatın sınadığı kontrolü koruyan Tatbikat türünde bir kanıt olarak kaydedin.",
+        "drillControlMissing": "Bir tatbikat kanıtı, tatbikat talebinin sınadığı kontrolü korumalıdır. O kontrolü yeniden ekleyin.",
         "stale": "Bu kanıt başka biri tarafından değiştirildi. En son sürüm yüklendi; değişikliğinizi yeniden yapın."
       },
       "toast": {

@@ -2705,6 +2705,8 @@
         "validityInvalid": "Geldig tot kan niet vóór de verzameldatum liggen.",
         "controlNotFound": "Een gekoppelde beheersmaatregel bestaat niet meer.",
         "drillTicketInvalid": "Kies een oefenticket van deze organisatie. Dit ticket is geen oefening, of je kunt het niet zien.",
+        "ticketIsDrill": "Dit ticket is een oefening. Leg het vast als bewijs van het type Oefening, dat de maatregel van de oefening behoudt.",
+        "drillControlMissing": "Een oefenbewijs moet de maatregel behouden die het oefenticket test. Voeg die maatregel weer toe.",
         "stale": "Dit bewijs is door iemand anders gewijzigd. De nieuwste versie is geladen; breng je wijziging opnieuw aan."
       },
       "toast": {

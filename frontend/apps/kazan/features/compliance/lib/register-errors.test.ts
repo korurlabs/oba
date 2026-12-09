@@ -46,6 +46,25 @@ describe("asset and evidence error keys", () => {
     );
   });
 
+  test("a drill cited as a ticket and a drill evidence without its control are named", () => {
+    expect(evidenceErrorKey(new ApiError("refused", { code: "KAZ_VAL_091" }))).toBe(
+      "ticketIsDrill"
+    );
+    expect(evidenceErrorKey(new ApiError("refused", { code: "KAZ_VAL_092" }))).toBe(
+      "drillControlMissing"
+    );
+  });
+
+  test("the drill refusals tell the reader what to do in EN, TR and NL", () => {
+    for (const messages of [en, tr, nl]) {
+      const errors = messages.compliance.evidence.errors;
+      expect(errors.ticketIsDrill).not.toBe(errors.drillTicketInvalid);
+      expect(errors.drillControlMissing).not.toBe(errors.controlNotFound);
+    }
+    expect(en.compliance.evidence.errors.ticketIsDrill).toContain("Drill evidence");
+    expect(en.compliance.evidence.errors.drillControlMissing).toContain("Add that control again");
+  });
+
   test("an asset that risks link to is refused in the app's words", () => {
     expect(assetErrorKey(new ApiError("refused", { code: "KAZ_STA_026" }))).toBe("hasRisks");
   });
