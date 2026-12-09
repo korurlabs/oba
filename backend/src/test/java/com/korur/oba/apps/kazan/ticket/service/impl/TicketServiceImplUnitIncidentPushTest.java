@@ -225,7 +225,7 @@ class TicketServiceImplUnitIncidentPushTest {
                 "Payment webhooks return 502", null, type, priority, TicketStatus.TODO,
                 null, null, null, null, null,
                 null, backlogId, null, null, null,
-                null,
+                null, null,
                 null, null, null, null);
         when(ticketMapper.toEntity(request)).thenReturn(mapped);
         when(backlogValidator.ensureBacklogExistsByBoard(backlogId, boardId)).thenReturn(backlog);
@@ -246,7 +246,7 @@ class TicketServiceImplUnitIncidentPushTest {
         TicketUpdateRequest request = new TicketUpdateRequest(
                 null, null, null, null, null, null, null, null,
                 null,
-                null,
+                null, null, null,
                 null, null, null, null, null, null, null, null, null, null, null, null);
         when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
         doAnswer(invocation -> {

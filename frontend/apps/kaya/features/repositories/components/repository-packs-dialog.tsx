@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Layers, Plus, X } from "lucide-react";
+import { Layers } from "lucide-react";
 
 import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@oba/ui/sky/button";
@@ -14,38 +14,23 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@oba/ui/sky/dialog";
-import { Input, NativeSelect } from "@oba/ui/sky/field";
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
-import {
-  PACK_LIMITS,
-  type PackResponse,
-  type RepositoryPackEntryResponse,
-} from "@/features/scope/schemas";
+import type { PackResponse, RepositoryPackEntryResponse } from "@/features/scope/schemas";
 import { describeError } from "@/lib/api/error-text";
 
 import { useRepositoryPackChoice, useUpdateRepositoryPacks } from "../hooks/use-repository-packs";
+import { PackRowsEditor } from "./pack-rows-editor";
 import {
   checkRows,
-  packOptions,
   refusedRowKey,
   requiredEntries,
   rowsOf,
   rowsWith,
-  type PackOption,
   type PackRow,
 } from "./repository-pack-rows";
 
-/** Indents a child pack under its parent; a native option holds text only. */
-const LEVEL_INDENT = "    ";
-
 /** A refusal to show, and the row it points at, if any. */
 type Failure = { message: string; rowKey: string | null };
-
-let nextRowKey = 0;
-function newRowKey(): string {
-  nextRowKey += 1;
-  return `new-${nextRowKey}`;
-}
 
 function RequiredRows({ entries }: { entries: readonly RepositoryPackEntryResponse[] }) {
   if (entries.length === 0) return null;
@@ -58,62 +43,6 @@ function RequiredRows({ entries }: { entries: readonly RepositoryPackEntryRespon
         </li>
       ))}
     </ul>
-  );
-}
-
-function PackRowFields({
-  row,
-  options,
-  invalid,
-  disabled,
-  onChange,
-  onRemove,
-}: {
-  row: PackRow;
-  options: readonly PackOption[];
-  invalid: boolean;
-  disabled: boolean;
-  onChange: (next: PackRow) => void;
-  onRemove: () => void;
-}) {
-  return (
-    <li className="flex items-start gap-2">
-      <NativeSelect
-        aria-label="Pack"
-        className="w-44 shrink-0 font-mono"
-        value={row.packId}
-        disabled={disabled}
-        aria-invalid={invalid && row.packId === "" ? true : undefined}
-        onChange={(event) => onChange({ ...row, packId: event.target.value })}
-      >
-        <option value="">Choose a pack</option>
-        {options.map((option: PackOption) => (
-          <option key={option.id} value={option.id}>
-            {`${LEVEL_INDENT.repeat(option.depth)}${option.name}`}
-          </option>
-        ))}
-      </NativeSelect>
-      <Input
-        aria-label="Mount folder"
-        placeholder="Repository root"
-        className="font-mono"
-        value={row.folder}
-        maxLength={PACK_LIMITS.rootMax}
-        disabled={disabled}
-        aria-invalid={invalid ? true : undefined}
-        onChange={(event) => onChange({ ...row, folder: event.target.value })}
-      />
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        aria-label="Remove the pack"
-        disabled={disabled}
-        onClick={onRemove}
-      >
-        <X aria-hidden />
-      </Button>
-    </li>
   );
 }
 
@@ -166,41 +95,13 @@ function PacksForm({
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
       <RequiredRows entries={required} />
-      {rows.length === 0 ? (
-        <p className="text-muted-foreground text-sm">The repository uses no pack of its own.</p>
-      ) : (
-        <ul className="flex flex-col gap-2" aria-label="Packs of the repository">
-          {rows.map((row: PackRow) => (
-            <PackRowFields
-              key={row.key}
-              row={row}
-              options={packOptions(packs, rows, row.key)}
-              invalid={failure?.rowKey === row.key}
-              disabled={busy}
-              onChange={(next: PackRow) =>
-                change(rows.map((other: PackRow) => (other.key === row.key ? next : other)))
-              }
-              onRemove={() => change(rows.filter((other: PackRow) => other.key !== row.key))}
-            />
-          ))}
-        </ul>
-      )}
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className="w-fit"
-        disabled={busy || rows.length >= PACK_LIMITS.repositoryPacksMax}
-        onClick={() => change([...rows, { key: newRowKey(), packId: "", folder: "" }])}
-      >
-        <Plus aria-hidden />
-        Add pack
-      </Button>
-      <p className="text-muted-foreground text-xs">
-        Leave the folder empty to use a pack at the repository root. A folder such as projects/kagi
-        mounts the pack there: its AGENTS.md lands in that folder and its rules must be scoped to
-        it.
-      </p>
+      <PackRowsEditor
+        packs={packs}
+        rows={rows}
+        invalidRowKey={failure?.rowKey ?? null}
+        disabled={busy}
+        onChange={change}
+      />
       {failure !== null && (
         <p className="text-error text-sm" role="alert">
           {failure.message}

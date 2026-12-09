@@ -232,8 +232,8 @@ public class TicketDrillServiceImpl implements TicketDrillService {
 
     /**
      * Gives the next drill ticket, before its first save, what it takes over from the finished one: the
-     * creator, the due date, the control it exercises, the drill details with the previous ticket, and the
-     * assignees and reviewers who may still open Kazan.
+     * creator, the due date, the control it exercises, the drill details with its runbook or playbook and the
+     * previous ticket, and the assignees and reviewers who may still open Kazan.
      *
      * A chaos experiment takes over its five experiment fields but never the fault and target an agent picked
      * for the finished one: those live only in that run's plan, so each drill of the series picks again within
@@ -253,6 +253,7 @@ public class TicketDrillServiceImpl implements TicketDrillService {
         nextTicket.setDrill(TicketDrill.builder()
                 .type(previousDrill.getType())
                 .runbookId(previousDrill.getRunbookId())
+                .playbookId(previousDrill.getPlaybookId())
                 .intervalMonths(previousDrill.getIntervalMonths())
                 .hypothesis(previousDrill.getHypothesis())
                 .scope(previousDrill.getScope())

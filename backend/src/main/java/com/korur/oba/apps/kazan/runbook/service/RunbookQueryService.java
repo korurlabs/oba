@@ -116,4 +116,23 @@ public interface RunbookQueryService {
      * @return the key of each live runbook of the organization, by ID
      */
     Map<UUID, String> getKeysByIds(UUID organizationId, Collection<UUID> runbookIds);
+
+    /**
+     * Purpose:
+     * Returns every live runbook of the organization among the given IDs, by ID.
+     *
+     * Bigger picture:
+     * Lets another domain show the key and title of many runbooks with one query, such as the entries of a
+     * playbook. An ID missing from the map is a foreign, deleted or unknown runbook; the caller decides whether
+     * to skip it, so a runbook deleted in a race does not fail the whole read.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @param organizationId the organization of the request
+     * @param runbookIds     the runbook IDs; null entries are skipped
+     * @return each live runbook of the organization, by ID
+     */
+    Map<UUID, Runbook> getEntitiesByIds(UUID organizationId, Collection<UUID> runbookIds);
 }

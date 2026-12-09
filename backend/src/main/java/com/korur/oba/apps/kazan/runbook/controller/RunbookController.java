@@ -269,7 +269,7 @@ public class RunbookController {
 
     /**
      * Purpose:
-     * Soft deletes a runbook that no open drill ticket and no vulnerability uses.
+     * Soft deletes a runbook that no open drill ticket, vulnerability or playbook uses.
      *
      * Bigger picture:
      * The number and key are never reused; organization admins only.
@@ -286,8 +286,8 @@ public class RunbookController {
     @DeleteMapping("/{runbookId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Delete runbook", description = "Soft deletes a runbook: it is no longer returned, and "
-            + "its number and key are never reused. Refused while a drill ticket that is not DONE or a live "
-            + "vulnerability uses it; "
+            + "its number and key are never reused. Refused while a drill ticket that is not DONE, a live "
+            + "vulnerability or a live playbook uses it; "
             + "organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "204", description = "Deleted"),
@@ -297,8 +297,9 @@ public class RunbookController {
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Runbook not found, deleted or of another "
                     + "organization (KAZ_NOT_032)"),
-            @ApiResponse(responseCode = "409", description = "Open drill tickets or vulnerabilities use the "
-                    + "runbook (KAZ_STA_040, error values ticketKeys and vulnerabilityKeys name them)"),
+            @ApiResponse(responseCode = "409", description = "Open drill tickets, vulnerabilities or playbooks use "
+                    + "the runbook (KAZ_STA_040, error values ticketKeys, vulnerabilityKeys and playbookKeys name "
+                    + "them)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<Void>> deleteRunbook(

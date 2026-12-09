@@ -98,6 +98,18 @@ public interface TicketQueryService {
     List<String> getOpenDrillKeysByRunbookId(UUID organizationId, UUID runbookId);
 
     /**
+     * Names the open tickets of an organization that are worked by a playbook: live INCIDENT tickets that name it
+     * and live DRILL tickets whose drill names it, that are not DONE, oldest first. The playbook domain refuses to
+     * delete a playbook while one is open, since its agent would lose the scenario it works from; a DONE ticket is
+     * history and does not hold the playbook back.
+     *
+     * @param organizationId the organization of the playbook
+     * @param playbookId     the playbook about to be deleted
+     * @return the keys of the open tickets, empty when none uses the playbook
+     */
+    List<String> getOpenKeysByPlaybookId(UUID organizationId, UUID playbookId);
+
+    /**
      * Tells whether a live drill ticket follows the given one, that is a ticket whose previous drill ticket it
      * is. A drill ticket has at most one live successor, so the completion of a drill ticket that is reopened
      * and closed again opens none.

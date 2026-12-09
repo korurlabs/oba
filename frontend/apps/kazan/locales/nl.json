@@ -290,7 +290,13 @@
       "control": "Beheersmaatregel",
       "noControl": "Geen beheersmaatregel",
       "openControl": "{key} openen",
-      "controlNotFound": "Deze beheersmaatregel bestaat niet meer. Kies een andere beheersmaatregel."
+      "controlNotFound": "Deze beheersmaatregel bestaat niet meer. Kies een andere beheersmaatregel.",
+      "playbook": "Playbook",
+      "noPlaybook": "Geen playbook",
+      "openPlaybook": "{key} openen",
+      "deletedPlaybook": "Verwijderd playbook",
+      "playbookNotFound": "Dit playbook bestaat niet meer. Kies een ander playbook.",
+      "playbooksLoadError": "De playbooks konden niet worden geladen. Laad de pagina opnieuw om het nog eens te proberen."
     },
     "markdown": {
       "descriptionTooLong": "De beschrijving is te lang nadat afbeeldings-URL's zijn toegevoegd. Maak hem korter."
@@ -433,6 +439,10 @@
       "typePlaceholder": "Kies een soort oefening",
       "runbook": "Runbook",
       "runbookPlaceholder": "Kies een runbook",
+      "playbook": "Playbook",
+      "playbookPlaceholder": "Kies een playbook",
+      "responseUnderTest": "Geteste respons (optioneel)",
+      "responseUnderTestPlaceholder": "Geen playbook",
       "interval": "Herhalen elke (maanden)",
       "intervalPlaceholder": "Eenmalig",
       "intervalHint": "Als deze oefening klaar is, is het volgende oefenticket zoveel maanden later aan de beurt. Laat het leeg voor een eenmalige oefening.",
@@ -449,10 +459,13 @@
       "previousTicket": "Vorige oefening",
       "nextTicket": "Volgende oefening",
       "deletedRunbook": "Verwijderd runbook",
+      "deletedPlaybook": "Verwijderd playbook",
       "listsLoadError": "De runbooks konden niet worden geladen. Laad de pagina opnieuw om het nog eens te proberen.",
+      "playbooksLoadError": "De playbooks konden niet worden geladen. Laad de pagina opnieuw om het nog eens te proberen.",
       "intervalRange": "Vul een heel aantal maanden in, van 1 tot 36.",
       "typeRequired": "Kies een soort oefening.",
       "runbookRequired": "Kies een runbook.",
+      "playbookRequired": "Kies een playbook.",
       "hypothesisRequired": "Beschrijf de hypothese.",
       "scopeRequired": "Beschrijf de reikwijdte.",
       "allowedFaultsRequired": "Beschrijf de toegestane storingen.",
@@ -465,10 +478,12 @@
       "rollbackTooLong": "Het terugdraaien bevat hoogstens 5000 tekens.",
       "types": {
         "PROCEDURE_TEST": "Proceduretest",
+        "RESPONSE_EXERCISE": "Responsoefening",
         "CHAOS_EXPERIMENT": "Chaosexperiment"
       },
       "typeHints": {
         "PROCEDURE_TEST": "Kunnen we deze taak goed uitvoeren? Volgt een runbook, zoals een back-up terugzetten of een certificaat vervangen.",
+        "RESPONSE_EXERCISE": "Handelen we deze situatie van begin tot eind af? Werkt een playbook af, zoals een respons op ransomware of phishing of een volledig herstel van een locatie.",
         "CHAOS_EXPERIMENT": "Houdt het systeem stand als dit breekt? Beschrijft het experiment, zoals een node stoppen of vertraging toevoegen."
       }
     }
@@ -978,6 +993,8 @@
         "backlogStatusNotAllowed": "Een ticket in de backlog kan alleen op Te Doen staan. Verplaats het eerst naar een sprint en wijzig daarna de status.",
         "incidentCloseRequiresRca": "Een incident kan pas op Klaar worden gezet als de oorzaakanalyse (RCA) en de geleerde lessen zijn ingevuld.",
         "controlNotFound": "De beheersmaatregel hoort niet bij deze organisatie. Mogelijk is hij verwijderd; kies een andere beheersmaatregel.",
+        "playbookNotFound": "Het playbook is geen actief playbook van deze organisatie. Mogelijk is het verwijderd; kies een ander playbook.",
+        "playbookNotAllowed": "Alleen een incidentticket noemt op deze manier een playbook. Wijzig het type in Incident, of verwijder het playbook.",
         "movedToBoard": "Ticket verplaatst naar {key}"
       }
     },
@@ -1086,8 +1103,9 @@
     "tickets": "Tickets",
     "incidents": "Incidenten",
     "vulnerabilities": "Kwetsbaarheden",
-    "disasterDrills": "Rampoefeningen",
+    "drills": "Oefeningen",
     "runbooks": "Runbooks",
+    "playbooks": "Playbooks",
     "backupRuns": "Back-ups",
     "compliance": "Compliance",
     "complianceScore": "Score",
@@ -1473,10 +1491,11 @@
   },
   "alertRoutes": {
     "title": "Meldingen",
-    "subtitle": "Welk bord de incidenten ontvangt die de meldingen van elk systeem aanmaken.",
+    "subtitle": "Welk bord de incidenten uit de meldingen van elk systeem ontvangt, en het playbook dat het incident volgt.",
     "columns": {
       "system": "Systeem",
       "board": "Bord",
+      "playbook": "Playbook",
       "default": "Standaard"
     },
     "add": "Koppeling toevoegen",
@@ -1490,6 +1509,10 @@
       "board": "Bord",
       "boardPlaceholder": "Kies een bord",
       "boardSearch": "Zoek op naam, prefix of id",
+      "playbook": "Playbook",
+      "playbookHint": "Optioneel. Incidenten uit de meldingen van dit systeem krijgen dit playbook mee voor de agent die ze afhandelt.",
+      "noPlaybook": "Geen playbook",
+      "playbookSearch": "Zoek op sleutel of titel",
       "default": "Standaardbord voor niet-gekoppelde systemen",
       "defaultHint": "Meldingen zonder gekoppeld systeem gaan naar dit bord."
     },
@@ -1497,7 +1520,9 @@
       "duplicate": "Dit systeem heeft al een bord.",
       "systemRequired": "Vul het systeem in.",
       "systemPattern": "Gebruik 1 tot 50 kleine letters, cijfers en koppeltekens, beginnend met een letter of cijfer.",
-      "boardRequired": "Kies een bord."
+      "boardRequired": "Kies een bord.",
+      "playbookNotFound": "Dit playbook bestaat niet meer. Kies een ander playbook.",
+      "playbooksLoadError": "De playbooks konden niet worden geladen. Laad de pagina opnieuw om het nog eens te proberen."
     },
     "empty": "Nog geen koppelingen",
     "readOnly": "Alleen organisatiebeheerders kunnen koppelingen wijzigen.",
@@ -1599,19 +1624,23 @@
       "description": "Je bent gast in {organization}, en gasten zien de kwetsbaarheden niet. Een eigenaar of beheerder van de organisatie kan je in Ulak lid maken."
     }
   },
-  "disasterDrills": {
-    "title": "Rampoefeningen",
-    "description": "De oefentickets van je borden: de geplande oefeningen die aantonen dat een runbook je werk herstelt, en de beheersmaatregelen die ze aantonen.",
-    "emptyTitle": "Nog geen rampoefeningen",
+  "drills": {
+    "title": "Oefeningen",
+    "description": "De oefentickets van je borden: proceduretests, responsoefeningen en chaosexperimenten, en de beheersmaatregelen die ze aantonen.",
+    "emptyTitle": "Nog geen oefeningen",
     "emptyDescription": "Maak op een bord een ticket van het type Oefening, en het verschijnt hier.",
+    "typeFilter": {
+      "label": "Soort oefening",
+      "all": "Alle soorten oefeningen"
+    },
     "noAccess": {
-      "title": "Rampoefeningen zijn voor leden van de organisatie",
-      "description": "Je bent gast in {organization}, en gasten zien de rampoefeningen niet. Een eigenaar of beheerder van de organisatie kan je in Ulak lid maken."
+      "title": "Oefeningen zijn voor leden van de organisatie",
+      "description": "Je bent gast in {organization}, en gasten zien de oefeningen niet. Een eigenaar of beheerder van de organisatie kan je in Ulak lid maken."
     }
   },
   "runbooks": {
     "title": "Runbooks",
-    "description": "De stapsgewijze procedures die je rampoefeningen bewijzen, elk onder een eigen sleutel.",
+    "description": "De stapsgewijze procedures die je oefeningen en playbooks uitvoeren, elk onder een eigen sleutel.",
     "emptyTitle": "Nog geen runbooks",
     "emptyDescription": "Schrijf een runbook met de stappen die een systeem herstellen, zodat oefeningen het kunnen uitvoeren.",
     "emptyDescriptionReader": "Een eigenaar of beheerder van de organisatie schrijft de runbooks.",
@@ -1662,9 +1691,10 @@
       "clear": "Zoekopdracht wissen"
     },
     "inUse": {
-      "description": "{key} is nog in gebruik. Laat deze open oefentickets en kwetsbaarheden eerst naar een ander runbook verwijzen en verwijder het daarna.",
+      "description": "{key} is nog in gebruik. Laat deze open oefentickets, kwetsbaarheden en playbooks eerst naar een ander runbook verwijzen en verwijder het daarna.",
       "tickets": "Open oefentickets",
-      "vulnerabilities": "Kwetsbaarheden"
+      "vulnerabilities": "Kwetsbaarheden",
+      "playbooks": "Playbooks"
     },
     "notFound": {
       "title": "Runbook niet gevonden",
@@ -1680,7 +1710,7 @@
     "errors": {
       "notFound": "Dit runbook bestaat niet meer.",
       "versionOutdated": "Iemand anders heeft dit runbook intussen gewijzigd. Het is opnieuw geladen; voer je wijziging opnieuw uit.",
-      "inUse": "Open oefentickets of kwetsbaarheden gebruiken dit runbook. Laat ze eerst naar een ander runbook verwijzen.",
+      "inUse": "Open oefentickets, kwetsbaarheden of playbooks gebruiken dit runbook. Laat ze eerst naar een ander runbook verwijzen.",
       "notAllowed": "Je rol in deze organisatie staat dit niet toe.",
       "invalid": "Een veld is niet geldig. Controleer de waarden en probeer het opnieuw.",
       "titleRequired": "Vul een titel in.",
@@ -1699,6 +1729,85 @@
     "noAccess": {
       "title": "Runbooks zijn voor leden van de organisatie",
       "description": "Je bent gast in {organization}, en gasten zien de runbooks niet. Een eigenaar of beheerder van de organisatie kan je in Ulak lid maken."
+    }
+  },
+  "playbooks": {
+    "title": "Playbooks",
+    "description": "De respons op één scenario, zoals ransomware of een uitgevallen regio: de runbooks die de agent mag gebruiken. De agent kiest welke van toepassing zijn en in welke volgorde; de beschrijving bevat eventuele aanwijzingen.",
+    "emptyTitle": "Nog geen playbooks",
+    "emptyDescription": "Schrijf een playbook voor een scenario, zodat meldingsroutes, incidenten en responsoefeningen het kunnen noemen.",
+    "emptyDescriptionReader": "Een eigenaar of beheerder van de organisatie schrijft de playbooks.",
+    "emptyFiltered": "Geen playbook past bij deze zoekopdracht",
+    "add": "Nieuw playbook",
+    "addDescription": "De sleutel wordt bij het opslaan gegeven en verandert nooit.",
+    "editTitle": "{key} bewerken",
+    "editDescription": "Wijzig de titel, het scenario of de runbooks. De agent kiest welke runbooks van toepassing zijn en in welke volgorde; zet eventuele aanwijzingen in het scenario.",
+    "edit": "Bewerken",
+    "delete": "Verwijderen",
+    "deleteTitle": "{key} verwijderen?",
+    "deleteConfirm": "{key} \"{title}\" verdwijnt uit elke lijst. De sleutel wordt nooit aan een ander playbook gegeven.",
+    "backToList": "Alle playbooks",
+    "editorUnknown": "Onbekend",
+    "runbookCount": "{count, plural, one {# runbook} other {# runbooks}}",
+    "runbooksLoadError": "De runbooks konden niet worden geladen. Laad de pagina opnieuw om het nog eens te proberen.",
+    "columns": {
+      "key": "Sleutel",
+      "title": "Titel",
+      "runbooks": "Runbooks",
+      "updatedAt": "Bijgewerkt"
+    },
+    "fields": {
+      "title": "Titel",
+      "description": "Scenario",
+      "descriptionHint": "De situatie waarop dit playbook antwoordt, hoe je die herkent en eventuele aanwijzingen voor de agent, zoals \"eerst indammen\", in Markdown. De agent kiest de runbooks en hun volgorde.",
+      "runbooks": "Runbooks",
+      "runbooksHint": "1 tot 20 runbooks waaruit de agent mag kiezen, elk één keer. De agent bepaalt welke van toepassing zijn en in welke volgorde.",
+      "runbooksPlaceholder": "Kies runbooks"
+    },
+    "detail": {
+      "updatedAt": "Bijgewerkt",
+      "updatedBy": "Bijgewerkt door",
+      "noDescription": "Geen scenario.",
+      "noRunbooks": "Elk runbook van dit playbook is verwijderd. Bewerk het om runbooks toe te voegen."
+    },
+    "filter": {
+      "search": "Zoek op sleutel of titel",
+      "clearKey": "Toon elk playbook, niet alleen {key}",
+      "clear": "Zoekopdracht wissen"
+    },
+    "inUse": {
+      "description": "{key} is nog in gebruik. Laat deze open tickets en meldingsroutes eerst naar een ander playbook verwijzen en verwijder het daarna.",
+      "tickets": "Open incident- en oefentickets",
+      "alertRoutes": "Meldingsroutes"
+    },
+    "notFound": {
+      "title": "Playbook niet gevonden",
+      "description": "Dit playbook is verwijderd, of het hoort bij een andere organisatie."
+    },
+    "toast": {
+      "created": "{key} aangemaakt",
+      "updated": "Playbook bijgewerkt",
+      "deleted": "Playbook verwijderd",
+      "saveError": "Het playbook kon niet worden opgeslagen",
+      "deleteError": "Het playbook kon niet worden verwijderd"
+    },
+    "errors": {
+      "notFound": "Dit playbook bestaat niet meer.",
+      "versionOutdated": "Iemand anders heeft dit playbook intussen gewijzigd. Het is opnieuw geladen; voer je wijziging opnieuw uit.",
+      "inUse": "Open incident- of oefentickets, of meldingsroutes, gebruiken dit playbook. Laat ze eerst naar een ander playbook verwijzen.",
+      "runbookNotFound": "Een runbook van dit playbook is verwijderd of hoort bij een andere organisatie. Kies een ander runbook.",
+      "notAllowed": "Je rol in deze organisatie staat dit niet toe.",
+      "invalid": "Een veld is niet geldig, of een runbook staat er twee keer in. Controleer de waarden en probeer het opnieuw.",
+      "titleRequired": "Vul een titel in.",
+      "titleTooLong": "De titel mag hoogstens 255 tekens hebben.",
+      "descriptionTooLong": "Het scenario mag hoogstens 20000 tekens hebben.",
+      "runbooksRequired": "Voeg minstens één runbook toe.",
+      "runbooksTooMany": "Een playbook heeft hoogstens 20 runbooks.",
+      "runbookRefused": "Deze runbooks kunnen niet worden gebruikt: {keys}. Haal ze weg en kies andere."
+    },
+    "noAccess": {
+      "title": "Playbooks zijn voor leden van de organisatie",
+      "description": "Je bent gast in {organization}, en gasten zien de playbooks niet. Een eigenaar of beheerder van de organisatie kan je in Ulak lid maken."
     }
   },
   "backupRuns": {

@@ -73,6 +73,10 @@ class KazanAgentTicketReaderIT extends ObaIntegrationTest {
             jdbc.update("DELETE FROM shrine.users WHERE id = ?", id);
         }
         for (UUID id : organizationIds) {
+            // A playbook holds its runbooks, so the join rows go before the organization takes its runbooks.
+            jdbc.update("DELETE FROM kazan.playbook_runbooks WHERE playbook_id IN "
+                    + "(SELECT id FROM kazan.playbooks WHERE organization_id = ?)", id);
+            jdbc.update("DELETE FROM kazan.playbooks WHERE organization_id = ?", id);
             jdbc.update("DELETE FROM shrine.organizations WHERE id = ?", id);
         }
     }
@@ -141,6 +145,48 @@ class KazanAgentTicketReaderIT extends ObaIntegrationTest {
         return id;
     }
 
+    private UUID runbook(UUID runbookOrganization, int number, String key, String title) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO kazan.runbooks (id, organization_id, number, key, title) VALUES (?, ?, ?, ?, ?)",
+                id, runbookOrganization, number, key, title);
+        return id;
+    }
+
+    private UUID playbook(UUID playbookOrganization, String key, String title) {
+        UUID id = UUID.randomUUID();
+        int number = Integer.parseInt(key.substring(key.indexOf('-') + 1));
+        jdbc.update("INSERT INTO kazan.playbooks (id, organization_id, number, key, title) VALUES (?, ?, ?, ?, ?)",
+                id, playbookOrganization, number, key, title);
+        return id;
+    }
+
+    private void playbookRunbook(UUID playbookId, UUID runbookId) {
+        jdbc.update("INSERT INTO kazan.playbook_runbooks (playbook_id, runbook_id) VALUES (?, ?)", playbookId, runbookId);
+    }
+
+    private UUID incidentTicket(UUID ticketBoard, UUID playbookId) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO kazan.tickets (id, title, description, key, type, status, mission_rank, board_id,
+                                           created_by_id, deleted, incident_key, incident_playbook_id)
+                VALUES (?, 'Database down', 'Alert', ?, 'INCIDENT'::kazan_ticket_type_enum,
+                        'TODO'::kazan_ticket_status_enum, 'M'::kazan_mission_rank_enum, ?, ?, FALSE, ?, ?)
+                """, id, "KEY-" + id, ticketBoard, creator, "alert-" + id, playbookId);
+        return id;
+    }
+
+    private UUID responseExercise(UUID ticketBoard, UUID playbookId) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO kazan.tickets (id, title, description, key, type, status, mission_rank, board_id,
+                                           created_by_id, deleted, drill_type, drill_playbook_id)
+                VALUES (?, 'Rehearse ransomware', 'Drill', ?, 'DRILL'::kazan_ticket_type_enum,
+                        'TODO'::kazan_ticket_status_enum, 'M'::kazan_mission_rank_enum, ?, ?, FALSE,
+                        'RESPONSE_EXERCISE'::kazan_ticket_drill_type_enum, ?)
+                """, id, "KEY-" + id, ticketBoard, creator, playbookId);
+        return id;
+    }
+
     private void assign(UUID ticketId, UUID userId) {
         jdbc.update("INSERT INTO kazan.ticket_assignees (id, ticket_id, user_id) VALUES (?, ?, ?)",
                 UUID.randomUUID(), ticketId, userId);
@@ -168,21 +214,78 @@ class KazanAgentTicketReaderIT extends ObaIntegrationTest {
     }
 
     /**
-     * The agent ticket query selects the type column: a DRILL ticket reads with the drill flag set and a FEATURE
-     * ticket with it clear, in the single and the batch read.
+     * The agent ticket query selects the type column: a DRILL ticket reads as worked without a pull request and a
+     * FEATURE ticket not, in the single and the batch read.
      */
     @Test
-    void findLive_drillTicket_setsTheDrillFlag() {
+    void findLive_drillTicket_isWorkedWithoutPullRequest() {
+        // Arrange: a procedure test drill and a feature.
         UUID drill = drillTicket(board, organization);
         UUID feature = ticket(board, "TODO", false);
 
-        assertThat(agentTicketReader.findLive(organization, drill)).get().extracting(AgentTicketView::drill)
-                .isEqualTo(true);
-        assertThat(agentTicketReader.findLive(organization, feature)).get().extracting(AgentTicketView::drill)
-                .isEqualTo(false);
+        // Act: read both one by one and in one batch.
+        AgentTicketView drillView = agentTicketReader.findLive(organization, drill).orElseThrow();
+        AgentTicketView featureView = agentTicketReader.findLive(organization, feature).orElseThrow();
         Map<UUID, AgentTicketView> found = agentTicketReader.findAllByIds(organization, List.of(drill, feature));
-        assertThat(found.get(drill).drill()).isTrue();
-        assertThat(found.get(feature).drill()).isFalse();
+
+        // Assert: only the drill skips the pull request.
+        assertThat(drillView.withoutPullRequest()).isTrue();
+        assertThat(featureView.withoutPullRequest()).isFalse();
+        assertThat(found.get(drill).withoutPullRequest()).isTrue();
+        assertThat(found.get(feature).withoutPullRequest()).isFalse();
+    }
+
+    /**
+     * An incident worked by a playbook reads as worked without a pull request, in the single and the batch read.
+     */
+    @Test
+    void findLive_incidentWithPlaybook_skipsThePullRequest() {
+        // Arrange: a playbook with one runbook, and an incident worked by it.
+        UUID restart = runbook(organization, 3, "KRBK-03", "Restart the pods");
+        UUID playbook = playbook(organization, "KPBK-01", "Database outage");
+        playbookRunbook(playbook, restart);
+        UUID incident = incidentTicket(board, playbook);
+
+        // Act: read the incident one by one and in a batch.
+        AgentTicketView single = agentTicketReader.findLive(organization, incident).orElseThrow();
+        AgentTicketView batched = agentTicketReader.findAllByIds(organization, List.of(incident)).get(incident);
+
+        // Assert: the incident skips the pull request in both reads.
+        assertThat(single.withoutPullRequest()).isTrue();
+        assertThat(batched).isEqualTo(single);
+    }
+
+    /**
+     * An incident without a playbook changes code like any ticket: it needs a pull request.
+     */
+    @Test
+    void findLive_incidentWithoutPlaybook_needsAPullRequest() {
+        // Arrange: an incident opened without a playbook.
+        UUID incident = incidentTicket(board, null);
+
+        // Act: read the incident.
+        AgentTicketView view = agentTicketReader.findLive(organization, incident).orElseThrow();
+
+        // Assert: it needs a pull request.
+        assertThat(view.withoutPullRequest()).isFalse();
+    }
+
+    /**
+     * A response exercise is a drill, so its build may finish without a pull request.
+     */
+    @Test
+    void findLive_responseExercise_skipsThePullRequest() {
+        // Arrange: a playbook with one runbook and a response exercise of it.
+        UUID restart = runbook(organization, 4, "KRBK-04", "Restart the pods");
+        UUID playbook = playbook(organization, "KPBK-02", "Ransomware");
+        playbookRunbook(playbook, restart);
+        UUID drill = responseExercise(board, playbook);
+
+        // Act: read the drill.
+        AgentTicketView view = agentTicketReader.findLive(organization, drill).orElseThrow();
+
+        // Assert: it skips the pull request.
+        assertThat(view.withoutPullRequest()).isTrue();
     }
 
     /**

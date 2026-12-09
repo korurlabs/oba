@@ -159,8 +159,9 @@ describe("KazanMenu", () => {
       `<span>${sidebar.home}</span>`,
       `<span>${sidebar.incidents}</span>`,
       `<span>${sidebar.vulnerabilities}</span>`,
-      `<span>${sidebar.disasterDrills}</span>`,
+      `<span>${sidebar.drills}</span>`,
       `<span>${sidebar.runbooks}</span>`,
+      `<span>${sidebar.playbooks}</span>`,
       `<span>${sidebar.backupRuns}</span>`,
       `<span>${sidebar.compliance}</span>`,
       `>${sidebar.work}<`,
@@ -183,18 +184,21 @@ describe("KazanMenu", () => {
     expect(sidebar).not.toHaveProperty("navigation");
   });
 
-  test("links Field, Incidents, Vulnerabilities, Disaster Drills, Runbooks, Backup Runs, Score and Chats to their pages", () => {
+  test("links Field, Incidents, Vulnerabilities, Drills, Runbooks, Playbooks, Backup Runs, Score and Chats to their pages", () => {
     const html = markup();
     expect(html).toContain('href="/home"');
     expect(html).toContain(`<span>${sidebar.home}</span>`);
     expect(sidebar.home).toBe("Field");
     expect(html).toContain('href="/incidents"');
     expect(html).toContain('href="/vulnerabilities"');
-    expect(html).toContain('href="/disaster-drills"');
+    expect(html).toContain('href="/drills"');
     expect(html).toContain('href="/runbooks"');
+    expect(html).toContain('href="/playbooks"');
     expect(html).toContain('href="/backup-runs"');
     expect(html).toContain('href="/compliance"');
     expect(html).not.toContain("/disaster-recovery");
+    expect(html).not.toContain("/disaster-drills");
+    expect(html).not.toContain("Chaos");
     expect(html).toContain('href="/chats"');
   });
 
@@ -299,32 +303,32 @@ describe("KazanMenu", () => {
     });
   });
 
-  describe("the Disaster Drills row", () => {
+  describe("the Drills row", () => {
     for (const role of ["OWNER", "ADMIN", "MEMBER"]) {
       test(`shows for a ${role} of the organization`, () => {
         meRole = role;
-        expect(markup()).toContain('href="/disaster-drills"');
+        expect(markup()).toContain('href="/drills"');
       });
     }
 
     test("is left out for a GUEST, who may not see the drill register", () => {
       meRole = "GUEST";
       const html = markup();
-      expect(html).not.toContain('href="/disaster-drills"');
-      expect(html).not.toContain(`<span>${sidebar.disasterDrills}</span>`);
+      expect(html).not.toContain('href="/drills"');
+      expect(html).not.toContain(`<span>${sidebar.drills}</span>`);
       expect(html).toContain('href="/incidents"');
     });
 
     test("shows while the role in the organization is not known", () => {
       meRole = undefined;
-      expect(markup()).toContain('href="/disaster-drills"');
+      expect(markup()).toContain('href="/drills"');
     });
   });
 
   describe("the Runbooks row", () => {
-    test("sits right under Disaster Drills", () => {
+    test("sits right under Drills", () => {
       const html = markup();
-      const drills = html.indexOf(`<span>${sidebar.disasterDrills}</span>`);
+      const drills = html.indexOf(`<span>${sidebar.drills}</span>`);
       const runbooks = html.indexOf(`<span>${sidebar.runbooks}</span>`);
       const backups = html.indexOf(`<span>${sidebar.backupRuns}</span>`);
       expect(drills).toBeGreaterThan(-1);
@@ -358,6 +362,42 @@ describe("KazanMenu", () => {
       expect(html.match(/data-active="true"/g)).toHaveLength(1);
       const active = html.indexOf('data-active="true"');
       expect(html.slice(active, html.indexOf("</a>", active))).toContain(sidebar.runbooks);
+    });
+  });
+
+  describe("the Playbooks row", () => {
+    test("sits right under Runbooks, so Drills, Runbooks and Playbooks follow each other", () => {
+      const html = markup();
+      const drills = html.indexOf(`<span>${sidebar.drills}</span>`);
+      const runbooks = html.indexOf(`<span>${sidebar.runbooks}</span>`);
+      const playbooks = html.indexOf(`<span>${sidebar.playbooks}</span>`);
+      const backups = html.indexOf(`<span>${sidebar.backupRuns}</span>`);
+      expect(drills).toBeGreaterThan(-1);
+      expect(runbooks).toBeGreaterThan(drills);
+      expect(playbooks).toBeGreaterThan(runbooks);
+      expect(backups).toBeGreaterThan(playbooks);
+    });
+
+    for (const role of ["OWNER", "ADMIN", "MEMBER"]) {
+      test(`shows for a ${role} of the organization`, () => {
+        meRole = role;
+        expect(markup()).toContain('href="/playbooks"');
+      });
+    }
+
+    test("is left out for a GUEST, whom the API refuses the playbooks", () => {
+      meRole = "GUEST";
+      const html = markup();
+      expect(html).not.toContain('href="/playbooks"');
+      expect(html).not.toContain(`<span>${sidebar.playbooks}</span>`);
+    });
+
+    test("is marked on a playbook's own page", () => {
+      pathname = "/playbooks/pb-1";
+      const html = markup();
+      expect(html.match(/data-active="true"/g)).toHaveLength(1);
+      const active = html.indexOf('data-active="true"');
+      expect(html.slice(active, html.indexOf("</a>", active))).toContain(sidebar.playbooks);
     });
   });
 

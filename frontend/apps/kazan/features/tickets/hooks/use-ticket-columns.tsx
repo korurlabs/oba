@@ -5,6 +5,7 @@ import { PRIORITY_ORDER } from "../lib/ticket-priority-order";
 import { useTranslations } from "next-intl";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { TicketTypeBadge } from "../components/ticket-type-badge";
+import { DrillTypeBadge } from "../components/drill-type-badge";
 import { getPriorityLabel, TicketPriorityIcon } from "../components/ticket-priority-icon";
 import { TicketStatusIcon } from "../components/ticket-status-icon";
 import { UserAvatar, UserMultipleAvatar } from "@/components/ui/user-avatar";
@@ -89,9 +90,7 @@ export const useTicketColumns = (options?: UseTicketColumnsOptions) => {
               header: t("ticket.table.drillType"),
               cell: ({ row }: { row: Row<TicketListResponse> }) =>
                 row.original.drillType ? (
-                  <span className="text-foreground text-xs whitespace-nowrap">
-                    {t(`ticket.drill.types.${row.original.drillType}`)}
-                  </span>
+                  <DrillTypeBadge drillType={row.original.drillType} />
                 ) : null,
               sortingFn: "alphanumeric",
             } satisfies ColumnDef<TicketListResponse, unknown>,

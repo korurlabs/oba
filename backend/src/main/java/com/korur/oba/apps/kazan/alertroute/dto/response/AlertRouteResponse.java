@@ -45,6 +45,20 @@ public record AlertRouteResponse(
         @Schema(description = "Default board for unmapped systems", example = "false")
         boolean isDefault,
 
+        // Playbook the route's incidents are worked by.
+        @Schema(description = "Playbook id; null when the route names none", nullable = true,
+                example = "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c")
+        UUID playbookId,
+
+        // Key of the route's playbook.
+        @Schema(description = "Playbook key; null when the route names none", nullable = true, example = "KPBK-01")
+        String playbookKey,
+
+        // Title of the route's playbook.
+        @Schema(description = "Playbook title; null when the route names none", nullable = true,
+                example = "Database outage")
+        String playbookTitle,
+
         // Last change of the route.
         @Schema(description = "Last update timestamp", example = "2026-10-24T09:30:00Z")
         Instant updatedAt

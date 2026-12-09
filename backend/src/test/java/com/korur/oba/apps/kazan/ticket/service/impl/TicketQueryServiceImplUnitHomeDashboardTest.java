@@ -42,6 +42,7 @@ import com.korur.oba.apps.kazan.board.entity.BoardSprint;
 import com.korur.oba.apps.kazan.board.helper.BoardHelper;
 import com.korur.oba.apps.kazan.board.service.BoardAccessService;
 import com.korur.oba.apps.kazan.board.service.BoardMemberQueryService;
+import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
 import com.korur.oba.apps.kazan.sprint.entity.Sprint;
 import com.korur.oba.apps.kazan.sprint.service.SprintQueryService;
@@ -122,7 +123,7 @@ class TicketQueryServiceImplUnitHomeDashboardTest {
     private TicketQueryServiceImpl newService(Instant now) {
         Clock clock = Clock.fixed(now, ZoneOffset.UTC);
         return new TicketQueryServiceImpl(ticketRepository, ticketAssigneeRepository, ticketValidator, ticketMapper,
-                mock(RunbookQueryService.class), boardHelper, boardAccessService, boardMemberQueryService,
+                mock(RunbookQueryService.class), mock(PlaybookQueryService.class), boardHelper, boardAccessService, boardMemberQueryService,
                 sprintQueryService, userQueryService,
                 new LoggingService(), clock, new BusinessCalendar(clock), new SortResolver(new LoggingService()),
                 mock(TicketComplianceLinkReader.class));

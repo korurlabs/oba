@@ -12,6 +12,7 @@ export type TicketDrillFormValues = Pick<
   TicketFormValues,
   | "drillType"
   | "drillRunbookId"
+  | "drillPlaybookId"
   | "drillIntervalMonths"
   | "drillHypothesis"
   | "drillScope"
@@ -33,6 +34,7 @@ const EMPTY_CHAOS_FORM_VALUES = {
 export const EMPTY_TICKET_DRILL_FORM_VALUES: TicketDrillFormValues = {
   drillType: undefined,
   drillRunbookId: undefined,
+  drillPlaybookId: undefined,
   drillIntervalMonths: undefined,
   ...EMPTY_CHAOS_FORM_VALUES,
 };
@@ -47,6 +49,7 @@ export function ticketDrillFormValues(
   return {
     drillType: ticket.drill.type,
     drillRunbookId: ticket.drill.runbookId ?? undefined,
+    drillPlaybookId: ticket.drill.playbookId ?? undefined,
     drillIntervalMonths: ticket.drill.intervalMonths ?? undefined,
     drillHypothesis: ticket.drill.hypothesis ?? "",
     drillScope: ticket.drill.scope ?? "",
@@ -58,8 +61,9 @@ export function ticketDrillFormValues(
 
 /**
  * The drill fields a change to `drillType` empties: the runbook unless the
- * new type is a procedure test, the five experiment fields unless it is a
- * chaos experiment. The server refuses a field the type does not take
+ * new type is a procedure test, the playbook when it is a procedure test (a
+ * response exercise needs one and a chaos experiment may name one), and the
+ * five experiment fields unless it is a chaos experiment. The server refuses a field the type does not take
  * (422 `KAZ_VAL_094`) instead of dropping it, so the form drops it in view of
  * the user before it is sent.
  */
@@ -69,6 +73,12 @@ export function drillFieldsClearedByType(
   const cleared: Partial<TicketDrillFormValues> = {};
   if (drillType !== TicketDrillType.PROCEDURE_TEST) {
     cleared.drillRunbookId = undefined;
+  }
+  if (
+    drillType !== TicketDrillType.RESPONSE_EXERCISE &&
+    drillType !== TicketDrillType.CHAOS_EXPERIMENT
+  ) {
+    cleared.drillPlaybookId = undefined;
   }
   if (drillType !== TicketDrillType.CHAOS_EXPERIMENT) {
     Object.assign(cleared, EMPTY_CHAOS_FORM_VALUES);
@@ -84,9 +94,10 @@ export interface TicketDrillRequestFields {
 /**
  * The drill part of a create or update request. Only a DRILL ticket sends it:
  * the server refuses drill details on any other type and clears them itself
- * when a drill ticket changes type. A procedure test sends its runbook and a
- * chaos experiment its five fields, trimmed; each leaves out what the other
- * takes, because the server refuses it. The drill's control is the ticket's
+ * when a drill ticket changes type. A procedure test sends its runbook, a
+ * response exercise its playbook, and a chaos experiment its five fields,
+ * trimmed, with the playbook under test when one is chosen; each leaves out
+ * what the others take, because the server refuses it. The drill's control is the ticket's
  * own `controlId`, sent with the ticket fields.
  *
  * An update passes the stored drill and sends the drill details only when the
@@ -112,7 +123,10 @@ export function ticketDrillRequestFields(
   return { drill };
 }
 
-/** The drill details of the form, or null while a procedure test has no runbook. */
+/**
+ * The drill details of the form, or null while a procedure test has no
+ * runbook or a response exercise no playbook.
+ */
 function drillRequest(values: TicketDrillFormValues): TicketDrillRequest | null {
   const intervalMonths = values.drillIntervalMonths ?? null;
   if (values.drillType === TicketDrillType.PROCEDURE_TEST) {
@@ -121,9 +135,16 @@ function drillRequest(values: TicketDrillFormValues): TicketDrillRequest | null 
     }
     return { type: values.drillType, runbookId: values.drillRunbookId, intervalMonths };
   }
+  if (values.drillType === TicketDrillType.RESPONSE_EXERCISE) {
+    if (!values.drillPlaybookId) {
+      return null;
+    }
+    return { type: values.drillType, playbookId: values.drillPlaybookId, intervalMonths };
+  }
   if (values.drillType === TicketDrillType.CHAOS_EXPERIMENT) {
     return {
       type: values.drillType,
+      ...(values.drillPlaybookId ? { playbookId: values.drillPlaybookId } : {}),
       intervalMonths,
       hypothesis: values.drillHypothesis?.trim() ?? "",
       scope: values.drillScope?.trim() ?? "",
@@ -139,6 +160,7 @@ function isSameDrill(drill: TicketDrillRequest, stored: TicketDrillResponse): bo
   return (
     drill.type === stored.type &&
     (drill.runbookId ?? null) === (stored.runbookId ?? null) &&
+    (drill.playbookId ?? null) === (stored.playbookId ?? null) &&
     drill.intervalMonths === (stored.intervalMonths ?? null) &&
     (drill.hypothesis ?? null) === (stored.hypothesis ?? null) &&
     (drill.scope ?? null) === (stored.scope ?? null) &&

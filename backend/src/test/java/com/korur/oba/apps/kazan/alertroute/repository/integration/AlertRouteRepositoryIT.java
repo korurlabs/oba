@@ -161,7 +161,7 @@ class AlertRouteRepositoryIT extends ObaIntegrationTest {
         Optional<AlertRouteListProjection> before = alertRouteRepository.findWithBoardById(organizationId, routeId);
         // Not the default, so a default row in a shared database is not disturbed.
         Integer updated = new TransactionTemplate(transactionManager)
-                .execute(status -> alertRouteRepository.updateRouteById(organizationId, routeId, liveBoardId, false));
+                .execute(status -> alertRouteRepository.updateRouteById(organizationId, routeId, liveBoardId, false, null));
         Optional<AlertRouteListProjection> after = alertRouteRepository.findWithBoardById(organizationId, routeId);
 
         assertTrue(before.isPresent());

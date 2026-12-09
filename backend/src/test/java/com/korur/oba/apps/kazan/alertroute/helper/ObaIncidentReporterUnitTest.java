@@ -22,6 +22,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.alertroute.constant.service.ObaIncidentServiceLogConstant;
+import com.korur.oba.apps.kazan.alertroute.dto.internal.AlertRouteTarget;
 import com.korur.oba.apps.kazan.alertroute.service.AlertRouteQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.systemactor.entity.SystemActor;
@@ -57,6 +58,7 @@ class ObaIncidentReporterUnitTest {
     private UUID organizationId;
     private UUID githubBoard;
     private UUID defaultBoard;
+    private UUID githubPlaybook;
     private SystemActor actor;
     private IncidentReport report;
 
@@ -67,6 +69,7 @@ class ObaIncidentReporterUnitTest {
         organizationId = UUID.randomUUID();
         githubBoard = UUID.randomUUID();
         defaultBoard = UUID.randomUUID();
+        githubPlaybook = UUID.randomUUID();
         actor = SystemActor.builder().name("Oba").type(SystemActorType.OBA).build();
         report = new IncidentReport("incident-key", "Title", "Description");
     }
@@ -75,8 +78,8 @@ class ObaIncidentReporterUnitTest {
     void report_systemWithAnAlertRoute_reportsOnItsBoardAsTheObaActor() {
         // Arrange
         when(systemActorQueryService.findByType(SystemActorType.OBA)).thenReturn(Optional.of(actor));
-        when(alertRouteQueryService.getBoardIdsBySystem(organizationId)).thenReturn(Map.of(SYSTEM, githubBoard));
-        when(ticketService.reportIncident(actor, organizationId, githubBoard, report, true))
+        when(alertRouteQueryService.getRoutesBySystem(organizationId)).thenReturn(Map.of(SYSTEM, new AlertRouteTarget(githubBoard, githubPlaybook)));
+        when(ticketService.reportIncident(actor, organizationId, githubBoard, githubPlaybook, report, true))
                 .thenReturn(IncidentOutcome.CREATED);
 
         // Act
@@ -84,17 +87,17 @@ class ObaIncidentReporterUnitTest {
 
         // Assert
         assertThat(outcome).isEqualTo(IncidentOutcome.CREATED);
-        verify(ticketService).reportIncident(actor, organizationId, githubBoard, report, true);
+        verify(ticketService).reportIncident(actor, organizationId, githubBoard, githubPlaybook, report, true);
     }
 
     @Test
     void report_systemWithoutAnAlertRoute_reportsOnTheDefaultBoardAndWarns() {
         // Arrange
         when(systemActorQueryService.findByType(SystemActorType.OBA)).thenReturn(Optional.of(actor));
-        when(alertRouteQueryService.getBoardIdsBySystem(organizationId))
-                .thenReturn(Map.of("kagi", UUID.randomUUID()));
-        when(alertRouteQueryService.getDefaultBoardId(organizationId)).thenReturn(Optional.of(defaultBoard));
-        when(ticketService.reportIncident(actor, organizationId, defaultBoard, report, true))
+        when(alertRouteQueryService.getRoutesBySystem(organizationId))
+                .thenReturn(Map.of("kagi", new AlertRouteTarget(UUID.randomUUID(), null)));
+        when(alertRouteQueryService.getDefaultRoute(organizationId)).thenReturn(Optional.of(new AlertRouteTarget(defaultBoard, null)));
+        when(ticketService.reportIncident(actor, organizationId, defaultBoard, null, report, true))
                 .thenReturn(IncidentOutcome.CREATED);
 
         // Act
@@ -110,8 +113,8 @@ class ObaIncidentReporterUnitTest {
     void report_incidentAlreadyOpen_returnsIgnored() {
         // Arrange
         when(systemActorQueryService.findByType(SystemActorType.OBA)).thenReturn(Optional.of(actor));
-        when(alertRouteQueryService.getBoardIdsBySystem(organizationId)).thenReturn(Map.of(SYSTEM, githubBoard));
-        when(ticketService.reportIncident(actor, organizationId, githubBoard, report, true))
+        when(alertRouteQueryService.getRoutesBySystem(organizationId)).thenReturn(Map.of(SYSTEM, new AlertRouteTarget(githubBoard, githubPlaybook)));
+        when(ticketService.reportIncident(actor, organizationId, githubBoard, githubPlaybook, report, true))
                 .thenReturn(IncidentOutcome.IGNORED);
 
         // Act
@@ -125,8 +128,8 @@ class ObaIncidentReporterUnitTest {
     void report_noAlertRouteAndNoDefaultBoard_throwsBoardNotFoundWithoutReporting() {
         // Arrange
         when(systemActorQueryService.findByType(SystemActorType.OBA)).thenReturn(Optional.of(actor));
-        when(alertRouteQueryService.getBoardIdsBySystem(organizationId)).thenReturn(Map.of());
-        when(alertRouteQueryService.getDefaultBoardId(organizationId)).thenReturn(Optional.empty());
+        when(alertRouteQueryService.getRoutesBySystem(organizationId)).thenReturn(Map.of());
+        when(alertRouteQueryService.getDefaultRoute(organizationId)).thenReturn(Optional.empty());
 
         // Act and assert
         assertThatThrownBy(() -> reporter.report(organizationId, SYSTEM, report))

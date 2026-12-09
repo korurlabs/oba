@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kazan.alertroute.repository.integration;
 
 // 1. Framework-level
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -23,6 +24,9 @@ import com.korur.oba.apps.kazan.alertroute.dto.projection.AlertRouteBoardProject
 import com.korur.oba.apps.kazan.alertroute.dto.projection.AlertRouteListProjection;
 import com.korur.oba.apps.kazan.alertroute.helper.AlertmanagerIncidentHandler;
 import com.korur.oba.apps.kazan.alertroute.mapper.AlertmanagerIncidentMapper;
+import com.korur.oba.apps.kazan.alertroute.mapper.AlertRouteMapper;
+import com.korur.oba.apps.kazan.alertroute.dto.internal.AlertRouteTarget;
+import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.apps.kazan.alertroute.repository.AlertRouteRepository;
 import com.korur.oba.apps.kazan.alertroute.service.impl.AlertRouteQueryServiceImpl;
 import com.korur.oba.apps.kazan.alertroute.validator.AlertRouteValidator;
@@ -43,6 +47,7 @@ import com.korur.oba.support.ObaIntegrationTest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -69,6 +74,9 @@ class AlertRouteOrganizationIsolationIT extends ObaIntegrationTest {
 
     @Autowired
     private AlertRouteRepository alertRouteRepository;
+
+    @Autowired
+    private AlertRouteMapper alertRouteMapper;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -119,6 +127,25 @@ class AlertRouteOrganizationIsolationIT extends ObaIntegrationTest {
         return id;
     }
 
+    private UUID insertRoute(UUID organizationId, String systemKey, UUID boardId, boolean isDefault,
+                             UUID playbookId) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO kazan.alert_routes (id, system_key, board_id, is_default, organization_id, playbook_id)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """, id, systemKey, boardId, isDefault, organizationId, playbookId);
+        return id;
+    }
+
+    // Playbooks go with the organization too (ON DELETE CASCADE), together with the routes that name them.
+    private UUID insertPlaybook(UUID organizationId, String key) {
+        UUID id = UUID.randomUUID();
+        int number = Integer.parseInt(key.substring(key.indexOf('-') + 1));
+        jdbc.update("INSERT INTO kazan.playbooks (id, organization_id, number, key, title) VALUES (?, ?, ?, ?, ?)",
+                id, organizationId, number, key, "Playbook " + key);
+        return id;
+    }
+
     private <T> T inTransaction(java.util.function.Supplier<T> action) {
         return new TransactionTemplate(transactionManager).execute(status -> action.get());
     }
@@ -154,7 +181,7 @@ class AlertRouteOrganizationIsolationIT extends ObaIntegrationTest {
     void updateRouteById_routeOfAnotherOrganization_changesNothing() {
         UUID routeA = insertRoute(orgA, SYSTEM, boardA, false);
 
-        Integer updated = inTransaction(() -> alertRouteRepository.updateRouteById(orgB, routeA, boardB, true));
+        Integer updated = inTransaction(() -> alertRouteRepository.updateRouteById(orgB, routeA, boardB, true, null));
 
         assertEquals(0, updated);
         AlertRouteListProjection unchanged = alertRouteRepository.findWithBoardById(orgA, routeA).orElseThrow();
@@ -166,7 +193,7 @@ class AlertRouteOrganizationIsolationIT extends ObaIntegrationTest {
     void updateRouteById_routeOfTheOrganization_repointsToABoardOfTheSameOrganization() {
         UUID routeA = insertRoute(orgA, SYSTEM, boardA, false);
 
-        Integer updated = inTransaction(() -> alertRouteRepository.updateRouteById(orgA, routeA, secondBoardA, false));
+        Integer updated = inTransaction(() -> alertRouteRepository.updateRouteById(orgA, routeA, secondBoardA, false, null));
 
         assertEquals(1, updated);
         assertEquals(secondBoardA, alertRouteRepository.findWithBoardById(orgA, routeA).orElseThrow().getBoardId());
@@ -202,18 +229,106 @@ class AlertRouteOrganizationIsolationIT extends ObaIntegrationTest {
     }
 
     @Test
-    void findBoardIdsBySystemAndFindDefaultBoardId_sameSystemAndDefaultInBothOrganizations_returnEachOwnBoard() {
+    void findRoutesBySystemAndFindDefaultRoute_sameSystemAndDefaultInBothOrganizations_returnEachOwnBoard() {
         insertRoute(orgA, SYSTEM, boardA, false);
         insertRoute(orgA, "web", secondBoardA, true);
         insertRoute(orgB, SYSTEM, boardB, true);
 
-        Map<String, UUID> mapA = boardsBySystem(orgA);
-        Map<String, UUID> mapB = boardsBySystem(orgB);
+        Map<String, AlertRouteTarget> mapA = routesBySystem(orgA);
+        Map<String, AlertRouteTarget> mapB = routesBySystem(orgB);
 
-        assertEquals(Map.of(SYSTEM, boardA, "web", secondBoardA), mapA);
-        assertEquals(Map.of(SYSTEM, boardB), mapB);
-        assertEquals(Optional.of(secondBoardA), alertRouteRepository.findDefaultBoardId(orgA));
-        assertEquals(Optional.of(boardB), alertRouteRepository.findDefaultBoardId(orgB));
+        assertEquals(Map.of(SYSTEM, new AlertRouteTarget(boardA, null), "web", new AlertRouteTarget(secondBoardA, null)),
+                mapA);
+        assertEquals(Map.of(SYSTEM, new AlertRouteTarget(boardB, null)), mapB);
+        assertEquals(secondBoardA, defaultBoardOf(orgA));
+        assertEquals(boardB, defaultBoardOf(orgB));
+    }
+
+    /**
+     * A route's playbook travels with its board to the handler, for a mapped system and for the default route,
+     * and the playbook keys list names only the routes of the playbook's organization.
+     */
+    @Test
+    void routesWithPlaybook_carryThePlaybookAndAreListedByPlaybook() {
+        // Arrange: a playbook of A on a mapped route and on the default route of A.
+        UUID playbookA = insertPlaybook(orgA, "KPBK-01");
+        insertRoute(orgA, SYSTEM, boardA, false, playbookA);
+        insertRoute(orgA, "web", secondBoardA, true, playbookA);
+        insertRoute(orgA, "plain", secondBoardA, false);
+        insertRoute(orgB, SYSTEM, boardB, true);
+
+        // Act: read the routes as the handler does, and the routes that use the playbook.
+        Map<String, AlertRouteTarget> mapA = routesBySystem(orgA);
+        AlertRouteTarget defaultA = new AlertRouteQueryServiceImpl(alertRouteRepository, alertRouteMapper)
+                .getDefaultRoute(orgA).orElseThrow();
+        List<String> usingA = alertRouteRepository.findSystemKeysByPlaybookId(orgA, playbookA);
+        List<String> usingB = alertRouteRepository.findSystemKeysByPlaybookId(orgB, playbookA);
+
+        // Assert: the playbook is on both routes that name it, and listed in system key order for A only.
+        assertEquals(new AlertRouteTarget(boardA, playbookA), mapA.get(SYSTEM));
+        assertEquals(new AlertRouteTarget(secondBoardA, null), mapA.get("plain"));
+        assertEquals(new AlertRouteTarget(secondBoardA, playbookA), defaultA);
+        assertEquals(List.of(SYSTEM, "web"), usingA);
+        assertTrue(usingB.isEmpty());
+    }
+
+    /**
+     * The route list answers each route with its playbook's key and title, and a route whose playbook was deleted
+     * keeps the id but shows no key or title.
+     */
+    @Test
+    void findWithBoardById_routeWithPlaybook_namesThePlaybookWhileItIsLive() {
+        // Arrange: a route naming a playbook of A.
+        UUID playbookA = insertPlaybook(orgA, "KPBK-02");
+        UUID routeA = insertRoute(orgA, SYSTEM, boardA, false, playbookA);
+
+        // Act: read the route, then again after the playbook is soft-deleted.
+        AlertRouteListProjection live = alertRouteRepository.findWithBoardById(orgA, routeA).orElseThrow();
+        jdbc.update("UPDATE kazan.playbooks SET deleted = TRUE WHERE id = ?", playbookA);
+        AlertRouteListProjection afterDelete = alertRouteRepository.findWithBoardById(orgA, routeA).orElseThrow();
+
+        // Assert: the live playbook is named; the deleted one only by id.
+        assertEquals(playbookA, live.getPlaybookId());
+        assertEquals("KPBK-02", live.getPlaybookKey());
+        assertEquals("Playbook KPBK-02", live.getPlaybookTitle());
+        assertEquals(playbookA, afterDelete.getPlaybookId());
+        assertNull(afterDelete.getPlaybookKey());
+        assertNull(afterDelete.getPlaybookTitle());
+    }
+
+    /**
+     * Updating a route writes its playbook, and an update without one clears it.
+     */
+    @Test
+    void updateRouteById_withPlaybookThenWithout_setsThenClearsIt() {
+        // Arrange: a route of A without a playbook, and a playbook of A.
+        UUID routeA = insertRoute(orgA, SYSTEM, boardA, false);
+        UUID playbookA = insertPlaybook(orgA, "KPBK-03");
+
+        // Act: point the route at the playbook, then clear it.
+        inTransaction(() -> alertRouteRepository.updateRouteById(orgA, routeA, boardA, false, playbookA));
+        UUID afterSet = alertRouteRepository.findWithBoardById(orgA, routeA).orElseThrow().getPlaybookId();
+        inTransaction(() -> alertRouteRepository.updateRouteById(orgA, routeA, boardA, false, null));
+        UUID afterClear = alertRouteRepository.findWithBoardById(orgA, routeA).orElseThrow().getPlaybookId();
+
+        // Assert: set, then cleared.
+        assertEquals(playbookA, afterSet);
+        assertNull(afterClear);
+    }
+
+    /**
+     * The composite foreign key refuses a route that names a playbook of another organization.
+     */
+    @Test
+    void updateRouteById_playbookOfAnotherOrganization_isRefusedByTheDatabase() {
+        // Arrange: a route of A and a playbook of B.
+        UUID routeA = insertRoute(orgA, SYSTEM, boardA, false);
+        UUID playbookB = insertPlaybook(orgB, "KPBK-04");
+
+        // Act and Assert: the write breaks the foreign key and the route keeps no playbook.
+        assertThrows(DataIntegrityViolationException.class, () ->
+                inTransaction(() -> alertRouteRepository.updateRouteById(orgA, routeA, boardA, false, playbookB)));
+        assertNull(alertRouteRepository.findWithBoardById(orgA, routeA).orElseThrow().getPlaybookId());
     }
 
     @Test
@@ -221,7 +336,7 @@ class AlertRouteOrganizationIsolationIT extends ObaIntegrationTest {
         insertRoute(orgA, SYSTEM, boardA, false);
         insertRoute(orgB, SYSTEM, boardB, true);
 
-        assertTrue(alertRouteRepository.findDefaultBoardId(orgA).isEmpty());
+        assertTrue(alertRouteRepository.findDefaultRoute(orgA).isEmpty());
     }
 
     @Test
@@ -233,8 +348,8 @@ class AlertRouteOrganizationIsolationIT extends ObaIntegrationTest {
 
         assertEquals(1, cleared);
         assertFalse(alertRouteRepository.findWithBoardById(orgA, defaultA).orElseThrow().getIsDefault());
-        assertTrue(alertRouteRepository.findDefaultBoardId(orgA).isEmpty());
-        assertEquals(Optional.of(boardB), alertRouteRepository.findDefaultBoardId(orgB));
+        assertTrue(alertRouteRepository.findDefaultRoute(orgA).isEmpty());
+        assertEquals(boardB, defaultBoardOf(orgB));
     }
 
     @Test
@@ -245,11 +360,11 @@ class AlertRouteOrganizationIsolationIT extends ObaIntegrationTest {
 
         inTransaction(() -> {
             alertRouteRepository.clearDefault(orgA);
-            return alertRouteRepository.updateRouteById(orgA, second, secondBoardA, true);
+            return alertRouteRepository.updateRouteById(orgA, second, secondBoardA, true, null);
         });
 
-        assertEquals(Optional.of(secondBoardA), alertRouteRepository.findDefaultBoardId(orgA));
-        assertEquals(Optional.of(boardB), alertRouteRepository.findDefaultBoardId(orgB));
+        assertEquals(secondBoardA, defaultBoardOf(orgA));
+        assertEquals(boardB, defaultBoardOf(orgB));
     }
 
     // ---- webhook routing, with the real queries behind the handler ----
@@ -265,8 +380,8 @@ class AlertRouteOrganizationIsolationIT extends ObaIntegrationTest {
         handler.handle(orgA, request(alert("fp1", SYSTEM)));
 
         verify(ticketService).reportIncident(any(SystemActor.class), eq(orgA), eq(boardA),
-                any(IncidentReport.class), anyBoolean());
-        verify(ticketService, never()).reportIncident(any(), any(), eq(boardB), any(), anyBoolean());
+                any(), any(IncidentReport.class), anyBoolean());
+        verify(ticketService, never()).reportIncident(any(), any(), eq(boardB), any(), any(), anyBoolean());
     }
 
     @Test
@@ -279,8 +394,8 @@ class AlertRouteOrganizationIsolationIT extends ObaIntegrationTest {
         handler.handle(orgA, request(alert("fp1", "unmapped")));
 
         verify(ticketService).reportIncident(any(SystemActor.class), eq(orgA), eq(secondBoardA),
-                any(IncidentReport.class), anyBoolean());
-        verify(ticketService, never()).reportIncident(any(), any(), eq(boardB), any(), anyBoolean());
+                any(), any(IncidentReport.class), anyBoolean());
+        verify(ticketService, never()).reportIncident(any(), any(), eq(boardB), any(), any(), anyBoolean());
     }
 
     @Test
@@ -291,11 +406,15 @@ class AlertRouteOrganizationIsolationIT extends ObaIntegrationTest {
 
         assertThrows(NotFoundException.class, () -> handler.handle(orgA, request(alert("fp1", SYSTEM))));
 
-        verify(ticketService, never()).reportIncident(any(), any(), any(), any(), anyBoolean());
+        verify(ticketService, never()).reportIncident(any(), any(), any(), any(), any(), anyBoolean());
     }
 
-    private Map<String, UUID> boardsBySystem(UUID organizationId) {
-        return new AlertRouteQueryServiceImpl(alertRouteRepository, null).getBoardIdsBySystem(organizationId);
+    private Map<String, AlertRouteTarget> routesBySystem(UUID organizationId) {
+        return new AlertRouteQueryServiceImpl(alertRouteRepository, alertRouteMapper).getRoutesBySystem(organizationId);
+    }
+
+    private UUID defaultBoardOf(UUID organizationId) {
+        return alertRouteRepository.findDefaultRoute(organizationId).orElseThrow().getBoardId();
     }
 
     private AlertmanagerIncidentHandler handlerWith(TicketService ticketService) {
@@ -305,11 +424,12 @@ class AlertRouteOrganizationIsolationIT extends ObaIntegrationTest {
         OrganizationQueryService organizationQueryService = mock(OrganizationQueryService.class);
         when(organizationQueryService.getOrganizationEntityById(any(UUID.class)))
                 .thenReturn(Organization.builder().status(OrganizationStatus.ACTIVE).build());
-        when(ticketService.reportIncident(any(), any(), any(), any(), anyBoolean())).thenReturn(IncidentOutcome.CREATED);
+        when(ticketService.reportIncident(any(), any(), any(), any(), any(), anyBoolean())).thenReturn(IncidentOutcome.CREATED);
         LoggingService loggingService = mock(LoggingService.class);
         return new AlertmanagerIncidentHandler(systemActorQueryService,
-                new AlertRouteQueryServiceImpl(alertRouteRepository, null),
-                new AlertRouteValidator(alertRouteRepository, organizationQueryService, loggingService),
+                new AlertRouteQueryServiceImpl(alertRouteRepository, alertRouteMapper),
+                new AlertRouteValidator(alertRouteRepository, organizationQueryService,
+                        mock(PlaybookQueryService.class), loggingService),
                 new AlertmanagerIncidentMapper(), ticketService, loggingService);
     }
 

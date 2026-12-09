@@ -220,4 +220,24 @@ class TicketDrillCompletionIT extends AbstractAgentIT {
                         + "AND drill_rollback = 'Scale back to three pods'",
                 nextTicketId, controlId)).isEqualTo(1L);
     }
+
+    @Test
+    @DisplayName("A response exercise's next ticket keeps the playbook and names no runbook")
+    void responseExerciseDone_opensTheNextTicketWithThePlaybook() throws Exception {
+        // Arrange: a response exercise on a playbook, worked by a person.
+        String playbookId = read(mockMvc.perform(in(tenant, post("/kazan/playbooks"), ownerJwt(tenant),
+                        "{\"title\":\"Ransomware\",\"runbookIds\":[\"" + runbookId + "\"]}"))
+                .andExpect(status().isCreated()).andReturn(), "$.data.id");
+        String ticketId = createTicketWithDrill("TODO", tenant.owner().getUser().getId().toString(),
+                "{\"type\":\"RESPONSE_EXERCISE\",\"playbookId\":\"" + playbookId + "\",\"intervalMonths\":12}");
+
+        // Act
+        moveAsOwner(ticketId, "DONE");
+
+        // Assert
+        assertThat(count("SELECT count(*) FROM kazan.tickets WHERE id = ?::uuid "
+                        + "AND drill_type::text = 'RESPONSE_EXERCISE' AND drill_playbook_id = ?::uuid "
+                        + "AND drill_runbook_id IS NULL AND drill_interval_months = 12",
+                successorOf(ticketId), playbookId)).isEqualTo(1L);
+    }
 }

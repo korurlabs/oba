@@ -38,6 +38,10 @@ export function useCreateRepository() {
       await queryClient.invalidateQueries({
         queryKey: VERSIONED_KEYS.owners(organization.organizationId),
       });
+      // A chosen pack's folder changes that pack's mount paths.
+      await queryClient.invalidateQueries({
+        queryKey: VERSIONED_KEYS.packs(organization.organizationId),
+      });
     },
     onError: (error: unknown) => console.warn("[repositories] Repository connect refused", error),
   });

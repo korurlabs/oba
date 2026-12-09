@@ -16,6 +16,8 @@ import { RUNBOOK_KEYS } from "@/features/runbooks/hooks/query-keys";
 import { isRunbooksClosed } from "@/features/runbooks/lib/runbook-access";
 import { runbookDetailHref } from "@/features/runbooks/lib/runbook-routes";
 import { RunbookSortBy, type RunbookListParams } from "@/features/runbooks/schemas";
+import { usePlaybookPicker } from "@/features/playbooks/hooks/use-playbook-picker";
+import { playbookDetailHref } from "@/features/playbooks/lib/playbook-routes";
 import {
   TICKET_DRILL_ABORT_CONDITIONS_MAX_LENGTH,
   TICKET_DRILL_ALLOWED_FAULTS_MAX_LENGTH,
@@ -91,15 +93,16 @@ function LinkRow({ label, children }: { label: string; children: ReactNode }) {
 /**
  * The Drill section of the ticket's properties panel, shown while the type is
  * DRILL: the drill type, the interval to the next drill ticket, and what the
- * type asks for: the runbook a procedure test follows, or the five fields that
- * state a chaos experiment. A change of drill type empties the fields the new
- * type does not take, because the server refuses them. The control the drill
- * exercises is the ticket's own control field. For a saved drill the section
- * also links the stored runbook and the previous and next tickets of the
- * series.
+ * type asks for: the runbook a procedure test follows, the playbook a
+ * response exercise works, or the five fields that state a chaos experiment,
+ * under an optional playbook whose response the experiment puts under test.
+ * A change of drill type empties the fields the new type does not take,
+ * because the server refuses them. The control the drill exercises is the
+ * ticket's own control field. For a saved drill the section also links the
+ * stored runbook or playbook and the previous and next tickets of the series.
  *
- * The runbook list is not loaded for a guest of the organization, whom the
- * API refuses it; the stored runbook still shows.
+ * The runbook and playbook lists are not loaded for a guest of the
+ * organization, whom the API refuses them; the stored ones still show.
  */
 export function TicketDrillSection({ control, ticket, disabled }: TicketDrillSectionProps) {
   const t = useTranslations("ticket.drill");
@@ -109,7 +112,9 @@ export function TicketDrillSection({ control, ticket, disabled }: TicketDrillSec
   const { data: meResponse } = useGetMe();
   const me = meResponse?.data;
   const isProcedureTest = drillType === TicketDrillType.PROCEDURE_TEST;
+  const isResponseExercise = drillType === TicketDrillType.RESPONSE_EXERCISE;
   const isChaosExperiment = drillType === TicketDrillType.CHAOS_EXPERIMENT;
+  const namesPlaybook = isResponseExercise || isChaosExperiment;
   const runbooksOpen = !isRunbooksClosed(me, me?.defaultOrganizationId);
 
   const runbooksQuery = useQuery({
@@ -119,6 +124,11 @@ export function TicketDrillSection({ control, ticket, disabled }: TicketDrillSec
   });
 
   const drill = ticket?.drill ?? null;
+  const playbookPicker = usePlaybookPicker({
+    shown: namesPlaybook,
+    stored: drill,
+    deletedLabel: t("deletedPlaybook"),
+  });
 
   const typeOptions = useMemo(
     (): SelectOption[] =>
@@ -186,6 +196,25 @@ export function TicketDrillSection({ control, ticket, disabled }: TicketDrillSec
           disabled={disabled}
         />
       )}
+      {namesPlaybook && (
+        <SharedSelectField
+          name="drillPlaybookId"
+          label={isResponseExercise ? t("playbook") : t("responseUnderTest")}
+          control={control}
+          options={playbookPicker.options}
+          placeholder={
+            isResponseExercise ? t("playbookPlaceholder") : t("responseUnderTestPlaceholder")
+          }
+          searchPlaceholder={tCommon("search")}
+          isLoading={playbookPicker.isLoading}
+          orientation="horizontal"
+          className={PANEL_CONTROL_CLASS}
+          contentClassName="w-80 min-w-64 max-w-[calc(100vw-2rem)]"
+          required={isResponseExercise}
+          clearable={isChaosExperiment}
+          disabled={disabled}
+        />
+      )}
       <TextField
         name="drillIntervalMonths"
         label={t("interval")}
@@ -221,35 +250,52 @@ export function TicketDrillSection({ control, ticket, disabled }: TicketDrillSec
           {t("listsLoadError")}
         </p>
       )}
-      {drill && (drill.runbookId || drill.previousTicketKey || drill.nextTicketKey) && (
-        <div className="col-span-full flex flex-col gap-1.5">
-          {drill.runbookId && (
-            <LinkRow label={t("runbook")}>
-              {drill.runbookKey ? (
-                <Link href={runbookDetailHref(drill.runbookId)} className={LINK_CLASS}>
-                  {linkLabel({ key: drill.runbookKey, title: drill.runbookTitle })}
-                </Link>
-              ) : (
-                <span className="text-muted-foreground">{t("deletedRunbook")}</span>
-              )}
-            </LinkRow>
-          )}
-          {drill.previousTicketKey && (
-            <LinkRow label={t("previousTicket")}>
-              <TicketKeyLink ticketKey={drill.previousTicketKey} className={LINK_CLASS}>
-                {drill.previousTicketKey}
-              </TicketKeyLink>
-            </LinkRow>
-          )}
-          {drill.nextTicketKey && (
-            <LinkRow label={t("nextTicket")}>
-              <TicketKeyLink ticketKey={drill.nextTicketKey} className={LINK_CLASS}>
-                {drill.nextTicketKey}
-              </TicketKeyLink>
-            </LinkRow>
-          )}
-        </div>
+      {playbookPicker.isError && (
+        <p role="alert" className="text-destructive col-span-full text-xs">
+          {t("playbooksLoadError")}
+        </p>
       )}
+      {drill &&
+        (drill.runbookId || drill.playbookId || drill.previousTicketKey || drill.nextTicketKey) && (
+          <div className="col-span-full flex flex-col gap-1.5">
+            {drill.runbookId && (
+              <LinkRow label={t("runbook")}>
+                {drill.runbookKey ? (
+                  <Link href={runbookDetailHref(drill.runbookId)} className={LINK_CLASS}>
+                    {linkLabel({ key: drill.runbookKey, title: drill.runbookTitle })}
+                  </Link>
+                ) : (
+                  <span className="text-muted-foreground">{t("deletedRunbook")}</span>
+                )}
+              </LinkRow>
+            )}
+            {drill.playbookId && (
+              <LinkRow label={t("playbook")}>
+                {drill.playbookKey ? (
+                  <Link href={playbookDetailHref(drill.playbookId)} className={LINK_CLASS}>
+                    {linkLabel({ key: drill.playbookKey, title: drill.playbookTitle })}
+                  </Link>
+                ) : (
+                  <span className="text-muted-foreground">{t("deletedPlaybook")}</span>
+                )}
+              </LinkRow>
+            )}
+            {drill.previousTicketKey && (
+              <LinkRow label={t("previousTicket")}>
+                <TicketKeyLink ticketKey={drill.previousTicketKey} className={LINK_CLASS}>
+                  {drill.previousTicketKey}
+                </TicketKeyLink>
+              </LinkRow>
+            )}
+            {drill.nextTicketKey && (
+              <LinkRow label={t("nextTicket")}>
+                <TicketKeyLink ticketKey={drill.nextTicketKey} className={LINK_CLASS}>
+                  {drill.nextTicketKey}
+                </TicketKeyLink>
+              </LinkRow>
+            )}
+          </div>
+        )}
     </PanelSection>
   );
 }

@@ -14,8 +14,10 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.constant.TicketExceptionLogConstant;
+import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -24,7 +26,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 /**
  * Purpose:
  * Checks the records of other domains that a ticket links to: the control whose work it
- * carries out must be a control of the ticket's organization.
+ * carries out must be a control of the ticket's organization, and the playbook an incident is
+ * worked by a live playbook of it, named on an INCIDENT ticket only.
  *
  * Bigger picture:
  * The ticket stores the control as a plain ID with no organization of its own, so this
@@ -47,6 +50,9 @@ public class TicketLinkValidator {
 
     // Reads the organization's controls across the domain boundary, never its repository.
     private final ComplianceControlQueryService controlQueryService;
+
+    // Reads the organization's live playbooks across the domain boundary, never their repository.
+    private final PlaybookQueryService playbookQueryService;
 
     // Logs each refusal before it is thrown.
     private final LoggingService loggingService;
@@ -76,6 +82,69 @@ public class TicketLinkValidator {
         boolean linkable = isLinkableControl(organizationId, controlId);
         // Refuse the write when the control is unknown, deleted or of another organization.
         refuseWhenControlIsMissing(organizationId, controlId, linkable);
+    }
+
+    /**
+     * Purpose:
+     * Ensures only an INCIDENT ticket names a playbook to be worked by. A ticket without a playbook passes.
+     *
+     * Bigger picture:
+     * Called on ticket create and update with the type the ticket has once the write is applied, before any
+     * lookup. A drill names its playbook in its drill details instead, so a playbook on any other type is refused
+     * rather than dropped; the tickets table enforces the same rule.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @param type       the ticket's type once the write is applied
+     * @param playbookId the playbook the write names, or null for none
+     * @throws ValidationException with {@link ExceptionDomainKazanError#VAL_TICKET_PLAYBOOK_NOT_ALLOWED}
+     *         if a ticket of another type names a playbook, naming the type under {@code type}
+     */
+    public void ensureIncidentPlaybookAllowed(TicketType type, UUID playbookId) {
+        // No playbook, or an incident that is worked by one, lets the write go ahead.
+        if (playbookId == null || type == TicketType.INCIDENT) {
+            return;
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, TicketExceptionLogConstant.TICKET_PLAYBOOK_NOT_ALLOWED,
+                type, playbookId);
+        throw new ValidationException(ExceptionDomainKazanError.VAL_TICKET_PLAYBOOK_NOT_ALLOWED,
+                Map.of(TicketConstant.FIELD_TYPE, String.valueOf(type)));
+    }
+
+    /**
+     * Purpose:
+     * Ensures the playbook an incident should be worked by is a live playbook of the organization. A ticket
+     * without a playbook passes.
+     *
+     * Bigger picture:
+     * The ticket stores the playbook as a plain ID, and its foreign key sees neither organizations nor soft
+     * deletes, so this check is the only guard against an incident worked by a foreign or deleted playbook. The
+     * playbook is read through {@link PlaybookQueryService#getKeysByIds}, which leaves both out.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @param organizationId organization of the request
+     * @param playbookId     the playbook the incident should be worked by, or null for none
+     * @throws ValidationException with {@link ExceptionDomainKazanError#VAL_PLAYBOOK_NOT_FOUND} if the ID is no
+     *         live playbook of the organization, naming the ID under {@code playbookId}
+     */
+    public void ensurePlaybookLinkable(UUID organizationId, UUID playbookId) {
+        // A ticket without a playbook links nothing, so the playbook domain is not asked.
+        if (playbookId == null) {
+            return;
+        }
+        // A live playbook of the organization has a key, so the write may go ahead.
+        if (playbookQueryService.getKeysByIds(organizationId, List.of(playbookId)).containsKey(playbookId)) {
+            return;
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, TicketExceptionLogConstant.TICKET_PLAYBOOK_NOT_FOUND,
+                playbookId, organizationId);
+        throw new ValidationException(ExceptionDomainKazanError.VAL_PLAYBOOK_NOT_FOUND,
+                Map.of(TicketConstant.FIELD_PLAYBOOK_ID, playbookId));
     }
 
     /**

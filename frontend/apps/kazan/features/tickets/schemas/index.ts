@@ -30,10 +30,15 @@ export const TicketType = TicketTypeSchema.enum;
 
 /**
  * The kind of test a DRILL ticket runs. It decides what the drill names: a
- * procedure test follows a runbook, a chaos experiment states its experiment
- * in five fields and follows no runbook.
+ * procedure test follows a runbook, a response exercise works a playbook, and
+ * a chaos experiment states its experiment in five fields and may name the
+ * playbook whose response it puts under test.
  */
-export const TicketDrillTypeSchema = z.enum(["PROCEDURE_TEST", "CHAOS_EXPERIMENT"]);
+export const TicketDrillTypeSchema = z.enum([
+  "PROCEDURE_TEST",
+  "RESPONSE_EXERCISE",
+  "CHAOS_EXPERIMENT",
+]);
 export type TicketDrillType = z.infer<typeof TicketDrillTypeSchema>;
 export const TicketDrillType = TicketDrillTypeSchema.enum;
 
@@ -96,6 +101,13 @@ export const TICKET_ERROR_CODES = {
    * `errorValues.controlId` names the refused id.
    */
   controlNotFound: "KAZ_VAL_090",
+  /**
+   * The ticket's or drill's playbook is not a live playbook of this
+   * organization (422). `errorValues.playbookId` names the refused id.
+   */
+  playbookNotFound: "KAZ_VAL_095",
+  /** A playbook was sent on a ticket that is not an INCIDENT (422). */
+  playbookNotAllowed: "KAZ_VAL_096",
 } as const;
 
 // ── Drill limits (mirror `TicketDrillRequest` and the ticket requests) ──
@@ -116,13 +128,15 @@ export const TICKET_DRILL_ROLLBACK_MAX_LENGTH = 5000;
  * Drill details of a DRILL ticket. The server refuses them on any other type
  * (422 `KAZ_VAL_085`) and requires them on DRILL (422 `KAZ_VAL_084`). A null
  * interval makes the drill one-off. A procedure test needs `runbookId` and
- * takes none of the five experiment fields; a chaos experiment needs all five
- * and takes no runbook (422 `KAZ_VAL_093` for a missing field, `KAZ_VAL_094`
- * for a refused one).
+ * takes no playbook and none of the five experiment fields; a response
+ * exercise needs `playbookId` and takes no runbook and no experiment field; a
+ * chaos experiment needs all five, takes no runbook and may take a playbook
+ * (422 `KAZ_VAL_093` for a missing field, `KAZ_VAL_094` for a refused one).
  */
 export const ticketDrillRequestSchema = z.object({
   type: TicketDrillTypeSchema,
   runbookId: z.string().optional(),
+  playbookId: z.string().optional(),
   intervalMonths: z
     .number()
     .int()
@@ -154,6 +168,8 @@ export const ticketCreateRequestSchema = z.object({
   milestoneId: z.string().optional(),
   /** The compliance control this ticket implements; for a drill, the control it exercises. */
   controlId: z.string().optional(),
+  /** The playbook an incident follows; the server refuses it on any other type (422 `KAZ_VAL_096`). */
+  playbookId: z.string().optional(),
   assigneeIds: z.array(z.string()).optional(),
   reviewerIds: z.array(z.string()).optional(),
   labelIds: z.array(z.string()).optional(),
@@ -179,6 +195,10 @@ export const ticketUpdateRequestSchema = z.object({
   controlId: z.string().optional(),
   /** Detaches the control; wins over `controlId` when both are sent. */
   clearControl: z.boolean().optional(),
+  /** Absent keeps the incident's stored playbook; sent, it replaces it. */
+  playbookId: z.string().optional(),
+  /** Detaches the playbook; wins over `playbookId` when both are sent. */
+  clearPlaybook: z.boolean().optional(),
   percentage: z.number().optional(),
   weight: z.number().optional(),
   missionRank: MissionRankSchema.optional(),
@@ -246,6 +266,8 @@ export const ticketFormSchema = z
   milestoneId: z.string().optional(),
   /** A control id, or `TICKET_NO_CONTROL_VALUE` for "no control". */
   controlId: z.string().optional(),
+  /** An INCIDENT's playbook id, or `TICKET_NO_PLAYBOOK_VALUE` for "no playbook". */
+  playbookId: z.string().optional(),
   labelIds: z.array(z.string()).optional(),
   parentId: z.string().optional(),
   /**
@@ -258,6 +280,11 @@ export const ticketFormSchema = z
   /** Drill fields, used and sent only while the type is DRILL. */
   drillType: TicketDrillTypeSchema.optional(),
   drillRunbookId: z.string().optional(),
+  /**
+   * The playbook a response exercise works, or the response a chaos
+   * experiment puts under test. A procedure test names none.
+   */
+  drillPlaybookId: z.string().optional(),
   /** Empty for a one-off drill. The message is an i18n key, resolved by `FormMessage`. */
   drillIntervalMonths: z.preprocess(
     emptyToUndefined,
@@ -288,8 +315,9 @@ export const ticketFormSchema = z
     .optional(),
   })
   // The fields a drill needs, as the server checks them: a drill type on every
-  // DRILL ticket (422 KAZ_VAL_084), then a runbook for a procedure test and the
-  // five experiment fields, not blank, for a chaos experiment (422 KAZ_VAL_093).
+  // DRILL ticket (422 KAZ_VAL_084), then a runbook for a procedure test, a
+  // playbook for a response exercise, and the five experiment fields, not
+  // blank, for a chaos experiment (422 KAZ_VAL_093).
   .superRefine((values, ctx) => {
     if (values.type !== "DRILL") return;
     if (!values.drillType) {
@@ -300,6 +328,13 @@ export const ticketFormSchema = z
         code: "custom",
         path: ["drillRunbookId"],
         message: "ticket.drill.runbookRequired",
+      });
+    }
+    if (values.drillType === "RESPONSE_EXERCISE" && !values.drillPlaybookId) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["drillPlaybookId"],
+        message: "ticket.drill.playbookRequired",
       });
     }
     if (values.drillType === "CHAOS_EXPERIMENT") {
@@ -334,6 +369,12 @@ export const TICKET_NO_MILESTONE_VALUE = "__none__";
  * `TICKET_NO_MILESTONE_VALUE`. Control ids are UUIDs, so it cannot collide.
  */
 export const TICKET_NO_CONTROL_VALUE = "__none__";
+
+/**
+ * `playbookId` form value meaning "no playbook", for the same reason as
+ * `TICKET_NO_MILESTONE_VALUE`. Playbook ids are UUIDs, so it cannot collide.
+ */
+export const TICKET_NO_PLAYBOOK_VALUE = "__none__";
 
 export const ticketMoveRequestSchema = z.object({
   sprintId: z.string().optional(),
@@ -560,8 +601,10 @@ type TicketListResponseRaw = {
 };
 
 /**
- * Drill details of a DRILL ticket. The runbook is set on a procedure test and
- * null on a chaos experiment; its key and title are null when it was deleted.
+ * Drill details of a DRILL ticket. The runbook is set on a procedure test
+ * only; the playbook on a response exercise, and on a chaos experiment that
+ * names the response under test. A key and title are null when the runbook or
+ * playbook was deleted.
  * The five experiment fields are set on a chaos experiment only. `next*` is
  * set once this ticket's completion opened the next drill ticket.
  */
@@ -570,6 +613,9 @@ export const ticketDrillResponseSchema = z.object({
   runbookId: z.string().nullable().optional(),
   runbookKey: z.string().nullable().optional(),
   runbookTitle: z.string().nullable().optional(),
+  playbookId: z.string().nullable().optional(),
+  playbookKey: z.string().nullable().optional(),
+  playbookTitle: z.string().nullable().optional(),
   intervalMonths: z.number().nullable().optional(),
   hypothesis: z.string().nullable().optional(),
   scope: z.string().nullable().optional(),
@@ -626,6 +672,10 @@ export const ticketDetailResponseSchema = z.object({
   backlog: z.object({ id: z.string() }).nullable().optional(),
   /** Null unless the type is DRILL. */
   drill: ticketDrillResponseSchema.nullable().optional(),
+  /** The playbook an INCIDENT follows; key and title are null when it was deleted. */
+  playbookId: z.string().nullable().optional(),
+  playbookKey: z.string().nullable().optional(),
+  playbookTitle: z.string().nullable().optional(),
 });
 
 // ── Inferred Types ──────────────────────────────────────────────────

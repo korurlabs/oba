@@ -31,6 +31,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.apps.kazan.runbook.dto.request.RunbookCreateRequest;
 import com.korur.oba.apps.kazan.runbook.dto.request.RunbookStepRequest;
 import com.korur.oba.apps.kazan.runbook.dto.request.RunbookUpdateRequest;
@@ -102,6 +103,10 @@ class RunbookServiceImplUnitTest {
     @Mock
     private VulnerabilityQueryService vulnerabilityQueryService;
 
+    // Names the playbooks that still list a runbook.
+    @Mock
+    private PlaybookQueryService playbookQueryService;
+
     // Takes the logs, which the tests do not check.
     @Mock
     private LoggingService loggingService;
@@ -122,7 +127,7 @@ class RunbookServiceImplUnitTest {
         RunbookMapper mapper = new RunbookMapperImpl();
         service = new RunbookServiceImpl(runbookRepository, entityManager, mapper, new RunbookMapperHelper(mapper), validator,
                 runbookQueryService, keySequenceService, keySequenceQueryService, ticketQueryService,
-                vulnerabilityQueryService, loggingService);
+                vulnerabilityQueryService, playbookQueryService, loggingService);
         admin = User.builder().id(UUID.randomUUID()).build();
     }
 
@@ -343,6 +348,26 @@ class RunbookServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A runbook playbooks list is refused with their keys and stays")
+        void runbookListedByPlaybooks_isRefusedAndStays() {
+            // Arrange: a playbook lists the runbook, and no drill ticket or vulnerability names it.
+            aStoredRunbookAtVersion(0);
+            List<String> playbookKeys = List.of("KPBK-02");
+            when(playbookQueryService.listKeysByRunbookId(organizationId, runbookId)).thenReturn(playbookKeys);
+
+            // Act and Assert: the delete is refused with 409 naming the playbook, and nothing is deleted.
+            assertThatThrownBy(() -> service.deleteRunbook(admin, organizationId, runbookId))
+                    .isInstanceOf(ConflictException.class)
+                    .satisfies(exception -> {
+                        ApplicationException conflict = (ApplicationException) exception;
+                        assertThat(conflict.getErrorCode())
+                                .isEqualTo(ExceptionDomainKazanError.STA_RUNBOOK_IN_USE.getCode());
+                        assertThat(conflict.getErrorValues()).containsEntry("playbookKeys", playbookKeys);
+                    });
+            verify(runbookRepository, never()).deleteByIdWithoutRelations(any(UUID.class));
+        }
+
+        @Test
         @DisplayName("A runbook the organization does not own reads as missing and asks no other domain")
         void runbookOfAnotherOrganization_readsAsMissing() {
             // Arrange: the organization has no live runbook with the ID.
@@ -351,7 +376,7 @@ class RunbookServiceImplUnitTest {
             // Act and Assert: the delete answers not found and never reaches the vulnerability domain.
             assertThatThrownBy(() -> service.deleteRunbook(admin, organizationId, runbookId))
                     .isInstanceOf(NotFoundException.class);
-            verifyNoInteractions(ticketQueryService, vulnerabilityQueryService);
+            verifyNoInteractions(ticketQueryService, vulnerabilityQueryService, playbookQueryService);
             verify(runbookRepository, never()).deleteByIdWithoutRelations(any(UUID.class));
         }
     }

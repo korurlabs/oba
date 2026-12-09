@@ -25,8 +25,8 @@ func explainRefusal(err error) error {
 		return fmt.Errorf("not connected: the organization already has this repository (id %s, %s): %w",
 			guardrail.OneLine(errorValue(apiErr, "repositoryId")), guardrail.OneLine(errorValue(apiErr, "status")), err)
 	case apiErr.Code == client.CodeNothingApproved:
-		return &explained{text: "not connected: no required pack has an approved version, so the repository would " +
-			"get no release; mark a pack required and approve a version of it first", err: err}
+		return &explained{text: "not connected: no pack the repository would compose has an approved version, so it " +
+			"would get no release; approve a version of a pack and pass it with --pack, or mark a pack required", err: err}
 	}
 	return client.WithViolations(err)
 }

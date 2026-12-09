@@ -130,6 +130,29 @@ public interface TicketRepository extends SoftDeleteRepository<Ticket, UUID>,
                                                                        @Param("status") TicketStatus status);
 
     /**
+     * Finds the keys of the live tickets of an organization that are worked by the given playbook, as the
+     * playbook of an incident or of a drill, and are not in the given status, oldest first. Called with DONE by
+     * the playbook delete check. Only an INCIDENT ticket carries an incident playbook and only a DRILL ticket a
+     * drill playbook (checks tickets_incident_playbook_ck and tickets_drill_playbook_ck), so the query needs no
+     * type condition.
+     *
+     * @param organizationId the organization the tickets' boards belong to
+     * @param playbookId     the playbook the tickets are worked by
+     * @param status         status the tickets must not have
+     * @return the ticket keys, oldest ticket first
+     */
+    @Query("""
+            SELECT t.key FROM Ticket t
+            WHERE t.board.organizationId = :organizationId
+              AND (t.incident.playbookId = :playbookId OR t.drill.playbookId = :playbookId)
+              AND t.status <> :status
+            ORDER BY t.createdAt ASC, t.key ASC
+            """)
+    List<String> findKeysByOrganizationIdAndPlaybookIdAndStatusNot(@Param("organizationId") UUID organizationId,
+                                                                   @Param("playbookId") UUID playbookId,
+                                                                   @Param("status") TicketStatus status);
+
+    /**
      * Counts the number of tickets belonging to the specified board.
      *
      * @param boardId ID of the board
@@ -534,7 +557,8 @@ public interface TicketRepository extends SoftDeleteRepository<Ticket, UUID>,
                    CAST(t.type AS text) AS type,
                    t.deleted AS deleted,
                    t.board_id AS boardId,
-                   b.organization_id AS organizationId
+                   b.organization_id AS organizationId,
+                   t.incident_playbook_id AS incidentPlaybookId
             FROM kazan.tickets t
             JOIN kazan.boards b ON b.id = t.board_id
             WHERE t.id IN (:ticketIds) AND b.organization_id = :organizationId

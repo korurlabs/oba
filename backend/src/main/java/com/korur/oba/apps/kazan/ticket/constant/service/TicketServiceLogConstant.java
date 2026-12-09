@@ -39,13 +39,15 @@ public final class TicketServiceLogConstant {
     public static final String TICKET_STATUS_RESET_FOR_BACKLOG_PLACEMENT = "Ticket {} status auto-reset from {} to {} because it is placed in the backlog";
     public static final String TICKET_TYPE_CONVERTED_FROM_DEPRECATED_ALIAS = "Ticket {} type converted from deprecated {} to {}";
     public static final String TICKET_PERCENTAGE_SYNCED = "Ticket {} percentage set to {} from a daily update";
-    public static final String INCIDENT_TICKET_CREATED = "Incident ticket {} created on board {} by system actor {}";
+    public static final String INCIDENT_TICKET_CREATED = "Incident ticket {} created on board {} by system actor {}, playbook {}";
     public static final String INCIDENT_OPENED_PUBLISHED = "Urgent incident {} on board {} at priority {} published for the board members' alert";
     public static final String INCIDENT_TICKET_ALREADY_OPEN = "Incident {} on board {} already has open ticket {}, nothing written";
     public static final String TICKET_DETAIL_BUILDING = "Building detail of ticket {}";
     public static final String TICKET_DETAIL_BUILT = "Detail of ticket {} built";
     public static final String OPEN_DRILL_TICKETS_FINDING = "Finding open drill tickets of a runbook: organizationId={}, runbookId={}";
     public static final String OPEN_DRILL_TICKETS_FOUND = "Open drill tickets of a runbook found: organizationId={}, runbookId={}, count={}";
+    public static final String OPEN_PLAYBOOK_TICKETS_FINDING = "Finding open tickets of a playbook: organizationId={}, playbookId={}";
+    public static final String OPEN_PLAYBOOK_TICKETS_FOUND = "Open tickets of a playbook found: organizationId={}, playbookId={}, count={}";
     public static final String DRILL_SUCCESSOR_CHECKING = "Checking for a live next drill ticket: previousTicketId={}";
     public static final String DRILL_SUCCESSOR_CHECKED = "Live next drill ticket checked: previousTicketId={}, exists={}";
 }

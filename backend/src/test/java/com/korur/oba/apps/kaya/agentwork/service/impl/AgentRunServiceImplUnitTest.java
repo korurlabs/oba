@@ -238,6 +238,13 @@ class AgentRunServiceImplUnitTest {
                 ticketOrganizationId, true);
     }
 
+    // An incident the alert opened through a route with a playbook: worked without a pull request.
+    private AgentTicketView incidentWithPlaybook(AgentTicketStage status, UUID... assigneeIds) {
+        assignees.addAll(Arrays.asList(assigneeIds));
+        return new AgentTicketView(ticketId, TICKET_KEY, TITLE, DESCRIPTION, status, false, UUID.randomUUID(),
+                organizationId, true);
+    }
+
     private AgentRun run(AgentRunKind kind, AgentRunState state) {
         return AgentRun.builder()
                 .id(UUID.randomUUID())
@@ -1874,6 +1881,26 @@ class AgentRunServiceImplUnitTest {
             order.verify(agentRunTicketReporter).move(organizationId, ticketId, agentId,
                     Set.of(AgentTicketStage.TODO, AgentTicketStage.IN_PROGRESS), AgentTicketStage.IN_REVIEW);
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
+        }
+
+        /**
+         * An incident worked by a playbook is answered by running the playbook's runbooks, not by a code change: a
+         * RUNNING BUILD run that reports no pull request ends SUCCEEDED without asking GitHub, and the ticket moves to
+         * IN_REVIEW in the agent's name for a person to check the response.
+         */
+        @Test
+        void finish_incidentWithPlaybookBuildWithoutPullRequest_endsSucceededAndMovesTheTicketToReview() {
+            AgentRun run = runningBuildWithoutPlanRead();
+            when(agentTicketReader.findLive(organizationId, ticketId))
+                    .thenReturn(Optional.of(incidentWithPlaybook(AgentTicketStage.IN_PROGRESS, agentId)));
+            endsSucceeded(run);
+
+            service.finish(agent(), run.getId(), new AgentRunFinishRequest(null));
+
+            verifyNoInteractions(githubClient);
+            verify(agentPullRequestRepository, never()).saveAndFlush(any());
+            verify(agentRunTicketReporter).move(organizationId, ticketId, agentId,
+                    Set.of(AgentTicketStage.TODO, AgentTicketStage.IN_PROGRESS), AgentTicketStage.IN_REVIEW);
         }
 
         /**

@@ -88,6 +88,18 @@ public final class TicketExceptionLogConstant {
             "Drill runbook not found: runbookId={}, organizationId={}";
 
     /**
+     * Log message for a playbook of a drill or an incident that is no live playbook of the organization.
+     */
+    public static final String TICKET_PLAYBOOK_NOT_FOUND =
+            "Ticket playbook not found: playbookId={}, organizationId={}";
+
+    /**
+     * Log message for a playbook sent for a ticket that is no INCIDENT ticket.
+     */
+    public static final String TICKET_PLAYBOOK_NOT_ALLOWED =
+            "Playbook sent for a ticket that is no INCIDENT ticket: type={}, playbookId={}";
+
+    /**
      * Log message for when a ticket names a control that is unknown, deleted or of another organization.
      */
     public static final String TICKET_CONTROL_NOT_FOUND =

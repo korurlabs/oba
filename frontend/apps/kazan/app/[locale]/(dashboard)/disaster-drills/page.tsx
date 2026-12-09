@@ -1,40 +1,21 @@
-import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
-import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
-import { makeQueryClient } from "@oba/shared/providers/query-client";
-import { auth } from "@oba/shared/libs/auth";
-import { prefetchMe } from "@oba/shared/features/users/api/prefetch-me";
-import { AllTicketsView } from "@/features/all-tickets/components/all-tickets-view";
-import { DisasterDrillAccessGate } from "@/features/disaster-drills/components/disaster-drill-access-gate";
+import { redirect } from "@oba/shared/libs/i18n/navigation";
+import { drillsHrefWithQuery } from "@/features/drills/lib/drill-routes";
 
-export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations("disasterDrills");
-  return { title: t("title"), description: t("description") };
+interface DisasterDrillsRedirectProps {
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 /**
- * Disaster Drills: the drill register, which is the DRILL tickets of every
- * board the user is a member of. A drill is an ordinary ticket of type DRILL,
- * so the page is the cross-board ticket list pinned to that type, as the
- * Incidents page is to INCIDENT.
- *
- * Server-prefetches "me" for the same reason as the Incidents page: the first
- * ticket params derive from the user's saved "drills" filter preferences, and
- * the access gate needs the user's role. A guest of the organization gets the
- * gate's no-access state instead of the register.
+ * The drill register moved from `/disaster-drills` to `/drills`, since a
+ * drill now also tests a procedure or a response, not only a recovery.
+ * Bookmarks and links already sent still use the old path; they land on the
+ * register with their filters kept.
  */
-export default async function DisasterDrillsPage() {
-  const queryClient = makeQueryClient();
-
-  // Best-effort: on a failed prefetch the client fetches through useGetMe.
-  const session = await auth();
-  await prefetchMe(queryClient, session?.accessToken, "disaster-drills-page");
-
-  return (
-    <HydrationBoundary state={dehydrate(queryClient)}>
-      <DisasterDrillAccessGate>
-        <AllTicketsView variant="drills" />
-      </DisasterDrillAccessGate>
-    </HydrationBoundary>
-  );
+export default async function DisasterDrillsRedirect({
+  params,
+  searchParams,
+}: DisasterDrillsRedirectProps) {
+  const { locale } = await params;
+  redirect({ href: drillsHrefWithQuery(await searchParams), locale });
 }

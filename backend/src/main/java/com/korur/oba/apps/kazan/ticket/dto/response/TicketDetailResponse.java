@@ -89,6 +89,21 @@ public record TicketDetailResponse(
         @Schema(description = "Lessons learned", nullable = true)
         String lessonsLearned,
 
+        // Playbook an INCIDENT ticket is worked by; null on another type or without one.
+        @Schema(description = "Id of the playbook an INCIDENT ticket is worked by; null on another type or "
+                + "without one", nullable = true, example = "7b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e")
+        UUID playbookId,
+
+        // Key of the incident's playbook; null when there is none or it was deleted.
+        @Schema(description = "Key of the incident's playbook; null when there is none or it was deleted",
+                nullable = true, example = "KPBK-02")
+        String playbookKey,
+
+        // Title of the incident's playbook; null when there is none or it was deleted.
+        @Schema(description = "Title of the incident's playbook; null when there is none or it was deleted",
+                nullable = true, example = "Ransomware response")
+        String playbookTitle,
+
         // User who created the ticket; null when a system actor created it.
         @Schema(description = "Created by", nullable = true)
         TicketCreatedByResponse createdBy,

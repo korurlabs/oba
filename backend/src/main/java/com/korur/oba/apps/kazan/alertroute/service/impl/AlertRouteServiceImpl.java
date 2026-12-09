@@ -58,6 +58,8 @@ public class AlertRouteServiceImpl implements AlertRouteService {
         Board board = boardAccessService.verifyBoardAccess(
                 organizationId, request.boardId(), user.getId(), BoardMemberRole.MEMBER);
         alertRouteValidator.ensureSystemKeyIsUnique(organizationId, request.systemKey());
+        // A route attaches its playbook to every incident it opens, so it must be a live playbook of the organization.
+        alertRouteValidator.ensurePlaybookUsable(organizationId, request.playbookId());
 
         boolean isDefault = Boolean.TRUE.equals(request.isDefault());
         if (isDefault) {
@@ -68,12 +70,15 @@ public class AlertRouteServiceImpl implements AlertRouteService {
         alertRoute.setOrganizationId(organizationId);
         alertRoute.setBoard(board);
         alertRoute.setIsDefault(isDefault);
-        alertRoute = alertRouteRepository.save(alertRoute);
+        // Flushed at once, so the native read below finds the new row.
+        alertRoute = alertRouteRepository.saveAndFlush(alertRoute);
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ALERT_ROUTE_CREATED,
-                alertRoute.getId(), alertRoute.getSystemKey(), board.getId(), isDefault);
+                alertRoute.getId(), alertRoute.getSystemKey(), board.getId(), isDefault, alertRoute.getPlaybookId());
 
-        return alertRouteMapper.toResponse(alertRoute);
+        // Answer with the same row a list shows, the playbook's key and title included.
+        return alertRouteMapper.toResponse(
+                alertRouteValidator.ensureAlertRouteWithBoardExists(organizationId, alertRoute.getId()));
     }
 
     @Override
@@ -86,6 +91,8 @@ public class AlertRouteServiceImpl implements AlertRouteService {
         AlertRouteListProjection alertRoute = alertRouteValidator.ensureAlertRouteWithBoardExists(organizationId, routeId);
         Board board = boardAccessService.verifyBoardAccess(
                 organizationId, request.boardId(), user.getId(), BoardMemberRole.MEMBER);
+        // A full update: a null playbook clears it, any other must be a live playbook of the organization.
+        alertRouteValidator.ensurePlaybookUsable(organizationId, request.playbookId());
 
         // Clear only when the row becomes the default; a row that already is the
         // default keeps its flag through the update.
@@ -94,10 +101,10 @@ public class AlertRouteServiceImpl implements AlertRouteService {
             clearDefault(organizationId);
         }
 
-        alertRouteRepository.updateRouteById(organizationId, routeId, board.getId(), isDefault);
+        alertRouteRepository.updateRouteById(organizationId, routeId, board.getId(), isDefault, request.playbookId());
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ALERT_ROUTE_UPDATED,
-                routeId, alertRoute.getSystemKey(), board.getId(), isDefault);
+                routeId, alertRoute.getSystemKey(), board.getId(), isDefault, request.playbookId());
 
         return alertRouteMapper.toResponse(alertRouteValidator.ensureAlertRouteWithBoardExists(organizationId, routeId));
     }

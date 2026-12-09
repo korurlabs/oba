@@ -13,13 +13,15 @@ import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 
 /**
  * Request payload a session sends when its run is done. A build run names the pull request it opened,
- * unless its ticket is a drill, whose steps change no code; every other run sends no pull request.
+ * unless its ticket is worked without a pull request (a drill, or an incident with a playbook), whose steps
+ * change no code; every other run sends no pull request.
  */
 @Schema(description = "Agent run finish request")
 public record AgentRunFinishRequest(
 
         @Schema(description = "URL of the pull request the build run opened; required for a build run, "
-                + "optional for a build run on a DRILL ticket and refused for every other run", nullable = true,
+                + "optional for a build run on a ticket worked without a pull request (a drill, or an "
+                + "incident with a playbook) and refused for every other run", nullable = true,
                 example = "https://github.com/korurlabs/sandbox/pull/42")
         @Size(max = AgentRunConstant.MAX_PULL_REQUEST_URL_LENGTH,
                 message = AgentRunConstant.PULL_REQUEST_URL_SIZE_MESSAGE)

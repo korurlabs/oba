@@ -28,6 +28,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
 import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketDrillRequest;
@@ -44,6 +45,9 @@ class TicketDrillValidatorUnitTest {
     private RunbookQueryService runbookQueryService;
 
     @Mock
+    private PlaybookQueryService playbookQueryService;
+
+    @Mock
     private LoggingService loggingService;
 
     private TicketDrillValidator ticketDrillValidator;
@@ -52,16 +56,27 @@ class TicketDrillValidatorUnitTest {
 
     @BeforeEach
     void setUp() {
-        ticketDrillValidator = new TicketDrillValidator(runbookQueryService, loggingService);
+        ticketDrillValidator = new TicketDrillValidator(runbookQueryService, playbookQueryService, loggingService);
+    }
+
+    private static TicketDrillRequest responseExercise(UUID playbookId) {
+        return new TicketDrillRequest(TicketDrillType.RESPONSE_EXERCISE, null, playbookId, 12, null, null, null, null,
+                null);
+    }
+
+    private static TicketDrillRequest chaosExperimentUnder(UUID playbookId) {
+        TicketDrillRequest chaos = chaosExperiment();
+        return new TicketDrillRequest(TicketDrillType.CHAOS_EXPERIMENT, null, playbookId, chaos.intervalMonths(),
+                chaos.hypothesis(), chaos.scope(), chaos.allowedFaults(), chaos.abortConditions(), chaos.rollback());
     }
 
     private static TicketDrillRequest procedureTest() {
-        return new TicketDrillRequest(TicketDrillType.PROCEDURE_TEST, UUID.randomUUID(), 6, null, null, null, null,
+        return new TicketDrillRequest(TicketDrillType.PROCEDURE_TEST, UUID.randomUUID(), null, 6, null, null, null, null,
                 null);
     }
 
     private static TicketDrillRequest chaosExperiment() {
-        return new TicketDrillRequest(TicketDrillType.CHAOS_EXPERIMENT, null, 3, "Checkout stays up",
+        return new TicketDrillRequest(TicketDrillType.CHAOS_EXPERIMENT, null, null, 3, "Checkout stays up",
                 "API pods in staging", "Kill one pod", "Error rate above 5%", "Scale back to three pods");
     }
 
@@ -106,7 +121,7 @@ class TicketDrillValidatorUnitTest {
         @DisplayName("A DRILL ticket whose drill details lack a type is refused")
         void drillWithoutType_throwsDrillRequired() {
             // Arrange: drill details without their type.
-            TicketDrillRequest drill = new TicketDrillRequest(null, UUID.randomUUID(), null, null, null, null, null,
+            TicketDrillRequest drill = new TicketDrillRequest(null, UUID.randomUUID(), null, null, null, null, null, null,
                     null);
 
             // Act and Assert
@@ -152,7 +167,7 @@ class TicketDrillValidatorUnitTest {
         @DisplayName("A procedure test without a runbook is refused naming runbookId")
         void procedureTestWithoutRunbook_throwsFieldsRequired() {
             // Arrange
-            TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.PROCEDURE_TEST, null, null, null, null,
+            TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.PROCEDURE_TEST, null, null, null, null, null,
                     null, null, null);
 
             // Act and Assert
@@ -207,7 +222,7 @@ class TicketDrillValidatorUnitTest {
         void chaosExperimentWithRunbook_throwsFieldsNotAllowed() {
             // Arrange
             TicketDrillRequest chaos = chaosExperiment();
-            TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.CHAOS_EXPERIMENT, UUID.randomUUID(),
+            TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.CHAOS_EXPERIMENT, UUID.randomUUID(), null,
                     null, chaos.hypothesis(), chaos.scope(), chaos.allowedFaults(), chaos.abortConditions(),
                     chaos.rollback());
 
@@ -229,7 +244,7 @@ class TicketDrillValidatorUnitTest {
             // Arrange: the complete experiment with one field blanked, then the same with it removed.
             TicketDrillRequest complete = chaosExperiment();
             for (String value : new String[] {null, " "}) {
-                TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.CHAOS_EXPERIMENT, null, null,
+                TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.CHAOS_EXPERIMENT, null, null, null,
                         pick("hypothesis", field, value, complete.hypothesis()),
                         pick("scope", field, value, complete.scope()),
                         pick("allowedFaults", field, value, complete.allowedFaults()),
@@ -254,7 +269,7 @@ class TicketDrillValidatorUnitTest {
         @DisplayName("A chaos experiment missing fields is refused naming all of them, blank ones included")
         void chaosExperimentMissingSeveral_throwsFieldsRequiredNamingAll() {
             // Arrange: the scope is blank and the rollback is missing.
-            TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.CHAOS_EXPERIMENT, null, null,
+            TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.CHAOS_EXPERIMENT, null, null, null,
                     "Checkout stays up", "  ", "Kill one pod", "Error rate above 5%", null);
 
             // Act and Assert
@@ -271,13 +286,78 @@ class TicketDrillValidatorUnitTest {
         @DisplayName("A chaos experiment missing a field and sending a runbook is refused for the missing field first")
         void chaosExperimentMissingAndForbidden_throwsFieldsRequired() {
             // Arrange
-            TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.CHAOS_EXPERIMENT, UUID.randomUUID(),
+            TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.CHAOS_EXPERIMENT, UUID.randomUUID(), null,
                     null, null, "Staging", "Kill one pod", "Errors", "Restart");
 
             // Act and Assert
             assertThatThrownBy(() -> ticketDrillValidator.ensureDrillFieldsMatchType(drill))
                     .isInstanceOfSatisfying(ValidationException.class, ex -> assertThat(ex.getErrorValues())
                             .containsEntry(TicketConstant.FIELD_FIELDS, List.of(TicketConstant.FIELD_HYPOTHESIS)));
+        }
+
+        @Test
+        @DisplayName("A procedure test with a playbook is refused naming playbookId")
+        void procedureTestWithPlaybook_throwsFieldsNotAllowed() {
+            // Arrange: a procedure test that also names a playbook.
+            TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.PROCEDURE_TEST, UUID.randomUUID(),
+                    UUID.randomUUID(), null, null, null, null, null, null);
+
+            // Act and Assert
+            assertThatThrownBy(() -> ticketDrillValidator.ensureDrillFieldsMatchType(drill))
+                    .isInstanceOfSatisfying(ValidationException.class, ex -> {
+                        assertThat(ex.getErrorCode())
+                                .isEqualTo(ExceptionDomainKazanError.VAL_TICKET_DRILL_FIELDS_NOT_ALLOWED.getCode());
+                        assertThat(ex.getErrorValues())
+                                .containsEntry(TicketConstant.FIELD_TYPE, "PROCEDURE_TEST")
+                                .containsEntry(TicketConstant.FIELD_FIELDS, List.of(TicketConstant.FIELD_PLAYBOOK_ID));
+                    });
+        }
+
+        @Test
+        @DisplayName("A response exercise with its playbook and nothing else passes")
+        void responseExerciseWithPlaybook_passes() {
+            // Act and Assert
+            assertThatCode(() -> ticketDrillValidator.ensureDrillFieldsMatchType(responseExercise(UUID.randomUUID())))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A response exercise without a playbook is refused naming playbookId")
+        void responseExerciseWithoutPlaybook_throwsFieldsRequired() {
+            // Act and Assert
+            assertThatThrownBy(() -> ticketDrillValidator.ensureDrillFieldsMatchType(responseExercise(null)))
+                    .isInstanceOfSatisfying(ValidationException.class, ex -> {
+                        assertThat(ex.getErrorCode())
+                                .isEqualTo(ExceptionDomainKazanError.VAL_TICKET_DRILL_FIELDS_REQUIRED.getCode());
+                        assertThat(ex.getErrorValues())
+                                .containsEntry(TicketConstant.FIELD_TYPE, "RESPONSE_EXERCISE")
+                                .containsEntry(TicketConstant.FIELD_FIELDS, List.of(TicketConstant.FIELD_PLAYBOOK_ID));
+                    });
+        }
+
+        @Test
+        @DisplayName("A response exercise with a runbook and an experiment field is refused naming both")
+        void responseExerciseWithRunbookAndExperimentField_throwsFieldsNotAllowed() {
+            // Arrange: a response exercise that also names a runbook and a hypothesis.
+            TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.RESPONSE_EXERCISE, UUID.randomUUID(),
+                    UUID.randomUUID(), null, "Checkout stays up", null, null, null, null);
+
+            // Act and Assert
+            assertThatThrownBy(() -> ticketDrillValidator.ensureDrillFieldsMatchType(drill))
+                    .isInstanceOfSatisfying(ValidationException.class, ex -> {
+                        assertThat(ex.getErrorCode())
+                                .isEqualTo(ExceptionDomainKazanError.VAL_TICKET_DRILL_FIELDS_NOT_ALLOWED.getCode());
+                        assertThat(ex.getErrorValues()).containsEntry(TicketConstant.FIELD_FIELDS,
+                                List.of(TicketConstant.FIELD_RUNBOOK_ID, TicketConstant.FIELD_HYPOTHESIS));
+                    });
+        }
+
+        @Test
+        @DisplayName("A chaos experiment may name a playbook as the response under test")
+        void chaosExperimentWithPlaybook_passes() {
+            // Act and Assert
+            assertThatCode(() -> ticketDrillValidator.ensureDrillFieldsMatchType(
+                    chaosExperimentUnder(UUID.randomUUID()))).doesNotThrowAnyException();
         }
 
         @Test
@@ -307,7 +387,7 @@ class TicketDrillValidatorUnitTest {
             } else {
                 rollback = value;
             }
-            return new TicketDrillRequest(TicketDrillType.PROCEDURE_TEST, UUID.randomUUID(), null, hypothesis, scope,
+            return new TicketDrillRequest(TicketDrillType.PROCEDURE_TEST, UUID.randomUUID(), null, null, hypothesis, scope,
                     allowedFaults, abortConditions, rollback);
         }
     }
@@ -365,6 +445,52 @@ class TicketDrillValidatorUnitTest {
 
             // Assert
             verifyNoInteractions(runbookQueryService);
+        }
+    }
+
+    @Nested
+    @DisplayName("Checking the drill's playbook")
+    class EnsurePlaybookUsable {
+
+        @Test
+        @DisplayName("A playbook that is no live playbook of the organization is refused")
+        void playbookNotLive_throwsPlaybookNotFound() {
+            // Arrange: the playbook is not among the organization's live playbooks.
+            UUID playbookId = UUID.randomUUID();
+            when(playbookQueryService.getKeysByIds(organizationId, List.of(playbookId))).thenReturn(Map.of());
+
+            // Act and Assert: the write is refused naming the playbook.
+            assertThatThrownBy(() -> ticketDrillValidator.ensurePlaybookUsable(organizationId,
+                    responseExercise(playbookId)))
+                    .isInstanceOfSatisfying(ValidationException.class, ex -> {
+                        assertThat(ex.getErrorCode())
+                                .isEqualTo(ExceptionDomainKazanError.VAL_PLAYBOOK_NOT_FOUND.getCode());
+                        assertThat(ex.getErrorValues()).containsEntry(TicketConstant.FIELD_PLAYBOOK_ID, playbookId);
+                    });
+        }
+
+        @Test
+        @DisplayName("A live playbook of the organization passes, also as a chaos experiment's response under test")
+        void livePlaybook_passes() {
+            // Arrange: the playbook is live in the organization.
+            UUID playbookId = UUID.randomUUID();
+            when(playbookQueryService.getKeysByIds(organizationId, List.of(playbookId)))
+                    .thenReturn(Map.of(playbookId, "KPBK-01"));
+
+            // Act and Assert
+            assertThatCode(() -> ticketDrillValidator.ensurePlaybookUsable(organizationId,
+                    chaosExperimentUnder(playbookId))).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A drill that names no playbook reads none")
+        void noPlaybook_readsNoPlaybook() {
+            // Act
+            ticketDrillValidator.ensurePlaybookUsable(organizationId, procedureTest());
+            ticketDrillValidator.ensurePlaybookUsable(organizationId, null);
+
+            // Assert
+            verifyNoInteractions(playbookQueryService);
         }
     }
 }

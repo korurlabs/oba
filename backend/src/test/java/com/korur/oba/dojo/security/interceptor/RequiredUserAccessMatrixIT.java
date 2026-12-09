@@ -600,6 +600,38 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
 
     /**
      * Purpose:
+     * Pins the minimum role of every playbook handler: members and above read, admins write.
+     *
+     * Bigger picture:
+     * A playbook decides which runbooks an agent runs in an incident, so only admins may change it, and a new
+     * playbook handler with another role fails here until it is pinned on purpose.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     */
+    @Test
+    void playbookController_joinsTheMatrixWithMemberReadsAndAdminWrites() {
+        Map<String, OrganizationMemberRole> pinned = new java.util.HashMap<>();
+        for (Target target : annotatedHandlers()) {
+            String controller = target.handler().getBeanType().getSimpleName();
+            if (controller.equals("PlaybookController")) {
+                pinned.put(controller + "#" + target.handler().getMethod().getName(), target.required());
+            }
+        }
+
+        assertTrue(pinned.equals(Map.ofEntries(
+                Map.entry("PlaybookController#listPlaybooks", OrganizationMemberRole.MEMBER),
+                Map.entry("PlaybookController#getPlaybook", OrganizationMemberRole.MEMBER),
+                Map.entry("PlaybookController#createPlaybook", OrganizationMemberRole.ADMIN),
+                Map.entry("PlaybookController#updatePlaybook", OrganizationMemberRole.ADMIN),
+                Map.entry("PlaybookController#deletePlaybook", OrganizationMemberRole.ADMIN))),
+                "The playbook handlers in the matrix differ from the expected roles: " + pinned);
+    }
+
+    /**
+     * Purpose:
      * Pins the minimum role of the key sequence handlers: members and above read the prefixes, admins save them.
      *
      * Bigger picture:

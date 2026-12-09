@@ -472,7 +472,8 @@ public class AgentRunServiceImpl implements AgentRunService {
         // The plan is filed under the ticket's title, so the ticket must still be live.
         AgentTicketView ticket = agentRunValidator.ensureTicketOpen(
                 agentTicketReader.findLive(run.getOrganizationId(), run.getTicketId()), run);
-        agentRunValidator.ensureFileScopeGiven(run, request.fileScope(), ticket.drill());
+        // A ticket worked without a pull request (a drill, an incident with a playbook) may change no file.
+        agentRunValidator.ensureFileScopeGiven(run, request.fileScope(), ticket.withoutPullRequest());
 
         // The plan names the repository the build will change, so Kaya lists the plan under it.
         UUID repositoryId = repository.id();
@@ -554,9 +555,9 @@ public class AgentRunServiceImpl implements AgentRunService {
         String pullRequestUrl = request == null || request.pullRequestUrl() == null ? null
                 : request.pullRequestUrl().trim();
         boolean pullRequestReported = pullRequestUrl != null && !pullRequestUrl.isBlank();
-        boolean drillBuildWithoutPullRequest = run.getKind() == AgentRunKind.BUILD && !pullRequestReported
-                && isDrillTicket(run);
-        agentRunValidator.ensurePullRequestReport(run, pullRequestUrl, drillBuildWithoutPullRequest);
+        boolean buildWithoutPullRequest = run.getKind() == AgentRunKind.BUILD && !pullRequestReported
+                && isTicketWithoutPullRequest(run);
+        agentRunValidator.ensurePullRequestReport(run, pullRequestUrl, buildWithoutPullRequest);
         if (run.getKind() == AgentRunKind.PLAN) {
             agentRunValidator.ensurePlanSubmitted(agentPlanVersionRepository.existsByRunId(runId), run);
         }
@@ -572,8 +573,8 @@ public class AgentRunServiceImpl implements AgentRunService {
         endForCall(run, AgentRunState.SUCCEEDED, null, null, AgentRunConstant.RUNNING_STATES);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.RUN_FINISHED,
                 runId, run.getTicketId(), run.getAgentUserId(), run.getKind());
-        if (drillBuildWithoutPullRequest) {
-            moveDrillTicketToReview(run);
+        if (buildWithoutPullRequest) {
+            moveProcedureTicketToReview(run);
         }
         // A person may decide on the version while its plan run still runs; the decision then waited for
         // this end, so it is queued now, under the ticket row this finish holds.
@@ -1159,21 +1160,25 @@ public class AgentRunServiceImpl implements AgentRunService {
     }
 
     /**
-     * Whether the run's ticket is a live drill. A ticket that is gone counts as no drill, so its build run
-     * still needs the pull request it opened.
+     * Whether the run's ticket is live and worked without a pull request: a drill, or an incident worked by a
+     * playbook. A ticket that is gone counts as neither, so its build run still needs the pull request it opened.
      */
-    private boolean isDrillTicket(AgentRun run) {
+    private boolean isTicketWithoutPullRequest(AgentRun run) {
         Optional<AgentTicketView> ticket = findTicket(run);
-        return ticket.isPresent() && ticket.get().drill();
+        if (ticket.isEmpty()) {
+            return false;
+        }
+        return ticket.get().withoutPullRequest();
     }
 
     /**
-     * Hands a drill's results to a person: the build run worked the drill (a runbook's steps or a chaos
-     * experiment) and reported its results in comments, and no pull request will move the ticket on, so the
-     * finish moves it to IN_REVIEW, where the reviewer checks the results and closes the drill. The move runs under the ticket row the finish holds,
+     * Hands the results of a procedure to a person: the build run worked a drill (a runbook's steps, a playbook
+     * or a chaos experiment) or an incident's playbook and reported its results in comments, and no pull request
+     * will move the ticket on, so the finish moves it to IN_REVIEW, where the reviewer checks the results and
+     * closes the ticket. The move runs under the ticket row the finish holds,
      * and the reviewer's later DONE cancels only open runs, so this SUCCEEDED run stays as it is.
      */
-    private void moveDrillTicketToReview(AgentRun run) {
+    private void moveProcedureTicketToReview(AgentRun run) {
         agentRunTicketReporter.move(run.getOrganizationId(), run.getTicketId(), run.getAgentUserId(),
                 AgentRunConstant.STATUSES_LEFT_ON_DRILL_FINISH, AgentTicketStage.IN_REVIEW);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,

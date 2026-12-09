@@ -59,6 +59,9 @@ func PrintDetails(out io.Writer, t client.TicketDetail) {
 	if ctl := t.Control; ctl != nil {
 		line("Control: ", fmt.Sprintf("%s %s (id %s, %s)", ctl.Key, cell(ctl.Name), ctl.ID, ctl.Outcome))
 	}
+	if t.PlaybookID != nil {
+		line("Playbook:", linkLabel(*t.PlaybookID, t.PlaybookKey, t.PlaybookTitle))
+	}
 	if t.Weight != nil {
 		line("Story Points:", fmt.Sprint(*t.Weight))
 	}
@@ -104,9 +107,10 @@ func creatorName(t client.Ticket) string {
 }
 
 // printDrill writes the drill of a DRILL ticket: the drill type, the runbook of a procedure test
-// by key and title (by id when it was deleted), the interval, the previous and next drill tickets
-// of its series, and the five experiment fields of a chaos experiment in full, line breaks kept.
-// A ticket without a drill writes nothing.
+// and the playbook of a response exercise or chaos experiment by key and title (by id when it was
+// deleted), the interval, the previous and next drill tickets of its series, and the five
+// experiment fields of a chaos experiment in full, line breaks kept. A ticket without a drill
+// writes nothing.
 func printDrill(line func(label, value string), t client.TicketDetail) {
 	d := t.Drill
 	if d == nil {
@@ -114,7 +118,10 @@ func printDrill(line func(label, value string), t client.TicketDetail) {
 	}
 	line("Drill Type:", cell(d.Type))
 	if d.RunbookID != nil {
-		line("Runbook:", runbookLabel(*d))
+		line("Runbook:", linkLabel(*d.RunbookID, d.RunbookKey, d.RunbookTitle))
+	}
+	if d.PlaybookID != nil {
+		line("Playbook:", linkLabel(*d.PlaybookID, d.PlaybookKey, d.PlaybookTitle))
 	}
 	if d.IntervalMonths != nil {
 		line("Interval:", fmt.Sprintf("every %d months", *d.IntervalMonths))
@@ -144,17 +151,17 @@ func printDrill(line func(label, value string), t client.TicketDetail) {
 	}
 }
 
-// runbookLabel names the runbook of a procedure test by its key and title, which
-// 'oba kazan runbook get' takes, or by its id when the runbook was deleted.
-func runbookLabel(d client.TicketDrill) string {
-	if d.RunbookKey == nil {
-		return *d.RunbookID + " (deleted)"
+// linkLabel names a linked runbook or playbook by its key and title, which 'oba kazan runbook
+// get' and 'oba kazan playbook get' take, or by its id when it was deleted.
+func linkLabel(id string, key, title *string) string {
+	if key == nil {
+		return id + " (deleted)"
 	}
-	title := ""
-	if d.RunbookTitle != nil {
-		title = " " + cell(*d.RunbookTitle)
+	label := cell(*key)
+	if title != nil {
+		label += " " + cell(*title)
 	}
-	return cell(*d.RunbookKey) + title
+	return label
 }
 
 // ticketLink names a linked ticket by its key, else by its id when the ticket is gone; empty when

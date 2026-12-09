@@ -43,6 +43,7 @@ import com.korur.oba.apps.kaya.release.dto.internal.CompositionInternal;
 import com.korur.oba.apps.kaya.release.dto.internal.PackMountInternal;
 import com.korur.oba.apps.kaya.release.dto.request.PackParentRequest;
 import com.korur.oba.apps.kaya.release.dto.request.PackRequiredRequest;
+import com.korur.oba.apps.kaya.release.dto.request.RepositoryPackItemRequest;
 import com.korur.oba.apps.kaya.release.dto.request.RepositoryPackUpdateRequest;
 import com.korur.oba.apps.kaya.release.dto.response.PackParentResponse;
 import com.korur.oba.apps.kaya.release.dto.response.PackRequiredResponse;
@@ -73,8 +74,8 @@ import com.korur.oba.apps.kaya.version.entity.Version;
  * and releases the repository when the composed order changed, sets a pack's required flag under
  * the release locks of every active repository, and moves a pack under another parent under the
  * release locks of every repository that composes it or a pack below it, releasing each whose
- * composition changed, and connects a new repository with its first release under the locks of the
- * required packs.
+ * composition changed, and connects a new repository with its chosen packs and its first release
+ * while holding the locks of the required and chosen packs, see {@link #createRepository}.
  */
 @Service
 @RequiredArgsConstructor
@@ -294,38 +295,132 @@ public class RepositoryPackServiceImpl implements RepositoryPackService {
         return releaseMapper.toPackParentResponse(packId, parentId, releaseCount);
     }
 
+    /**
+     * Connects a new repository with the packs the owner chose, and writes its first release, in one
+     * transaction: a refusal at any step leaves no repository, no pack row and no release behind.
+     *
+     * Steps:
+     * 1. Read the packs chosen in the request, in request order, each with its folder or none.
+     * 2. Find the packs of the first release: the organization's required packs plus the chosen ones.
+     * 3. Lock those packs, in id order. Approving a pack version takes the same lock before it reads
+     *    which repositories use the pack. Without it, an approval running at the same time would not
+     *    see the new repository and would skip it, while this connect builds the first release from
+     *    the pack's previous version: the new repository would keep a stale pack list.
+     * 4. Refuse a chosen pack the organization does not have, has deleted, or that is listed twice.
+     * 5. Refuse when no pack of the first release, nor a parent pack above one, has an approved version.
+     * 6. Create the repository and lock its releases.
+     * 7. Check the folders of the chosen packs and save them as the repository's pack rows.
+     * 8. Compose the packs, check the composition against the rules, then build and sign the first release.
+     *
+     * Example: the organization requires pack korur, and the owner chooses pack backend-java in folder
+     * services/api.
+     * - Step 3 locks korur and backend-java, in id order.
+     * - Step 7 saves one row: backend-java in services/api at position 0. The required pack korur gets
+     *   no row, because every repository of the organization gets it anyway.
+     * - Step 8 writes release 1: korur at the repository root first, then backend-java in services/api.
+     * - When neither korur nor backend-java, nor a parent pack of either, has an approved version,
+     *   step 5 refuses with 409 KAY_CFG_038 and no repository is created.
+     */
     @Override
     @Transactional
     public RepositoryCreateResponse createRepository(User actor, UUID organizationId, RepositoryCreateRequest request) {
-        // Record who connects a repository to which organization, so a refused or slow connect can be traced to its request.
+        // Record who connects a repository to which organization, so a refused or slow connect can be traced.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.CONNECTING_REPOSITORY_WITH_RELEASE, actor.getId(), organizationId);
-        // The organization's required packs are the root of every repository, so they make the first release; id order is the order a pack list change locks them in.
-        Set<UUID> requiredPacks = new TreeSet<>(packQueryService.getRequiredPackIds(organizationId));
-        // Hold the required packs, so an approval of one sees the new repository either before or after, never half, and cannot change the check below.
-        lockTheRequiredPacks(requiredPacks);
-        // Refuse before anything is written when nothing is approved: a delivered checkout without a release would refuse every tool but the read-only ones.
-        releaseValidator.ensureAnyRequiredPackApproved(actor, organizationId, requiredPacks);
-        // Add the repository, ACTIVE; a remote the organization already has is refused here.
+        // Step 1: the packs the owner chose, such as backend-java in folder services/api.
+        List<PackMountInternal> packsChosenByOwner = readPacksChosenInConnectRequest(request);
+        // Step 2: the required packs plus the chosen ones, such as korur and backend-java.
+        Set<UUID> packsOfFirstRelease = findRequiredAndChosenPacksForFirstRelease(organizationId, packsChosenByOwner);
+        // Step 3: an approval of one of these packs now waits until this connect has finished.
+        lockPacksSoNoPackApprovalRunsWhileConnecting(packsOfFirstRelease);
+        // Step 4: a wrong pack id is reported as not found, not as nothing approved.
+        ensureEveryChosenPackExistsInOrganization(organizationId, packsChosenByOwner);
+        // Step 5: without an approved version there is nothing to release, so nothing is written.
+        releaseValidator.ensureAtLeastOnePackOfFirstReleaseIsApproved(actor, organizationId, packsOfFirstRelease);
+        // Step 6: create the repository as ACTIVE; a remote the organization already has is refused.
         RepositoryResponse connectedRepository = repositoryService.createRepository(actor, organizationId, request);
-        // Hold the new repository's releases while its first one is written.
+        // Step 6: no other release of this repository is written while the first one is.
         releaseService.lockReleases(connectedRepository.id());
-        // A new repository has no packs of its own, so it is made of the required packs only.
-        CompositionInternal composition = composer.compose(organizationId, connectedRepository.id(), List.of(), Map.of());
-        // A composition that breaks a rule is refused, which rolls the new repository back with it.
+        // Step 7: a bad folder is refused here and rolls the repository back.
+        saveChosenPacksAsRepositoryPackRows(organizationId, connectedRepository.id(), packsChosenByOwner);
+        // Step 8: compose the required packs at the root, then the chosen packs.
+        CompositionInternal composition = composer.compose(organizationId, connectedRepository.id(), packsChosenByOwner, Map.of());
+        // Step 8: a composition that breaks a rule is refused and rolls the repository back.
         validationQueryService.requireValid(validationQueryService.validateComposition(composition.toCandidate()));
-        // Write the first release, naming the approved version that caused it.
+        // Step 8: build and sign release 1.
         Release firstRelease = releaseTheFirstVersion(organizationId, connectedRepository.id(), composition);
         // Record which repository was connected with which release, for the audit trail.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.REPOSITORY_CREATED_RELEASED, connectedRepository.id(), organizationId, firstRelease.getNumber());
         return releaseMapper.toCreateResponse(connectedRepository, firstRelease);
     }
 
-    /** Locks the required packs in id order, the order an approval or a pack list change takes them in. */
-    private void lockTheRequiredPacks(Set<UUID> requiredPacks) {
-        // Lock every required pack, in id order.
-        for (UUID pack : requiredPacks) {
-            releaseService.lockOwner(pack);
+    /**
+     * Reads the packs chosen in the connect request, in request order. Example: packs
+     * [backend-java in services/api] gives one entry; a request without packs gives an empty list.
+     */
+    private List<PackMountInternal> readPacksChosenInConnectRequest(RepositoryCreateRequest request) {
+        List<PackMountInternal> packsChosenByOwner = new ArrayList<>();
+        // A connect without a pack list gets the required packs only.
+        if (request.packs() == null) {
+            return packsChosenByOwner;
         }
+        // Keep the request order: it is the order the repository's packs are shown and composed in.
+        for (RepositoryPackItemRequest chosenPack : request.packs()) {
+            packsChosenByOwner.add(new PackMountInternal(chosenPack.packId(), chosenPack.rootPath()));
+        }
+        return packsChosenByOwner;
+    }
+
+    /**
+     * Finds the packs of the first release, sorted by id. Example: required pack korur and chosen pack
+     * backend-java give {korur, backend-java}; choosing korur as well still gives it once.
+     */
+    private Set<UUID> findRequiredAndChosenPacksForFirstRelease(UUID organizationId, List<PackMountInternal> packsChosenByOwner) {
+        Set<UUID> packsOfFirstRelease = new TreeSet<>(packQueryService.getRequiredPackIds(organizationId));
+        // A chosen pack that is also required is in the release once.
+        for (PackMountInternal chosenPack : packsChosenByOwner) {
+            packsOfFirstRelease.add(chosenPack.packId());
+        }
+        return packsOfFirstRelease;
+    }
+
+    /**
+     * Takes the lock an approval of each pack takes, in id order, until the transaction ends. Example:
+     * while korur is locked here, approving a new korur version waits for this connect to finish.
+     */
+    private void lockPacksSoNoPackApprovalRunsWhileConnecting(Set<UUID> packsOfFirstRelease) {
+        // Id order is the order every other pack change locks in, so two changes never wait on each other in a circle.
+        for (UUID packOfFirstRelease : packsOfFirstRelease) {
+            releaseService.lockOwner(packOfFirstRelease);
+        }
+    }
+
+    /**
+     * Refuses a chosen pack the organization does not have, has deleted, or that is listed twice.
+     * Example: a pack id of another organization answers 404 KAY_NF_001 with that packId.
+     */
+    private void ensureEveryChosenPackExistsInOrganization(UUID organizationId, List<PackMountInternal> packsChosenByOwner) {
+        // Without chosen packs there is nothing to check.
+        if (packsChosenByOwner.isEmpty()) {
+            return;
+        }
+        List<UUID> chosenPackIds = new ArrayList<>();
+        for (PackMountInternal chosenPack : packsChosenByOwner) {
+            chosenPackIds.add(chosenPack.packId());
+        }
+        resolvePacks(organizationId, chosenPackIds);
+    }
+
+    /**
+     * Checks the folders of the chosen packs and saves them as the repository's pack rows, by position.
+     * Example: backend-java in services/api becomes the row at position 0; no chosen packs saves no row.
+     */
+    private void saveChosenPacksAsRepositoryPackRows(UUID organizationId, UUID repositoryId, List<PackMountInternal> packsChosenByOwner) {
+        // Without chosen packs the repository has no rows of its own and gets the required packs only.
+        if (packsChosenByOwner.isEmpty()) {
+            return;
+        }
+        requireValidFolders(organizationId, repositoryId, packsChosenByOwner);
+        writeRows(repositoryId, packsChosenByOwner);
     }
 
     /** Writes the new repository's first release, naming the approved version that caused it. */

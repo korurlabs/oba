@@ -28,8 +28,10 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementCon
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.constant.TicketExceptionLogConstant;
+import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -60,6 +62,10 @@ class TicketLinkValidatorUnitTest {
     @Mock
     private ComplianceControlQueryService controlQueryService;
 
+    // Answers the live playbooks of the organization.
+    @Mock
+    private PlaybookQueryService playbookQueryService;
+
     // Receives the line of each refusal.
     @Mock
     private LoggingService loggingService;
@@ -69,7 +75,7 @@ class TicketLinkValidatorUnitTest {
 
     @BeforeEach
     void setUp() {
-        validator = new TicketLinkValidator(controlQueryService, loggingService);
+        validator = new TicketLinkValidator(controlQueryService, playbookQueryService, loggingService);
     }
 
     @Nested
@@ -130,6 +136,81 @@ class TicketLinkValidatorUnitTest {
             // Assert
             verify(loggingService).error(any(LogPrefix.class), eq(LogLayer.VALIDATOR),
                     eq(TicketExceptionLogConstant.TICKET_CONTROL_NOT_FOUND), eq(controlId), eq(organizationId));
+        }
+    }
+
+    @Nested
+    @DisplayName("Ensuring only an incident names a playbook")
+    class EnsureIncidentPlaybookAllowed {
+
+        @Test
+        @DisplayName("An incident with a playbook passes")
+        void incidentWithPlaybook_passes() {
+            // Act and Assert
+            assertThatCode(() -> validator.ensureIncidentPlaybookAllowed(TicketType.INCIDENT, UUID.randomUUID()))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A ticket of another type without a playbook passes")
+        void otherTypeWithoutPlaybook_passes() {
+            // Act and Assert
+            assertThatCode(() -> validator.ensureIncidentPlaybookAllowed(TicketType.BUG, null))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A ticket of another type with a playbook is refused with KAZ_VAL_096 naming the type")
+        void otherTypeWithPlaybook_throwsPlaybookNotAllowed() {
+            // Act and Assert: a drill names its playbook in its drill details, never on the ticket.
+            assertThatThrownBy(() -> validator.ensureIncidentPlaybookAllowed(TicketType.DRILL, UUID.randomUUID()))
+                    .isInstanceOfSatisfying(ValidationException.class, ex -> {
+                        assertThat(ex.getErrorCode())
+                                .isEqualTo(ExceptionDomainKazanError.VAL_TICKET_PLAYBOOK_NOT_ALLOWED.getCode());
+                        assertThat(ex.getErrorValues()).containsEntry(TicketConstant.FIELD_TYPE, "DRILL");
+                    });
+        }
+    }
+
+    @Nested
+    @DisplayName("Ensuring a playbook is linkable")
+    class EnsurePlaybookLinkable {
+
+        @Test
+        @DisplayName("A live playbook of the organization passes")
+        void livePlaybook_passes() {
+            // Arrange
+            UUID playbookId = UUID.randomUUID();
+            when(playbookQueryService.getKeysByIds(organizationId, List.of(playbookId)))
+                    .thenReturn(Map.of(playbookId, "KPBK-01"));
+
+            // Act and Assert
+            assertThatCode(() -> validator.ensurePlaybookLinkable(organizationId, playbookId))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A ticket without a playbook passes without asking the playbook domain")
+        void noPlaybook_passesWithoutARead() {
+            // Act and Assert
+            assertThatCode(() -> validator.ensurePlaybookLinkable(organizationId, null)).doesNotThrowAnyException();
+            verifyNoInteractions(playbookQueryService);
+        }
+
+        @Test
+        @DisplayName("A foreign or deleted playbook is refused with KAZ_VAL_095 naming its ID")
+        void unknownPlaybook_throwsPlaybookNotFound() {
+            // Arrange
+            UUID playbookId = UUID.randomUUID();
+            when(playbookQueryService.getKeysByIds(organizationId, List.of(playbookId))).thenReturn(Map.of());
+
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensurePlaybookLinkable(organizationId, playbookId))
+                    .isInstanceOfSatisfying(ValidationException.class, ex -> {
+                        assertThat(ex.getErrorCode())
+                                .isEqualTo(ExceptionDomainKazanError.VAL_PLAYBOOK_NOT_FOUND.getCode());
+                        assertThat(ex.getErrorValues()).containsEntry(TicketConstant.FIELD_PLAYBOOK_ID, playbookId);
+                    });
         }
     }
 }

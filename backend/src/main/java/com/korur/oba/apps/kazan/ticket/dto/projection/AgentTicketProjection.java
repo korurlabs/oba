@@ -13,7 +13,7 @@ import java.util.UUID;
  * One ticket with the fields agent work reads, deleted or not, and the organization of its board.
  * {@link com.korur.oba.apps.kazan.ticket.helper.KazanAgentTicketReader} turns it into the
  * {@link com.korur.oba.shrine.agent.dto.AgentTicketView} agent work gets. The status and the type are read as
- * text.
+ * text. The incident's playbook id tells whether an incident is worked by a playbook.
  */
 public interface AgentTicketProjection {
 
@@ -34,4 +34,6 @@ public interface AgentTicketProjection {
     UUID getBoardId();
 
     UUID getOrganizationId();
+
+    UUID getIncidentPlaybookId();
 }

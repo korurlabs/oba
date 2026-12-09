@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo, useCallback, useEffect } from "react";
+import { useQueryState } from "nuqs";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import type { ViewMode } from "@/components/layout/view-toggle";
 import { MissionRank, TicketStatus, TicketStatusSchema, TicketType, TicketPriority } from "@/types/enums";
@@ -27,6 +28,11 @@ import type {
 import { useAllTickets } from "./use-all-tickets";
 import type { AllTicketListResponse } from "../schemas";
 import { CROSS_BOARD_TICKET_COLUMNS_HIDDEN_BY_DEFAULT } from "@/features/tickets/lib/ticket-columns";
+import {
+  DRILL_TYPE_PARAM,
+  drillTypeParser,
+  filterByDrillType,
+} from "@/features/drills/lib/drill-type-filter";
 
 // ── View Mode Persistence ──────────────────────────────────────────
 
@@ -38,9 +44,9 @@ const VIEW_MODE_KEY = "tickets-view-mode";
  * The cross-board list serves three pages. "tickets" lists every ticket and
  * starts on the user's own; "incidents" lists only INCIDENT tickets and starts
  * on the open ones, with no person filter, because an incident concerns
- * everyone on the board until someone picks it up; "drills" is the disaster
- * drill register, every DRILL ticket, finished ones included, because the
- * register is the drills' history.
+ * everyone on the board until someone picks it up; "drills" is the drill
+ * register, every DRILL ticket, finished ones included, because the register
+ * is the drills' history, and it can be narrowed to one drill type.
  */
 export type AllTicketsVariant = "tickets" | "incidents" | "drills";
 
@@ -110,7 +116,7 @@ export function useAllTicketsPage(variant: AllTicketsVariant = "tickets") {
   // ── Filters (URL-synced via nuqs, relative to a baseline) ─────────
   // The baseline is the saved set, even one that filters nothing; without a
   // saved set, Tickets starts on the user's own tickets, Incidents on the
-  // open ones and Disaster Drills on every drill. It is unknown until the
+  // open ones and Drills on every drill. It is unknown until the
   // user is loaded.
   const filterBaseline = useMemo((): TicketFilterBaseline | null => {
     if (!isMeFetched || !boardPrefs.isMeFetched || !meUserId) return null;
@@ -130,19 +136,27 @@ export function useAllTicketsPage(variant: AllTicketsVariant = "tickets") {
   const {
     filters,
     setFilters,
-    clearFilters,
+    clearFilters: clearTicketFilters,
     resetToBaseline,
     hasChanges: hasFilterChanges,
     activeFilterCount: rawActiveFilterCount,
     isReady: filtersReady,
   } = useBaselineTicketFilters(filterBaseline);
 
-  // The Incidents and Disaster Drills pages fix the type, so a `types` value
+  // The Incidents and Drills pages fix the type, so a `types` value
   // left in the URL is neither applied nor counted as an active filter.
-  const activeFilterCount =
-    pinnedType && (filters.types ?? []).length > 0
-      ? rawActiveFilterCount - 1
-      : rawActiveFilterCount;
+  const pinnedTypeFilterCount = pinnedType && (filters.types ?? []).length > 0 ? 1 : 0;
+
+  // The Drills page narrows its register to one drill type, kept in the URL
+  // beside the ticket filters. Other pages neither apply nor count it.
+  const [urlDrillType, setDrillType] = useQueryState(DRILL_TYPE_PARAM, drillTypeParser);
+  const drillType = variant === "drills" ? urlDrillType : null;
+  const activeFilterCount = rawActiveFilterCount - pinnedTypeFilterCount + (drillType ? 1 : 0);
+
+  const clearFilters = useCallback(() => {
+    clearTicketFilters();
+    if (drillType) void setDrillType(null);
+  }, [clearTicketFilters, drillType, setDrillType]);
 
   // ── Board filter options ─────────────────────────────────────────
   // The sidebar's cached board tree (same query key, no extra request),
@@ -185,8 +199,9 @@ export function useAllTicketsPage(variant: AllTicketsVariant = "tickets") {
   );
 
   const tickets = useMemo(
-    (): AllTicketListResponse[] => (ticketsResponse?.data ?? []) as AllTicketListResponse[],
-    [ticketsResponse?.data],
+    (): AllTicketListResponse[] =>
+      filterByDrillType((ticketsResponse?.data ?? []) as AllTicketListResponse[], drillType),
+    [ticketsResponse?.data, drillType],
   );
 
   // ── Mutations ────────────────────────────────────────────────────
@@ -305,7 +320,7 @@ export function useAllTicketsPage(variant: AllTicketsVariant = "tickets") {
   // ── Derived Values ───────────────────────────────────────────────
   const isLoading = ticketsLoading;
 
-  // Props for the filter panel: Incidents and Disaster Drills hide the type
+  // Props for the filter panel: Incidents and Drills hide the type
   // they fix and offer the reporter, which only this cross-board list can
   // filter by.
   const filterPanelOptions = useMemo(
@@ -338,6 +353,8 @@ export function useAllTicketsPage(variant: AllTicketsVariant = "tickets") {
     activeFilterCount,
     boardOptions,
     filterPanelOptions,
+    drillType,
+    setDrillType,
 
     // Board preferences (column/filter persistence)
     boardPrefs,

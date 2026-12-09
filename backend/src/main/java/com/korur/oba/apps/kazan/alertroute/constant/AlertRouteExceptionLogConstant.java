@@ -21,6 +21,11 @@ public final class AlertRouteExceptionLogConstant {
     public static final String ALERT_ROUTE_SYSTEM_DUPLICATE = "Alert route already exists for system: {}";
 
     /**
+     * Log message for when a route names a playbook that is no live playbook of the organization.
+     */
+    public static final String ALERT_ROUTE_PLAYBOOK_NOT_FOUND = "Alert route playbook not found: playbookId={}, organizationId={}";
+
+    /**
      * Log message for when the organization bound to the Alertmanager token does not exist.
      */
     public static final String ORGANIZATION_NOT_FOUND = "Alertmanager notification refused: the token's organization {} does not exist";

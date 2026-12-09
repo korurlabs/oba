@@ -5,25 +5,24 @@ import { ShieldOff } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { EmptyState } from "@/components/ui/empty-state";
-import { isDisasterDrillsClosed } from "../lib/disaster-drill-access";
+import { isPlaybooksClosed } from "../lib/playbook-access";
 
-interface DisasterDrillAccessGateProps {
+interface PlaybookAccessGateProps {
   children: ReactNode;
 }
 
 /**
- * Shows a no-access state in place of the Disaster Drills register for a
- * guest of the selected organization. The register's queries live in its
- * children, so for a guest they never mount. The dashboard layout hydrates
- * the user, so the answer is known on the first render.
+ * Shows a no-access state in place of the playbook pages for a guest of the
+ * selected organization, whom the server refuses every playbook call. The
+ * page's queries live in its children, so for a guest they never mount.
  */
-export function DisasterDrillAccessGate({ children }: DisasterDrillAccessGateProps) {
-  const t = useTranslations("disasterDrills.noAccess");
+export function PlaybookAccessGate({ children }: PlaybookAccessGateProps) {
+  const t = useTranslations("playbooks.noAccess");
   const { data: meResponse } = useGetMe();
   const me = meResponse?.data;
   const organizationId = me?.defaultOrganizationId;
 
-  if (!isDisasterDrillsClosed(me, organizationId)) return children;
+  if (!isPlaybooksClosed(me, organizationId)) return children;
 
   const organizationName =
     me?.organizations?.find((organization) => organization.id === organizationId)?.name ?? "";

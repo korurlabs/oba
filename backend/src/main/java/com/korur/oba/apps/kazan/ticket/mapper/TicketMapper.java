@@ -21,6 +21,7 @@ import com.korur.oba.apps.kazan.board.entity.Board;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.label.mapper.LabelMapper;
 import com.korur.oba.apps.kazan.milestone.entity.Milestone;
+import com.korur.oba.apps.kazan.playbook.entity.Playbook;
 import com.korur.oba.apps.kazan.runbook.entity.Runbook;
 import com.korur.oba.apps.kazan.project.mapper.ProjectMapper;
 import com.korur.oba.apps.kazan.ticket.dto.internal.TicketComplianceLinksInternal;
@@ -83,6 +84,7 @@ public interface TicketMapper {
     @Mapping(target = "percentage", ignore = true)
     @Mapping(target = "completedAt", ignore = true)
     @Mapping(target = "incident.incidentKey", ignore = true)
+    @Mapping(target = "incident.playbookId", ignore = true)
     @Mapping(source = "rca", target = "incident.rca")
     @Mapping(source = "lessonsLearned", target = "incident.lessonsLearned")
     @Mapping(target = "drill", ignore = true)
@@ -165,27 +167,42 @@ public interface TicketMapper {
      * <p>
      * The control of the ticket and of its sub-tickets comes from the summaries read once
      * for the answer; one deleted since, or one the reader may not see, maps to null.
+     * <p>
+     * The playbook an INCIDENT ticket is worked by comes in already read, as the live playbook
+     * of the organization; one deleted since is null and named by its id alone. Its fields
+     * share names with the ticket's, so the ticket's are mapped by name here.
      */
+    @Mapping(source = "ticket.id", target = "id")
+    @Mapping(source = "ticket.key", target = "key")
+    @Mapping(source = "ticket.title", target = "title")
+    @Mapping(source = "ticket.createdAt", target = "createdAt")
+    @Mapping(source = "ticket.updatedAt", target = "updatedAt")
     @Mapping(source = "ticket.type", target = "type")
     @Mapping(source = "ticket.parentTicket.id", target = "parentTicketId")
     @Mapping(source = "ticket.ticketLabels", target = "labels")
     @Mapping(source = "ticket.description", target = "description", qualifiedByName = "rewriteHtmlBlobUrls")
     @Mapping(source = "ticket.incident.rca", target = "rca")
     @Mapping(source = "ticket.incident.lessonsLearned", target = "lessonsLearned")
+    @Mapping(source = "ticket.incident.playbookId", target = "playbookId")
+    @Mapping(source = "incidentPlaybook.key", target = "playbookKey")
+    @Mapping(source = "incidentPlaybook.title", target = "playbookTitle")
     @Mapping(source = "ticket.controlId", target = "control", qualifiedByName = "toLinkedControl")
     @Mapping(source = "drill", target = "drill")
-    TicketDetailResponse toDetailResponse(Ticket ticket, TicketDrillResponse drill,
+    TicketDetailResponse toDetailResponse(Ticket ticket, TicketDrillResponse drill, Playbook incidentPlaybook,
                                           @Context TicketComplianceLinksInternal complianceLinks);
 
     /**
-     * Maps the drill details of a DRILL ticket with its runbook and its previous and next drill tickets, and the
-     * five experiment fields of a chaos experiment. A runbook or ticket that is gone, or a chaos experiment's
-     * runbook that never was, is null, and so are its key and title.
+     * Maps the drill details of a DRILL ticket with its runbook or playbook and its previous and next drill
+     * tickets, and the five experiment fields of a chaos experiment. A runbook, playbook or ticket that is gone,
+     * or one the drill type never names, is null, and so are its key and title.
      */
     @Mapping(source = "drill.type", target = "type")
     @Mapping(source = "drill.runbookId", target = "runbookId")
     @Mapping(source = "runbook.key", target = "runbookKey")
     @Mapping(source = "runbook.title", target = "runbookTitle")
+    @Mapping(source = "drill.playbookId", target = "playbookId")
+    @Mapping(source = "playbook.key", target = "playbookKey")
+    @Mapping(source = "playbook.title", target = "playbookTitle")
     @Mapping(source = "drill.intervalMonths", target = "intervalMonths")
     @Mapping(source = "drill.previousTicketId", target = "previousTicketId")
     @Mapping(source = "previousTicket.key", target = "previousTicketKey")
@@ -196,8 +213,8 @@ public interface TicketMapper {
     @Mapping(source = "drill.allowedFaults", target = "allowedFaults")
     @Mapping(source = "drill.abortConditions", target = "abortConditions")
     @Mapping(source = "drill.rollback", target = "rollback")
-    TicketDrillResponse toDrillResponse(TicketDrill drill, Runbook runbook, Ticket previousTicket,
-                                        Ticket nextTicket);
+    TicketDrillResponse toDrillResponse(TicketDrill drill, Runbook runbook, Playbook playbook,
+                                        Ticket previousTicket, Ticket nextTicket);
 
     /**
      * Maps the drill details of a create request onto new drill details, the five experiment fields included.
@@ -242,6 +259,7 @@ public interface TicketMapper {
     @Mapping(target = "createdBySystemActor", ignore = true)
     @Mapping(target = "completedAt", ignore = true)
     @Mapping(target = "incident.incidentKey", ignore = true)
+    @Mapping(target = "incident.playbookId", ignore = true)
     @Mapping(source = "rca", target = "incident.rca")
     @Mapping(source = "lessonsLearned", target = "incident.lessonsLearned")
     @Mapping(target = "drill", ignore = true)

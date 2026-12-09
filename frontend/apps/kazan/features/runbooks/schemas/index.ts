@@ -23,7 +23,7 @@ export const RUNBOOK_ERROR_CODES = {
   notFound: "KAZ_NOT_032",
   /** Someone else saved the runbook after it was read (409). */
   versionOutdated: "KAZ_STA_037",
-  /** Open drill tickets or vulnerabilities still use the runbook, so it cannot go (409). */
+  /** Open drill tickets, vulnerabilities or playbooks still use the runbook, so it cannot go (409). */
   inUse: "KAZ_STA_040",
   /** The member's role is too low: a guest for any call, a member for a write (403). */
   notAllowed: "ORG_SEC_003",

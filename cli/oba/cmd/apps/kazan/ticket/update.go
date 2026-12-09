@@ -13,11 +13,18 @@ const updateHelp = `Changes only the fields whose flags are given; every other f
 detaches the ticket from its milestone, --parent "" from its parent ticket and --clear-control
 from its compliance control. The sprint or backlog is changed with 'oba kazan ticket move'.
 
+--playbook sets and --clear-playbook detaches the playbook of an INCIDENT ticket, or of the drill
+of a DRILL ticket. --type, else any other drill flag, else the ticket's own type says which; any
+other ticket type is refused.
+
 On a DRILL ticket the drill flags change the drill; a flag not given keeps its stored value, and
 --interval-months 0 makes the drill one-off. The drill type decides what is kept: a PROCEDURE_TEST
-keeps its runbook and drops the five experiment fields, a CHAOS_EXPERIMENT keeps the five and drops
-the runbook. A move to PROCEDURE_TEST needs a runbook, and a move to CHAOS_EXPERIMENT all five
-fields, when the ticket does not have them yet. A type other than DRILL clears the drill.
+keeps its runbook and drops the playbook and the five experiment fields, a RESPONSE_EXERCISE keeps
+its playbook and drops the runbook and the five, a CHAOS_EXPERIMENT keeps the five and its
+playbook, if any, and drops the runbook. A move to PROCEDURE_TEST needs a runbook, to
+RESPONSE_EXERCISE a playbook, and to CHAOS_EXPERIMENT all five fields, when the ticket does not
+have them yet; a RESPONSE_EXERCISE cannot drop its playbook. A type other than DRILL clears the
+drill, and a type other than INCIDENT the incident's playbook.
 
 ` + ticketRefHelp + `
 
@@ -25,7 +32,7 @@ fields, when the ticket does not have them yet. A type other than DRILL clears t
 
 func newUpdateCmd() *cobra.Command {
 	var title, description, typ, status, priority, rank, project, milestone, control, assignee, reviewer, label string
-	var clearControl bool
+	var clearControl, clearPlaybook bool
 	var dueDate, rca, lessons, parent, sprintRetired, backlogRetired string
 	var drill drillFlags
 	var storyPoints, percentage int
@@ -49,6 +56,8 @@ func newUpdateCmd() *cobra.Command {
 				Milestone:      changed(cmd, "milestone", milestone),
 				Control:        changed(cmd, "control", control),
 				ClearControl:   clearControl,
+				Playbook:       changed(cmd, "playbook", drill.playbook),
+				ClearPlaybook:  clearPlaybook,
 				Assignee:       changed(cmd, "assignee", assignee),
 				Reviewer:       changed(cmd, "reviewer", reviewer),
 				Label:          changed(cmd, "label", label),
@@ -84,6 +93,7 @@ func newUpdateCmd() *cobra.Command {
 	f.StringVar(&rca, "rca", "", "root cause analysis")
 	f.StringVar(&lessons, "lessons-learned", "", "lessons learned")
 	addDrillFlags(cmd, &drill)
+	f.BoolVar(&clearPlaybook, "clear-playbook", false, "detach the playbook of an INCIDENT ticket or of a CHAOS_EXPERIMENT drill")
 	f.StringVar(&sprintRetired, "sprint", "", "removed: use 'oba kazan ticket move'")
 	f.StringVar(&backlogRetired, "backlog", "", "removed: use 'oba kazan ticket move'")
 	_ = f.MarkHidden("sprint")

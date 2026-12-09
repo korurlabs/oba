@@ -17,6 +17,7 @@ import java.util.UUID;
 // 4. Internal
 import static com.korur.oba.apps.kazan.runbook.constant.service.RunbookServiceLogConstant.*;
 
+import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.apps.kazan.runbook.constant.RunbookConstant;
 import com.korur.oba.apps.kazan.runbook.dto.request.RunbookCreateRequest;
 import com.korur.oba.apps.kazan.runbook.dto.request.RunbookUpdateRequest;
@@ -47,8 +48,8 @@ import com.korur.oba.shrine.keysequence.service.KeySequenceService;
  * joins it with the prefix in force. The steps are child rows the mapper helper puts on the runbook, and the save
  * writes them with it. An update is checked against the version the client read and replaces the steps as a
  * whole. A delete asks the
- * ticket and vulnerability features, through their query services, which open drill tickets and vulnerabilities
- * still name the runbook, and the validator refuses the delete while any do.
+ * ticket, vulnerability and playbook features, through their query services, which open drill tickets,
+ * vulnerabilities and playbooks still name the runbook, and the validator refuses the delete while any do.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -91,6 +92,9 @@ public class RunbookServiceImpl implements RunbookService {
 
     // Names the vulnerabilities that still use a runbook an admin tries to delete.
     private final VulnerabilityQueryService vulnerabilityQueryService;
+
+    // Names the playbooks that still list a runbook an admin tries to delete.
+    private final PlaybookQueryService playbookQueryService;
 
     // Records each write for the audit trail of the logs.
     private final LoggingService loggingService;
@@ -158,8 +162,10 @@ public class RunbookServiceImpl implements RunbookService {
         List<String> ticketKeys = ticketQueryService.getOpenDrillKeysByRunbookId(organizationId, runbookId);
         // Find the live vulnerabilities that name the runbook as their answer.
         List<String> vulnerabilityKeys = vulnerabilityQueryService.getKeysByRunbookId(organizationId, runbookId);
+        // Find the live playbooks that list the runbook among the runbooks their agent may run.
+        List<String> playbookKeys = playbookQueryService.listKeysByRunbookId(organizationId, runbookId);
         // Refuse while anything still uses the runbook, naming what does.
-        runbookValidator.ensureDeletable(runbook, ticketKeys, vulnerabilityKeys);
+        runbookValidator.ensureDeletable(runbook, ticketKeys, vulnerabilityKeys, playbookKeys);
         // Mark the runbook as deleted; the row, number and key stay, so a key is never handed out twice.
         runbookRepository.deleteByIdWithoutRelations(runbook.getId());
         // Record that the runbook is gone.

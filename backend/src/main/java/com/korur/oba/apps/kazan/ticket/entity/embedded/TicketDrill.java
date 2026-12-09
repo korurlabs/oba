@@ -23,16 +23,17 @@ import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
 
 /**
- * What makes a ticket a drill: the kind of test, the runbook a procedure test follows, the experiment a chaos
- * experiment runs, how often it repeats and the drill ticket it follows up. Null on every ticket that is not of
- * type DRILL: Hibernate loads an embedded value whose columns are all null as null, and the checks on the tickets
- * table keep the drill type set exactly on a DRILL ticket, the runbook exactly on a procedure test, the five
- * experiment fields exactly on a chaos experiment, and the interval and the previous ticket empty on any other
- * ticket.
+ * What makes a ticket a drill: the kind of test, the runbook a procedure test follows, the playbook a response
+ * exercise works, the experiment a chaos experiment runs, how often it repeats and the drill ticket it follows up.
+ * Null on every ticket that is not of type DRILL: Hibernate loads an embedded value whose columns are all null as
+ * null, and the checks on the tickets table keep the drill type set exactly on a DRILL ticket, the runbook exactly
+ * on a procedure test, the playbook on a response exercise and at most on a chaos experiment, the five experiment
+ * fields exactly on a chaos experiment, and the interval and the previous ticket empty on any other ticket.
  *
  * The experiment (hypothesis, scope, allowed faults, abort conditions, rollback) is text for the agent that plans
  * the chaos experiment and for the person who approves that plan; the server checks only that each is present.
- * The runbook and the previous ticket are plain ids, not relations, so loading a ticket adds no join. The due
+ * The runbook, the playbook and the previous ticket are plain ids, not relations, so loading a ticket adds no
+ * join. The due
  * date, the board, the control, the assignees and the reviewers of a drill are the ticket's own.
  */
 @Embeddable
@@ -57,6 +58,14 @@ public class TicketDrill {
      */
     @Column(name = "drill_runbook_id", nullable = true)
     private UUID runbookId;
+
+    /**
+     * The playbook a response exercise works, or the response a chaos experiment puts under test; a live playbook
+     * of the ticket's organization when it is set. Required on a response exercise, optional on a chaos experiment
+     * and null on a procedure test.
+     */
+    @Column(name = "drill_playbook_id", nullable = true)
+    private UUID playbookId;
 
     /**
      * The steady state of a chaos experiment and what should stay true while the fault is injected. Null on any

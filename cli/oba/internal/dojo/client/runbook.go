@@ -22,8 +22,8 @@ func runbookPath(id string) string {
 
 // The API's codes for a runbook: missing, deleted or of another organization; a write based on
 // another version than the stored one (errorValues runbookId and version); and a delete refused
-// because open drill tickets or vulnerabilities use it (errorValues ticketKeys and
-// vulnerabilityKeys).
+// because open drill tickets, vulnerabilities or playbooks use it (errorValues ticketKeys,
+// vulnerabilityKeys and playbookKeys).
 const (
 	CodeRunbookNotFound = "KAZ_NOT_032"
 	CodeRunbookStale    = "KAZ_STA_037"
@@ -126,7 +126,7 @@ func (c *Client) UpdateRunbook(id string, req any) (Runbook, error) {
 }
 
 // DeleteRunbook deletes runbook id. The API refuses it with CodeRunbookInUse while an open
-// drill ticket or a vulnerability uses it.
+// drill ticket, a vulnerability or a playbook uses it.
 func (c *Client) DeleteRunbook(id string) error {
 	_, err := c.Delete(runbookPath(id))
 	return err
@@ -142,19 +142,26 @@ const maxRunbookKeyLength = 32
 // with the padded key it most likely means: the prefix is part of the key, and the API stores the
 // number with at least two digits, so KRBK-1 would not be found.
 func ParseRunbookKey(arg string) (string, error) {
+	return parseOrganizationKey(arg, "runbook", "KRBK", maxRunbookKeyLength, errNoRunbookKey)
+}
+
+// parseOrganizationKey returns the key arg names, trimmed and in upper case, for a row of the
+// organization whose keys carry prefix, such as KRBK; noun names the row in errors and empty is
+// returned for a blank arg. A bare number is refused with the padded key it most likely means.
+func parseOrganizationKey(arg, noun, prefix string, maxLength int, empty error) (string, error) {
 	key := strings.ToUpper(strings.TrimSpace(arg))
 	if key == "" {
-		return "", errNoRunbookKey
+		return "", empty
 	}
 	if strings.IndexFunc(key, func(r rune) bool { return !unicode.IsDigit(r) }) < 0 {
 		number := strings.TrimLeft(key, "0")
 		for len(number) < 2 {
 			number = "0" + number
 		}
-		return "", fmt.Errorf("%q is a number, not a key: pass the whole key, such as KRBK-%s", arg, number)
+		return "", fmt.Errorf("%q is a number, not a key: pass the whole key, such as %s-%s", arg, prefix, number)
 	}
-	if len([]rune(key)) > maxRunbookKeyLength {
-		return "", fmt.Errorf("runbook key must be at most %d characters, got %d", maxRunbookKeyLength, len([]rune(key)))
+	if len([]rune(key)) > maxLength {
+		return "", fmt.Errorf("%s key must be at most %d characters, got %d", noun, maxLength, len([]rune(key)))
 	}
 	return key, nil
 }

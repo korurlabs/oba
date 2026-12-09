@@ -26,12 +26,14 @@ import com.korur.oba.apps.kazan.alertroute.entity.AlertRoute;
 public interface AlertRouteRepository extends JpaRepository<AlertRoute, UUID> {
 
     /**
-     * Lists the alert routes of one organization with their boards, sorted by system key.
+     * Lists the alert routes of one organization with their boards and playbooks, sorted by system key.
      *
      * Native and without the board's deleted filter on purpose: a soft-deleted
      * board keeps its mappings, and the webhook refuses the alerts routed to it,
      * so the admin must still see such a route to change or remove it. Loading the entity
-     * would drop the route through the board's soft-delete restriction.
+     * would drop the route through the board's soft-delete restriction. The playbook's key
+     * and title come from the same statement, so the list costs one query; a playbook
+     * cannot be deleted while a route names it, so the join finds it.
      *
      * @param organizationId organization that owns the routes
      * @return the organization's alert routes in system key order
@@ -44,9 +46,13 @@ public interface AlertRouteRepository extends JpaRepository<AlertRoute, UUID> {
                    b.id AS boardId,
                    b.name AS boardName,
                    b.prefix AS boardPrefix,
-                   b.color AS boardColor
+                   b.color AS boardColor,
+                   r.playbook_id AS playbookId,
+                   p.key AS playbookKey,
+                   p.title AS playbookTitle
             FROM kazan.alert_routes r
             JOIN kazan.boards b ON b.id = r.board_id
+            LEFT JOIN kazan.playbooks p ON p.id = r.playbook_id AND p.deleted = FALSE
             WHERE r.organization_id = :organizationId
             ORDER BY r.system_key
             """, nativeQuery = true)
@@ -69,9 +75,13 @@ public interface AlertRouteRepository extends JpaRepository<AlertRoute, UUID> {
                    b.id AS boardId,
                    b.name AS boardName,
                    b.prefix AS boardPrefix,
-                   b.color AS boardColor
+                   b.color AS boardColor,
+                   r.playbook_id AS playbookId,
+                   p.key AS playbookKey,
+                   p.title AS playbookTitle
             FROM kazan.alert_routes r
             JOIN kazan.boards b ON b.id = r.board_id
+            LEFT JOIN kazan.playbooks p ON p.id = r.playbook_id AND p.deleted = FALSE
             WHERE r.id = :routeId
               AND r.organization_id = :organizationId
             """, nativeQuery = true)
@@ -79,8 +89,8 @@ public interface AlertRouteRepository extends JpaRepository<AlertRoute, UUID> {
                                                          @Param("routeId") UUID routeId);
 
     /**
-     * Changes the board and the default flag of one alert route without loading
-     * it, so a route whose board was soft-deleted can be repointed. The statement
+     * Changes the board, the default flag and the playbook of one alert route without
+     * loading it, so a route whose board was soft-deleted can be repointed. The statement
      * bypasses auditing, so it sets updated_at itself. A route of another
      * organization is left unchanged.
      *
@@ -88,6 +98,7 @@ public interface AlertRouteRepository extends JpaRepository<AlertRoute, UUID> {
      * @param routeId ID of the alert route
      * @param boardId board that receives the system's incidents
      * @param isDefault whether the route is the default
+     * @param playbookId playbook the route's incidents are worked by, or null for none
      * @return number of rows updated
      */
     @Modifying
@@ -95,12 +106,14 @@ public interface AlertRouteRepository extends JpaRepository<AlertRoute, UUID> {
             UPDATE kazan.alert_routes
             SET board_id = :boardId,
                 is_default = :isDefault,
+                playbook_id = :playbookId,
                 updated_at = CURRENT_TIMESTAMP
             WHERE id = :routeId
               AND organization_id = :organizationId
             """, nativeQuery = true)
     int updateRouteById(@Param("organizationId") UUID organizationId, @Param("routeId") UUID routeId,
-                        @Param("boardId") UUID boardId, @Param("isDefault") boolean isDefault);
+                        @Param("boardId") UUID boardId, @Param("isDefault") boolean isDefault,
+                        @Param("playbookId") UUID playbookId);
 
     /**
      * Reads the system key and board id of one alert route, native for the same
@@ -109,11 +122,12 @@ public interface AlertRouteRepository extends JpaRepository<AlertRoute, UUID> {
      *
      * @param organizationId organization that owns the route
      * @param routeId ID of the alert route
-     * @return the route's system key and board id, or empty when the organization has no route with the ID
+     * @return the route's system key, board id and playbook id, or empty when the organization has no route with the ID
      */
     @Query(value = """
             SELECT system_key AS systemKey,
-                   board_id AS boardId
+                   board_id AS boardId,
+                   playbook_id AS playbookId
             FROM kazan.alert_routes
             WHERE id = :routeId
               AND organization_id = :organizationId
@@ -162,7 +176,7 @@ public interface AlertRouteRepository extends JpaRepository<AlertRoute, UUID> {
     int clearDefault(@Param("organizationId") UUID organizationId);
 
     /**
-     * Reads the board id of every system of one organization.
+     * Reads the board id and the playbook id of every system of one organization.
      *
      * Native, so the board id comes from the column itself: a route to a
      * soft-deleted board stays in the map, and the alert routed to it is refused
@@ -173,24 +187,45 @@ public interface AlertRouteRepository extends JpaRepository<AlertRoute, UUID> {
      */
     @Query(value = """
             SELECT system_key AS systemKey,
-                   board_id AS boardId
+                   board_id AS boardId,
+                   playbook_id AS playbookId
             FROM kazan.alert_routes
             WHERE organization_id = :organizationId
             """, nativeQuery = true)
-    List<AlertRouteBoardProjection> findBoardIdsBySystem(@Param("organizationId") UUID organizationId);
+    List<AlertRouteBoardProjection> findRoutesBySystem(@Param("organizationId") UUID organizationId);
 
     /**
-     * Reads the board id of one organization's default route, native for the same
-     * reason as {@link #findBoardIdsBySystem}.
+     * Reads the board id and the playbook id of one organization's default route,
+     * native for the same reason as {@link #findRoutesBySystem}.
      *
      * @param organizationId organization that owns the routes
-     * @return the default route's board id, or empty when no row of the organization is the default
+     * @return the default route, or empty when no row of the organization is the default
      */
     @Query(value = """
-            SELECT board_id
+            SELECT system_key AS systemKey,
+                   board_id AS boardId,
+                   playbook_id AS playbookId
             FROM kazan.alert_routes
             WHERE is_default = true
               AND organization_id = :organizationId
             """, nativeQuery = true)
-    Optional<UUID> findDefaultBoardId(@Param("organizationId") UUID organizationId);
+    Optional<AlertRouteBoardProjection> findDefaultRoute(@Param("organizationId") UUID organizationId);
+
+    /**
+     * Reads the system keys of the organization's alert routes that name a playbook,
+     * so a playbook a route still attaches to incidents is not deleted.
+     *
+     * @param organizationId organization that owns the routes
+     * @param playbookId the playbook
+     * @return the system keys in alphabetical order; empty when no route names the playbook
+     */
+    @Query(value = """
+            SELECT system_key
+            FROM kazan.alert_routes
+            WHERE playbook_id = :playbookId
+              AND organization_id = :organizationId
+            ORDER BY system_key
+            """, nativeQuery = true)
+    List<String> findSystemKeysByPlaybookId(@Param("organizationId") UUID organizationId,
+                                            @Param("playbookId") UUID playbookId);
 }

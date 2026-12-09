@@ -119,6 +119,10 @@ export const API_ROUTES = {
     list: "/kazan/runbooks",
     detail: (runbookId: string) => `/kazan/runbooks/${runbookId}`,
   },
+  playbooks: {
+    list: "/kazan/playbooks",
+    detail: (playbookId: string) => `/kazan/playbooks/${playbookId}`,
+  },
   backups: {
     sources: "/kazan/backup-sources",
     source: (sourceId: string) => `/kazan/backup-sources/${sourceId}`,
