@@ -252,7 +252,7 @@ public class AgentRunController {
                     + "(KAY_AGW_020), the current release of the run's repository does not deliver its workflow "
                     + "and the run failed (KAY_AGW_026), the run waits for the build of another ticket that "
                     + "changes the same files (KAY_AGW_034), or the session is not the one the run's fire "
-                    + "started while Kaya requires it (KAY_AGW_044)"),
+                    + "started, or no fire named one, while Kaya requires it (KAY_AGW_044)"),
             @ApiResponse(responseCode = "422", description = "Missing session id, or a session URL that is not "
                     + "an HTTPS URL, or a release number below 1 (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")

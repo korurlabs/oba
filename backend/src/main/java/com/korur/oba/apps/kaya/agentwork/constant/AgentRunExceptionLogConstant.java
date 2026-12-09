@@ -90,4 +90,6 @@ public final class AgentRunExceptionLogConstant {
     public static final String RUN_NOT_FIRED_SESSION =
             "Agent run start from another session than the one the fire started: runId={}, agentUserId={}, "
                     + "required={}";
+    public static final String RUN_WITHOUT_FIRED_SESSION =
+            "Agent run start without a fired session id: runId={}, agentUserId={}, required={}";
 }

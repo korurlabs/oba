@@ -1204,23 +1204,39 @@ public class AgentRunValidator {
      * stored it as the routine API answered ({@code session_<id>}), so the two are compared in the fire's form.
      * That match rests on the Claude Code docs, so a start from another session is allowed and logged while
      * {@link com.korur.oba.apps.kaya.agentwork.properties.AgentRunProperties#isRequireRunSession} is false; the
-     * warning then shows whether the match holds on real fires before the setting is turned on. A run that no
-     * fire answered with a session id, such as one fired before Kaya stored it, starts from any session of its
-     * agent, as before. The log names the run and the agent, never a session id.
+     * warning then shows whether the match holds on real fires before the setting is turned on.
      *
+     * Every run of a ROUTINE agent is fired through its routine before a session may start it, so a run no fire
+     * named a session for, such as one before its fire's answer is stored or one whose fire was rate limited,
+     * failed or answered without a body, is refused like another session while the check is required; its own
+     * warning shows whether fires store session ids at all. Its real session, if any, waits for the sweep's
+     * refire. Oba runs an {@link AgentFlow#API} agent itself, without a routine, so no fire names a session for
+     * its runs and none is refused. The logs name the run and the agent, never a session id.
+     *
+     * @param agent              the agent that asks, the run's own
      * @param run                the QUEUED run to start, with {@link AgentRun#getFiredSessionId()}
      * @param sessionId          the id the starting session reported
      * @param runSessionRequired whether a start from another session than the fired one is refused
      * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_NOT_FIRED_SESSION} naming the run, when
-     *         another session asks while the check is required
+     *         another session asks, or no fire named one, while the check is required
      */
-    public void ensureStartedByFiredSession(AgentRun run, String sessionId, boolean runSessionRequired) {
-        // A run no fire named a session for, or the session its fire started, may start it.
-        if (run.getFiredSessionId() == null || run.getFiredSessionId().equals(buildFiredSessionId(sessionId))) {
+    public void ensureStartedByFiredSession(User agent, AgentRun run, String sessionId, boolean runSessionRequired) {
+        // No fire names a session for the runs of an agent that Oba runs itself.
+        if (agent.getAgentDetail().getFlow() == AgentFlow.API) {
             return;
         }
-        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_NOT_FIRED_SESSION,
-                run.getId(), run.getAgentUserId(), runSessionRequired);
+        // The session the run's fire started may start it.
+        if (run.getFiredSessionId() != null && run.getFiredSessionId().equals(buildFiredSessionId(sessionId))) {
+            return;
+        }
+        // A run no fire named a session for is logged apart from another session, so the logs show both.
+        if (run.getFiredSessionId() == null) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_WITHOUT_FIRED_SESSION,
+                    run.getId(), run.getAgentUserId(), runSessionRequired);
+        } else {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_NOT_FIRED_SESSION,
+                    run.getId(), run.getAgentUserId(), runSessionRequired);
+        }
         // While the check is not required, the start goes ahead and the warning above is all that remains.
         if (!runSessionRequired) {
             return;

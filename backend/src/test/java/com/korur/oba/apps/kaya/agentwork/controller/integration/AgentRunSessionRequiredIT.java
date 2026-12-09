@@ -10,6 +10,7 @@ import com.korur.oba.connect.routine.core.dto.RoutineFireResult;
 import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -19,7 +20,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * The agent session's start over HTTP while the run session setting requires the session a fire started. The
  * setting is off by default, so these tests switch it on for their own application context; a start from
- * another session while it is off is covered by {@link AgentRunControllerIT}.
+ * another session while it is off is covered by {@link AgentRunControllerIT}. The base class answers every fire
+ * without a session id unless a test names one.
  */
 @TestPropertySource(properties = "oba.kaya.agent-runs.require-run-session=true")
 class AgentRunSessionRequiredIT extends AbstractAgentRunIT {
@@ -46,5 +48,23 @@ class AgentRunSessionRequiredIT extends AbstractAgentRunIT {
         mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + firedRunId + "/start"), startBody("cse_01Fired")))
                 .andExpect(status().isOk());
         assertEquals("cse_01Fired", run(firedRunId).get("session_id"));
+    }
+
+    /**
+     * A routine agent's run whose fire answered without a session id gets 409 KAY_AGW_044 for any session and
+     * stays QUEUED without a session, so a session that read its id from next cannot take it first.
+     */
+    @Test
+    void startRun_runNoFireNamedASessionFor_answers409AndStaysQueued() throws Exception {
+        String agentId = fireableAgent();
+        String machineToken = issueMachineToken(agentId);
+        String firedRunId = runIdOf(createTicket(agentId), agentId);
+        awaitFired(firedRunId);
+
+        mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + firedRunId + "/start"), startBody("cse_01Plan")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("KAY_AGW_044"));
+        assertEquals("QUEUED", run(firedRunId).get("state"));
+        assertNull(run(firedRunId).get("session_id"));
     }
 }
