@@ -139,8 +139,8 @@ class RepositoryPackServiceImplUnitTest {
         lenient().when(packQueryService.getEntitiesByIds(eq(organizationId), any())).thenReturn(List.of(low, high));
         // Without required packs the composed order is the listed order.
         lenient().when(repositoryPackQueryService.getComposedPacks(eq(organizationId), any())).thenAnswer(invocation -> {
-            List<PackMountInternal> mounts = invocation.getArgument(1);
-            return mounts.stream().map(mount -> entry(mount.packId().equals(low.getId()) ? low : high, mount.rootPath())).toList();
+            List<PackMountInternal> packsChosenByOwner = invocation.getArgument(1);
+            return packsChosenByOwner.stream().map(chosenPack -> entry(chosenPack.packId().equals(low.getId()) ? low : high, chosenPack.rootPath())).toList();
         });
     }
 
@@ -363,11 +363,11 @@ class RepositoryPackServiceImplUnitTest {
         return new RepositoryCreateRequest("https://github.com/o/r", null, chosenPacks);
     }
 
-    /** The connect adds the repository, which composes the given mounts into the given composition, and that composition breaks no rule. */
-    private void theNewRepositoryComposesTheMountsInto(RepositoryCreateRequest request, List<PackMountInternal> mounts,
+    /** The connect adds the repository, which composes the given chosen packs into the given composition, and that composition breaks no rule. */
+    private void newRepositoryIsComposedFromChosenPacks(RepositoryCreateRequest request, List<PackMountInternal> packsChosenByOwner,
             CompositionInternal composition) {
         when(repositoryService.createRepository(actor, organizationId, request)).thenReturn(aConnectedRepository());
-        when(composer.compose(organizationId, repositoryId, mounts, Map.of())).thenReturn(composition);
+        when(composer.compose(organizationId, repositoryId, packsChosenByOwner, Map.of())).thenReturn(composition);
         when(validationQueryService.validateComposition(composition.toCandidate())).thenReturn(List.of());
     }
 
@@ -517,7 +517,7 @@ class RepositoryPackServiceImplUnitTest {
             anOrganizationWhoseRequiredPacksAre(high);
             RepositoryCreateRequest request = aConnectChoosing(low.getId());
             UUID firstComposedVersion = UUID.randomUUID();
-            theNewRepositoryComposesTheMountsInto(request, atRoot(low.getId()),
+            newRepositoryIsComposedFromChosenPacks(request, atRoot(low.getId()),
                     composition(List.of(Version.builder().id(firstComposedVersion).build())));
             when(releaseService.releaseRepository(organizationId, repositoryId, firstComposedVersion))
                     .thenReturn(Optional.of(Release.builder().id(UUID.randomUUID()).number(1).build()));
@@ -540,7 +540,7 @@ class RepositoryPackServiceImplUnitTest {
             anOrganizationWhoseRequiredPacksAre(low);
             RepositoryCreateRequest request = aConnectChoosing(low.getId());
             UUID firstComposedVersion = UUID.randomUUID();
-            theNewRepositoryComposesTheMountsInto(request, atRoot(low.getId()),
+            newRepositoryIsComposedFromChosenPacks(request, atRoot(low.getId()),
                     composition(List.of(Version.builder().id(firstComposedVersion).build())));
             when(releaseService.releaseRepository(organizationId, repositoryId, firstComposedVersion))
                     .thenReturn(Optional.of(Release.builder().id(UUID.randomUUID()).number(1).build()));
@@ -554,29 +554,29 @@ class RepositoryPackServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("The chosen packs are stored in request order and composed as the repository's mounts")
-        void chosenPacks_areStoredInRequestOrderAndComposedAsTheMounts() {
+        @DisplayName("The chosen packs are saved in request order and composed in that order")
+        void chosenPacks_areSavedInRequestOrderAndComposedInThatOrder() {
             // Arrange
             // The owner chooses the higher-id pack at the root and the lower-id pack in a folder.
             RepositoryCreateRequest request = new RepositoryCreateRequest("https://github.com/o/r", null,
                     List.of(new RepositoryPackItemRequest(high.getId(), null), new RepositoryPackItemRequest(low.getId(), "services/api")));
-            List<PackMountInternal> mounts = List.of(PackMountInternal.atRoot(high.getId()), new PackMountInternal(low.getId(), "services/api"));
+            List<PackMountInternal> packsChosenByOwner = List.of(PackMountInternal.atRoot(high.getId()), new PackMountInternal(low.getId(), "services/api"));
             UUID firstComposedVersion = UUID.randomUUID();
-            theNewRepositoryComposesTheMountsInto(request, mounts, composition(List.of(Version.builder().id(firstComposedVersion).build())));
+            newRepositoryIsComposedFromChosenPacks(request, packsChosenByOwner, composition(List.of(Version.builder().id(firstComposedVersion).build())));
             when(releaseService.releaseRepository(organizationId, repositoryId, firstComposedVersion))
                     .thenReturn(Optional.of(Release.builder().id(UUID.randomUUID()).number(1).build()));
 
             // Act: the owner connects the repository.
             service.createRepository(actor, organizationId, request);
 
-            // Assert: the rows are written after the repository, in request order with their folders, and compose receives the same mounts.
+            // Assert: the rows are written after the repository, in request order with their folders, and compose receives the same chosen packs.
             InOrder writeOrder = inOrder(repositoryService, releaseService, repositoryPackRepository, composer);
             writeOrder.verify(repositoryService).createRepository(actor, organizationId, request);
             writeOrder.verify(releaseService).lockReleases(repositoryId);
             writeOrder.verify(repositoryPackRepository).deleteByRepositoryId(repositoryId);
             ArgumentCaptor<List<RepositoryPack>> rows = ArgumentCaptor.captor();
             writeOrder.verify(repositoryPackRepository).saveAll(rows.capture());
-            writeOrder.verify(composer).compose(organizationId, repositoryId, mounts, Map.of());
+            writeOrder.verify(composer).compose(organizationId, repositoryId, packsChosenByOwner, Map.of());
             assertEquals(List.of(high.getId(), low.getId()), rows.getValue().stream().map(RepositoryPack::getPackId).toList());
             assertEquals(List.of(0, 1), rows.getValue().stream().map(RepositoryPack::getPosition).toList());
             assertEquals(Arrays.asList(null, "services/api"), rows.getValue().stream().map(RepositoryPack::getRootPath).toList());
@@ -653,7 +653,7 @@ class RepositoryPackServiceImplUnitTest {
             anOrganizationWhoseRequiredPacksAre(low);
             RepositoryCreateRequest request = new RepositoryCreateRequest("https://github.com/o/r", null, List.of());
             UUID firstComposedVersion = UUID.randomUUID();
-            theNewRepositoryComposesTheMountsInto(request, List.of(), composition(List.of(Version.builder().id(firstComposedVersion).build())));
+            newRepositoryIsComposedFromChosenPacks(request, List.of(), composition(List.of(Version.builder().id(firstComposedVersion).build())));
             when(releaseService.releaseRepository(organizationId, repositoryId, firstComposedVersion))
                     .thenReturn(Optional.of(Release.builder().id(UUID.randomUUID()).number(1).build()));
 
