@@ -100,7 +100,7 @@ public interface AgentRunQueryService {
      * and every other branch refuse the push. On its own branch only the session of the run that owns the
      * branch may push: the run that opened the pull request, or the running build run served the
      * branch; a request without a session id is decided as before or refused, as
-     * {@link com.korur.oba.apps.kaya.agentwork.properties.AgentRunProperties#isRequirePushSessionId} says.
+     * {@link com.korur.oba.apps.kaya.agentwork.properties.AgentRunProperties#isRequireRunSession} says.
      * Pull requests and runs are read in the agent's own
      * organization only, and a caller that is not an agent is never refused. Each refusal is logged.
      *

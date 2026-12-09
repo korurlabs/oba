@@ -1195,11 +1195,10 @@ public class AgentRunValidator {
     }
 
     /**
-     * Whether a run may be started from the session that asks: the one its fire started, or any session while
-     * the check is not required. Every session of an agent calls Kaya with the same machine token, so without
-     * this a session steered by text it read, such as a plan run's, could start the agent's queued build run as
-     * itself and then push as that run, which {@link #isPushFromRunSession} would allow. Not refused here, so
-     * the caller throws {@link #notFiredSession} only when this is false.
+     * Refuses the start of a run from another session than the one its fire started, while the check is
+     * required. Every session of an agent calls Kaya with the same machine token, so without this a session
+     * steered by text it read, such as a plan run's, could start the agent's queued build run as itself and then
+     * push as that run, which {@link #isPushFromRunSession} would allow.
      *
      * The session reports its id as CLAUDE_CODE_REMOTE_SESSION_ID gives it ({@code cse_<id>}), while the fire
      * stored it as the routine API answered ({@code session_<id>}), so the two are compared in the fire's form.
@@ -1212,26 +1211,21 @@ public class AgentRunValidator {
      * @param run                the QUEUED run to start, with {@link AgentRun#getFiredSessionId()}
      * @param sessionId          the id the starting session reported
      * @param runSessionRequired whether a start from another session than the fired one is refused
-     * @return true when the run names no fired session or the session is the fired one, or is another one
-     *         while not required; false otherwise
+     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_NOT_FIRED_SESSION} naming the run, when
+     *         another session asks while the check is required
      */
-    public boolean isStartFromFiredSession(AgentRun run, String sessionId, boolean runSessionRequired) {
+    public void ensureStartedByFiredSession(AgentRun run, String sessionId, boolean runSessionRequired) {
         // A run no fire named a session for, or the session its fire started, may start it.
-        if (run.getFiredSessionId() == null || run.getFiredSessionId().equals(toFiredSessionId(sessionId))) {
-            return true;
+        if (run.getFiredSessionId() == null || run.getFiredSessionId().equals(buildFiredSessionId(sessionId))) {
+            return;
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_NOT_FIRED_SESSION,
                 run.getId(), run.getAgentUserId(), runSessionRequired);
-        return !runSessionRequired;
-    }
-
-    /**
-     * @param run the QUEUED run another session than the fired one asked to start
-     * @return {@link ExceptionDomainKayaError#AGW_RUN_NOT_FIRED_SESSION} naming the run; not logged again,
-     *         because {@link #isStartFromFiredSession} logged it
-     */
-    public ConflictException notFiredSession(AgentRun run) {
-        return new ConflictException(ExceptionDomainKayaError.AGW_RUN_NOT_FIRED_SESSION,
+        // While the check is not required, the start goes ahead and the warning above is all that remains.
+        if (!runSessionRequired) {
+            return;
+        }
+        throw new ConflictException(ExceptionDomainKayaError.AGW_RUN_NOT_FIRED_SESSION,
                 Map.of(AgentRunConstant.FIELD_RUN_ID, run.getId().toString()));
     }
 
@@ -1239,7 +1233,7 @@ public class AgentRunValidator {
      * The session id in the form the routine API names it: {@code cse_<id>} becomes {@code session_<id>}, the
      * conversion the Claude Code docs give for the session's link. Any other id is returned as it is.
      */
-    private static String toFiredSessionId(String sessionId) {
+    private static String buildFiredSessionId(String sessionId) {
         if (!sessionId.startsWith(AgentRunConstant.CLOUD_SESSION_ID_PREFIX)) {
             return sessionId;
         }
