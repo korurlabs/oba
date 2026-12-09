@@ -583,7 +583,7 @@ class AgentRunQueryServiceImplUnitTest {
                     .thenReturn(List.of(anOpenPlanVersionOn(planTicketId)));
             when(agentRunRepository.findAllByStateAndWaitingForTicketIdIsNotNull(AgentRunState.QUEUED))
                     .thenReturn(List.of(aWaitingBuildOn(buildTicketId)));
-            when(agentRunRepository.findNewestInStates(AgentRunConstant.FAILED_STATES_TO_RETRY))
+            when(agentRunRepository.findNewestRunOfEachTicketInStates(AgentRunConstant.FAILED_STATES_TO_RETRY))
                     .thenReturn(List.of(aFailedRunOn(retryTicketId)));
             when(agentTicketReader.findLive(organizationId, planTicketId)).thenReturn(Optional.of(planTicket));
             when(agentTicketReader.findLive(organizationId, buildTicketId)).thenReturn(Optional.of(buildTicket));
@@ -675,7 +675,7 @@ class AgentRunQueryServiceImplUnitTest {
         @DisplayName("A failed run whose ticket left TODO is not listed")
         void failedRunOnTicketNoLongerInTodo_isLeftOut() {
             // Arrange: the newest run failed, and a person moved the ticket on to IN_PROGRESS.
-            when(agentRunRepository.findNewestInStates(AgentRunConstant.FAILED_STATES_TO_RETRY))
+            when(agentRunRepository.findNewestRunOfEachTicketInStates(AgentRunConstant.FAILED_STATES_TO_RETRY))
                     .thenReturn(List.of(aFailedRunOn(retryTicketId)));
             when(agentTicketReader.findLive(organizationId, retryTicketId))
                     .thenReturn(Optional.of(aLiveTicket(retryTicketId, AgentTicketStage.IN_PROGRESS)));
@@ -696,7 +696,7 @@ class AgentRunQueryServiceImplUnitTest {
         void failedRunOfUnassignedAgent_isLeftOut() {
             // Arrange
             // The newest run failed and the ticket is back in TODO.
-            when(agentRunRepository.findNewestInStates(AgentRunConstant.FAILED_STATES_TO_RETRY))
+            when(agentRunRepository.findNewestRunOfEachTicketInStates(AgentRunConstant.FAILED_STATES_TO_RETRY))
                     .thenReturn(List.of(aFailedRunOn(retryTicketId)));
             when(agentTicketReader.findLive(organizationId, retryTicketId))
                     .thenReturn(Optional.of(aLiveTicket(retryTicketId, AgentTicketStage.TODO)));
@@ -722,7 +722,7 @@ class AgentRunQueryServiceImplUnitTest {
             AgentTicketView planTicket = aLiveTicket(planTicketId, AgentTicketStage.TODO);
             when(agentPlanVersionRepository.findWaitingForDecision(PlanReviewState.OPEN, AgentRunConstant.OPEN_STATES))
                     .thenReturn(List.of(anOpenPlanVersionOn(planTicketId)));
-            when(agentRunRepository.findNewestInStates(AgentRunConstant.FAILED_STATES_TO_RETRY))
+            when(agentRunRepository.findNewestRunOfEachTicketInStates(AgentRunConstant.FAILED_STATES_TO_RETRY))
                     .thenReturn(List.of(aFailedRunOn(planTicketId)));
             when(agentTicketReader.findLive(organizationId, planTicketId)).thenReturn(Optional.of(planTicket));
             when(agentTicketReader.isAgentAssigned(organizationId, planTicketId, agentUserId)).thenReturn(true);

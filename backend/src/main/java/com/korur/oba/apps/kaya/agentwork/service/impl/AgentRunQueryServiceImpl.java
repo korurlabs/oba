@@ -259,7 +259,8 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
             ticketsWithAPlanWaiting.add(planWaiting.ticket().id());
         }
         List<AgentWaitingTicket> runsToRetry = new ArrayList<>();
-        List<AgentRun> runs = agentRunRepository.findNewestInStates(AgentRunConstant.FAILED_STATES_TO_RETRY);
+        List<AgentRun> runs = agentRunRepository.findNewestRunOfEachTicketInStates(
+                AgentRunConstant.FAILED_STATES_TO_RETRY);
         // Look at the newest run of every ticket whose newest run failed or timed out.
         for (AgentRun run : runs) {
             // A plan that waits for a decision is the step a person takes first, so its ticket is named once.

@@ -9,10 +9,10 @@ public final class AgentRunServiceLogConstant {
     private AgentRunServiceLogConstant() {
     }
 
-    public static final String PLAN_RUN_ENQUEUING =
+    public static final String PLAN_RUN_QUEUING =
             "Queuing a plan run for an assignment: organizationId={}, ticketId={}, agentUserId={}, actorKind={}, "
                     + "actorId={}";
-    public static final String PLAN_RUN_ENQUEUED =
+    public static final String PLAN_RUN_QUEUED =
             "Assignment of an agent handled: organizationId={}, ticketId={}, agentUserId={}, planRunQueued={}, "
                     + "runId={}";
     public static final String RUN_CLAIMED_FOR_FIRE =
@@ -45,7 +45,7 @@ public final class AgentRunServiceLogConstant {
             "Agent plan submitted: runId={}, ticketId={}, planId={}, versionNumber={}, superseded={}";
 
     // Skips: nothing is wrong, the change starts nothing.
-    public static final String ENQUEUE_SKIPPED =
+    public static final String NO_RUN_QUEUED =
             "Agent run not queued: organizationId={}, ticketId={}, userId={}, reason={}";
     public static final String NO_RUN_TO_FIRE =
             "No agent run to fire: organizationId={}, agentUserId={}, reason={}";
@@ -76,5 +76,5 @@ public final class AgentRunServiceLogConstant {
     public static final String SKIP_RUN_OPEN = "the ticket has an open run, whose end queues the decision";
     public static final String SKIP_ALREADY_QUEUED = "the decision already queued its run";
     public static final String SKIP_REJECTED_TOO_OFTEN = "the ticket has too many rejected plan versions";
-    public static final String SKIP_PLAN_RUN_CAP_REACHED = "the ticket used its plan runs of the day";
+    public static final String SKIP_PLAN_RUN_LIMIT_REACHED = "the ticket used its plan runs of the day";
 }

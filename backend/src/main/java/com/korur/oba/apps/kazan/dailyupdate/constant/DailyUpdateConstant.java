@@ -214,35 +214,35 @@ public final class DailyUpdateConstant {
     public static final DateTimeFormatter NUDGE_DEADLINE_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
 
     /**
-     * Text of an agent's plain root message of a business day in the Updates channel, with the day as YYYY-MM-DD,
-     * the form of a date without a time zone. A notice or reminder of the agent replies under the agent's daily
-     * update card of that day; it replies in the thread of this root only while the agent has no card, such as when
-     * the agent may not name the ticket on one, so a notice is never lost because of the card.
+     * Text of an agent's plain message of the day in the Updates channel, with the day as YYYY-MM-DD, the form of a
+     * date without a time zone. A notice or reminder of the agent replies under the agent's daily update card of
+     * that day; it replies in the thread of this plain message only while the agent has no card, such as when the
+     * agent may not name the ticket on one, so a notice is never lost because of the card.
      */
-    public static final String AGENT_NOTICE_ROOT = "Updates of %s";
+    public static final String AGENT_DAY_MESSAGE = "Updates of %s";
 
     /**
-     * Client nonce of an agent's root message of a business day: the agent's ID and the day, 47 characters, within
-     * the chat's 64. The same agent and day give the same nonce, so the chat answers every later notice of that day
-     * with the root it stored, and a concurrent notice cannot post a second root.
+     * Client nonce of an agent's plain message of the day: the agent's ID and the day, 47 characters, within the
+     * chat's 64. The same agent and day give the same nonce, so the chat answers every later notice of that day with
+     * the message it stored, and a concurrent notice cannot post a second one.
      */
-    public static final String AGENT_NOTICE_ROOT_NONCE = "%s:%s";
+    public static final String AGENT_DAY_MESSAGE_NONCE = "%s:%s";
 
     /**
-     * Start of an agent's notice in the thread of its root, before the notice's text: on the first line the label
-     * and the people it names, and on the second the ticket's key, as in "Reviewer: @Ada @Alan" followed by
-     * "KZN-7: Plan v2 is waiting for approval". The mentions lead, so nothing in the text, such as a code block
-     * left open, can hide them; the text comes last, so only the text is cut to fit one chat message. Chat shows
-     * the key as a link for a reader who may open the ticket.
+     * Start of an agent's notice in the thread of its message of the day, before the notice's text: on the first
+     * line the label and the people it names, and on the second the ticket's key, as in "Reviewer: @Ada @Alan"
+     * followed by "KZN-7: Plan v2 is waiting for approval". The mentions lead, so nothing in the text, such as a code
+     * block left open, can hide them; the text comes last, so only the text is cut to fit one chat message. Chat
+     * shows the key as a link for a reader who may open the ticket.
      */
-    public static final String AGENT_NOTICE_REPLY_BEFORE_TEXT = "%s: %s\n%s: ";
+    public static final String AGENT_NOTICE_PEOPLE_AND_TICKET_LINES = "%s: %s\n%s: ";
 
     /**
      * Stands in for every {@link com.korur.oba.apps.kazan.chat.constant.ChatConstant#TOKEN_START} in an agent's
      * notice text and ticket key (U+2039, one character like the one it replaces), so both read the same but start
      * no chat token.
      */
-    public static final String AGENT_NOTICE_TOKEN_START_LOOK_ALIKE = "‹";
+    public static final String AGENT_NOTICE_SAFE_LESS_THAN_SIGN = "‹";
 
     /**
      * Ends the text of an agent's notice that was cut to fit one chat message.
@@ -316,7 +316,7 @@ public final class DailyUpdateConstant {
     /**
      * Last line of a reminder whose blocks do not all fit in one chat message, with the number left out.
      */
-    public static final String AGENT_REMINDER_MORE = "And %d more.";
+    public static final String AGENT_REMINDER_TICKETS_LEFT_OUT = "And %d more.";
 
     /**
      * Separator between the header, the blocks and the last line of a reminder: an empty line, so each block

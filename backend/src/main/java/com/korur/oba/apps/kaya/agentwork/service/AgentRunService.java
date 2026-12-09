@@ -62,8 +62,8 @@ public interface AgentRunService {
      * @throws com.korur.oba.dojo.exception.internal.business.TooManyRequestsException GEN_API_004 when the
      *         ticket used its PLAN runs of the day
      */
-    Optional<AgentRun> enqueuePlan(UUID organizationId, UUID ticketId, UUID agentUserId, UserKind actorKind,
-                                   UUID actorId);
+    Optional<AgentRun> queuePlanRun(UUID organizationId, UUID ticketId, UUID agentUserId, UserKind actorKind,
+                                    UUID actorId);
 
     /**
      * Claims the next run of an agent for a fire, in its own transaction, serialised per agent. The next
@@ -129,7 +129,7 @@ public interface AgentRunService {
      * Stores the plan a RUNNING PLAN run proposes as the next version of the ticket's AGENT plan in Kaya,
      * creating that plan with its first version, with the repository, the file scope and the SHA-256 of
      * the ticket text the run served, and comments in the agent's name that it waits for approval. The new
-     * version is open for review; an earlier version nobody decided on is superseded by it. A person
+     * version is open for review; an earlier version nobody decided on is replaced by it. A person
      * decides it as plan feedback, after which {@link #queueAfterDecision} queues the run it asks for.
      *
      * @param agent   the calling agent

@@ -284,8 +284,8 @@ public class DailyUpdateValidator {
      * @param recipientsWhoCanRead the recipients who can read that channel
      * @return true when the notice can be posted
      */
-    public boolean isAgentNoticePostable(UUID organizationId, UUID agentUserId, String ticketKey,
-                                         UUID updatesChannelId, List<UUID> recipientsWhoCanRead) {
+    public boolean isAgentNoticeAllowed(UUID organizationId, UUID agentUserId, String ticketKey,
+                                        UUID updatesChannelId, List<UUID> recipientsWhoCanRead) {
         // Without an Updates channel there is nowhere to post the notice.
         if (updatesChannelId == null) {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
@@ -325,12 +325,12 @@ public class DailyUpdateValidator {
      * @param todaysCard             the agent's card of today, null when it has none yet
      * @return true when the line is to be written
      */
-    public boolean isAgentCardLineToWrite(UUID organizationId, UUID agentUserId, UUID ticketId, AgentWorkPhase phase,
-                                          List<Ticket> ticketsTheAgentMayName, DailyUpdate todaysCard) {
+    public boolean isAgentCardLineNeeded(UUID organizationId, UUID agentUserId, UUID ticketId, AgentWorkPhase phase,
+                                         List<Ticket> ticketsTheAgentMayName, DailyUpdate todaysCard) {
         // A ticket that is gone, or on a board the agent is not a member of, cannot be named on an update.
         if (ticketsTheAgentMayName.isEmpty()) {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
-                    DailyUpdateExceptionLogConstant.AGENT_CARD_TICKET_NOT_NAMEABLE, organizationId, agentUserId,
+                    DailyUpdateExceptionLogConstant.AGENT_CARD_TICKET_HIDDEN_OR_GONE, organizationId, agentUserId,
                     ticketId, phase);
             return false;
         }
