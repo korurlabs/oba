@@ -364,5 +364,66 @@
         "usedOfTotal": "Used of total"
       }
     }
+  },
+  "pathMappings": {
+    "page": {
+      "title": "Path mapping",
+      "description": "How each source in .agents/ reaches every provider: by a shortcut, as a generated file, read by the provider itself, or not read.",
+      "search": "Search the path mapping",
+      "searchPlaceholder": "Source or path",
+      "scopeLoadFailed": "Could not load the repositories and packs",
+      "filesLoadFailed": "Could not load the scope's files",
+      "loadFailed": "Could not load the path mapping",
+      "loading": "Loading the path mapping",
+      "reloadFailed": "The latest reload failed, showing the previous table: {reason}",
+      "emptyTitle": "No sources",
+      "emptyDescription": "The server sent no source to compare.",
+      "filteredTitle": "No source matches",
+      "filteredDescription": "No source matches the search and filters."
+    },
+    "filters": {
+      "onlyDifferences": "Only differences",
+      "provider": "Provider",
+      "kind": "Kind of source",
+      "delivery": "How delivered"
+    },
+    "sourceKinds": {
+      "AGENTS_FILE": "Agents file",
+      "RULE": "Rules",
+      "GUARDRAIL": "Guardrails",
+      "SKILL": "Skills",
+      "SKILL_EXTRA": "Skill extras",
+      "SUBAGENT": "Subagents",
+      "HOOK": "Hook scripts",
+      "SETTINGS": "Settings",
+      "REFERENCED": "Roles, workflows and templates"
+    },
+    "delivery": {
+      "SHORTCUT": {
+        "label": "shortcut",
+        "description": "a link to the file in .agents/"
+      },
+      "GENERATED": {
+        "label": "generated",
+        "description": "Kaya writes the file in the provider's own format"
+      },
+      "READS_ITSELF": {
+        "label": "reads it itself",
+        "description": "the provider finds it without help"
+      },
+      "NOT_READ": {
+        "label": "not read",
+        "description": "the provider does not read it; the reason follows"
+      }
+    },
+    "notes": {
+      "chooseScope": "Choose a repository or pack to count its files.",
+      "tooManyVersions": "This scope takes its files from more than {max} versions, more than Kaya counts at once, so the table shows the paths only."
+    },
+    "table": {
+      "source": "In .agents/ (source)",
+      "files": "{count, plural, one {{count} file} other {{count} files}}",
+      "notReadNote": "not read ({note})"
+    }
   }
 }
