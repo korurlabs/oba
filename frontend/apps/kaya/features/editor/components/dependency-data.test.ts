@@ -1,16 +1,20 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator, type Messages } from "next-intl";
 
 import type { Dependency, DependencyResponse } from "@/features/links/schemas";
+import en from "@/locales/en.json";
 
 import {
   isSkillPart,
-  LINKS_TO_LABELS,
   namesText,
   partGate,
   sharedPartWarning,
   sharingSkills,
-  USED_BY_LABELS,
 } from "./dependency-data";
+
+// The real English messages, so each text is checked as a reader sees it.
+const messages: Messages = en;
+const t = createTranslator({ locale: "en", messages, namespace: "editor.sharedPart" });
 
 const PART = ".agents/skills/kazan/workflows/sprint.md";
 
@@ -37,10 +41,11 @@ describe("shared parts", () => {
     expect(sharingSkills(undefined)).toBeNull();
   });
 
+  /** namesText joins skill names into a sentence, with commas and a final and. */
   test("skill names read as a sentence", () => {
-    expect(namesText(["kagi"])).toBe("kagi");
-    expect(namesText(["kagi", "kazan"])).toBe("kagi and kazan");
-    expect(namesText(["a", "b", "c"])).toBe("a, b and c");
+    expect(namesText(t, ["kagi"])).toBe("kagi");
+    expect(namesText(t, ["kagi", "kazan"])).toBe("kagi and kazan");
+    expect(namesText(t, ["a", "b", "c"])).toBe("a, b and c");
   });
 
   test("only a file of a skill directory other than SKILL.md is a part", () => {
@@ -85,31 +90,31 @@ describe("partGate", () => {
 });
 
 describe("sharedPartWarning", () => {
+  /** sharedPartWarning asks nothing before a save of a file that is no shared part. */
   test("a file that is no shared part saves without a question", () => {
-    expect(sharedPartWarning({ kind: "OPEN" })).toBeNull();
+    expect(sharedPartWarning(t, { kind: "OPEN" })).toBeNull();
   });
 
+  /** sharedPartWarning names the skills that a save of a shared part changes. */
   test("a save of a shared part asks with the skills' names", () => {
-    expect(sharedPartWarning({ kind: "ASK", skills: ["kagi", "kazan"] })).toBe(
+    expect(sharedPartWarning(t, { kind: "ASK", skills: ["kagi", "kazan"] })).toBe(
       "The skills kagi and kazan share this part. A save changes all of them."
     );
   });
 
+  /** sharedPartWarning still asks while the sharing skills load or when they cannot be read. */
   test("a save asks without names while the sharers load or when they cannot be read", () => {
-    expect(sharedPartWarning({ kind: "LOADING" })).toContain("still reading");
-    expect(sharedPartWarning({ kind: "ASK", skills: null })).toContain("could not read");
+    expect(sharedPartWarning(t, { kind: "LOADING" })).toContain("still reading");
+    expect(sharedPartWarning(t, { kind: "ASK", skills: null })).toContain("could not read");
   });
 });
 
 describe("relation labels", () => {
+  /** Every link relation has a label in the Links to list and in the Used by list. */
   test("every relation has a label on both sides", () => {
-    for (const relation of [
-      "MARKDOWN_LINK",
-      "RULE_CONVENTION",
-      "SKILL_PART",
-    ] as const) {
-      expect(LINKS_TO_LABELS[relation]).toBeTruthy();
-      expect(USED_BY_LABELS[relation]).toBeTruthy();
+    for (const relation of ["MARKDOWN_LINK", "RULE_CONVENTION", "SKILL_PART"] as const) {
+      expect(en.editor.links.linksToRelation[relation]).toBeTruthy();
+      expect(en.editor.links.usedByRelation[relation]).toBeTruthy();
     }
   });
 });

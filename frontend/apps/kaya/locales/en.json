@@ -1187,5 +1187,70 @@
       "emptyDescription": "The files equal {base, select, version {the version it is based on} other {an empty version}}.",
       "changedCount": "{count, plural, one {# path changed} other {# paths changed}} against {base, select, version {the version it is based on} other {an empty version}}."
     }
+  },
+  "editor": {
+    "history": {
+      "versions": "Versions",
+      "menuLabel": "Versions of this file",
+      "retry": "Retry",
+      "loading": "Loading the versions",
+      "entryTitle": "Version {number}, {status, select, IN_REVIEW {in review} DRAFT {draft} APPROVED {approved} REJECTED {rejected} SUPERSEDED {superseded} other {{status}}}, {change, select, ADDED {added} MODIFIED {changed} DELETED {deleted} other {{change}}}",
+      "current": "Current",
+      "entryMeta": "{source}, {name}, {date}",
+      "loadingOlder": "Loading older versions",
+      "older": "Older versions",
+      "noVersion": "No version of this file is known yet.",
+      "onlyVersion": "Only version {number} holds this file.",
+      "loadError": "Could not load the history",
+      "open": "Open",
+      "proposedBy": "Proposed by",
+      "proposedByValue": "{name}, {source}",
+      "submitted": "Submitted",
+      "approved": "Approved",
+      "sentBack": "Sent back",
+      "reviews": "Reviews"
+    },
+    "sharedPart": {
+      "loading": "Kaya is still reading which skills share this part. A save changes every skill made of it.",
+      "unknown": "Kaya could not read which skills share this part. A save changes every skill made of it.",
+      "shared": "The skills {skills} share this part. A save changes all of them.",
+      "names": "{first} and {last}",
+      "dialogTitle": "Save a shared part",
+      "cancel": "Cancel",
+      "saveAll": "Save for all of them"
+    },
+    "panels": {
+      "label": "Document panels",
+      "links": "Links",
+      "history": "History",
+      "checks": "Checks"
+    },
+    "links": {
+      "loadError": "Could not load the links",
+      "none": "It links to nothing, and nothing uses it.",
+      "linksTo": "Links to",
+      "linksToEmpty": "It links to nothing.",
+      "usedBy": "Used by",
+      "usedByEmpty": "Nothing uses it.",
+      "missing": "Missing in this scope",
+      "found": "Found",
+      "linksToRelation": {
+        "MARKDOWN_LINK": "Markdown link",
+        "RULE_CONVENTION": "Convention the rule cites",
+        "SKILL_PART": "Part of the skill"
+      },
+      "usedByRelation": {
+        "MARKDOWN_LINK": "Links to this file",
+        "RULE_CONVENTION": "Rule citing this convention",
+        "SKILL_PART": "Skill made of this part"
+      }
+    },
+    "checks": {
+      "ownDraftOnly": "Checks run on your own draft. Edit this file to start one.",
+      "loadError": "Could not load the checks",
+      "unchecked": "Kaya checks only your own open change.",
+      "clean": "Your change breaks no rule, so it may be submitted.",
+      "violations": "{count, plural, one {Your change breaks a rule; a submit refuses it until it is fixed.} other {Your change breaks # rules; a submit refuses it until they are fixed.}}"
+    }
   }
 }

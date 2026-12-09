@@ -1,4 +1,4 @@
-import type { VersionSource, VersionStatus } from "@/features/versions/schemas";
+import type { VersionStatus } from "@/features/versions/schemas";
 import { KayaApiError } from "@/lib/api/errors";
 import type { Identity } from "@/lib/identity/identity-context";
 
@@ -16,7 +16,6 @@ import {
   type ChangeDetailResponse,
   type ChangeQueryRequest,
   type ChangeTranslator,
-  type ReviewDecision,
 } from "../schemas";
 
 type BadgeVariant = "muted" | "warning" | "success" | "error" | "info" | "secondary";
@@ -38,19 +37,6 @@ export const STATUS_FILTERS: readonly VersionStatus[] = [
   "APPROVED",
   "SUPERSEDED",
 ];
-
-export const SOURCE_LABELS: Readonly<Record<VersionSource, string>> = {
-  MANUAL: "Kaya web",
-  CLI: "oba kaya propose",
-  SEED: "Seed",
-  ROLLBACK: "Restore",
-};
-
-export const DECISION_LABELS: Readonly<Record<ReviewDecision, string>> = {
-  APPROVE: "approved",
-  REJECT: "rejected",
-  COMMENT: "commented",
-};
 
 /** The URL filters as the list request; an unknown page falls back to the first. */
 export function toChangeQuery(filters: ChangeFilterParams): ChangeQueryRequest {

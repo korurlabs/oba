@@ -1,11 +1,14 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { ReactNode } from "react";
+import { NextIntlClientProvider } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import sharedMessages from "@oba/shared/locales/en";
 import type { ReadyScope } from "@/features/scope/components";
 import type { ScopeFile } from "@/features/scope/components/scope-files";
 import type { EditSource } from "@/features/versions/hooks/use-change-write";
+import appMessages from "@/locales/en.json";
 
 // The frame hands over a loaded scope; the reads of the query cache, the edit
 // source and the router are replaced. The header, the arrows and the tabs are
@@ -169,9 +172,15 @@ const { ConventionDetail } = await import("./convention-detail");
 function render(path: string | null, search = url): string {
   url = search;
   return renderToStaticMarkup(
-    <NuqsTestingAdapter searchParams={search}>
-      <ConventionDetail path={path} />
-    </NuqsTestingAdapter>
+    <NextIntlClientProvider
+      locale="en"
+      messages={{ ...sharedMessages, ...appMessages }}
+      timeZone="UTC"
+    >
+      <NuqsTestingAdapter searchParams={search}>
+        <ConventionDetail path={path} />
+      </NuqsTestingAdapter>
+    </NextIntlClientProvider>
   );
 }
 

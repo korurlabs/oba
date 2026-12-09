@@ -2,17 +2,16 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 
 import { Badge } from "@oba/ui/sky/badge";
 import { LoadError } from "@oba/ui/sky/page-states";
 import { linkHref } from "@/features/links/components/links";
 import { dependencyVersionIds, useDependencies } from "@/features/links/hooks/use-dependencies";
-import type { Dependency, DependencyRelation } from "@/features/links/schemas";
+import type { Dependency } from "@/features/links/schemas";
 import type { ScopeFile } from "@/features/scope/components/scope-files";
 import { useGuardedLink } from "@/features/versions/components/draft-context";
 import { describeError } from "@/lib/api/error-text";
-
-import { LINKS_TO_LABELS, USED_BY_LABELS } from "./dependency-data";
 
 export type DependencyPanelProps = {
   file: ScopeFile;
@@ -20,15 +19,19 @@ export type DependencyPanelProps = {
   files: readonly ScopeFile[];
 };
 
+/** The side of a dependency list, which names how each entry relates to the file. */
+type DependencySide = "linksTo" | "usedBy";
+
 function DependencyRow({
   entry,
-  labels,
+  side,
   href,
 }: {
   entry: Dependency;
-  labels: Readonly<Record<DependencyRelation, string>>;
+  side: DependencySide;
   href: string | null;
 }) {
+  const t = useTranslations("editor.links");
   const guard = useGuardedLink();
   const broken = entry.status === "BROKEN";
   const name = <code className="font-mono text-xs break-all">{entry.path}</code>;
@@ -43,43 +46,43 @@ function DependencyRow({
       )}
       <div className="flex flex-wrap items-center gap-2">
         {broken ? (
-          <Badge variant="destructive">Missing in this scope</Badge>
+          <Badge variant="destructive">{t("missing")}</Badge>
         ) : (
-          <Badge variant="success">Found</Badge>
+          <Badge variant="success">{t("found")}</Badge>
         )}
-        <span className="text-muted-foreground text-xs">{labels[entry.relation]}</span>
+        <span className="text-muted-foreground text-xs">
+          {t(`${side}Relation.${entry.relation}`)}
+        </span>
       </div>
     </li>
   );
 }
 
 function DependencyList({
-  title,
-  empty,
+  side,
   entries,
-  labels,
   hrefOf,
 }: {
-  title: string;
-  empty: string;
+  side: DependencySide;
   entries: readonly Dependency[];
-  labels: Readonly<Record<DependencyRelation, string>>;
   hrefOf: (path: string) => string | null;
 }) {
+  const t = useTranslations("editor.links");
+  const title = t(side);
   return (
     <section className="flex flex-col gap-2" aria-label={title}>
       <h3 className="text-sm font-medium">
         {title} <span className="text-muted-foreground text-xs">{entries.length}</span>
       </h3>
       {entries.length === 0 ? (
-        <p className="text-muted-foreground text-sm">{empty}</p>
+        <p className="text-muted-foreground text-sm">{t(`${side}Empty`)}</p>
       ) : (
         <ul className="flex flex-col divide-y rounded-md border">
           {entries.map((entry: Dependency) => (
             <DependencyRow
               key={`${entry.relation}:${entry.path}`}
               entry={entry}
-              labels={labels}
+              side={side}
               href={hrefOf(entry.path)}
             />
           ))}
@@ -96,13 +99,14 @@ function DependencyList({
  * document.
  */
 export function DependencyPanel({ file, files }: DependencyPanelProps) {
+  const t = useTranslations("editor.links");
   const searchParams = useSearchParams();
   const dependencies = useDependencies(dependencyVersionIds(files, file), file.path);
   const data = dependencies.data?.data ?? undefined;
   if (dependencies.error !== null && data === undefined) {
     return (
       <LoadError
-        title="Could not load the links"
+        title={t("loadError")}
         message={describeError(dependencies.error)}
         onRetry={() => void dependencies.refetch()}
       />
@@ -114,26 +118,12 @@ export function DependencyPanel({ file, files }: DependencyPanelProps) {
   const search = new URLSearchParams(searchParams.toString());
   const hrefOf = (path: string) => linkHref(path, files, search);
   if (data.linksTo.length === 0 && data.usedBy.length === 0) {
-    return (
-      <p className="text-muted-foreground text-sm">It links to nothing, and nothing uses it.</p>
-    );
+    return <p className="text-muted-foreground text-sm">{t("none")}</p>;
   }
   return (
     <div className="flex flex-col gap-4">
-      <DependencyList
-        title="Links to"
-        empty="It links to nothing."
-        entries={data.linksTo}
-        labels={LINKS_TO_LABELS}
-        hrefOf={hrefOf}
-      />
-      <DependencyList
-        title="Used by"
-        empty="Nothing uses it."
-        entries={data.usedBy}
-        labels={USED_BY_LABELS}
-        hrefOf={hrefOf}
-      />
+      <DependencyList side="linksTo" entries={data.linksTo} hrefOf={hrefOf} />
+      <DependencyList side="usedBy" entries={data.usedBy} hrefOf={hrefOf} />
     </div>
   );
 }

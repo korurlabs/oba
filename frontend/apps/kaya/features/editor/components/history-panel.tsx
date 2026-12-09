@@ -1,9 +1,10 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+
 import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@oba/ui/sky/button";
 import { LoadError } from "@oba/ui/sky/page-states";
-import { DECISION_LABELS, SOURCE_LABELS } from "@/features/changes/components/change-data";
 import { useFileHistory } from "@/features/changes/hooks/use-changes";
 import type { FileHistoryResponse, ReviewResponse } from "@/features/changes/schemas";
 import { describeError } from "@/lib/api/error-text";
@@ -44,36 +45,43 @@ function HistoryEntry({
   memberNames: ReadonlyMap<string, string>;
   onChoose: (entry: FileHistoryResponse) => void;
 }) {
-  const decided = decisionText(entry);
+  const t = useTranslations("editor.history");
+  const tc = useTranslations("changes");
+  const decided = decisionText(t, entry);
   return (
     <li className="flex flex-col gap-2 px-3 py-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
-          {historyEntryTitle(entry)}
-          {entry.current && <Badge variant="success">Current</Badge>}
+          {historyEntryTitle(t, entry)}
+          {entry.current && <Badge variant="success">{t("current")}</Badge>}
         </span>
         <Button size="sm" variant="ghost" onClick={() => onChoose(entry)}>
-          Open
+          {t("open")}
         </Button>
       </div>
       <dl className="flex flex-col gap-0.5">
         <Meta
-          label="Proposed by"
-          value={`${memberName(entry.proposedBy, memberNames)}, ${SOURCE_LABELS[entry.source]}`}
+          label={t("proposedBy")}
+          value={t("proposedByValue", {
+            name: memberName(entry.proposedBy, memberNames),
+            source: tc(`source.${entry.source}`),
+          })}
         />
-        {entry.submittedAt && <Meta label="Submitted" value={dateTimeText(entry.submittedAt)} />}
+        {entry.submittedAt && (
+          <Meta label={t("submitted")} value={dateTimeText(entry.submittedAt)} />
+        )}
         {decided && entry.decidedAt && (
           <Meta label={decided} value={dateTimeText(entry.decidedAt)} />
         )}
       </dl>
       {entry.reason && <p className="text-sm break-words whitespace-pre-wrap">{entry.reason}</p>}
       {entry.reviews.length > 0 && (
-        <ol className="flex flex-col gap-1.5 border-l pl-3" aria-label="Reviews">
+        <ol className="flex flex-col gap-1.5 border-l pl-3" aria-label={t("reviews")}>
           {entry.reviews.map((review: ReviewResponse) => (
             <li key={review.id} className="flex flex-col gap-0.5">
               <span className="text-xs">
                 <span className="font-medium">{memberName(review.reviewerId, memberNames)}</span>{" "}
-                {DECISION_LABELS[review.decision]}{" "}
+                {tc(`decision.${review.decision}`)}{" "}
                 <span className="text-muted-foreground">{dateTimeText(review.createdAt)}</span>
               </span>
               {review.comment && (
@@ -92,11 +100,12 @@ function HistoryEntry({
  * changed it, newest first, with the reason and every review.
  */
 export function HistoryPanel({ versionId, path, memberNames, onChoose }: HistoryPanelProps) {
+  const t = useTranslations("editor.history");
   const history = useFileHistory(versionId, path);
   if (history.error !== null && history.data === undefined) {
     return (
       <LoadError
-        title="Could not load the history"
+        title={t("loadError")}
         message={describeError(history.error)}
         onRetry={() => void history.refetch()}
       />
@@ -106,11 +115,11 @@ export function HistoryPanel({ versionId, path, memberNames, onChoose }: History
     return <div className="bg-muted h-24 animate-pulse rounded-md" aria-busy="true" />;
   }
   const entries = historyEntriesOf(history.data.pages);
-  const empty = historyEmptyText(entries, !history.hasNextPage);
+  const empty = historyEmptyText(t, entries, !history.hasNextPage);
   return (
     <div className="flex flex-col gap-3">
       {entries.length > 0 && (
-        <ol className="flex flex-col divide-y rounded-md border" aria-label="Versions">
+        <ol className="flex flex-col divide-y rounded-md border" aria-label={t("versions")}>
           {entries.map((entry: FileHistoryResponse) => (
             <HistoryEntry
               key={entry.versionId}
@@ -131,7 +140,7 @@ export function HistoryPanel({ versionId, path, memberNames, onChoose }: History
           aria-busy={history.isFetchingNextPage}
           onClick={() => void history.fetchNextPage()}
         >
-          {history.isFetchingNextPage ? "Loading older versions" : "Older versions"}
+          {history.isFetchingNextPage ? t("loadingOlder") : t("older")}
         </Button>
       )}
       {history.isFetchNextPageError && (

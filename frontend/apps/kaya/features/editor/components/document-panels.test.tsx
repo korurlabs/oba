@@ -89,14 +89,16 @@ function file(path: string): ScopeFile {
 }
 
 describe("ChecksPanel", () => {
+  /** ChecksPanel without a draft says that checks run on the viewer's own draft. */
   test("without a draft it says checks run on the viewer's own draft", () => {
-    const html = renderToStaticMarkup(<ChecksPanel draftId={null} />);
+    const html = markup(<ChecksPanel draftId={null} />);
     expect(html).toContain("Checks run on your own draft");
   });
 
+  /** ChecksPanel says a draft without violations may be submitted and raises no alert. */
   test("a draft with no violations may be submitted", () => {
     violations = [];
-    const html = renderToStaticMarkup(<ChecksPanel draftId="d-1" />);
+    const html = markup(<ChecksPanel draftId="d-1" />);
     expect(html).toContain("may be submitted");
     expect(html).not.toContain('role="alert"');
   });
@@ -119,12 +121,14 @@ describe("DependencyPanel", () => {
   const CONVENTION = "docs/private/conventions/general/a.md";
   const files = [file(CONVENTION), file("docs/b.md")];
 
+  /** DependencyPanel says so when the file links to nothing and nothing uses it. */
   test("an empty answer says it links to nothing and nothing uses it", () => {
     dependencies = { path: "docs/a.md", kind: "CONVENTION", linksTo: [], usedBy: [] };
-    const html = renderToStaticMarkup(<DependencyPanel file={files[0]!} files={files} />);
+    const html = markup(<DependencyPanel file={files[0]!} files={files} />);
     expect(html).toContain("It links to nothing, and nothing uses it.");
   });
 
+  /** DependencyPanel lists links both ways with relation and status; only a found file links. */
   test("lists what the file links to and what uses it, with the relation and the status", () => {
     dependencies = {
       path: ".agents/rules/r.md",
@@ -155,7 +159,7 @@ describe("DependencyPanel", () => {
         },
       ],
     };
-    const html = renderToStaticMarkup(<DependencyPanel file={files[1]!} files={files} />);
+    const html = markup(<DependencyPanel file={files[1]!} files={files} />);
     expect(html).toContain("Links to");
     expect(html).toContain("Used by");
     expect(html).toContain("Convention the rule cites");
