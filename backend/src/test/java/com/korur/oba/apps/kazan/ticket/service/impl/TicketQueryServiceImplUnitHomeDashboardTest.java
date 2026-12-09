@@ -68,6 +68,7 @@ import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.time.BusinessCalendar;
+import com.korur.oba.shrine.agent.service.AgentTicketRunReader;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 import com.korur.oba.shrine.identity.service.UserQueryService;
@@ -126,7 +127,7 @@ class TicketQueryServiceImplUnitHomeDashboardTest {
                 mock(RunbookQueryService.class), mock(PlaybookQueryService.class), boardHelper, boardAccessService, boardMemberQueryService,
                 sprintQueryService, userQueryService,
                 new LoggingService(), clock, new BusinessCalendar(clock), new SortResolver(new LoggingService()),
-                mock(TicketComplianceLinkReader.class));
+                mock(TicketComplianceLinkReader.class), mock(AgentTicketRunReader.class));
     }
 
     private static Board board(String name, Board parent) {

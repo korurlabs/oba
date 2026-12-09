@@ -1,6 +1,10 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
 import { KayaApiError } from "@/lib/api/errors";
 import type { OrganizationRole } from "@/lib/identity/schemas";
 import { hasRole } from "@/lib/identity/schemas";
@@ -128,9 +132,20 @@ const { PlanFeedbackForm } = await import("./plan-feedback-form");
 const { agentDecisionNote, feedbackDecisions, mayWithdraw, planRefusalText } =
   await import("./plan-detail-data");
 
+const messages = { ...sharedMessages, ...appMessages };
+
+/** A static render inside the app's real English messages, as its provider gives them. */
+function markup(node: ReactElement): string {
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
+
 function render(value: PlanDetailResponse) {
   plan = value;
-  return renderToStaticMarkup(<PlanDetail planId={value.id} />);
+  return markup(<PlanDetail planId={value.id} />);
 }
 
 const button = (label: string) => new RegExp(`<button[^>]*>${label}</button>`);
@@ -334,6 +349,16 @@ describe("agent plans", () => {
     expect(html).not.toContain("Latest session");
     expect(html).not.toMatch(button("Request changes"));
     expect(html).toMatch(button("Comment"));
+  });
+
+  /**
+   * With the ticket's key and board, the agent plan detail shows the key and links it to the
+   * ticket's runs page.
+   */
+  test("the detail links the ticket's key to its runs page", () => {
+    const html = render({ ...AGENT_PLAN, ticketKey: "KZN-12", ticketBoardId: "board-1" });
+    expect(html).toContain('href="/runs/boards/board-1/tickets/ticket-0123456789"');
+    expect(html).toContain(">KZN-12<");
   });
 
   /**

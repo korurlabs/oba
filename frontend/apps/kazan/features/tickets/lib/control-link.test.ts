@@ -78,6 +78,7 @@ describe("ticket control schemas", () => {
     status: "TODO",
     priority: "MEDIUM",
     percentage: 0,
+    hasAgentRuns: false,
   };
 
   test("the detail and list read a linked control", () => {

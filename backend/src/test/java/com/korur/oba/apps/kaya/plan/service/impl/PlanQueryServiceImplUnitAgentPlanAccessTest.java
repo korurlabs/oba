@@ -54,6 +54,7 @@ import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
@@ -92,6 +93,8 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
     private DeliveryProposalProperties deliveryProposalProperties;
     @Mock
     private PlanMapper planMapper;
+    @Mock
+    private AgentTicketReader agentTicketReader;
 
     private PlanQueryServiceImpl planQueryService;
     private Organization organization;
@@ -103,7 +106,7 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
         planQueryService = new PlanQueryServiceImpl(planRepository, planVersionRepository, planFeedbackRepository,
                 sessionQueryService, kayaUserQueryService, repositoryQueryService, packQueryService,
                 organizationAccessQueryService, userAccessHelper, deliveryProposalProperties, planMapper,
-                new LoggingService(), new SortResolver(new LoggingService()));
+                new LoggingService(), new SortResolver(new LoggingService()), agentTicketReader);
         organization = IdentityMocks.organization(OrganizationStatus.ACTIVE);
         reader = IdentityMocks.user("ada@example.com");
     }

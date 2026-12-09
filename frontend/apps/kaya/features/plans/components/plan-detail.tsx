@@ -12,6 +12,7 @@ import { NativeSelect } from "@oba/ui/sky/field";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { EmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@oba/ui/sky/tabs";
+import { TicketCell } from "@/features/agent-runs/components/runs-page";
 import { FileDiff } from "@/features/changes/components/diff-view";
 import { Markdown } from "@/components/common/markdown";
 import { describeError } from "@/lib/api/error-text";
@@ -368,9 +369,13 @@ function PlanView({ plan }: { plan: PlanDetailResponse }) {
               <Meta label="User">{referenceName(plan.user)}</Meta>
               {plan.kind === "AGENT" ? (
                 <Meta label="Ticket">
-                  <code className="font-mono text-xs">
-                    {plan.ticketId?.slice(0, 8) ?? "Unknown"}
-                  </code>
+                  <TicketCell
+                    run={{
+                      ticketKey: plan.ticketKey,
+                      ticketId: plan.ticketId,
+                      boardId: plan.ticketBoardId,
+                    }}
+                  />
                 </Meta>
               ) : (
                 <>

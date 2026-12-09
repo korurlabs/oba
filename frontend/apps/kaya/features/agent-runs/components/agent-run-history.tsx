@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ExternalLink } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { StateBadge } from "@/components/common";
 import { Badge } from "@oba/ui/sky/badge";
@@ -9,8 +10,13 @@ import { Button } from "@oba/ui/sky/button";
 import { dateTimeText } from "@/lib/format-time";
 
 import { useCancelAgentRun, useRetryAgentRun } from "../hooks/use-agent-runs";
-import { isOpenRun, runSessionLink, runsNewestFirst } from "../lib/agent-run-state";
-import { AgentRunState, type AgentRunResponse } from "../schemas";
+import {
+  isOpenRun,
+  queueReasonText,
+  runSessionLink,
+  runsNewestFirst,
+} from "../lib/agent-run-state";
+import { AgentRunState, type AgentRunQueueResponse, type AgentRunResponse } from "../schemas";
 import { AgentRunError } from "./agent-run-error";
 import { RUN_KIND_LABELS, RUN_STATE_BADGES, runAgentName } from "./agent-run-data";
 
@@ -20,6 +26,8 @@ export type AgentRunHistoryProps = {
   runs: readonly AgentRunResponse[];
   /** Retry fits the newest run: no run is open and it ended without success. */
   canRetry: boolean;
+  /** Why the ticket's QUEUED run has not started; null without one. */
+  queue?: AgentRunQueueResponse | null;
 };
 
 /**
@@ -28,7 +36,13 @@ export type AgentRunHistoryProps = {
  * shows below the list. A failure reason is the agent's or the server's text
  * and renders as text.
  */
-export function AgentRunHistory({ boardId, ticketId, runs, canRetry }: AgentRunHistoryProps) {
+export function AgentRunHistory({
+  boardId,
+  ticketId,
+  runs,
+  canRetry,
+  queue,
+}: AgentRunHistoryProps) {
   const cancel = useCancelAgentRun(boardId, ticketId);
   const retry = useRetryAgentRun(boardId, ticketId);
   const ordered = runsNewestFirst(runs);
@@ -49,6 +63,7 @@ export function AgentRunHistory({ boardId, ticketId, runs, canRetry }: AgentRunH
               isCancelling={cancel.isPending && cancel.variables === run.id}
               onRetry={canRetry && index === 0 ? () => retry.mutate() : undefined}
               isRetrying={retry.isPending}
+              queue={run.state === AgentRunState.QUEUED ? queue : null}
             />
           ))}
         </ul>
@@ -68,6 +83,7 @@ function AgentRunRow({
   isCancelling,
   onRetry,
   isRetrying,
+  queue,
 }: {
   run: AgentRunResponse;
   agent: string;
@@ -75,7 +91,9 @@ function AgentRunRow({
   isCancelling: boolean;
   onRetry?: () => void;
   isRetrying: boolean;
+  queue?: AgentRunQueueResponse | null;
 }) {
+  const tQueue = useTranslations("agentRuns.queue");
   const state = RUN_STATE_BADGES[run.state];
   const session = runSessionLink(run);
   const times: [string, string | null | undefined][] = [
@@ -159,6 +177,7 @@ function AgentRunRow({
           {run.failureReason}
         </p>
       )}
+      {queue && <p className="text-muted-foreground text-xs">{queueReasonText(tQueue, queue)}</p>}
     </li>
   );
 }

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ExternalLink } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { StateBadge } from "@/components/common";
 import { Badge } from "@oba/ui/sky/badge";
@@ -23,7 +24,7 @@ import {
 } from "../hooks/use-agent-run-filter-params";
 import { useAgentRuns } from "../hooks/use-agent-runs";
 import { agentRunErrorText } from "../lib/agent-run-errors";
-import { runSessionLink, safeHttpsUrl } from "../lib/agent-run-state";
+import { queueReasonText, runSessionLink, safeHttpsUrl } from "../lib/agent-run-state";
 import { AGENT_RUN_ERROR_CODES, type AgentRunListResponse } from "../schemas";
 import { RUN_KIND_LABELS, RUN_STATE_BADGES, runAgentName, ticketRunsHref } from "./agent-run-data";
 import {
@@ -44,8 +45,13 @@ function TimeCell({ at, now }: { at: string | null | undefined; now: number }) {
 }
 
 /** The ticket's runs page; only the key when the ticket's row is gone. */
-function TicketCell({ run }: { run: AgentRunListResponse }) {
-  const label = run.ticketKey ?? run.ticketId?.slice(0, 8) ?? "Ticket removed";
+export function TicketCell({
+  run,
+}: {
+  run: Pick<AgentRunListResponse, "ticketKey" | "ticketId" | "boardId">;
+}) {
+  const t = useTranslations("agentRuns");
+  const label = run.ticketKey ?? run.ticketId?.slice(0, 8) ?? t("ticketRemoved");
   if (!run.boardId || !run.ticketId) {
     return <span className="text-muted-foreground font-mono text-xs">{label}</span>;
   }
@@ -66,6 +72,7 @@ export type RunRowsProps = {
 
 /** The runs as table rows, in the order the API answers: newest first. */
 export function RunRows({ runs, now }: RunRowsProps) {
+  const tQueue = useTranslations("agentRuns.queue");
   return (
     <Table>
       <TableHeader>
@@ -97,6 +104,11 @@ export function RunRows({ runs, now }: RunRowsProps) {
                   <Badge variant={state.variant}>{state.label}</Badge>
                   {run.waiting && <StateBadge state="waiting" />}
                 </div>
+                {run.queue && (
+                  <span className="text-muted-foreground block text-xs">
+                    {queueReasonText(tQueue, run.queue)}
+                  </span>
+                )}
               </TableCell>
               <TableCell className="whitespace-nowrap">{runAgentName(run)}</TableCell>
               <TableCell className="whitespace-nowrap">

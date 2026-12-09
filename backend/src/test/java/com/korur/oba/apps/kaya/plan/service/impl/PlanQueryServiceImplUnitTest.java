@@ -12,6 +12,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Sort;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -19,17 +20,20 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
+import com.korur.oba.apps.kaya.identity.mock_data.IdentityMocks;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.identity.service.OrganizationAccessQueryService;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.kaya.pack.service.PackQueryService;
 import com.korur.oba.apps.kaya.plan.dto.request.PlanSessionPlansQueryRequest;
+import com.korur.oba.apps.kaya.plan.dto.response.PlanDetailResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanVerdictResponse;
 import com.korur.oba.apps.kaya.plan.entity.Plan;
 import com.korur.oba.apps.kaya.plan.enums.PlanKind;
@@ -38,14 +42,20 @@ import com.korur.oba.apps.kaya.plan.mapper.PlanMapper;
 import com.korur.oba.apps.kaya.plan.repository.PlanFeedbackRepository;
 import com.korur.oba.apps.kaya.plan.repository.PlanRepository;
 import com.korur.oba.apps.kaya.plan.repository.PlanVersionRepository;
+import com.korur.oba.apps.kaya.repository.enums.RepositoryStatus;
+import com.korur.oba.apps.kaya.repository.mock_data.RepositoryMocks;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.session.entity.Session;
 import com.korur.oba.apps.kaya.session.service.SessionQueryService;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.dto.AgentTicketView;
+import com.korur.oba.shrine.agent.enums.AgentTicketStage;
+import com.korur.oba.shrine.agent.service.AgentTicketReader;
+import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * The plans a session's terminal waits on, read through {@link PlanQueryServiceImpl}.
+ * The plans a session's terminal waits on, and the page of one plan, read through {@link PlanQueryServiceImpl}.
  */
 @ExtendWith(MockitoExtension.class)
 class PlanQueryServiceImplUnitTest {
@@ -73,6 +83,8 @@ class PlanQueryServiceImplUnitTest {
     private OrganizationAccessQueryService organizationAccessQueryService;
     @Mock
     private UserAccessHelper userAccessHelper;
+    @Mock
+    private AgentTicketReader agentTicketReader;
 
     private PlanQueryServiceImpl planQueryService;
 
@@ -87,7 +99,8 @@ class PlanQueryServiceImplUnitTest {
         planQueryService = new PlanQueryServiceImpl(planRepository, planVersionRepository, planFeedbackRepository,
                 sessionQueryService, kayaUserQueryService, repositoryQueryService, packQueryService,
                 organizationAccessQueryService, userAccessHelper, new DeliveryProposalProperties("https://kaya.example.com/"),
-                Mappers.getMapper(PlanMapper.class), new LoggingService(), new SortResolver(new LoggingService()));
+                Mappers.getMapper(PlanMapper.class), new LoggingService(), new SortResolver(new LoggingService()),
+                agentTicketReader);
     }
 
     /** The terminal's question for the plans of its session, without a sort of its own, as the CLI sends it. */
@@ -209,6 +222,71 @@ class PlanQueryServiceImplUnitTest {
             assertEquals(plan.getId(), verdicts.get(0).planId());
             verify(planRepository).findWrittenLastBySession(organizationId, machineUserId, session.getId(),
                     PlanKind.AGENT, PLANS_CHANGED_LAST_FIRST);
+        }
+    }
+
+    /**
+     * The page of one plan: an agent plan names the ticket it was written for, so the page links to the ticket's
+     * runs.
+     */
+    @Nested
+    @DisplayName("Reading the page of one plan")
+    class GetPlan {
+
+        private final User reader = IdentityMocks.user("ada@example.com");
+        private final UUID repositoryId = UUID.randomUUID();
+
+        /** A plan of the given kind in a repository of the organization, found by its id. */
+        private Plan aStoredPlan(PlanKind kind, UUID userId, UUID ticketId) {
+            Plan plan = Plan.builder().id(UUID.randomUUID()).organizationId(organizationId).repositoryId(repositoryId)
+                    .kind(kind).title("Change the lookup").userId(userId).ticketId(ticketId)
+                    .reviewState(PlanReviewState.APPROVED).latestVersionNumber(1).build();
+            when(planRepository.findByIdAndOrganizationId(plan.getId(), organizationId)).thenReturn(Optional.of(plan));
+            when(repositoryQueryService.getEntityById(organizationId, repositoryId))
+                    .thenReturn(RepositoryMocks.repository(organizationId, "git@example:village.git",
+                            RepositoryStatus.ACTIVE));
+            return plan;
+        }
+
+        /**
+         * An agent plan names its ticket by key and board, read through the ticket reader that also names a ticket
+         * deleted since.
+         */
+        @Test
+        @DisplayName("An agent plan names its ticket by key and board")
+        void agentPlan_namesItsTicketByKeyAndBoard() {
+            // Arrange: an approved agent plan written for ticket KZN-311 on a board.
+            UUID ticketId = UUID.randomUUID();
+            UUID boardId = UUID.randomUUID();
+            Plan plan = aStoredPlan(PlanKind.AGENT, UUID.randomUUID(), ticketId);
+            when(agentTicketReader.findAllByIds(organizationId, List.of(ticketId)))
+                    .thenReturn(Map.of(ticketId, new AgentTicketView(ticketId, "KZN-311", "Title", null,
+                            AgentTicketStage.IN_PROGRESS, false, boardId, organizationId, false)));
+
+            // Act: the reader opens the plan's page.
+            PlanDetailResponse page = planQueryService.getPlan(reader, organizationId, plan.getId());
+
+            // Assert: the page names the ticket by key and board.
+            assertEquals("KZN-311", page.ticketKey());
+            assertEquals(boardId, page.ticketBoardId());
+        }
+
+        /**
+         * A spec plan has no ticket, so its page names none and the ticket reader is never asked.
+         */
+        @Test
+        @DisplayName("A spec plan names no ticket and never asks for one")
+        void specPlan_namesNoTicketAndNeverAsksForOne() {
+            // Arrange: the reader's own spec plan, written for no ticket.
+            Plan plan = aStoredPlan(PlanKind.SPEC, reader.getId(), null);
+
+            // Act: the reader opens the plan's page.
+            PlanDetailResponse page = planQueryService.getPlan(reader, organizationId, plan.getId());
+
+            // Assert: no ticket is named and the ticket reader was not asked.
+            assertNull(page.ticketKey());
+            assertNull(page.ticketBoardId());
+            verifyNoInteractions(agentTicketReader);
         }
     }
 }

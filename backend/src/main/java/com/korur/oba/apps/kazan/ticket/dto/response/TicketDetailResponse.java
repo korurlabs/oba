@@ -160,6 +160,11 @@ public record TicketDetailResponse(
 
         // Drill details of a DRILL ticket; null on every other type.
         @Schema(description = "Drill details; null unless the type is DRILL", nullable = true)
-        TicketDrillResponse drill
+        TicketDrillResponse drill,
+
+        // Whether agents ever ran on the ticket, so it links to its runs in Kaya after its agents are unassigned.
+        @Schema(description = "True when an agent run of any kind or state was ever stored for the ticket",
+                example = "false")
+        boolean hasAgentRuns
 ) {
 }

@@ -51,12 +51,14 @@ public interface PullRequestShareService {
     PullRequestShareResponse createShare(User user, UUID organizationId, PullRequestShareCreateRequest request);
 
     /**
-     * Replaces the status, note and reviewers of the user's own share and
-     * marks it and its card edited. A reviewer kept by the edit keeps their
-     * approval; a reviewer left out loses it with their place. GitHub is not
-     * read again.
+     * Replaces the status, note and reviewers of the user's own share, or of
+     * an agent's share for an OWNER or ADMIN (see
+     * {@link com.korur.oba.apps.kazan.pullrequest.validator.PullRequestShareValidator#ensureCanManage}),
+     * and marks it and its card edited. A reviewer kept by the edit keeps their
+     * approval; a reviewer left out loses it with their place. Reviewers are
+     * checked against the share's author. GitHub is not read again.
      *
-     * @param user           the author
+     * @param user           the author, or an OWNER or ADMIN editing an agent's share
      * @param organizationId the request's organization
      * @param shareId        the share
      * @param request        status, note and reviewers
@@ -64,7 +66,7 @@ public interface PullRequestShareService {
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
      *         NOT_PULL_REQUEST_SHARE_FOUND when the share is absent, deleted or of another organization
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException
-     *         SEC_CANNOT_EDIT_OTHERS_SHARE when the user is not its author
+     *         SEC_CANNOT_EDIT_OTHERS_SHARE when the user may not manage the share
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
      *         VAL_PULL_REQUEST_SHARE_INVALID for a broken limit or reviewer
      */
@@ -72,15 +74,18 @@ public interface PullRequestShareService {
                                        PullRequestShareUpdateRequest request);
 
     /**
-     * Soft-deletes the user's own share and its card in the channel.
+     * Soft-deletes the user's own share, or an agent's share for an OWNER or
+     * ADMIN (see
+     * {@link com.korur.oba.apps.kazan.pullrequest.validator.PullRequestShareValidator#ensureCanManage}),
+     * and its card in the channel.
      *
-     * @param user           the author
+     * @param user           the author, or an OWNER or ADMIN deleting an agent's share
      * @param organizationId the request's organization
      * @param shareId        the share
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
      *         NOT_PULL_REQUEST_SHARE_FOUND when the share is absent, deleted or of another organization
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException
-     *         SEC_CANNOT_EDIT_OTHERS_SHARE when the user is not its author
+     *         SEC_CANNOT_EDIT_OTHERS_SHARE when the user may not manage the share
      */
     void deleteShare(User user, UUID organizationId, UUID shareId);
 

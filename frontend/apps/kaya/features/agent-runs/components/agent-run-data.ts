@@ -64,3 +64,11 @@ export const AGENT_PLANS_HREF = "/plans?kind=AGENT&reviewState=ALL";
 export function ticketRunsHref(boardId: string, ticketId: string): string {
   return `/runs/boards/${encodeURIComponent(boardId)}/tickets/${encodeURIComponent(ticketId)}`;
 }
+
+/**
+ * The ticket's page in Kazan, under `kazanOrigin`. Kazan finds a ticket by its
+ * key, which is encoded so it stays one path segment.
+ */
+export function kazanTicketUrl(kazanOrigin: string, key: string): string {
+  return `${kazanOrigin}/ticket/${encodeURIComponent(key)}`;
+}

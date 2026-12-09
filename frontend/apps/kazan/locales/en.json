@@ -3553,6 +3553,7 @@
       "notePlaceholder": "Optional, for example: merged for testing in prod",
       "noteCounter": "{count} / {max}",
       "noteTooLong": "A note can be at most 500 characters.",
+      "noteAuthorOnly": "Only the author of this share can change its note.",
       "reviewers": "Reviewers",
       "reviewersPlaceholder": "Select reviewers",
       "reviewersSearch": "Search members",

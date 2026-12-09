@@ -42,6 +42,24 @@ describe("kayaTicketRunsUrl", () => {
   });
 
   /**
+   * A ticket an agent ran on keeps its Kaya link after the agent is unassigned, so its runs stay reachable.
+   */
+  test("links an unassigned ticket with earlier runs to its runs in Kaya", () => {
+    const ticket = { id: "ticket-1", board: { id: "board-1" }, assignees: [], hasAgentRuns: true };
+    expect(kayaTicketRunsUrl(KAYA, ticket)).toBe(
+      "https://kaya.example.test/runs/boards/board-1/tickets/ticket-1"
+    );
+  });
+
+  /**
+   * An unassigned ticket no agent ran on has no Kaya link.
+   */
+  test("gives no link to an unassigned ticket without runs", () => {
+    const ticket = { id: "ticket-1", board: { id: "board-1" }, assignees: [], hasAgentRuns: false };
+    expect(kayaTicketRunsUrl(KAYA, ticket)).toBeNull();
+  });
+
+  /**
    * A ticket without a board has no Kaya link, because Kaya needs the board to find the ticket.
    */
   test("gives no link to a ticket without a board, which Kaya needs to find it", () => {

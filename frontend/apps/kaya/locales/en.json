@@ -1,0 +1,19 @@
+{
+  "agentRuns": {
+    "ticketRemoved": "Ticket removed",
+    "ticketInKazan": "Ticket <link>{ticket}</link> in Kazan",
+    "fixPushes": "Fix pushes: {used} of {max}.",
+    "queue": {
+      "heldFor": "Held for {ticket}, which changes the same files.",
+      "heldForAnother": "Held for another ticket that changes the same files.",
+      "fireStatus": {
+        "FIRED": "Fired; its session has not started yet.",
+        "RATE_LIMITED": "Rate-limited by the routine; fired again after a wait.",
+        "FAILED": "The last fire failed; fired again after a wait.",
+        "UNAUTHORIZED": "The routine refused the fire."
+      },
+      "fired": "{count, plural, one {Fired once so far; the next fire is pending.} other {Fired # times so far; the next fire is pending.}}",
+      "notFired": "Not fired yet: its agent may be at its limit of open runs or fires."
+    }
+  }
+}

@@ -1,3 +1,5 @@
+import type { useTranslations } from "next-intl";
+
 import { PlanReviewState } from "@/features/plans/schemas";
 
 import {
@@ -6,6 +8,7 @@ import {
   PLAN_RUN_CAP,
   PLAN_RUN_CAP_WINDOW_HOURS,
   type AgentPlanResponse,
+  type AgentRunQueueResponse,
   type AgentRunResponse,
   type AgentWorkResponse,
 } from "../schemas";
@@ -115,6 +118,33 @@ export function startBlock(work: AgentWorkResponse, now: number): StartBlock | n
   // The cap comes last: it only matters when nothing else stops the start.
   if (planRunsInWindow(work.runs, now) >= PLAN_RUN_CAP) return "capReached";
   return null;
+}
+
+/** The translator of the `agentRuns.queue` messages, the words of {@link queueReasonText}. */
+export type QueueReasonTranslator = ReturnType<typeof useTranslations<"agentRuns.queue">>;
+
+/**
+ * Why a queued run has not started, as one sentence. The text is the state at
+ * the time of the read, and avoids "waiting", which in Kaya means a session
+ * waits for a person.
+ */
+export function queueReasonText(t: QueueReasonTranslator, queue: AgentRunQueueResponse): string {
+  // A build held for another ticket stays queued until that ticket's work
+  // ends, so the hold explains the queue before any fire does. The key is
+  // gone only when the other ticket's row is.
+  if (queue.waitingForTicketId || queue.waitingForTicketKey) {
+    return queue.waitingForTicketKey
+      ? t("heldFor", { ticket: queue.waitingForTicketKey })
+      : t("heldForAnother");
+  }
+  // The latest answer comes next; the server clears it while a fire is in
+  // flight and after a refused fire was reset. It fires a failed or
+  // rate-limited run again on its own, so those read as a pause.
+  if (queue.fireStatus) return t(`fireStatus.${queue.fireStatus}`);
+  if (queue.fireCount > 0) return t("fired", { count: queue.fireCount });
+  // The server does not say why it has not fired, so the likeliest reason is
+  // named without claiming it.
+  return t("notFired");
 }
 
 /**

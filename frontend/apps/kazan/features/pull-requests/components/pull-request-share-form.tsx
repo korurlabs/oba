@@ -40,6 +40,12 @@ interface PullRequestShareFieldsProps {
    * them; the server refuses to keep them.
    */
   storedReviewers?: PullRequestShareReviewerResponse[];
+  /**
+   * True when the reader may edit the share but did not write it. The card
+   * names the share's author as the writer of its note, so only the author
+   * changes it; anyone else sees it disabled with the reason under it.
+   */
+  noteReadOnly?: boolean;
 }
 
 /**
@@ -54,6 +60,7 @@ export function PullRequestShareFields({
   control,
   disabled,
   storedReviewers = NO_STORED_REVIEWERS,
+  noteReadOnly = false,
 }: PullRequestShareFieldsProps) {
   const t = useTranslations("pullRequests");
   const tAccess = useTranslations("kazan.memberAccess");
@@ -110,11 +117,15 @@ export function PullRequestShareFields({
         name="note"
         label={t("form.note")}
         placeholder={t("form.notePlaceholder")}
-        description={t("form.noteCounter", { count: note.length, max: PULL_REQUEST_NOTE_MAX })}
+        description={
+          noteReadOnly
+            ? t("form.noteAuthorOnly")
+            : t("form.noteCounter", { count: note.length, max: PULL_REQUEST_NOTE_MAX })
+        }
         control={control}
         maxLength={PULL_REQUEST_NOTE_MAX}
         rows={3}
-        disabled={disabled}
+        disabled={disabled || noteReadOnly}
       />
       {membersQuery.isError ? (
         <InlineAlert

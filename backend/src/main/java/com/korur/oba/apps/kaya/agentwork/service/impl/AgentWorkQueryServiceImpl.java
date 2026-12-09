@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -29,17 +30,21 @@ import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentRunSession;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunQueryRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanResponse;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPullRequestResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRef;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunListResponse;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunQueueResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentWorkResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
 import com.korur.oba.apps.kaya.agentwork.helper.RunAgentReader;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
+import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
@@ -74,6 +79,7 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
     private final AgentRunRepository agentRunRepository;
     private final AgentPlanReader agentPlanReader;
     private final AgentPullRequestRepository agentPullRequestRepository;
+    private final AgentPullRequestProperties agentPullRequestProperties;
     private final AgentRunQueryService agentRunQueryService;
     private final AgentRunMapper agentRunMapper;
     private final AgentTicketReader agentTicketReader;
@@ -88,23 +94,48 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
 
     @Override
     public AgentWorkResponse getAgentWork(User user, UUID organizationId, UUID boardId, UUID ticketId) {
-        agentRunValidator.ensureTicketOnBoard(
+        // Record which ticket's agent work is asked for, so a surprising answer can be traced to its request.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentWorkServiceLogConstant.READING_AGENT_WORK,
+                ticketId, boardId, organizationId);
+        // Only a live ticket on the board the request names is read; its view also gives the key the page shows.
+        AgentTicketView ticket = agentRunValidator.ensureTicketOnBoard(
                 agentTicketReader.findLiveOnBoard(organizationId, boardId, ticketId), boardId, ticketId);
+        // The ticket's runs, newest first.
         List<AgentRun> runs = agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId);
+        // The agents assigned to the ticket, whose owners may read its work and start them.
         List<UUID> assignedAgentIds = agentTicketReader.findAssignedAgentIds(organizationId, ticketId);
+        // Only an ADMIN or OWNER, or the owner of one of the ticket's agents, reads the ticket's agent work.
         userAccessHelper.requireAdminOrAgentOwner(user, organizationId, agentsOf(assignedAgentIds, runs));
+        // The Kaya session that recorded each run, and whether the run waits there for a person.
         Map<UUID, AgentRunSession> sessions = agentRunSessionLinker.sessionsOf(organizationId, runs);
+        // The name of each run's agent, read once for all runs.
         Map<UUID, String> agentNames = runAgentReader.agentNamesOf(organizationId, runs);
+        // Each run as the page shows it, with its agent's name and its Kaya session.
         List<AgentRunResponse> runResponses = runs.stream()
                 .map((AgentRun run) -> agentRunMapper.toResponse(run, agentNames.get(run.getAgentUserId()),
                         sessions.get(run.getId())))
                 .toList();
+        // The ticket's plan versions, newest first, each with its decision.
         List<AgentPlanResponse> plans = mapPlans(organizationId, ticketId, runs);
+        // The open pull request of the ticket's runs, else the newest one.
         AgentPullRequest pullRequest = findPullRequest(organizationId, ticketId).orElse(null);
+        // Only a person who is an ADMIN or OWNER may approve a plan or request changes.
         boolean callerCanDecide = canDecide(user, organizationId);
-        return new AgentWorkResponse(runResponses, plans,
-                pullRequest == null ? null : agentRunMapper.toPullRequestResponse(pullRequest), callerCanDecide,
-                startableAgents(user, organizationId, assignedAgentIds, callerCanDecide));
+        // The tickets the queued builds are held for, because they change the same files.
+        Set<UUID> ticketsHeldFor = selectTicketsWaitedFor(runs);
+        // Those tickets, read in one query so the queue can name them by key.
+        Map<UUID, AgentTicketView> ticketsWaitedFor = agentTicketReader.findAllByIds(organizationId, ticketsHeldFor);
+        // The ticket's queued run, the one whose wait the page explains.
+        AgentRun queuedRun = selectQueuedRun(runs);
+        // Why the ticket's queued run has not started yet, so a person sees what it waits on.
+        AgentRunQueueResponse queue = buildQueue(queuedRun, ticketsWaitedFor);
+        // The pull request with how many of its pushes were used, so a person sees how close it is to the limit.
+        AgentPullRequestResponse pullRequestResponse = buildPullRequest(pullRequest);
+        // Record what came back, to explain a page that looks too short.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentWorkServiceLogConstant.AGENT_WORK_READ,
+                ticketId, runResponses.size(), plans.size());
+        return new AgentWorkResponse(runResponses, plans, pullRequestResponse, callerCanDecide,
+                startableAgents(user, organizationId, assignedAgentIds, callerCanDecide), queue, ticket.key());
     }
 
     @Override
@@ -129,7 +160,10 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
         Set<UUID> ticketIds = content.stream().map(AgentRun::getTicketId).filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         Map<UUID, String> agentNames = runAgentReader.agentNamesOf(organizationId, content);
-        Map<UUID, AgentTicketView> ticketsById = agentTicketReader.findAllByIds(organizationId, ticketIds);
+        // The tickets the page's queued builds are held for are read with the runs' own tickets, in one query.
+        Set<UUID> ticketsToName = selectTicketsWaitedFor(content);
+        ticketsToName.addAll(ticketIds);
+        Map<UUID, AgentTicketView> ticketsById = agentTicketReader.findAllByIds(organizationId, ticketsToName);
         Map<UUID, AgentRunSession> sessions = agentRunSessionLinker.sessionsOf(organizationId, content);
         Map<UUID, List<AgentPullRequest>> pullRequestsByTicket = ticketIds.isEmpty() ? Map.of()
                 : agentPullRequestRepository.findAllByTicketIdIn(ticketIds).stream()
@@ -141,8 +175,74 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
             List<AgentPullRequest> ticketPullRequests = ticketId == null ? List.of()
                     : pullRequestsByTicket.getOrDefault(ticketId, List.of());
             return agentRunMapper.toListResponse(run, agentNames.get(run.getAgentUserId()), ticket,
-                    sessions.get(run.getId()), pullRequestUrlOf(run, ticketPullRequests));
+                    sessions.get(run.getId()), pullRequestUrlOf(run, ticketPullRequests),
+                    buildQueue(run, ticketsById));
         });
+    }
+
+    /**
+     * Picks the ticket's QUEUED run, the one whose queue the page explains; a ticket has at most one open run.
+     *
+     * @return the newest QUEUED run, or null when none is queued
+     */
+    private AgentRun selectQueuedRun(List<AgentRun> runs) {
+        // The runs come newest first, so the first QUEUED one is the newest.
+        for (AgentRun run : runs) {
+            if (run.getState() == AgentRunState.QUEUED) {
+                return run;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Picks the tickets the queued builds among the runs are held for, because both change the same files.
+     *
+     * @return the tickets waited for; a new set the caller may add to, empty when no queued build is held
+     */
+    private Set<UUID> selectTicketsWaitedFor(List<AgentRun> runs) {
+        Set<UUID> ticketsWaitedFor = new HashSet<>();
+        // Only a QUEUED run is held, and only a run held for a ticket names one.
+        for (AgentRun run : runs) {
+            if (run.getState() == AgentRunState.QUEUED && run.getWaitingForTicketId() != null) {
+                ticketsWaitedFor.add(run.getWaitingForTicketId());
+            }
+        }
+        return ticketsWaitedFor;
+    }
+
+    /**
+     * Builds why a run has not started yet, naming by key the ticket a build is held for.
+     *
+     * @param run              the run, or null when the ticket has no queued run
+     * @param ticketsWaitedFor the tickets queued builds are held for, by id
+     * @return the queue of a QUEUED run; null for any other run, which no longer waits to start
+     */
+    private AgentRunQueueResponse buildQueue(AgentRun run, Map<UUID, AgentTicketView> ticketsWaitedFor) {
+        // Only a QUEUED run waits to start, so only it has a queue to explain.
+        if (run == null || run.getState() != AgentRunState.QUEUED) {
+            return null;
+        }
+        AgentTicketView waitingForTicket = null;
+        // A build held for no ticket names none; the immutable empty map refuses a null key.
+        if (run.getWaitingForTicketId() != null) {
+            waitingForTicket = ticketsWaitedFor.get(run.getWaitingForTicketId());
+        }
+        return agentRunMapper.toQueueResponse(run, waitingForTicket);
+    }
+
+    /**
+     * Builds the pull request the page shows, with the pushes it may get as configured in
+     * {@link AgentPullRequestProperties}.
+     *
+     * @return the pull request, or null when no run of the ticket opened one
+     */
+    private AgentPullRequestResponse buildPullRequest(AgentPullRequest pullRequest) {
+        // A ticket whose runs opened no pull request shows none.
+        if (pullRequest == null) {
+            return null;
+        }
+        return agentRunMapper.toPullRequestResponse(pullRequest, agentPullRequestProperties.getMaxFixRuns());
     }
 
     /**

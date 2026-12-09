@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator, type Messages } from "next-intl";
 
 import { KayaApiError } from "@/lib/api/errors";
+import en from "@/locales/en.json";
 
 import {
   AGENT_RUN_ERROR_CODES,
   type AgentPlanResponse,
+  type AgentRunQueueResponse,
   type AgentRunResponse,
   type AgentWorkResponse,
 } from "../schemas";
@@ -14,6 +17,7 @@ import {
   canRetry,
   kayaPlanId,
   planRunsInWindow,
+  queueReasonText,
   runSessionLink,
   safeHttpsUrl,
   startBlock,
@@ -78,6 +82,7 @@ function work(overrides: Partial<AgentWorkResponse> = {}): AgentWorkResponse {
     plans: [],
     pullRequest: null,
     startableAgents: [],
+    ticketKey: "KZN-1",
     ...overrides,
   };
 }
@@ -275,6 +280,83 @@ describe("runSessionLink", () => {
   test("gives no link without a recording or an https session", () => {
     expect(runSessionLink(run())).toBeNull();
     expect(runSessionLink(run({ sessionUrl: "javascript:alert(1)" }))).toBeNull();
+  });
+});
+
+describe("queueReasonText", () => {
+  // The real English messages, typed as the app's provider types them, so each
+  // sentence is checked as a reader sees it.
+  const messages: Messages = en;
+  const t = createTranslator({ locale: "en", messages, namespace: "agentRuns.queue" });
+
+  function queue(overrides: Partial<AgentRunQueueResponse> = {}): AgentRunQueueResponse {
+    return {
+      fireStatus: null,
+      fireCount: 0,
+      waitingForTicketId: null,
+      waitingForTicketKey: null,
+      ...overrides,
+    };
+  }
+
+  /**
+   * queueReasonText names the ticket a build is held for by its key, ahead of any fire status.
+   */
+  test("names the ticket a build is held for", () => {
+    expect(
+      queueReasonText(
+        t,
+        queue({ waitingForTicketId: "ticket-2", waitingForTicketKey: "KZN-2", fireStatus: "FIRED" })
+      )
+    ).toBe("Held for KZN-2, which changes the same files.");
+  });
+
+  /**
+   * queueReasonText says the build is held for another ticket when that ticket has no key left.
+   */
+  test("says the build is held for another ticket without its key", () => {
+    expect(queueReasonText(t, queue({ waitingForTicketId: "ticket-2" }))).toBe(
+      "Held for another ticket that changes the same files."
+    );
+  });
+
+  /**
+   * queueReasonText reads each fire status as its own sentence, ahead of the fire count.
+   */
+  test.each([
+    ["FIRED", "Fired; its session has not started yet."],
+    ["RATE_LIMITED", "Rate-limited by the routine; fired again after a wait."],
+    ["FAILED", "The last fire failed; fired again after a wait."],
+    ["UNAUTHORIZED", "The routine refused the fire."],
+  ] as const)("reads the fire status %s", (fireStatus, text) => {
+    expect(queueReasonText(t, queue({ fireStatus, fireCount: 2 }))).toBe(text);
+  });
+
+  /**
+   * queueReasonText counts the fires while the latest one has no answer yet.
+   */
+  test("counts the fires while the next one is pending", () => {
+    expect(queueReasonText(t, queue({ fireCount: 3 }))).toBe(
+      "Fired 3 times so far; the next fire is pending."
+    );
+  });
+
+  /**
+   * queueReasonText uses the singular for a single fire.
+   */
+  test("says once for a single fire", () => {
+    expect(queueReasonText(t, queue({ fireCount: 1 }))).toBe(
+      "Fired once so far; the next fire is pending."
+    );
+  });
+
+  /**
+   * queueReasonText says the run was not fired yet without a hold, a status or a fire.
+   */
+  test("says the run was not fired yet", () => {
+    expect(queueReasonText(t, queue())).toBe(
+      "Not fired yet: its agent may be at its limit of open runs or fires."
+    );
   });
 });
 

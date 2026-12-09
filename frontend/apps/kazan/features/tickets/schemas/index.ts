@@ -676,6 +676,7 @@ export const ticketDetailResponseSchema = z.object({
   playbookId: z.string().nullable().optional(),
   playbookKey: z.string().nullable().optional(),
   playbookTitle: z.string().nullable().optional(),
+  hasAgentRuns: z.boolean(),
 });
 
 // ── Inferred Types ──────────────────────────────────────────────────

@@ -44,8 +44,10 @@ public interface TicketQueryService {
     /**
      * Builds the detail response of a ticket the caller already loaded and checked. For a DRILL ticket it adds
      * the drill details with the runbook's key and title, the previous and next drill tickets and the experiment
-     * fields of a chaos experiment; the control the drill exercises is the ticket's control. Every read and write
-     * of a ticket answers through it, so they all return the same fields.
+     * fields of a chaos experiment; the control the drill exercises is the ticket's control. It also says whether
+     * agents ever ran on the ticket, read from Kaya through
+     * {@link com.korur.oba.shrine.agent.service.AgentTicketRunReader#hasRuns}. Every read and write of a ticket
+     * answers through it, so they all return the same fields.
      *
      * @param ticket          the ticket
      * @param complianceLinks the control summaries of the ticket and its sub-tickets, read for the user the answer

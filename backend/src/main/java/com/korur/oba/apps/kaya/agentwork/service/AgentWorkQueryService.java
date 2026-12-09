@@ -24,7 +24,9 @@ public interface AgentWorkQueryService {
      * the pull request of the ticket's agent runs, the review on it a person may still send to the agent,
      * and the agents assigned to the ticket that the caller may start: all of them for a person who is an
      * ADMIN or OWNER, else those the caller owns now, so an owner who may not list the organization's agents
-     * can still start their own.
+     * can still start their own. It names the ticket by its key and, while a run of the ticket is QUEUED, says
+     * why it has not started yet ({@link com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunQueueResponse});
+     * the pull request also shows how many of the pushes it may get were used.
      * An ADMIN or OWNER reads it, and so does the owner of an agent assigned to the ticket or with a run on
      * it, since that owner answers for the agent's work. Ticket text in Kaya reaches no one else, so the text
      * of a private board does not reach members who are not on it.
@@ -53,7 +55,9 @@ public interface AgentWorkQueryService {
      * @param user           the caller
      * @param organizationId the organization
      * @param request        the page and the filters on agent, state and kind
-     * @return one page of runs, each with its agent, ticket, Kaya session, waiting flag and pull request
+     * @return one page of runs, each with its agent, ticket, Kaya session, waiting flag and pull request, and a
+     *         QUEUED run with why it has not started yet
+     *         ({@link com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunQueueResponse})
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException GEN_SEC_003 when the caller is
      *         neither an ADMIN or OWNER nor the owner of an agent of the organization
      */

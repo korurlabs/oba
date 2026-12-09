@@ -89,6 +89,7 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.time.BusinessCalendar;
+import com.korur.oba.shrine.agent.service.AgentTicketRunReader;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 
@@ -139,6 +140,8 @@ public class TicketQueryServiceImpl implements TicketQueryService {
     private final SortResolver sortResolver;
     // Reads the control summaries a ticket response shows, once per answer.
     private final TicketComplianceLinkReader ticketComplianceLinkReader;
+    // Asks Kaya whether agents ever ran on a ticket, so the detail links to the ticket's runs there.
+    private final AgentTicketRunReader agentTicketRunReader;
 
     @Override
     public TicketDetailResponse getTicket(User user, UUID organizationId, UUID boardId, UUID ticketId) {
@@ -161,7 +164,9 @@ public class TicketQueryServiceImpl implements TicketQueryService {
         TicketDrillResponse drill = buildDrillResponse(ticket);
         // An INCIDENT ticket names the playbook it is worked by, while that playbook is live.
         Playbook incidentPlaybook = findLiveIncidentPlaybook(ticket);
-        TicketDetailResponse detail = ticketMapper.toDetailResponse(ticket, drill, incidentPlaybook,
+        // A ticket on which agents ran links to its runs in Kaya, also after its agents were unassigned.
+        boolean hasAgentRuns = agentTicketRunReader.hasRuns(ticket.getId());
+        TicketDetailResponse detail = ticketMapper.toDetailResponse(ticket, drill, incidentPlaybook, hasAgentRuns,
                 complianceLinks);
         // Record that the detail was built.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKET_DETAIL_BUILT,

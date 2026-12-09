@@ -35,6 +35,14 @@ public record PlanDetailResponse(
         @Schema(description = "Ticket of an agent plan; null for the other kinds", nullable = true, example = "3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d")
         UUID ticketId,
 
+        @Schema(description = "Key of the ticket of an agent plan, also of a ticket deleted since; null for the other "
+                + "kinds and when the ticket row was removed", nullable = true, example = "KZN-311")
+        String ticketKey,
+
+        @Schema(description = "ID of the board of the ticket of an agent plan; null for the other kinds and when the "
+                + "ticket row was removed", nullable = true, example = "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a")
+        UUID ticketBoardId,
+
         @Schema(description = "The repository")
         PlanReferenceResponse repository,
 
