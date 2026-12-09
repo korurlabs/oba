@@ -21,6 +21,7 @@ import static org.mockito.Mockito.when;
 import org.springframework.data.jpa.domain.Specification;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,6 +30,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
 import com.korur.oba.apps.kazan.dailyupdate.dto.request.DailyUpdateTicketRequest;
 import com.korur.oba.apps.kazan.dailyupdate.entity.DailyUpdate;
 import com.korur.oba.apps.kazan.dailyupdate.mock_data.DailyUpdateMocks;
@@ -42,6 +44,7 @@ import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.enums.UserStatus;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
@@ -387,6 +390,100 @@ class DailyUpdateValidatorUnitTest {
 
             // Assert: the notice is not allowed.
             assertThat(noticeToPost).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("Weighing whether a chat reply is input for the agent of its thread")
+    class IsInputForTheAgent {
+
+        private final UUID agentUserId = UUID.randomUUID();
+
+        /** A reply in the agent's thread by the given kind of author, as the chat stores it. */
+        private ChatMessage aReplyBy(UserKind authorKind) {
+            User author = User.builder().email("author@example.com").kind(authorKind).build();
+            author.setId(UUID.randomUUID());
+            ChatMessage reply = ChatMessage.builder().author(author).content("hello").build();
+            reply.setId(UUID.randomUUID());
+            return reply;
+        }
+
+        /** A person's unchanged reply in the agent's thread that mentions the agent is input for it. */
+        @Test
+        @DisplayName("A person's unchanged reply in the agent's thread that mentions it is input")
+        void personsReplyMentioningTheAgent_isInput() {
+            // Act: a person's reply in the agent's thread that mentions the agent is weighed.
+            boolean inputForTheAgent = validator.isInputForTheAgent(aReplyBy(UserKind.HUMAN), agentUserId,
+                    List.of(agentUserId));
+
+            // Assert: the reply is input.
+            assertThat(inputForTheAgent).isTrue();
+        }
+
+        /** An agent's own answer mentions the person, so an agent's reply never counts, or the agents would loop. */
+        @Test
+        @DisplayName("A reply by an agent is no input")
+        void replyByAnAgent_isNoInput() {
+            // Act: an agent's reply that mentions the thread's agent is weighed.
+            boolean inputForTheAgent = validator.isInputForTheAgent(aReplyBy(UserKind.AGENT), agentUserId,
+                    List.of(agentUserId));
+
+            // Assert: the reply is no input.
+            assertThat(inputForTheAgent).isFalse();
+        }
+
+        /** A thread outside the Updates channel, or under a person's message, has no agent to give input to. */
+        @Test
+        @DisplayName("A reply outside an agent's thread is no input")
+        void replyOutsideAnAgentsThread_isNoInput() {
+            // Act: a person's reply in a thread without an agent is weighed.
+            boolean inputForTheAgent = validator.isInputForTheAgent(aReplyBy(UserKind.HUMAN), null,
+                    List.of(agentUserId));
+
+            // Assert: the reply is no input.
+            assertThat(inputForTheAgent).isFalse();
+        }
+
+        /** An edited reply no longer shows the words that were sent, so a plan may not read them. */
+        @Test
+        @DisplayName("An edited reply is no input")
+        void editedReply_isNoInput() {
+            // Arrange: the person edited the reply after sending it.
+            ChatMessage reply = aReplyBy(UserKind.HUMAN);
+            reply.setEditedAt(Instant.now());
+
+            // Act: the edited reply is weighed.
+            boolean inputForTheAgent = validator.isInputForTheAgent(reply, agentUserId, List.of(agentUserId));
+
+            // Assert: the reply is no input.
+            assertThat(inputForTheAgent).isFalse();
+        }
+
+        /** A deleted reply is gone from the thread, so a plan may not read it. */
+        @Test
+        @DisplayName("A deleted reply is no input")
+        void deletedReply_isNoInput() {
+            // Arrange: the person deleted the reply after sending it.
+            ChatMessage reply = aReplyBy(UserKind.HUMAN);
+            reply.setDeleted(true);
+
+            // Act: the deleted reply is weighed.
+            boolean inputForTheAgent = validator.isInputForTheAgent(reply, agentUserId, List.of(agentUserId));
+
+            // Assert: the reply is no input.
+            assertThat(inputForTheAgent).isFalse();
+        }
+
+        /** A reply that does not mention the agent talks to the others in the thread. */
+        @Test
+        @DisplayName("A reply that does not mention the thread's agent is no input")
+        void replyWithoutTheAgentsMention_isNoInput() {
+            // Act: a person's reply in the agent's thread that mentions someone else is weighed.
+            boolean inputForTheAgent = validator.isInputForTheAgent(aReplyBy(UserKind.HUMAN), agentUserId,
+                    List.of(UUID.randomUUID()));
+
+            // Assert: the reply is no input.
+            assertThat(inputForTheAgent).isFalse();
         }
     }
 }

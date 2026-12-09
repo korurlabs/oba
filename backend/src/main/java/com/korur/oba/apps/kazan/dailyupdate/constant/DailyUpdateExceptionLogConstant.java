@@ -117,4 +117,20 @@ public final class DailyUpdateExceptionLogConstant {
      * Log message for when an agent's card already shows a phase on the ticket's line, so nothing is written.
      */
     public static final String AGENT_CARD_LINE_UNCHANGED = "Agent card line already shows the phase: organizationId={}, agentUserId={}, ticketId={}, phase={}";
+
+    /**
+     * Log message for when a chat reply is no input for an agent, because an agent wrote it.
+     */
+    public static final String AGENT_INPUT_SKIPPED_AUTHOR_IS_AN_AGENT = "Agent input skipped, an agent wrote the reply: reply {}";
+
+    /**
+     * Log message for when a chat reply is no input for an agent, because it is not in an agent's thread in the
+     * Updates channel, or was edited or deleted since it was sent.
+     */
+    public static final String AGENT_INPUT_SKIPPED_NOT_IN_AN_AGENT_THREAD = "Agent input skipped, the reply is not in an agent's thread in the Updates channel, or was edited or deleted since: reply {}";
+
+    /**
+     * Log message for when a chat reply is no input for an agent, because it does not mention the thread's agent.
+     */
+    public static final String AGENT_INPUT_SKIPPED_AGENT_NOT_MENTIONED = "Agent input skipped, the reply does not mention the thread's agent: reply {}, agent {}";
 }

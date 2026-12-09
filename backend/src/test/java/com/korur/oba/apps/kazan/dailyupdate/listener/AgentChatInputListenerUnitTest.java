@@ -98,10 +98,10 @@ class AgentChatInputListenerUnitTest {
         @Test
         @DisplayName("An edit in a thread is handed to the service to forget")
         void editInAThread_isForgotten() {
-            // Act
+            // Act: an edit in a thread is committed.
             listener.onChatMessageChanged(aChange(ChatMessageChangedEvent.Type.UPDATED, UUID.randomUUID()));
 
-            // Assert
+            // Assert: the service is asked to forget the input of the message.
             verify(dailyUpdateService).forgetInputForAgent(messageId);
         }
 
@@ -109,10 +109,10 @@ class AgentChatInputListenerUnitTest {
         @Test
         @DisplayName("A delete in a thread is handed to the service to forget")
         void deleteInAThread_isForgotten() {
-            // Act
+            // Act: a delete in a thread is committed.
             listener.onChatMessageChanged(aChange(ChatMessageChangedEvent.Type.DELETED, UUID.randomUUID()));
 
-            // Assert
+            // Assert: the service is asked to forget the input of the message.
             verify(dailyUpdateService).forgetInputForAgent(messageId);
         }
 
@@ -120,10 +120,10 @@ class AgentChatInputListenerUnitTest {
         @Test
         @DisplayName("A pin in a thread is left alone")
         void pinInAThread_isLeftAlone() {
-            // Act
+            // Act: a pin in a thread is committed.
             listener.onChatMessageChanged(aChange(ChatMessageChangedEvent.Type.PINNED, UUID.randomUUID()));
 
-            // Assert
+            // Assert: nothing is forgotten.
             verifyNoInteractions(dailyUpdateService);
         }
 
@@ -131,10 +131,10 @@ class AgentChatInputListenerUnitTest {
         @Test
         @DisplayName("An edit outside a thread is left alone")
         void editOutsideAThread_isLeftAlone() {
-            // Act
+            // Act: an edit of a channel message is committed.
             listener.onChatMessageChanged(aChange(ChatMessageChangedEvent.Type.UPDATED, null));
 
-            // Assert
+            // Assert: nothing is forgotten.
             verifyNoInteractions(dailyUpdateService);
         }
     }

@@ -1811,7 +1811,7 @@ class DailyUpdateServiceImplUnitTest {
             givenOpenableBy(agent, List.of(KEY), ticket);
             when(agentTicketReader.isAgentAssigned(organizationId, ticket.getId(), agent.getId())).thenReturn(true);
 
-            // Act
+            // Act: the reply reaches the service as plain text.
             service.takeInputForAgent(organizationId, messageId, "@Agent " + KEY + " " + REQUEST);
 
             // Assert: the plain text is kept for the ticket, and the answer never repeats it.
@@ -1831,10 +1831,10 @@ class DailyUpdateServiceImplUnitTest {
             givenOpenableBy(user, List.of(KEY));
             givenOpenableBy(agent, List.of(KEY), ticket);
 
-            // Act
+            // Act: the reply reaches the service.
             service.takeInputForAgent(organizationId, messageId, REQUEST);
 
-            // Assert
+            // Assert: nothing is kept, and the answer is the one for no ticket, so it names no ticket.
             verifyNoInteractions(agentChatInputWriter);
             assertThat(postedAnswer()).isEqualTo(mention(user)
                     + " I kept nothing: name one of my tickets by its key, one that you can open.");
@@ -1850,10 +1850,10 @@ class DailyUpdateServiceImplUnitTest {
             givenOpenableBy(agent, List.of(KEY), ticket);
             when(agentTicketReader.isAgentAssigned(organizationId, ticket.getId(), agent.getId())).thenReturn(false);
 
-            // Act
+            // Act: the reply reaches the service.
             service.takeInputForAgent(organizationId, messageId, REQUEST);
 
-            // Assert
+            // Assert: nothing is kept, and the agent asks for one of its own tickets.
             verifyNoInteractions(agentChatInputWriter);
             assertThat(postedAnswer()).contains("I kept nothing: name one of my tickets");
         }
@@ -1869,10 +1869,10 @@ class DailyUpdateServiceImplUnitTest {
             givenOpenableBy(agent, List.of(KEY, "KZN-8"), ticket, other);
             when(agentTicketReader.isAgentAssigned(eq(organizationId), any(), eq(agent.getId()))).thenReturn(true);
 
-            // Act
+            // Act: the reply reaches the service.
             service.takeInputForAgent(organizationId, messageId, REQUEST);
 
-            // Assert
+            // Assert: nothing is kept, and the agent asks for one key without listing the tickets.
             verifyNoInteractions(agentChatInputWriter);
             assertThat(postedAnswer()).isEqualTo(mention(user)
                     + " I kept nothing: this names more than one of my tickets. Reply again with one key.");
@@ -1891,10 +1891,10 @@ class DailyUpdateServiceImplUnitTest {
             givenOpenableBy(agent, List.of(KEY), ticket);
             when(agentTicketReader.isAgentAssigned(organizationId, ticket.getId(), agent.getId())).thenReturn(true);
 
-            // Act
+            // Act: the reply reaches the service.
             service.takeInputForAgent(organizationId, messageId, REQUEST);
 
-            // Assert
+            // Assert: the reply is kept for the ticket of the quoted notice.
             verify(agentChatInputWriter).keep(user, organizationId, ticket.getId(), messageId, REQUEST);
         }
 
@@ -1905,10 +1905,10 @@ class DailyUpdateServiceImplUnitTest {
             // Arrange: the agent wrote the reply.
             givenTheReply(agent, mention(user) + " Kept for " + KEY + ".");
 
-            // Act
+            // Act: the agent's answer reaches the service.
             service.takeInputForAgent(organizationId, messageId, REQUEST);
 
-            // Assert
+            // Assert: nothing is kept, no ticket is looked up and nothing is answered.
             verifyNoInteractions(agentChatInputWriter, chatThreadService, ticketQueryService);
         }
 
@@ -1919,10 +1919,10 @@ class DailyUpdateServiceImplUnitTest {
             // Arrange: the reply mentions another person only.
             givenTheReply(user, "<@" + UUID.randomUUID() + "> " + KEY + " " + REQUEST);
 
-            // Act
+            // Act: the reply reaches the service.
             service.takeInputForAgent(organizationId, messageId, REQUEST);
 
-            // Assert
+            // Assert: nothing is kept, no ticket is looked up and nothing is answered.
             verifyNoInteractions(agentChatInputWriter, chatThreadService, ticketQueryService);
         }
 
@@ -1935,10 +1935,10 @@ class DailyUpdateServiceImplUnitTest {
                     .thenReturn(aMessage(firstMessageId, user, "Morning all", null));
             givenTheReply(user, mention(agent) + " " + KEY + " " + REQUEST);
 
-            // Act
+            // Act: the reply reaches the service.
             service.takeInputForAgent(organizationId, messageId, REQUEST);
 
-            // Assert
+            // Assert: nothing is kept, no ticket is looked up and nothing is answered.
             verifyNoInteractions(agentChatInputWriter, chatThreadService, ticketQueryService);
         }
     }
@@ -1951,13 +1951,13 @@ class DailyUpdateServiceImplUnitTest {
         @Test
         @DisplayName("The changed message is handed to the writer, which removes its input")
         void changedMessage_isForgotten() {
-            // Arrange
+            // Arrange: a reply in an agent's thread was edited or deleted.
             UUID messageId = UUID.randomUUID();
 
-            // Act
+            // Act: the change reaches the service.
             service.forgetInputForAgent(messageId);
 
-            // Assert
+            // Assert: the writer is asked to remove the input the reply gave.
             verify(agentChatInputWriter).forget(messageId);
         }
     }

@@ -55,11 +55,8 @@ public class AgentChatInputListener {
     @Async(RoutineConstant.EXECUTOR_BEAN_NAME)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onChatPushRequested(ChatPushRequestedEvent event) {
-        // Only a mention in a thread can address an agent in its thread.
-        if (!isMentionInAThread(event)) {
-            return;
-        }
-        dailyUpdateService.takeInputForAgent(event.organizationId(), event.messageId(), event.text());
+        // Hand a mention in a thread to the service, which decides whether it is input for the thread's agent.
+        takeInputFromAMentionInAThread(event);
     }
 
     /**
@@ -71,25 +68,30 @@ public class AgentChatInputListener {
     @Async(RoutineConstant.EXECUTOR_BEAN_NAME)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onChatMessageChanged(ChatMessageChangedEvent event) {
-        // Only a thread message can be input, and only an edit or delete changes the words a plan would read.
-        if (!isEditOrDeleteInAThread(event)) {
-            return;
+        // Hand an edit or delete in a thread to the service, which removes the input the message gave.
+        forgetInputOfAnEditOrDeleteInAThread(event);
+    }
+
+    /**
+     * Hands the message to {@link DailyUpdateService#takeInputForAgent} when it sits in a thread and mentions at
+     * least one user directly; any other message cannot address an agent in its thread.
+     */
+    private void takeInputFromAMentionInAThread(ChatPushRequestedEvent event) {
+        // Only a mention in a thread can address an agent in its thread.
+        if (event.threadId() != null && event.recipients().containsValue(PushKind.MENTION)) {
+            dailyUpdateService.takeInputForAgent(event.organizationId(), event.messageId(), event.text());
         }
-        dailyUpdateService.forgetInputForAgent(event.messageId());
     }
 
     /**
-     * Whether the message sits in a thread and was edited or deleted.
+     * Hands the message to {@link DailyUpdateService#forgetInputForAgent} when it sits in a thread and was edited
+     * or deleted; a pin or unpin leaves its words as they are, and a channel message never gave input.
      */
-    private static boolean isEditOrDeleteInAThread(ChatMessageChangedEvent event) {
-        return event.threadId() != null && (event.type() == ChatMessageChangedEvent.Type.UPDATED
-                || event.type() == ChatMessageChangedEvent.Type.DELETED);
-    }
-
-    /**
-     * Whether the message sits in a thread and mentions at least one user directly.
-     */
-    private static boolean isMentionInAThread(ChatPushRequestedEvent event) {
-        return event.threadId() != null && event.recipients().containsValue(PushKind.MENTION);
+    private void forgetInputOfAnEditOrDeleteInAThread(ChatMessageChangedEvent event) {
+        // Only a thread message can be input, and only an edit or delete changes the words a plan would read.
+        if (event.threadId() != null && (event.type() == ChatMessageChangedEvent.Type.UPDATED
+                || event.type() == ChatMessageChangedEvent.Type.DELETED)) {
+            dailyUpdateService.forgetInputForAgent(event.messageId());
+        }
     }
 }

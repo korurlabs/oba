@@ -21,9 +21,7 @@ public final class DailyUpdateServiceLogConstant {
     public static final String AGENT_REMINDER_POSTING = "Agent reminder posting: agent {}, tickets {}";
     public static final String AGENT_REMINDER_POSTED = "Agent reminder posted: agent {}, tickets {}, reply {}, mentioned {}";
     public static final String AGENT_INPUT_TAKING = "Agent input taking: reply {}";
-    public static final String AGENT_INPUT_SKIPPED_NOT_IN_AN_AGENT_THREAD = "Agent input skipped, the reply is not in an agent's thread in the Updates channel, or was edited or deleted since: reply {}";
-    public static final String AGENT_INPUT_SKIPPED_AUTHOR_IS_AN_AGENT = "Agent input skipped, an agent wrote the reply: reply {}";
-    public static final String AGENT_INPUT_SKIPPED_AGENT_NOT_MENTIONED = "Agent input skipped, the reply does not mention the thread's agent: reply {}, agent {}";
-    public static final String AGENT_INPUT_KEPT = "Agent input kept: reply {}, agent {}, ticket {}";
     public static final String AGENT_INPUT_ANSWERED = "Agent input answered: reply {}, agent {}, tickets found {}, answer {}";
+    public static final String AGENT_INPUT_FORGETTING = "Agent input forgetting: message {}";
+    public static final String AGENT_INPUT_FORGOTTEN = "Agent input forgotten: message {}";
 }
