@@ -150,17 +150,22 @@ export function useChatChannelAuthors(channelId: string | null, enabled: boolean
  * The members who can be mentioned in a channel: the organization's active
  * members in a public channel, only the channel's members in a private one,
  * because the server refuses a mention of anyone else. Waits for the channel,
- * so it never offers someone the channel would refuse.
+ * so it never offers someone the channel would refuse. Only the composer's
+ * `@` list passes `includeAgents`, so a person can address an agent in its
+ * thread; every other member list leaves agents out.
  */
-export function useChatChannelMembers(channel: ChatChannelResponse | undefined) {
+export function useChatChannelMembers(
+  channel: ChatChannelResponse | undefined,
+  includeAgents: boolean = false
+) {
   const orgId: string | null = useActiveOrganizationId();
   const privateId: string | null =
     channel?.visibility === ChatChannelVisibility.PRIVATE ? channel.id : null;
   return useQuery<ChatMemberResponse[]>({
     queryKey: privateId
-      ? chatKeys.channelMembers(orgId ?? "", privateId)
-      : chatKeys.members(orgId ?? ""),
-    queryFn: () => listChatMembers(privateId ?? undefined),
+      ? chatKeys.channelMembers(orgId ?? "", privateId, includeAgents)
+      : chatKeys.members(orgId ?? "", includeAgents),
+    queryFn: () => listChatMembers(privateId ?? undefined, false, includeAgents),
     enabled: !!orgId && !!channel,
   });
 }
