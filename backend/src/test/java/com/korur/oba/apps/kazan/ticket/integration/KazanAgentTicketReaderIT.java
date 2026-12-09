@@ -73,7 +73,7 @@ class KazanAgentTicketReaderIT extends ObaIntegrationTest {
             jdbc.update("DELETE FROM shrine.users WHERE id = ?", id);
         }
         for (UUID id : organizationIds) {
-            // A playbook entry holds its runbook, so the entries go before the organization takes its runbooks.
+            // A playbook holds its runbooks, so the join rows go before the organization takes its runbooks.
             jdbc.update("DELETE FROM kazan.playbook_runbooks WHERE playbook_id IN "
                     + "(SELECT id FROM kazan.playbooks WHERE organization_id = ?)", id);
             jdbc.update("DELETE FROM kazan.playbooks WHERE organization_id = ?", id);
@@ -160,9 +160,8 @@ class KazanAgentTicketReaderIT extends ObaIntegrationTest {
         return id;
     }
 
-    private void playbookEntry(UUID playbookId, UUID runbookId, int position, String condition) {
-        jdbc.update("INSERT INTO kazan.playbook_runbooks (id, playbook_id, runbook_id, position, condition) "
-                + "VALUES (?, ?, ?, ?, ?)", UUID.randomUUID(), playbookId, runbookId, position, condition);
+    private void playbookRunbook(UUID playbookId, UUID runbookId) {
+        jdbc.update("INSERT INTO kazan.playbook_runbooks (playbook_id, runbook_id) VALUES (?, ?)", playbookId, runbookId);
     }
 
     private UUID incidentTicket(UUID ticketBoard, UUID playbookId) {
@@ -244,7 +243,7 @@ class KazanAgentTicketReaderIT extends ObaIntegrationTest {
         // Arrange: a playbook with one runbook, and an incident worked by it.
         UUID restart = runbook(organization, 3, "KRBK-03", "Restart the pods");
         UUID playbook = playbook(organization, "KPBK-01", "Database outage");
-        playbookEntry(playbook, restart, 0, "When the pods crash-loop");
+        playbookRunbook(playbook, restart);
         UUID incident = incidentTicket(board, playbook);
 
         // Act: read the incident one by one and in a batch.
@@ -279,7 +278,7 @@ class KazanAgentTicketReaderIT extends ObaIntegrationTest {
         // Arrange: a playbook with one runbook and a response exercise of it.
         UUID restart = runbook(organization, 4, "KRBK-04", "Restart the pods");
         UUID playbook = playbook(organization, "KPBK-02", "Ransomware");
-        playbookEntry(playbook, restart, 0, "Always");
+        playbookRunbook(playbook, restart);
         UUID drill = responseExercise(board, playbook);
 
         // Act: read the drill.
