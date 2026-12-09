@@ -138,7 +138,8 @@ func TestCreateDrillRefusalsMakeNoCall(t *testing.T) {
 		args []string
 		want string
 	}{
-		{"drill without type", []string{"--runbook", "KRBK-03"}, "a DRILL ticket needs --drill-type: PROCEDURE_TEST or CHAOS_EXPERIMENT"},
+		{"drill without type", []string{"--runbook", "KRBK-03"},
+			"a DRILL ticket needs --drill-type: PROCEDURE_TEST, RESPONSE_EXERCISE or CHAOS_EXPERIMENT"},
 		{"procedure test without runbook", []string{"--drill-type", "PROCEDURE_TEST"}, "a PROCEDURE_TEST drill needs --runbook"},
 		{"runbook on a chaos experiment", append([]string{"--drill-type", "CHAOS_EXPERIMENT", "--runbook", "KRBK-03"}, chaosArgs...),
 			"--runbook applies only to a PROCEDURE_TEST drill"},
@@ -153,7 +154,15 @@ func TestCreateDrillRefusalsMakeNoCall(t *testing.T) {
 		{"chaos flags on a procedure test", []string{"--drill-type", "PROCEDURE_TEST", "--runbook", "KRBK-03",
 			"--hypothesis", "x", "--rollback", "y"}, "--hypothesis and --rollback apply only to a CHAOS_EXPERIMENT drill"},
 		{"old drill type", []string{"--drill-type", "BACKUP_RESTORE", "--runbook", "KRBK-03"}, "invalid --drill-type value"},
-		{"old playbook flag", []string{"--drill-type", "PROCEDURE_TEST", "--playbook", "KRBK-03"}, "unknown flag: --playbook"},
+		{"playbook on a procedure test", []string{"--drill-type", "PROCEDURE_TEST", "--runbook", "KRBK-03", "--playbook", "KPBK-01"},
+			"--playbook does not apply to a PROCEDURE_TEST drill"},
+		{"response exercise without playbook", []string{"--drill-type", "RESPONSE_EXERCISE"},
+			"a RESPONSE_EXERCISE drill needs --playbook"},
+		{"runbook on a response exercise", []string{"--drill-type", "response_exercise", "--playbook", "KPBK-01", "--runbook", "KRBK-03"},
+			"--runbook applies only to a PROCEDURE_TEST drill"},
+		{"chaos flag on a response exercise", []string{"--drill-type", "RESPONSE_EXERCISE", "--playbook", "KPBK-01", "--rollback", "r"},
+			"--rollback applies only to a CHAOS_EXPERIMENT drill"},
+		{"bare playbook number", []string{"--drill-type", "RESPONSE_EXERCISE", "--playbook", "1"}, "KPBK-01"},
 		{"old risk flag", []string{"--drill-type", "PROCEDURE_TEST", "--runbook", "KRBK-03", "--risk", "KRSK-07"}, "unknown flag: --risk"},
 		{"old drill control flag", []string{"--drill-type", "PROCEDURE_TEST", "--runbook", "KRBK-03", "--drill-control", "KCTL-52"},
 			"unknown flag: --drill-control"},

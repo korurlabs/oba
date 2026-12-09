@@ -16,8 +16,9 @@ func newDeleteCmd() *cobra.Command {
 		Use:   "delete <key>",
 		Short: "Delete a runbook",
 		Long: "Deletes a runbook; it needs the owner or admin role. The API refuses it with KAZ_STA_040, naming " +
-			"the tickets and vulnerabilities, while an open drill ticket or a vulnerability uses it: point them at " +
-			"another runbook first. On a terminal it asks first, unless --yes is given.\n\n" + keyHelp,
+			"the tickets, vulnerabilities and playbooks under ticketKeys, vulnerabilityKeys and playbookKeys, while " +
+			"an open drill ticket, a vulnerability or a playbook uses it: point them at another runbook first. On a " +
+			"terminal it asks first, unless --yes is given.\n\n" + keyHelp,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runDelete(cmd, args[0], yes)
