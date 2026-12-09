@@ -3,6 +3,7 @@ package playbook
 import (
 	"fmt"
 	"reflect"
+	"sort"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -15,29 +16,28 @@ import (
 const updateHelp = `Changes only what its flags give; everything else keeps its value. It needs the owner or admin
 role. The command reads the playbook, lays the flags over it and sends the whole playbook back
 with the version it read, since the API replaces it as a whole. --description "" clears the
-description. The --runbook/--when pairs, when given, are the whole new list of runbooks: give
-every runbook the playbook keeps, in the new order. When nothing differs from the stored playbook
-nothing is sent. A playbook changed by someone else between the read and the write is refused with
-KAZ_STA_041; run the command again.
+description. The --runbook values, when given, are the whole new set of runbooks: give every
+runbook the playbook keeps. The set is compared with the stored one with order ignored, and when
+nothing differs from the stored playbook nothing is sent. A playbook changed by someone else
+between the read and the write is refused with KAZ_STA_041; run the command again.
 
-` + entriesHelp + `
+` + runbooksHelp + `
 
   oba kazan playbook update KPBK-01 --title "Ransomware on a file server or a laptop"
-  oba kazan playbook update KPBK-01 --runbook KRBK-04 --when "Always first." \
-    --runbook KRBK-01 --when "When backups are intact."
+  oba kazan playbook update KPBK-01 --runbook KRBK-04 --runbook KRBK-01 --runbook KRBK-07
 
 ` + keyHelp
 
 func newUpdateCmd() *cobra.Command {
 	var title, desc string
-	var entries entryFlags
+	var runbooks runbookFlags
 	cmd := &cobra.Command{
 		Use:   "update <key>",
 		Short: "Change the title, description or runbooks of a playbook",
 		Long:  updateHelp,
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			in := updateInput{entries: entries}
+			in := updateInput{runbooks: runbooks}
 			if cmd.Flags().Changed("title") {
 				in.title = &title
 			}
@@ -50,14 +50,14 @@ func newUpdateCmd() *cobra.Command {
 	f := cmd.Flags()
 	f.StringVar(&title, "title", "", "new title")
 	f.StringVar(&desc, "description", "", `new description ("" clears it)`)
-	entries.add(cmd)
+	runbooks.add(cmd)
 	return cmd
 }
 
-// updateInput is the flags of update; a nil field and no pairs were not given.
+// updateInput is the flags of update; a nil field and no --runbook were not given.
 type updateInput struct {
 	title, description *string
-	entries            entryFlags
+	runbooks           runbookFlags
 }
 
 // runUpdate changes what the flags give of one playbook. The lookups by key stay out of --json;
@@ -67,7 +67,7 @@ func runUpdate(cmd *cobra.Command, arg string, in updateInput) error {
 	if _, err := client.ParsePlaybookKey(arg); err != nil {
 		return err
 	}
-	if in.title == nil && in.description == nil && !in.entries.given() {
+	if in.title == nil && in.description == nil && !in.runbooks.given() {
 		return terminal.ErrNothingToUpdate
 	}
 	if in.title != nil {
@@ -82,8 +82,8 @@ func runUpdate(cmd *cobra.Command, arg string, in updateInput) error {
 			return err
 		}
 	}
-	if in.entries.given() {
-		if err := in.entries.check(); err != nil {
+	if in.runbooks.given() {
+		if err := in.runbooks.check(); err != nil {
 			return err
 		}
 	}
@@ -107,13 +107,13 @@ func runUpdate(cmd *cobra.Command, arg string, in updateInput) error {
 	if in.description != nil {
 		body.Description = desc
 	}
-	if in.entries.given() {
-		if body.Runbooks, err = in.entries.resolve(c.Unrecorded()); err != nil {
+	if in.runbooks.given() {
+		if body.RunbookIDs, err = in.runbooks.resolve(c.Unrecorded()); err != nil {
 			return err
 		}
 	}
 	out := cmd.OutOrStdout()
-	if reflect.DeepEqual(body, stored) {
+	if sameRequest(body, stored) {
 		_, _ = fmt.Fprintf(out, "Nothing to update: %s already has these values.\n", label(current.Key, current.Title))
 		return nil
 	}
@@ -128,9 +128,9 @@ func runUpdate(cmd *cobra.Command, arg string, in updateInput) error {
 // storedRequest is the playbook as read, in the shape of the update request, with the version it
 // was read at.
 func storedRequest(p client.Playbook) client.PlaybookWriteRequest {
-	runbooks := make([]client.PlaybookRunbookRequest, len(p.Runbooks))
+	ids := make([]string, len(p.Runbooks))
 	for i, r := range p.Runbooks {
-		runbooks[i] = client.PlaybookRunbookRequest{RunbookID: r.RunbookID, Condition: r.Condition}
+		ids[i] = r.RunbookID
 	}
 	version := p.Version
 	var desc *string
@@ -138,5 +138,22 @@ func storedRequest(p client.Playbook) client.PlaybookWriteRequest {
 		value := *p.Description
 		desc = &value
 	}
-	return client.PlaybookWriteRequest{Title: p.Title, Description: desc, Runbooks: runbooks, Version: &version}
+	return client.PlaybookWriteRequest{Title: p.Title, Description: desc, RunbookIDs: ids, Version: &version}
+}
+
+// sameRequest reports whether a and b would store the same playbook. The runbooks are a set, so
+// they are compared with order and the case of the ids ignored.
+func sameRequest(a, b client.PlaybookWriteRequest) bool {
+	return reflect.DeepEqual(a.Title, b.Title) && reflect.DeepEqual(a.Description, b.Description) &&
+		reflect.DeepEqual(a.Version, b.Version) && reflect.DeepEqual(idSet(a.RunbookIDs), idSet(b.RunbookIDs))
+}
+
+// idSet is ids in lower case and sorted, so that two lists of the same runbooks compare equal.
+func idSet(ids []string) []string {
+	set := make([]string, len(ids))
+	for i, id := range ids {
+		set[i] = strings.ToLower(id)
+	}
+	sort.Strings(set)
+	return set
 }

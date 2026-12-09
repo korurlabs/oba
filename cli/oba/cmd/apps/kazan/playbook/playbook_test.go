@@ -64,7 +64,7 @@ func TestListWithoutPlaybooks(t *testing.T) {
 	}
 }
 
-func TestGetPrintsEveryRunbookWithItsCondition(t *testing.T) {
+func TestGetPrintsEveryRunbookWithoutACondition(t *testing.T) {
 	api := newPlaybookAPI(t)
 	respondByKey(t, api, listURL, "KPBK-01", kpbk1List)
 	api.Respond("GET "+itemURL, http.StatusOK, kpbk1Body)
@@ -79,13 +79,16 @@ func TestGetPrintsEveryRunbookWithItsCondition(t *testing.T) {
 		"Version:     3\n",
 		"ID:          " + idKPBK1 + "\n",
 		"\nDescription:\n  Files are encrypted.\n  A ransom note appears.\n",
-		"\nRunbooks (2):\n",
-		"\n1. KRBK-04 Isolate hosts\n   Runbook ID: " + idKRBK4 + "\n   When:\n     Always first.\n",
-		"\n2. KRBK-01 Restore database\n   Runbook ID: " + idKRBK1 + "\n   When:\n     When backups are intact.\n     Otherwise skip it.\n",
+		"\nRunbooks (2):\n" +
+			"  KRBK-01 Restore database\n    Runbook ID: " + idKRBK1 + "\n" +
+			"  KRBK-04 Isolate hosts\n    Runbook ID: " + idKRBK4 + "\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("out lacks %q:\n%s", want, out)
 		}
+	}
+	if strings.Contains(out, "When:") {
+		t.Errorf("out prints a condition:\n%s", out)
 	}
 	if calls := api.Calls(); len(calls) != 2 || calls[0] != "GET "+listURL || calls[1] != "GET "+itemURL {
 		t.Errorf("calls = %v", calls)
@@ -104,7 +107,7 @@ func TestGetJSONPrintsThePlaybookNotTheLookup(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := strings.TrimSpace(buf.String())
-	if !strings.HasPrefix(got, "{") || !strings.Contains(got, `"condition": "Always first."`) || strings.Contains(got, `"runbookCount"`) {
+	if !strings.HasPrefix(got, "{") || !strings.Contains(got, `"runbookKey": "KRBK-04"`) || strings.Contains(got, `"runbookCount"`) {
 		t.Errorf("json = %s", got)
 	}
 }
@@ -132,22 +135,19 @@ func TestGetSeveralMatchesAreRefusedWithTheirIDs(t *testing.T) {
 	}
 }
 
-func TestCreateResolvesTheRunbookKeysAndSendsThePairsInOrder(t *testing.T) {
+func TestCreateResolvesTheRunbookKeysAndSendsTheRunbookIDs(t *testing.T) {
 	api := newPlaybookAPI(t)
 	runbookKRBK1(t, api)
 	api.Respond("POST "+listURL, http.StatusCreated, kpbk1Body)
 	out, _, err := runCLI(t, "", "kazan", "playbook", "create", "--title", " Ransomware ",
-		"--runbook", idKRBK4, "--when", " Always first. ",
-		"--runbook", "krbk-01", "--when", "When backups are intact.")
+		"--runbook", idKRBK4, "--runbook", " krbk-01 ")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if out != "Created playbook KPBK-01 \"Ransomware\"\n" {
 		t.Errorf("out = %q", out)
 	}
-	want := `{"title":"Ransomware","description":null,"runbooks":[` +
-		`{"runbookId":"` + idKRBK4 + `","condition":"Always first."},` +
-		`{"runbookId":"` + idKRBK1 + `","condition":"When backups are intact."}]}`
+	want := `{"title":"Ransomware","description":null,"runbookIds":["` + idKRBK4 + `","` + idKRBK1 + `"]}`
 	if got := api.Request("POST " + listURL).Body; got != want {
 		t.Errorf("body = %s\nwant   %s", got, want)
 	}
@@ -162,7 +162,7 @@ func TestCreateJSONPrintsTheCreatedPlaybookNotTheLookup(t *testing.T) {
 	api.Respond("POST "+listURL, http.StatusCreated, kpbk1Body)
 	buf := withJSON(t)
 	if _, _, err := runCLI(t, "", "kazan", "playbook", "create", "--title", "Ransomware",
-		"--runbook", "KRBK-01", "--when", "Always."); err != nil {
+		"--runbook", "KRBK-01"); err != nil {
 		t.Fatal(err)
 	}
 	if err := jsonout.Flush(); err != nil {
@@ -174,10 +174,10 @@ func TestCreateJSONPrintsTheCreatedPlaybookNotTheLookup(t *testing.T) {
 }
 
 func TestCreateRefusalsMakeNoCall(t *testing.T) {
-	pairs := func(n int) []string {
+	runbooks := func(n int) []string {
 		var args []string
 		for i := 1; i <= n; i++ {
-			args = append(args, "--runbook", fmt.Sprintf("KRBK-%02d", i), "--when", "w")
+			args = append(args, "--runbook", fmt.Sprintf("KRBK-%02d", i))
 		}
 		return args
 	}
@@ -186,19 +186,16 @@ func TestCreateRefusalsMakeNoCall(t *testing.T) {
 		args []string
 		want string
 	}{
-		{"no title", []string{"--runbook", "KRBK-01", "--when", "w"}, "--title is required"},
-		{"blank title", []string{"--title", " ", "--runbook", "KRBK-01", "--when", "w"}, "--title must not be blank"},
-		{"no runbook", []string{"--title", "t"}, "a playbook needs at least one runbook"},
-		{"runbook without when", []string{"--title", "t", "--runbook", "KRBK-01", "--runbook", "KRBK-02", "--when", "w"},
-			"every --runbook needs its --when: got 2 --runbook and 1 --when"},
-		{"when without runbook", []string{"--title", "t", "--when", "w"}, "got 0 --runbook and 1 --when"},
-		{"blank when", []string{"--title", "t", "--runbook", "KRBK-01", "--when", "  "}, "--when 1 is blank: say when the agent runs KRBK-01"},
-		{"runbook twice", []string{"--title", "t", "--runbook", "KRBK-01", "--when", "a", "--runbook", "krbk-01", "--when", "b"},
-			"runbook krbk-01 is given twice (--runbook 1 and 2)"},
-		{"bare runbook number", []string{"--title", "t", "--runbook", "4", "--when", "a"}, "--runbook 1: \"4\" is a number, not a key: pass the whole key, such as KRBK-04"},
-		{"too many runbooks", append([]string{"--title", "t"}, pairs(21)...), "a playbook has at most 20 runbooks, got 21"},
-		{"when too long", []string{"--title", "t", "--runbook", "KRBK-01", "--when", strings.Repeat("x", 2001)},
-			"--when 1 must be at most 2000 characters, got 2001"},
+		{"no title", []string{"--runbook", "KRBK-01"}, "--title is required"},
+		{"blank title", []string{"--title", " ", "--runbook", "KRBK-01"}, "--title must not be blank"},
+		{"no runbook", []string{"--title", "t"}, "a playbook needs at least one runbook: give --runbook KRBK-01"},
+		{"runbook twice", []string{"--title", "t", "--runbook", "KRBK-01", "--runbook", "KRBK-02", "--runbook", "krbk-01"},
+			"runbook krbk-01 is given twice (--runbook 1 and 3)"},
+		{"id twice", []string{"--title", "t", "--runbook", idKRBK1, "--runbook", strings.ToUpper(idKRBK1)},
+			"is given twice (--runbook 1 and 2)"},
+		{"bare runbook number", []string{"--title", "t", "--runbook", "4"}, "--runbook 1: \"4\" is a number, not a key: pass the whole key, such as KRBK-04"},
+		{"too many runbooks", append([]string{"--title", "t"}, runbooks(21)...), "a playbook has at most 20 runbooks, got 21"},
+		{"when is gone", []string{"--title", "t", "--runbook", "KRBK-01", "--when", "w"}, "unknown flag: --when"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -218,7 +215,7 @@ func TestCreateKeyAndIDOfTheSameRunbookAreRefusedBeforeTheWrite(t *testing.T) {
 	api := newPlaybookAPI(t)
 	runbookKRBK1(t, api)
 	_, _, err := runCLI(t, "", "kazan", "playbook", "create", "--title", "t",
-		"--runbook", idKRBK1, "--when", "a", "--runbook", "KRBK-01", "--when", "b")
+		"--runbook", idKRBK1, "--runbook", "KRBK-01")
 	if err == nil || !strings.Contains(err.Error(), "--runbook 1 and 2 name the same runbook "+idKRBK1) {
 		t.Fatalf("err = %v", err)
 	}
@@ -228,7 +225,7 @@ func TestCreateKeyAndIDOfTheSameRunbookAreRefusedBeforeTheWrite(t *testing.T) {
 func TestCreateUnknownRunbookExits2(t *testing.T) {
 	api := newPlaybookAPI(t)
 	respondByKey(t, api, runbooksURL, "KRBK-09", noneList)
-	_, _, err := runCLI(t, "", "kazan", "playbook", "create", "--title", "t", "--runbook", "KRBK-09", "--when", "a")
+	_, _, err := runCLI(t, "", "kazan", "playbook", "create", "--title", "t", "--runbook", "KRBK-09")
 	if err == nil || client.ExitCode(err) != 2 || !strings.Contains(err.Error(), "--runbook 1: KAZ_NOT_032: runbook KRBK-09 not found") {
 		t.Fatalf("err = %v, exit = %d", err, client.ExitCode(err))
 	}
@@ -256,37 +253,33 @@ func TestUpdateTitleKeepsEverythingElseAndSendsTheVersionRead(t *testing.T) {
 	}
 	want := map[string]any{
 		"title": "Ransomware on a laptop", "description": "Files are encrypted.\nA ransom note appears.", "version": float64(3),
-		"runbooks": []any{
-			map[string]any{"runbookId": idKRBK4, "condition": "Always first."},
-			map[string]any{"runbookId": idKRBK1, "condition": "When backups are intact.\nOtherwise skip it."},
-		},
+		"runbookIds": []any{idKRBK1, idKRBK4},
 	}
 	if got := bodyOf(t, api, "PUT "+itemURL); !reflect.DeepEqual(got, want) {
 		t.Errorf("body = %v\nwant   %v", got, want)
 	}
 }
 
-func TestUpdatePairsReplaceTheRunbooksAndEmptyDescriptionClearsIt(t *testing.T) {
+func TestUpdateRunbooksReplaceTheSetAndEmptyDescriptionClearsIt(t *testing.T) {
 	api := updateAPI(t)
 	runbookKRBK1(t, api)
 	if _, _, err := runCLI(t, "", "kazan", "playbook", "update", "KPBK-01", "--description", "",
-		"--runbook", "KRBK-01", "--when", "Always."); err != nil {
+		"--runbook", "KRBK-01"); err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]any{
 		"title": "Ransomware", "description": nil, "version": float64(3),
-		"runbooks": []any{map[string]any{"runbookId": idKRBK1, "condition": "Always."}},
+		"runbookIds": []any{idKRBK1},
 	}
 	if got := bodyOf(t, api, "PUT "+itemURL); !reflect.DeepEqual(got, want) {
 		t.Errorf("body = %v\nwant   %v", got, want)
 	}
 }
 
-func TestUpdateEqualValuesSendsNoPut(t *testing.T) {
+func TestUpdateSameRunbooksInAnotherOrderSendsNoPut(t *testing.T) {
 	api := updateAPI(t)
 	out, _, err := runCLI(t, "", "kazan", "playbook", "update", "KPBK-01", "--title", "Ransomware",
-		"--runbook", idKRBK4, "--when", "Always first.",
-		"--runbook", idKRBK1, "--when", "When backups are intact.\nOtherwise skip it.")
+		"--runbook", strings.ToUpper(idKRBK4), "--runbook", idKRBK1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,7 +297,10 @@ func TestUpdateRefusalsMakeNoCall(t *testing.T) {
 	}{
 		{"no flag", []string{"KPBK-01"}, terminal.ErrNothingToUpdate.Error()},
 		{"blank title", []string{"KPBK-01", "--title", ""}, "--title must not be blank"},
-		{"unpaired runbook", []string{"KPBK-01", "--runbook", "KRBK-01"}, "every --runbook needs its --when"},
+		{"runbook twice", []string{"KPBK-01", "--runbook", "KRBK-01", "--runbook", "krbk-01"}, "runbook krbk-01 is given twice"},
+		{"too many runbooks", append([]string{"KPBK-01"}, strings.Fields(strings.Repeat("--runbook KRBK-01 ", 21))...),
+			"a playbook has at most 20 runbooks, got 21"},
+		{"when is gone", []string{"KPBK-01", "--runbook", "KRBK-01", "--when", "w"}, "unknown flag: --when"},
 		{"bare number", []string{"1", "--title", "x"}, "KPBK-01"},
 	}
 	for _, tt := range tests {

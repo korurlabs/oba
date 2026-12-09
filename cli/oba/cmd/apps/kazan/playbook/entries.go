@@ -16,48 +16,43 @@ import (
 const (
 	maxTitleLength       = 255
 	maxDescriptionLength = 20000
-	maxConditionLength   = 2000
-	maxEntries           = 20
+	maxRunbooks          = 20
 )
 
-const entriesHelp = `Each runbook is a pair of flags: --runbook names it (a runbook key, such as KRBK-01, or its
-id) and --when says, in plain text, when the agent runs it. The first --runbook goes with the
-first --when, the second with the second, and so on; the pairs are the playbook's runbooks in
-order. A playbook has 1 to 20 of them, each runbook at most once. A runbook key resolves to
+const runbooksHelp = `Each --runbook names one runbook of the playbook: a runbook key, such as KRBK-01, or its id.
+Repeat it for every runbook; a playbook has 1 to 20 of them, each at most once. The runbooks are a
+set: the order they are given in is not kept. The agent working the ticket decides which of them
+apply and in what order, from the incident, the playbook's description (which carries any
+guidance, such as "contain first") and each runbook's description. A runbook key resolves to
 exactly one runbook of the organization through the exact key filter, or exits 2 before anything
 is written.`
 
-// entryFlags holds the --runbook and --when values of create and update.
-type entryFlags struct {
-	runbooks, conditions []string
+// runbookFlags holds the --runbook values of create and update.
+type runbookFlags struct {
+	refs []string
 }
 
-// add adds --runbook and --when to cmd.
-func (e *entryFlags) add(cmd *cobra.Command) {
-	f := cmd.Flags()
-	f.StringArrayVar(&e.runbooks, "runbook", nil, "runbook key, such as KRBK-01, or id; repeat it, one per runbook, in order")
-	f.StringArrayVar(&e.conditions, "when", nil, "when the agent runs the runbook of the same position; one per --runbook")
+// add adds --runbook to cmd.
+func (r *runbookFlags) add(cmd *cobra.Command) {
+	cmd.Flags().StringArrayVar(&r.refs, "runbook", nil, "runbook key, such as KRBK-01, or id; repeat it, once per runbook")
 }
 
-// given reports whether any --runbook or --when was given.
-func (e entryFlags) given() bool {
-	return len(e.runbooks) > 0 || len(e.conditions) > 0
+// given reports whether any --runbook was given.
+func (r runbookFlags) given() bool {
+	return len(r.refs) > 0
 }
 
-// check refuses, before any call, pairs that do not match up, too many, a runbook that is neither
-// an id nor a key, a runbook named twice, and a blank or too long condition.
-func (e entryFlags) check() error {
-	if len(e.runbooks) != len(e.conditions) {
-		return fmt.Errorf("every --runbook needs its --when: got %d --runbook and %d --when", len(e.runbooks), len(e.conditions))
+// check refuses, before any call, no runbook, too many, a runbook that is neither an id nor a key,
+// and a runbook named twice.
+func (r runbookFlags) check() error {
+	if len(r.refs) == 0 {
+		return fmt.Errorf("a playbook needs at least one runbook: give --runbook KRBK-01")
 	}
-	if len(e.runbooks) == 0 {
-		return fmt.Errorf("a playbook needs at least one runbook: give --runbook KRBK-01 --when \"...\"")
+	if len(r.refs) > maxRunbooks {
+		return fmt.Errorf("a playbook has at most %d runbooks, got %d", maxRunbooks, len(r.refs))
 	}
-	if len(e.runbooks) > maxEntries {
-		return fmt.Errorf("a playbook has at most %d runbooks, got %d", maxEntries, len(e.runbooks))
-	}
-	seen := make(map[string]int, len(e.runbooks))
-	for i, ref := range e.runbooks {
+	seen := make(map[string]int, len(r.refs))
+	for i, ref := range r.refs {
 		name, err := runbookRef(ref)
 		if err != nil {
 			return fmt.Errorf("--runbook %d: %w", i+1, err)
@@ -67,13 +62,6 @@ func (e entryFlags) check() error {
 				strings.TrimSpace(ref), first, i+1)
 		}
 		seen[name] = i + 1
-		condition := strings.TrimSpace(e.conditions[i])
-		if condition == "" {
-			return fmt.Errorf("--when %d is blank: say when the agent runs %s", i+1, strings.TrimSpace(ref))
-		}
-		if n := utf8.RuneCountInString(condition); n > maxConditionLength {
-			return fmt.Errorf("--when %d must be at most %d characters, got %d", i+1, maxConditionLength, n)
-		}
 	}
 	return nil
 }
@@ -88,13 +76,13 @@ func runbookRef(ref string) (string, error) {
 	return client.ParseRunbookKey(ref)
 }
 
-// resolve turns the checked pairs into the entries of the request, each runbook key resolved
+// resolve turns the checked refs into the runbook ids of the request, each runbook key resolved
 // through c, an unrecorded client. A key and an id that turn out to name the same runbook are
 // refused, as the API would refuse them.
-func (e entryFlags) resolve(c *client.Client) ([]client.PlaybookRunbookRequest, error) {
-	entries := make([]client.PlaybookRunbookRequest, len(e.runbooks))
-	seen := make(map[string]int, len(e.runbooks))
-	for i, ref := range e.runbooks {
+func (r runbookFlags) resolve(c *client.Client) ([]string, error) {
+	ids := make([]string, len(r.refs))
+	seen := make(map[string]int, len(r.refs))
+	for i, ref := range r.refs {
 		ref = strings.TrimSpace(ref)
 		id := ref
 		if !userinput.IsID(ref) {
@@ -108,9 +96,9 @@ func (e entryFlags) resolve(c *client.Client) ([]client.PlaybookRunbookRequest, 
 			return nil, fmt.Errorf("--runbook %d and %d name the same runbook %s; a playbook lists each runbook once", first, i+1, id)
 		}
 		seen[strings.ToLower(id)] = i + 1
-		entries[i] = client.PlaybookRunbookRequest{RunbookID: id, Condition: strings.TrimSpace(e.conditions[i])}
+		ids[i] = id
 	}
-	return entries, nil
+	return ids, nil
 }
 
 // checkTitle refuses a blank or too long title.

@@ -11,37 +11,37 @@ import (
 )
 
 const createHelp = `Creates one playbook and prints its new key; it needs the owner or admin role. --title is
-required, --description optional.
+required, --description optional: it describes the scenario and carries any guidance for the
+agent, such as which runbook comes first.
 
-` + entriesHelp + `
+` + runbooksHelp + `
 
 Every value is checked before any call.
 
   oba kazan playbook create --title "Ransomware on a file server" \
-    --description "Files are being encrypted and a ransom note appears." \
-    --runbook KRBK-04 --when "Always first: isolate the infected hosts from the network." \
-    --runbook KRBK-01 --when "When backups are intact: restore the encrypted shares from the last clean backup."`
+    --description "Files are being encrypted and a ransom note appears. Contain first: isolate the hosts before restoring." \
+    --runbook KRBK-04 --runbook KRBK-01`
 
 func newCreateCmd() *cobra.Command {
 	var title, desc string
-	var entries entryFlags
+	var runbooks runbookFlags
 	cmd := &cobra.Command{
 		Use:   "create",
-		Short: "Create a playbook from --title and --runbook/--when pairs",
+		Short: "Create a playbook from --title and its --runbook values",
 		Long:  createHelp,
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runCreate(cmd, title, desc, entries)
+			return runCreate(cmd, title, desc, runbooks)
 		},
 	}
 	f := cmd.Flags()
 	f.StringVar(&title, "title", "", "playbook title, the scenario it answers (required)")
-	f.StringVar(&desc, "description", "", "the scenario in more detail: what is seen when it happens")
-	entries.add(cmd)
+	f.StringVar(&desc, "description", "", "the scenario in more detail and any guidance for the agent, such as \"contain first\"")
+	runbooks.add(cmd)
 	return cmd
 }
 
-func runCreate(cmd *cobra.Command, title, desc string, entries entryFlags) error {
+func runCreate(cmd *cobra.Command, title, desc string, runbooks runbookFlags) error {
 	if !cmd.Flags().Changed("title") {
 		return fmt.Errorf("--title is required")
 	}
@@ -52,19 +52,19 @@ func runCreate(cmd *cobra.Command, title, desc string, entries entryFlags) error
 	if err != nil {
 		return err
 	}
-	if err := entries.check(); err != nil {
+	if err := runbooks.check(); err != nil {
 		return err
 	}
 	c, err := session.OrganizationClient()
 	if err != nil {
 		return err
 	}
-	runbooks, err := entries.resolve(c.Unrecorded())
+	runbookIDs, err := runbooks.resolve(c.Unrecorded())
 	if err != nil {
 		return err
 	}
 	created, err := c.CreatePlaybook(client.PlaybookWriteRequest{
-		Title: strings.TrimSpace(title), Description: descValue, Runbooks: runbooks,
+		Title: strings.TrimSpace(title), Description: descValue, RunbookIDs: runbookIDs,
 	})
 	if err != nil {
 		return err

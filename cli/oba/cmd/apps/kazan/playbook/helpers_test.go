@@ -15,8 +15,6 @@ const (
 	idKPBK1     = "e0000000-0000-4000-8000-000000000001"
 	idKRBK1     = "f0000000-0000-4000-8000-000000000001"
 	idKRBK4     = "f0000000-0000-4000-8000-000000000004"
-	idEntry1    = "e1000000-0000-4000-8000-000000000001"
-	idEntry2    = "e1000000-0000-4000-8000-000000000002"
 	listURL     = "/kazan/playbooks"
 	itemURL     = "/kazan/playbooks/" + idKPBK1
 	runbooksURL = "/kazan/runbooks"
@@ -25,10 +23,8 @@ const (
 	noneList    = `{"data":[]}`
 	kpbk1JSON   = `{"id":"` + idKPBK1 + `","key":"KPBK-01","number":1,"title":"Ransomware",` +
 		`"description":"Files are encrypted.\nA ransom note appears.",` +
-		`"runbooks":[{"id":"` + idEntry1 + `","runbookId":"` + idKRBK4 + `","runbookKey":"KRBK-04","runbookTitle":"Isolate hosts",` +
-		`"condition":"Always first."},` +
-		`{"id":"` + idEntry2 + `","runbookId":"` + idKRBK1 + `","runbookKey":"KRBK-01","runbookTitle":"Restore database",` +
-		`"condition":"When backups are intact.\nOtherwise skip it."}],` +
+		`"runbooks":[{"runbookId":"` + idKRBK1 + `","runbookKey":"KRBK-01","runbookTitle":"Restore database"},` +
+		`{"runbookId":"` + idKRBK4 + `","runbookKey":"KRBK-04","runbookTitle":"Isolate hosts"}],` +
 		`"updatedById":"u1","updatedByFirstName":"Ada","updatedByLastName":"Lovelace",` +
 		`"createdAt":"2026-12-08T08:15:00Z","updatedAt":"2026-12-08T09:02:00Z","version":3}`
 	kpbk1Body = `{"data":` + kpbk1JSON + `}`

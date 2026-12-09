@@ -46,17 +46,15 @@ type PlaybookListItem struct {
 	UpdatedAt    string `json:"updatedAt"`
 }
 
-// PlaybookRunbook is one entry of a playbook, in playbook order (PlaybookRunbookResponse): the
-// runbook and the plain-text condition under which the agent runs it.
+// PlaybookRunbook is one runbook of a playbook (PlaybookRunbookResponse). The API lists them by
+// runbook number; a playbook holds a set, and the agent decides which apply and in what order.
 type PlaybookRunbook struct {
-	ID           string `json:"id"`
 	RunbookID    string `json:"runbookId"`
 	RunbookKey   string `json:"runbookKey"`
 	RunbookTitle string `json:"runbookTitle"`
-	Condition    string `json:"condition"`
 }
 
-// Playbook is one playbook with its entries (PlaybookDetailResponse). Description is nil when it
+// Playbook is one playbook with its runbooks (PlaybookDetailResponse). Description is nil when it
 // has none; the editor fields are nil when the last editor is unknown. Version goes back with the
 // next update.
 type Playbook struct {
@@ -74,20 +72,15 @@ type Playbook struct {
 	Version            int64             `json:"version"`
 }
 
-// PlaybookRunbookRequest is one entry of a playbook write (PlaybookRunbookRequest).
-type PlaybookRunbookRequest struct {
-	RunbookID string `json:"runbookId"`
-	Condition string `json:"condition"`
-}
-
 // PlaybookWriteRequest is the body of a playbook create (PlaybookCreateRequest) and, with
-// Version, of an update (PlaybookUpdateRequest), which replaces title, description and entries as
-// a whole. A nil Description has none.
+// Version, of an update (PlaybookUpdateRequest), which replaces title, description and runbooks as
+// a whole. RunbookIDs is the whole set of 1 to 20 runbooks, each once; the API keeps no order. A
+// nil Description has none.
 type PlaybookWriteRequest struct {
-	Title       string                   `json:"title"`
-	Description *string                  `json:"description"`
-	Runbooks    []PlaybookRunbookRequest `json:"runbooks"`
-	Version     *int64                   `json:"version,omitempty"`
+	Title       string   `json:"title"`
+	Description *string  `json:"description"`
+	RunbookIDs  []string `json:"runbookIds"`
+	Version     *int64   `json:"version,omitempty"`
 }
 
 // ListPlaybooks reads the playbooks query selects (search, key, sortBy, sortDirection), by number
@@ -100,7 +93,7 @@ func (c *Client) ListPlaybooks(query url.Values) ([]PlaybookListItem, error) {
 	return parseData[[]PlaybookListItem](body, "the playbooks")
 }
 
-// GetPlaybook reads playbook id with its entries and version.
+// GetPlaybook reads playbook id with its runbooks and version.
 func (c *Client) GetPlaybook(id string) (Playbook, error) {
 	body, err := c.Get(playbookPath(id))
 	if err != nil {
@@ -119,7 +112,7 @@ func (c *Client) CreatePlaybook(req PlaybookWriteRequest) (Playbook, error) {
 	return parseData[Playbook](body, "the created playbook")
 }
 
-// UpdatePlaybook replaces title, description and entries of playbook id with a
+// UpdatePlaybook replaces title, description and runbooks of playbook id with a
 // PlaybookUpdateRequest, which carries the version it is based on, and returns it.
 func (c *Client) UpdatePlaybook(id string, req PlaybookWriteRequest) (Playbook, error) {
 	body, err := c.Put(playbookPath(id), req)

@@ -967,20 +967,21 @@ oba kazan runbook delete KRBK-01 --yes                      # owner or admin
 
 ```sh
 oba kazan playbook list --search ransomware
-oba kazan playbook get KPBK-01                              # every runbook with its condition
+oba kazan playbook get KPBK-01                              # every runbook with its key, title and id
 oba kazan playbook create --title "Ransomware on a file server" \
-  --runbook KRBK-04 --when "Always first: isolate the infected hosts." \
-  --runbook KRBK-01 --when "When backups are intact: restore the shares."   # owner or admin
+  --description "Contain first: isolate the infected hosts before restoring." \
+  --runbook KRBK-04 --runbook KRBK-01                       # owner or admin
+oba kazan playbook update KPBK-01 --runbook KRBK-04 --runbook KRBK-01 --runbook KRBK-07   # owner or admin
 oba kazan playbook update KPBK-01 --description ""          # owner or admin
 oba kazan playbook delete KPBK-01 --yes                     # owner or admin
 ```
 
-- A playbook is the response to one scenario: a title, a description and 1 to 20 runbooks in order, each with a plain-text condition saying when to run it. The agent working an `INCIDENT` ticket, or a `RESPONSE_EXERCISE` or `CHAOS_EXPERIMENT` drill, reads it with `get`, decides which runbooks apply and says in the ticket's comments which it runs or skips and why.
+- A playbook is the response to one scenario: a title, a description and a set of 1 to 20 runbooks, with no order and no condition per runbook. The description carries the scenario and any guidance for the agent, such as "contain first". The agent working an `INCIDENT` ticket, or a `RESPONSE_EXERCISE` or `CHAOS_EXPERIMENT` drill, reads it with `get`, reads each runbook with `oba kazan runbook get`, and decides which of the playbook's runbooks apply and in what order; the person who approves its plan sees that choice and order.
 - A playbook belongs to the organization, not to a board, and is named by its whole key (`KPBK-01`, case ignored), read through the exact `key` filter of `GET /kazan/playbooks`, never `search`. A key that matches nothing exits 2 (`KAZ_NOT_033`), several matches are refused with their ids, and a bare number is refused before any call with the padded key it most likely means.
 - `list` prints `KEY  TITLE  RUNBOOKS  UPDATED` by key, or `No playbooks found.`; `--search` matches part of the key or the title and only lists. `--json` prints the array.
-- `get <key>` prints the playbook, its description and each runbook in order with its key, title, id and condition (`When:`), line breaks kept and nothing shortened. `--json` prints the detail as the API sends it, with `runbooks` and `version`.
-- `create` takes `--title` (required), `--description` and one `--runbook`/`--when` pair per runbook: the first `--runbook` goes with the first `--when`, and so on. `--runbook` takes a runbook key or id; a key resolves to exactly one runbook through the exact `key` filter, or exits 2 before anything is written. Unpaired flags, no pair or more than 20, a runbook named twice, a blank `--when` or one over 2000 characters, and a blank title are refused before any call; the conditions are sent trimmed.
-- `update` changes only what its flags give: `--title`, `--description` (`""` clears it) and, when given, the pairs as the whole new list of runbooks. It reads the playbook and sends all of it back with the version it read; when nothing differs nothing is sent. A change by someone else in between is refused with `KAZ_STA_041`.
+- `get <key>` prints the playbook, its description in full (line breaks kept) and each runbook with its key, title and id, by runbook number. `--json` prints the detail as the API sends it, with `runbooks` (`runbookId`, `runbookKey`, `runbookTitle`) and `version`.
+- `create` takes `--title` (required), `--description` and `--runbook` once per runbook, a runbook key or id each, sent as `runbookIds`. A key resolves to exactly one runbook through the exact `key` filter, or exits 2 before anything is written. No `--runbook` or more than 20, a runbook named twice (also a key and an id of the same runbook, found after the lookup), and a blank title are refused before anything is written; all but the key-and-id case before any call. The order of the `--runbook` values is not kept.
+- `update` changes only what its flags give: `--title`, `--description` (`""` clears it) and, when given, the `--runbook` values as the whole new set of runbooks, checked as on `create`. It reads the playbook and sends all of it back with the version it read; the runbooks are compared with the stored set with order ignored, and when nothing differs nothing is sent. A change by someone else in between is refused with `KAZ_STA_041`.
 - `delete` asks on a terminal unless `--yes`. The API refuses it with `KAZ_STA_042` while an open incident or drill ticket or an alert route uses the playbook, and the error lists the tickets under `ticketKeys` and the routed systems under `alertRouteSystemKeys`. The runbooks stay.
 
 ## Kazan incident playbooks

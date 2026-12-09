@@ -1,13 +1,12 @@
 // Package playbook builds the oba kazan playbook commands: list, read, create, change and delete
 // the playbooks of the organization. The agent of an INCIDENT ticket, or of a RESPONSE_EXERCISE or
 // CHAOS_EXPERIMENT drill, reads its playbook with 'oba kazan playbook get' and decides which of its
-// runbooks to run.
+// runbooks to run and in what order.
 package playbook
 
 import (
 	"bufio"
 	"fmt"
-	"io"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -30,11 +29,12 @@ func NewCmd() *cobra.Command {
 		Use:   "playbook",
 		Short: "List, read, create, change and delete the playbooks of the organization",
 		Long: "A playbook is the response to one scenario, such as ransomware or a lost database: a title, a " +
-			"description and 1 to 20 runbooks in order, each with a plain-text condition saying when to run it. " +
+			"description and a set of 1 to 20 runbooks. The description carries the scenario and any guidance for " +
+			"the agent, such as \"contain first\"; the runbooks have no order and no condition. " +
 			"An alert route or a person gives an INCIDENT ticket its playbook, a RESPONSE_EXERCISE drill rehearses " +
 			"one and a CHAOS_EXPERIMENT drill may put one under test. The agent working the ticket reads it with " +
-			"'oba kazan playbook get <key>', decides which runbooks apply, and says in the ticket's comments which " +
-			"it runs or skips and why. Each playbook gets a key, such as KPBK-01. Playbooks belong to the " +
+			"'oba kazan playbook get <key>', decides which of its runbooks apply and in what order, and the person " +
+			"who approves its plan sees that choice. Each playbook gets a key, such as KPBK-01. Playbooks belong to the " +
 			"organization, not to a board, so --board does not apply; --org selects another organization.\n\n" +
 			"Every member may read playbooks; only an owner or admin may create, change or delete one.\n\n" +
 			keyHelp,
@@ -73,9 +73,4 @@ func indent(value, prefix string) string {
 		lines[i] = prefix + l
 	}
 	return strings.Join(lines, "\n")
-}
-
-// block writes label under an entry and value below it, indented, with its line breaks kept.
-func block(out io.Writer, label, value string) {
-	_, _ = fmt.Fprintf(out, "   %s\n%s\n", label, indent(value, "     "))
 }
