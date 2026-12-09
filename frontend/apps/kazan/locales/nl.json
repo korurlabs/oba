@@ -3548,6 +3548,7 @@
       "notePlaceholder": "Optioneel, bijvoorbeeld: gemerged om in productie te testen",
       "noteCounter": "{count} / {max}",
       "noteTooLong": "Een notitie mag maximaal 500 tekens bevatten.",
+      "noteAuthorOnly": "Alleen de auteur van deze gedeelde pull request kan de notitie wijzigen.",
       "reviewers": "Reviewers",
       "reviewersPlaceholder": "Kies reviewers",
       "reviewersSearch": "Leden zoeken",

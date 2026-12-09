@@ -21,6 +21,7 @@ import {
   statusFromGithubState,
   toShareCreateRequest,
   toShareUpdateRequest,
+  toShareUpdateRequestKeepingNote,
   usePullRequestShareForm,
 } from "../hooks/use-pull-request-share-form";
 import { useRelatedTicketSelection, type RelatedTicketSelection } from "../hooks/use-related-ticket-selection";
@@ -56,11 +57,12 @@ const PULL_REQUEST_CHANNEL_PATH = PULL_REQUESTS_PATH;
 export type SharePullRequestViewProps = { mode?: "create" } | { mode: "edit"; shareId: string };
 
 /**
- * The screen to share a pull request in the PR channel, or to edit one's own
- * share. Create picks the pull request from GitHub; edit shows the pull
- * request as it was shared and changes only status, note, reviewers and
- * related tickets. Only
- * the author can edit: anyone else gets a notice and no editable field.
+ * The screen to share a pull request in the PR channel, or to edit a share.
+ * Create picks the pull request from GitHub; edit shows the pull request as
+ * it was shared and changes only status, note, reviewers and related
+ * tickets. The author edits a share, and an organization admin edits an
+ * agent's share except its note; anyone else gets a notice and no editable
+ * field.
  */
 export function SharePullRequestView(props: SharePullRequestViewProps) {
   if (props.mode === "edit") {
@@ -254,10 +256,10 @@ function EditShareLoader({ shareId }: { shareId: string }) {
     );
   }
 
-  return <EditShareForm share={share} />;
+  return <EditShareForm share={share} isAuthor={share.authorId === me.id} />;
 }
 
-function EditShareForm({ share }: { share: PullRequestShareResponse }) {
+function EditShareForm({ share, isAuthor }: { share: PullRequestShareResponse; isAuthor: boolean }) {
   const t = useTranslations("pullRequests.form");
   const router = useRouter();
   const formId = useId();
@@ -277,10 +279,8 @@ function EditShareForm({ share }: { share: PullRequestShareResponse }) {
 
   const editShare = useEditPullRequestShare();
   const handleSubmit = form.handleSubmit((values) => {
-    editShare.mutate(
-      { shareId: share.id, data: toShareUpdateRequest(values) },
-      { onSuccess: () => router.push(PULL_REQUEST_CHANNEL_PATH) },
-    );
+    const data = isAuthor ? toShareUpdateRequest(values) : toShareUpdateRequestKeepingNote(values, share.note);
+    editShare.mutate({ shareId: share.id, data }, { onSuccess: () => router.push(PULL_REQUEST_CHANNEL_PATH) });
   });
 
   return (
@@ -315,6 +315,7 @@ function EditShareForm({ share }: { share: PullRequestShareResponse }) {
                 control={form.control}
                 disabled={editShare.isPending}
                 storedReviewers={share.reviewers}
+                noteReadOnly={!isAuthor}
               />
               <RelatedTicketsCard selection={relatedTickets} disabled={editShare.isPending} />
               <PullRequestSharePreview

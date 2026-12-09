@@ -3548,6 +3548,7 @@
       "notePlaceholder": "İsteğe bağlı, örneğin: prod'da test için birleştirildi",
       "noteCounter": "{count} / {max}",
       "noteTooLong": "Not en fazla 500 karakter olabilir.",
+      "noteAuthorOnly": "Notu yalnızca bu paylaşımın yazarı değiştirebilir.",
       "reviewers": "İnceleyenler",
       "reviewersPlaceholder": "İnceleyen seçin",
       "reviewersSearch": "Üye ara",
