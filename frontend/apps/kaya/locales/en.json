@@ -510,5 +510,65 @@
       "templateTooLong": "A template has at most 500 characters.",
       "templateInvalid": "Use an https URL that contains '{key}', such as https://tickets.example.com/browse/'{key}'."
     }
+  },
+  "scope": {
+    "page": {
+      "scopeLoadFailed": "Could not load the repositories and packs",
+      "loading": "Loading {what}",
+      "noScopeTitle": "No repository or pack yet",
+      "noScopeDescription": "Kaya shows agent configuration once a repository records sessions or a pack is created.",
+      "loadFailed": "Could not load the {what}",
+      "noReleaseTitle": "No release yet",
+      "noReleaseDescription": "This repository has no config release. One is created when its packs are set or a change to one of its packs is approved.",
+      "unknownPackTitle": "Pack not found",
+      "unknownPackDescription": "This pack no longer exists in the organization. Choose another scope.",
+      "inheritedLoadFailed": "Could not load the inherited items"
+    },
+    "source": {
+      "release": "{name}: config release {number} of {date}, {paths} delivered paths. Read only: each file is edited in its pack.",
+      "version": "Pack {name}: version {number} ({status}), {files} files.",
+      "noVersion": "Pack {name}: no approved version yet. Its first change starts empty.",
+      "packLabel": "Pack {name}",
+      "olderRelease": "An older release; the newest is {newest}.",
+      "olderReleaseLine": "Release {number}, an older release; the newest is {newest}.",
+      "showNewest": "Show the newest"
+    },
+    "tree": {
+      "scope": "Scope",
+      "packs": "Packs",
+      "noPack": "No pack yet.",
+      "collapse": "Collapse {name}",
+      "expand": "Expand {name}",
+      "versionMark": "v{number}",
+      "required": "Required",
+      "versionLoading": "Loading its version.",
+      "versionFailed": "Could not load its version.",
+      "noVersion": "No approved version yet.",
+      "versionTip": "Version {number} ({status}), {files} files.",
+      "repositories": "Repositories",
+      "releaseMark": "r{number}",
+      "releaseLoading": "Loading its release.",
+      "releaseFailed": "Could not load its release.",
+      "noRelease": "No config release yet.",
+      "releaseTip": "Config release {number} of {date}, {paths} delivered paths."
+    },
+    "toolbar": {
+      "inherited": "Inherited",
+      "showInherited": "Show inherited",
+      "showInheritedHint": "from parent packs"
+    },
+    "newPack": {
+      "title": "New pack",
+      "childDescription": "The child pack inherits every item of {parent} and its parents. It starts empty and stores only the items it adds or overrides. Its parent cannot be changed later.",
+      "rootDescription": "A root pack has no parent. It starts empty; a repository that uses it, or one of its child packs, receives its items.",
+      "parent": "Parent",
+      "noParent": "None",
+      "name": "Name",
+      "nameHint": "Lowercase letters, digits and hyphens, unique in the organization.",
+      "description": "Description",
+      "checkValues": "Check the values entered.",
+      "cancel": "Cancel",
+      "create": "Create"
+    }
   }
 }

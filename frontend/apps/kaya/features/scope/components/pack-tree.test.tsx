@@ -1,7 +1,10 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
-import type { ReactNode } from "react";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
 import type { ReleaseResponse } from "@/features/releases/schemas";
 import type { VersionDetailResponse } from "@/features/versions/schemas";
 
@@ -37,6 +40,17 @@ afterAll(() => {
 });
 
 const { PackTree } = await import("./pack-tree");
+
+const messages = { ...sharedMessages, ...appMessages };
+
+/** A static render inside the app's real English messages, as its provider gives them. */
+function markup(node: ReactElement): string {
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
 
 const version = (number: number, files: number, status = "APPROVED"): VersionDetailResponse =>
   ({
@@ -86,7 +100,7 @@ function state(overrides: Partial<ScopeState> = {}): ScopeState {
     ...overrides,
   };
 }
-const render = (value: ScopeState) => renderToStaticMarkup(<PackTree state={value} />);
+const render = (value: ScopeState) => markup(<PackTree state={value} />);
 
 describe("PackTree", () => {
   test("lists the packs as a tree, parents before their children, every level open", () => {

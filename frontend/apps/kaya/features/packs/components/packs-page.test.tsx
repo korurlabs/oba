@@ -1,7 +1,11 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
+import { NextIntlClientProvider } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
 import type { OrganizationRole } from "@/lib/identity/schemas";
 import { hasRole } from "@/lib/identity/schemas";
 import type { Owner } from "@/features/scope/schemas";
@@ -55,8 +59,19 @@ afterAll(() => {
 
 const { PacksPage } = await import("./packs-page");
 
+const messages = { ...sharedMessages, ...appMessages };
+
+/** A static render inside the app's real English messages, as its provider gives them. */
+function markup(node: ReactElement): string {
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
+
 const render = (): string =>
-  renderToStaticMarkup(
+  markup(
     <NuqsTestingAdapter>
       <PacksPage />
     </NuqsTestingAdapter>
