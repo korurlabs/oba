@@ -33,14 +33,19 @@ describe("runbookErrorKey", () => {
 });
 
 describe("runbookUsage", () => {
-  test("reads the ticket and vulnerability keys that use the runbook", () => {
+  test("reads the ticket, vulnerability and playbook keys that use the runbook", () => {
     const error = new ApiError("refused", {
       code: "KAZ_STA_040",
-      errorValues: { ticketKeys: ["OPS-12", "OPS-40"], vulnerabilityKeys: ["KVE-03"] },
+      errorValues: {
+        ticketKeys: ["OPS-12", "OPS-40"],
+        vulnerabilityKeys: ["KVE-03"],
+        playbookKeys: ["KPBK-02"],
+      },
     });
     expect(runbookUsage(error)).toEqual({
       ticketKeys: ["OPS-12", "OPS-40"],
       vulnerabilityKeys: ["KVE-03"],
+      playbookKeys: ["KPBK-02"],
     });
   });
 
@@ -48,11 +53,13 @@ describe("runbookUsage", () => {
     const mixed = new ApiError("refused", {
       errorValues: { ticketKeys: ["OPS-12", 7, "", null], vulnerabilityKeys: "KVE-03" },
     });
-    expect(runbookUsage(mixed)).toEqual({ ticketKeys: ["OPS-12"], vulnerabilityKeys: [] });
-    expect(runbookUsage(new ApiError("refused", { code: "KAZ_STA_040" }))).toEqual({
-      ticketKeys: [],
+    expect(runbookUsage(mixed)).toEqual({
+      ticketKeys: ["OPS-12"],
       vulnerabilityKeys: [],
+      playbookKeys: [],
     });
-    expect(runbookUsage(new Error("boom"))).toEqual({ ticketKeys: [], vulnerabilityKeys: [] });
+    const none = { ticketKeys: [], vulnerabilityKeys: [], playbookKeys: [] };
+    expect(runbookUsage(new ApiError("refused", { code: "KAZ_STA_040" }))).toEqual(none);
+    expect(runbookUsage(new Error("boom"))).toEqual(none);
   });
 });

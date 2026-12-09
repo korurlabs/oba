@@ -285,7 +285,13 @@
       "control": "Kontrol",
       "noControl": "Kontrol yok",
       "openControl": "{key} kontrolünü aç",
-      "controlNotFound": "Bu kontrol artık yok. Başka bir kontrol seçin."
+      "controlNotFound": "Bu kontrol artık yok. Başka bir kontrol seçin.",
+      "playbook": "Playbook",
+      "noPlaybook": "Playbook yok",
+      "openPlaybook": "{key} aç",
+      "deletedPlaybook": "Silinmiş playbook",
+      "playbookNotFound": "Bu playbook artık yok. Başka bir playbook seçin.",
+      "playbooksLoadError": "Playbook'lar yüklenemedi. Tekrar denemek için sayfayı yenileyin."
     },
     "markdown": {
       "descriptionTooLong": "Görsel URL'leri eklendikten sonra açıklama çok uzun. Lütfen kısaltın."
@@ -428,6 +434,10 @@
       "typePlaceholder": "Bir tatbikat türü seçin",
       "runbook": "Runbook",
       "runbookPlaceholder": "Bir runbook seçin",
+      "playbook": "Playbook",
+      "playbookPlaceholder": "Bir playbook seçin",
+      "responseUnderTest": "Test edilen müdahale (isteğe bağlı)",
+      "responseUnderTestPlaceholder": "Playbook yok",
       "interval": "Tekrar (ay)",
       "intervalPlaceholder": "Tek seferlik",
       "intervalHint": "Bu tatbikat bittiğinde sonraki tatbikat biletinin son tarihi bu kadar ay sonradır. Tek seferlik bir tatbikat için boş bırakın.",
@@ -444,10 +454,13 @@
       "previousTicket": "Önceki tatbikat",
       "nextTicket": "Sonraki tatbikat",
       "deletedRunbook": "Silinmiş runbook",
+      "deletedPlaybook": "Silinmiş playbook",
       "listsLoadError": "Runbook'lar yüklenemedi. Tekrar denemek için sayfayı yenileyin.",
+      "playbooksLoadError": "Playbook'lar yüklenemedi. Tekrar denemek için sayfayı yenileyin.",
       "intervalRange": "1 ile 36 arasında tam bir ay sayısı girin.",
       "typeRequired": "Bir tatbikat türü seçin.",
       "runbookRequired": "Bir runbook seçin.",
+      "playbookRequired": "Bir playbook seçin.",
       "hypothesisRequired": "Hipotezi yazın.",
       "scopeRequired": "Kapsamı yazın.",
       "allowedFaultsRequired": "İzin verilen arızaları yazın.",
@@ -460,10 +473,12 @@
       "rollbackTooLong": "Geri alma en fazla 5000 karakter olabilir.",
       "types": {
         "PROCEDURE_TEST": "Prosedür testi",
+        "RESPONSE_EXERCISE": "Müdahale tatbikatı",
         "CHAOS_EXPERIMENT": "Kaos deneyi"
       },
       "typeHints": {
         "PROCEDURE_TEST": "Bu görevi doğru yapabiliyor muyuz? Yedekten geri yükleme veya sertifika yenileme gibi bir runbook'u izler.",
+        "RESPONSE_EXERCISE": "Bu durumu baştan sona yönetebiliyor muyuz? Fidye yazılımı veya oltalama müdahalesi ya da tüm sahanın kurtarılması gibi bir playbook'u işler.",
         "CHAOS_EXPERIMENT": "Bu bozulduğunda sistem ayakta kalıyor mu? Bir düğümü durdurmak veya gecikme eklemek gibi bir deneyi tanımlar."
       }
     }
@@ -973,6 +988,8 @@
         "backlogStatusNotAllowed": "Backlog'daki bir bilet yalnızca Yapılacak durumunda olabilir. Önce bir sprinte taşıyın, sonra durumunu değiştirin.",
         "incidentCloseRequiresRca": "Bir olay, kök neden analizi (RCA) ve çıkarılan dersler doldurulmadan Tamamlandı durumuna alınamaz.",
         "controlNotFound": "Kontrol bu kuruluşa ait değil. Silinmiş olabilir; başka bir kontrol seçin.",
+        "playbookNotFound": "Playbook bu organizasyonun etkin bir playbook'u değil. Silinmiş olabilir; başka bir playbook seçin.",
+        "playbookNotAllowed": "Bir playbook'u bu şekilde yalnızca olay bileti adlandırır. Türü Olay yapın veya playbook'u kaldırın.",
         "movedToBoard": "Bilet {key} olarak taşındı"
       }
     },
@@ -1081,8 +1098,9 @@
     "tickets": "Biletler",
     "incidents": "Olaylar",
     "vulnerabilities": "Zafiyetler",
-    "disasterDrills": "Afet Tatbikatları",
+    "drills": "Tatbikatlar",
     "runbooks": "Runbook'lar",
+    "playbooks": "Playbook'lar",
     "backupRuns": "Yedekler",
     "compliance": "Uyum",
     "complianceScore": "Puan",
@@ -1468,10 +1486,11 @@
   },
   "alertRoutes": {
     "title": "Uyarılar",
-    "subtitle": "Her sistemin uyarılarından açılan olayları hangi panonun alacağı.",
+    "subtitle": "Her sistemin uyarılarından açılan olayları hangi panonun aldığı ve olayın izlediği playbook.",
     "columns": {
       "system": "Sistem",
       "board": "Pano",
+      "playbook": "Playbook",
       "default": "Varsayılan"
     },
     "add": "Eşleme ekle",
@@ -1485,6 +1504,10 @@
       "board": "Pano",
       "boardPlaceholder": "Bir pano seçin",
       "boardSearch": "Ada, önek veya kimliğe göre ara",
+      "playbook": "Playbook",
+      "playbookHint": "İsteğe bağlı. Bu sistemin uyarılarından açılan olaylar, onları işleyen ajan için bu playbook'u taşır.",
+      "noPlaybook": "Playbook yok",
+      "playbookSearch": "Anahtar veya başlık ara",
       "default": "Eşlenmemiş sistemler için varsayılan pano",
       "defaultHint": "Eşlenmiş bir sistemi olmayan uyarılar bu panoya gider."
     },
@@ -1492,7 +1515,9 @@
       "duplicate": "Bu sistemin zaten bir panosu var.",
       "systemRequired": "Sistemi girin.",
       "systemPattern": "Harf veya rakamla başlayan, 1 ile 50 arası küçük harf, rakam ve tire kullanın.",
-      "boardRequired": "Bir pano seçin."
+      "boardRequired": "Bir pano seçin.",
+      "playbookNotFound": "Bu playbook artık yok. Başka bir playbook seçin.",
+      "playbooksLoadError": "Playbook'lar yüklenemedi. Tekrar denemek için sayfayı yenileyin."
     },
     "empty": "Henüz eşleme yok",
     "readOnly": "Eşlemeleri yalnızca kuruluş yöneticileri değiştirebilir.",
@@ -1594,19 +1619,23 @@
       "description": "{organization} kuruluşunda misafirsiniz ve misafirler zafiyetleri göremez. Kuruluşun sahibi veya yöneticisi sizi Ulak'tan üye yapabilir."
     }
   },
-  "disasterDrills": {
-    "title": "Afet Tatbikatları",
-    "description": "Panolarınızdaki tatbikat biletleri: bir runbook'un işinizi kurtardığını kanıtlayan planlı tatbikatlar ve kanıtladıkları kontroller.",
-    "emptyTitle": "Henüz afet tatbikatı yok",
+  "drills": {
+    "title": "Tatbikatlar",
+    "description": "Panolarınızdaki tatbikat biletleri: prosedür testleri, müdahale tatbikatları ve kaos deneyleri ile kanıtladıkları kontroller.",
+    "emptyTitle": "Henüz tatbikat yok",
     "emptyDescription": "Bir panoda Tatbikat türünde bir bilet oluşturun, burada görünür.",
+    "typeFilter": {
+      "label": "Tatbikat türü",
+      "all": "Tüm tatbikat türleri"
+    },
     "noAccess": {
-      "title": "Afet tatbikatları organizasyon üyeleri içindir",
-      "description": "{organization} içinde misafirsiniz ve misafirler afet tatbikatlarını görmez. Organizasyonun sahibi veya yöneticisi sizi Ulak'ta üye yapabilir."
+      "title": "Tatbikatlar organizasyon üyeleri içindir",
+      "description": "{organization} içinde misafirsiniz ve misafirler tatbikatları görmez. Organizasyonun sahibi veya yöneticisi sizi Ulak'ta üye yapabilir."
     }
   },
   "runbooks": {
     "title": "Runbook'lar",
-    "description": "Afet tatbikatlarınızın kanıtladığı adım adım prosedürler, her biri kendi anahtarıyla.",
+    "description": "Tatbikatlarınızın ve playbook'larınızın çalıştırdığı adım adım prosedürler, her biri kendi anahtarıyla.",
     "emptyTitle": "Henüz runbook yok",
     "emptyDescription": "Bir sistemi kurtaran adımlarla bir runbook yazın, tatbikatlar onu çalıştırabilsin.",
     "emptyDescriptionReader": "Runbook'ları organizasyonun sahibi veya yöneticisi yazar.",
@@ -1657,9 +1686,10 @@
       "clear": "Aramayı temizle"
     },
     "inUse": {
-      "description": "{key} hâlâ kullanılıyor. Önce bu açık tatbikat biletlerini ve zafiyetleri başka bir runbook'a yönlendirin, sonra silin.",
+      "description": "{key} hâlâ kullanılıyor. Önce bu açık tatbikat biletlerini, zafiyetleri ve playbook'ları başka bir runbook'a yönlendirin, sonra silin.",
       "tickets": "Açık tatbikat biletleri",
-      "vulnerabilities": "Zafiyetler"
+      "vulnerabilities": "Zafiyetler",
+      "playbooks": "Playbook'lar"
     },
     "notFound": {
       "title": "Runbook bulunamadı",
@@ -1675,7 +1705,7 @@
     "errors": {
       "notFound": "Bu runbook artık yok.",
       "versionOutdated": "Bu runbook'u bu arada başka biri değiştirdi. Yeniden yüklendi; değişikliğinizi tekrar uygulayın.",
-      "inUse": "Açık tatbikat biletleri veya zafiyetler bu runbook'u kullanıyor. Önce onları başka bir runbook'a yönlendirin.",
+      "inUse": "Açık tatbikat biletleri, zafiyetler veya playbook'lar bu runbook'u kullanıyor. Önce onları başka bir runbook'a yönlendirin.",
       "notAllowed": "Bu organizasyondaki rolünüz buna izin vermiyor.",
       "invalid": "Bir alan geçerli değil. Değerleri kontrol edip tekrar deneyin.",
       "titleRequired": "Bir başlık girin.",
@@ -1694,6 +1724,85 @@
     "noAccess": {
       "title": "Runbook'lar organizasyon üyeleri içindir",
       "description": "{organization} içinde misafirsiniz ve misafirler runbook'ları görmez. Organizasyonun sahibi veya yöneticisi sizi Ulak'ta üye yapabilir."
+    }
+  },
+  "playbooks": {
+    "title": "Playbook'lar",
+    "description": "Fidye yazılımı veya kaybedilen bir bölge gibi tek bir senaryoya müdahale: ajanın kullanabileceği runbook'lar. Hangilerinin geçerli olduğunu ve sıralarını ajan seçer; açıklama varsa yönlendirmeleri taşır.",
+    "emptyTitle": "Henüz playbook yok",
+    "emptyDescription": "Bir senaryo için bir playbook yazın; uyarı yönlendirmeleri, olaylar ve müdahale tatbikatları onu adlandırabilsin.",
+    "emptyDescriptionReader": "Playbook'ları organizasyonun sahibi veya yöneticisi yazar.",
+    "emptyFiltered": "Bu aramaya uyan playbook yok",
+    "add": "Yeni playbook",
+    "addDescription": "Anahtar kaydettiğinizde verilir ve hiç değişmez.",
+    "editTitle": "{key} düzenle",
+    "editDescription": "Başlığı, senaryoyu veya runbook'ları değiştirin. Hangi runbook'ların geçerli olduğunu ve sıralarını ajan seçer; yönlendirmeleri senaryoya yazın.",
+    "edit": "Düzenle",
+    "delete": "Sil",
+    "deleteTitle": "{key} silinsin mi?",
+    "deleteConfirm": "{key} \"{title}\" tüm listelerden kalkar. Anahtarı başka bir playbook'a verilmez.",
+    "backToList": "Tüm playbook'lar",
+    "editorUnknown": "Bilinmiyor",
+    "runbookCount": "{count, plural, one {# runbook} other {# runbook}}",
+    "runbooksLoadError": "Runbook'lar yüklenemedi. Tekrar denemek için sayfayı yenileyin.",
+    "columns": {
+      "key": "Anahtar",
+      "title": "Başlık",
+      "runbooks": "Runbook'lar",
+      "updatedAt": "Güncellendi"
+    },
+    "fields": {
+      "title": "Başlık",
+      "description": "Senaryo",
+      "descriptionHint": "Bu playbook'un yanıtladığı durum, nasıl tanınacağı ve \"önce sınırla\" gibi ajan için yönlendirmeler, Markdown ile. Runbook'ları ve sıralarını ajan seçer.",
+      "runbooks": "Runbook'lar",
+      "runbooksHint": "Ajanın seçebileceği 1 ila 20 runbook, her biri bir kez. Hangilerinin geçerli olduğuna ve sıralarına ajan karar verir.",
+      "runbooksPlaceholder": "Runbook'ları seçin"
+    },
+    "detail": {
+      "updatedAt": "Güncellendi",
+      "updatedBy": "Güncelleyen",
+      "noDescription": "Senaryo yok.",
+      "noRunbooks": "Bu playbook'un tüm runbook'ları silindi. Runbook eklemek için düzenleyin."
+    },
+    "filter": {
+      "search": "Anahtar veya başlık ara",
+      "clearKey": "Yalnızca {key} değil, tüm playbook'ları göster",
+      "clear": "Aramayı temizle"
+    },
+    "inUse": {
+      "description": "{key} hâlâ kullanılıyor. Önce bu açık biletleri ve uyarı yönlendirmelerini başka bir playbook'a yönlendirin, sonra silin.",
+      "tickets": "Açık olay ve tatbikat biletleri",
+      "alertRoutes": "Uyarı yönlendirmeleri"
+    },
+    "notFound": {
+      "title": "Playbook bulunamadı",
+      "description": "Bu playbook silindi veya başka bir organizasyona ait."
+    },
+    "toast": {
+      "created": "{key} oluşturuldu",
+      "updated": "Playbook güncellendi",
+      "deleted": "Playbook silindi",
+      "saveError": "Playbook kaydedilemedi",
+      "deleteError": "Playbook silinemedi"
+    },
+    "errors": {
+      "notFound": "Bu playbook artık yok.",
+      "versionOutdated": "Bu playbook'u bu arada başka biri değiştirdi. Yeniden yüklendi; değişikliğinizi tekrar uygulayın.",
+      "inUse": "Açık olay veya tatbikat biletleri ya da uyarı yönlendirmeleri bu playbook'u kullanıyor. Önce onları başka bir playbook'a yönlendirin.",
+      "runbookNotFound": "Bu playbook'un bir runbook'u silindi veya başka bir organizasyona ait. Başka bir runbook seçin.",
+      "notAllowed": "Bu organizasyondaki rolünüz buna izin vermiyor.",
+      "invalid": "Bir alan geçerli değil veya bir runbook iki kez listelenmiş. Değerleri kontrol edip tekrar deneyin.",
+      "titleRequired": "Bir başlık girin.",
+      "titleTooLong": "Başlık en fazla 255 karakter olabilir.",
+      "descriptionTooLong": "Senaryo en fazla 20000 karakter olabilir.",
+      "runbooksRequired": "En az bir runbook ekleyin.",
+      "runbooksTooMany": "Bir playbook'ta en fazla 20 runbook olur.",
+      "runbookRefused": "Bu runbook'lar kullanılamaz: {keys}. Bunları kaldırıp başkalarını seçin."
+    },
+    "noAccess": {
+      "title": "Playbook'lar organizasyon üyeleri içindir",
+      "description": "{organization} içinde misafirsiniz ve misafirler playbook'ları görmez. Organizasyonun sahibi veya yöneticisi sizi Ulak'ta üye yapabilir."
     }
   },
   "backupRuns": {

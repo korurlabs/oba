@@ -34,7 +34,8 @@ public interface AlertRouteService {
     AlertRouteResponse createAlertRoute(User user, UUID organizationId, AlertRouteCreateRequest request);
 
     /**
-     * Changes the board and the default flag of an alert route.
+     * Changes the board, the default flag and the playbook of an alert route; a null
+     * playbook clears it.
      *
      * @param user           the authenticated user
      * @param organizationId the organization that owns the route

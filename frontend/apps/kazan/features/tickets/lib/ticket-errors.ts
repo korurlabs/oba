@@ -13,3 +13,16 @@ export function isMissionRankRejected(error: unknown): boolean {
 export function isControlRejected(error: unknown): boolean {
   return isApiError(error, TICKET_ERROR_CODES.controlNotFound);
 }
+
+/**
+ * True when the server refused a write because its playbook is not a live
+ * playbook of this organization, as when it was deleted while the form was open.
+ */
+export function isPlaybookRejected(error: unknown): boolean {
+  return isApiError(error, TICKET_ERROR_CODES.playbookNotFound);
+}
+
+/** True when the server refused a playbook sent with a ticket that is not an INCIDENT. */
+export function isPlaybookNotAllowed(error: unknown): boolean {
+  return isApiError(error, TICKET_ERROR_CODES.playbookNotAllowed);
+}

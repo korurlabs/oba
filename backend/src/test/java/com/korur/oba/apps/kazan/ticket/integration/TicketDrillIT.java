@@ -48,6 +48,7 @@ class TicketDrillIT extends AbstractAgentIT {
     private String sprintId;
     private String runbookId;
     private String controlId;
+    private String playbookId;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -60,6 +61,21 @@ class TicketDrillIT extends AbstractAgentIT {
                 "{\"name\":\"Sprint\"}")).andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
         runbookId = createRunbook(tenant);
         controlId = createControl(tenant);
+        playbookId = createPlaybook(tenant, runbookId);
+    }
+
+    private String createPlaybook(Tenant owner, String runbook) throws Exception {
+        return read(mockMvc.perform(in(owner, post("/kazan/playbooks"), ownerJwt(owner),
+                        "{\"title\":\"Database outage\",\"runbookIds\":[\"" + runbook + "\"]}"))
+                .andExpect(status().isCreated()).andReturn(), "$.data.id");
+    }
+
+    private static String responseExercise(String playbook) {
+        return "{\"type\":\"RESPONSE_EXERCISE\",\"playbookId\":\"" + playbook + "\",\"intervalMonths\":12}";
+    }
+
+    private static String chaosUnder(String playbook) {
+        return CHAOS_DRILL.replace("{\"type\"", "{\"playbookId\":\"" + playbook + "\",\"type\"");
     }
 
     private String createRunbook(Tenant owner) throws Exception {
@@ -401,6 +417,167 @@ class TicketDrillIT extends AbstractAgentIT {
         postDrill(drillBody(procedureTest(foreignRunbook), ""))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_081"));
+        assertThat(ticketsOnBoard()).isZero();
+    }
+
+    @Test
+    @DisplayName("A response exercise is created and read back with its playbook's key and title and no runbook")
+    void createAndGetResponseExercise_returnsThePlaybook() throws Exception {
+        // Arrange and Act
+        String ticketId = read(postDrill(drillBody(responseExercise(playbookId), ""))
+                .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
+
+        // Assert
+        getTicket(ticketId)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.drill.type").value("RESPONSE_EXERCISE"))
+                .andExpect(jsonPath("$.data.drill.playbookId").value(playbookId))
+                .andExpect(jsonPath("$.data.drill.playbookKey").value("KPBK-01"))
+                .andExpect(jsonPath("$.data.drill.playbookTitle").value("Database outage"))
+                .andExpect(jsonPath("$.data.drill.runbookId").doesNotExist())
+                .andExpect(jsonPath("$.data.playbookId").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("A response exercise without a playbook is refused with KAZ_VAL_093 naming playbookId")
+    void createResponseExercise_noPlaybook_answers093() throws Exception {
+        // Act and Assert
+        postDrill(drillBody("{\"type\":\"RESPONSE_EXERCISE\"}", ""))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_093"))
+                .andExpect(jsonPath("$.error.errorValues.type").value("RESPONSE_EXERCISE"))
+                .andExpect(jsonPath("$.error.errorValues.fields[0]").value("playbookId"));
+        assertThat(ticketsOnBoard()).isZero();
+    }
+
+    @Test
+    @DisplayName("A response exercise with a runbook or an experiment field is refused with KAZ_VAL_094")
+    void createResponseExercise_runbookOrExperimentField_answers094() throws Exception {
+        // Act and Assert: a runbook.
+        postDrill(drillBody(responseExercise(playbookId).replace("{\"type\"",
+                "{\"runbookId\":\"" + runbookId + "\",\"type\""), ""))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_094"))
+                .andExpect(jsonPath("$.error.errorValues.fields[0]").value("runbookId"));
+
+        // Act and Assert: an experiment field.
+        postDrill(drillBody(responseExercise(playbookId).replace("{\"type\"", "{\"scope\":\"Staging\",\"type\""),
+                ""))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_094"))
+                .andExpect(jsonPath("$.error.errorValues.fields[0]").value("scope"));
+        assertThat(ticketsOnBoard()).isZero();
+    }
+
+    @Test
+    @DisplayName("A procedure test with a playbook is refused with KAZ_VAL_094 naming playbookId")
+    void createProcedureTest_withPlaybook_answers094() throws Exception {
+        // Act and Assert
+        postDrill(drillBody("{\"type\":\"PROCEDURE_TEST\",\"runbookId\":\"" + runbookId + "\",\"playbookId\":\""
+                + playbookId + "\"}", ""))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_094"))
+                .andExpect(jsonPath("$.error.errorValues.type").value("PROCEDURE_TEST"))
+                .andExpect(jsonPath("$.error.errorValues.fields[0]").value("playbookId"));
+        assertThat(ticketsOnBoard()).isZero();
+    }
+
+    @Test
+    @DisplayName("A chaos experiment is created with a playbook as the response under test, and without one")
+    void createChaosExperiment_withAndWithoutPlaybook_isCreated() throws Exception {
+        // Act
+        String underTest = read(postDrill(drillBody(chaosUnder(playbookId), ""))
+                .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
+        String plain = createdChaosTicket();
+
+        // Assert
+        getTicket(underTest)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.drill.playbookId").value(playbookId))
+                .andExpect(jsonPath("$.data.drill.playbookKey").value("KPBK-01"));
+        assertThat(count("SELECT count(*) FROM kazan.tickets WHERE id = ?::uuid AND drill_playbook_id IS NULL",
+                plain)).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("An update that turns a procedure test into a response exercise stores the playbook and drops the "
+            + "runbook")
+    void updateProcedureTestToResponseExercise_storesThePlaybook() throws Exception {
+        // Arrange
+        String ticketId = read(postDrill(drillBody(procedureTest(runbookId), ""))
+                .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
+
+        // Act
+        putTicket(ticketId, "{\"drill\":" + responseExercise(playbookId) + "}").andExpect(status().isOk());
+
+        // Assert
+        assertThat(count("SELECT count(*) FROM kazan.tickets WHERE id = ?::uuid "
+                + "AND drill_type::text = 'RESPONSE_EXERCISE' AND drill_playbook_id = ?::uuid "
+                + "AND drill_runbook_id IS NULL", ticketId, playbookId)).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("An update that turns a response exercise into a procedure test with a runbook drops the playbook")
+    void updateResponseExerciseToProcedureTest_dropsThePlaybook() throws Exception {
+        // Arrange
+        String ticketId = read(postDrill(drillBody(responseExercise(playbookId), ""))
+                .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
+
+        // Act
+        putTicket(ticketId, "{\"drill\":" + procedureTest(runbookId) + "}").andExpect(status().isOk());
+
+        // Assert
+        assertThat(count("SELECT count(*) FROM kazan.tickets WHERE id = ?::uuid "
+                + "AND drill_type::text = 'PROCEDURE_TEST' AND drill_runbook_id = ?::uuid "
+                + "AND drill_playbook_id IS NULL", ticketId, runbookId)).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("An update that sends the chaos drill without its playbook drops the playbook, and an update "
+            + "without drill keeps it")
+    void updateChaosWithPlaybook_withoutPlaybookDropsIt_withoutDrillKeepsIt() throws Exception {
+        // Arrange
+        String ticketId = read(postDrill(drillBody(chaosUnder(playbookId), ""))
+                .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
+
+        // Act and Assert: an update without drill keeps the playbook.
+        putTicket(ticketId, "{\"title\":\"Renamed\"}").andExpect(status().isOk());
+        assertThat(count("SELECT count(*) FROM kazan.tickets WHERE id = ?::uuid AND drill_playbook_id = ?::uuid",
+                ticketId, playbookId)).isEqualTo(1L);
+
+        // Act and Assert: the same chaos drill sent without a playbook drops it.
+        putTicket(ticketId, "{\"drill\":" + CHAOS_DRILL + "}").andExpect(status().isOk());
+        assertThat(count("SELECT count(*) FROM kazan.tickets WHERE id = ?::uuid AND drill_playbook_id IS NULL "
+                + "AND drill_type::text = 'CHAOS_EXPERIMENT'", ticketId)).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("An update that moves a response exercise off DRILL clears the playbook")
+    void updateResponseExerciseToFeature_clearsThePlaybook() throws Exception {
+        // Arrange
+        String ticketId = read(postDrill(drillBody(responseExercise(playbookId), ""))
+                .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
+
+        // Act
+        putTicket(ticketId, "{\"type\":\"FEATURE\"}").andExpect(status().isOk());
+
+        // Assert
+        assertThat(count("SELECT count(*) FROM kazan.tickets WHERE id = ?::uuid AND drill_type IS NULL "
+                + "AND drill_playbook_id IS NULL", ticketId)).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("A playbook of another organization is refused with KAZ_VAL_095 and creates no ticket")
+    void createResponseExercise_foreignPlaybook_answers095() throws Exception {
+        // Arrange: a playbook of another organization.
+        Tenant other = newTenant();
+        String foreignPlaybook = createPlaybook(other, createRunbook(other));
+
+        // Act and Assert
+        postDrill(drillBody(responseExercise(foreignPlaybook), ""))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_095"))
+                .andExpect(jsonPath("$.error.errorValues.playbookId").value(foreignPlaybook));
         assertThat(ticketsOnBoard()).isZero();
     }
 

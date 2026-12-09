@@ -43,7 +43,7 @@ public final class AgentRunExceptionLogConstant {
     public static final String PLAN_FILE_SCOPE_INVALID =
             "Agent plan refused, a file scope entry is not a repository path: runId={}";
     public static final String PLAN_FILE_SCOPE_EMPTY =
-            "Agent plan refused, the file scope is empty and the ticket is not a drill: runId={}";
+            "Agent plan refused, the file scope is empty and the ticket is not worked without a pull request (a drill, or an incident with a playbook): runId={}";
     public static final String PLAN_STORED_IN_PARALLEL =
             "Agent plan refused, another version of the ticket was stored at the same time: runId={}, ticketId={}";
     public static final String PULL_REQUEST_REPORT_INVALID =

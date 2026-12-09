@@ -14,6 +14,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { vulnerabilityKeyHref } from "@/features/compliance/lib/compliance-routes";
+import { playbookKeyHref } from "@/features/playbooks/lib/playbook-routes";
 import { useDeleteRunbook } from "../hooks/use-runbooks";
 import type { RunbookUsage } from "../lib/runbook-errors";
 import { ticketKeyHref } from "../lib/runbook-routes";
@@ -57,8 +58,8 @@ function UsageList({ label, keys, hrefOf }: UsageListProps) {
 }
 
 /**
- * Confirms the deletion of a runbook by its key. While open drill tickets or
- * vulnerabilities use the runbook the server refuses the delete; the dialog
+ * Confirms the deletion of a runbook by its key. While open drill tickets,
+ * vulnerabilities or playbooks use the runbook the server refuses the delete; the dialog
  * then names them, each a link, and offers only to close, since they must be
  * pointed at another runbook first. Any other failure is reported by the
  * mutation's error toast.
@@ -120,6 +121,11 @@ export function RunbookDeleteDialog({
               label={t("inUse.vulnerabilities")}
               keys={usage.vulnerabilityKeys}
               hrefOf={vulnerabilityKeyHref}
+            />
+            <UsageList
+              label={t("inUse.playbooks")}
+              keys={usage.playbookKeys}
+              hrefOf={playbookKeyHref}
             />
           </div>
         )}

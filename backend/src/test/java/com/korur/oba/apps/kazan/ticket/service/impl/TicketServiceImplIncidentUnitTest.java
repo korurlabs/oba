@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.ticket.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -200,7 +201,7 @@ class TicketServiceImplIncidentUnitTest {
         Ticket open = Ticket.builder().key("OPS-3").type(TicketType.INCIDENT).build();
         stubOpenTicketLookup(Optional.of(open));
 
-        IncidentOutcome outcome = ticketServiceImpl.reportIncident(actor, organizationId, boardId, report, true);
+        IncidentOutcome outcome = ticketServiceImpl.reportIncident(actor, organizationId, boardId, null, report, true);
 
         assertThat(outcome).isEqualTo(IncidentOutcome.IGNORED);
         verify(ticketRepository, never()).save(any());
@@ -213,7 +214,7 @@ class TicketServiceImplIncidentUnitTest {
         stubBoardAndBacklog();
         stubOpenTicketLookup(Optional.empty());
 
-        IncidentOutcome outcome = ticketServiceImpl.reportIncident(actor, organizationId, boardId, report, false);
+        IncidentOutcome outcome = ticketServiceImpl.reportIncident(actor, organizationId, boardId, null, report, false);
 
         assertThat(outcome).isEqualTo(IncidentOutcome.IGNORED);
         verify(ticketRepository, never()).save(any());
@@ -227,7 +228,7 @@ class TicketServiceImplIncidentUnitTest {
         when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(boardRepository.incrementAndGetTicketCounter(boardId)).thenReturn(7L);
 
-        IncidentOutcome outcome = ticketServiceImpl.reportIncident(actor, organizationId, boardId, report, true);
+        IncidentOutcome outcome = ticketServiceImpl.reportIncident(actor, organizationId, boardId, null, report, true);
 
         assertThat(outcome).isEqualTo(IncidentOutcome.CREATED);
         ArgumentCaptor<Ticket> saved = ArgumentCaptor.forClass(Ticket.class);
@@ -243,7 +244,44 @@ class TicketServiceImplIncidentUnitTest {
         assertThat(ticket.getBacklog()).isSameAs(backlog);
         assertThat(ticket.getCreatedBySystemActor()).isSameAs(actor);
         assertThat(ticket.getIncident().getIncidentKey()).isEqualTo("fp1");
+        assertThat(ticket.getIncident().getPlaybookId()).isNull();
         assertThat(ticket.getCreatedBy()).isNull();
+    }
+
+    @Test
+    @DisplayName("A new incident opened through a route with a playbook is worked by that playbook")
+    void reportIncident_routeWithPlaybook_storesThePlaybookOnTheIncident() {
+        // Arrange: no open incident with this key yet.
+        stubBoardAndBacklog();
+        stubOpenTicketLookup(Optional.empty());
+        when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(boardRepository.incrementAndGetTicketCounter(boardId)).thenReturn(7L);
+        UUID playbookId = UUID.randomUUID();
+
+        // Act: the alert reports the incident with the route's playbook.
+        ticketServiceImpl.reportIncident(actor, organizationId, boardId, playbookId, report, true);
+
+        // Assert: the saved incident names the playbook and has no assignee.
+        ArgumentCaptor<Ticket> saved = ArgumentCaptor.forClass(Ticket.class);
+        verify(ticketRepository).save(saved.capture());
+        assertThat(saved.getValue().getIncident().getPlaybookId()).isEqualTo(playbookId);
+        assertThat(saved.getValue().getAssignees()).isNullOrEmpty();
+    }
+
+    @Test
+    @DisplayName("A repeated alert of an open incident writes nothing, so the playbook of the open incident stays")
+    void reportIncident_repeatedAlertWithPlaybook_savesNothing() {
+        // Arrange: an open incident with this key exists.
+        stubBoardAndBacklog();
+        stubOpenTicketLookup(Optional.of(Ticket.builder().key("OPS-3").type(TicketType.INCIDENT).build()));
+
+        // Act: the alert fires again through a route with a playbook.
+        IncidentOutcome outcome = ticketServiceImpl.reportIncident(actor, organizationId, boardId, UUID.randomUUID(),
+                report, true);
+
+        // Assert: nothing is saved.
+        assertThat(outcome).isEqualTo(IncidentOutcome.IGNORED);
+        verify(ticketRepository, never()).save(any());
     }
 
     @Test
@@ -253,7 +291,7 @@ class TicketServiceImplIncidentUnitTest {
         when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(boardRepository.incrementAndGetTicketCounter(boardId)).thenReturn(7L);
 
-        ticketServiceImpl.reportIncident(actor, organizationId, boardId, report, true);
+        ticketServiceImpl.reportIncident(actor, organizationId, boardId, null, report, true);
 
         ArgumentCaptor<Ticket> saved = ArgumentCaptor.forClass(Ticket.class);
         verify(ticketRepository).save(saved.capture());
@@ -268,7 +306,7 @@ class TicketServiceImplIncidentUnitTest {
         when(boardRepository.incrementAndGetTicketCounter(boardId)).thenReturn(7L);
         board.setName("Operations");
 
-        ticketServiceImpl.reportIncident(actor, organizationId, boardId, report, true);
+        ticketServiceImpl.reportIncident(actor, organizationId, boardId, null, report, true);
 
         ArgumentCaptor<IncidentOpenedEvent> published = ArgumentCaptor.forClass(IncidentOpenedEvent.class);
         verify(applicationEventPublisher).publishEvent(published.capture());
@@ -287,7 +325,7 @@ class TicketServiceImplIncidentUnitTest {
         stubBoardAndBacklog();
         stubOpenTicketLookup(Optional.of(Ticket.builder().key("OPS-3").type(TicketType.INCIDENT).build()));
 
-        ticketServiceImpl.reportIncident(actor, organizationId, boardId, report, true);
+        ticketServiceImpl.reportIncident(actor, organizationId, boardId, null, report, true);
 
         verify(applicationEventPublisher, never()).publishEvent(any(IncidentOpenedEvent.class));
     }
@@ -299,7 +337,7 @@ class TicketServiceImplIncidentUnitTest {
         when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(boardRepository.incrementAndGetTicketCounter(boardId)).thenReturn(1L);
 
-        ticketServiceImpl.reportIncident(actor, organizationId, boardId, report, true);
+        ticketServiceImpl.reportIncident(actor, organizationId, boardId, null, report, true);
 
         InOrder order = inOrder(boardValidator, backlogValidator, boardQueryService, ticketRepository);
         order.verify(boardValidator).ensureBoardInOrganization(organizationId, boardId);
@@ -316,7 +354,7 @@ class TicketServiceImplIncidentUnitTest {
         when(boardValidator.ensureBoardInOrganization(organizationId, boardId))
                 .thenThrow(new NotFoundException(ExceptionDomainKazanError.NOT_BOARD_FOUND));
 
-        assertThatThrownBy(() -> ticketServiceImpl.reportIncident(actor, organizationId, boardId, report, true))
+        assertThatThrownBy(() -> ticketServiceImpl.reportIncident(actor, organizationId, boardId, null, report, true))
                 .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
                         assertThat(exception.getErrorCode())
                                 .isEqualTo(ExceptionDomainKazanError.NOT_BOARD_FOUND.getCode()));
@@ -329,7 +367,7 @@ class TicketServiceImplIncidentUnitTest {
         when(backlogValidator.ensureBacklogExistsByBoardId(boardId))
                 .thenThrow(new NotFoundException(ExceptionDomainKazanError.NOT_BACKLOG_FOUND));
 
-        assertThatThrownBy(() -> ticketServiceImpl.reportIncident(actor, organizationId, boardId, report, true))
+        assertThatThrownBy(() -> ticketServiceImpl.reportIncident(actor, organizationId, boardId, null, report, true))
                 .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
                         assertThat(exception.getErrorCode())
                                 .isEqualTo(ExceptionDomainKazanError.NOT_BACKLOG_FOUND.getCode()));
@@ -343,7 +381,7 @@ class TicketServiceImplIncidentUnitTest {
         when(boardQueryService.lockForUpdate(boardId))
                 .thenThrow(new NotFoundException(ExceptionDomainKazanError.NOT_BOARD_FOUND));
 
-        assertThatThrownBy(() -> ticketServiceImpl.reportIncident(actor, organizationId, boardId, report, true))
+        assertThatThrownBy(() -> ticketServiceImpl.reportIncident(actor, organizationId, boardId, null, report, true))
                 .isInstanceOf(NotFoundException.class);
 
         verifyNoInteractions(ticketRepository);
@@ -356,7 +394,7 @@ class TicketServiceImplIncidentUnitTest {
         when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(boardRepository.incrementAndGetTicketCounter(boardId)).thenReturn(2L);
 
-        ticketServiceImpl.reportIncident(actor, organizationId, boardId, report, true);
+        ticketServiceImpl.reportIncident(actor, organizationId, boardId, null, report, true);
 
         verifyNoInteractions(boardAccessService);
     }

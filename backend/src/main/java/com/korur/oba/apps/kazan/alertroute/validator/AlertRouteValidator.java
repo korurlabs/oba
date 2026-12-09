@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -17,9 +18,11 @@ import com.korur.oba.apps.kazan.alertroute.dto.projection.AlertRouteBoardProject
 import com.korur.oba.apps.kazan.alertroute.dto.projection.AlertRouteListProjection;
 import com.korur.oba.apps.kazan.alertroute.repository.AlertRouteRepository;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -30,8 +33,8 @@ import com.korur.oba.shrine.organization.exception.ExceptionDomainOrganizationEr
 import com.korur.oba.shrine.organization.service.OrganizationQueryService;
 
 /**
- * Validator for alert route lookups, the one-route-per-system rule and the
- * organization that Alertmanager notifications are routed in.
+ * Validator for alert route lookups, the one-route-per-system rule, the playbook a
+ * route names and the organization that Alertmanager notifications are routed in.
  */
 @Component
 @RequiredArgsConstructor
@@ -41,6 +44,7 @@ public class AlertRouteValidator {
 
     private final AlertRouteRepository alertRouteRepository;
     private final OrganizationQueryService organizationQueryService;
+    private final PlaybookQueryService playbookQueryService;
     private final LoggingService loggingService;
 
     /**
@@ -113,6 +117,39 @@ public class AlertRouteValidator {
                     ExceptionDomainKazanError.STA_ALERT_ROUTE_SYSTEM_DUPLICATE,
                     Map.of(AlertRouteConstant.FIELD_SYSTEM_KEY, systemKey));
         }
+    }
+
+    /**
+     * Ensures the playbook a route names is a live playbook of the organization. A
+     * route without a playbook passes.
+     *
+     * The composite foreign key keeps another organization's playbook out but sees
+     * no soft delete, so this check is the guard against a route that would attach a
+     * deleted playbook to every incident it opens.
+     *
+     * @param organizationId organization that owns the route
+     * @param playbookId the playbook the route names, or null for none
+     * @throws ValidationException with {@link ExceptionDomainKazanError#VAL_PLAYBOOK_NOT_FOUND}
+     *         if the ID is no live playbook of the organization, naming it under {@code playbookId}
+     */
+    public void ensurePlaybookUsable(UUID organizationId, UUID playbookId) {
+        // A route without a playbook links nothing, so the playbook domain is not asked.
+        if (playbookId == null) {
+            return;
+        }
+        // A live playbook of the organization has a key, so the route may name it.
+        if (playbookQueryService.getKeysByIds(organizationId, List.of(playbookId)).containsKey(playbookId)) {
+            return;
+        }
+        loggingService.error(
+                LOG_PREFIX,
+                LogLayer.VALIDATOR,
+                AlertRouteExceptionLogConstant.ALERT_ROUTE_PLAYBOOK_NOT_FOUND,
+                playbookId,
+                organizationId);
+        throw new ValidationException(
+                ExceptionDomainKazanError.VAL_PLAYBOOK_NOT_FOUND,
+                Map.of(AlertRouteConstant.FIELD_PLAYBOOK_ID, playbookId));
     }
 
     /**

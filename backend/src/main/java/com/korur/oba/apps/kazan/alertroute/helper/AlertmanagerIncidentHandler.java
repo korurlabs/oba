@@ -16,6 +16,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.alertroute.constant.AlertIncidentConstant;
 import com.korur.oba.apps.kazan.alertroute.constant.service.AlertmanagerIncidentServiceLogConstant;
+import com.korur.oba.apps.kazan.alertroute.dto.internal.AlertRouteTarget;
 import com.korur.oba.apps.kazan.alertroute.mapper.AlertmanagerIncidentMapper;
 import com.korur.oba.apps.kazan.alertroute.service.AlertRouteQueryService;
 import com.korur.oba.apps.kazan.alertroute.validator.AlertRouteValidator;
@@ -53,7 +54,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * {@link com.korur.oba.apps.kazan.ticket.enums.TicketPriority#P1}
  * {@link com.korur.oba.apps.kazan.ticket.enums.TicketType#INCIDENT} ticket when
  * the alert has no open ticket on that board; a repeated or non-firing alert
- * writes nothing. At most
+ * writes nothing. A new ticket is worked by the playbook of the route that chose
+ * its board; no agent starts from the alert, a person assigns one. At most
  * {@link AlertIncidentConstant#MAX_TICKETS_PER_NOTIFICATION} tickets are created
  * across all boards. Without a mapped or default board the whole notification is
  * refused with {@link ExceptionDomainKazanError#NOT_BOARD_FOUND}. Every ticket
@@ -83,8 +85,8 @@ public class AlertmanagerIncidentHandler implements AlertmanagerNotificationHand
         SystemActor actor = resolveActor();
 
         // Read the map once, so every alert of the notification is routed by the same map.
-        Map<String, UUID> boardIdsBySystem = alertRouteQueryService.getBoardIdsBySystem(organizationId);
-        Optional<UUID> defaultBoardId = alertRouteQueryService.getDefaultBoardId(organizationId);
+        Map<String, AlertRouteTarget> routesBySystem = alertRouteQueryService.getRoutesBySystem(organizationId);
+        Optional<AlertRouteTarget> defaultRoute = alertRouteQueryService.getDefaultRoute(organizationId);
 
         int created = 0;
         int ignored = 0;
@@ -102,12 +104,13 @@ public class AlertmanagerIncidentHandler implements AlertmanagerNotificationHand
                 continue;
             }
 
-            UUID boardId = resolveBoardId(alert, boardIdsBySystem, defaultBoardId);
+            AlertRouteTarget route = resolveRoute(alert, routesBySystem, defaultRoute);
+            UUID boardId = route.boardId();
 
             // An alert storm must not flood the boards: past the cap, alerts are only counted.
             boolean ticketCreationAllowed = created < AlertIncidentConstant.MAX_TICKETS_PER_NOTIFICATION;
             IncidentOutcome outcome = ticketService.reportIncident(
-                    actor, organizationId, boardId, report.get(), ticketCreationAllowed);
+                    actor, organizationId, boardId, route.playbookId(), report.get(), ticketCreationAllowed);
 
             if (outcome == IncidentOutcome.CREATED) {
                 created++;
@@ -154,28 +157,28 @@ public class AlertmanagerIncidentHandler implements AlertmanagerNotificationHand
     }
 
     /**
-     * Chooses the board of one firing alert: the mapped board of its system label,
-     * else the default board. Without either, the alert has nowhere to go, and the
-     * whole notification is refused so the gap in the map is visible.
+     * Chooses the route of one firing alert, its board and playbook: the route of its
+     * system label, else the default route. Without either, the alert has nowhere to
+     * go, and the whole notification is refused so the gap in the map is visible.
      */
-    private UUID resolveBoardId(
+    private AlertRouteTarget resolveRoute(
             AlertmanagerAlertRequest alert,
-            Map<String, UUID> boardIdsBySystem,
-            Optional<UUID> defaultBoardId) {
+            Map<String, AlertRouteTarget> routesBySystem,
+            Optional<AlertRouteTarget> defaultRoute) {
         String system = systemOf(alert);
-        if (system != null && boardIdsBySystem.containsKey(system)) {
-            return boardIdsBySystem.get(system);
+        if (system != null && routesBySystem.containsKey(system)) {
+            return routesBySystem.get(system);
         }
 
         String loggedSystem = system == null ? AlertIncidentConstant.SYSTEM_NONE : system;
-        if (defaultBoardId.isPresent()) {
+        if (defaultRoute.isPresent()) {
             loggingService.warn(
                     LOG_PREFIX,
                     LogLayer.SERVICE,
                     AlertmanagerIncidentServiceLogConstant.ALERT_SYSTEM_NOT_ROUTED,
                     alert.fingerprint(),
                     loggedSystem);
-            return defaultBoardId.get();
+            return defaultRoute.get();
         }
 
         loggingService.warn(

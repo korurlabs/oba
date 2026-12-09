@@ -43,6 +43,11 @@ public record AlertRouteCreateRequest(
         // Whether this route also receives the alerts of unmapped systems; null means false.
         @Schema(description = "Default board for unmapped systems; null means false", nullable = true,
                 example = "false")
-        Boolean isDefault
+        Boolean isDefault,
+
+        // Playbook the route's incident tickets are worked by; null for none.
+        @Schema(description = "Playbook the incidents of this route are worked by; null for none", nullable = true,
+                example = "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c")
+        UUID playbookId
 ) {
 }

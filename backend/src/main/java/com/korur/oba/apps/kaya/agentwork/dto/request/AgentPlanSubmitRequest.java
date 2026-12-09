@@ -37,9 +37,11 @@ public record AgentPlanSubmitRequest(
         String content,
 
         // Paths or directory prefixes relative to the repository root; a trailing slash marks a prefix. Only a
-        // drill, whose steps may change no file, sends an empty list; the service refuses it for any other ticket.
+        // ticket worked without a pull request (a drill, or an incident with a playbook), whose steps may change no
+        // file, sends an empty list; the service refuses it for any other ticket.
         @Schema(description = "Paths or directory prefixes the build will touch, relative to the repository root, "
-                + "0 to 200 entries of at most 500 characters; empty only for a plan of a DRILL ticket",
+                + "0 to 200 entries of at most 500 characters; empty only for a plan of a ticket worked without a pull request "
+                + "(a drill, or an incident with a playbook)",
                 requiredMode = Schema.RequiredMode.REQUIRED,
                 example = "[\"backend/src/main/java/com/example/\", \"README.md\"]")
         @NotNull(message = AgentRunConstant.FILE_SCOPE_REQUIRED_MESSAGE)

@@ -138,6 +138,44 @@ class RunbookQueryServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("Reading several runbooks for another feature")
+    class GetEntitiesByIds {
+
+        @Test
+        @DisplayName("Each live runbook of the organization among the IDs is answered under its ID, with one query")
+        void liveRunbooks_areAnsweredById() {
+            // Arrange: of two IDs asked, only one is a live runbook of the organization.
+            UUID liveRunbookId = UUID.randomUUID();
+            UUID deletedRunbookId = UUID.randomUUID();
+            Runbook liveRunbook = Runbook.builder().id(liveRunbookId).key("KRBK-03").build();
+            when(runbookRepository.findByOrganizationIdAndIdIn(organizationId, Set.of(liveRunbookId, deletedRunbookId)))
+                    .thenReturn(List.of(liveRunbook));
+
+            // Act: another feature asks for both.
+            Map<UUID, Runbook> runbooks = service.getEntitiesByIds(organizationId,
+                    List.of(liveRunbookId, deletedRunbookId));
+
+            // Assert: only the live runbook is answered; the deleted one is missing, not an error.
+            assertThat(runbooks).containsExactly(Map.entry(liveRunbookId, liveRunbook));
+        }
+
+        @Test
+        @DisplayName("Without any ID no query runs and the answer is empty")
+        void noIds_runNoQuery() {
+            // Arrange: the caller names no runbook.
+            List<UUID> runbookIds = new ArrayList<>();
+            runbookIds.add(null);
+
+            // Act: another feature asks for the runbooks.
+            Map<UUID, Runbook> runbooks = service.getEntitiesByIds(organizationId, runbookIds);
+
+            // Assert: the answer is empty and the database was not asked.
+            assertThat(runbooks).isEmpty();
+            verify(runbookRepository, never()).findByOrganizationIdAndIdIn(eq(organizationId), anyCollection());
+        }
+    }
+
+    @Nested
     @DisplayName("Reading one runbook for another feature")
     class GetEntityById {
 

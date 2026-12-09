@@ -14,7 +14,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.alertroute.constant.AlertRouteConstant;
 
 /**
- * Request payload used to change the board and the default flag of an alert route.
+ * Request payload used to change the board, the default flag and the playbook of an alert route.
  * The system key is not part of it: it is fixed after create.
  */
 @Schema(description = "Alert route update request")
@@ -30,6 +30,11 @@ public record AlertRouteUpdateRequest(
         @Schema(description = "Default board for unmapped systems", requiredMode = Schema.RequiredMode.REQUIRED,
                 example = "true")
         @NotNull(message = AlertRouteConstant.IS_DEFAULT_REQUIRED_MESSAGE)
-        Boolean isDefault
+        Boolean isDefault,
+
+        // Playbook the route's incident tickets are worked by; a full update, so null clears it.
+        @Schema(description = "Playbook the incidents of this route are worked by; null clears it", nullable = true,
+                example = "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c")
+        UUID playbookId
 ) {
 }

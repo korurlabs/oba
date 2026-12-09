@@ -151,11 +151,12 @@ class RunbookValidatorUnitTest {
         @Test
         @DisplayName("A runbook nothing uses can be deleted")
         void unusedRunbook_isDeletable() {
-            // Arrange: no drill ticket and no vulnerability names the runbook.
+            // Arrange: no drill ticket, vulnerability or playbook names the runbook.
             Runbook storedRunbook = storedRunbookAtVersion(0);
 
             // Act and Assert: the delete is not refused.
-            assertThatCode(() -> validator.ensureDeletable(storedRunbook, new ArrayList<>(), new ArrayList<>()))
+            assertThatCode(() -> validator.ensureDeletable(storedRunbook, new ArrayList<>(), new ArrayList<>(),
+                    new ArrayList<>()))
                     .doesNotThrowAnyException();
         }
 
@@ -167,7 +168,8 @@ class RunbookValidatorUnitTest {
             List<String> vulnerabilityKeys = List.of("KVE-01", "KVE-04");
 
             // Act and Assert: the delete is refused with 409 naming both vulnerabilities and no drill ticket.
-            assertThatThrownBy(() -> validator.ensureDeletable(storedRunbook, new ArrayList<>(), vulnerabilityKeys))
+            assertThatThrownBy(() -> validator.ensureDeletable(storedRunbook, new ArrayList<>(), vulnerabilityKeys,
+                    new ArrayList<>()))
                     .isInstanceOf(ConflictException.class)
                     .satisfies(exception -> {
                         ApplicationException conflict = (ApplicationException) exception;
@@ -179,6 +181,27 @@ class RunbookValidatorUnitTest {
         }
 
         @Test
+        @DisplayName("A runbook playbooks list is refused with their playbook keys")
+        void runbookListedByPlaybooks_isRefusedWithTheirKeys() {
+            // Arrange: two playbooks list the runbook, and no drill ticket or vulnerability names it.
+            Runbook storedRunbook = storedRunbookAtVersion(0);
+            List<String> playbookKeys = List.of("KPBK-01", "KPBK-03");
+
+            // Act and Assert: the delete is refused with 409 naming both playbooks.
+            assertThatThrownBy(() -> validator.ensureDeletable(storedRunbook, new ArrayList<>(), new ArrayList<>(),
+                    playbookKeys))
+                    .isInstanceOf(ConflictException.class)
+                    .satisfies(exception -> {
+                        ApplicationException conflict = (ApplicationException) exception;
+                        assertThat(conflict.getErrorCode())
+                                .isEqualTo(ExceptionDomainKazanError.STA_RUNBOOK_IN_USE.getCode());
+                        assertThat(conflict.getErrorValues()).containsEntry("playbookKeys", playbookKeys)
+                                .containsEntry("ticketKeys", List.of())
+                                .containsEntry("vulnerabilityKeys", List.of());
+                    });
+        }
+
+        @Test
         @DisplayName("A runbook open drill tickets use is refused with their ticket keys")
         void runbookUsedByOpenDrillTickets_isRefusedWithTheirKeys() {
             // Arrange: one open drill ticket uses the runbook.
@@ -186,7 +209,8 @@ class RunbookValidatorUnitTest {
             List<String> ticketKeys = List.of("OPS-02");
 
             // Act and Assert: the delete is refused with 409 naming the drill ticket.
-            assertThatThrownBy(() -> validator.ensureDeletable(storedRunbook, ticketKeys, new ArrayList<>()))
+            assertThatThrownBy(() -> validator.ensureDeletable(storedRunbook, ticketKeys, new ArrayList<>(),
+                    new ArrayList<>()))
                     .isInstanceOf(ConflictException.class)
                     .satisfies(exception -> assertThat(((ApplicationException) exception).getErrorValues())
                             .containsEntry("ticketKeys", ticketKeys));

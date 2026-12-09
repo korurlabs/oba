@@ -9,7 +9,12 @@ import {
   listAlertRoutes,
   updateAlertRoute,
 } from "../api";
-import type { AlertRouteCreateRequest, AlertRouteUpdateRequest } from "../schemas";
+import { isApiError } from "@oba/shared/api/axios";
+import {
+  ALERT_ROUTE_PLAYBOOK_NOT_FOUND_CODE,
+  type AlertRouteCreateRequest,
+  type AlertRouteUpdateRequest,
+} from "../schemas";
 import { ALERT_ROUTE_KEYS } from "./query-keys";
 
 export { ALERT_ROUTE_KEYS };
@@ -29,7 +34,14 @@ export function useAlertRoutes() {
  * text would hide. The shared API client keeps only that message, not the
  * status, so a duplicate system is caught in the dialog before the request is
  * sent; a concurrent duplicate still arrives here with the server's text.
+ * A playbook deleted while the dialog was open gets its own text, since the
+ * dialog marks the playbook field with it too.
  */
+
+function saveErrorMessage(error: Error, t: (key: string) => string): string {
+  if (isApiError(error, ALERT_ROUTE_PLAYBOOK_NOT_FOUND_CODE)) return t("errors.playbookNotFound");
+  return error.message || t("toast.saveError");
+}
 
 export function useCreateAlertRoute() {
   const queryClient = useQueryClient();
@@ -42,7 +54,7 @@ export function useCreateAlertRoute() {
       void queryClient.invalidateQueries({ queryKey: KEYS.all });
     },
     onError: (error: Error) => {
-      toast.error(error.message || t("toast.saveError"));
+      toast.error(saveErrorMessage(error, t));
     },
   });
 }
@@ -59,7 +71,7 @@ export function useUpdateAlertRoute() {
       void queryClient.invalidateQueries({ queryKey: KEYS.all });
     },
     onError: (error: Error) => {
-      toast.error(error.message || t("toast.saveError"));
+      toast.error(saveErrorMessage(error, t));
       // A row removed meanwhile must disappear from the table too.
       void queryClient.invalidateQueries({ queryKey: KEYS.all });
     },

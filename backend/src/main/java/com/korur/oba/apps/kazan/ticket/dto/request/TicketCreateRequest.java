@@ -102,6 +102,12 @@ public record TicketCreateRequest(
                 nullable = true, example = "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c")
         UUID controlId,
 
+        // Playbook the incident is worked by; only an INCIDENT ticket takes one.
+        @Schema(description = "Id of the playbook the incident is worked by; only for type INCIDENT, and it must "
+                + "be a playbook of this organization", nullable = true,
+                example = "7b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e")
+        UUID playbookId,
+
         // List of user identifiers to assign to this ticket.
         @Schema(description = "Assignee user ids", nullable = true)
         List<UUID> assigneeIds,

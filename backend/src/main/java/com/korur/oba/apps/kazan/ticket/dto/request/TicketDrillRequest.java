@@ -18,14 +18,16 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
 
 /**
  * The drill details of a DRILL ticket in a create or update request: the kind of test, the runbook a procedure
- * test follows, how often the drill repeats and the five fields of a chaos experiment. Sent only with type DRILL,
- * and always as a whole: a field left out is cleared.
+ * test follows, the playbook a response exercise works, how often the drill repeats and the five fields of a chaos
+ * experiment. Sent only with type DRILL, and always as a whole: a field left out is cleared.
  *
  * Which fields a drill must and may send depends on its type, so only their lengths are checked here; the drill
  * validator refuses a missing field (KAZ_VAL_093) and a field the type does not take (KAZ_VAL_094).
  *
  * @param type            the kind of test
- * @param runbookId       the runbook whose steps a procedure test performs; refused on a chaos experiment
+ * @param runbookId       the runbook whose steps a procedure test performs; refused on any other drill type
+ * @param playbookId      the playbook a response exercise works, or a chaos experiment's response under test;
+ *                        refused on a procedure test
  * @param intervalMonths  months from completion to the next drill, or null for a one-off drill
  * @param hypothesis      the steady state a chaos experiment expects to hold; refused on another drill type
  * @param scope           the targets and environment a chaos experiment may hit
@@ -38,7 +40,7 @@ public record TicketDrillRequest(
 
         // The kind of test, which decides the fields the drill needs. A DRILL ticket without it is refused by the
         // drill validator (KAZ_VAL_084), so the client learns that the ticket type needs a drill type.
-        @Schema(description = "Drill type: PROCEDURE_TEST or CHAOS_EXPERIMENT",
+        @Schema(description = "Drill type: PROCEDURE_TEST, RESPONSE_EXERCISE or CHAOS_EXPERIMENT",
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "PROCEDURE_TEST")
         TicketDrillType type,
 
@@ -46,6 +48,12 @@ public record TicketDrillRequest(
         @Schema(description = "Runbook id; required for PROCEDURE_TEST, refused otherwise", nullable = true,
                 example = "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d")
         UUID runbookId,
+
+        // The playbook a response exercise works, or the response a chaos experiment puts under test.
+        @Schema(description = "Playbook id; required for RESPONSE_EXERCISE, optional for CHAOS_EXPERIMENT as the "
+                + "response under test, refused for PROCEDURE_TEST", nullable = true,
+                example = "7b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e")
+        UUID playbookId,
 
         // Months from completion to the next drill ticket; null for a one-off drill.
         @Schema(description = "Months from completion to the next drill, 1 to 36; null for a one-off drill",

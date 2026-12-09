@@ -302,7 +302,13 @@
       "control": "Control",
       "noControl": "No control",
       "openControl": "Open {key}",
-      "controlNotFound": "This control no longer exists. Choose another control."
+      "controlNotFound": "This control no longer exists. Choose another control.",
+      "playbook": "Playbook",
+      "noPlaybook": "No playbook",
+      "openPlaybook": "Open {key}",
+      "deletedPlaybook": "Deleted playbook",
+      "playbookNotFound": "This playbook no longer exists. Choose another playbook.",
+      "playbooksLoadError": "The playbooks could not be loaded. Reload the page to try again."
     },
     "markdown": {
       "descriptionTooLong": "Description is too long after image URLs were added. Please shorten it."
@@ -428,6 +434,10 @@
       "typePlaceholder": "Choose a drill type",
       "runbook": "Runbook",
       "runbookPlaceholder": "Choose a runbook",
+      "playbook": "Playbook",
+      "playbookPlaceholder": "Choose a playbook",
+      "responseUnderTest": "Response under test (optional)",
+      "responseUnderTestPlaceholder": "No playbook",
       "interval": "Repeat every (months)",
       "intervalPlaceholder": "One-off",
       "intervalHint": "When this drill is done, the next drill ticket is due this many months later. Leave it empty for a one-off drill.",
@@ -444,10 +454,13 @@
       "previousTicket": "Previous drill",
       "nextTicket": "Next drill",
       "deletedRunbook": "Deleted runbook",
+      "deletedPlaybook": "Deleted playbook",
       "listsLoadError": "The runbooks could not be loaded. Reload the page to try again.",
+      "playbooksLoadError": "The playbooks could not be loaded. Reload the page to try again.",
       "intervalRange": "Enter a whole number of months from 1 to 36.",
       "typeRequired": "Choose a drill type.",
       "runbookRequired": "Choose a runbook.",
+      "playbookRequired": "Choose a playbook.",
       "hypothesisRequired": "Describe the hypothesis.",
       "scopeRequired": "Describe the scope.",
       "allowedFaultsRequired": "Describe the allowed faults.",
@@ -460,10 +473,12 @@
       "rollbackTooLong": "The rollback holds at most 5000 characters.",
       "types": {
         "PROCEDURE_TEST": "Procedure test",
+        "RESPONSE_EXERCISE": "Response exercise",
         "CHAOS_EXPERIMENT": "Chaos experiment"
       },
       "typeHints": {
         "PROCEDURE_TEST": "Can we carry out this task correctly? Follows a runbook, such as a backup restore or a certificate rotation.",
+        "RESPONSE_EXERCISE": "Do we handle this situation end to end? Works a playbook, such as a ransomware or phishing response or a full-site recovery.",
         "CHAOS_EXPERIMENT": "Does the system hold when this breaks? States the experiment, such as stopping a node or adding latency."
       }
     }
@@ -973,6 +988,8 @@
         "backlogStatusNotAllowed": "A ticket in the backlog can only be To Do. Move it to a sprint first, then change its status.",
         "incidentCloseRequiresRca": "An incident can only be set to Done once its root cause analysis (RCA) and lessons learned are filled in.",
         "controlNotFound": "The control is not a control of this organization. It may have been deleted; choose another control.",
+        "playbookNotFound": "The playbook is not a live playbook of this organization. It may have been deleted; choose another playbook.",
+        "playbookNotAllowed": "Only an incident ticket names a playbook this way. Change the type to Incident, or remove the playbook.",
         "movedToBoard": "Ticket moved to {key}"
       }
     },
@@ -1081,8 +1098,9 @@
     "tickets": "Tickets",
     "incidents": "Incidents",
     "vulnerabilities": "Vulnerabilities",
-    "disasterDrills": "Disaster Drills",
+    "drills": "Drills",
     "runbooks": "Runbooks",
+    "playbooks": "Playbooks",
     "backupRuns": "Backups",
     "compliance": "Compliance",
     "complianceScore": "Score",
@@ -1468,10 +1486,11 @@
   },
   "alertRoutes": {
     "title": "Alerts",
-    "subtitle": "Which board receives the incidents raised by each system's alerts.",
+    "subtitle": "Which board receives the incidents raised by each system's alerts, and the playbook the incident follows.",
     "columns": {
       "system": "System",
       "board": "Board",
+      "playbook": "Playbook",
       "default": "Default"
     },
     "add": "Add mapping",
@@ -1485,6 +1504,10 @@
       "board": "Board",
       "boardPlaceholder": "Choose a board",
       "boardSearch": "Search by name, prefix or id",
+      "playbook": "Playbook",
+      "playbookHint": "Optional. Incidents from this system's alerts carry this playbook for the agent that works them.",
+      "noPlaybook": "No playbook",
+      "playbookSearch": "Search by key or title",
       "default": "Default board for unmapped systems",
       "defaultHint": "Alerts without a mapped system go to this board."
     },
@@ -1492,7 +1515,9 @@
       "duplicate": "This system already has a board.",
       "systemRequired": "Enter the system.",
       "systemPattern": "Use 1 to 50 lowercase letters, digits and hyphens, starting with a letter or digit.",
-      "boardRequired": "Choose a board."
+      "boardRequired": "Choose a board.",
+      "playbookNotFound": "This playbook no longer exists. Choose another playbook.",
+      "playbooksLoadError": "The playbooks could not be loaded. Reload the page to try again."
     },
     "empty": "No mappings yet",
     "readOnly": "Only organization admins can change mappings.",
@@ -1594,19 +1619,23 @@
       "description": "You are a guest in {organization}, and guests do not see its vulnerabilities. An owner or admin of the organization can make you a member in Ulak."
     }
   },
-  "disasterDrills": {
-    "title": "Disaster Drills",
-    "description": "The drill tickets of your boards: the planned exercises that prove a runbook recovers your work, and the controls they prove.",
-    "emptyTitle": "No disaster drills yet",
+  "drills": {
+    "title": "Drills",
+    "description": "The drill tickets of your boards: procedure tests, response exercises and chaos experiments, and the controls they prove.",
+    "emptyTitle": "No drills yet",
     "emptyDescription": "Create a ticket of type Drill on a board, and it appears here.",
+    "typeFilter": {
+      "label": "Drill type",
+      "all": "All drill types"
+    },
     "noAccess": {
-      "title": "Disaster drills are for organization members",
-      "description": "You are a guest in {organization}, and guests do not see its disaster drills. An owner or admin of the organization can make you a member in Ulak."
+      "title": "Drills are for organization members",
+      "description": "You are a guest in {organization}, and guests do not see its drills. An owner or admin of the organization can make you a member in Ulak."
     }
   },
   "runbooks": {
     "title": "Runbooks",
-    "description": "The step-by-step procedures your disaster drills prove, each under its own key.",
+    "description": "The step-by-step procedures your drills and playbooks run, each under its own key.",
     "emptyTitle": "No runbooks yet",
     "emptyDescription": "Write a runbook with the steps that recover a system, and drills can run it.",
     "emptyDescriptionReader": "An owner or admin of the organization writes the runbooks.",
@@ -1657,9 +1686,10 @@
       "clear": "Clear search"
     },
     "inUse": {
-      "description": "{key} is still in use. Point these open drill tickets and vulnerabilities at another runbook first, then delete it.",
+      "description": "{key} is still in use. Point these open drill tickets, vulnerabilities and playbooks at another runbook first, then delete it.",
       "tickets": "Open drill tickets",
-      "vulnerabilities": "Vulnerabilities"
+      "vulnerabilities": "Vulnerabilities",
+      "playbooks": "Playbooks"
     },
     "notFound": {
       "title": "Runbook not found",
@@ -1675,7 +1705,7 @@
     "errors": {
       "notFound": "This runbook no longer exists.",
       "versionOutdated": "Someone else changed this runbook meanwhile. It has been reloaded; apply your change again.",
-      "inUse": "Open drill tickets or vulnerabilities use this runbook. Point them at another runbook first.",
+      "inUse": "Open drill tickets, vulnerabilities or playbooks use this runbook. Point them at another runbook first.",
       "notAllowed": "Your role in this organization does not allow this.",
       "invalid": "A field is not valid. Check the values and try again.",
       "titleRequired": "Enter a title.",
@@ -1694,6 +1724,85 @@
     "noAccess": {
       "title": "Runbooks are for organization members",
       "description": "You are a guest in {organization}, and guests do not see its runbooks. An owner or admin of the organization can make you a member in Ulak."
+    }
+  },
+  "playbooks": {
+    "title": "Playbooks",
+    "description": "The response to one scenario, such as ransomware or a lost region: the runbooks the agent may use. The agent picks which apply and their order; the description carries any guidance.",
+    "emptyTitle": "No playbooks yet",
+    "emptyDescription": "Write a playbook for a scenario, and alert routes, incidents and response exercises can name it.",
+    "emptyDescriptionReader": "An owner or admin of the organization writes the playbooks.",
+    "emptyFiltered": "No playbook matches this search",
+    "add": "New playbook",
+    "addDescription": "The key is given when you save, and it never changes.",
+    "editTitle": "Edit {key}",
+    "editDescription": "Change the title, the scenario or the runbooks. The agent picks which runbooks apply and their order; put any guidance in the scenario.",
+    "edit": "Edit",
+    "delete": "Delete",
+    "deleteTitle": "Delete {key}?",
+    "deleteConfirm": "{key} \"{title}\" leaves every list. Its key is never given to another playbook.",
+    "backToList": "All playbooks",
+    "editorUnknown": "Unknown",
+    "runbookCount": "{count, plural, one {# runbook} other {# runbooks}}",
+    "runbooksLoadError": "The runbooks could not be loaded. Reload the page to try again.",
+    "columns": {
+      "key": "Key",
+      "title": "Title",
+      "runbooks": "Runbooks",
+      "updatedAt": "Updated"
+    },
+    "fields": {
+      "title": "Title",
+      "description": "Scenario",
+      "descriptionHint": "The situation this playbook answers, how to recognise it and any guidance for the agent, such as \"contain first\", in Markdown. The agent picks the runbooks and their order.",
+      "runbooks": "Runbooks",
+      "runbooksHint": "1 to 20 runbooks the agent may choose from, each once. The agent decides which apply and in what order.",
+      "runbooksPlaceholder": "Choose runbooks"
+    },
+    "detail": {
+      "updatedAt": "Updated",
+      "updatedBy": "Updated by",
+      "noDescription": "No scenario.",
+      "noRunbooks": "Every runbook of this playbook was deleted. Edit it to add runbooks."
+    },
+    "filter": {
+      "search": "Search key or title",
+      "clearKey": "Show every playbook, not only {key}",
+      "clear": "Clear search"
+    },
+    "inUse": {
+      "description": "{key} is still in use. Point these open tickets and alert routes at another playbook first, then delete it.",
+      "tickets": "Open incident and drill tickets",
+      "alertRoutes": "Alert routes"
+    },
+    "notFound": {
+      "title": "Playbook not found",
+      "description": "This playbook was deleted, or it belongs to another organization."
+    },
+    "toast": {
+      "created": "{key} created",
+      "updated": "Playbook updated",
+      "deleted": "Playbook deleted",
+      "saveError": "The playbook could not be saved",
+      "deleteError": "The playbook could not be deleted"
+    },
+    "errors": {
+      "notFound": "This playbook no longer exists.",
+      "versionOutdated": "Someone else changed this playbook meanwhile. It has been reloaded; apply your change again.",
+      "inUse": "Open incident or drill tickets, or alert routes, use this playbook. Point them at another playbook first.",
+      "runbookNotFound": "A runbook of this playbook was deleted or belongs to another organization. Choose another runbook.",
+      "notAllowed": "Your role in this organization does not allow this.",
+      "invalid": "A field is not valid, or a runbook is listed twice. Check the values and try again.",
+      "titleRequired": "Enter a title.",
+      "titleTooLong": "The title can have at most 255 characters.",
+      "descriptionTooLong": "The scenario can have at most 20000 characters.",
+      "runbooksRequired": "Add at least one runbook.",
+      "runbooksTooMany": "A playbook holds at most 20 runbooks.",
+      "runbookRefused": "These runbooks cannot be used: {keys}. Remove them and choose others."
+    },
+    "noAccess": {
+      "title": "Playbooks are for organization members",
+      "description": "You are a guest in {organization}, and guests do not see its playbooks. An owner or admin of the organization can make you a member in Ulak."
     }
   },
   "backupRuns": {

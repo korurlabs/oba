@@ -37,7 +37,7 @@ public final class RunbookExceptionLogConstant {
     public static final String VERSION_OUTDATED = "Refused a change of runbook {} in organization {}: version {} "
             + "sent, {} stored";
 
-    // Logged when a delete is refused because open drill tickets or vulnerabilities still use the runbook.
+    // Logged when a delete is refused because open drill tickets, vulnerabilities or playbooks still use the runbook.
     public static final String RUNBOOK_IN_USE = "Runbook in use: runbookId={}, organizationId={}, ticketKeys={}, "
-            + "vulnerabilityKeys={}";
+            + "vulnerabilityKeys={}, playbookKeys={}";
 }

@@ -69,6 +69,16 @@ public record TicketUpdateRequest(
         @Schema(description = "Detach the control; wins over controlId", nullable = true, example = "false")
         Boolean clearControl,
 
+        // Playbook the incident is worked by; only an INCIDENT ticket takes one. A null playbookId alone keeps the
+        // stored playbook.
+        @Schema(description = "Id of the playbook the incident is worked by; only for type INCIDENT. Null keeps "
+                + "the current playbook", nullable = true, example = "7b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e")
+        UUID playbookId,
+
+        // True detaches the playbook; wins over playbookId.
+        @Schema(description = "Detach the playbook; wins over playbookId", nullable = true, example = "false")
+        Boolean clearPlaybook,
+
         // Parent ticket identifier for sub-task relationships.
         @Schema(description = "Parent ticket id", nullable = true)
         UUID parentTicketId,

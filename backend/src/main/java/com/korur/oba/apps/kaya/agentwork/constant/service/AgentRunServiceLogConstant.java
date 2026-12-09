@@ -24,8 +24,8 @@ public final class AgentRunServiceLogConstant {
     public static final String RUN_FINISHED =
             "Agent run finished: runId={}, ticketId={}, agentUserId={}, kind={}";
     public static final String DRILL_BUILD_FINISHED_WITHOUT_PULL_REQUEST =
-            "Drill build run finished without a pull request, ticket moved to review: runId={}, ticketId={}, "
-                    + "agentUserId={}";
+            "Build run of a ticket worked without a pull request (a drill, or an incident with a playbook) "
+                    + "finished, ticket moved to review: runId={}, ticketId={}, agentUserId={}";
     public static final String RUN_FAILED_BY_SESSION =
             "Agent run failed by its session: runId={}, ticketId={}, agentUserId={}, reason={}";
     public static final String RUN_RETRIED =

@@ -9,13 +9,13 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.ticket.dto.projection.AgentTicketProjection;
@@ -56,24 +56,27 @@ public class KazanAgentTicketReader implements AgentTicketReader {
     @Override
     @Transactional(readOnly = true)
     public Optional<AgentTicketView> findLive(UUID organizationId, UUID ticketId) {
+        // A run whose ticket row was removed names no ticket, so there is nothing to read.
         if (ticketId == null) {
             return Optional.empty();
         }
-        return ticketRepository.findAgentTickets(List.of(ticketId), organizationId).stream()
-                .map(KazanAgentTicketReader::toView)
-                .filter((AgentTicketView ticket) -> !ticket.deleted())
-                .findFirst();
+        // Read the ticket, deleted or not.
+        List<AgentTicketView> tickets = buildViews(organizationId, List.of(ticketId));
+        // Only a ticket that is still live gates new work.
+        return selectLive(tickets);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Map<UUID, AgentTicketView> findAllByIds(UUID organizationId, Collection<UUID> ticketIds) {
+        // Without IDs there is nothing to read, so no query runs.
         if (ticketIds.isEmpty()) {
             return Map.of();
         }
-        return ticketRepository.findAgentTickets(ticketIds, organizationId).stream()
-                .map(KazanAgentTicketReader::toView)
-                .collect(Collectors.toMap(AgentTicketView::id, Function.identity()));
+        // Read the tickets, deleted ones included.
+        List<AgentTicketView> tickets = buildViews(organizationId, ticketIds);
+        // Note each ticket under its ID.
+        return indexById(tickets);
     }
 
     @Override
@@ -82,10 +85,47 @@ public class KazanAgentTicketReader implements AgentTicketReader {
         return ticketAssigneeRepository.findUserIdsOfKind(ticketId, organizationId, UserKind.AGENT);
     }
 
+    private List<AgentTicketView> buildViews(UUID organizationId, Collection<UUID> ticketIds) {
+        List<AgentTicketProjection> rows = ticketRepository.findAgentTickets(ticketIds, organizationId);
+        List<AgentTicketView> views = new ArrayList<>();
+        for (AgentTicketProjection row : rows) {
+            views.add(toView(row));
+        }
+        return views;
+    }
+
+    /**
+     * A drill, and an incident worked by a playbook, run a procedure instead of changing code, so their build
+     * may finish without a pull request.
+     */
+    private static boolean isWithoutPullRequest(AgentTicketProjection row) {
+        TicketType type = TicketType.valueOf(row.getType());
+        if (type == TicketType.DRILL) {
+            return true;
+        }
+        return type == TicketType.INCIDENT && row.getIncidentPlaybookId() != null;
+    }
+
+    private static Optional<AgentTicketView> selectLive(List<AgentTicketView> tickets) {
+        for (AgentTicketView ticket : tickets) {
+            if (!ticket.deleted()) {
+                return Optional.of(ticket);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Map<UUID, AgentTicketView> indexById(List<AgentTicketView> tickets) {
+        Map<UUID, AgentTicketView> ticketsById = new HashMap<>();
+        for (AgentTicketView ticket : tickets) {
+            ticketsById.put(ticket.id(), ticket);
+        }
+        return ticketsById;
+    }
+
     private static AgentTicketView toView(AgentTicketProjection ticket) {
         return new AgentTicketView(ticket.getId(), ticket.getKey(), ticket.getTitle(), ticket.getDescription(),
                 AgentTicketStageMapper.toStage(TicketStatus.valueOf(ticket.getStatus())), ticket.getDeleted(),
-                ticket.getBoardId(), ticket.getOrganizationId(),
-                TicketType.valueOf(ticket.getType()) == TicketType.DRILL);
+                ticket.getBoardId(), ticket.getOrganizationId(), isWithoutPullRequest(ticket));
     }
 }

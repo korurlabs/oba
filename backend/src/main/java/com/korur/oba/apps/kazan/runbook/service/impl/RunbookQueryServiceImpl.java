@@ -47,7 +47,7 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-09
  */
 @Service
 @RequiredArgsConstructor
@@ -141,6 +141,19 @@ public class RunbookQueryServiceImpl implements RunbookQueryService {
         return keyOfEachRunbook;
     }
 
+    @Override
+    public Map<UUID, Runbook> getEntitiesByIds(UUID organizationId, Collection<UUID> runbookIds) {
+        // Record for how many runbooks another domain asks.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RUNBOOKS_BY_IDS_READING, organizationId,
+                runbookIds.size());
+        // Read the live runbooks of the organization among the IDs in one query and note each under its ID.
+        Map<UUID, Runbook> runbooksById = indexLiveRunbooks(organizationId, runbookIds);
+        // Record how many of them are live runbooks of the organization.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RUNBOOKS_BY_IDS_READ, organizationId,
+                runbooksById.size());
+        return runbooksById;
+    }
+
     private List<RunbookListResponse> buildRunbookList(List<Runbook> runbooks) {
         List<RunbookListResponse> runbookList = new ArrayList<>();
         // Describe every runbook in the order of the query, with how many steps it has.
@@ -168,6 +181,24 @@ public class RunbookQueryServiceImpl implements RunbookQueryService {
     }
 
     private Map<UUID, String> findKeyOfEachRunbook(UUID organizationId, Collection<UUID> runbookIds) {
+        Map<UUID, String> keyOfEachRunbook = new HashMap<>();
+        // Note the key of every live runbook of the organization; foreign and deleted ones stay out.
+        for (Runbook runbook : findLiveRunbooks(organizationId, runbookIds)) {
+            keyOfEachRunbook.put(runbook.getId(), runbook.getKey());
+        }
+        return keyOfEachRunbook;
+    }
+
+    private Map<UUID, Runbook> indexLiveRunbooks(UUID organizationId, Collection<UUID> runbookIds) {
+        Map<UUID, Runbook> runbooksById = new HashMap<>();
+        // Note every live runbook of the organization under its ID; foreign and deleted ones stay out.
+        for (Runbook runbook : findLiveRunbooks(organizationId, runbookIds)) {
+            runbooksById.put(runbook.getId(), runbook);
+        }
+        return runbooksById;
+    }
+
+    private List<Runbook> findLiveRunbooks(UUID organizationId, Collection<UUID> runbookIds) {
         Set<UUID> wanted = new LinkedHashSet<>();
         // A null entry names no runbook, so only real IDs are looked up.
         for (UUID runbookId : runbookIds) {
@@ -175,15 +206,10 @@ public class RunbookQueryServiceImpl implements RunbookQueryService {
                 wanted.add(runbookId);
             }
         }
-        Map<UUID, String> keyOfEachRunbook = new HashMap<>();
         // Without IDs there is nothing to look up, so no query runs.
         if (wanted.isEmpty()) {
-            return keyOfEachRunbook;
+            return List.of();
         }
-        // Note the key of every live runbook of the organization; foreign and deleted ones stay out.
-        for (Runbook runbook : runbookRepository.findByOrganizationIdAndIdIn(organizationId, wanted)) {
-            keyOfEachRunbook.put(runbook.getId(), runbook.getKey());
-        }
-        return keyOfEachRunbook;
+        return runbookRepository.findByOrganizationIdAndIdIn(organizationId, wanted);
     }
 }

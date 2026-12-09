@@ -330,6 +330,27 @@ class TicketDrillServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A response exercise's successor works the same playbook and names no runbook")
+        void recurringResponseExercise_copiesThePlaybook() {
+            // Arrange: the finished drill is a response exercise of a playbook.
+            UUID playbookId = UUID.randomUUID();
+            previousTicket.setDrill(TicketDrill.builder().type(TicketDrillType.RESPONSE_EXERCISE).intervalMonths(12)
+                    .playbookId(playbookId).build());
+            when(appAccessQueryService.findUserIdsWithAppAccess(eq(organizationId), eq(App.KAZAN), anyCollection()))
+                    .thenReturn(Set.of(agent.getId(), reviewer.getId()));
+
+            // Act
+            Ticket nextTicket = ticketDrillService.openNextDrillTicket(organizationId, previousTicket.getId(),
+                    dueDate);
+
+            // Assert: the next exercise rehearses the same response.
+            TicketDrill nextDrill = nextTicket.getDrill();
+            assertThat(nextDrill.getType()).isEqualTo(TicketDrillType.RESPONSE_EXERCISE);
+            assertThat(nextDrill.getPlaybookId()).isEqualTo(playbookId);
+            assertThat(nextDrill.getRunbookId()).isNull();
+        }
+
+        @Test
         @DisplayName("The description is copied verbatim, so the server adds no runbook text")
         void recurringDrill_copiesTheDescriptionVerbatim() {
             // Arrange

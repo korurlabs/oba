@@ -46,7 +46,7 @@ class TicketCreateRequestUnitTest {
 
     private TicketCreateRequest request(MissionRank missionRank) {
         return new TicketCreateRequest("Title", null, TicketType.FEATURE, TicketPriority.MEDIUM, TicketStatus.TODO,
-                null, missionRank, null, null, null, null, null, null, null, null, null, null, null, null, null);
+                null, missionRank, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     @Test
@@ -77,10 +77,10 @@ class TicketCreateRequestUnitTest {
     }
 
     private TicketCreateRequest drillRequest(Integer intervalMonths) {
-        TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.PROCEDURE_TEST, UUID.randomUUID(),
+        TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.PROCEDURE_TEST, UUID.randomUUID(), null,
                 intervalMonths, null, null, null, null, null);
         return new TicketCreateRequest("Title", null, TicketType.DRILL, TicketPriority.MEDIUM, TicketStatus.TODO,
-                null, MissionRank.M, null, null, null, null, null, null, null, null, null, null, null, null, drill);
+                null, MissionRank.M, null, null, null, null, null, null, null, null, null, null, null, null, null, drill);
     }
 
     @ParameterizedTest
@@ -118,10 +118,10 @@ class TicketCreateRequestUnitTest {
 
     private TicketCreateRequest chaosRequest(String hypothesis, String scope, String allowedFaults,
                                              String abortConditions, String rollback) {
-        TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.CHAOS_EXPERIMENT, null, null, hypothesis,
+        TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.CHAOS_EXPERIMENT, null, null, null, hypothesis,
                 scope, allowedFaults, abortConditions, rollback);
         return new TicketCreateRequest("Title", null, TicketType.DRILL, TicketPriority.MEDIUM, TicketStatus.TODO,
-                null, MissionRank.M, null, null, null, null, null, null, null, null, null, null, null, null, drill);
+                null, MissionRank.M, null, null, null, null, null, null, null, null, null, null, null, null, null, drill);
     }
 
     @Test

@@ -83,6 +83,9 @@ public final class RunbookConstant {
     // Names the keys of the vulnerabilities that still use a runbook an admin tries to delete.
     public static final String FIELD_VULNERABILITY_KEYS = "vulnerabilityKeys";
 
+    // Names the keys of the playbooks that still list a runbook an admin tries to delete.
+    public static final String FIELD_PLAYBOOK_KEYS = "playbookKeys";
+
     // -------------------------------------------------------------------------
     // Limits
     // -------------------------------------------------------------------------

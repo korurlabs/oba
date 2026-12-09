@@ -42,6 +42,8 @@ import com.korur.oba.apps.kazan.board.service.BoardAccessService;
 import com.korur.oba.apps.kazan.board.service.BoardMemberQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.runbook.entity.Runbook;
+import com.korur.oba.apps.kazan.playbook.entity.Playbook;
+import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
 import com.korur.oba.apps.kazan.sprint.entity.Sprint;
 import com.korur.oba.apps.kazan.sprint.service.SprintQueryService;
@@ -124,6 +126,8 @@ public class TicketQueryServiceImpl implements TicketQueryService {
     private final TicketValidator ticketValidator;
     private final TicketMapper ticketMapper;
     private final RunbookQueryService runbookQueryService;
+    // Names the playbook an incident or a drill is worked by.
+    private final PlaybookQueryService playbookQueryService;
     private final BoardHelper boardHelper;
     private final BoardAccessService boardAccessService;
     private final BoardMemberQueryService boardMemberQueryService;
@@ -155,7 +159,10 @@ public class TicketQueryServiceImpl implements TicketQueryService {
                 ticket.getId());
         // A DRILL ticket names its runbook and its previous and next drill tickets; any other ticket has none.
         TicketDrillResponse drill = buildDrillResponse(ticket);
-        TicketDetailResponse detail = ticketMapper.toDetailResponse(ticket, drill, complianceLinks);
+        // An INCIDENT ticket names the playbook it is worked by, while that playbook is live.
+        Playbook incidentPlaybook = findLiveIncidentPlaybook(ticket);
+        TicketDetailResponse detail = ticketMapper.toDetailResponse(ticket, drill, incidentPlaybook,
+                complianceLinks);
         // Record that the detail was built.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKET_DETAIL_BUILT,
                 ticket.getId());
@@ -163,22 +170,51 @@ public class TicketQueryServiceImpl implements TicketQueryService {
     }
 
     /**
-     * The drill details of a DRILL ticket with the runbook and the neighbouring tickets named; null for any other
-     * ticket. A finished drill may outlive its runbook or its previous ticket, so one that is gone is named by its
-     * id alone and the detail still opens.
+     * The drill details of a DRILL ticket with the runbook or playbook and the neighbouring tickets named; null for
+     * any other ticket. A finished drill may outlive its runbook, its playbook or its previous ticket, so one that
+     * is gone is named by its id alone and the detail still opens.
      */
     private TicketDrillResponse buildDrillResponse(Ticket ticket) {
         TicketDrill drill = ticket.getDrill();
         if (drill == null) {
             return null;
         }
-        Runbook runbook = findLiveRunbook(ticket.getBoard().getOrganizationId(), drill.getRunbookId());
+        UUID organizationId = ticket.getBoard().getOrganizationId();
+        Runbook runbook = findLiveRunbook(organizationId, drill.getRunbookId());
+        Playbook playbook = findLivePlaybook(organizationId, drill.getPlaybookId());
         Ticket previousTicket = null;
         if (drill.getPreviousTicketId() != null) {
             previousTicket = ticketRepository.findById(drill.getPreviousTicketId()).orElse(null);
         }
         Ticket nextTicket = ticketRepository.findFirstByDrill_PreviousTicketId(ticket.getId()).orElse(null);
-        return ticketMapper.toDrillResponse(drill, runbook, previousTicket, nextTicket);
+        return ticketMapper.toDrillResponse(drill, runbook, playbook, previousTicket, nextTicket);
+    }
+
+    /**
+     * The playbook an incident ticket is worked by while it is live; null when the ticket holds no incident
+     * details, names no playbook, or names one deleted since.
+     */
+    private Playbook findLiveIncidentPlaybook(Ticket ticket) {
+        // A ticket without incident details, or an incident without a playbook, needs no read.
+        if (ticket.getIncident() == null || ticket.getIncident().getPlaybookId() == null) {
+            return null;
+        }
+        return findLivePlaybook(ticket.getBoard().getOrganizationId(), ticket.getIncident().getPlaybookId());
+    }
+
+    /**
+     * The playbook an incident or a drill names while it is a live playbook of the organization; null when none is
+     * named and for a playbook deleted since.
+     */
+    private Playbook findLivePlaybook(UUID organizationId, UUID playbookId) {
+        // A ticket that names no playbook needs no read.
+        if (playbookId == null) {
+            return null;
+        }
+        Map<UUID, Playbook> livePlaybooks = playbookQueryService.getEntitiesByIds(organizationId,
+                List.of(playbookId));
+        // A deleted playbook is missing from the answer, so the ticket names it by its id alone.
+        return livePlaybooks.get(playbookId);
     }
 
     /**
@@ -316,6 +352,20 @@ public class TicketQueryServiceImpl implements TicketQueryService {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.OPEN_DRILL_TICKETS_FOUND,
                 organizationId, runbookId, openDrillKeys.size());
         return openDrillKeys;
+    }
+
+    @Override
+    public List<String> getOpenKeysByPlaybookId(UUID organizationId, UUID playbookId) {
+        // Record which playbook the delete check asks about.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.OPEN_PLAYBOOK_TICKETS_FINDING,
+                organizationId, playbookId);
+        // A DONE ticket is history, so only the incidents and drills still to be worked hold the playbook back.
+        List<String> openTicketKeys = ticketRepository.findKeysByOrganizationIdAndPlaybookIdAndStatusNot(
+                organizationId, playbookId, TicketStatus.DONE);
+        // Record how many open tickets are still worked by the playbook.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.OPEN_PLAYBOOK_TICKETS_FOUND,
+                organizationId, playbookId, openTicketKeys.size());
+        return openTicketKeys;
     }
 
     @Override

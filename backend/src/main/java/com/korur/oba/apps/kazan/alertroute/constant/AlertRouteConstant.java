@@ -21,6 +21,11 @@ public final class AlertRouteConstant {
     public static final String FIELD_SYSTEM_KEY = "systemKey";
 
     /**
+     * Field name constant for the playbook ID of a route.
+     */
+    public static final String FIELD_PLAYBOOK_ID = "playbookId";
+
+    /**
      * Longest system key; the column and the check constraint use the same limit.
      */
     public static final int SYSTEM_KEY_MAX_LENGTH = 50;

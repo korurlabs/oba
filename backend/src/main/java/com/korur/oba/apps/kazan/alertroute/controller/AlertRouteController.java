@@ -104,6 +104,7 @@ public class AlertRouteController {
             @ApiResponse(responseCode = "404", description = "Board not found or of another organization (KAZ_NOT_001), "
                     + "or not a member of it (KAZ_NOT_002)"),
             @ApiResponse(responseCode = "409", description = "The system already has a board (KAZ_STA_012)"),
+            @ApiResponse(responseCode = "422", description = "The playbook is no live playbook of the organization (KAZ_VAL_095)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<AlertRouteResponse>> createAlertRoute(
@@ -122,11 +123,11 @@ public class AlertRouteController {
     }
 
     /**
-     * Changes the board and the default flag of an alert route.
+     * Changes the board, the default flag and the playbook of an alert route.
      */
     @PutMapping("/{routeId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
-    @Operation(summary = "Update alert route", description = "Changes the board and the default flag; organization admins only")
+    @Operation(summary = "Update alert route", description = "Changes the board, the default flag and the playbook; organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Invalid request, or missing or malformed X-Organization-ID header"),
@@ -135,6 +136,7 @@ public class AlertRouteController {
                     + "ORG_SEC_005), or board role too low (KAZ_SEC_002)"),
             @ApiResponse(responseCode = "404", description = "Alert route (KAZ_NOT_012) or board (KAZ_NOT_001) not found "
                     + "or of another organization, or not a member of the board (KAZ_NOT_002)"),
+            @ApiResponse(responseCode = "422", description = "The playbook is no live playbook of the organization (KAZ_VAL_095)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<AlertRouteResponse>> updateAlertRoute(

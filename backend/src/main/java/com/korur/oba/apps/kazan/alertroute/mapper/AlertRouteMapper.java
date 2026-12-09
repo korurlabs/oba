@@ -10,6 +10,8 @@ import org.mapstruct.Mapping;
 // 3. Java SDK
 
 // 4. Internal
+import com.korur.oba.apps.kazan.alertroute.dto.internal.AlertRouteTarget;
+import com.korur.oba.apps.kazan.alertroute.dto.projection.AlertRouteBoardProjection;
 import com.korur.oba.apps.kazan.alertroute.dto.projection.AlertRouteListProjection;
 import com.korur.oba.apps.kazan.alertroute.dto.request.AlertRouteCreateRequest;
 import com.korur.oba.apps.kazan.alertroute.dto.response.AlertRouteResponse;
@@ -26,7 +28,8 @@ public interface AlertRouteMapper {
      *
      * The board comes from the board access check, the organization from the
      * checked request header and the default flag from the default handling, all
-     * in the service, so none is mapped here.
+     * in the service, so none is mapped here. The playbook id is mapped as sent; the
+     * service checks it before the entity is built.
      */
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
@@ -37,16 +40,12 @@ public interface AlertRouteMapper {
     AlertRoute toEntity(AlertRouteCreateRequest request);
 
     /**
-     * Maps an alert route entity to a response DTO.
-     */
-    @Mapping(source = "board.id", target = "boardId")
-    @Mapping(source = "board.name", target = "boardName")
-    @Mapping(source = "board.prefix", target = "boardPrefix")
-    @Mapping(source = "board.color", target = "boardColor")
-    AlertRouteResponse toResponse(AlertRoute alertRoute);
-
-    /**
-     * Maps a listed alert route row, board fields included, to a response DTO.
+     * Maps a listed alert route row, board and playbook fields included, to a response DTO.
      */
     AlertRouteResponse toResponse(AlertRouteListProjection route);
+
+    /**
+     * Maps the routing columns of one alert route to where its alerts go.
+     */
+    AlertRouteTarget toTarget(AlertRouteBoardProjection route);
 }

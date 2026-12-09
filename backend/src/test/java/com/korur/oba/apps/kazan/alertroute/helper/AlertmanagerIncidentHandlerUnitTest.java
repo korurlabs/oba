@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.alertroute.helper;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -13,6 +14,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -30,6 +32,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.alertroute.constant.service.AlertmanagerIncidentServiceLogConstant;
+import com.korur.oba.apps.kazan.alertroute.dto.internal.AlertRouteTarget;
 import com.korur.oba.apps.kazan.alertroute.helper.AlertmanagerIncidentHandler;
 import com.korur.oba.apps.kazan.alertroute.mapper.AlertmanagerIncidentMapper;
 import com.korur.oba.apps.kazan.alertroute.service.AlertRouteQueryService;
@@ -76,6 +79,8 @@ class AlertmanagerIncidentHandlerUnitTest {
     private UUID fabrikamBoard;
     private UUID kagiBoard;
     private UUID defaultBoard;
+    private UUID fabrikamPlaybook;
+    private UUID defaultPlaybook;
     private SystemActor actor;
 
     @BeforeEach
@@ -83,6 +88,8 @@ class AlertmanagerIncidentHandlerUnitTest {
         fabrikamBoard = UUID.randomUUID();
         kagiBoard = UUID.randomUUID();
         defaultBoard = UUID.randomUUID();
+        fabrikamPlaybook = UUID.randomUUID();
+        defaultPlaybook = UUID.randomUUID();
         actor = SystemActor.builder().name("Alertmanager").type(SystemActorType.ALERTMANAGER).build();
         handler = new AlertmanagerIncidentHandler(systemActorQueryService, alertRouteQueryService,
                 alertRouteValidator, new AlertmanagerIncidentMapper(), ticketService, loggingService);
@@ -90,10 +97,11 @@ class AlertmanagerIncidentHandlerUnitTest {
 
     private void stubRoutes(boolean withDefault) {
         when(systemActorQueryService.findByType(SystemActorType.ALERTMANAGER)).thenReturn(Optional.of(actor));
-        when(alertRouteQueryService.getBoardIdsBySystem(organizationId))
-                .thenReturn(Map.of("fabrikam", fabrikamBoard, "kagi", kagiBoard));
-        when(alertRouteQueryService.getDefaultBoardId(organizationId))
-                .thenReturn(withDefault ? Optional.of(defaultBoard) : Optional.empty());
+        when(alertRouteQueryService.getRoutesBySystem(organizationId))
+                .thenReturn(Map.of("fabrikam", new AlertRouteTarget(fabrikamBoard, fabrikamPlaybook),
+                        "kagi", new AlertRouteTarget(kagiBoard, null)));
+        when(alertRouteQueryService.getDefaultRoute(organizationId))
+                .thenReturn(withDefault ? Optional.of(new AlertRouteTarget(defaultBoard, defaultPlaybook)) : Optional.empty());
     }
 
     private static AlertmanagerAlertRequest alert(String status, String fingerprint, String system) {
@@ -116,15 +124,15 @@ class AlertmanagerIncidentHandlerUnitTest {
     @Test
     void handle_mappedSystem_reportsEachWithActorAndMappedBoard() {
         stubRoutes(true);
-        when(ticketService.reportIncident(eq(actor), eq(organizationId), eq(fabrikamBoard), any(IncidentReport.class), eq(true)))
+        when(ticketService.reportIncident(eq(actor), eq(organizationId), eq(fabrikamBoard), any(), any(IncidentReport.class), eq(true)))
                 .thenReturn(IncidentOutcome.CREATED);
 
         AlertmanagerWebhookResponse response = handler.handle(organizationId, request(firingAlerts(2, "fabrikam")));
 
         assertThat(response).isEqualTo(new AlertmanagerWebhookResponse(2, 0));
-        verify(ticketService).reportIncident(eq(actor), eq(organizationId), eq(fabrikamBoard),
+        verify(ticketService).reportIncident(eq(actor), eq(organizationId), eq(fabrikamBoard), any(),
                 argThat((IncidentReport report) -> "fp0".equals(report.key())), eq(true));
-        verify(ticketService).reportIncident(eq(actor), eq(organizationId), eq(fabrikamBoard),
+        verify(ticketService).reportIncident(eq(actor), eq(organizationId), eq(fabrikamBoard), any(),
                 argThat((IncidentReport report) -> "fp1".equals(report.key())), eq(true));
         verify(loggingService, never()).warn(any(), any(),
                 eq(AlertmanagerIncidentServiceLogConstant.ALERT_SYSTEM_NOT_ROUTED), any(Object[].class));
@@ -133,21 +141,21 @@ class AlertmanagerIncidentHandlerUnitTest {
     @Test
     void handle_systemWithPaddingAndCase_goesToMappedBoard() {
         stubRoutes(true);
-        when(ticketService.reportIncident(any(), eq(organizationId), any(), any(), eq(true))).thenReturn(IncidentOutcome.CREATED);
+        when(ticketService.reportIncident(any(), eq(organizationId), any(), any(), any(), eq(true))).thenReturn(IncidentOutcome.CREATED);
 
         handler.handle(organizationId, request(List.of(alert("firing", "a", " Fabrikam "))));
 
-        verify(ticketService).reportIncident(eq(actor), eq(organizationId), eq(fabrikamBoard), any(), eq(true));
+        verify(ticketService).reportIncident(eq(actor), eq(organizationId), eq(fabrikamBoard), any(), any(), eq(true));
     }
 
     @Test
     void handle_unknownSystem_goesToDefaultBoardWithWarn() {
         stubRoutes(true);
-        when(ticketService.reportIncident(any(), eq(organizationId), any(), any(), eq(true))).thenReturn(IncidentOutcome.CREATED);
+        when(ticketService.reportIncident(any(), eq(organizationId), any(), any(), any(), eq(true))).thenReturn(IncidentOutcome.CREATED);
 
         handler.handle(organizationId, request(List.of(alert("firing", "a", "unknown"))));
 
-        verify(ticketService).reportIncident(eq(actor), eq(organizationId), eq(defaultBoard), any(), eq(true));
+        verify(ticketService).reportIncident(eq(actor), eq(organizationId), eq(defaultBoard), any(), any(), eq(true));
         verify(loggingService).warn(any(), eq(LogLayer.SERVICE),
                 eq(AlertmanagerIncidentServiceLogConstant.ALERT_SYSTEM_NOT_ROUTED), eq("a"), eq("unknown"));
     }
@@ -155,11 +163,11 @@ class AlertmanagerIncidentHandlerUnitTest {
     @Test
     void handle_missingOrBlankSystem_goesToDefaultBoardLoggedAsNone() {
         stubRoutes(true);
-        when(ticketService.reportIncident(any(), eq(organizationId), any(), any(), eq(true))).thenReturn(IncidentOutcome.CREATED);
+        when(ticketService.reportIncident(any(), eq(organizationId), any(), any(), any(), eq(true))).thenReturn(IncidentOutcome.CREATED);
 
         handler.handle(organizationId, request(List.of(alert("firing", "a", null), alert("firing", "b", "  "))));
 
-        verify(ticketService, times(2)).reportIncident(eq(actor), eq(organizationId), eq(defaultBoard), any(), eq(true));
+        verify(ticketService, times(2)).reportIncident(eq(actor), eq(organizationId), eq(defaultBoard), any(), any(), eq(true));
         verify(loggingService).warn(any(), eq(LogLayer.SERVICE),
                 eq(AlertmanagerIncidentServiceLogConstant.ALERT_SYSTEM_NOT_ROUTED), eq("a"), eq("none"));
         verify(loggingService).warn(any(), eq(LogLayer.SERVICE),
@@ -192,34 +200,34 @@ class AlertmanagerIncidentHandlerUnitTest {
     @Test
     void handle_twoSystems_reportsToTwoBoardsAndReadsMapOnce() {
         stubRoutes(true);
-        when(ticketService.reportIncident(any(), eq(organizationId), any(), any(), eq(true))).thenReturn(IncidentOutcome.CREATED);
+        when(ticketService.reportIncident(any(), eq(organizationId), any(), any(), any(), eq(true))).thenReturn(IncidentOutcome.CREATED);
 
         handler.handle(organizationId, request(List.of(alert("firing", "a", "fabrikam"), alert("firing", "b", "kagi"))));
 
-        verify(ticketService).reportIncident(eq(actor), eq(organizationId), eq(fabrikamBoard), any(), eq(true));
-        verify(ticketService).reportIncident(eq(actor), eq(organizationId), eq(kagiBoard), any(), eq(true));
-        verify(alertRouteQueryService, times(1)).getBoardIdsBySystem(organizationId);
-        verify(alertRouteQueryService, times(1)).getDefaultBoardId(organizationId);
+        verify(ticketService).reportIncident(eq(actor), eq(organizationId), eq(fabrikamBoard), any(), any(), eq(true));
+        verify(ticketService).reportIncident(eq(actor), eq(organizationId), eq(kagiBoard), any(), any(), eq(true));
+        verify(alertRouteQueryService, times(1)).getRoutesBySystem(organizationId);
+        verify(alertRouteQueryService, times(1)).getDefaultRoute(organizationId);
     }
 
     @Test
     void handle_mixedOutcomes_countsCreatedAndIgnored() {
         stubRoutes(true);
-        when(ticketService.reportIncident(any(), eq(organizationId), any(), any(), eq(true)))
+        when(ticketService.reportIncident(any(), eq(organizationId), any(), any(), any(), eq(true)))
                 .thenReturn(IncidentOutcome.CREATED, IncidentOutcome.IGNORED);
 
         AlertmanagerWebhookResponse response = handler.handle(organizationId, request(List.of(
                 alert("firing", "fp1", "kagi"), alert("firing", "fp2", "kagi"), alert("resolved", "fp3", "kagi"))));
 
         assertThat(response).isEqualTo(new AlertmanagerWebhookResponse(1, 2));
-        verify(ticketService, times(2)).reportIncident(any(), eq(organizationId), any(), any(), eq(true));
+        verify(ticketService, times(2)).reportIncident(any(), eq(organizationId), any(), any(), any(), eq(true));
     }
 
     @Test
     void handle_twelveAlertsOverTwoBoards_capCountsAcrossBoards() {
         stubRoutes(true);
-        when(ticketService.reportIncident(any(), eq(organizationId), any(), any(), eq(true))).thenReturn(IncidentOutcome.CREATED);
-        when(ticketService.reportIncident(any(), eq(organizationId), any(), any(), eq(false))).thenReturn(IncidentOutcome.IGNORED);
+        when(ticketService.reportIncident(any(), eq(organizationId), any(), any(), any(), eq(true))).thenReturn(IncidentOutcome.CREATED);
+        when(ticketService.reportIncident(any(), eq(organizationId), any(), any(), any(), eq(false))).thenReturn(IncidentOutcome.IGNORED);
         List<AlertmanagerAlertRequest> alerts = new ArrayList<>();
         for (int index = 0; index < 12; index++) {
             alerts.add(alert("firing", "fp" + index, index % 2 == 0 ? "fabrikam" : "kagi"));
@@ -228,9 +236,9 @@ class AlertmanagerIncidentHandlerUnitTest {
         AlertmanagerWebhookResponse response = handler.handle(organizationId, request(alerts));
 
         assertThat(response).isEqualTo(new AlertmanagerWebhookResponse(10, 2));
-        verify(ticketService, times(10)).reportIncident(any(), eq(organizationId), any(), any(), eq(true));
-        verify(ticketService, times(2)).reportIncident(any(), eq(organizationId), any(), any(), eq(false));
-        verify(ticketService, times(12)).reportIncident(any(), eq(organizationId), any(), any(), anyBoolean());
+        verify(ticketService, times(10)).reportIncident(any(), eq(organizationId), any(), any(), any(), eq(true));
+        verify(ticketService, times(2)).reportIncident(any(), eq(organizationId), any(), any(), any(), eq(false));
+        verify(ticketService, times(12)).reportIncident(any(), eq(organizationId), any(), any(), any(), anyBoolean());
         verify(loggingService, times(2)).warn(any(), eq(LogLayer.SERVICE),
                 eq(AlertmanagerIncidentServiceLogConstant.ALERT_TICKET_CAP_REACHED), any(), any(), eq(10));
     }
@@ -287,26 +295,74 @@ class AlertmanagerIncidentHandlerUnitTest {
     @Test
     void handle_boundOrganization_readsMapAndDefaultOfThatOrganizationOnly() {
         stubRoutes(true);
-        when(ticketService.reportIncident(any(), eq(organizationId), any(), any(), eq(true)))
+        when(ticketService.reportIncident(any(), eq(organizationId), any(), any(), any(), eq(true)))
                 .thenReturn(IncidentOutcome.CREATED);
 
         handler.handle(organizationId, request(firingAlerts(1, "unmapped")));
 
-        verify(alertRouteQueryService).getBoardIdsBySystem(organizationId);
-        verify(alertRouteQueryService).getDefaultBoardId(organizationId);
-        verify(ticketService).reportIncident(eq(actor), eq(organizationId), eq(defaultBoard), any(), eq(true));
+        verify(alertRouteQueryService).getRoutesBySystem(organizationId);
+        verify(alertRouteQueryService).getDefaultRoute(organizationId);
+        verify(ticketService).reportIncident(eq(actor), eq(organizationId), eq(defaultBoard), any(), any(), eq(true));
     }
 
     @Test
     void handle_organizationWithoutDefault_unmappedAlertIsNotFiledOnAnotherOrganizationsDefault() {
         when(systemActorQueryService.findByType(SystemActorType.ALERTMANAGER)).thenReturn(Optional.of(actor));
-        when(alertRouteQueryService.getBoardIdsBySystem(organizationId)).thenReturn(Map.of("kagi", kagiBoard));
-        when(alertRouteQueryService.getDefaultBoardId(organizationId)).thenReturn(Optional.empty());
+        when(alertRouteQueryService.getRoutesBySystem(organizationId)).thenReturn(Map.of("kagi", new AlertRouteTarget(kagiBoard, null)));
+        when(alertRouteQueryService.getDefaultRoute(organizationId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> handler.handle(organizationId, request(firingAlerts(1, "unmapped"))))
                 .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
                         assertThat(exception.getErrorCode()).isEqualTo("KAZ_NOT_001"));
 
-        verify(ticketService, never()).reportIncident(any(), any(), any(), any(), anyBoolean());
+        verify(ticketService, never()).reportIncident(any(), any(), any(), any(), any(), anyBoolean());
+    }
+
+    @Test
+    @DisplayName("An alert of a mapped system opens its incident with the playbook of the system's route")
+    void handle_mappedSystemWithPlaybook_reportsTheRoutesPlaybook() {
+        // Arrange: the fabrikam route names a playbook.
+        stubRoutes(true);
+        when(ticketService.reportIncident(any(), eq(organizationId), any(), any(), any(), eq(true)))
+                .thenReturn(IncidentOutcome.CREATED);
+
+        // Act: a fabrikam alert fires.
+        handler.handle(organizationId, request(firingAlerts(1, "fabrikam")));
+
+        // Assert: the incident is reported with the route's board and playbook.
+        verify(ticketService).reportIncident(eq(actor), eq(organizationId), eq(fabrikamBoard), eq(fabrikamPlaybook),
+                any(), eq(true));
+    }
+
+    @Test
+    @DisplayName("An alert of an unmapped system opens its incident with the playbook of the default route")
+    void handle_unmappedSystem_reportsTheDefaultRoutesPlaybook() {
+        // Arrange: the default route names a playbook.
+        stubRoutes(true);
+        when(ticketService.reportIncident(any(), eq(organizationId), any(), any(), any(), eq(true)))
+                .thenReturn(IncidentOutcome.CREATED);
+
+        // Act: an alert of an unknown system fires.
+        handler.handle(organizationId, request(firingAlerts(1, "unknown")));
+
+        // Assert: the incident is reported with the default board and its playbook.
+        verify(ticketService).reportIncident(eq(actor), eq(organizationId), eq(defaultBoard), eq(defaultPlaybook),
+                any(), eq(true));
+    }
+
+    @Test
+    @DisplayName("An alert of a route without a playbook opens its incident without one")
+    void handle_routeWithoutPlaybook_reportsNoPlaybook() {
+        // Arrange: the kagi route names no playbook.
+        stubRoutes(true);
+        when(ticketService.reportIncident(any(), eq(organizationId), any(), any(), any(), eq(true)))
+                .thenReturn(IncidentOutcome.CREATED);
+
+        // Act: a kagi alert fires.
+        handler.handle(organizationId, request(firingAlerts(1, "kagi")));
+
+        // Assert: the incident is reported with the kagi board and no playbook.
+        verify(ticketService).reportIncident(eq(actor), eq(organizationId), eq(kagiBoard), isNull(), any(),
+                eq(true));
     }
 }
