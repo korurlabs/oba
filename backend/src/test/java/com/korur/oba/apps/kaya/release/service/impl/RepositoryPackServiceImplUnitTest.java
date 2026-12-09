@@ -456,7 +456,7 @@ class RepositoryPackServiceImplUnitTest {
             // Neither they nor their ancestors have an approved version, so the connect is refused.
             ConflictException nothingApproved = new ConflictException(ExceptionDomainKayaError.RELEASE_NOTHING_APPROVED);
             doThrow(nothingApproved).when(releaseValidator)
-                    .ensureAnyPackApproved(actor, organizationId, Set.of(low.getId(), high.getId()));
+                    .ensureAtLeastOnePackOfFirstReleaseIsApproved(actor, organizationId, Set.of(low.getId(), high.getId()));
 
             // Act: the owner connects the repository.
             ConflictException refusal = assertThrows(ConflictException.class, () -> service.createRepository(actor, organizationId, CREATE));
@@ -466,7 +466,7 @@ class RepositoryPackServiceImplUnitTest {
             InOrder refusalOrder = inOrder(releaseService, releaseValidator);
             refusalOrder.verify(releaseService).lockOwner(low.getId());
             refusalOrder.verify(releaseService).lockOwner(high.getId());
-            refusalOrder.verify(releaseValidator).ensureAnyPackApproved(any(), any(), any());
+            refusalOrder.verify(releaseValidator).ensureAtLeastOnePackOfFirstReleaseIsApproved(any(), any(), any());
             verify(repositoryService, never()).createRepository(any(), any(), any());
             verify(releaseService, never()).lockReleases(any());
             verify(releaseService, never()).releaseRepository(any(), any(), any());
@@ -529,7 +529,7 @@ class RepositoryPackServiceImplUnitTest {
             InOrder lockOrder = inOrder(releaseService, releaseValidator, repositoryService);
             lockOrder.verify(releaseService).lockOwner(low.getId());
             lockOrder.verify(releaseService).lockOwner(high.getId());
-            lockOrder.verify(releaseValidator).ensureAnyPackApproved(actor, organizationId, Set.of(low.getId(), high.getId()));
+            lockOrder.verify(releaseValidator).ensureAtLeastOnePackOfFirstReleaseIsApproved(actor, organizationId, Set.of(low.getId(), high.getId()));
             lockOrder.verify(repositoryService).createRepository(actor, organizationId, request);
         }
 
@@ -550,7 +550,7 @@ class RepositoryPackServiceImplUnitTest {
 
             // Assert: the pack is locked once and the approved check sees it once.
             verify(releaseService, times(1)).lockOwner(low.getId());
-            verify(releaseValidator).ensureAnyPackApproved(actor, organizationId, Set.of(low.getId()));
+            verify(releaseValidator).ensureAtLeastOnePackOfFirstReleaseIsApproved(actor, organizationId, Set.of(low.getId()));
         }
 
         @Test
@@ -592,7 +592,7 @@ class RepositoryPackServiceImplUnitTest {
             assertThrows(NotFoundException.class, () -> service.createRepository(actor, organizationId, request));
 
             // Assert: the refusal comes before the approved check, and no repository or pack row is written.
-            verify(releaseValidator, never()).ensureAnyPackApproved(any(), any(), any());
+            verify(releaseValidator, never()).ensureAtLeastOnePackOfFirstReleaseIsApproved(any(), any(), any());
             verify(repositoryService, never()).createRepository(any(), any(), any());
             verify(repositoryPackRepository, never()).saveAll(any());
         }
@@ -665,7 +665,7 @@ class RepositoryPackServiceImplUnitTest {
             verify(repositoryPackRepository, never()).deleteByRepositoryId(any());
             verify(repositoryPackRepository, never()).saveAll(any());
             verify(composer).compose(organizationId, repositoryId, List.of(), Map.of());
-            verify(releaseValidator).ensureAnyPackApproved(actor, organizationId, Set.of(low.getId()));
+            verify(releaseValidator).ensureAtLeastOnePackOfFirstReleaseIsApproved(actor, organizationId, Set.of(low.getId()));
         }
     }
 }

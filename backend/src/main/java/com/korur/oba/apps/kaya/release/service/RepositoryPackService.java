@@ -125,15 +125,32 @@ public interface RepositoryPackService {
     PackRequiredResponse setPackRequired(User actor, UUID organizationId, UUID packId, PackRequiredRequest request);
 
     /**
-     * Connects a new repository to the organization by its git remote, stores the packs the owner
-     * chose for it as its own pack list, and builds its first release from the organization's
-     * required packs plus the chosen ones, in one transaction. The required and chosen packs are
-     * locked first, in id order, so an approval of one of them sees the repository either before or
-     * after, never half. An unknown, deleted or repeated chosen pack is refused before the approved
-     * check. When no composed pack, nor any ancestor of one, has an approved version, the request is
-     * refused before anything is written: a delivered checkout without a release would refuse every
-     * tool but the read-only ones. A bad folder or a composition that breaks a rule rolls the
-     * repository back too.
+     * Connects a new repository to the organization by its git remote, saves the packs the owner
+     * chose for it, and builds its first release, in one transaction: a refusal at any step leaves
+     * no repository, no pack row and no release behind.
+     *
+     * Steps:
+     * 1. Read the packs chosen in the request, in request order, each with its folder or none.
+     * 2. Find the packs of the first release: the organization's required packs plus the chosen ones.
+     * 3. Lock those packs, in id order. Approving a pack version takes the same lock before it reads
+     *    which repositories use the pack. Without it, an approval running at the same time would not
+     *    see the new repository and would skip it, while this connect builds the first release from
+     *    the pack's previous version: the new repository would keep a stale pack list.
+     * 4. Refuse a chosen pack the organization does not have, has deleted, or that is listed twice.
+     * 5. Refuse when no pack of the first release, nor a parent pack above one, has an approved
+     *    version: a delivered checkout without a release would refuse every tool but the read-only ones.
+     * 6. Create the repository and lock its releases.
+     * 7. Check the folders of the chosen packs and save them as the repository's pack rows.
+     * 8. Compose the packs, check the composition against the rules, then build and sign the first release.
+     *
+     * Example: the organization requires pack korur, and the owner chooses pack backend-java in folder
+     * services/api.
+     * - Step 3 locks korur and backend-java, in id order.
+     * - Step 7 saves one row: backend-java in services/api at position 0. The required pack korur gets
+     *   no row, because every repository of the organization gets it anyway.
+     * - Step 8 writes release 1: korur at the repository root first, then backend-java in services/api.
+     * - When neither korur nor backend-java, nor a parent pack of either, has an approved version,
+     *   step 5 refuses with 409 KAY_CFG_038 and no repository is created.
      *
      * @param actor          the signed-in user, OWNER of the organization
      * @param organizationId the organization of the request

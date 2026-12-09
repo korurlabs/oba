@@ -66,7 +66,7 @@ class ReleaseValidatorUnitTest {
         void connectComposingNoPack_isRefused() {
             // Act: the owner connects a repository that composes no pack, required or chosen.
             ConflictException refusal = assertThrows(ConflictException.class,
-                    () -> validator.ensureAnyPackApproved(actor, organizationId, Set.of()));
+                    () -> validator.ensureAtLeastOnePackOfFirstReleaseIsApproved(actor, organizationId, Set.of()));
 
             // Assert: the connect is refused as having nothing approved, without reading a pack.
             assertEquals("KAY_CFG_038", refusal.getErrorCode());
@@ -84,7 +84,7 @@ class ReleaseValidatorUnitTest {
 
             // Act: the owner connects a repository.
             ConflictException refusal = assertThrows(ConflictException.class,
-                    () -> validator.ensureAnyPackApproved(actor, organizationId, Set.of(first.getId(), second.getId())));
+                    () -> validator.ensureAtLeastOnePackOfFirstReleaseIsApproved(actor, organizationId, Set.of(first.getId(), second.getId())));
 
             // Assert: the connect is refused as having nothing approved.
             assertEquals("KAY_CFG_038", refusal.getErrorCode());
@@ -98,7 +98,7 @@ class ReleaseValidatorUnitTest {
             when(packQueryService.getChain(organizationId, required.getId())).thenReturn(List.of(required));
 
             // Act and Assert: the connect passes the check.
-            assertDoesNotThrow(() -> validator.ensureAnyPackApproved(actor, organizationId, Set.of(required.getId())));
+            assertDoesNotThrow(() -> validator.ensureAtLeastOnePackOfFirstReleaseIsApproved(actor, organizationId, Set.of(required.getId())));
         }
 
         @Test
@@ -110,7 +110,7 @@ class ReleaseValidatorUnitTest {
             when(packQueryService.getChain(organizationId, child.getId())).thenReturn(List.of(child, parent));
 
             // Act and Assert: the connect passes the check.
-            assertDoesNotThrow(() -> validator.ensureAnyPackApproved(actor, organizationId, Set.of(child.getId())));
+            assertDoesNotThrow(() -> validator.ensureAtLeastOnePackOfFirstReleaseIsApproved(actor, organizationId, Set.of(child.getId())));
         }
 
         @Test
@@ -121,7 +121,7 @@ class ReleaseValidatorUnitTest {
             when(packQueryService.getChain(organizationId, chosen.getId())).thenReturn(List.of(chosen));
 
             // Act and Assert: the connect passes the check.
-            assertDoesNotThrow(() -> validator.ensureAnyPackApproved(actor, organizationId, Set.of(chosen.getId())));
+            assertDoesNotThrow(() -> validator.ensureAtLeastOnePackOfFirstReleaseIsApproved(actor, organizationId, Set.of(chosen.getId())));
         }
 
         @Test
@@ -134,7 +134,7 @@ class ReleaseValidatorUnitTest {
             lenient().when(packQueryService.getChain(organizationId, chosen.getId())).thenReturn(List.of(chosen));
 
             // Act and Assert: the connect passes the check.
-            assertDoesNotThrow(() -> validator.ensureAnyPackApproved(actor, organizationId,
+            assertDoesNotThrow(() -> validator.ensureAtLeastOnePackOfFirstReleaseIsApproved(actor, organizationId,
                     Set.of(required.getId(), chosen.getId())));
         }
 
@@ -147,7 +147,7 @@ class ReleaseValidatorUnitTest {
             when(packQueryService.getChain(organizationId, chosen.getId())).thenReturn(List.of(chosen, parent));
 
             // Act and Assert: the connect passes the check.
-            assertDoesNotThrow(() -> validator.ensureAnyPackApproved(actor, organizationId, Set.of(chosen.getId())));
+            assertDoesNotThrow(() -> validator.ensureAtLeastOnePackOfFirstReleaseIsApproved(actor, organizationId, Set.of(chosen.getId())));
         }
 
         @Test
@@ -161,7 +161,7 @@ class ReleaseValidatorUnitTest {
 
             // Act: the owner connects a repository.
             ConflictException refusal = assertThrows(ConflictException.class,
-                    () -> validator.ensureAnyPackApproved(actor, organizationId, Set.of(required.getId(), chosen.getId())));
+                    () -> validator.ensureAtLeastOnePackOfFirstReleaseIsApproved(actor, organizationId, Set.of(required.getId(), chosen.getId())));
 
             // Assert: the connect is refused as having nothing approved.
             assertEquals("KAY_CFG_038", refusal.getErrorCode());
