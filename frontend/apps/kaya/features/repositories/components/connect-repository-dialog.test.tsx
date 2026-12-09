@@ -32,7 +32,7 @@ mock.module("../hooks/use-repositories", () => ({
 // The pack list the test sets: the form renders without an identity provider.
 mock.module("../hooks/use-repository-packs", () => ({
   ...actualPackHooks,
-  usePackList: () => ({ ...packList, refetch: () => undefined }),
+  useOrganizationPacksForPicker: () => ({ ...packList, refetch: () => undefined }),
 }));
 afterAll(() => {
   mock.module("@oba/ui/sky/dialog", () => actualDialog);
