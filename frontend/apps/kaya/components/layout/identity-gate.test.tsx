@@ -220,10 +220,7 @@ describe("identity gate", () => {
   });
 
   test("a disabled user sees the disabled page before the no-app page", () => {
-    me = {
-      data: { ...MEMBER_OF_ONE, userStatus: "DISABLED", memberships: [], kayaWithheld: true },
-      error: null,
-    };
+    me = { data: { ...MEMBER_OF_ONE, userStatus: "DISABLED", memberships: [], kayaWithheld: true }, error: null };
     expect(render()).toContain("Your account is disabled");
   });
 

@@ -18,6 +18,7 @@ function itemsOf(label: string): readonly SkyNavItem[] {
 }
 
 describe("the menu", () => {
+  /** The menu shows its sections and their items in this order, with the words a reader sees. */
   test("the sections are Activity, Configuration and Guardrails, each in its order", () => {
     expect(SECTIONS.map((section: SkyNavSection) => section.label)).toEqual([
       "Activity",
@@ -58,6 +59,7 @@ describe("the menu", () => {
     expect(hrefOf("Hooks")).toBe("/guardrails/hooks");
   });
 
+  /** Changes sits apart in the footer, linking its own page, and not among the sections. */
   test("Changes is the only footer item", () => {
     expect(CHANGES_ITEM.label).toBe("Changes");
     expect(CHANGES_ITEM.href).toBe("/changes");
