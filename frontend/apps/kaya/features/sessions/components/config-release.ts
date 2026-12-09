@@ -1,6 +1,7 @@
 import { releaseHref } from "@/features/scope/components/scope-data";
 
-import type { SessionDetailResponse, ConfigDeliveredBy, ConfigReleaseState } from "../schemas";
+import type { SessionDetailResponse, ConfigReleaseState } from "../schemas";
+import type { SessionsTranslator } from "./wall-data";
 
 export type BadgeVariant = "success" | "info" | "warning" | "error" | "muted";
 
@@ -15,41 +16,12 @@ export type ConfigReleaseView = {
   deliveredBy: string | null;
 };
 
-const STATES: Readonly<
-  Record<ConfigReleaseState, { text: string; variant: BadgeVariant; description: string }>
-> = {
-  FRESH: {
-    text: "Fresh",
-    variant: "success",
-    description: "The session started on the newest release, fetched from Kaya.",
-  },
-  CACHED: {
-    text: "Cached",
-    variant: "info",
-    description:
-      "The session started on the release cached on the machine, because Kaya could not be reached.",
-  },
-  STALE: {
-    text: "Stale",
-    variant: "warning",
-    description: "A newer release was waiting for a restart of the session.",
-  },
-  NONE: {
-    text: "None",
-    variant: "muted",
-    description: "The session started without a config release.",
-  },
-  UNVERIFIED: {
-    text: "Unverified",
-    variant: "error",
-    description:
-      "The manifest hash the session reported matches no release of this repository, so Kaya cannot say what configuration it ran with.",
-  },
-};
-
-const DELIVERED_BY: Readonly<Record<ConfigDeliveredBy, string>> = {
-  LAUNCHER: "Delivered by the launcher",
-  HOOK: "Delivered by the SessionStart hook",
+const STATE_VARIANTS: Readonly<Record<ConfigReleaseState, BadgeVariant>> = {
+  FRESH: "success",
+  CACHED: "info",
+  STALE: "warning",
+  NONE: "muted",
+  UNVERIFIED: "error",
 };
 
 /**
@@ -58,6 +30,7 @@ const DELIVERED_BY: Readonly<Record<ConfigDeliveredBy, string>> = {
  * release (NONE).
  */
 export function configReleaseView(
+  t: SessionsTranslator,
   detail: Pick<
     SessionDetailResponse,
     "repositoryId" | "releaseNumber" | "releaseState" | "deliveredBy"
@@ -65,16 +38,19 @@ export function configReleaseView(
 ): ConfigReleaseView {
   const state = detail.releaseState ?? null;
   const number = detail.releaseNumber ?? null;
-  const deliveredBy = detail.deliveredBy ? DELIVERED_BY[detail.deliveredBy] : null;
+  const deliveredBy = detail.deliveredBy ? t(`release.deliveredBy.${detail.deliveredBy}`) : null;
   if (state === null) {
-    return { label: "No config release reported", href: null, state: null, deliveredBy };
+    return { label: t("release.notReported"), href: null, state: null, deliveredBy };
   }
   const known = number !== null && state !== "NONE" && state !== "UNVERIFIED";
   const label = known
-    ? `Config release ${number}`
-    : state === "NONE"
-      ? "No config release"
-      : "Unknown config release";
+    ? t("release.number", { number: String(number) })
+    : t(state === "NONE" ? "release.none" : "release.unknown");
   const href = known && detail.repositoryId ? releaseHref(detail.repositoryId, number) : null;
-  return { label, href, state: STATES[state], deliveredBy };
+  const view = {
+    text: t(`release.state.${state}`),
+    variant: STATE_VARIANTS[state],
+    description: t(`release.stateDescription.${state}`),
+  };
+  return { label, href, state: view, deliveredBy };
 }

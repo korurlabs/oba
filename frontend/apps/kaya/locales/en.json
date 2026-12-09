@@ -867,5 +867,75 @@
       "agentApproverOnly": "Only an admin or owner of the organization, other than the plan's agent, can approve an agent plan or request changes.",
       "approverOnly": "Only the user who wrote the plan, an admin or an owner can approve it."
     }
+  },
+  "sessions": {
+    "untitled": "Untitled session",
+    "identityOf": "Identity of {user}",
+    "relative": {
+      "justNow": "just now",
+      "minutes": "{minutes} min ago",
+      "hours": "{hours} h ago",
+      "days": "{days} d ago"
+    },
+    "liveUpdatesPaused": "Live updates paused. Sessions reload every 10 seconds until the connection to Kaya is back.",
+    "wall": {
+      "title": "Sessions",
+      "description": "Every Claude Code session recorded in your organization, newest activity first.",
+      "searchLabel": "Search sessions",
+      "searchPlaceholder": "Title, branch or ticket key",
+      "optionsFailed": "The user, machine, model and subscription lists could not be loaded: {reason}",
+      "repositoriesFailed": "The repository list could not be loaded: {reason}",
+      "loadFailed": "Could not load the sessions",
+      "emptyTitle": "No sessions yet",
+      "emptyDescription": "Sessions appear here once a machine of your organization records one.",
+      "filteredTitle": "No session matches",
+      "filteredDescription": "No session of your organization matches the search and filters.",
+      "reloadFailed": "The latest reload failed, showing the previous sessions: {reason}",
+      "pageNoun": "sessions",
+      "loading": "Loading sessions"
+    },
+    "filters": {
+      "repository": "Repository",
+      "user": "User",
+      "machine": "Machine",
+      "model": "Model",
+      "subscription": "Subscription",
+      "session": "Session",
+      "open": "Open",
+      "ended": "Ended"
+    },
+    "tile": {
+      "user": "User",
+      "unknownUser": "Unknown user",
+      "machine": "Machine",
+      "unknownMachine": "Unknown machine",
+      "subscriptionUnknown": "Subscription unknown"
+    },
+    "release": {
+      "label": "Config release",
+      "pathsTitle": "The paths this release delivered",
+      "number": "Config release {number}",
+      "none": "No config release",
+      "unknown": "Unknown config release",
+      "notReported": "No config release reported",
+      "state": {
+        "FRESH": "Fresh",
+        "CACHED": "Cached",
+        "STALE": "Stale",
+        "NONE": "None",
+        "UNVERIFIED": "Unverified"
+      },
+      "stateDescription": {
+        "FRESH": "The session started on the newest release, fetched from Kaya.",
+        "CACHED": "The session started on the release cached on the machine, because Kaya could not be reached.",
+        "STALE": "A newer release was waiting for a restart of the session.",
+        "NONE": "The session started without a config release.",
+        "UNVERIFIED": "The manifest hash the session reported matches no release of this repository, so Kaya cannot say what configuration it ran with."
+      },
+      "deliveredBy": {
+        "LAUNCHER": "Delivered by the launcher",
+        "HOOK": "Delivered by the SessionStart hook"
+      }
+    }
   }
 }

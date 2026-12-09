@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { AlertTriangle, GitPullRequest, Plus, Ticket, Trash2, X } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { StateBadge } from "@/components/common";
 import { Markdown } from "@/components/common/markdown";
@@ -329,6 +330,7 @@ function SessionPage({
   loadedAt: number;
   warnings: readonly string[];
 }) {
+  const t = useTranslations("sessions");
   const { view, detail } = session;
   const timeline = useMemo(() => buildTimeline(view), [view]);
   const showBanner = view.idle && !view.ended && !detail.ended;
@@ -341,7 +343,7 @@ function SessionPage({
     <div className="flex flex-col gap-8">
       <header className="flex flex-col gap-3">
         <PageHeading
-          title={sessionTitle({ title: detail.title ?? detail.sessionTitle })}
+          title={sessionTitle(t, { title: detail.title ?? detail.sessionTitle })}
           back={{ href: "/", label: "Sessions" }}
           actions={<DeleteSession detail={detail} />}
           description={
@@ -381,7 +383,7 @@ function SessionPage({
         <p className="text-muted-foreground text-sm">
           {[
             `${view.agents.length} ${view.agents.length === 1 ? "subagent" : "subagents"}`,
-            lastEventAt === null ? null : `last activity ${relativeTime(lastEventAt, loadedAt)}`,
+            lastEventAt === null ? null : `last activity ${relativeTime(t, lastEventAt, loadedAt)}`,
             view.ended || detail.ended ? "session ended" : null,
           ]
             .filter(Boolean)
