@@ -48,6 +48,7 @@ afterAll(() => {
 
 const { TicketDrillSection } = await import("./ticket-drill-section");
 const { RUNBOOK_KEYS } = await import("@/features/runbooks/hooks/query-keys");
+const { PLAYBOOK_KEYS } = await import("@/features/playbooks/hooks/query-keys");
 const { TICKET_DRILL_CHAOS_FORM_FIELDS } = await import("../schemas");
 const { ticketDrillFormValues } = await import("../lib/ticket-drill-form");
 
@@ -77,6 +78,21 @@ const savedChaosDrill: NonNullable<TicketDetailResponse["drill"]> = {
   allowedFaults: "Stop one node",
   abortConditions: "Error rate above 5%",
   rollback: "Restart the node",
+  previousTicketId: null,
+  previousTicketKey: null,
+  nextTicketId: null,
+  nextTicketKey: null,
+};
+
+const savedResponseDrill: NonNullable<TicketDetailResponse["drill"]> = {
+  type: "RESPONSE_EXERCISE",
+  runbookId: null,
+  runbookKey: null,
+  runbookTitle: null,
+  playbookId: "pb-1",
+  playbookKey: "KPBK-02",
+  playbookTitle: "Ransomware response",
+  intervalMonths: 12,
   previousTicketId: null,
   previousTicketKey: null,
   nextTicketId: null,
@@ -116,6 +132,9 @@ function markup(
   queryClient.setQueryData(RUNBOOK_KEYS.list({ sortBy: "key", sortDirection: "asc" }), {
     data: [],
   });
+  queryClient.setQueryData(PLAYBOOK_KEYS.list({ sortBy: "key", sortDirection: "asc" }), {
+    data: [],
+  });
   const values = options.values ?? (ticket ? ticketDrillFormValues(ticket) : {});
   return renderToStaticMarkup(
     <QueryClientProvider client={queryClient}>
@@ -149,9 +168,11 @@ describe("TicketDrillSection", () => {
     expect(html).not.toContain('name="drillControlIds"');
   });
 
-  test("asks for neither a runbook nor the experiment before a type is chosen", () => {
+  test("asks for neither a runbook, a playbook nor the experiment before a type is chosen", () => {
     const html = markup(null);
     expect(html).not.toContain(t.runbookPlaceholder);
+    expect(html).not.toContain(t.playbookPlaceholder);
+    expect(html).not.toContain(t.responseUnderTest);
     expect(textareaTags(html)).toEqual([]);
   });
 
@@ -160,6 +181,8 @@ describe("TicketDrillSection", () => {
     expect(html).toContain(t.runbook);
     expect(html).toContain(t.runbookPlaceholder);
     expect(html).toContain(t.typeHints.PROCEDURE_TEST);
+    expect(html).not.toContain(t.playbookPlaceholder);
+    expect(html).not.toContain(t.responseUnderTest);
     expect(textareaTags(html)).toEqual([]);
     for (const label of CHAOS_LABELS) {
       expect(html).not.toContain(label);
@@ -184,6 +207,51 @@ describe("TicketDrillSection", () => {
       "2000",
       "5000",
     ]);
+  });
+
+  test("a response exercise shows the required playbook picker, and no runbook or experiment fields", () => {
+    const html = markup(null, { values: { drillType: "RESPONSE_EXERCISE" } });
+    expect(html).toContain(t.typeHints.RESPONSE_EXERCISE);
+    expect(html).toContain(t.playbook);
+    expect(html).toContain(t.playbookPlaceholder);
+    expect(html).not.toContain(t.responseUnderTest);
+    expect(html).not.toContain(t.runbookPlaceholder);
+    expect(textareaTags(html)).toEqual([]);
+  });
+
+  test("a chaos experiment offers the optional response under test above the five fields", () => {
+    const html = markup(null, { values: { drillType: "CHAOS_EXPERIMENT" } });
+    const picker = html.indexOf(t.responseUnderTest);
+    expect(picker).toBeGreaterThan(-1);
+    expect(picker).toBeLessThan(html.indexOf("<textarea"));
+    expect(html).not.toContain(t.playbookPlaceholder);
+  });
+
+  test("links the saved playbook of a response exercise", () => {
+    const html = markup(drillTicket(savedResponseDrill));
+    expect(html).toContain('href="/playbooks/pb-1"');
+    expect(html).toContain("KPBK-02 · Ransomware response");
+    expect(html).not.toContain("/runbooks/");
+  });
+
+  test("links the response a saved chaos experiment puts under test", () => {
+    const html = markup(
+      drillTicket({
+        ...savedChaosDrill,
+        playbookId: "pb-1",
+        playbookKey: "KPBK-02",
+        playbookTitle: "Ransomware response",
+      })
+    );
+    expect(html).toContain('href="/playbooks/pb-1"');
+  });
+
+  test("names a deleted playbook instead of linking it", () => {
+    const html = markup(
+      drillTicket({ ...savedResponseDrill, playbookKey: null, playbookTitle: null })
+    );
+    expect(html).toContain(t.deletedPlaybook);
+    expect(html).not.toContain('href="/playbooks/pb-1"');
   });
 
   test("shows a saved chaos experiment's fields, enabled while editable", () => {

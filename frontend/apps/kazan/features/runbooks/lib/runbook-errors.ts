@@ -25,6 +25,8 @@ export interface RunbookUsage {
   ticketKeys: string[];
   /** Vulnerabilities that point at the runbook, in number order. */
   vulnerabilityKeys: string[];
+  /** Live playbooks that list the runbook. */
+  playbookKeys: string[];
 }
 
 /** The non-empty strings of an error value; anything that is not a list gives an empty list. */
@@ -39,13 +41,14 @@ function keysOf(value: unknown): string[] {
 
 /**
  * What still uses a runbook whose delete was refused as in use. The server
- * names the tickets and vulnerabilities, so the reader sees what to point at
- * another runbook first.
+ * names the tickets, vulnerabilities and playbooks, so the reader sees what
+ * to point at another runbook first.
  */
 export function runbookUsage(error: unknown): RunbookUsage {
-  if (!isApiError(error)) return { ticketKeys: [], vulnerabilityKeys: [] };
+  if (!isApiError(error)) return { ticketKeys: [], vulnerabilityKeys: [], playbookKeys: [] };
   return {
     ticketKeys: keysOf(error.errorValues.ticketKeys),
     vulnerabilityKeys: keysOf(error.errorValues.vulnerabilityKeys),
+    playbookKeys: keysOf(error.errorValues.playbookKeys),
   };
 }
