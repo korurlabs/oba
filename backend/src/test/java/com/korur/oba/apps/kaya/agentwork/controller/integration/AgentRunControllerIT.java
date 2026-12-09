@@ -30,6 +30,7 @@ import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.dto.GithubComparisonPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
+import com.korur.oba.connect.github.dto.GithubRepositoryPayload;
 import com.korur.oba.shrine.identity.enums.AgentFlow;
 import com.korur.oba.shrine.identity.enums.AgentProvider;
 
@@ -108,6 +109,43 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
 
     private static String planBody() {
         return "{\"repository\":\"" + APPROVAL_REPOSITORY + "\",\"content\":\"plan\",\"fileScope\":[\"src/\"]}";
+    }
+
+    private static String planBody(String fileScopeField) {
+        return "{\"repository\":\"" + APPROVAL_REPOSITORY + "\",\"content\":\"plan\"" + fileScopeField + "}";
+    }
+
+    /**
+     * Lets the plan of the run reach the plan checks: the repository is ACTIVE in Kaya and listed by the GitHub App
+     * installation, and the run is started, as the session does before it submits its plan.
+     */
+    private void readyToSubmitPlan() throws Exception {
+        jdbcTemplate.update("""
+                INSERT INTO kaya.repositories (organization_id, name, remote_url, status)
+                VALUES (?::uuid, ?, ?, 'ACTIVE'::repository_repository_status_enum)
+                ON CONFLICT (organization_id, remote_url)
+                DO UPDATE SET status = 'ACTIVE'::repository_repository_status_enum
+                """, tenant.id(), APPROVAL_REPOSITORY.substring(APPROVAL_REPOSITORY.indexOf('/') + 1),
+                "github.com/" + APPROVAL_REPOSITORY);
+        doReturn(true).when(githubClient).isEnabledFor(tenant.organization().getId());
+        doReturn(List.of(new GithubRepositoryPayload(1L, APPROVAL_REPOSITORY, true)))
+                .when(githubClient).listRepositories();
+        startAsAgent("session-plan").andExpect(status().isOk());
+    }
+
+    /** Turns the run's ticket into a chaos drill ticket, the way the stored rows of a drill look. */
+    private void makeTicketAChaosDrill() {
+        jdbcTemplate.update("""
+                UPDATE kazan.tickets
+                SET type = 'DRILL'::kazan_ticket_type_enum, drill_type = 'CHAOS_EXPERIMENT'::kazan_ticket_drill_type_enum,
+                    drill_hypothesis = 'h', drill_scope = 's', drill_allowed_faults = 'f', drill_abort_conditions = 'a',
+                    drill_rollback = 'r'
+                WHERE id = ?::uuid
+                """, ticketId);
+    }
+
+    private long plansOfTicket() {
+        return count("SELECT count(*) FROM kaya.agent_plan_versions WHERE ticket_id = ?::uuid", ticketId);
     }
 
     private static String failBody() {
@@ -616,6 +654,57 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
     }
 
     /** Asks for the push allowance of the branch of the repository with the given bearer token. */
+    /**
+     * A plan of a DRILL ticket may name no file: the plan is stored with an empty file scope.
+     */
+    @Test
+    void submitPlan_emptyFileScopeOnDrillTicket_answers201AndStoresTheScopeEmpty() throws Exception {
+        readyToSubmitPlan();
+        makeTicketAChaosDrill();
+
+        MvcResult answer = mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + runId + "/plan"),
+                planBody(",\"fileScope\":[]"))).andReturn();
+
+        assertEquals(201, answer.getResponse().getStatus());
+        assertEquals(1L, plansOfTicket());
+        assertEquals(0, jdbcTemplate.queryForObject(
+                "SELECT coalesce(cardinality(file_scope), -1) FROM kaya.agent_plan_versions WHERE ticket_id = ?::uuid",
+                Integer.class, ticketId));
+    }
+
+    /**
+     * A plan of any other ticket names at least one file: an empty scope is refused and nothing is stored.
+     */
+    @Test
+    void submitPlan_emptyFileScopeOnOtherTicket_answers422AgwFileScopeRequiredAndStoresNoPlan() throws Exception {
+        readyToSubmitPlan();
+
+        mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + runId + "/plan"), planBody(",\"fileScope\":[]")))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAY_AGW_043"))
+                .andExpect(jsonPath("$.error.errorValues.runId").value(runId));
+
+        assertEquals(0L, plansOfTicket());
+    }
+
+    /**
+     * A plan without the file scope field is refused whatever the ticket, so a drill plan states its empty scope.
+     */
+    @Test
+    void submitPlan_noFileScopeField_isRefusedOnDrillAndOtherTickets() throws Exception {
+        readyToSubmitPlan();
+
+        mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + runId + "/plan"), planBody("")))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value(INVALID_VALUE));
+        makeTicketAChaosDrill();
+        mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + runId + "/plan"), planBody(",\"fileScope\":null")))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value(INVALID_VALUE));
+
+        assertEquals(0L, plansOfTicket());
+    }
+
     private ResultActions askPushAllowance(String token, String repository, String branch) throws Exception {
         return mockMvc.perform(asAgent(token, get(PUSH_ALLOWANCE).param("repository", repository)
                 .param("branch", branch), null));

@@ -76,6 +76,37 @@ class TicketDrillIT extends AbstractAgentIT {
                 .andExpect(status().isCreated()).andReturn(), "$.data.id");
     }
 
+    private static final String[] EXPERIMENT_FIELDS = {"hypothesis", "scope", "allowedFaults", "abortConditions",
+            "rollback"};
+
+    /** The chaos drill with one experiment field left out, or sent with the given value when it is not null. */
+    private static String chaosWith(String field, String value) {
+        StringBuilder drill = new StringBuilder("{\"type\":\"CHAOS_EXPERIMENT\",\"intervalMonths\":3");
+        for (String name : EXPERIMENT_FIELDS) {
+            String sent = name.equals(field) ? value : "Some " + name;
+            if (sent != null) {
+                drill.append(",\"").append(name).append("\":\"").append(sent).append("\"");
+            }
+        }
+        return drill.append("}").toString();
+    }
+
+    private String createdChaosTicket() throws Exception {
+        return read(postDrill(drillBody(CHAOS_DRILL, "")).andExpect(status().is2xxSuccessful()).andReturn(),
+                "$.data.id");
+    }
+
+    private ResultActions putTicket(String ticketId, String body) throws Exception {
+        return mockMvc.perform(in(tenant, put("/kazan/boards/" + boardId + "/tickets/" + ticketId), ownerJwt(tenant),
+                body));
+    }
+
+    private long fiveExperimentFieldsNull(String ticketId) {
+        return count("SELECT count(*) FROM kazan.tickets WHERE id = ?::uuid AND drill_hypothesis IS NULL "
+                + "AND drill_scope IS NULL AND drill_allowed_faults IS NULL AND drill_abort_conditions IS NULL "
+                + "AND drill_rollback IS NULL", ticketId);
+    }
+
     private static String procedureTest(String runbook) {
         return "{\"type\":\"PROCEDURE_TEST\",\"runbookId\":\"" + runbook + "\",\"intervalMonths\":6}";
     }
@@ -212,6 +243,151 @@ class TicketDrillIT extends AbstractAgentIT {
                         + "AND drill_interval_months = 3 AND drill_rollback = 'Scale back to three pods' "
                         + "AND control_id = ?::uuid",
                 ticketId, controlId)).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("A chaos experiment missing one field, or sending it blank, is refused with KAZ_VAL_093 naming it")
+    void createChaosExperiment_eachFieldMissingOrBlank_answers093NamingIt() throws Exception {
+        for (String field : EXPERIMENT_FIELDS) {
+            for (String value : new String[] {null, "   "}) {
+                // Act and Assert
+                postDrill(drillBody(chaosWith(field, value), ""))
+                        .andExpect(status().isUnprocessableEntity())
+                        .andExpect(jsonPath("$.error.code").value("KAZ_VAL_093"))
+                        .andExpect(jsonPath("$.error.errorValues.type").value("CHAOS_EXPERIMENT"))
+                        .andExpect(jsonPath("$.error.errorValues.fields.length()").value(1))
+                        .andExpect(jsonPath("$.error.errorValues.fields[0]").value(field));
+            }
+        }
+        assertThat(ticketsOnBoard()).isZero();
+    }
+
+    @Test
+    @DisplayName("A chaos experiment missing several fields names all of them in one 093")
+    void createChaosExperiment_severalFieldsMissing_answers093NamingAll() throws Exception {
+        // Act and Assert
+        postDrill(drillBody("{\"type\":\"CHAOS_EXPERIMENT\",\"hypothesis\":\"Holds\"}", ""))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_093"))
+                .andExpect(jsonPath("$.error.errorValues.fields.length()").value(4));
+    }
+
+    @Test
+    @DisplayName("A procedure test with any one experiment field is refused with KAZ_VAL_094 naming it")
+    void createProcedureTest_eachExperimentField_answers094NamingIt() throws Exception {
+        for (String field : EXPERIMENT_FIELDS) {
+            // Act and Assert
+            postDrill(drillBody("{\"type\":\"PROCEDURE_TEST\",\"runbookId\":\"" + runbookId + "\",\"" + field
+                    + "\":\"Something\"}", ""))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_094"))
+                    .andExpect(jsonPath("$.error.errorValues.type").value("PROCEDURE_TEST"))
+                    .andExpect(jsonPath("$.error.errorValues.fields[0]").value(field));
+        }
+        assertThat(ticketsOnBoard()).isZero();
+    }
+
+    @Test
+    @DisplayName("A ticket of another type with drill details is refused with KAZ_VAL_085")
+    void createFeatureTicket_withDrill_answers085() throws Exception {
+        // Act and Assert
+        postDrill(drillBody(procedureTest(runbookId), "").replace("\"type\":\"DRILL\"", "\"type\":\"FEATURE\""))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_085"));
+        assertThat(ticketsOnBoard()).isZero();
+    }
+
+    @Test
+    @DisplayName("A drill type that is not one of the two values is refused as an unknown value")
+    void createDrillTicket_unknownDrillType_isRefused() throws Exception {
+        // Act and Assert
+        postDrill(drillBody("{\"type\":\"BACKUP_RESTORE\",\"runbookId\":\"" + runbookId + "\"}", ""))
+                .andExpect(status().is4xxClientError());
+        assertThat(ticketsOnBoard()).isZero();
+    }
+
+    @Test
+    @DisplayName("An experiment field over its limit is refused with GEN_VAL_001 and an at-limit one is stored")
+    void createChaosExperiment_fieldOverItsLimit_answers422() throws Exception {
+        int[] limits = {2000, 5000, 2000, 2000, 5000};
+        for (int index = 0; index < EXPERIMENT_FIELDS.length; index++) {
+            // Act and Assert: one character over the limit.
+            postDrill(drillBody(chaosWith(EXPERIMENT_FIELDS[index], "x".repeat(limits[index] + 1)), ""))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
+        }
+        assertThat(ticketsOnBoard()).isZero();
+
+        // Act and Assert: exactly at the limits the ticket is created.
+        StringBuilder atLimit = new StringBuilder("{\"type\":\"CHAOS_EXPERIMENT\"");
+        for (int index = 0; index < EXPERIMENT_FIELDS.length; index++) {
+            atLimit.append(",\"").append(EXPERIMENT_FIELDS[index]).append("\":\"").append("x".repeat(limits[index]))
+                    .append("\"");
+        }
+        postDrill(drillBody(atLimit.append("}").toString(), "")).andExpect(status().is2xxSuccessful());
+    }
+
+    @Test
+    @DisplayName("An update that turns a chaos experiment into a procedure test with a runbook clears the five fields")
+    void updateChaosToProcedureTest_withRunbook_clearsTheFields() throws Exception {
+        // Arrange
+        String ticketId = createdChaosTicket();
+
+        // Act
+        putTicket(ticketId, "{\"drill\":" + procedureTest(runbookId) + "}").andExpect(status().is2xxSuccessful());
+
+        // Assert
+        assertThat(fiveExperimentFieldsNull(ticketId)).isEqualTo(1L);
+        assertThat(count("SELECT count(*) FROM kazan.tickets WHERE id = ?::uuid AND drill_runbook_id = ?::uuid "
+                + "AND drill_type::text = 'PROCEDURE_TEST'", ticketId, runbookId)).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("An update that turns a chaos experiment into a procedure test without a runbook is refused with 093")
+    void updateChaosToProcedureTest_withoutRunbook_answers093() throws Exception {
+        // Arrange
+        String ticketId = createdChaosTicket();
+
+        // Act and Assert: the stored experiment is untouched.
+        putTicket(ticketId, "{\"drill\":{\"type\":\"PROCEDURE_TEST\"}}")
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_093"))
+                .andExpect(jsonPath("$.error.errorValues.fields[0]").value("runbookId"));
+        assertThat(count("SELECT count(*) FROM kazan.tickets WHERE id = ?::uuid "
+                + "AND drill_type::text = 'CHAOS_EXPERIMENT' AND drill_rollback = 'Scale back to three pods'",
+                ticketId)).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("An update without drill keeps the stored experiment fields")
+    void updateWithoutDrill_keepsTheExperimentFields() throws Exception {
+        // Arrange
+        String ticketId = createdChaosTicket();
+
+        // Act
+        putTicket(ticketId, "{\"title\":\"Renamed drill\"}").andExpect(status().is2xxSuccessful());
+
+        // Assert
+        assertThat(count("SELECT count(*) FROM kazan.tickets WHERE id = ?::uuid AND title = 'Renamed drill' "
+                + "AND drill_type::text = 'CHAOS_EXPERIMENT' AND drill_hypothesis = 'Checkout stays up' "
+                + "AND drill_scope = 'API pods in staging' AND drill_allowed_faults = 'Kill one pod' "
+                + "AND drill_abort_conditions = 'Error rate above 5%' "
+                + "AND drill_rollback = 'Scale back to three pods'", ticketId)).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("An update that moves the ticket off DRILL clears the drill type and the five fields")
+    void updateTypeToFeature_clearsTheDrill() throws Exception {
+        // Arrange
+        String ticketId = createdChaosTicket();
+
+        // Act
+        putTicket(ticketId, "{\"type\":\"FEATURE\"}").andExpect(status().is2xxSuccessful());
+
+        // Assert
+        assertThat(fiveExperimentFieldsNull(ticketId)).isEqualTo(1L);
+        assertThat(count("SELECT count(*) FROM kazan.tickets WHERE id = ?::uuid AND type::text = 'FEATURE' "
+                + "AND drill_type IS NULL", ticketId)).isEqualTo(1L);
     }
 
     @Test

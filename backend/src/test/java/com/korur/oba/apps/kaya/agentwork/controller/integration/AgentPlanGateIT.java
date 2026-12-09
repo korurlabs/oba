@@ -26,6 +26,7 @@ import com.korur.oba.connect.github.dto.GithubRepositoryPayload;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -465,6 +466,83 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
         Map<String, Object> stored = run(secondRunId);
         assertEquals("FAILED", stored.get("state"));
         assertEquals(AgentWorkflowConstant.REASON_WORKFLOW_NOT_PUBLISHED, stored.get("failure_reason"));
+    }
+
+    /**
+     * A drill plan with an empty file scope shares no file with any ticket: its build is queued without waiting
+     * while another ticket builds README.md, and the next build of a ticket on README.md does not wait for the
+     * drill's open build either.
+     */
+    @Test
+    void approve_drillPlanWithEmptyScope_neitherWaitsForABuildOfReadmeNorHoldsBackTheNextOne() throws Exception {
+        // Arrange: another ticket whose approved plan builds README.md and whose BUILD run is open.
+        String readmeTicketId = approvedReadmePlanTicket();
+        String readmeBuildId = buildRunOf(readmeTicketId);
+        assertNull(waitingFor(readmeBuildId));
+        // Arrange: the ticket of the submitted plan is a drill and its plan names no file.
+        jdbcTemplate.update("""
+                UPDATE kazan.tickets
+                SET type = 'DRILL'::kazan_ticket_type_enum, drill_type = 'CHAOS_EXPERIMENT'::kazan_ticket_drill_type_enum,
+                    drill_hypothesis = 'h', drill_scope = 's', drill_allowed_faults = 'f', drill_abort_conditions = 'a',
+                    drill_rollback = 'r'
+                WHERE id = ?::uuid
+                """, ticketId);
+        jdbcTemplate.update("UPDATE kaya.agent_plan_versions SET file_scope = '{}' WHERE plan_id = ?::uuid", planId);
+        finishPlanRun();
+
+        // Act: an admin approves the drill plan while the README.md build is still open.
+        decideAsAdmin("APPROVE", null).andExpect(status().is2xxSuccessful());
+
+        // Assert: the drill build is queued and waits for no ticket.
+        Awaitility.await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> assertEquals(1L, runsOfKind("BUILD")));
+        assertNull(waitingFor(buildRunOf(ticketId)));
+        assertEquals(0L, agentCommentsContaining(ticketId, agentId, "Build waits for"));
+
+        // Act: the README.md build ends, and another ticket's plan on README.md is approved while the drill builds.
+        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'SUCCEEDED'::kaya_agent_run_state_enum, "
+                + "finished_at = now() WHERE id = ?::uuid", readmeBuildId);
+        String nextTicketId = approvedReadmePlanTicket();
+
+        // Assert: that build does not wait for the drill.
+        assertNull(waitingFor(buildRunOf(nextTicketId)));
+    }
+
+    /**
+     * Submits a plan naming only README.md for a new ticket of a new agent and has an ADMIN approve it; returns the
+     * ticket once its BUILD run is queued.
+     */
+    private String approvedReadmePlanTicket() throws Exception {
+        String readmeAgentId = fireableAgent();
+        String readmeMachineToken = issueMachineToken(readmeAgentId);
+        String readmeTicketId = createTicket(readmeAgentId);
+        String readmeRunId = runIdOf(readmeTicketId, readmeAgentId);
+        awaitFired(readmeRunId);
+        mockMvc.perform(asAgent(readmeMachineToken, post(AGENT_RUNS + readmeRunId + "/start"),
+                        "{\"sessionId\":\"session-readme\"}"))
+                .andExpect(status().isOk());
+        String readmePlanId = read(mockMvc.perform(asAgent(readmeMachineToken, post(AGENT_RUNS + readmeRunId + "/plan"),
+                        "{\"repository\":\"" + APPROVAL_REPOSITORY + "\",\"content\":\"# Plan\","
+                                + "\"fileScope\":[\"README.md\"]}"))
+                .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.planId");
+        mockMvc.perform(asAgent(readmeMachineToken, post(AGENT_RUNS + readmeRunId + "/finish"), null))
+                .andExpect(status().isOk());
+        mockMvc.perform(in(tenant, post(feedbackPath(readmePlanId)), jwtOf(tenant.admin().getUser()),
+                        decision("APPROVE", null)))
+                .andExpect(status().is2xxSuccessful());
+        Awaitility.await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> assertEquals(1L, count(
+                "SELECT count(*) FROM kaya.agent_runs WHERE ticket_id = ?::uuid "
+                        + "AND kind = 'BUILD'::kaya_agent_run_kind_enum", readmeTicketId)));
+        return readmeTicketId;
+    }
+
+    private String buildRunOf(String buildTicketId) {
+        return jdbcTemplate.queryForObject("SELECT id::text FROM kaya.agent_runs WHERE ticket_id = ?::uuid "
+                + "AND kind = 'BUILD'::kaya_agent_run_kind_enum", String.class, buildTicketId);
+    }
+
+    private String waitingFor(String buildRunId) {
+        return jdbcTemplate.queryForObject("SELECT waiting_for_ticket_id::text FROM kaya.agent_runs "
+                + "WHERE id = ?::uuid", String.class, buildRunId);
     }
 
     /**
