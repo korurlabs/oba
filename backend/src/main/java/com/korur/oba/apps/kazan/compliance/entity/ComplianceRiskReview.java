@@ -80,8 +80,8 @@ public class ComplianceRiskReview extends BaseEntity {
     private String note;
 
     // Day the owners planned the next review for; after the review day, at most 24 months after it.
-    @Column(name = "next_review_at", nullable = false, updatable = false)
-    private LocalDate nextReviewAt;
+    @Column(name = "next_review_on", nullable = false, updatable = false)
+    private LocalDate nextReviewOn;
 
     // Member who recorded the review, as a plain user id; kept after the user leaves, since a review is an audit
     // record.

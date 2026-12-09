@@ -61,7 +61,7 @@ public final class ComplianceRiskExceptionLogConstant {
 
     // Logged when the next review is not after the review or lies more than the allowed months after it.
     public static final String NEXT_REVIEW_OUT_OF_RANGE = "Risk review with next review out of range: riskId={}, "
-            + "reviewedOn={}, nextReviewAt={}";
+            + "reviewedOn={}, nextReviewOn={}";
 
     // Logged when some reviewers are no active member of the organization.
     public static final String REVIEWERS_NOT_MEMBERS = "Risk reviewers not members: reviewerIds={}, organizationId={}";

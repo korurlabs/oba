@@ -621,14 +621,14 @@ class ComplianceRiskValidatorUnitTest {
          * @since 2026-12-09
          * @updated 2026-12-09
          * @param reviewedOn the review day
-         * @param nextReviewAt the next review day
+         * @param nextReviewOn the next review day
          * @param reviewerIds the reviewer IDs, null for none
          * @return the request
          */
-        private static ComplianceRiskReviewCreateRequest aReview(LocalDate reviewedOn, LocalDate nextReviewAt,
+        private static ComplianceRiskReviewCreateRequest aReview(LocalDate reviewedOn, LocalDate nextReviewOn,
                                                                  List<UUID> reviewerIds) {
             return new ComplianceRiskReviewCreateRequest(reviewedOn, ComplianceRiskReviewOutcome.NO_CHANGE,
-                    "Reviewed in the risk meeting.", reviewerIds, nextReviewAt, 2L);
+                    "Reviewed in the risk meeting.", reviewerIds, nextReviewOn, 2L);
         }
 
         /**
@@ -759,7 +759,7 @@ class ComplianceRiskValidatorUnitTest {
                     .isInstanceOfSatisfying(ValidationException.class, exception -> {
                         assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_NEXT_REVIEW_OUT_OF_RANGE);
                         assertThat(exception.getErrorValues())
-                                .isEqualTo(Map.of(ComplianceRiskConstant.FIELD_NEXT_REVIEW_AT, TODAY.toString()));
+                                .isEqualTo(Map.of(ComplianceRiskConstant.FIELD_NEXT_REVIEW_ON, TODAY.toString()));
                     });
 
             // Act and Assert: a next review one day past 24 months is refused.

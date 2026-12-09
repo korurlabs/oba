@@ -9,8 +9,8 @@
 -- correction is a new review. kazan.compliance_risk_review_reviewers holds the members
 -- who took part, as plain user ids.
 --
--- The risk keeps the date of its last review and of its next one in last_reviewed_at
--- and next_review_at, both null until the first review, so the register can list the
+-- The risk keeps the date of its last review and of its next one in last_reviewed_on
+-- and next_review_on, both null until the first review, so the register can list the
 -- risks whose next review has passed or was never planned.
 --
 -- The approval check of kazan.compliance_risks takes IN_REVIEW (V1_2_199): an APPROVED
@@ -28,7 +28,7 @@
 --     review go with it.
 --
 -- Indexes:
---   compliance_risks_organization_id_next_review_at_idx serves the overdue filter and the
+--   compliance_risks_organization_id_next_review_on_idx serves the overdue filter and the
 --     sort by next review of the register.
 --   compliance_risk_reviews_risk_id_reviewed_on_idx serves the risk foreign key and the
 --     history of a risk, newest review first.
@@ -46,8 +46,8 @@ CREATE TYPE kazan_compliance_risk_review_outcome_enum AS ENUM ('APPROVED', 'RESI
 -- =====================================================
 
 ALTER TABLE kazan.compliance_risks
-    ADD COLUMN last_reviewed_at DATE NULL,
-    ADD COLUMN next_review_at DATE NULL;
+    ADD COLUMN last_reviewed_on DATE NULL,
+    ADD COLUMN next_review_on DATE NULL;
 
 -- The register never shows an approval nobody gave, nor a draft with approval data; a risk under
 -- review keeps its last approval or has none.
@@ -71,14 +71,14 @@ CREATE TABLE kazan.compliance_risk_reviews (
     outcome kazan_compliance_risk_review_outcome_enum NOT NULL,
     note VARCHAR(2000) NOT NULL,
     -- The date the owners plan the next review for; after reviewed_on.
-    next_review_at DATE NOT NULL,
+    next_review_on DATE NOT NULL,
     created_by_id UUID NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT compliance_risk_reviews_pk PRIMARY KEY (id),
     CONSTRAINT compliance_risk_reviews_risk_id_fk FOREIGN KEY (risk_id) REFERENCES kazan.compliance_risks (id) ON DELETE CASCADE,
     CONSTRAINT compliance_risk_reviews_note_ck CHECK (btrim(note) <> ''),
-    CONSTRAINT compliance_risk_reviews_next_review_at_ck CHECK (next_review_at > reviewed_on)
+    CONSTRAINT compliance_risk_reviews_next_review_on_ck CHECK (next_review_on > reviewed_on)
 );
 
 -- The members who took part in a review, as plain user ids.
@@ -93,5 +93,5 @@ CREATE TABLE kazan.compliance_risk_review_reviewers (
 -- 4. Create indexes
 -- =====================================================
 
-CREATE INDEX compliance_risks_organization_id_next_review_at_idx ON kazan.compliance_risks USING btree (organization_id, next_review_at);
+CREATE INDEX compliance_risks_organization_id_next_review_on_idx ON kazan.compliance_risks USING btree (organization_id, next_review_on);
 CREATE INDEX compliance_risk_reviews_risk_id_reviewed_on_idx ON kazan.compliance_risk_reviews USING btree (risk_id, reviewed_on DESC, created_at DESC);

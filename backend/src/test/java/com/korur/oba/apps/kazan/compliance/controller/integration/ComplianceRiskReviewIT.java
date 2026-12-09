@@ -103,7 +103,7 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
         fields.put("outcome", "\"APPROVED\"");
         fields.put("note", "\"Treatment plan reviewed with the owners.\"");
         fields.put("reviewerIds", "[]");
-        fields.put("nextReviewAt", "\"" + today().plusMonths(12) + "\"");
+        fields.put("nextReviewOn", "\"" + today().plusMonths(12) + "\"");
         fields.put("version", String.valueOf(version));
         return fields;
     }
@@ -147,17 +147,17 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
      * @param outcome the outcome
      * @param reviewerIds the reviewer IDs as a JSON array
      * @param reviewedOn the review day
-     * @param nextReviewAt the next review day
+     * @param nextReviewOn the next review day
      * @param version the risk version
      * @return the JSON body
      */
-    private static String reviewBody(String outcome, String reviewerIds, LocalDate reviewedOn, LocalDate nextReviewAt,
+    private static String reviewBody(String outcome, String reviewerIds, LocalDate reviewedOn, LocalDate nextReviewOn,
                                      long version) {
         Map<String, String> fields = validReviewFields(version);
         fields.put("outcome", "\"" + outcome + "\"");
         fields.put("reviewerIds", reviewerIds);
         fields.put("reviewedOn", "\"" + reviewedOn + "\"");
-        fields.put("nextReviewAt", "\"" + nextReviewAt + "\"");
+        fields.put("nextReviewOn", "\"" + nextReviewOn + "\"");
         return toJson(fields);
     }
 
@@ -236,23 +236,23 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
             long version = riskVersion(risk);
             String owner = tenant.owner().getUser().getId().toString();
             String member = tenant.member().getUser().getId().toString();
-            LocalDate nextReviewAt = today().plusMonths(12);
+            LocalDate nextReviewOn = today().plusMonths(12);
 
             // Act: the admin records an approving review by the owner and the member.
             ResultActions review = postAsAdmin(tenant, reviews(risk), reviewBody("APPROVED",
-                    idArray(owner, member), today(), nextReviewAt, version));
+                    idArray(owner, member), today(), nextReviewOn, version));
 
             // Assert
             // The risk is approved today, its review days follow the review and the version is raised.
             review.andExpect(status().isCreated())
                     .andExpect(jsonPath("$.data.approval").value("APPROVED"))
                     .andExpect(jsonPath("$.data.approvedOn").value(today().toString()))
-                    .andExpect(jsonPath("$.data.lastReviewedAt").value(today().toString()))
-                    .andExpect(jsonPath("$.data.nextReviewAt").value(nextReviewAt.toString()))
+                    .andExpect(jsonPath("$.data.lastReviewedOn").value(today().toString()))
+                    .andExpect(jsonPath("$.data.nextReviewOn").value(nextReviewOn.toString()))
                     .andExpect(jsonPath("$.data.reviews.length()").value(1))
                     .andExpect(jsonPath("$.data.reviews[0].outcome").value("APPROVED"))
                     .andExpect(jsonPath("$.data.reviews[0].reviewedOn").value(today().toString()))
-                    .andExpect(jsonPath("$.data.reviews[0].nextReviewAt").value(nextReviewAt.toString()))
+                    .andExpect(jsonPath("$.data.reviews[0].nextReviewOn").value(nextReviewOn.toString()))
                     .andExpect(jsonPath("$.data.reviews[0].note").value("Treatment plan reviewed with the owners."))
                     .andExpect(jsonPath("$.data.reviews[0].createdById")
                             .value(tenant.admin().getUser().getId().toString()))
@@ -300,7 +300,7 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
             second.andExpect(status().isCreated())
                     .andExpect(jsonPath("$.data.approval").value("DRAFT"))
                     .andExpect(jsonPath("$.data.approvedOn").doesNotExist())
-                    .andExpect(jsonPath("$.data.lastReviewedAt").value(today().toString()))
+                    .andExpect(jsonPath("$.data.lastReviewedOn").value(today().toString()))
                     .andExpect(jsonPath("$.data.reviews.length()").value(2))
                     .andExpect(jsonPath("$.data.reviews[0].outcome").value("NO_CHANGE"))
                     .andExpect(jsonPath("$.data.reviews[1].outcome").value("CHANGED"))
@@ -435,7 +435,7 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
         cases.add(Arguments.of("a note of 2001 characters", "note", "\"" + "n".repeat(2001) + "\""));
         cases.add(Arguments.of("eleven reviewers", "reviewerIds", idArray(elevenIds.toArray(new String[0]))));
         cases.add(Arguments.of("a null reviewer", "reviewerIds", "[null]"));
-        cases.add(Arguments.of("no nextReviewAt", "nextReviewAt", null));
+        cases.add(Arguments.of("no nextReviewOn", "nextReviewOn", null));
         cases.add(Arguments.of("no version", "version", null));
         return cases;
     }
@@ -545,7 +545,7 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
             postAsAdmin(tenant, reviews(risk), reviewBody("APPROVED", "[]", today(), today(), riskVersion(risk)))
                     .andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.error.code").value("KAZ_VAL_098"))
-                    .andExpect(jsonPath("$.error.errorValues.nextReviewAt").value(today().toString()));
+                    .andExpect(jsonPath("$.error.errorValues.nextReviewOn").value(today().toString()));
 
             // Act and Assert: a next review one day past 24 months is refused.
             postAsAdmin(tenant, reviews(risk), reviewBody("APPROVED", "[]", today(),
@@ -630,7 +630,7 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
         /**
          * Purpose:
          * Pins that reviewOverdue=true keeps the never-reviewed and the overdue risks, false keeps the planned one,
-         * no filter keeps all, the list carries the review days, and sortBy=nextReviewAt sorts by the next review.
+         * no filter keeps all, the list carries the review days, and sortBy=nextReviewOn sorts by the next review.
          *
          * Bigger picture:
          * A risk never reviewed is as overdue as one whose planned review passed.
@@ -659,7 +659,7 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
             List<String> overdueTitles = titles(tenant, "?reviewOverdue=true");
             List<String> plannedTitles = titles(tenant, "?reviewOverdue=false");
             List<String> allTitles = titles(tenant, "");
-            List<String> byNextReview = titles(tenant, "?sortBy=nextReviewAt");
+            List<String> byNextReview = titles(tenant, "?sortBy=nextReviewOn");
 
             // Assert
             // The filter splits the risks by their next review.
@@ -670,8 +670,8 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
             assertThat(byNextReview.indexOf("Overdue")).isLessThan(byNextReview.indexOf("Planned"));
             // The list carries the review days.
             mockMvc.perform(in(tenant, get(RISKS + "?reviewOverdue=false"), jwtOf(tenant.member().getUser()), null))
-                    .andExpect(jsonPath("$.data[0].lastReviewedAt").value(today().toString()))
-                    .andExpect(jsonPath("$.data[0].nextReviewAt").value(today().plusMonths(12).toString()));
+                    .andExpect(jsonPath("$.data[0].lastReviewedOn").value(today().toString()))
+                    .andExpect(jsonPath("$.data[0].nextReviewOn").value(today().plusMonths(12).toString()));
         }
     }
 

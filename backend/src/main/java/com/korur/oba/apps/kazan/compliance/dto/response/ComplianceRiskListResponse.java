@@ -63,8 +63,8 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
  * @param updatedByLastName the last name of the last editor, or null
  * @param createdAt when the risk was created
  * @param updatedAt when the risk was last changed
- * @param lastReviewedAt the day of the last review, or null before the first
- * @param nextReviewAt the day planned for the next review, or null before the first review
+ * @param lastReviewedOn the day of the last review, or null before the first
+ * @param nextReviewOn the day planned for the next review, or null before the first review
  */
 @Schema(description = "Risk list response")
 public record ComplianceRiskListResponse(
@@ -197,11 +197,11 @@ public record ComplianceRiskListResponse(
 
         // The day of the last review by the risk owners, or null before the first.
         @Schema(description = "Day of the last review; null before the first", nullable = true, example = "2026-12-09")
-        LocalDate lastReviewedAt,
+        LocalDate lastReviewedOn,
 
         // The day planned for the next review, or null before the first review.
         @Schema(description = "Day of the next review; null before the first review, which counts as overdue",
                 nullable = true, example = "2027-06-09")
-        LocalDate nextReviewAt
+        LocalDate nextReviewOn
 ) {
 }

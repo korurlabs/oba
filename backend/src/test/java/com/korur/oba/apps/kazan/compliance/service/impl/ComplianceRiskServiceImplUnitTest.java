@@ -608,7 +608,7 @@ class ComplianceRiskServiceImplUnitTest {
         private final LocalDate reviewedOn = LocalDate.of(2026, 12, 1);
 
         // The planned day of the next review.
-        private final LocalDate nextReviewAt = LocalDate.of(2027, 12, 1);
+        private final LocalDate nextReviewOn = LocalDate.of(2027, 12, 1);
 
         /**
          * Purpose:
@@ -648,7 +648,7 @@ class ComplianceRiskServiceImplUnitTest {
          */
         private ComplianceRiskReviewCreateRequest aReview(ComplianceRiskReviewOutcome outcome) {
             return new ComplianceRiskReviewCreateRequest(reviewedOn, outcome, "  Reviewed with the owners.  ",
-                    List.of(), nextReviewAt, 4L);
+                    List.of(), nextReviewOn, 4L);
         }
 
         /**
@@ -721,8 +721,8 @@ class ComplianceRiskServiceImplUnitTest {
             assertThat(savedRisk.getApproval()).isEqualTo(ComplianceRiskApproval.APPROVED);
             assertThat(savedRisk.getApprovedOn()).isEqualTo(reviewedOn);
             assertThat(savedRisk.getApprovedBy()).isEqualTo("Ada Lovelace and Alan Turing");
-            assertThat(savedRisk.getLastReviewedAt()).isEqualTo(reviewedOn);
-            assertThat(savedRisk.getNextReviewAt()).isEqualTo(nextReviewAt);
+            assertThat(savedRisk.getLastReviewedOn()).isEqualTo(reviewedOn);
+            assertThat(savedRisk.getNextReviewOn()).isEqualTo(nextReviewOn);
             assertThat(savedRisk.getUpdatedById()).isEqualTo(user.getId());
         }
 
@@ -756,8 +756,8 @@ class ComplianceRiskServiceImplUnitTest {
             assertThat(savedRisk.getApproval()).isEqualTo(ComplianceRiskApproval.DRAFT);
             assertThat(savedRisk.getApprovedOn()).isNull();
             assertThat(savedRisk.getApprovedBy()).isNull();
-            assertThat(savedRisk.getLastReviewedAt()).isEqualTo(reviewedOn);
-            assertThat(savedRisk.getNextReviewAt()).isEqualTo(nextReviewAt);
+            assertThat(savedRisk.getLastReviewedOn()).isEqualTo(reviewedOn);
+            assertThat(savedRisk.getNextReviewOn()).isEqualTo(nextReviewOn);
             verify(entityManager).lock(risk, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
         }
 

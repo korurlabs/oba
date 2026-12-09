@@ -38,7 +38,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskReviewOutcome;
  * @param outcome what the owners decided
  * @param note what was discussed and decided, 1 to 2000 characters after strip
  * @param reviewerIds the members who took part, 0 to 10; empty or absent means the member who records the review
- * @param nextReviewAt the day of the next review, after reviewedOn and at most 24 months after it
+ * @param nextReviewOn the day of the next review, after reviewedOn and at most 24 months after it
  * @param version the risk version the review is based on
  */
 @Schema(description = "Risk review create request")
@@ -74,8 +74,8 @@ public record ComplianceRiskReviewCreateRequest(
         // Day the owners plan the next review for.
         @Schema(description = "Day of the next review, after reviewedOn and at most 24 months after it",
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "2027-06-09")
-        @NotNull(message = ComplianceRiskConstant.NEXT_REVIEW_AT_REQUIRED_MESSAGE)
-        LocalDate nextReviewAt,
+        @NotNull(message = ComplianceRiskConstant.NEXT_REVIEW_ON_REQUIRED_MESSAGE)
+        LocalDate nextReviewOn,
 
         // The risk version the client read; a missing one is refused with 422, any other than the stored one with 409.
         @Schema(description = "The risk version the review is based on", requiredMode = Schema.RequiredMode.REQUIRED,

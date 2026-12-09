@@ -325,7 +325,7 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
         risk = riskRepository.saveAndFlush(risk);
         // Record the review, its outcome and what the risk's approval and next review are now.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_REVIEWED, riskId, organizationId, review.getId(),
-                review.getOutcome(), reviewers.size(), risk.getApproval(), risk.getNextReviewAt());
+                review.getOutcome(), reviewers.size(), risk.getApproval(), risk.getNextReviewOn());
         // Answer with the new version, the review dates and the history, so the screen needs no second read.
         return riskQueryService.toDetailResponse(organizationId, risk);
     }
@@ -488,8 +488,8 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      * @param approvers the approvers text built from the reviewers
      */
     private static void applyReview(ComplianceRisk risk, ComplianceRiskReview review, String approvers) {
-        risk.setLastReviewedAt(review.getReviewedOn());
-        risk.setNextReviewAt(review.getNextReviewAt());
+        risk.setLastReviewedOn(review.getReviewedOn());
+        risk.setNextReviewOn(review.getNextReviewOn());
         // Only an owner approval changes the risk's approval.
         if (review.getOutcome() == ComplianceRiskReviewOutcome.APPROVED
                 || review.getOutcome() == ComplianceRiskReviewOutcome.RESIDUAL_ACCEPTED) {

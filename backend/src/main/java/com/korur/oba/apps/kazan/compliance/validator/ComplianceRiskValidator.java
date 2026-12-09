@@ -256,7 +256,7 @@ public class ComplianceRiskValidator {
         LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
         ensureReviewDayHasPassed(risk, request.reviewedOn(), today);
         // 3. Refuse a next review that is not after the review or lies too far after it.
-        ensureNextReviewIsPlannedInRange(risk, request.reviewedOn(), request.nextReviewAt());
+        ensureNextReviewIsPlannedInRange(risk, request.reviewedOn(), request.nextReviewOn());
         // 4. Take the named reviewers, or the actor when none are named, and keep only active members.
         List<UUID> wantedReviewers = selectWantedReviewers(request.reviewerIds(), actor);
         return findReviewersOfTheOrganization(organizationId, wantedReviewers);
@@ -303,19 +303,19 @@ public class ComplianceRiskValidator {
      * @updated 2026-12-09
      * @param risk the reviewed risk, for the log
      * @param reviewedOn the review day
-     * @param nextReviewAt the planned day of the next review
+     * @param nextReviewOn the planned day of the next review
      * @throws ValidationException if the next review is not in range
      */
-    private void ensureNextReviewIsPlannedInRange(ComplianceRisk risk, LocalDate reviewedOn, LocalDate nextReviewAt) {
+    private void ensureNextReviewIsPlannedInRange(ComplianceRisk risk, LocalDate reviewedOn, LocalDate nextReviewOn) {
         LocalDate latestNextReview = reviewedOn.plusMonths(ComplianceRiskConstant.NEXT_REVIEW_MAX_MONTHS);
         // A next review after the review day and not past the latest allowed day passes.
-        if (nextReviewAt.isAfter(reviewedOn) && !nextReviewAt.isAfter(latestNextReview)) {
+        if (nextReviewOn.isAfter(reviewedOn) && !nextReviewOn.isAfter(latestNextReview)) {
             return;
         }
         loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
-                ComplianceRiskExceptionLogConstant.NEXT_REVIEW_OUT_OF_RANGE, risk.getId(), reviewedOn, nextReviewAt);
+                ComplianceRiskExceptionLogConstant.NEXT_REVIEW_OUT_OF_RANGE, risk.getId(), reviewedOn, nextReviewOn);
         throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_NEXT_REVIEW_OUT_OF_RANGE,
-                Map.of(ComplianceRiskConstant.FIELD_NEXT_REVIEW_AT, nextReviewAt.toString()));
+                Map.of(ComplianceRiskConstant.FIELD_NEXT_REVIEW_ON, nextReviewOn.toString()));
     }
 
     /**

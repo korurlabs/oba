@@ -902,13 +902,13 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
          * @since 2026-12-09
          * @updated 2026-12-09
          * @param number the risk number
-         * @param nextReviewAt the next review day, or null for a risk never reviewed
+         * @param nextReviewOn the next review day, or null for a risk never reviewed
          * @return the ID of the saved risk
          */
-        private UUID aRiskDueOn(int number, LocalDate nextReviewAt) {
+        private UUID aRiskDueOn(int number, LocalDate nextReviewOn) {
             ComplianceRisk savedRisk = inTransaction(() -> {
                 ComplianceRisk risk = anOpenDraftRisk(number, 2, 2);
-                risk.setNextReviewAt(nextReviewAt);
+                risk.setNextReviewOn(nextReviewOn);
                 return riskRepository.saveAndFlush(risk);
             });
             return savedRisk.getId();

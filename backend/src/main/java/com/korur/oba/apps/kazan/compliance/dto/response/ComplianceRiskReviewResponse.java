@@ -31,7 +31,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskReviewOutcome;
  * @param reviewedOn the day of the review
  * @param outcome what the owners decided
  * @param note what was discussed and decided
- * @param nextReviewAt the day planned for the next review
+ * @param nextReviewOn the day planned for the next review
  * @param reviewers the members who took part, by id text
  * @param createdById the user id of the member who recorded the review
  * @param createdAt when the review was recorded
@@ -57,7 +57,7 @@ public record ComplianceRiskReviewResponse(
 
         // The day planned for the next review.
         @Schema(description = "Day of the next review", example = "2027-06-09")
-        LocalDate nextReviewAt,
+        LocalDate nextReviewOn,
 
         // The members who took part.
         @Schema(description = "Members who took part, sorted by id",

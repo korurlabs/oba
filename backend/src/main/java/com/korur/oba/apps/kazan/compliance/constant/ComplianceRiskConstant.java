@@ -81,7 +81,7 @@ public final class ComplianceRiskConstant {
     public static final String FIELD_UPDATED_AT = "updatedAt";
 
     // Day of the next review, for the overdue filter and offered as a sort.
-    public static final String FIELD_NEXT_REVIEW_AT = "nextReviewAt";
+    public static final String FIELD_NEXT_REVIEW_ON = "nextReviewOn";
 
     // Assets association of the risk, for the asset filter.
     public static final String FIELD_ASSETS = "assets";
@@ -269,7 +269,7 @@ public final class ComplianceRiskConstant {
     public static final String REVIEWER_IDS_SIZE_MESSAGE = "At most " + REVIEWER_IDS_MAX_SIZE + " reviewers";
 
     // Every review plans the next one.
-    public static final String NEXT_REVIEW_AT_REQUIRED_MESSAGE = "Next review at is required";
+    public static final String NEXT_REVIEW_ON_REQUIRED_MESSAGE = "Next review on is required";
 
     // The owner role filter cannot be longer than any owner role.
     public static final String OWNER_ROLE_FILTER_SIZE_MESSAGE = "Owner role filter must be at most " + OWNER_ROLE_MAX_LENGTH

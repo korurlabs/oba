@@ -153,12 +153,12 @@ public class ComplianceRisk extends SoftDeleteBaseEntity {
     private LocalDate approvedOn;
 
     // Day of the last review by the risk owners; null until the first review.
-    @Column(name = "last_reviewed_at", nullable = true)
-    private LocalDate lastReviewedAt;
+    @Column(name = "last_reviewed_on", nullable = true)
+    private LocalDate lastReviewedOn;
 
     // Day the owners planned the next review for; null until the first review, which the register lists as overdue.
-    @Column(name = "next_review_at", nullable = true)
-    private LocalDate nextReviewAt;
+    @Column(name = "next_review_on", nullable = true)
+    private LocalDate nextReviewOn;
 
     // Member who created the risk, as a plain user id; null once that user is deleted, which the foreign key's
     // ON DELETE SET NULL does. The name for a response comes from the user domain's query service.

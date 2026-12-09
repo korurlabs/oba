@@ -30,7 +30,7 @@ import com.korur.oba.dojo.dto.QuerySortRequest;
  * Bigger picture:
  * Not paged: a register holds tens of risks. Sorting goes through
  * {@link QuerySortRequest}: sortBy takes key (sorted by number), title, score,
- * likelihood, impact, status, treatment, updatedAt or nextReviewAt; any other value, or none, sorts by
+ * likelihood, impact, status, treatment, updatedAt or nextReviewOn; any other value, or none, sorts by
  * score descending, then number ascending, so the worst come first.
  *
  * @docType STANDARD
@@ -48,7 +48,7 @@ public class ComplianceRiskQueryRequest extends QuerySortRequest {
             ComplianceRiskConstant.FIELD_SCORE, ComplianceRiskConstant.FIELD_LIKELIHOOD,
             ComplianceRiskConstant.FIELD_IMPACT, ComplianceRiskConstant.FIELD_STATUS,
             ComplianceRiskConstant.FIELD_TREATMENT, ComplianceRiskConstant.FIELD_UPDATED_AT,
-            ComplianceRiskConstant.FIELD_NEXT_REVIEW_AT);
+            ComplianceRiskConstant.FIELD_NEXT_REVIEW_ON);
 
     // Partial match on key or title, case ignored; null or blank means no search.
     @Schema(description = "Matches the key or the title, partial and case ignored", nullable = true,
@@ -75,7 +75,7 @@ public class ComplianceRiskQueryRequest extends QuerySortRequest {
 
     // True keeps the risks whose next review is before today (UTC) or was never planned, false the others; null
     // means every risk.
-    @Schema(description = "True keeps the risks whose nextReviewAt is null or before today (UTC); false keeps the "
+    @Schema(description = "True keeps the risks whose nextReviewOn is null or before today (UTC); false keeps the "
             + "others; absent keeps every risk", nullable = true, example = "true")
     private Boolean reviewOverdue;
 

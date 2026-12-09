@@ -193,12 +193,12 @@ public final class ComplianceRiskSpecification {
         // An overdue risk was never reviewed or its next review day has passed.
         if (reviewOverdue) {
             return (root, query, cb) -> cb.or(
-                    cb.isNull(root.get(ComplianceRiskConstant.FIELD_NEXT_REVIEW_AT)),
-                    cb.lessThan(root.<LocalDate>get(ComplianceRiskConstant.FIELD_NEXT_REVIEW_AT), today));
+                    cb.isNull(root.get(ComplianceRiskConstant.FIELD_NEXT_REVIEW_ON)),
+                    cb.lessThan(root.<LocalDate>get(ComplianceRiskConstant.FIELD_NEXT_REVIEW_ON), today));
         }
         // A risk that is not overdue has a next review planned for today or later.
         return (root, query, cb) -> cb.greaterThanOrEqualTo(
-                root.<LocalDate>get(ComplianceRiskConstant.FIELD_NEXT_REVIEW_AT), today);
+                root.<LocalDate>get(ComplianceRiskConstant.FIELD_NEXT_REVIEW_ON), today);
     }
 
     /**

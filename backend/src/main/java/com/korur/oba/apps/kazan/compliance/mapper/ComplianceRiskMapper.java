@@ -89,8 +89,8 @@ public interface ComplianceRiskMapper {
     @Mapping(target = "updatedById", ignore = true)
     @Mapping(target = "score", ignore = true)
     @Mapping(target = "version", ignore = true)
-    @Mapping(target = "lastReviewedAt", ignore = true)
-    @Mapping(target = "nextReviewAt", ignore = true)
+    @Mapping(target = "lastReviewedOn", ignore = true)
+    @Mapping(target = "nextReviewOn", ignore = true)
     ComplianceRisk toEntity(ComplianceRiskCreateRequest request);
 
     /**
@@ -124,8 +124,8 @@ public interface ComplianceRiskMapper {
     @Mapping(target = "updatedById", ignore = true)
     @Mapping(target = "score", ignore = true)
     @Mapping(target = "version", ignore = true)
-    @Mapping(target = "lastReviewedAt", ignore = true)
-    @Mapping(target = "nextReviewAt", ignore = true)
+    @Mapping(target = "lastReviewedOn", ignore = true)
+    @Mapping(target = "nextReviewOn", ignore = true)
     void updateEntity(@MappingTarget ComplianceRisk risk, ComplianceRiskUpdateRequest request);
 
     /**
@@ -185,8 +185,8 @@ public interface ComplianceRiskMapper {
     @Mapping(target = "updatedByLastName", source = "updatedBy.profile.lastName")
     @Mapping(target = "createdAt", source = "risk.createdAt")
     @Mapping(target = "updatedAt", source = "risk.updatedAt")
-    @Mapping(target = "lastReviewedAt", source = "risk.lastReviewedAt")
-    @Mapping(target = "nextReviewAt", source = "risk.nextReviewAt")
+    @Mapping(target = "lastReviewedOn", source = "risk.lastReviewedOn")
+    @Mapping(target = "nextReviewOn", source = "risk.nextReviewOn")
     ComplianceRiskListResponse toListResponse(ComplianceRisk risk, User updatedBy, ComplianceRiskLevel level,
                                               List<ComplianceAssetSummaryResponse> assets,
                                               List<ComplianceRiskRequirementLinkProjection> requirementLinks,
@@ -256,8 +256,8 @@ public interface ComplianceRiskMapper {
     @Mapping(target = "controlIds", source = "controlIds")
     @Mapping(target = "vulnerabilityIds", source = "vulnerabilityIds")
     @Mapping(target = "version", source = "risk.version")
-    @Mapping(target = "lastReviewedAt", source = "risk.lastReviewedAt")
-    @Mapping(target = "nextReviewAt", source = "risk.nextReviewAt")
+    @Mapping(target = "lastReviewedOn", source = "risk.lastReviewedOn")
+    @Mapping(target = "nextReviewOn", source = "risk.nextReviewOn")
     @Mapping(target = "reviews", source = "reviews")
     ComplianceRiskDetailResponse toDetailResponse(ComplianceRisk risk, User updatedBy, ComplianceRiskLevel level,
                                                   List<ComplianceAssetSummaryResponse> assets,
@@ -314,7 +314,7 @@ public interface ComplianceRiskMapper {
     @Mapping(target = "reviewedOn", source = "review.reviewedOn")
     @Mapping(target = "outcome", source = "review.outcome")
     @Mapping(target = "note", source = "review.note")
-    @Mapping(target = "nextReviewAt", source = "review.nextReviewAt")
+    @Mapping(target = "nextReviewOn", source = "review.nextReviewOn")
     @Mapping(target = "reviewers", source = "reviewers")
     @Mapping(target = "createdById", source = "review.createdById")
     @Mapping(target = "createdAt", source = "review.createdAt")

@@ -168,7 +168,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // A review records a meeting that took place, so its day cannot lie in the future; errorValues reviewedOn names the day.
     VAL_COMPLIANCE_RISK_REVIEW_DATE_IN_FUTURE("KAZ_VAL_097", "The review date must not be in the future.", ExceptionCategory.VAL),
 
-    // Risks are reassessed at planned intervals, so the next review lies after the review and at most 24 months after it; errorValues nextReviewAt names the day.
+    // Risks are reassessed at planned intervals, so the next review lies after the review and at most 24 months after it; errorValues nextReviewOn names the day.
     VAL_COMPLIANCE_RISK_NEXT_REVIEW_OUT_OF_RANGE("KAZ_VAL_098", "The next review must be after the review date and at most 24 months after it.", ExceptionCategory.VAL),
 
     // Only members of the organization review its risks; errorValues reviewerIds lists the users who are not.

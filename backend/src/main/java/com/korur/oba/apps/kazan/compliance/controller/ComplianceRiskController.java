@@ -109,7 +109,7 @@ public class ComplianceRiskController {
             + "partial and case ignored; key keeps the one risk with exactly that key, case ignored; status; "
             + "treatment; approval; ownerRole, exact and case ignored; assetId, controlId and vulnerabilityId "
             + "keep the risks linked to it; requirementId keeps the risks with a linked control that meets it; "
-            + "reviewOverdue true keeps the risks whose nextReviewAt is null or before today (UTC), false the others")
+            + "reviewOverdue true keeps the risks whose nextReviewOn is null or before today (UTC), false the others")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
@@ -305,8 +305,8 @@ public class ComplianceRiskController {
     @PostMapping("/{riskId}/reviews")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Review risk", description = "Records a review of a risk: reviewedOn, outcome, note, "
-            + "reviewerIds (empty means the caller) and nextReviewAt, with the risk version read. Sets the risk's "
-            + "lastReviewedAt and nextReviewAt; APPROVED and RESIDUAL_ACCEPTED also approve the risk on reviewedOn "
+            + "reviewerIds (empty means the caller) and nextReviewOn, with the risk version read. Sets the risk's "
+            + "lastReviewedOn and nextReviewOn; APPROVED and RESIDUAL_ACCEPTED also approve the risk on reviewedOn "
             + "with the reviewers as approvers. Reviews are never changed or deleted; organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Resource created successfully"),
