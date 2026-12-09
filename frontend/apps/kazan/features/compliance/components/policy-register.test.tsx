@@ -7,8 +7,8 @@ import { makePolicyRow } from "../testing/make-policy";
 
 // Who the reader is, the filters and the policies that come back are
 // stand-ins; the register, its columns, the access rule and the messages are
-// real. The panel and the two dialogs are replaced by markers that show
-// whether the register mounted them and for whom.
+// real. The two dialogs are replaced by markers that show whether the
+// register mounted them, and the redirect of old panel links is left out.
 let role: "OWNER" | "ADMIN" | "MEMBER";
 let policies: PolicyListResponse[];
 let queryState: "ready" | "loading" | "error";
@@ -19,6 +19,7 @@ const actualPolicies = { ...(await import("../hooks/use-policies")) };
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
 const actualNuqs = { ...(await import("nuqs")) };
 const actualDialog = { ...(await import("./policy-dialog")) };
+const actualRedirect = { ...(await import("../hooks/use-legacy-selected-redirect")) };
 const actualDelete = { ...(await import("./register-delete-dialog")) };
 
 mock.module("@oba/shared/features/users/hooks/use-get-me", () => ({
@@ -55,6 +56,10 @@ mock.module("nuqs", () => ({
   useQueryStates: () => [filters, () => Promise.resolve(new URLSearchParams())],
 }));
 mock.module("./policy-dialog", () => ({ PolicyDialog: () => <i data-policy-dialog /> }));
+mock.module("../hooks/use-legacy-selected-redirect", () => ({
+  ...actualRedirect,
+  useLegacyPolicyRedirect: () => undefined,
+}));
 mock.module("./register-delete-dialog", () => ({
   RegisterDeleteDialog: () => <i data-delete-dialog />,
 }));
@@ -64,6 +69,7 @@ afterAll(() => {
   mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
   mock.module("nuqs", () => actualNuqs);
   mock.module("./policy-dialog", () => actualDialog);
+  mock.module("../hooks/use-legacy-selected-redirect", () => actualRedirect);
   mock.module("./register-delete-dialog", () => actualDelete);
 });
 

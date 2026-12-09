@@ -350,6 +350,9 @@ export function useDeleteControl() {
     onSuccess: (_, controlId) => {
       toast.success(t("toast.deleted"));
       queryClient.removeQueries({ queryKey: CONTROL_KEYS.detail(controlId) });
+      // The page lookups are keyed by the control's key, which the id does not
+      // give; dropping them all keeps a revisit from showing the deleted control.
+      queryClient.removeQueries({ queryKey: CONTROL_KEYS.byKeys() });
       void invalidateControlListsAndScore(queryClient);
     },
     onError: (error: Error, controlId) => showError(error, "toast.deleteError", controlId),

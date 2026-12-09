@@ -15,6 +15,7 @@ import { isOrganizationAdmin } from "@/features/updates/lib/organization-admin";
 import { useDeletePolicy, usePolicies } from "../hooks/use-policies";
 import { usePolicyColumns } from "../hooks/use-policy-columns";
 import { usePolicyFilterParams } from "../hooks/use-policy-filter-params";
+import { useLegacyPolicyRedirect } from "../hooks/use-legacy-selected-redirect";
 import { toPolicyListParams } from "../hooks/register-filter-params";
 import { COMPLIANCE_ROUTES, policyHref } from "../lib/compliance-routes";
 import { PolicySortBySchema, type PolicyListResponse } from "../schemas";
@@ -35,6 +36,7 @@ export function PolicyRegister() {
   const me = meResponse?.data;
   const canManage = isOrganizationAdmin(me, me?.defaultOrganizationId);
   const router = useRouter();
+  useLegacyPolicyRedirect();
 
   const [filters, setFilters] = usePolicyFilterParams();
   const params = useMemo(() => toPolicyListParams(filters), [filters]);

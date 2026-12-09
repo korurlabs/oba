@@ -31,12 +31,14 @@ export const COMPLIANCE_SCORE_KEYS = {
  * its version and requirement links, which the list rows lack. `byKey` holds
  * the lookup of a control page by its exact key; it sits outside `lists`,
  * since a saved control is patched into the status lists by their status.
+ * `byKeys` covers every such lookup, which a delete drops.
  */
 export const CONTROL_KEYS = {
   all: ["compliance-controls"] as const,
   lists: () => [...CONTROL_KEYS.all, "list"] as const,
   list: (status?: ControlStatus) => [...CONTROL_KEYS.lists(), status ?? "ALL"] as const,
-  byKey: (key: string) => [...CONTROL_KEYS.all, "key", key] as const,
+  byKeys: () => [...CONTROL_KEYS.all, "key"] as const,
+  byKey: (key: string) => [...CONTROL_KEYS.byKeys(), key] as const,
   detail: (controlId: string) => [...CONTROL_KEYS.all, "detail", controlId] as const,
 };
 
