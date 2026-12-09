@@ -5,7 +5,7 @@ package com.korur.oba.apps.kaya.agentwork.dto.request;
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 // 3. Java SDK
@@ -36,11 +36,13 @@ public record AgentPlanSubmitRequest(
                 message = AgentRunConstant.PLAN_CONTENT_SIZE_MESSAGE)
         String content,
 
-        // Paths or directory prefixes relative to the repository root; a trailing slash marks a prefix.
+        // Paths or directory prefixes relative to the repository root; a trailing slash marks a prefix. Only a
+        // drill, whose steps may change no file, sends an empty list; the service refuses it for any other ticket.
         @Schema(description = "Paths or directory prefixes the build will touch, relative to the repository root, "
-                + "1 to 200 entries of at most 500 characters", requiredMode = Schema.RequiredMode.REQUIRED,
+                + "0 to 200 entries of at most 500 characters; empty only for a plan of a DRILL ticket",
+                requiredMode = Schema.RequiredMode.REQUIRED,
                 example = "[\"backend/src/main/java/com/example/\", \"README.md\"]")
-        @NotEmpty(message = AgentRunConstant.FILE_SCOPE_REQUIRED_MESSAGE)
+        @NotNull(message = AgentRunConstant.FILE_SCOPE_REQUIRED_MESSAGE)
         @Size(max = AgentRunConstant.MAX_FILE_SCOPE_ENTRIES, message = AgentRunConstant.FILE_SCOPE_SIZE_MESSAGE)
         List<@NotBlank(message = AgentRunConstant.FILE_SCOPE_ENTRY_BLANK_MESSAGE)
              @Size(max = AgentRunConstant.MAX_FILE_SCOPE_PATH_LENGTH,

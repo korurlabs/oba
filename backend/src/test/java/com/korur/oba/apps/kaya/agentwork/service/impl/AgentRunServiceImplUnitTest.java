@@ -2990,6 +2990,60 @@ class AgentRunServiceImplUnitTest {
                     });
             verifyNoInteractions(planService, agentPlanVersionRepository);
         }
+
+        /**
+         * A plan with an empty file scope on a DRILL ticket is accepted: the plan version is created and the agent
+         * plan version is stored with an empty scope, so its build neither waits nor holds another back.
+         */
+        @Test
+        void submitPlan_emptyScopeOnDrillTicket_storesThePlanWithAnEmptyScope() {
+            AgentRun run = runningPlan();
+            kayaLists("github.com/korurlabs/sandbox", RepositoryStatus.ACTIVE);
+            githubInstallationLists("korurlabs/sandbox");
+            when(agentTicketLock.lock(any(), eq(ticketId))).thenReturn(true);
+            when(agentRunRepository.findStateById(run.getId())).thenReturn(Optional.of(AgentRunState.RUNNING));
+            when(agentTicketReader.findLive(organizationId, ticketId))
+                    .thenReturn(Optional.of(drillTicket(AgentTicketStage.IN_PROGRESS, organizationId, agentId)));
+            when(agentPlanReader.findLatest(ticketId)).thenReturn(Optional.empty());
+            PlanVersion planVersion = PlanVersion.builder().id(UUID.randomUUID()).planId(UUID.randomUUID())
+                    .number(1).content(CONTENT).build();
+            when(planService.submitAgentVersion(organizationId, ticketId, agentId, repositoryId, TITLE, CONTENT))
+                    .thenReturn(planVersion);
+            when(agentPlanVersionRepository.saveAndFlush(any(AgentPlanVersion.class)))
+                    .thenAnswer((InvocationOnMock invocation) -> invocation.getArgument(0));
+
+            service.submitPlan(agent(), run.getId(), new AgentPlanSubmitRequest("korurlabs/sandbox", CONTENT,
+                    List.of()));
+
+            ArgumentCaptor<AgentPlanVersion> stored = ArgumentCaptor.forClass(AgentPlanVersion.class);
+            verify(agentPlanVersionRepository).saveAndFlush(stored.capture());
+            assertThat(stored.getValue().getFileScope()).isEmpty();
+        }
+
+        // An empty scope shares no file with any build, so a code plan without one would skip the conflict check.
+        /**
+         * A plan with an empty file scope on a ticket that is not a drill is refused with a ValidationException of
+         * code KAY_AGW_043 that names the run. No plan version is created or stored.
+         */
+        @Test
+        void submitPlan_emptyScopeOnOtherTicket_throwsValidationAndStoresNoPlan() {
+            AgentRun run = runningPlan();
+            kayaLists("github.com/korurlabs/sandbox", RepositoryStatus.ACTIVE);
+            githubInstallationLists("korurlabs/sandbox");
+            when(agentTicketLock.lock(any(), eq(ticketId))).thenReturn(true);
+            when(agentRunRepository.findStateById(run.getId())).thenReturn(Optional.of(AgentRunState.RUNNING));
+            when(agentTicketReader.findLive(organizationId, ticketId))
+                    .thenReturn(Optional.of(ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId)));
+
+            assertThatThrownBy(() -> service.submitPlan(agent(), run.getId(),
+                    new AgentPlanSubmitRequest("korurlabs/sandbox", CONTENT, List.of())))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) -> {
+                        assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_043");
+                        assertThat(exception.getErrorValues())
+                                .containsEntry(AgentRunConstant.FIELD_RUN_ID, run.getId().toString());
+                    });
+            verifyNoInteractions(planService, agentPlanVersionRepository);
+        }
     }
 
     @Nested

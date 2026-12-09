@@ -288,7 +288,8 @@ public class AgentRunController {
                     + "(KAY_AGW_024)"),
             @ApiResponse(responseCode = "422", description = "A field out of its limits (GEN_VAL_001), a "
                     + "repository agent runs may not work in (KAY_AGW_009), a file scope entry that is not a "
-                    + "repository path (KAY_AGW_006), or a repository Kaya archived (KAY_VAL_002)"),
+                    + "repository path (KAY_AGW_006), an empty file scope on a ticket that is not a drill "
+                    + "(KAY_AGW_043), or a repository Kaya archived (KAY_VAL_002)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<AgentPlanVersionResponse>> submitPlan(

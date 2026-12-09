@@ -332,6 +332,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         agentRunValidator.ensureStillRunning(run, agentRunRepository.findStateById(run.getId()));
         AgentTicketView ticket = agentRunValidator.ensureTicketOpen(
                 agentTicketReader.findLive(run.getOrganizationId(), run.getTicketId()), run);
+        agentRunValidator.ensureFileScopeGiven(run, request.fileScope(), ticket.drill());
 
         // The plan names the repository the build will change, so Kaya lists the plan under it.
         UUID repositoryId = repository.id();
@@ -999,9 +1000,9 @@ public class AgentRunServiceImpl implements AgentRunService {
     }
 
     /**
-     * Hands a drill's results to a person: the build run executed the playbook's steps and reported them in
-     * comments, and no pull request will move the ticket on, so the finish moves it to IN_REVIEW, where the
-     * reviewer checks the results and closes the drill. The move runs under the ticket row the finish holds,
+     * Hands a drill's results to a person: the build run worked the drill (a runbook's steps or a chaos
+     * experiment) and reported its results in comments, and no pull request will move the ticket on, so the
+     * finish moves it to IN_REVIEW, where the reviewer checks the results and closes the drill. The move runs under the ticket row the finish holds,
      * and the reviewer's later DONE cancels only open runs, so this SUCCEEDED run stays as it is.
      */
     private void moveDrillTicketToReview(AgentRun run) {

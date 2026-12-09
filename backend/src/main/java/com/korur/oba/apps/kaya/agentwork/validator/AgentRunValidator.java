@@ -543,6 +543,30 @@ public class AgentRunValidator {
     }
 
     /**
+     * Ensures a plan names at least one file scope entry, unless its ticket is a drill. An empty scope
+     * shares no file with any other build, so it never waits and holds no build back. That is right for a
+     * drill, whose steps may change no file, but a code build with an empty scope would skip the conflict
+     * check between tickets.
+     *
+     * @param run         the plan run
+     * @param paths       the file scope
+     * @param drillTicket whether the run's ticket is a drill
+     * @throws ValidationException {@link ExceptionDomainKayaError#AGW_PLAN_FILE_SCOPE_REQUIRED} naming the run
+     */
+    public void ensureFileScopeGiven(AgentRun run, List<String> paths, boolean drillTicket) {
+        if (!paths.isEmpty()) {
+            return;
+        }
+        if (drillTicket) {
+            return;
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.PLAN_FILE_SCOPE_EMPTY,
+                run.getId());
+        throw new ValidationException(ExceptionDomainKayaError.AGW_PLAN_FILE_SCOPE_REQUIRED,
+                Map.of(AgentRunConstant.FIELD_RUN_ID, run.getId().toString()));
+    }
+
+    /**
      * Turns a store that failed on the version number of a ticket's plans into a conflict: another
      * version of the same ticket was stored between reading the last number and this store. Any other
      * failure is left to the caller, which re-throws it.
