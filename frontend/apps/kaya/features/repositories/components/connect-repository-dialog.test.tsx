@@ -6,6 +6,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 // dialog parts are replaced by plain wrappers so the form is in the markup. The
 // mutation hook is replaced to set the pending state.
 let pending = false;
+type PackList = { data?: { data: unknown[] }; error: unknown };
+let packList: PackList = { data: { data: [] }, error: null };
 
 // Copies, not the namespaces: mock.module rewrites a loaded module in place, so the
 // afterAll restore would otherwise put the mocks back for the files that run later.
@@ -27,10 +29,10 @@ mock.module("../hooks/use-repositories", () => ({
   ...actualHooks,
   useCreateRepository: () => ({ isPending: pending, mutate: () => undefined }),
 }));
-// A loaded, empty pack list: the form renders without an identity provider.
+// The pack list the test sets: the form renders without an identity provider.
 mock.module("../hooks/use-repository-packs", () => ({
   ...actualPackHooks,
-  usePackList: () => ({ data: { data: [] }, error: null, refetch: () => undefined }),
+  usePackList: () => ({ ...packList, refetch: () => undefined }),
 }));
 afterAll(() => {
   mock.module("@oba/ui/sky/dialog", () => actualDialog);
@@ -40,8 +42,17 @@ afterAll(() => {
 
 const { ConnectRepositoryDialog } = await import("./connect-repository-dialog");
 
-const render = (open: boolean, isPending = false) => {
+const pack = (name: string, required: boolean) => ({
+  id: `id-${name}`,
+  name,
+  required,
+  mountPaths: [],
+  createdAt: "2026-01-01T00:00:00Z",
+});
+
+const render = (open: boolean, isPending = false, list?: PackList) => {
   pending = isPending;
+  packList = list ?? { data: { data: [] }, error: null };
   return renderToStaticMarkup(
     <ConnectRepositoryDialog open={open} onOpenChange={() => undefined} />
   );
@@ -75,5 +86,43 @@ describe("ConnectRepositoryDialog", () => {
     const html = render(true, true);
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Cancel<\/button>/);
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Connect<\/button>/);
+  });
+
+  test("it names the required packs and offers to add a pack of its own", () => {
+    const html = render(true, false, {
+      data: { data: [pack("acme", true), pack("korur", false), pack("base", true)] },
+      error: null,
+    });
+    expect(html).toContain("Every repository receives:");
+    expect(html).toContain("acme, base");
+    expect(html).toContain("The repository uses no pack of its own.");
+    expect(html).toContain("Add pack");
+    expect(html).toMatch(/<button[^>]*>Connect<\/button>/);
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>Connect<\/button>/);
+  });
+
+  test("it says no pack is required when the list has none required", () => {
+    const html = render(true, false, { data: { data: [pack("korur", false)] }, error: null });
+    expect(html).toContain("No pack is required.");
+  });
+
+  test("while the pack list loads it shows the loading state and disables Connect", () => {
+    const html = render(true, false, { data: undefined, error: null });
+    expect(html).toContain("Loading the packs");
+    expect(html).not.toContain("Add pack");
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Connect<\/button>/);
+  });
+
+  test("when the pack list fails it shows the error with a retry and disables Connect", () => {
+    const html = render(true, false, { data: undefined, error: new Error("boom") });
+    expect(html).toContain("Could not load the packs");
+    expect(html).not.toContain("Add pack");
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Connect<\/button>/);
+  });
+
+  test("it describes the required and chosen packs", () => {
+    expect(render(true)).toContain(
+      "Kaya delivers the organization&#x27;s required packs and the packs you choose."
+    );
   });
 });
