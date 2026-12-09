@@ -147,29 +147,34 @@ public class PlaybookValidator {
 
     /**
      * Purpose:
-     * Refuses to delete a playbook while open tickets are worked by it, with 409 naming their keys.
+     * Refuses to delete a playbook while open tickets are worked by it or alert routes name it, with 409 naming
+     * the tickets' keys and the routes' systems.
      *
      * Bigger picture:
-     * An open incident or drill whose playbook disappears leaves its agent without the scenario it works from. A
-     * DONE ticket is history and is not passed in, so it does not hold the playbook back.
+     * An open incident or drill whose playbook disappears leaves its agent without the scenario it works from, and
+     * a route that names a deleted playbook would attach it to every incident it opens. A DONE ticket is history
+     * and is not passed in, so it does not hold the playbook back.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-09
      * @updated 2026-12-09
-     * @param playbook   the playbook about to be deleted
-     * @param ticketKeys the keys of the open incident and drill tickets that name it, oldest first
-     * @throws ConflictException if any open ticket uses the playbook
+     * @param playbook             the playbook about to be deleted
+     * @param ticketKeys           the keys of the open incident and drill tickets that name it, oldest first
+     * @param alertRouteSystemKeys the system keys of the alert routes that name it, in alphabetical order
+     * @throws ConflictException if any open ticket or alert route uses the playbook
      */
-    public void ensureDeletable(Playbook playbook, List<String> ticketKeys) {
-        // No open ticket names the playbook any more, so it can go.
-        if (ticketKeys.isEmpty()) {
+    public void ensureDeletable(Playbook playbook, List<String> ticketKeys, List<String> alertRouteSystemKeys) {
+        // Nothing names the playbook any more, so it can go.
+        if (ticketKeys.isEmpty() && alertRouteSystemKeys.isEmpty()) {
             return;
         }
         loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, PlaybookExceptionLogConstant.PLAYBOOK_IN_USE,
-                playbook.getId(), playbook.getOrganizationId(), ticketKeys);
-        throw new ConflictException(ExceptionDomainKazanError.STA_PLAYBOOK_IN_USE,
-                Map.of(PlaybookConstant.FIELD_TICKET_KEYS, ticketKeys));
+                playbook.getId(), playbook.getOrganizationId(), ticketKeys, alertRouteSystemKeys);
+        Map<String, Object> errorValues = new HashMap<>();
+        errorValues.put(PlaybookConstant.FIELD_TICKET_KEYS, ticketKeys);
+        errorValues.put(PlaybookConstant.FIELD_ALERT_ROUTE_SYSTEM_KEYS, alertRouteSystemKeys);
+        throw new ConflictException(ExceptionDomainKazanError.STA_PLAYBOOK_IN_USE, errorValues);
     }
 
     private void refuseDuplicateRunbooks(UUID organizationId, List<PlaybookRunbookRequest> entries) {

@@ -136,7 +136,7 @@ class AgentWorkQueryServiceImplUnitTest {
 
     private AgentTicketView ticket() {
         return new AgentTicketView(ticketId, "KZN-311", "Title", null, AgentTicketStage.IN_PROGRESS, false, boardId,
-                organizationId, false);
+                organizationId, false, null);
     }
 
     private AgentRun run(AgentRunKind kind, AgentRunState state, Instant createdAt) {

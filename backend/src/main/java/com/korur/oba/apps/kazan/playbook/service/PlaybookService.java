@@ -74,7 +74,8 @@ public interface PlaybookService {
      *
      * Bigger picture:
      * The number and key are never reused, and the entries stay with the deleted row. Refused with 409
-     * KAZ_STA_042, naming their keys, while an open incident or drill ticket is worked by the playbook.
+     * KAZ_STA_042 while an open incident or drill ticket is worked by the playbook or an alert route names it,
+     * naming the ticket keys and the route systems.
      *
      * @docType STANDARD
      * @author Merthan Tukus

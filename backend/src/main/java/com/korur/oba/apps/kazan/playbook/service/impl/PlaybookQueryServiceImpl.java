@@ -152,6 +152,20 @@ public class PlaybookQueryServiceImpl implements PlaybookQueryService {
     }
 
     @Override
+    public Map<UUID, PlaybookDetailResponse> getDetailsByIds(UUID organizationId, Collection<UUID> playbookIds) {
+        // Record for how many playbooks another domain asks the details.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PLAYBOOK_DETAILS_READING, organizationId,
+                playbookIds.size());
+        // Read the live playbooks of the organization among the IDs and describe each with its entries.
+        Map<UUID, PlaybookDetailResponse> detailOfEachPlaybook = findDetailOfEachPlaybook(organizationId,
+                playbookIds);
+        // Record how many of them are live playbooks of the organization.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PLAYBOOK_DETAILS_READ, organizationId,
+                detailOfEachPlaybook.size());
+        return detailOfEachPlaybook;
+    }
+
+    @Override
     public List<String> listKeysByRunbookId(UUID organizationId, UUID runbookId) {
         // Record which runbook the runbook domain asks about.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PLAYBOOK_KEYS_BY_RUNBOOK_READING, runbookId,
@@ -202,7 +216,22 @@ public class PlaybookQueryServiceImpl implements PlaybookQueryService {
         return null;
     }
 
-    private Map<UUID, String> findKeyOfEachPlaybook(UUID organizationId, Collection<UUID> playbookIds) {
+    private Map<UUID, PlaybookDetailResponse> findDetailOfEachPlaybook(UUID organizationId,
+                                                                       Collection<UUID> playbookIds) {
+        Set<UUID> wanted = selectNamedPlaybooks(playbookIds);
+        Map<UUID, PlaybookDetailResponse> detailOfEachPlaybook = new HashMap<>();
+        // Without IDs there is nothing to look up, so no query runs.
+        if (wanted.isEmpty()) {
+            return detailOfEachPlaybook;
+        }
+        // Describe every live playbook of the organization; foreign and deleted ones stay out.
+        for (Playbook playbook : playbookRepository.findByOrganizationIdAndIdIn(organizationId, wanted)) {
+            detailOfEachPlaybook.put(playbook.getId(), toDetailResponse(playbook));
+        }
+        return detailOfEachPlaybook;
+    }
+
+    private static Set<UUID> selectNamedPlaybooks(Collection<UUID> playbookIds) {
         Set<UUID> wanted = new LinkedHashSet<>();
         // A null entry names no playbook, so only real IDs are looked up.
         for (UUID playbookId : playbookIds) {
@@ -210,6 +239,11 @@ public class PlaybookQueryServiceImpl implements PlaybookQueryService {
                 wanted.add(playbookId);
             }
         }
+        return wanted;
+    }
+
+    private Map<UUID, String> findKeyOfEachPlaybook(UUID organizationId, Collection<UUID> playbookIds) {
+        Set<UUID> wanted = selectNamedPlaybooks(playbookIds);
         Map<UUID, String> keyOfEachPlaybook = new HashMap<>();
         // Without IDs there is nothing to look up, so no query runs.
         if (wanted.isEmpty()) {

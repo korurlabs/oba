@@ -39,7 +39,7 @@ public final class TicketServiceLogConstant {
     public static final String TICKET_STATUS_RESET_FOR_BACKLOG_PLACEMENT = "Ticket {} status auto-reset from {} to {} because it is placed in the backlog";
     public static final String TICKET_TYPE_CONVERTED_FROM_DEPRECATED_ALIAS = "Ticket {} type converted from deprecated {} to {}";
     public static final String TICKET_PERCENTAGE_SYNCED = "Ticket {} percentage set to {} from a daily update";
-    public static final String INCIDENT_TICKET_CREATED = "Incident ticket {} created on board {} by system actor {}";
+    public static final String INCIDENT_TICKET_CREATED = "Incident ticket {} created on board {} by system actor {}, playbook {}";
     public static final String INCIDENT_OPENED_PUBLISHED = "Urgent incident {} on board {} at priority {} published for the board members' alert";
     public static final String INCIDENT_TICKET_ALREADY_OPEN = "Incident {} on board {} already has open ticket {}, nothing written";
     public static final String TICKET_DETAIL_BUILDING = "Building detail of ticket {}";

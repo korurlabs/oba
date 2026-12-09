@@ -300,8 +300,8 @@ public class PlaybookController {
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Playbook not found, deleted or of another "
                     + "organization (KAZ_NOT_033)"),
-            @ApiResponse(responseCode = "409", description = "Open incident or drill tickets use the playbook "
-                    + "(KAZ_STA_042), named in errorValues ticketKeys"),
+            @ApiResponse(responseCode = "409", description = "Open incident or drill tickets or alert routes use "
+                    + "the playbook (KAZ_STA_042), named in errorValues ticketKeys and alertRouteSystemKeys"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<Void>> deletePlaybook(

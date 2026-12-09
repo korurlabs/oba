@@ -360,7 +360,7 @@ class AgentRunSweepServiceImplUnitTest {
 
         private AgentTicketView ticket(AgentTicketStage stage) {
             return new AgentTicketView(TICKET_ID, "KZN-311", "Title", null, stage, false, UUID.randomUUID(),
-                    ORGANIZATION_ID, false);
+                    ORGANIZATION_ID, false, null);
         }
     }
 

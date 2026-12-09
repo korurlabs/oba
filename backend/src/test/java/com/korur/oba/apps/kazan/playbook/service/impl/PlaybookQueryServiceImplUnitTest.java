@@ -269,6 +269,45 @@ class PlaybookQueryServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("Reading the details of several playbooks")
+    class GetDetailsByIds {
+
+        @Test
+        @DisplayName("Each live playbook of the organization among the IDs is answered with its ordered entries")
+        void livePlaybooks_areAnsweredWithTheirEntries() {
+            // Arrange: of two IDs asked, only one is a live playbook of the organization.
+            UUID runbookId = UUID.randomUUID();
+            UUID foreignPlaybookId = UUID.randomUUID();
+            Playbook playbook = aPlaybookWithOneEntry(runbookId, null);
+            when(playbookRepository.findByOrganizationIdAndIdIn(organizationId, Set.of(playbookId, foreignPlaybookId)))
+                    .thenReturn(List.of(playbook));
+            when(runbookQueryService.getEntityById(organizationId, runbookId))
+                    .thenReturn(Runbook.builder().id(runbookId).key("KRBK-05").title("Fail over").build());
+
+            // Act: the agent view asks the details of both.
+            Map<UUID, PlaybookDetailResponse> details = service.getDetailsByIds(organizationId,
+                    List.of(playbookId, foreignPlaybookId));
+
+            // Assert: only the live playbook is answered, with its runbook and condition.
+            assertThat(details).containsOnlyKeys(playbookId);
+            assertThat(details.get(playbookId).runbooks())
+                    .extracting(PlaybookRunbookResponse::runbookKey, PlaybookRunbookResponse::condition)
+                    .containsExactly(tuple("KRBK-05", "If the database is down"));
+        }
+
+        @Test
+        @DisplayName("Without any real ID no query runs")
+        void noIds_runNoQuery() {
+            // Act: the agent view asks with no playbook named.
+            Map<UUID, PlaybookDetailResponse> details = service.getDetailsByIds(organizationId, List.of());
+
+            // Assert: nothing is answered and nothing is read.
+            assertThat(details).isEmpty();
+            verify(playbookRepository, never()).findByOrganizationIdAndIdIn(any(UUID.class), anyCollection());
+        }
+    }
+
+    @Nested
     @DisplayName("Listing the playbooks that use a runbook")
     class ListKeysByRunbookId {
 

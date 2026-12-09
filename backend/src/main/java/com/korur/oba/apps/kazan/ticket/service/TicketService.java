@@ -97,6 +97,9 @@ public interface TicketService {
      * @param actor                 the system actor reporting the incident
      * @param organizationId        the organization bound to the reporter's credential
      * @param boardId               the board the incident ticket belongs to
+     * @param playbookId            the playbook a new ticket is worked by, the one of the alert
+     *                              route that chose the board, or null for none; an open ticket
+     *                              of the incident keeps its own
      * @param report                the incident key, ticket title and description
      * @param ticketCreationAllowed false when the caller has reached its own limit of
      *                              new tickets; the incident is then ignored
@@ -106,6 +109,7 @@ public interface TicketService {
             SystemActor actor,
             UUID organizationId,
             UUID boardId,
+            UUID playbookId,
             IncidentReport report,
             boolean ticketCreationAllowed);
 

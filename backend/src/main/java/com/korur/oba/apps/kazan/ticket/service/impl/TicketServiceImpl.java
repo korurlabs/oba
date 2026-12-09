@@ -815,6 +815,7 @@ public class TicketServiceImpl implements TicketService {
             SystemActor actor,
             UUID organizationId,
             UUID boardId,
+            UUID playbookId,
             IncidentReport report,
             boolean ticketCreationAllowed) {
 
@@ -853,11 +854,18 @@ public class TicketServiceImpl implements TicketService {
                 report.description(), ticketKey, TicketType.INCIDENT, TicketPriority.P1,
                 created -> {
                     created.setCreatedBySystemActor(actor);
-                    created.setIncident(TicketIncident.builder().incidentKey(report.key()).build());
+                    // The route's playbook is a live playbook of the organization: the route checked it
+                    // when it was saved, and the playbook cannot be deleted while a route names it.
+                    created.setIncident(TicketIncident.builder()
+                            .incidentKey(report.key())
+                            .playbookId(playbookId)
+                            .build());
                 });
 
+        // No agent starts here: a person assigns one, and only that assignment starts a run.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
-                TicketServiceLogConstant.INCIDENT_TICKET_CREATED, ticket.getKey(), boardId, actor.getType());
+                TicketServiceLogConstant.INCIDENT_TICKET_CREATED, ticket.getKey(), boardId, actor.getType(),
+                playbookId);
 
         // A monitoring source is no user, so no board member is left out as the actor.
         publishIncidentOpened(ticket, organizationId, null);

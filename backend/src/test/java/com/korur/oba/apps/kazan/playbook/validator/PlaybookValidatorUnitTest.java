@@ -233,7 +233,7 @@ class PlaybookValidatorUnitTest {
             Playbook storedPlaybook = storedPlaybookAtVersion(0);
 
             // Act and Assert: the delete is not refused.
-            assertThatCode(() -> validator.ensureDeletable(storedPlaybook, List.of()))
+            assertThatCode(() -> validator.ensureDeletable(storedPlaybook, List.of(), List.of()))
                     .doesNotThrowAnyException();
         }
 
@@ -244,13 +244,31 @@ class PlaybookValidatorUnitTest {
             Playbook storedPlaybook = storedPlaybookAtVersion(0);
 
             // Act and Assert: the delete is refused with KAZ_STA_042 naming both tickets.
-            assertThatThrownBy(() -> validator.ensureDeletable(storedPlaybook, List.of("OPS-4", "OPS-9")))
+            assertThatThrownBy(() -> validator.ensureDeletable(storedPlaybook, List.of("OPS-4", "OPS-9"), List.of()))
                     .isInstanceOf(ConflictException.class)
                     .satisfies(exception -> {
                         assertThat(asApplicationException(exception).getErrorCode())
                                 .isEqualTo(ExceptionDomainKazanError.STA_PLAYBOOK_IN_USE.getCode());
                         assertThat(asApplicationException(exception).getErrorValues())
                                 .containsEntry("ticketKeys", List.of("OPS-4", "OPS-9"));
+                    });
+        }
+
+        @Test
+        @DisplayName("A playbook an alert route uses is refused with 409 naming the routes' system keys")
+        void alertRoutes_areRefusedNamingTheirSystemKeys() {
+            // Arrange: no open ticket, but an alert route names the playbook.
+            Playbook storedPlaybook = storedPlaybookAtVersion(0);
+
+            // Act and Assert: the delete is refused with KAZ_STA_042 naming the route and no tickets.
+            assertThatThrownBy(() -> validator.ensureDeletable(storedPlaybook, List.of(), List.of("kagi")))
+                    .isInstanceOf(ConflictException.class)
+                    .satisfies(exception -> {
+                        assertThat(asApplicationException(exception).getErrorCode())
+                                .isEqualTo(ExceptionDomainKazanError.STA_PLAYBOOK_IN_USE.getCode());
+                        assertThat(asApplicationException(exception).getErrorValues())
+                                .containsEntry("alertRouteSystemKeys", List.of("kagi"))
+                                .containsEntry("ticketKeys", List.of());
                     });
         }
     }

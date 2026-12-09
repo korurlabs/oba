@@ -31,6 +31,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.alertroute.service.AlertRouteQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookCreateRequest;
 import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookRunbookRequest;
@@ -107,6 +108,10 @@ class PlaybookServiceImplUnitTest {
     @Mock
     private TicketQueryService ticketQueryService;
 
+    // Names the alert routes that use a playbook about to be deleted; none unless a test says so.
+    @Mock
+    private AlertRouteQueryService alertRouteQueryService;
+
     // Takes the logs, which the tests do not check.
     @Mock
     private LoggingService loggingService;
@@ -127,7 +132,7 @@ class PlaybookServiceImplUnitTest {
         PlaybookMapper mapper = new PlaybookMapperImpl();
         service = new PlaybookServiceImpl(playbookRepository, entityManager, mapper, new PlaybookMapperHelper(mapper),
                 validator, playbookQueryService, keySequenceService, keySequenceQueryService, ticketQueryService,
-                loggingService);
+                alertRouteQueryService, loggingService);
         admin = User.builder().id(UUID.randomUUID()).build();
     }
 
@@ -284,6 +289,27 @@ class PlaybookServiceImplUnitTest {
                         assertThat(refusal.getErrorCode())
                                 .isEqualTo(ExceptionDomainKazanError.STA_PLAYBOOK_IN_USE.getCode());
                         assertThat(refusal.getErrorValues()).containsEntry("ticketKeys", List.of("OPS-4", "OPS-9"));
+                    });
+            verify(playbookRepository, never()).deleteByIdWithoutRelations(any(UUID.class));
+        }
+
+        @Test
+        @DisplayName("A playbook an alert route uses is refused with the routes' system keys and stays")
+        void playbookUsedByAlertRoute_isRefusedNamingTheRoutes() {
+            // Arrange: no open ticket, but two alert routes name the playbook.
+            aStoredPlaybookAtVersion(0);
+            when(alertRouteQueryService.listSystemKeysByPlaybookId(organizationId, playbookId))
+                    .thenReturn(List.of("fabrikam", "kagi"));
+
+            // Act and Assert: the delete answers 409 naming both routes and deletes nothing.
+            assertThatThrownBy(() -> service.deletePlaybook(admin, organizationId, playbookId))
+                    .isInstanceOf(ConflictException.class)
+                    .satisfies((Throwable thrown) -> {
+                        ApplicationException refusal = (ApplicationException) thrown;
+                        assertThat(refusal.getErrorCode())
+                                .isEqualTo(ExceptionDomainKazanError.STA_PLAYBOOK_IN_USE.getCode());
+                        assertThat(refusal.getErrorValues())
+                                .containsEntry("alertRouteSystemKeys", List.of("fabrikam", "kagi"));
                     });
             verify(playbookRepository, never()).deleteByIdWithoutRelations(any(UUID.class));
         }

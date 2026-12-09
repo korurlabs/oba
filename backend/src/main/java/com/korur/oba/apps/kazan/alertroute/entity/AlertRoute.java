@@ -63,6 +63,15 @@ public class AlertRoute extends BaseEntity {
     @Column(name = "is_default", nullable = false)
     private Boolean isDefault = false;
 
+    /**
+     * The playbook every incident ticket this route opens is worked by, or null for none. A live playbook of
+     * the same organization when it is set: the validator checks liveness, and the composite foreign key on
+     * (playbook_id, organization_id) keeps another organization's playbook out. A plain id, so the webhook
+     * reads it from the row without loading the playbook.
+     */
+    @Column(name = "playbook_id", nullable = true)
+    private UUID playbookId;
+
     // -------------Relations-----------//
 
     /**

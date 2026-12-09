@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.alertroute.dto.internal.AlertRouteTarget;
 import com.korur.oba.apps.kazan.alertroute.dto.projection.AlertRouteBoardProjection;
 import com.korur.oba.apps.kazan.alertroute.dto.response.AlertRouteResponse;
 import com.korur.oba.apps.kazan.alertroute.mapper.AlertRouteMapper;
@@ -42,16 +43,27 @@ public class AlertRouteQueryServiceImpl implements AlertRouteQueryService {
     }
 
     @Override
-    public Map<String, UUID> getBoardIdsBySystem(UUID organizationId) {
-        Map<String, UUID> boardIdsBySystem = new HashMap<>();
-        for (AlertRouteBoardProjection route : alertRouteRepository.findBoardIdsBySystem(organizationId)) {
-            boardIdsBySystem.put(route.getSystemKey(), route.getBoardId());
+    public Map<String, AlertRouteTarget> getRoutesBySystem(UUID organizationId) {
+        Map<String, AlertRouteTarget> routesBySystem = new HashMap<>();
+        // Note where the alerts of each mapped system go, under the system's key.
+        for (AlertRouteBoardProjection route : alertRouteRepository.findRoutesBySystem(organizationId)) {
+            routesBySystem.put(route.getSystemKey(), alertRouteMapper.toTarget(route));
         }
-        return boardIdsBySystem;
+        return routesBySystem;
     }
 
     @Override
-    public Optional<UUID> getDefaultBoardId(UUID organizationId) {
-        return alertRouteRepository.findDefaultBoardId(organizationId);
+    public Optional<AlertRouteTarget> getDefaultRoute(UUID organizationId) {
+        Optional<AlertRouteBoardProjection> defaultRoute = alertRouteRepository.findDefaultRoute(organizationId);
+        // Without a default route the alerts of unmapped systems have nowhere to go.
+        if (defaultRoute.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(alertRouteMapper.toTarget(defaultRoute.get()));
+    }
+
+    @Override
+    public List<String> listSystemKeysByPlaybookId(UUID organizationId, UUID playbookId) {
+        return alertRouteRepository.findSystemKeysByPlaybookId(organizationId, playbookId);
     }
 }

@@ -14,6 +14,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.alertroute.constant.service.ObaIncidentServiceLogConstant;
+import com.korur.oba.apps.kazan.alertroute.dto.internal.AlertRouteTarget;
 import com.korur.oba.apps.kazan.alertroute.service.AlertRouteQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.systemactor.entity.SystemActor;
@@ -33,7 +34,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * Reports an incident that oba finds itself, through the same route as an Alertmanager alert: a
  * P1 INCIDENT ticket on the board the organization's alert map gives the incident's system, else
  * on its default board, and a push to that board's members. The ticket names the OBA system
- * actor as its creator. An incident that already has an open ticket on that board writes
+ * actor as its creator, and a new ticket is worked by the playbook of that route. An incident that already has an open ticket on that board writes
  * nothing, so a repeated report of one incident key opens one ticket.
  *
  * No credential is checked: oba itself is the reporter, so the caller is oba's own code and
@@ -63,10 +64,11 @@ public class ObaIncidentReporter {
     @Transactional
     public IncidentOutcome report(UUID organizationId, String system, IncidentReport report) {
         SystemActor actor = resolveActor(report);
-        UUID boardId = resolveBoardId(organizationId, system, report);
-        IncidentOutcome outcome = ticketService.reportIncident(actor, organizationId, boardId, report, true);
+        AlertRouteTarget route = resolveRoute(organizationId, system, report);
+        IncidentOutcome outcome = ticketService.reportIncident(actor, organizationId, route.boardId(),
+                route.playbookId(), report, true);
         loggingService.info(LOG_PREFIX, LogLayer.HELPER, ObaIncidentServiceLogConstant.INCIDENT_REPORTED,
-                report.key(), system, boardId, outcome);
+                report.key(), system, route.boardId(), outcome);
         return outcome;
     }
 
@@ -85,20 +87,21 @@ public class ObaIncidentReporter {
     }
 
     /**
-     * Chooses the board: the one the alert map gives the system, else the default board. Without
-     * either the incident has nowhere to go, and the report is refused so the gap is visible.
+     * Chooses the route, its board and playbook: the one the alert map gives the system, else the
+     * default route. Without either the incident has nowhere to go, and the report is refused so
+     * the gap is visible.
      */
-    private UUID resolveBoardId(UUID organizationId, String system, IncidentReport report) {
-        Map<String, UUID> boardIdsBySystem = alertRouteQueryService.getBoardIdsBySystem(organizationId);
-        if (boardIdsBySystem.containsKey(system)) {
-            return boardIdsBySystem.get(system);
+    private AlertRouteTarget resolveRoute(UUID organizationId, String system, IncidentReport report) {
+        Map<String, AlertRouteTarget> routesBySystem = alertRouteQueryService.getRoutesBySystem(organizationId);
+        if (routesBySystem.containsKey(system)) {
+            return routesBySystem.get(system);
         }
 
-        Optional<UUID> defaultBoardId = alertRouteQueryService.getDefaultBoardId(organizationId);
-        if (defaultBoardId.isPresent()) {
+        Optional<AlertRouteTarget> defaultRoute = alertRouteQueryService.getDefaultRoute(organizationId);
+        if (defaultRoute.isPresent()) {
             loggingService.warn(LOG_PREFIX, LogLayer.HELPER, ObaIncidentServiceLogConstant.SYSTEM_NOT_ROUTED,
                     report.key(), system);
-            return defaultBoardId.get();
+            return defaultRoute.get();
         }
 
         loggingService.warn(LOG_PREFIX, LogLayer.HELPER, ObaIncidentServiceLogConstant.BOARD_NOT_CONFIGURED,

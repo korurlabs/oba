@@ -29,10 +29,15 @@ import com.korur.oba.shrine.agent.enums.AgentTicketStage;
  *                       run of a deleted ticket keeps its key
  * @param boardId        the ticket's board
  * @param organizationId the organization of the ticket's board
- * @param drill          whether the ticket is a drill, a procedure test of a runbook or a chaos experiment;
- *                       its build run works the drill, which changes no code, so it may finish without a pull
- *                       request
+ * @param withoutPullRequest whether the ticket's build run works a procedure instead of changing code, so it
+ *                       may finish without a pull request and hands the ticket to review: true for a drill (a
+ *                       procedure test, a response exercise or a chaos experiment) and for an incident worked by
+ *                       a playbook
+ * @param playbook       the playbook the ticket is worked by, with its runbooks and their conditions in order:
+ *                       an incident's playbook or a drill's; null when the ticket names none or its playbook was
+ *                       deleted since
  */
 public record AgentTicketView(UUID id, String key, String title, String description, AgentTicketStage stage,
-                              boolean deleted, UUID boardId, UUID organizationId, boolean drill) {
+                              boolean deleted, UUID boardId, UUID organizationId, boolean withoutPullRequest,
+                              AgentPlaybookView playbook) {
 }

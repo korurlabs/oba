@@ -123,6 +123,8 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.util.JsonUtil;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
+import com.korur.oba.shrine.agent.dto.AgentPlaybookRunbookView;
+import com.korur.oba.shrine.agent.dto.AgentPlaybookView;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.agent.event.AgentPullRequestLinkedEvent;
@@ -224,13 +226,22 @@ class AgentRunServiceImplUnitTest {
     private AgentTicketView ticket(AgentTicketStage status, UUID ticketOrganizationId, UUID... assigneeIds) {
         assignees.addAll(Arrays.asList(assigneeIds));
         return new AgentTicketView(ticketId, TICKET_KEY, TITLE, DESCRIPTION, status, false, UUID.randomUUID(),
-                ticketOrganizationId, false);
+                ticketOrganizationId, false, null);
     }
 
     private AgentTicketView drillTicket(AgentTicketStage status, UUID ticketOrganizationId, UUID... assigneeIds) {
         assignees.addAll(Arrays.asList(assigneeIds));
         return new AgentTicketView(ticketId, TICKET_KEY, TITLE, DESCRIPTION, status, false, UUID.randomUUID(),
-                ticketOrganizationId, true);
+                ticketOrganizationId, true, null);
+    }
+
+    // An incident the alert opened through a route with a playbook: worked without a pull request.
+    private AgentTicketView incidentWithPlaybook(AgentTicketStage status, UUID... assigneeIds) {
+        assignees.addAll(Arrays.asList(assigneeIds));
+        AgentPlaybookView playbook = new AgentPlaybookView(UUID.randomUUID(), "KPBK-01", "Database outage", null,
+                List.of(new AgentPlaybookRunbookView(UUID.randomUUID(), "KRBK-01", "Fail over", "Always")));
+        return new AgentTicketView(ticketId, TICKET_KEY, TITLE, DESCRIPTION, status, false, UUID.randomUUID(),
+                organizationId, true, playbook);
     }
 
     private AgentRun run(AgentRunKind kind, AgentRunState state) {
@@ -1729,6 +1740,26 @@ class AgentRunServiceImplUnitTest {
         }
 
         /**
+         * An incident worked by a playbook is answered by running the playbook's runbooks, not by a code change: a
+         * RUNNING BUILD run that reports no pull request ends SUCCEEDED without asking GitHub, and the ticket moves to
+         * IN_REVIEW in the agent's name for a person to check the response.
+         */
+        @Test
+        void finish_incidentWithPlaybookBuildWithoutPullRequest_endsSucceededAndMovesTheTicketToReview() {
+            AgentRun run = runningBuildWithoutPlanRead();
+            when(agentTicketReader.findLive(organizationId, ticketId))
+                    .thenReturn(Optional.of(incidentWithPlaybook(AgentTicketStage.IN_PROGRESS, agentId)));
+            endsSucceeded(run);
+
+            service.finish(agent(), run.getId(), new AgentRunFinishRequest(null));
+
+            verifyNoInteractions(githubClient);
+            verify(agentPullRequestRepository, never()).saveAndFlush(any());
+            verify(agentRunTicketReporter).move(organizationId, ticketId, agentId,
+                    Set.of(AgentTicketStage.TODO, AgentTicketStage.IN_PROGRESS), AgentTicketStage.IN_REVIEW);
+        }
+
+        /**
          * A drill's build run that finished without a pull request stays SUCCEEDED when the reviewer then moves the
          * ticket to DONE: the close cancels only the ticket's QUEUED and RUNNING runs, so the finished run is never
          * read for a cancel and no run ends CANCELLED.
@@ -2541,7 +2572,7 @@ class AgentRunServiceImplUnitTest {
                     .thenReturn(Optional.of(new FileScopeOverlapInternal(otherTicketId, List.of(SHARED_PATH))));
             when(agentTicketReader.findLive(organizationId, otherTicketId)).thenReturn(Optional.of(
                     new AgentTicketView(otherTicketId, "KZN-3", TITLE, null, AgentTicketStage.IN_PROGRESS, false,
-                            UUID.randomUUID(), organizationId, false)));
+                            UUID.randomUUID(), organizationId, false, null)));
 
             service.queueAfterDecision(organizationId, ticketId, planId);
 

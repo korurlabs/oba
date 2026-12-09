@@ -17,6 +17,7 @@ import java.util.UUID;
 // 4. Internal
 import static com.korur.oba.apps.kazan.playbook.constant.service.PlaybookServiceLogConstant.*;
 
+import com.korur.oba.apps.kazan.alertroute.service.AlertRouteQueryService;
 import com.korur.oba.apps.kazan.playbook.constant.PlaybookConstant;
 import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookCreateRequest;
 import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookUpdateRequest;
@@ -85,6 +86,9 @@ public class PlaybookServiceImpl implements PlaybookService {
 
     // Names the open incident and drill tickets that still use a playbook about to be deleted.
     private final TicketQueryService ticketQueryService;
+
+    // Names the alert routes that still attach a playbook about to be deleted to their incidents.
+    private final AlertRouteQueryService alertRouteQueryService;
 
     // Records each write for the audit trail of the logs.
     private final LoggingService loggingService;
@@ -155,8 +159,11 @@ public class PlaybookServiceImpl implements PlaybookService {
         Playbook playbook = playbookValidator.ensurePlaybookExists(organizationId, playbookId);
         // Find the open incident and drill tickets worked by the playbook; a DONE ticket is history.
         List<String> ticketKeys = ticketQueryService.getOpenKeysByPlaybookId(organizationId, playbookId);
-        // Refuse while an open ticket still uses the playbook, naming those tickets.
-        playbookValidator.ensureDeletable(playbook, ticketKeys);
+        // Find the alert routes that attach the playbook to the incidents they open.
+        List<String> alertRouteSystemKeys = alertRouteQueryService.listSystemKeysByPlaybookId(organizationId,
+                playbookId);
+        // Refuse while an open ticket or an alert route still uses the playbook, naming them.
+        playbookValidator.ensureDeletable(playbook, ticketKeys, alertRouteSystemKeys);
         // Mark the playbook as deleted; the row, number, key and entries stay, so a key is never handed out twice.
         playbookRepository.deleteByIdWithoutRelations(playbook.getId());
         // Record that the playbook is gone.

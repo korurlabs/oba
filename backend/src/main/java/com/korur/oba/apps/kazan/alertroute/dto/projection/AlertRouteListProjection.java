@@ -11,7 +11,7 @@ import java.util.UUID;
 // 4. Internal
 
 /**
- * One row of the alert map with the board fields the Alerts tab shows, read
+ * One row of the alert map with the board and playbook fields the Alerts tab shows, read
  * natively so that a route whose board was soft-deleted is still listed.
  */
 public interface AlertRouteListProjection {
@@ -31,4 +31,10 @@ public interface AlertRouteListProjection {
     String getBoardPrefix();
 
     String getBoardColor();
+
+    UUID getPlaybookId();
+
+    String getPlaybookKey();
+
+    String getPlaybookTitle();
 }

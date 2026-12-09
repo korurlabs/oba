@@ -84,6 +84,9 @@ public final class PlaybookConstant {
     // Names the keys of the open incident and drill tickets that still use a playbook an admin tries to delete.
     public static final String FIELD_TICKET_KEYS = "ticketKeys";
 
+    // Names the system keys of the alert routes that still name a playbook an admin tries to delete.
+    public static final String FIELD_ALERT_ROUTE_SYSTEM_KEYS = "alertRouteSystemKeys";
+
     // -------------------------------------------------------------------------
     // Limits
     // -------------------------------------------------------------------------
