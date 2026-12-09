@@ -7,9 +7,10 @@ import en from "@/locales/en.json";
 import type { PullRequestShareResponse } from "@/features/pull-requests/schemas";
 import type { ChatMessageResponse } from "../schemas";
 
-// The organization, the links and the dates are stand-ins; the message, the card and the messages are real.
+// The organization, the reader, the links and the dates are stand-ins; the message, the card and the messages are real.
 const actualChatMessages = { ...(await import("@/features/chat/hooks/use-chat-messages")) };
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
+const actualGetMe = { ...(await import("@oba/shared/features/users/hooks/use-get-me")) };
 
 mock.module("@/features/chat/hooks/use-chat-messages", () => ({
   ...actualChatMessages,
@@ -19,9 +20,14 @@ mock.module("@oba/shared/libs/i18n/navigation", () => ({
   ...actualNavigation,
   Link: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
 }));
+mock.module("@oba/shared/features/users/hooks/use-get-me", () => ({
+  ...actualGetMe,
+  useGetMe: () => ({ data: { data: { id: "u-reader", organizations: [{ id: "org-1", role: "MEMBER" }] } } }),
+}));
 afterAll(() => {
   mock.module("@/features/chat/hooks/use-chat-messages", () => actualChatMessages);
   mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
+  mock.module("@oba/shared/features/users/hooks/use-get-me", () => actualGetMe);
 });
 
 const { ChatMessage } = await import("./chat-message");

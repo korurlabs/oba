@@ -713,9 +713,10 @@ export function TicketFormFields({
   );
 
   /**
-   * Assignees. The runs of an agent assigned to a saved ticket are shown in
-   * Kaya, so such a ticket links to them there, in a new tab like the other
-   * apps, and the user keeps their place in Kazan.
+   * Assignees. The runs of an agent on a saved ticket are shown in Kaya, so a
+   * ticket with an assigned agent or with recorded runs links to them there,
+   * and the link stays after the agent is unassigned. It opens in a new tab
+   * like the other apps, so the user keeps their place in Kazan.
    */
   const kayaRunsUrl = mode === "edit" && ticket ? kayaTicketRunsUrl(kayaUrl, ticket) : null;
   const assigneeSelect = (

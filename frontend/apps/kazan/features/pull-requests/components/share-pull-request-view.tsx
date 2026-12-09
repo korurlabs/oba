@@ -9,7 +9,7 @@ import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form";
 import { InlineAlert } from "@/components/ui/inline-alert";
-import { memberDisplayName } from "@/features/chat/components/chat-channel-dialog";
+import { memberDisplayName, useCanManageChatChannels } from "@/features/chat/components/chat-channel-dialog";
 import { useChatMembers } from "@/features/chat/hooks/use-chat-messages";
 import { PULL_REQUESTS_PATH } from "@/features/chat/lib/chat-route";
 import { TicketPicker } from "@/features/updates/components/ticket-picker";
@@ -24,6 +24,7 @@ import {
   usePullRequestShareForm,
 } from "../hooks/use-pull-request-share-form";
 import { useRelatedTicketSelection, type RelatedTicketSelection } from "../hooks/use-related-ticket-selection";
+import { canManageShare } from "../lib/share-rights";
 import {
   PULL_REQUEST_RELATED_TICKETS_MAX,
   type PullRequestShareFormValues,
@@ -219,6 +220,7 @@ function CreateShareComposer() {
 
 function EditShareLoader({ shareId }: { shareId: string }) {
   const t = useTranslations("pullRequests");
+  const isOrganizationAdmin = useCanManageChatChannels();
   const shareQuery = usePullRequestShare(shareId);
   const meQuery = useGetMe();
   const me = meQuery.data?.data;
@@ -241,7 +243,7 @@ function EditShareLoader({ shareId }: { shareId: string }) {
   if (!share || !me) {
     return <ScreenState mode="edit" kind="loading" />;
   }
-  if (share.authorId !== me.id) {
+  if (!canManageShare(share, me.id, isOrganizationAdmin)) {
     return (
       <ScreenState
         mode="edit"
