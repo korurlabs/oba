@@ -246,7 +246,7 @@ class AgentRunValidatorUnitTest {
     }
 
     @Nested
-    @DisplayName("Ensuring a plan names a file scope unless its ticket is a drill")
+    @DisplayName("Ensuring a plan names a file scope unless its ticket is worked without a pull request")
     class EnsureFileScopeGiven {
 
         private final AgentRun run = AgentRun.builder().id(UUID.randomUUID()).state(AgentRunState.RUNNING).build();
@@ -262,7 +262,7 @@ class AgentRunValidatorUnitTest {
         }
 
         @Test
-        @DisplayName("An empty scope on a ticket that is not a drill is refused with KAY_AGW_043 naming the run")
+        @DisplayName("An empty scope on a ticket worked with a pull request is refused with KAY_AGW_043 naming the run")
         void emptyScopeOnOtherTicket_throws422NamingTheRun() {
             // Arrange: an empty file scope.
             List<String> paths = List.of();
@@ -277,7 +277,7 @@ class AgentRunValidatorUnitTest {
         }
 
         @Test
-        @DisplayName("A scope with entries passes on a ticket that is not a drill")
+        @DisplayName("A scope with entries passes on a ticket worked with a pull request")
         void scopeWithEntriesOnOtherTicket_passes() {
             // Arrange: a scope of one directory.
             List<String> paths = List.of("backend/src/");
