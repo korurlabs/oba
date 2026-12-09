@@ -211,8 +211,8 @@ func TestAdd_noApprovedVersionSaysWhatToDoFirst(t *testing.T) {
 
 	out, err := run(t, "repository", "add", "https://github.com/korurlabs/kara.git")
 
-	want := "not connected: no required pack has an approved version, so the repository would get no release; " +
-		"mark a pack required and approve a version of it first"
+	want := "not connected: no pack the repository would compose has an approved version, so it " +
+		"would get no release; approve a version of a pack and pass it with --pack, or mark a pack required"
 	if err == nil || err.Error() != want {
 		t.Fatalf("err = %q, want %q", err, want)
 	}

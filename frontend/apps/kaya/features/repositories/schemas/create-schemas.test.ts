@@ -50,6 +50,43 @@ describe("repositoryCreateRequestSchema", () => {
     expect(result.success).toBe(false);
     expect(result.error?.issues[0]?.message).toBe("A name has at most 100 characters.");
   });
+
+  test("packs are optional and keep the order and folders given", () => {
+    expect(
+      repositoryCreateRequestSchema.parse({ remoteUrl: "https://h/o/n" }).packs
+    ).toBeUndefined();
+    const parsed = repositoryCreateRequestSchema.parse({
+      remoteUrl: "https://h/o/n",
+      packs: [{ packId: "p-2", rootPath: "projects/kagi" }, { packId: "p-1" }],
+    });
+    expect(parsed.packs).toEqual([{ packId: "p-2", rootPath: "projects/kagi" }, { packId: "p-1" }]);
+  });
+
+  test("accepts 50 packs and refuses 51 with the form text", () => {
+    const many = (count: number) =>
+      Array.from({ length: count }, (_unused: unknown, index: number) => ({
+        packId: `p-${index}`,
+      }));
+    expect(
+      repositoryCreateRequestSchema.safeParse({ remoteUrl: "https://h/o/n", packs: many(50) })
+        .success
+    ).toBe(true);
+    const result = repositoryCreateRequestSchema.safeParse({
+      remoteUrl: "https://h/o/n",
+      packs: many(51),
+    });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toBe("A repository uses at most 50 packs.");
+  });
+
+  test("refuses a pack without an id", () => {
+    expect(
+      repositoryCreateRequestSchema.safeParse({
+        remoteUrl: "https://h/o/n",
+        packs: [{ packId: "" }],
+      }).success
+    ).toBe(false);
+  });
 });
 
 describe("repositoryCreateResponseSchema", () => {

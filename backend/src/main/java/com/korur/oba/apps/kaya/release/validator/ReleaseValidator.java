@@ -36,18 +36,32 @@ public class ReleaseValidator {
     private final LoggingService loggingService;
 
     /**
-     * Ensures a required pack, or one of its ancestors, has an approved version. The required packs
-     * are what the composer puts at the root of every repository, so this is exactly when a new
-     * repository's composition has a version to release.
+     * Ensures that at least one pack of the new repository's first release, or a parent pack above
+     * one, has an approved version, because only approved versions go into a release.
      *
-     * @param actor          the user who connects the repository
-     * @param organizationId the organization the repository is connected to
-     * @param requiredPacks  the organization's required packs, already locked by the caller
+     * Steps:
+     * 1. For each pack of the first release, walk its chain from the pack up to the top parent pack.
+     * 2. Stop at the first pack on any chain with an approved version: the first release can be built.
+     * 3. When no pack on any chain has one, log the refusal and throw 409 KAY_CFG_038.
+     *
+     * The caller has locked the packs before this check, so an approval cannot change the answer
+     * while the repository is being connected.
+     *
+     * Example: the first release holds required pack korur and chosen pack backend-java, whose parent
+     * is pack java.
+     * - korur has an approved version: the check passes at once.
+     * - Only java has an approved version: the check passes, because backend-java's chain includes java.
+     * - None of korur, backend-java and java has an approved version: the connect is refused and
+     *   nothing is written.
+     *
+     * @param actor               the user who connects the repository
+     * @param organizationId      the organization the repository is connected to
+     * @param packsOfFirstRelease the required and chosen packs, already locked by the caller
      * @throws ConflictException {@link ExceptionDomainKayaError#RELEASE_NOTHING_APPROVED}
      */
-    public void ensureAnyRequiredPackApproved(User actor, UUID organizationId, Set<UUID> requiredPacks) {
+    public void ensureAtLeastOnePackOfFirstReleaseIsApproved(User actor, UUID organizationId, Set<UUID> packsOfFirstRelease) {
         // One approved version is enough for a first release.
-        if (isAnyRequiredPackApproved(organizationId, requiredPacks)) {
+        if (isAtLeastOnePackOfFirstReleaseApproved(organizationId, packsOfFirstRelease)) {
             return;
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, ReleaseExceptionLogConstant.REPOSITORY_CREATE_NOTHING_APPROVED,
@@ -55,14 +69,17 @@ public class ReleaseValidator {
         throw new ConflictException(ExceptionDomainKayaError.RELEASE_NOTHING_APPROVED);
     }
 
-    /** Tells whether a required pack, or any pack above it on its chain, has an approved version. */
-    private boolean isAnyRequiredPackApproved(UUID organizationId, Set<UUID> requiredPacks) {
-        // Look at the chain of every required pack, from the pack up to its root.
-        for (UUID requiredPack : requiredPacks) {
+    /**
+     * Tells whether a pack of the first release, or a parent pack above it, has an approved version.
+     * Example: backend-java without a version under an approved java answers true.
+     */
+    private boolean isAtLeastOnePackOfFirstReleaseApproved(UUID organizationId, Set<UUID> packsOfFirstRelease) {
+        // Look at the chain of every pack of the first release, from the pack up to its top parent.
+        for (UUID packOfFirstRelease : packsOfFirstRelease) {
             // Look at every pack on that chain.
-            for (Pack pack : packQueryService.getChain(organizationId, requiredPack)) {
+            for (Pack packOnChain : packQueryService.getChain(organizationId, packOfFirstRelease)) {
                 // One approved version is enough for a first release, so the search stops there.
-                if (pack.getCurrentVersionId() != null) {
+                if (packOnChain.getCurrentVersionId() != null) {
                     return true;
                 }
             }
