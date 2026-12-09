@@ -11,6 +11,9 @@ public final class AgentRunQueryServiceLogConstant {
         // Private constructor to prevent instantiation
     }
 
+    public static final String LISTING_WAITING_TICKETS = "Listing the agent tickets that wait for people";
+    public static final String WAITING_TICKETS_LISTED =
+            "Agent tickets that wait for people listed: plansWaiting={}, buildsWaiting={}, runsToRetry={}";
     public static final String PUSH_REFUSED =
             "Push refused to an agent session: organizationId={}, agentUserId={}, repository={}, branch={}, reason={}";
     public static final String PUSH_ALLOWED =

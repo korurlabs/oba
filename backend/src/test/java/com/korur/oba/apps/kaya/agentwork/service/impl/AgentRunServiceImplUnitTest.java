@@ -125,6 +125,7 @@ import com.korur.oba.dojo.util.JsonUtil;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
+import com.korur.oba.shrine.agent.enums.AgentWorkPhase;
 import com.korur.oba.shrine.agent.event.AgentPullRequestLinkedEvent;
 import com.korur.oba.shrine.agent.exception.ExceptionDomainAgentError;
 import com.korur.oba.shrine.agent.routine.service.AgentRoutineService;
@@ -1145,7 +1146,8 @@ class AgentRunServiceImplUnitTest {
 
         /**
          * A queued PLAN run on a TODO ticket starts as RUNNING with a two-hour deadline, the session id and URL and the
-         * ticket's current title, description and their SHA-256, and the ticket moves from TODO to IN_PROGRESS.
+         * ticket's current title, description and their SHA-256, the ticket moves from TODO to IN_PROGRESS, and the
+         * agent's card shows the ticket as PLANNING.
          */
         @Test
         void queuedPlanRun_startsWithTheCurrentTicketTextAndMovesTheTicketToInProgress() {
@@ -1160,6 +1162,7 @@ class AgentRunServiceImplUnitTest {
             assertThat(result.getState()).isEqualTo(AgentRunState.RUNNING);
             verify(agentRunTicketReporter).move(organizationId, ticketId, agentId, AgentRunConstant.STATUSES_LEFT_ON_START,
                     AgentTicketStage.IN_PROGRESS);
+            verify(agentRunTicketReporter).reportPhase(organizationId, ticketId, agentId, AgentWorkPhase.PLANNING);
         }
 
         // The fire lock, then the ticket row, then the run row: the order a fire claim and a ticket update keep.
@@ -1262,7 +1265,8 @@ class AgentRunServiceImplUnitTest {
         // A build serves the text the approver read the plan against, never a later edit of the ticket.
         /**
          * A queued BUILD run starts with an eight-hour deadline and the title, description and SHA-256 that the
-         * approved plan's own run served, not the ticket's current text, and the ticket moves to IN_PROGRESS.
+         * approved plan's own run served, not the ticket's current text, the ticket moves to IN_PROGRESS, and the
+         * agent's card shows the ticket as BUILDING.
          */
         @Test
         void queuedBuildRun_servesTheTextOfTheApprovedPlansRun() {
@@ -1286,6 +1290,7 @@ class AgentRunServiceImplUnitTest {
 
             verify(agentRunTicketReporter).move(organizationId, ticketId, agentId, AgentRunConstant.STATUSES_LEFT_ON_START,
                     AgentTicketStage.IN_PROGRESS);
+            verify(agentRunTicketReporter).reportPhase(organizationId, ticketId, agentId, AgentWorkPhase.BUILDING);
         }
 
         /**
@@ -1581,9 +1586,11 @@ class AgentRunServiceImplUnitTest {
             // Act: the run finishes with the pull request's URL.
             service.finish(agent(), run.getId(), new AgentRunFinishRequest(PULL_REQUEST_URL));
 
-            // Assert: the link is announced with the repository as GitHub spells it, its GitHub ID and the file scope.
+            // Assert: the link is announced with the repository as GitHub spells it, its GitHub ID and the file scope,
+            // and the agent's card shows that the pull request is open.
             verify(applicationEventPublisher).publishEvent(new AgentPullRequestLinkedEvent(organizationId, agentId,
                     ticketId, GITHUB_REPOSITORY, 2L, NUMBER, List.of(FILE_SCOPE)));
+            verify(agentRunTicketReporter).reportPhase(organizationId, ticketId, agentId, AgentWorkPhase.PR_OPEN);
         }
 
         // A number of ten digits or more would overflow the int it is parsed into, so the URL pattern refuses it
@@ -2673,7 +2680,7 @@ class AgentRunServiceImplUnitTest {
         /**
          * An approval of the ticket's newest plan version, with no open run, no BUILD run on the plan yet and no other
          * ticket building on its files, queues a BUILD run on that plan with the agent's firing owner and no ticket to
-         * wait for, and requests a fire for the agent.
+         * wait for, requests a fire for the agent, and the agent's card shows the ticket as BUILD_QUEUED.
          */
         @Test
         void queueAfterDecision_approvedNewestVersion_queuesABuildOnThePlanAndAsksForAFire() {
@@ -2691,6 +2698,8 @@ class AgentRunServiceImplUnitTest {
             assertThat(queued.getAgentOwnerUserId()).isEqualTo(ownerId);
             assertThat(queued.getWaitingForTicketId()).isNull();
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
+            verify(agentRunTicketReporter).reportPhase(organizationId, ticketId, agentId,
+                    AgentWorkPhase.BUILD_QUEUED);
         }
 
         // Two builds on the same files would leave the conflict to a person at review.
@@ -2753,7 +2762,7 @@ class AgentRunServiceImplUnitTest {
 
             // Assert: the owner is told only that the build waits, with the link to this ticket's runs.
             verify(agentRunTicketReporter).notifyOwner(organizationId, agentId, ticketId,
-                    "The build waits for another ticket's build on the same files: "
+                    AgentWorkPhase.BUILD_WAITING, "The build waits for another ticket's build on the same files: "
                             + "see [the ticket's agent runs in Kaya](" + runsUrl + ").");
         }
 

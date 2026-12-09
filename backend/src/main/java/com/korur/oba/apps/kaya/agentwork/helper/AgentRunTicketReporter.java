@@ -8,20 +8,29 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.helper.AgentRunTicketReporterLogConstant;
+import com.korur.oba.apps.kaya.agentwork.dto.AgentWaitingTicket;
 import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
+import com.korur.oba.shrine.agent.constant.AgentConstant;
+import com.korur.oba.shrine.agent.dto.AgentTicketView;
+import com.korur.oba.shrine.agent.dto.AgentWaitingItem;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
+import com.korur.oba.shrine.agent.enums.AgentWorkPhase;
+import com.korur.oba.shrine.agent.event.AgentReminderRequestedEvent;
 import com.korur.oba.shrine.agent.event.AgentTicketNoticeRequestedEvent;
+import com.korur.oba.shrine.agent.event.AgentTicketPhaseChangedEvent;
 import com.korur.oba.shrine.agent.event.AgentTicketUpdateRequestedEvent;
 import com.korur.oba.shrine.agent.helper.AgentHelper;
 import com.korur.oba.shrine.identity.service.UserQueryService;
@@ -39,6 +48,11 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * waits, through {@link AgentHelper#notifyOwnerAboutTicket}; the deciders when a plan waits for a decision, and
  * the person who assigned the agent when the assignment started no plan run, through
  * {@link AgentHelper#requestTicketNotice}. Kazan posts the notice after the commit.
+ *
+ * Each agent shows its work of the day on one daily update card in Kazan, whose line per ticket follows where the
+ * work stands. Every change of that phase is reported with an {@link AgentTicketPhaseChangedEvent}, and a notice
+ * carries the same phase, because Kazan handles the two in any order. Each workday morning the agent also asks
+ * for one reminder of its tickets that still wait for people, with an {@link AgentReminderRequestedEvent}.
  */
 @Component
 @RequiredArgsConstructor
@@ -95,22 +109,52 @@ public class AgentRunTicketReporter {
     }
 
     /**
+     * Shows where the agent's work on a ticket stands on the agent's daily update card, with an
+     * {@link AgentTicketPhaseChangedEvent}. Kazan handles it once the caller's transaction commits, so a change
+     * that rolls back shows nothing. A run whose ticket was deleted has no line to show the phase on, so nothing
+     * is asked for it.
+     *
+     * @param organizationId organization of the run
+     * @param ticketId       the ticket, nullable once it was deleted
+     * @param agentUserId    the agent whose card shows the phase
+     * @param phase          where the agent's work on the ticket stands now
+     */
+    public void reportPhase(UUID organizationId, UUID ticketId, UUID agentUserId, AgentWorkPhase phase) {
+        // Record which agent's work on which ticket reached which phase, so a card line that did not follow can be
+        // traced.
+        loggingService.info(LOG_PREFIX, LogLayer.HELPER, AgentRunTicketReporterLogConstant.REPORTING_PHASE,
+                ticketId, agentUserId, phase);
+        // Ask Kazan to show the phase on the agent's card after the commit; a deleted ticket has no line for it.
+        boolean phaseReported = publishThePhaseOfTheTicket(organizationId, ticketId, agentUserId, phase);
+        // Record whether the phase was asked for, so a line that a deleted ticket never got is explained.
+        loggingService.info(LOG_PREFIX, LogLayer.HELPER, AgentRunTicketReporterLogConstant.PHASE_REPORTED,
+                ticketId, agentUserId, phase, phaseReported);
+    }
+
+    /**
      * Tells the agent's owner in a notice from the agent, because the owner must act on the ticket:
      * take over a ticket the agent's work put back, or see why a build waits. The owner answers for the
      * agent, so the owner is the person to tell. An agent that left the organization, an agent without an
-     * owner or a deleted ticket tells nobody.
+     * owner or a deleted ticket tells nobody. The change the owner hears about moves the agent's work on the
+     * ticket to a new phase, which is reported with {@link #reportPhase} whether or not anybody is told.
      *
      * @param organizationId organization of the run
      * @param agentUserId    the agent, the author of the notice
      * @param ticketId       the ticket, nullable once it was deleted
+     * @param phase          where the agent's work on the ticket stands after the change, such as BUILD_WAITING
+     *                       or BACK_TO_TODO
      * @param text           what the owner must know, with the link to act on
      */
-    public void notifyOwner(UUID organizationId, UUID agentUserId, UUID ticketId, String text) {
+    public void notifyOwner(UUID organizationId, UUID agentUserId, UUID ticketId, AgentWorkPhase phase,
+                            String text) {
         // Record which agent tells its owner about which ticket, so a notice that never arrived can be traced.
         loggingService.info(LOG_PREFIX, LogLayer.HELPER, AgentRunTicketReporterLogConstant.NOTIFYING_OWNER,
                 ticketId, agentUserId);
+        // The agent's card shows the new phase, also when the agent has no owner left to tell.
+        reportPhase(organizationId, ticketId, agentUserId, phase);
         // The owner answers for the agent's work, so the owner of a live agent is told after the commit.
-        Set<UUID> ownerTold = agentHelper.notifyOwnerAboutTicket(organizationId, agentUserId, ticketId, text);
+        Set<UUID> ownerTold = agentHelper.notifyOwnerAboutTicket(organizationId, agentUserId, ticketId, phase,
+                text);
         // Record who is told, so an owner who got nothing shows as an empty list.
         loggingService.info(LOG_PREFIX, LogLayer.HELPER, AgentRunTicketReporterLogConstant.OWNER_NOTIFIED,
                 ticketId, agentUserId, ownerTold);
@@ -120,7 +164,8 @@ public class AgentRunTicketReporter {
      * Tells the people who may decide the agent's plan in a notice from the agent, which names them as
      * {@link AgentRunConstant#NOTICE_LABEL_REVIEWER}, because the plan waits for their decision. A plan of an
      * agent is decided by an ADMIN or OWNER of the organization, a person, who may open Kaya, where the plan is
-     * decided. A deleted ticket, or an organization without such a person, tells nobody.
+     * decided. A deleted ticket, or an organization without such a person, tells nobody. The agent's work on the
+     * ticket is reported as PLAN_WAITING whether or not anybody is told.
      *
      * @param organizationId organization of the run
      * @param agentUserId    the agent, the author of the notice
@@ -131,10 +176,12 @@ public class AgentRunTicketReporter {
         // Record which agent asks for a decision on which ticket, so a notice that never arrived can be traced.
         loggingService.info(LOG_PREFIX, LogLayer.HELPER, AgentRunTicketReporterLogConstant.NOTIFYING_DECIDERS,
                 ticketId, agentUserId);
+        // The agent's card shows that the plan waits for a decision, also when nobody can decide it.
+        reportPhase(organizationId, ticketId, agentUserId, AgentWorkPhase.PLAN_WAITING);
         // Only an active ADMIN or OWNER who is a person and may open Kaya can decide the plan.
         Set<UUID> decidersToTell = findDecidersToTell(organizationId, ticketId);
         // Ask Kazan to post the notice for the deciders after the commit; with nobody to tell, nothing is asked.
-        agentHelper.requestTicketNotice(organizationId, agentUserId, ticketId, text,
+        agentHelper.requestTicketNotice(organizationId, agentUserId, ticketId, AgentWorkPhase.PLAN_WAITING, text,
                 AgentRunConstant.NOTICE_LABEL_REVIEWER, decidersToTell);
         // Record who is told, so deciders who got nothing show as an empty list.
         loggingService.info(LOG_PREFIX, LogLayer.HELPER, AgentRunTicketReporterLogConstant.DECIDERS_NOTIFIED,
@@ -145,6 +192,7 @@ public class AgentRunTicketReporter {
      * Tells the person who assigned the agent why the assignment started no plan run, in a notice from the
      * agent that names them as {@link AgentRunConstant#NOTICE_LABEL_ASSIGNED_BY}, so the assignment does not
      * fail in silence. The notice is {@link AgentRunConstant#NOTICE_NO_PLAN_RUN_STARTED} followed by the reason.
+     * The agent's work on the ticket is reported as NOT_STARTED.
      *
      * @param organizationId organization of the ticket
      * @param agentUserId    the assigned agent, the author of the notice
@@ -157,11 +205,13 @@ public class AgentRunTicketReporter {
         // Record which agent tells its assigner about which ticket, so a notice that never arrived can be traced.
         loggingService.info(LOG_PREFIX, LogLayer.HELPER, AgentRunTicketReporterLogConstant.NOTIFYING_ASSIGNER,
                 ticketId, agentUserId);
+        // The agent's card shows that the assignment started no work.
+        reportPhase(organizationId, ticketId, agentUserId, AgentWorkPhase.NOT_STARTED);
         // The assigner expected a plan run, so the notice says that none started and why.
         String noPlanRunStarted = String.format(AgentRunConstant.NOTICE_NO_PLAN_RUN_STARTED, reason);
         // Ask Kazan to post the notice for the assigner after the commit.
-        agentHelper.requestTicketNotice(organizationId, agentUserId, ticketId, noPlanRunStarted,
-                AgentRunConstant.NOTICE_LABEL_ASSIGNED_BY, Set.of(assignerUserId));
+        agentHelper.requestTicketNotice(organizationId, agentUserId, ticketId, AgentWorkPhase.NOT_STARTED,
+                noPlanRunStarted, AgentRunConstant.NOTICE_LABEL_ASSIGNED_BY, Set.of(assignerUserId));
         // Record who is told.
         loggingService.info(LOG_PREFIX, LogLayer.HELPER, AgentRunTicketReporterLogConstant.ASSIGNER_NOTIFIED,
                 ticketId, agentUserId, assignerUserId);
@@ -173,7 +223,8 @@ public class AgentRunTicketReporter {
      * assignment stays. An agent that left the organization still moves the ticket back, so the ticket does
      * not stay in progress, but writes no comment and tells nobody. A run whose ticket was deleted asks for
      * nothing, and the agent is not read for it. The end log records whether the agent signed the comment, and a
-     * deleted ticket shows there without an id.
+     * deleted ticket shows there without an id. The agent's work on the ticket is reported as BACK_TO_TODO, through
+     * {@link #notifyOwner}.
      *
      * @param organizationId organization of the run
      * @param agentUserId    the agent
@@ -189,10 +240,43 @@ public class AgentRunTicketReporter {
         // The ticket goes back to TODO so it does not stay in progress; a deleted ticket has nothing to move.
         requestTheMoveBackToTodo(organizationId, agentUserId, ticketId, text, agentSignsTheComment);
         // The owner must take the ticket over, so the agent tells the owner too; a gone agent tells nobody.
-        notifyOwner(organizationId, agentUserId, ticketId, text);
+        notifyOwner(organizationId, agentUserId, ticketId, AgentWorkPhase.BACK_TO_TODO, text);
         // Record the outcome, so a comment that is missing because the agent left or the ticket is gone is explained.
         loggingService.info(LOG_PREFIX, LogLayer.HELPER, AgentRunTicketReporterLogConstant.RUN_END_REPORTED,
                 ticketId, agentUserId, agentSignsTheComment);
+    }
+
+    /**
+     * Asks for the agent's morning reminder of its tickets that still wait for people, with one
+     * {@link AgentReminderRequestedEvent} that Kazan posts as one reply under the agent's daily update card. Each
+     * ticket gets one block: a plan that waits names the people who may decide it, as {@link #notifyDeciders}
+     * does, and a build that waits or a run to retry names the agent's owner, as {@link #notifyOwner} does. A
+     * block names nobody when nobody qualifies, and still shows its phase on the card. Each block's text links
+     * the ticket's agent runs in Kaya and names no other ticket.
+     *
+     * The caller runs outside a transaction, and Kazan posts the reminder while the event is published, so a
+     * failure to post reaches the caller.
+     *
+     * @param organizationId the organization of the agent and its tickets
+     * @param agentUserId    the agent, the author of the reminder
+     * @param waitingTickets the agent's tickets that wait for people, in the order the reminder lists them
+     */
+    public void requestReminder(UUID organizationId, UUID agentUserId, List<AgentWaitingTicket> waitingTickets) {
+        // Record which agent asks for a reminder of how many tickets, so a reminder that never showed can be traced.
+        loggingService.info(LOG_PREFIX, LogLayer.HELPER, AgentRunTicketReporterLogConstant.REQUESTING_REMINDER,
+                agentUserId, waitingTickets.size());
+        // A plan that waits is decided by an active ADMIN or OWNER who is a person and may open Kaya.
+        Set<UUID> decidersToRemind = findDecidersToRemind(organizationId);
+        // A build that waits or a run to retry is the owner's to act on, because the owner answers for the agent.
+        Set<UUID> ownerToRemind = agentHelper.findOwnerOfAgent(organizationId, agentUserId);
+        // One block per ticket: what the people must do, with the link where they do it, and who they are.
+        List<AgentWaitingItem> reminderItems = buildReminderItems(waitingTickets, decidersToRemind, ownerToRemind);
+        // Ask Kazan to post the reminder under the agent's card now; the caller has no transaction to wait for.
+        applicationEventPublisher.publishEvent(new AgentReminderRequestedEvent(organizationId, agentUserId,
+                reminderItems));
+        // Record what was asked for, so a reminder that named nobody shows as empty lists.
+        loggingService.info(LOG_PREFIX, LogLayer.HELPER, AgentRunTicketReporterLogConstant.REMINDER_REQUESTED,
+                agentUserId, reminderItems.size(), decidersToRemind, ownerToRemind);
     }
 
     /**
@@ -255,6 +339,62 @@ public class AgentRunTicketReporter {
         Set<UUID> adminsAndOwners = organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
                 Set.of(OrganizationMemberRole.ADMIN, OrganizationMemberRole.OWNER));
         return appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAYA, adminsAndOwners);
+    }
+
+    /**
+     * Publishes the {@link AgentTicketPhaseChangedEvent} of a ticket that still exists; a deleted ticket has no
+     * line on the agent's card.
+     *
+     * @return whether the phase was published
+     */
+    private boolean publishThePhaseOfTheTicket(UUID organizationId, UUID ticketId, UUID agentUserId,
+                                               AgentWorkPhase phase) {
+        // A deleted ticket has no line on the agent's card, so no phase is published for it.
+        if (ticketId == null) {
+            return false;
+        }
+        applicationEventPublisher.publishEvent(new AgentTicketPhaseChangedEvent(organizationId, ticketId,
+                agentUserId, phase));
+        return true;
+    }
+
+    /**
+     * The people a waiting plan reminds: the active ADMIN and OWNER members who are people and may open Kaya,
+     * the same people {@link #notifyDeciders} tells.
+     */
+    private Set<UUID> findDecidersToRemind(UUID organizationId) {
+        Set<UUID> adminsAndOwners = organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
+                Set.of(OrganizationMemberRole.ADMIN, OrganizationMemberRole.OWNER));
+        return appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAYA, adminsAndOwners);
+    }
+
+    /**
+     * One reminder block per waiting ticket, in the same order: the text for why it waits, with the link of the
+     * ticket's agent runs, and the people who must act under their label.
+     */
+    private List<AgentWaitingItem> buildReminderItems(List<AgentWaitingTicket> waitingTickets,
+                                                      Set<UUID> decidersToRemind, Set<UUID> ownerToRemind) {
+        List<AgentWaitingItem> reminderItems = new ArrayList<>();
+        // Describe every waiting ticket, in the order given.
+        for (AgentWaitingTicket waitingTicket : waitingTickets) {
+            AgentTicketView ticket = waitingTicket.ticket();
+            String ticketRuns = ticketRunsUrl(ticket.boardId(), ticket.id());
+            // A plan waits for the people who decide it; a waiting build and a run to retry wait for the owner.
+            if (waitingTicket.phase() == AgentWorkPhase.PLAN_WAITING) {
+                reminderItems.add(new AgentWaitingItem(ticket.id(), ticket.key(), waitingTicket.phase(),
+                        String.format(AgentRunConstant.REMINDER_PLAN_WAITING, ticketRuns),
+                        AgentRunConstant.NOTICE_LABEL_REVIEWER, decidersToRemind));
+            } else if (waitingTicket.phase() == AgentWorkPhase.BUILD_WAITING) {
+                reminderItems.add(new AgentWaitingItem(ticket.id(), ticket.key(), waitingTicket.phase(),
+                        String.format(AgentRunConstant.REMINDER_BUILD_WAITING, ticketRuns),
+                        AgentConstant.NOTICE_LABEL_OWNER, ownerToRemind));
+            } else {
+                reminderItems.add(new AgentWaitingItem(ticket.id(), ticket.key(), waitingTicket.phase(),
+                        String.format(AgentRunConstant.REMINDER_RETRY, ticketRuns),
+                        AgentConstant.NOTICE_LABEL_OWNER, ownerToRemind));
+            }
+        }
+        return reminderItems;
     }
 
     private boolean isAgentOf(UUID organizationId, UUID agentUserId, UUID ticketId) {

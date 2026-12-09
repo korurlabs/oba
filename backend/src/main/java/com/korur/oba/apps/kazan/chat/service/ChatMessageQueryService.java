@@ -96,6 +96,16 @@ public interface ChatMessageQueryService {
     Optional<ChatMessageResponse> findNeutralMessage(UUID organizationId, UUID messageId, String clientNonce);
 
     /**
+     * Finds the live message that carries a daily update in its organization's daily updates channel, so a
+     * server-side sender, such as an agent telling people about the tickets on its card, can reply under it. No
+     * user is checked: the reply's own send checks its sender.
+     *
+     * @param dailyUpdateId the daily update
+     * @return the entry's message ID; empty when the update was posted without a channel or its entry is deleted
+     */
+    Optional<UUID> findDailyUpdateEntryId(UUID dailyUpdateId);
+
+    /**
      * Reads the last change of one live message, its
      * {@link ChatMessageResponse#version}, without building the message. A
      * realtime signal sent without the reader-neutral copy still carries it,

@@ -94,4 +94,27 @@ public final class DailyUpdateExceptionLogConstant {
      * Log message for when an agent's notice is not posted because none of its recipients can read the Updates channel.
      */
     public static final String AGENT_NOTICE_NOBODY_CAN_READ = "Agent notice not posted, no recipient can read the Updates channel: organizationId={}, agentUserId={}, ticket={}";
+
+    /**
+     * Log message for when an agent's card gets no line for a ticket, because the ticket is gone or on a board the
+     * agent is not a member of, so the agent may not name it on an update.
+     */
+    public static final String AGENT_CARD_TICKET_NOT_NAMEABLE = "Agent card line not written, the agent may not name the ticket on an update or it is gone: organizationId={}, agentUserId={}, ticketId={}, phase={}";
+
+    /**
+     * Log message for when an agent's card gets no line for a ticket, because the agent is no longer among its
+     * assignees, so a person who took the ticket over keeps the progress they set.
+     */
+    public static final String AGENT_CARD_TICKET_NOT_ASSIGNED = "Agent card line not written, the agent is not assigned to the ticket: organizationId={}, agentUserId={}, ticketId={}, phase={}";
+
+    /**
+     * Log message for when an agent's card gets no line for a ticket, because the card already names the most
+     * tickets an update may name.
+     */
+    public static final String AGENT_CARD_FULL = "Agent card line not written, the card names the most tickets an update may name: organizationId={}, agentUserId={}, ticketId={}, phase={}";
+
+    /**
+     * Log message for when an agent's card already shows a phase on the ticket's line, so nothing is written.
+     */
+    public static final String AGENT_CARD_LINE_UNCHANGED = "Agent card line already shows the phase: organizationId={}, agentUserId={}, ticketId={}, phase={}";
 }

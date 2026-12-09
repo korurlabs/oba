@@ -231,7 +231,7 @@ public class DailyUpdateQueryServiceImpl implements DailyUpdateQueryService {
 
         // Memberships created at or after the deadline are left out, so a
         // member who joins during the day is not counted as late that day.
-        // Agents post no daily updates, so an agent is never expected.
+        // An agent's card comes from its runs, so an agent is never expected to post.
         // A member who cannot open Kazan in the organization is not expected
         // either: the nudge refuses that member, so the report must not list
         // a member the admin cannot reach. The kind and role filters run
