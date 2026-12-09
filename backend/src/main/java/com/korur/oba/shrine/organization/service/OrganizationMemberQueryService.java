@@ -6,7 +6,9 @@ package com.korur.oba.shrine.organization.service;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -17,6 +19,7 @@ import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberKindSu
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
 import com.korur.oba.shrine.organization.dto.response.OrganizationMemberResponse;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
@@ -61,6 +64,21 @@ public interface OrganizationMemberQueryService {
      * @return the member holding the login, or empty when none does
      */
     Optional<OrganizationMember> findMemberByGithubLogin(UUID organizationId, String githubLogin);
+
+    /**
+     * Finds the positions the given users hold in an organization, such as CISO, each user's in the order the
+     * position list declares them. One query for any number of users, none for an empty collection. Only live
+     * memberships count, of any status; a user without a position or without a membership is absent from the
+     * answer.
+     *
+     * Performs no access check. Used by other domains that show a person with the position they hold, such as the
+     * owners of the compliance risks of a register.
+     *
+     * @param organizationId the organization ID
+     * @param userIds        the user IDs, duplicates allowed
+     * @return the positions per user ID; empty when none has one
+     */
+    Map<UUID, List<OrganizationMemberPosition>> findPositionsByUserIds(UUID organizationId, Collection<UUID> userIds);
 
     /**
      * Returns the IDs of the user's colleagues: every user who is an ACTIVE member of

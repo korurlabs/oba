@@ -31,6 +31,7 @@ import { MoreVertical, Pencil, Trash2 } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { OrganizationMember, OrganizationMemberStatus, OrganizationRole } from "@oba/shared/features/organizations/schemas";
 import { STATUS_OPTIONS } from "@oba/shared/features/organizations/lib/organization-options";
+import { formatMemberPositions } from "@oba/shared/features/organizations/lib/member-positions";
 import { OrganizationRoleBadge } from "@oba/shared/components/organization-role-badge";
 import { OrganizationMemberStatusBadge } from "../components/organization-member-status-badge";
 import { assignableMemberRoles } from "../lib/member-roles";
@@ -47,6 +48,8 @@ interface MemberColumnsOptions {
   onRemove: (userId: string) => void;
   /** Opens the GitHub login dialog of a person. */
   onEditGithubLogin: (member: OrganizationMemberRow) => void;
+  /** Opens the positions dialog of a person. */
+  onEditPosition: (member: OrganizationMemberRow) => void;
   isUpdating: boolean;
   isRemoving: boolean;
 }
@@ -61,10 +64,12 @@ export function useMemberColumns({
   onStatusChange,
   onRemove,
   onEditGithubLogin,
+  onEditPosition,
   isUpdating,
   isRemoving,
 }: MemberColumnsOptions) {
   const t = useTranslations("organization");
+  const tPositions = useTranslations("memberPositions");
 
   return useMemo<ColumnDef<OrganizationMemberRow, unknown>[]>(
     () => [
@@ -86,6 +91,23 @@ export function useMemberColumns({
           <span className="font-mono text-sm text-foreground truncate block max-w-[200px]">
             {row.original.email}
           </span>
+        ),
+      },
+      // Every member reads the positions, which Kazan shows next to a risk's
+      // owner; only an OWNER or ADMIN sets them, on every person, the viewer
+      // included.
+      {
+        id: "positions",
+        accessorKey: "positions",
+        header: t("members.positions"),
+        cell: ({ row }) => (
+          <MemberPositionsCell
+            member={row.original}
+            canEdit={canEdit}
+            onEdit={onEditPosition}
+            t={t}
+            tPositions={tPositions}
+          />
         ),
       },
       // Only an OWNER or ADMIN sets a GitHub login, so only they see the
@@ -212,7 +234,7 @@ export function useMemberColumns({
           ]
         : []),
     ],
-    [t, canEdit, currentUserId, currentUserRole, editingUserId, onEdit, onRoleChange, onStatusChange, onRemove, onEditGithubLogin, isUpdating, isRemoving],
+    [t, tPositions, canEdit, currentUserId, currentUserRole, editingUserId, onEdit, onRoleChange, onStatusChange, onRemove, onEditGithubLogin, onEditPosition, isUpdating, isRemoving],
   );
 }
 
@@ -243,6 +265,51 @@ function MemberGithubLoginCell({
           {t("members.githubLoginEdit", { name: `${member.firstName} ${member.lastName}` })}
         </span>
       </Button>
+    </div>
+  );
+}
+
+/**
+ * The person's positions by their short names, with the button that edits
+ * them for an OWNER or ADMIN, who also sees a muted "not set". An agent
+ * holds no position.
+ */
+function MemberPositionsCell({
+  member,
+  canEdit,
+  onEdit,
+  t,
+  tPositions,
+}: {
+  member: OrganizationMemberRow;
+  canEdit: boolean;
+  onEdit: (member: OrganizationMemberRow) => void;
+  t: ReturnType<typeof useTranslations>;
+  tPositions: ReturnType<typeof useTranslations<"memberPositions">>;
+}) {
+  if (member.kind === "AGENT") return null;
+
+  const positions = formatMemberPositions(member.positions, tPositions);
+
+  return (
+    <div className="flex items-center gap-1">
+      {positions ? (
+        <span className="text-sm text-foreground truncate block max-w-[240px]" title={positions}>
+          {positions}
+        </span>
+      ) : (
+        canEdit && (
+          <span className="text-muted-foreground text-sm">{t("members.positionsNotSet")}</span>
+        )
+      )}
+      {canEdit && (
+        <Button variant="ghost" size="icon-sm" onClick={() => onEdit(member)}>
+          <Pencil aria-hidden="true" />
+          <span className="sr-only">
+            {t("members.positionsEdit", { name: `${member.firstName} ${member.lastName}` })}
+          </span>
+        </Button>
+      )}
     </div>
   );
 }

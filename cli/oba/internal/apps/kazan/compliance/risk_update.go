@@ -2,6 +2,8 @@ package compliance
 
 import (
 	"encoding/json"
+	"fmt"
+	"strings"
 
 	"github.com/korurlabs/oba-cli/internal/dojo/apidocs"
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
@@ -17,28 +19,29 @@ var riskUpdate = recordUpdate{kind: "risk", group: "risk", linkFields: riskLinkF
 // reads the risk, lays the given keys over its stored values, null included, and sends every
 // request field with PUT, since the API replaces them all. The link sets (assetIds,
 // controlIds, vulnerabilityIds) go back as the detail has them unless given; assetKeys, when
-// any, name assets whose ids replace assetIds. An approval of DRAFT without approvedOn or
+// any, name assets whose ids replace assetIds, and owner, when given, is an e-mail or a user id
+// whose user id replaces ownerId. The owner goes back as the detail's owner unless given. An approval of DRAFT without approvedOn or
 // approvedBy clears the stored ones, which the API refuses on a draft. The bool reports whether a
 // call was sent: when every given key already has its value, nothing is, and the read is the
 // command's result.
 func UpdateRisk(c *client.Client, fields []apidocs.Field, arg string, given map[string]json.RawMessage,
-	assetKeys []string) (client.ComplianceRisk, bool, error) {
-	given, refs, err := riskUpdate.check(given, fields, len(assetKeys) > 0)
+	assetKeys []string, owner string) (client.ComplianceRisk, bool, error) {
+	given, refs, err := riskUpdate.check(given, fields, len(assetKeys) > 0 || strings.TrimSpace(owner) != "")
 	if err != nil {
 		return client.ComplianceRisk{}, false, err
 	}
-	if len(assetKeys) > 0 {
-		ids, err := assetIDsValue(c, assetKeys)
-		if err != nil {
-			return client.ComplianceRisk{}, false, err
-		}
-		given[assetIDsField] = ids
+	if err := setRiskRefs(c, given, assetKeys, owner); err != nil {
+		return client.ComplianceRisk{}, false, err
 	}
 	current, err := ResolveRisk(c, arg)
 	if err != nil {
 		return client.ComplianceRisk{}, false, err
 	}
-	body, changed, err := riskUpdate.merge(current.Raw, current.ID, current.Key, given, refs, fields)
+	stored, err := withStoredOwnerID(current)
+	if err != nil {
+		return client.ComplianceRisk{}, false, err
+	}
+	body, changed, err := riskUpdate.merge(stored, current.ID, current.Key, given, refs, fields)
 	if err != nil {
 		return client.ComplianceRisk{}, false, err
 	}
@@ -53,4 +56,27 @@ func UpdateRisk(c *client.Client, fields []apidocs.Field, arg string, given map[
 		return client.ComplianceRisk{}, false, explainStale(err, current.Key)
 	}
 	return updated, true, nil
+}
+
+// withStoredOwnerID is the risk detail as read with ownerId set to its owner's id: the detail
+// names the owner as a user object, while the update request takes the id, so an update that does
+// not change the owner sends the stored one back.
+func withStoredOwnerID(r client.ComplianceRisk) (json.RawMessage, error) {
+	values, err := storedValues("risk", r.Raw)
+	if err != nil {
+		return nil, err
+	}
+	if _, ok := values[ownerIDField]; ok || r.Owner.ID == "" {
+		return r.Raw, nil
+	}
+	id, err := json.Marshal(r.Owner.ID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to encode the owner id: %w", err)
+	}
+	values[ownerIDField] = id
+	raw, err := json.Marshal(values)
+	if err != nil {
+		return nil, fmt.Errorf("failed to encode the stored risk: %w", err)
+	}
+	return raw, nil
 }

@@ -1,13 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { ApiError } from "@oba/shared/api/axios";
-import type { OrganizationMember } from "@oba/shared/features/organizations/schemas";
+import type { OrganizationMemberRow } from "@/features/users/schemas";
 import { riskFormDefaults, riskFormToRequest } from "../lib/register-forms";
 import {
   defaultNextReviewOn,
   followedNextReviewOn,
   reviewFieldError,
   reviewerName,
+  ownerFilterOptions,
   reviewerOptions,
+  internalAuditorIds,
+  riskOwnerOptions,
   riskReviewFormDefaults,
   riskReviewFormToRequest,
 } from "../lib/risk-review";
@@ -62,6 +65,7 @@ describe("risk form under review", () => {
   const schema = createRiskFormSchema(t, TODAY);
   const form = (overrides: Partial<RiskFormInput>): RiskFormInput => ({
     ...riskFormDefaults(),
+    ownerId: USER_ID,
     assetIds: ["asset-1"],
     title: "Leaked deploy key",
     approval: "IN_REVIEW",
@@ -239,7 +243,7 @@ describe("next review proposal", () => {
 });
 
 describe("reviewer options", () => {
-  function member(overrides: Partial<OrganizationMember>): OrganizationMember {
+  function member(overrides: Partial<OrganizationMemberRow>): OrganizationMemberRow {
     return {
       id: SEEDED_ID,
       userId: USER_ID,
@@ -248,6 +252,11 @@ describe("reviewer options", () => {
       email: "ada@example.com",
       role: "ADMIN",
       status: "ACTIVE",
+      kind: "HUMAN",
+      agentRole: null,
+      agentFlow: null,
+      agentProvider: null,
+      positions: [],
       ...overrides,
     };
   }
@@ -263,6 +272,155 @@ describe("reviewer options", () => {
       { value: "u-2", label: "grace@example.com" },
     ]);
   });
+
+  test("leaves an agent out, since a review or a risk names only a person", () => {
+    const options = reviewerOptions([
+      member({}),
+      member({
+        userId: "u-4",
+        firstName: "Kaya",
+        lastName: "Bot",
+        email: "kaya@example.com",
+        kind: "AGENT",
+        agentRole: "CYBERSECURITY_ENGINEER",
+        agentFlow: "ROUTINE",
+        agentProvider: "ANTHROPIC",
+      }),
+    ]);
+    expect(options).toEqual([{ value: USER_ID, label: "Ada Lovelace" }]);
+  });
+
+  test("finds the members who hold the internal auditor position", () => {
+    const ids = internalAuditorIds([
+      member({ positions: ["CISO"] }),
+      member({ userId: "u-5", positions: ["CONSULTANT", "INTERNAL_AUDITOR"] }),
+    ]);
+    expect([...ids]).toEqual(["u-5"]);
+  });
+
+  test("the owner picker shows an internal auditor but refuses them, with the reason", () => {
+    const options = riskOwnerOptions(
+      [
+        member({}),
+        member({
+          userId: "u-5",
+          firstName: "Ina",
+          lastName: "Audit",
+          positions: ["INTERNAL_AUDITOR"],
+        }),
+      ],
+      "internal auditor"
+    );
+    expect(options).toEqual([
+      { value: USER_ID, label: "Ada Lovelace" },
+      { value: "u-5", label: "Ina Audit", disabled: true, disabledLabel: "internal auditor" },
+    ]);
+  });
+
+  test("the owner filter offers every member, a disabled one included", () => {
+    const options = ownerFilterOptions([
+      member({}),
+      member({ userId: "u-3", status: "DISABLED", firstName: "Gone", lastName: "Member" }),
+    ]);
+    expect(options).toEqual([
+      { value: USER_ID, label: "Ada Lovelace" },
+      { value: "u-3", label: "Gone Member" },
+    ]);
+  });
+});
+
+describe("an approving review needs the owner", () => {
+  const OWNER_ID = SEEDED_ID;
+  const schema = createRiskReviewFormSchema(t, TODAY, { ownerId: OWNER_ID, recorderId: USER_ID });
+
+  test.each(["APPROVED", "RESIDUAL_ACCEPTED"])(
+    "%s without the owner among the reviewers is marked on the reviewers",
+    (outcome) => {
+      expect(issuesOf(schema.safeParse(reviewForm({ outcome, reviewerIds: [USER_ID] })))).toEqual([
+        "reviewerIds:risks.review.errors.ownerNotReviewer",
+      ]);
+      expect(
+        schema.safeParse(reviewForm({ outcome, reviewerIds: [USER_ID, OWNER_ID] })).success
+      ).toBe(true);
+    }
+  );
+
+  test("no reviewers stand for the member recording it, who may be the owner", () => {
+    expect(schema.safeParse(reviewForm({ outcome: "APPROVED", reviewerIds: [] })).success).toBe(
+      false
+    );
+    const byOwner = createRiskReviewFormSchema(t, TODAY, {
+      ownerId: OWNER_ID,
+      recorderId: OWNER_ID,
+    });
+    expect(byOwner.safeParse(reviewForm({ outcome: "APPROVED", reviewerIds: [] })).success).toBe(
+      true
+    );
+  });
+
+  test("a review that approves nothing needs no owner", () => {
+    for (const outcome of ["CHANGED", "NO_CHANGE"]) {
+      expect(schema.safeParse(reviewForm({ outcome, reviewerIds: [USER_ID] })).success).toBe(true);
+    }
+  });
+
+  test("the owner is marked even while another field is still empty", () => {
+    const issues = issuesOf(
+      schema.safeParse(reviewForm({ outcome: "APPROVED", reviewerIds: [USER_ID], note: "" }))
+    );
+    expect(issues).toContain("reviewerIds:risks.review.errors.ownerNotReviewer");
+  });
+});
+
+describe("an internal auditor stays independent", () => {
+  const OWNER_ID = SEEDED_ID;
+  const AUDITOR_ID = "7d1f4a0e-6a3b-4c0e-9a55-2f0c1b8d9e11";
+  const auditors: ReadonlySet<string> = new Set([AUDITOR_ID]);
+  const schema = createRiskReviewFormSchema(t, TODAY, {
+    ownerId: OWNER_ID,
+    recorderId: USER_ID,
+    internalAuditorIds: auditors,
+  });
+
+  test.each(["APPROVED", "RESIDUAL_ACCEPTED"])(
+    "%s with an internal auditor among the reviewers is marked on the reviewers",
+    (outcome) => {
+      expect(
+        issuesOf(schema.safeParse(reviewForm({ outcome, reviewerIds: [OWNER_ID, AUDITOR_ID] })))
+      ).toEqual(["reviewerIds:risks.errors.reviewInternalAuditor"]);
+    }
+  );
+
+  test("an internal auditor may take part in a review that approves nothing", () => {
+    for (const outcome of ["CHANGED", "NO_CHANGE"]) {
+      expect(
+        schema.safeParse(reviewForm({ outcome, reviewerIds: [OWNER_ID, AUDITOR_ID] })).success
+      ).toBe(true);
+    }
+  });
+
+  test("an internal auditor recording an approval without reviewers is refused", () => {
+    const byAuditor = createRiskReviewFormSchema(t, TODAY, {
+      ownerId: AUDITOR_ID,
+      recorderId: AUDITOR_ID,
+      internalAuditorIds: auditors,
+    });
+    expect(
+      issuesOf(byAuditor.safeParse(reviewForm({ outcome: "APPROVED", reviewerIds: [] })))
+    ).toEqual(["reviewerIds:risks.errors.reviewInternalAuditor"]);
+  });
+
+  test("the risk form refuses an internal auditor as the owner", () => {
+    const form = createRiskFormSchema(t, TODAY, auditors);
+    const values: RiskFormInput = {
+      ...riskFormDefaults(),
+      title: "Leaked deploy key",
+      ownerId: AUDITOR_ID,
+      assetIds: ["asset-1"],
+    };
+    expect(issuesOf(form.safeParse(values))).toEqual(["ownerId:risks.errors.ownerInternalAuditor"]);
+    expect(form.safeParse({ ...values, ownerId: OWNER_ID }).success).toBe(true);
+  });
 });
 
 describe("review refusals on a field", () => {
@@ -270,6 +428,8 @@ describe("review refusals on a field", () => {
     ["KAZ_VAL_097", "reviewedOn", "reviewDateInFuture"],
     ["KAZ_VAL_098", "nextReviewOn", "nextReviewOutOfRange"],
     ["KAZ_VAL_099", "reviewerIds", "reviewerNotMember"],
+    ["KAZ_VAL_101", "reviewerIds", "reviewOwnerMissing"],
+    ["KAZ_VAL_103", "reviewerIds", "reviewInternalAuditor"],
   ])("%s is marked on %s", (code, field, key) => {
     expect(reviewFieldError(new ApiError("refused", { code }))).toEqual({
       field: field as "reviewedOn",

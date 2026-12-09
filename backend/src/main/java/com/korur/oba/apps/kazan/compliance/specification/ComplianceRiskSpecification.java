@@ -230,27 +230,24 @@ public final class ComplianceRiskSpecification {
 
     /**
      * Purpose:
-     * Keeps the risks of this owner role, exact and case ignored.
-     * Returns no-op if ownerRole is null or blank.
+     * Keeps the risks this member owns. Returns no-op if ownerId is null.
      *
      * Bigger picture:
-     * Lets a risk owner list the risks they answer for. The match is exact, so one role
-     * never pulls in the risks of a longer role name.
+     * Lets a risk owner list the risks they answer for.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param ownerRole the owner role, any case
-     * @return the owner role filter
+     * @updated 2026-12-09
+     * @param ownerId the user id of the owner
+     * @return the owner filter
      */
-    private static Specification<ComplianceRisk> byOwnerRole(String ownerRole) {
-        // An absent or blank filter adds no condition, so the list is not narrowed by it.
-        if (ownerRole == null || ownerRole.isBlank()) {
+    private static Specification<ComplianceRisk> byOwner(UUID ownerId) {
+        // An absent filter adds no condition, so the list is not narrowed by it.
+        if (ownerId == null) {
             return noOp();
         }
-        String role = ownerRole.strip().toLowerCase(Locale.ROOT);
-        return (root, query, cb) -> cb.equal(cb.lower(root.get(ComplianceRiskConstant.FIELD_OWNER_ROLE)), role);
+        return (root, query, cb) -> cb.equal(root.get(ComplianceRiskConstant.FIELD_OWNER_ID), ownerId);
     }
 
     /**
@@ -453,7 +450,7 @@ public final class ComplianceRiskSpecification {
                 .and(byApproval(request.getApproval()))
                 .and(byReviewOverdue(request.getReviewOverdue(), today))
                 .and(byKey(request.getKey()))
-                .and(byOwnerRole(request.getOwnerRole()))
+                .and(byOwner(request.getOwnerId()))
                 .and(bySearch(request.getSearch()))
                 .and(byAsset(request.getAssetId()))
                 .and(byControl(request.getControlId()))

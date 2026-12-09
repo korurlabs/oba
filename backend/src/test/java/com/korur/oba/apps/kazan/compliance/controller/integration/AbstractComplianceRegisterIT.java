@@ -27,7 +27,7 @@ import com.korur.oba.support.AbstractTenantIT;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-09
  */
 abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
 
@@ -146,14 +146,34 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
+     * @param tenant the organization, whose OWNER member owns the risk
      * @param title the risk title
      * @param assetIds IDs of the assets the risk is on
      * @return the JSON body
      */
-    protected static String riskBody(String title, String... assetIds) {
+    protected static String riskBody(Tenant tenant, String title, String... assetIds) {
         return """
-                {"title":"%s","ownerRole":"CISO","likelihood":4,"impact":3,"treatment":"REDUCTION",
-                 "status":"OPEN","approval":"DRAFT","assetIds":%s}""".formatted(title, idArray(assetIds));
+                {"title":"%s","ownerId":"%s","likelihood":4,"impact":3,"treatment":"REDUCTION",
+                 "status":"OPEN","approval":"DRAFT","assetIds":%s}""".formatted(title, riskOwnerId(tenant),
+                idArray(assetIds));
+    }
+
+    /**
+     * Purpose:
+     * Names the member who owns the risks the bodies create: the tenant's OWNER.
+     *
+     * Bigger picture:
+     * A risk owner must be an active member of the organization, and approvals must include them.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @param tenant the organization and its members
+     * @return the user ID of the owner
+     */
+    protected static String riskOwnerId(Tenant tenant) {
+        return tenant.owner().getUser().getId().toString();
     }
 
     /**
@@ -220,6 +240,7 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
+     * @param tenant the organization, whose OWNER member owns the risk
      * @param title the risk title
      * @param assetIds the JSON array of asset IDs, at least one
      * @param controlIds the JSON array of control IDs
@@ -227,12 +248,13 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
      * @param version the risk version the edit is based on
      * @return the JSON body
      */
-    protected static String riskUpdateBody(String title, String assetIds, String controlIds,
+    protected static String riskUpdateBody(Tenant tenant, String title, String assetIds, String controlIds,
                                            String vulnerabilityIds, long version) {
         return """
-                {"title":"%s","ownerRole":"CISO","likelihood":4,"impact":3,"treatment":"REDUCTION",
+                {"title":"%s","ownerId":"%s","likelihood":4,"impact":3,"treatment":"REDUCTION",
                  "status":"OPEN","approval":"DRAFT","assetIds":%s,"controlIds":%s,"vulnerabilityIds":%s,
-                 "version":%d}""".formatted(title, assetIds, controlIds, vulnerabilityIds, version);
+                 "version":%d}""".formatted(title, riskOwnerId(tenant), assetIds, controlIds, vulnerabilityIds,
+                version);
     }
 
     /**
@@ -444,7 +466,7 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
      * @throws Exception if the request cannot be performed
      */
     protected String createRisk(Tenant tenant, String title, String... assetIds) throws Exception {
-        return createdId(postAsAdmin(tenant, RISKS, riskBody(title, assetIds)));
+        return createdId(postAsAdmin(tenant, RISKS, riskBody(tenant, title, assetIds)));
     }
 
     /**

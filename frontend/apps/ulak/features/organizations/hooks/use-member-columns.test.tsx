@@ -6,7 +6,7 @@ import type { OrganizationRole } from "@oba/shared/features/organizations/schema
 import type { OrganizationMemberRow } from "../schemas";
 
 // A static render cannot click. The button is replaced by one that records its
-// handler, so a test runs the handler the GitHub login cell registered.
+// handler, so a test runs the handler the GitHub login or position cell registered.
 const clicked: (() => void)[] = [];
 
 const actualIntl = { ...(await import("next-intl")) };
@@ -46,13 +46,16 @@ function member(overrides: Partial<OrganizationMemberRow>): OrganizationMemberRo
     agentFlow: null,
     agentProvider: null,
     githubLogin: null,
+    positions: [],
     ...overrides,
   };
 }
 
 const opened: OrganizationMemberRow[] = [];
+const openedPosition: OrganizationMemberRow[] = [];
 
 interface Viewer {
+  canEdit?: boolean;
   currentUserRole?: OrganizationRole;
   editingUserId?: string | null;
 }
@@ -73,6 +76,7 @@ function columns(
       onStatusChange: () => undefined,
       onRemove: () => undefined,
       onEditGithubLogin: (row) => void opened.push(row),
+      onEditPosition: (row) => void openedPosition.push(row),
       isUpdating: false,
       isRemoving: false,
     });
@@ -83,7 +87,7 @@ function columns(
 }
 
 function renderCell(columnId: string, row: OrganizationMemberRow, viewer: Viewer = {}): string {
-  const column = columns(true, viewer).find((candidate) => candidate.id === columnId)!;
+  const column = columns(viewer.canEdit ?? true, viewer).find((candidate) => candidate.id === columnId)!;
   const Cell = column.cell as (context: { row: { original: OrganizationMemberRow } }) => ReactNode;
   return renderToStaticMarkup(<>{Cell({ row: { original: row } })}</>);
 }
@@ -95,6 +99,7 @@ function renderLogin(row: OrganizationMemberRow): string {
 beforeEach(() => {
   clicked.length = 0;
   opened.length = 0;
+  openedPosition.length = 0;
 });
 
 describe("useMemberColumns GitHub login", () => {
@@ -102,6 +107,7 @@ describe("useMemberColumns GitHub login", () => {
     expect(columns(true).map((column) => column.id)).toEqual([
       "userId",
       "email",
+      "positions",
       "githubLogin",
       "role",
       "status",
@@ -127,6 +133,57 @@ describe("useMemberColumns GitHub login", () => {
 
   test("an agent gets no login and no edit button", () => {
     const html = renderLogin(member({ kind: "AGENT", agentRole: "CYBERSECURITY_ENGINEER" }));
+
+    expect(html).toBe("");
+    expect(clicked).toEqual([]);
+  });
+});
+
+describe("useMemberColumns positions", () => {
+  test("every member reads the positions column", () => {
+    expect(columns(false).map((column) => column.id)).toEqual([
+      "userId",
+      "email",
+      "positions",
+      "role",
+      "status",
+    ]);
+  });
+
+  test("lists the positions comma-separated, C-level by the abbreviation", () => {
+    // The mocked translator answers the key, so a full name reads as its enum value.
+    const html = renderCell("positions", member({ positions: ["CTO", "INTERNAL_AUDITOR"] }));
+
+    expect(html).toContain("CTO, INTERNAL_AUDITOR");
+  });
+
+  test("an OWNER or ADMIN sees the positions, or that none is set, with the edit button", () => {
+    expect(renderCell("positions", member({ positions: ["CISO"] }))).toContain("CISO");
+    const own = member({});
+    const html = renderCell("positions", own);
+
+    clicked.at(-1)!();
+
+    expect(html).toContain("members.positionsNotSet");
+    expect(html).toContain("members.positionsEdit:{&quot;name&quot;:&quot;Ada Lovelace&quot;}");
+    expect(openedPosition).toEqual([own]);
+    expect(opened).toEqual([]);
+  });
+
+  test("a MEMBER reads the positions without an edit button, and nothing when none is set", () => {
+    const set = renderCell("positions", member({ positions: ["CISO"] }), { canEdit: false });
+    expect(set).toContain("CISO");
+    expect(set).not.toContain("members.positionsEdit");
+    const unset = renderCell("positions", member({}), { canEdit: false });
+    expect(unset).not.toContain("members.positionsNotSet");
+    expect(clicked).toEqual([]);
+  });
+
+  test("an agent gets no positions and no edit button", () => {
+    const html = renderCell(
+      "positions",
+      member({ kind: "AGENT", agentRole: "CYBERSECURITY_ENGINEER", positions: ["CISO"] })
+    );
 
     expect(html).toBe("");
     expect(clicked).toEqual([]);

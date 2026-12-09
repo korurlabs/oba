@@ -41,6 +41,14 @@ public final class OrganizationMemberControllerLogConstant {
     public static final String ORG_MEMBER_GITHUB_LOGIN_UPDATE_REQUEST_COMPLETED =
             "Organization member GitHub login update request completed";
 
+    // Log message when a member update request is received.
+    public static final String ORG_MEMBER_UPDATE_REQUEST =
+            "Received request to update a member in organization";
+
+    // Log message when a member update request completes.
+    public static final String ORG_MEMBER_UPDATE_REQUEST_COMPLETED =
+            "Organization member update request completed";
+
     // Log message when a restore member request is received.
     public static final String ORG_MEMBER_RESTORE_REQUEST =
             "Received request to restore a member in organization";

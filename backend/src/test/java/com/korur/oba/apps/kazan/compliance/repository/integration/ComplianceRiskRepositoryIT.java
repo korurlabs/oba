@@ -74,6 +74,9 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
     // The business day the list filters treat as today; the overdue filter compares the next review with it.
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 9);
 
+    // The owner of every risk of this test; the column holds a plain user id with no foreign key.
+    private static final UUID RISK_OWNER_ID = UUID.fromString("0e1f2a3b-4c5d-4e6f-9a7b-8c9d0e1f2a3b");
+
     // The organization of this test; a fresh one per test keeps tests independent.
     private final UUID organizationId = UUID.randomUUID();
 
@@ -200,7 +203,7 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
      */
     private ComplianceRisk anOpenDraftRisk(int number, int likelihood, int impact) {
         return riskRepository.saveAndFlush(ComplianceRisk.builder().organizationId(organizationId)
-                .number(number).key("KRSK-" + number).title("Risk " + number).ownerRole("CTO")
+                .number(number).key("KRSK-" + number).title("Risk " + number).ownerId(RISK_OWNER_ID)
                 .likelihood(likelihood).impact(impact).treatment(ComplianceRiskTreatment.REDUCTION)
                 .status(ComplianceRiskStatus.OPEN).approval(ComplianceRiskApproval.DRAFT).build());
     }
@@ -593,7 +596,7 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
             // Act and Assert: saving a draft with an approval date is refused.
             assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
                     riskRepository.saveAndFlush(ComplianceRisk.builder().organizationId(organizationId).number(1)
-                            .key("KRSK-1").title("Risk").ownerRole("CTO").likelihood(2).impact(2)
+                            .key("KRSK-1").title("Risk").ownerId(RISK_OWNER_ID).likelihood(2).impact(2)
                             .treatment(ComplianceRiskTreatment.REDUCTION).status(ComplianceRiskStatus.OPEN)
                             .approval(ComplianceRiskApproval.DRAFT).approvedOn(LocalDate.of(2026, 12, 1)).build())));
         }
@@ -606,7 +609,7 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
             // Act and Assert: saving an approved risk without a date is refused.
             assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
                     riskRepository.saveAndFlush(ComplianceRisk.builder().organizationId(organizationId).number(1)
-                            .key("KRSK-1").title("Risk").ownerRole("CTO").likelihood(2).impact(2)
+                            .key("KRSK-1").title("Risk").ownerId(RISK_OWNER_ID).likelihood(2).impact(2)
                             .treatment(ComplianceRiskTreatment.REDUCTION).status(ComplianceRiskStatus.OPEN)
                             .approval(ComplianceRiskApproval.APPROVED).approvedBy("CEO").build())));
         }
@@ -619,7 +622,7 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
             // Act and Assert: saving an accepted risk without a justification is refused.
             assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
                     riskRepository.saveAndFlush(ComplianceRisk.builder().organizationId(organizationId).number(1)
-                            .key("KRSK-1").title("Risk").ownerRole("CTO").likelihood(2).impact(2)
+                            .key("KRSK-1").title("Risk").ownerId(RISK_OWNER_ID).likelihood(2).impact(2)
                             .treatment(ComplianceRiskTreatment.ACCEPTANCE).status(ComplianceRiskStatus.ACCEPTED)
                             .approval(ComplianceRiskApproval.DRAFT).build())));
         }
@@ -950,7 +953,7 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
             // Act and Assert: saving a risk in review with half an approval is refused.
             assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
                     riskRepository.saveAndFlush(ComplianceRisk.builder().organizationId(organizationId).number(1)
-                            .key("KRSK-1").title("Risk").ownerRole("CTO").likelihood(2).impact(2)
+                            .key("KRSK-1").title("Risk").ownerId(RISK_OWNER_ID).likelihood(2).impact(2)
                             .treatment(ComplianceRiskTreatment.REDUCTION).status(ComplianceRiskStatus.OPEN)
                             .approval(ComplianceRiskApproval.IN_REVIEW).approvedOn(TODAY).build())));
         }

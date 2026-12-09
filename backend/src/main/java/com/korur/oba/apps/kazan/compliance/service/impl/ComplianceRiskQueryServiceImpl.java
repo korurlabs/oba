@@ -60,6 +60,8 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.time.BusinessCalendar;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
 
 /**
  * Purpose:
@@ -125,6 +127,9 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
 
     // Decides whether a risk's review is overdue, by the rule of the overdue filter.
     private final ComplianceRiskReviewOverdueRule reviewOverdueRule;
+
+    // Reads the positions the owners of the risks hold in the organization.
+    private final OrganizationMemberQueryService organizationMemberQueryService;
 
     /**
      * Purpose:
@@ -446,10 +451,11 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
             return riskList;
         }
         ComplianceRiskLinksInternal riskLinks = readLinks(organizationId, risks);
-        // Describe every risk in the order of the input, each with its editor, level and links.
+        // Describe every risk in the order of the input, each with its editor, owner, level and links.
         for (ComplianceRisk risk : risks) {
             riskList.add(riskMapper.toListResponse(risk, riskLinks.users().get(risk.getUpdatedById()),
-                    levelCalculator.levelOf(risk.getScore()), linkGrouper.linksOf(riskLinks.assets(), risk.getId()),
+                    riskMapper.toOwnerResponse(risk.getOwnerId(), riskLinks.users().get(risk.getOwnerId())),
+                    riskLinks.ownerPositions().getOrDefault(risk.getOwnerId(), List.of()), levelCalculator.levelOf(risk.getScore()), linkGrouper.linksOf(riskLinks.assets(), risk.getId()),
                     linkGrouper.linksOf(riskLinks.requirements(), risk.getId()),
                     linkGrouper.linksOf(riskLinks.controls(), risk.getId()),
                     linkGrouper.linksOf(riskLinks.vulnerabilities(), risk.getId()),
@@ -486,7 +492,8 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
         List<ComplianceRiskVulnerabilityResponse> vulnerabilityLinks = linkGrouper.linksOf(
                 riskLinks.vulnerabilities(), risk.getId());
         return riskMapper.toDetailResponse(risk, riskLinks.users().get(risk.getUpdatedById()),
-                levelCalculator.levelOf(risk.getScore()), assetLinks,
+                riskMapper.toOwnerResponse(risk.getOwnerId(), riskLinks.users().get(risk.getOwnerId())),
+                riskLinks.ownerPositions().getOrDefault(risk.getOwnerId(), List.of()), levelCalculator.levelOf(risk.getScore()), assetLinks,
                 linkGrouper.linksOf(riskLinks.requirements(), risk.getId()), controlLinks,
                 vulnerabilityLinks, listAssetsInTheOrderTheDatabaseSorts(assetLinks),
                 listControlsInTheOrderTheDatabaseSorts(controlLinks),
@@ -567,9 +574,11 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      * score with {@link VulnerabilitySeverity#fromScore}, so it matches the severity the
      * vulnerability register shows.
      *
-     * Step 5 - Load the last editors:
-     * The risks keep their last editor as a plain user ID, so the users of all risks are
-     * loaded in one call through {@link ComplianceUserLookup#usersByIds}.
+     * Step 5 - Load the last editors and the owners:
+     * The risks keep their last editor and their owner as plain user IDs, so the users of all risks are
+     * loaded in one call through {@link ComplianceUserLookup#usersByIds}, and the positions the owners hold in the
+     * organization in one more call through {@link OrganizationMemberQueryService#findPositionsByUserIds}, never
+     * one query per row.
      *
      * @docType GUIDE
      * @author Merthan Tukus
@@ -617,14 +626,20 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
                     riskMapper.toVulnerabilityResponse(link, VulnerabilitySeverity.fromScore(link.getImpactScore())));
         }
 
-        // 5. Load the last editors
+        // 5. Load the last editors and the owners
         List<UUID> userIds = new ArrayList<>();
-        // Goal: show who saved each risk last without one user query per row. We collect every editor ID first.
+        List<UUID> ownerIds = new ArrayList<>();
+        // Goal: show who saved and who owns each risk without one user query per row. We collect every editor
+        // and owner ID first.
         for (ComplianceRisk risk : risks) {
             userIds.add(risk.getUpdatedById());
+            userIds.add(risk.getOwnerId());
+            ownerIds.add(risk.getOwnerId());
         }
+        Map<UUID, List<OrganizationMemberPosition>> ownerPositions =
+                organizationMemberQueryService.findPositionsByUserIds(organizationId, ownerIds);
         return new ComplianceRiskLinksInternal(assets, controls, requirements, vulnerabilities,
-                userLookup.usersByIds(userIds));
+                userLookup.usersByIds(userIds), ownerPositions);
     }
 
     /**

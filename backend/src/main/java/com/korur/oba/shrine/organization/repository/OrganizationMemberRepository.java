@@ -19,6 +19,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.dojo.repository.SoftDeleteRepository;
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberKindSummaryProjection;
+import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberPositionProjection;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
@@ -99,6 +100,28 @@ public interface OrganizationMemberRepository extends SoftDeleteRepository<Organ
             """)
     Optional<OrganizationMember> findByOrganizationIdAndGithubLogin(@Param("organizationId") UUID organizationId,
                                                                     @Param("githubLogin") String githubLogin);
+
+    /**
+     * Finds the positions the given users hold in an organization, in one statement. Only live memberships count, of
+     * any status, so a disabled member still shows the positions the administrator set.
+     *
+     * The query is JPQL on purpose: a native query makes Hibernate flush every pending change first, so a risk
+     * write that checks its owner's positions before it is saved would be flushed twice and its version raised
+     * twice. JPQL flushes only when the membership or position tables hold pending changes.
+     *
+     * @param organizationId the organization identifier
+     * @param userIds        the users; must not be empty
+     * @return one row per user and position; users without a position are absent
+     */
+    @Query("""
+            SELECT om.user.id AS userId, heldPosition AS position
+            FROM OrganizationMember om
+            JOIN om.positions heldPosition
+            WHERE om.organization.id = :organizationId
+              AND om.user.id IN :userIds
+            """)
+    List<OrganizationMemberPositionProjection> findPositionsByUserIds(@Param("organizationId") UUID organizationId,
+                                                                     @Param("userIds") Collection<UUID> userIds);
 
     /**
      * Restores a soft-deleted membership without its GitHub login, in one statement. The removed member

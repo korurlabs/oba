@@ -6,12 +6,17 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -41,7 +46,9 @@ import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.time.BusinessCalendar;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
@@ -735,6 +742,30 @@ class ComplianceRiskValidatorUnitTest {
 
         /**
          * Purpose:
+         * Builds a review request at version 2 with the given days, reviewers and outcome.
+         *
+         * Bigger picture:
+         * The owner rule depends on the outcome, so its cases choose one.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         * @param reviewedOn the review day
+         * @param nextReviewOn the next review day
+         * @param reviewerIds the reviewer IDs, null for none
+         * @param outcome the outcome
+         * @return the request
+         */
+        private static ComplianceRiskReviewCreateRequest aReview(LocalDate reviewedOn, LocalDate nextReviewOn,
+                                                                 List<UUID> reviewerIds,
+                                                                 ComplianceRiskReviewOutcome outcome) {
+            return new ComplianceRiskReviewCreateRequest(reviewedOn, outcome, "Reviewed in the risk meeting.",
+                    reviewerIds, nextReviewOn, 2L);
+        }
+
+        /**
+         * Purpose:
          * Checks that a review without named reviewers is signed by the actor alone.
          *
          * Bigger picture:
@@ -929,6 +960,364 @@ class ComplianceRiskValidatorUnitTest {
                         assertThat(exception.getErrorValues()).isEqualTo(Map.of(
                                 ComplianceRiskConstant.FIELD_REVIEWER_IDS,
                                 List.of(disabled.getId().toString(), outsiderId.toString())));
+                    });
+        }
+
+        /**
+         * Purpose:
+         * Checks that an agent with an active membership fails as a reviewer with KAZ_VAL_099 naming it.
+         *
+         * Bigger picture:
+         * A review records the judgement of people; an agent is a member but never reviews a risk.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @Test
+        @DisplayName("An agent named as reviewer is refused naming it, even with an active membership")
+        void agentReviewer_isRefusedByName() {
+            // Arrange: one active person and one active agent.
+            User person = aUser();
+            User agent = User.builder().id(UUID.randomUUID()).kind(UserKind.AGENT).build();
+            givenMember(person, OrganizationMemberStatus.ACTIVE);
+            givenMember(agent, OrganizationMemberStatus.ACTIVE);
+
+            // Act and Assert: the review is refused naming the agent only.
+            assertThatThrownBy(() -> validator.ensureReviewIsValid(organizationId, risk,
+                    aReview(TODAY, TODAY.plusMonths(6), List.of(person.getId(), agent.getId())), actor))
+                    .isInstanceOfSatisfying(ValidationException.class, exception -> {
+                        assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_REVIEWER_NOT_MEMBER);
+                        assertThat(exception.getErrorValues()).isEqualTo(Map.of(
+                                ComplianceRiskConstant.FIELD_REVIEWER_IDS, List.of(agent.getId().toString())));
+                    });
+        }
+
+        /**
+         * Purpose:
+         * Checks that a review that approves or accepts without the risk owner fails with KAZ_VAL_101 naming the
+         * reviewers.
+         *
+         * Bigger picture:
+         * ISO/IEC 27001 6.1.3 f: the risk owner approves the treatment plan and accepts the residual risk.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @ParameterizedTest
+        @EnumSource(value = ComplianceRiskReviewOutcome.class, names = {"APPROVED", "RESIDUAL_ACCEPTED"})
+        @DisplayName("An approval or acceptance without the risk owner among the reviewers is refused naming the reviewers")
+        void approvalWithoutOwner_isRefusedNamingTheReviewers(ComplianceRiskReviewOutcome outcome) {
+            // Arrange: the risk is owned by another member; the actor reviews alone.
+            ComplianceRisk ownedRisk = ComplianceRisk.builder().id(riskId).version(2L).ownerId(UUID.randomUUID())
+                    .build();
+            givenMember(actor, OrganizationMemberStatus.ACTIVE);
+
+            // Act and Assert: the review is refused naming the actor as its only reviewer.
+            assertThatThrownBy(() -> validator.ensureReviewIsValid(organizationId, ownedRisk,
+                    aReview(TODAY, TODAY.plusMonths(12), null, outcome), actor))
+                    .isInstanceOfSatisfying(ValidationException.class, exception -> {
+                        assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_REVIEW_OWNER_MISSING);
+                        assertThat(exception.getErrorValues()).isEqualTo(Map.of(
+                                ComplianceRiskConstant.FIELD_REVIEWER_IDS, List.of(actor.getId().toString())));
+                    });
+        }
+
+        /**
+         * Purpose:
+         * Checks that an approval passes when the owner is a named reviewer, or the actor who reviews alone.
+         *
+         * Bigger picture:
+         * The default to the actor counts, so an owner who records their own approval need not name themself.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @Test
+        @DisplayName("An approval passes when the owner is named, or is the member who records it alone")
+        void approvalWithOwner_isAccepted() {
+            // Arrange: the actor owns the first risk; another member owns the second and is named.
+            User owner = aUser();
+            givenMember(actor, OrganizationMemberStatus.ACTIVE);
+            givenMember(owner, OrganizationMemberStatus.ACTIVE);
+            ComplianceRisk ownedByActor = ComplianceRisk.builder().id(riskId).version(2L).ownerId(actor.getId())
+                    .build();
+            ComplianceRisk ownedByOther = ComplianceRisk.builder().id(riskId).version(2L).ownerId(owner.getId())
+                    .build();
+
+            // Act: both approvals are checked.
+            List<User> actorAlone = validator.ensureReviewIsValid(organizationId, ownedByActor,
+                    aReview(TODAY, TODAY.plusMonths(12), null, ComplianceRiskReviewOutcome.APPROVED), actor);
+            List<User> withOwner = validator.ensureReviewIsValid(organizationId, ownedByOther,
+                    aReview(TODAY, TODAY.plusMonths(12), List.of(actor.getId(), owner.getId()),
+                            ComplianceRiskReviewOutcome.RESIDUAL_ACCEPTED), actor);
+
+            // Assert: both pass with their reviewers.
+            assertThat(actorAlone).containsExactly(actor);
+            assertThat(withOwner).containsExactly(actor, owner);
+        }
+
+        /**
+         * Purpose:
+         * Checks that a reassessment passes without the risk owner.
+         *
+         * Bigger picture:
+         * Only an approval or an acceptance is the owner's decision.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @ParameterizedTest
+        @EnumSource(value = ComplianceRiskReviewOutcome.class, names = {"CHANGED", "NO_CHANGE"})
+        @DisplayName("A reassessment passes without the risk owner")
+        void reassessmentWithoutOwner_isAccepted(ComplianceRiskReviewOutcome outcome) {
+            // Arrange: another member owns the risk; the actor reviews alone.
+            ComplianceRisk ownedRisk = ComplianceRisk.builder().id(riskId).version(2L).ownerId(UUID.randomUUID())
+                    .build();
+            givenMember(actor, OrganizationMemberStatus.ACTIVE);
+
+            // Act: the review is checked.
+            List<User> reviewers = validator.ensureReviewIsValid(organizationId, ownedRisk,
+                    aReview(TODAY, TODAY.plusMonths(12), null, outcome), actor);
+
+            // Assert: the actor is the reviewer.
+            assertThat(reviewers).containsExactly(actor);
+        }
+
+        /**
+         * Purpose:
+         * Checks that an approval or acceptance naming an internal auditor fails with KAZ_VAL_103 naming the auditor.
+         *
+         * Bigger picture:
+         * ISO/IEC 27001 9.2 asks that internal auditors are objective and impartial, so they approve no treatment
+         * they later audit, even next to the owner.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @ParameterizedTest
+        @EnumSource(value = ComplianceRiskReviewOutcome.class, names = {"APPROVED", "RESIDUAL_ACCEPTED"})
+        @DisplayName("An approval or acceptance with an internal auditor among the reviewers is refused naming the auditor")
+        void approvalWithInternalAuditor_isRefusedNamingTheAuditor(ComplianceRiskReviewOutcome outcome) {
+            // Arrange: the actor owns the risk and names an internal auditor as second reviewer.
+            User auditor = aUser();
+            givenMember(actor, OrganizationMemberStatus.ACTIVE);
+            givenMember(auditor, OrganizationMemberStatus.ACTIVE);
+            ComplianceRisk ownedRisk = ComplianceRisk.builder().id(riskId).version(2L).ownerId(actor.getId())
+                    .build();
+            when(organizationMemberQueryService.findPositionsByUserIds(organizationId,
+                    List.of(actor.getId(), auditor.getId()))).thenReturn(Map.of(
+                    actor.getId(), List.of(OrganizationMemberPosition.CISO),
+                    auditor.getId(), List.of(OrganizationMemberPosition.DPO, OrganizationMemberPosition.INTERNAL_AUDITOR)));
+
+            // Act and Assert: the review is refused naming only the auditor.
+            assertThatThrownBy(() -> validator.ensureReviewIsValid(organizationId, ownedRisk,
+                    aReview(TODAY, TODAY.plusMonths(12), List.of(actor.getId(), auditor.getId()), outcome), actor))
+                    .isInstanceOfSatisfying(ValidationException.class, exception -> {
+                        assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_REVIEW_INTERNAL_AUDITOR);
+                        assertThat(exception.getErrorValues()).isEqualTo(Map.of(
+                                ComplianceRiskConstant.FIELD_REVIEWER_IDS, List.of(auditor.getId().toString())));
+                    });
+        }
+
+        /**
+         * Purpose:
+         * Checks that a reassessment may be held with an internal auditor present, without reading positions.
+         *
+         * Bigger picture:
+         * Only an approval or an acceptance is a decision an auditor must stay out of.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @ParameterizedTest
+        @EnumSource(value = ComplianceRiskReviewOutcome.class, names = {"CHANGED", "NO_CHANGE"})
+        @DisplayName("A reassessment passes with an internal auditor and reads no positions")
+        void reassessmentWithInternalAuditor_isAccepted(ComplianceRiskReviewOutcome outcome) {
+            // Arrange: the actor reviews alone.
+            ComplianceRisk ownedRisk = ComplianceRisk.builder().id(riskId).version(2L).ownerId(UUID.randomUUID())
+                    .build();
+            givenMember(actor, OrganizationMemberStatus.ACTIVE);
+
+            // Act
+            List<User> reviewers = validator.ensureReviewIsValid(organizationId, ownedRisk,
+                    aReview(TODAY, TODAY.plusMonths(12), null, outcome), actor);
+
+            // Assert: the review passes and no position is read.
+            assertThat(reviewers).containsExactly(actor);
+            verify(organizationMemberQueryService, never()).findPositionsByUserIds(any(), any());
+        }
+    }
+
+    @Nested
+    @DisplayName("Checking the owner of a risk")
+    class EnsureOwnerIsMember {
+
+        /**
+         * Purpose:
+         * Checks that an active member may own a risk.
+         *
+         * Bigger picture:
+         * The owner approves the treatment and accepts the residual risk.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @Test
+        @DisplayName("An active member may own a risk")
+        void activeMember_isAccepted() {
+            // Arrange: the owner is an active member.
+            UUID ownerId = UUID.randomUUID();
+            OrganizationMember member = OrganizationMember.builder().user(User.builder().id(ownerId).build())
+                    .status(OrganizationMemberStatus.ACTIVE).build();
+            when(organizationMemberQueryService.findMember(organizationId, ownerId)).thenReturn(Optional.of(member));
+
+            // Act and Assert: the owner passes.
+            assertThatCode(() -> validator.ensureOwnerIsMember(organizationId, ownerId)).doesNotThrowAnyException();
+        }
+
+        /**
+         * Purpose:
+         * Checks that an outsider or a disabled member fails with KAZ_VAL_100 naming the owner.
+         *
+         * Bigger picture:
+         * A disabled membership counts as none, and an unknown user reads the same as an outsider.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @Test
+        @DisplayName("An outsider or a disabled member is refused as owner, naming the owner")
+        void outsiderOrDisabled_isRefusedNamingTheOwner() {
+            // Arrange: one user of no membership here, one disabled member.
+            UUID outsiderId = UUID.randomUUID();
+            UUID disabledId = UUID.randomUUID();
+            OrganizationMember disabled = OrganizationMember.builder().user(User.builder().id(disabledId).build())
+                    .status(OrganizationMemberStatus.DISABLED).build();
+            when(organizationMemberQueryService.findMember(organizationId, outsiderId)).thenReturn(Optional.empty());
+            when(organizationMemberQueryService.findMember(organizationId, disabledId))
+                    .thenReturn(Optional.of(disabled));
+
+            // Act and Assert: both are refused naming the owner.
+            assertThatThrownBy(() -> validator.ensureOwnerIsMember(organizationId, outsiderId))
+                    .isInstanceOfSatisfying(ValidationException.class, exception -> {
+                        assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_OWNER_NOT_MEMBER);
+                        assertThat(exception.getErrorValues())
+                                .isEqualTo(Map.of(ComplianceRiskConstant.FIELD_OWNER_ID, outsiderId.toString()));
+                    });
+            assertThatThrownBy(() -> validator.ensureOwnerIsMember(organizationId, disabledId))
+                    .isInstanceOfSatisfying(ValidationException.class, exception ->
+                            assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_OWNER_NOT_MEMBER));
+        }
+
+        /**
+         * Purpose:
+         * Checks that an agent with an active membership fails as owner with KAZ_VAL_100 naming it.
+         *
+         * Bigger picture:
+         * The owner answers for the risk, which only a person can do.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @Test
+        @DisplayName("An agent is refused as owner, naming it, even with an active membership")
+        void activeAgent_isRefusedNamingTheOwner() {
+            // Arrange: the owner is an agent with an active membership.
+            UUID agentId = UUID.randomUUID();
+            OrganizationMember agent = OrganizationMember.builder()
+                    .user(User.builder().id(agentId).kind(UserKind.AGENT).build())
+                    .status(OrganizationMemberStatus.ACTIVE).build();
+            when(organizationMemberQueryService.findMember(organizationId, agentId)).thenReturn(Optional.of(agent));
+
+            // Act and Assert: the agent is refused naming the owner.
+            assertThatThrownBy(() -> validator.ensureOwnerIsMember(organizationId, agentId))
+                    .isInstanceOfSatisfying(ValidationException.class, exception -> {
+                        assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_OWNER_NOT_MEMBER);
+                        assertThat(exception.getErrorValues())
+                                .isEqualTo(Map.of(ComplianceRiskConstant.FIELD_OWNER_ID, agentId.toString()));
+                    });
+        }
+    }
+
+    @Nested
+    @DisplayName("Keeping internal auditors out of risk ownership")
+    class EnsureOwnerIsNotInternalAuditor {
+
+        /**
+         * Purpose:
+         * Checks that an owner without the internal auditor position passes.
+         *
+         * Bigger picture:
+         * Every other position may own a risk, and so may a member without any.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @Test
+        @DisplayName("An owner who is no internal auditor, or holds no position, may own a risk")
+        void ownerWithoutAuditorPosition_isAccepted() {
+            // Arrange: the CISO and a member without positions.
+            UUID cisoId = UUID.randomUUID();
+            UUID plainId = UUID.randomUUID();
+            when(organizationMemberQueryService.findPositionsByUserIds(organizationId, List.of(cisoId)))
+                    .thenReturn(Map.of(cisoId, List.of(OrganizationMemberPosition.CISO)));
+            when(organizationMemberQueryService.findPositionsByUserIds(organizationId, List.of(plainId)))
+                    .thenReturn(Map.of());
+
+            // Act and Assert: both pass.
+            assertThatCode(() -> validator.ensureOwnerIsNotInternalAuditor(organizationId, cisoId))
+                    .doesNotThrowAnyException();
+            assertThatCode(() -> validator.ensureOwnerIsNotInternalAuditor(organizationId, plainId))
+                    .doesNotThrowAnyException();
+        }
+
+        /**
+         * Purpose:
+         * Checks that an internal auditor fails as owner with KAZ_VAL_102 naming the owner.
+         *
+         * Bigger picture:
+         * ISO/IEC 27001 9.2 asks that internal auditors are objective and impartial, so they own no risk they audit.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @Test
+        @DisplayName("An internal auditor is refused as owner, naming the owner, whatever other positions it holds")
+        void internalAuditor_isRefusedNamingTheOwner() {
+            // Arrange: the owner is the DPO and the internal auditor.
+            UUID auditorId = UUID.randomUUID();
+            when(organizationMemberQueryService.findPositionsByUserIds(organizationId, List.of(auditorId)))
+                    .thenReturn(Map.of(auditorId,
+                            List.of(OrganizationMemberPosition.DPO, OrganizationMemberPosition.INTERNAL_AUDITOR)));
+
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensureOwnerIsNotInternalAuditor(organizationId, auditorId))
+                    .isInstanceOfSatisfying(ValidationException.class, exception -> {
+                        assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_OWNER_INTERNAL_AUDITOR);
+                        assertThat(exception.getErrorValues())
+                                .isEqualTo(Map.of(ComplianceRiskConstant.FIELD_OWNER_ID, auditorId.toString()));
                     });
         }
     }

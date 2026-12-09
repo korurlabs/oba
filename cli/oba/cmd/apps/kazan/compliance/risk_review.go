@@ -21,7 +21,10 @@ reviewers, at most 10; without them you are the reviewer.
 The outcome is APPROVED (the treatment plan is approved) or RESIDUAL_ACCEPTED (the owner accepts
 the residual level), which both make the risk APPROVED on reviewedOn by the reviewers, or CHANGED
 (reassessed; change the fields with risk update) or NO_CHANGE, which keep the approval as it is.
-Every review sets the risk's last and next review dates. A review is never changed or deleted; a
+An APPROVED or RESIDUAL_ACCEPTED review must have the risk's owner among its reviewers and may
+not include an internal auditor, who stays independent of the risks the audit checks; the API
+refuses it otherwise (KAZ_VAL_103 for an internal auditor). The owner may not be an internal
+auditor either (KAZ_VAL_102). Every review sets the risk's last and next review dates. A review is never changed or deleted; a
 correction is a new review.
 
 "version" is the risk's version; without it the command reads the risk and sends the version of

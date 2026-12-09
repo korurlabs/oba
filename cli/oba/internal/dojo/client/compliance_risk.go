@@ -26,6 +26,13 @@ type ComplianceRiskReviewer struct {
 	LastName  string `json:"lastName"`
 }
 
+// ComplianceRiskOwner is the user who owns a risk.
+type ComplianceRiskOwner struct {
+	ID        string `json:"id"`
+	FirstName string `json:"firstName"`
+	LastName  string `json:"lastName"`
+}
+
 // ComplianceRiskReview is one dated review of a risk (ComplianceRiskReviewResponse): who reviewed
 // it, the outcome, the note and the date of the next review. Reviews are never changed; a
 // correction is a new review.
@@ -45,7 +52,9 @@ type ComplianceRiskReview struct {
 // adds AssetIDs, ControlIDs and VulnerabilityIDs, the stored link sets an update sends back,
 // Version and the review history, newest first. LastReviewedOn and NextReviewOn are dates set by
 // the latest review, null before the first one. ReviewOverdue says whether the next review day has
-// passed or was never set, decided by the API on the business calendar. Score is likelihood × impact and Level its band, both derived by the API. Controls are
+// passed or was never set, decided by the API on the business calendar. Owner is the user who owns
+// the risk and OwnerPositions that user's positions in the organization, such as CISO, empty when
+// none is set. Score is likelihood × impact and Level its band, both derived by the API. Controls are
 // the organization's controls chosen to treat the risk; Requirements are the distinct requirements
 // those controls meet, derived by the API and never sent. Raw keeps the risk as the API sent it.
 type ComplianceRisk struct {
@@ -55,7 +64,8 @@ type ComplianceRisk struct {
 	Title                   string                        `json:"title"`
 	Category                *string                       `json:"category"`
 	Description             *string                       `json:"description"`
-	OwnerRole               string                        `json:"ownerRole"`
+	Owner                   ComplianceRiskOwner           `json:"owner"`
+	OwnerPositions          []string                      `json:"ownerPositions"`
 	Likelihood              int                           `json:"likelihood"`
 	Impact                  int                           `json:"impact"`
 	Score                   int                           `json:"score"`
@@ -97,13 +107,14 @@ func (r *ComplianceRisk) UnmarshalJSON(data []byte) error {
 }
 
 // ComplianceRiskRequest is the body of POST /risks (ComplianceRiskCreateRequest), and the fields of
-// ComplianceRiskUpdateRequest; the PUT replaces every field. AssetIDs needs at least one asset:
-// every risk is a scenario on an asset.
+// ComplianceRiskUpdateRequest; the PUT replaces every field. OwnerID is the id of the user who owns
+// the risk, a member of the organization. AssetIDs needs at least one asset: every risk is a
+// scenario on an asset.
 type ComplianceRiskRequest struct {
 	Title                   string   `json:"title"`
 	Category                *string  `json:"category"`
 	Description             *string  `json:"description"`
-	OwnerRole               string   `json:"ownerRole"`
+	OwnerID                 string   `json:"ownerId"`
 	Likelihood              int      `json:"likelihood"`
 	Impact                  int      `json:"impact"`
 	Treatment               string   `json:"treatment"`

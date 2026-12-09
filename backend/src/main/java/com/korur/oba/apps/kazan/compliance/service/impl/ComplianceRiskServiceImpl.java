@@ -146,10 +146,11 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_CREATING, user.getId(), organizationId);
 
         // 1. Validate the assessment and the assets
-        // Copy the request onto a new risk, clean its texts and refuse an inconsistent approval or acceptance.
+        // Copy the request onto a new risk, clean its texts and refuse an outside owner or an inconsistent approval or
+        // acceptance.
         ComplianceRisk risk = riskMapper.toEntity(request);
         normalizeTexts(risk);
-        validateAssessment(risk);
+        validateAssessment(organizationId, risk);
         // Link the assets of the organization before a number is taken, so a refused request uses none.
         ComplianceLinkReplacementInternal<ComplianceAsset> assets = riskMapperHelper.replaceAssets(organizationId, risk,
                 request.assetIds());
@@ -235,10 +236,10 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
         riskValidator.ensureVersion(organizationId, risk, request.version());
 
         // 2. Copy the fields and check the assessment
-        // Copy the new fields, clean the texts and refuse an inconsistent approval or acceptance.
+        // Copy the new fields, clean the texts and refuse an outside owner or an inconsistent approval or acceptance.
         riskMapper.updateEntity(risk, request);
         normalizeTexts(risk);
-        validateAssessment(risk);
+        validateAssessment(organizationId, risk);
 
         // 3. Replace the three link sets
         // Make the assets, controls and vulnerabilities match the request, each within the organization.
@@ -367,8 +368,8 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
 
     /**
      * Purpose:
-     * Checks the approval and the acceptance of a risk whose fields the request has
-     * just set.
+     * Checks the owner, its independence from the internal audit, the approval and the acceptance of a risk whose
+     * fields the request has just set.
      *
      * Bigger picture:
      * Runs on the mapped entity rather than the request, so a create and an update are
@@ -378,9 +379,14 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-07
+     * @param organizationId the organization of the request, which the owner must be an active member of
      * @param risk the risk with the request's fields
      */
-    private void validateAssessment(ComplianceRisk risk) {
+    private void validateAssessment(UUID organizationId, ComplianceRisk risk) {
+        // The owner approves the treatment and accepts the residual risk, so it is an active member.
+        riskValidator.ensureOwnerIsMember(organizationId, risk.getOwnerId());
+        // An internal auditor stays impartial towards the risks the audit covers, so it owns none.
+        riskValidator.ensureOwnerIsNotInternalAuditor(organizationId, risk.getOwnerId());
         // An approval needs its date and approver; an accepted risk needs its justification.
         riskValidator.validateApproval(risk.getApproval(), risk.getApprovedOn(), risk.getApprovedBy());
         riskValidator.validateAcceptance(risk.getTreatment(), risk.getAcceptanceJustification());
@@ -389,7 +395,7 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
     /**
      * Purpose:
      * Normalises the texts the mapper copied onto a risk as sent: strips the required
-     * texts (title, ownerRole) and stores a blank optional text (category, description, treatmentPlan, approvedBy, acceptanceJustification) as null, stripping the others.
+     * text (title) and stores a blank optional text (category, description, treatmentPlan, approvedBy, acceptanceJustification) as null, stripping the others.
      *
      * Bigger picture:
      * Runs right after the mapper on a create and an update, before any check reads the
@@ -407,7 +413,6 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
     private static void normalizeTexts(ComplianceRisk risk) {
         // Required texts are only stripped; optional texts have one empty state, null.
         risk.setTitle(TextUtil.strip(risk.getTitle()));
-        risk.setOwnerRole(TextUtil.strip(risk.getOwnerRole()));
         risk.setCategory(TextUtil.blankToNull(risk.getCategory()));
         risk.setDescription(TextUtil.blankToNull(risk.getDescription()));
         risk.setTreatmentPlan(TextUtil.blankToNull(risk.getTreatmentPlan()));

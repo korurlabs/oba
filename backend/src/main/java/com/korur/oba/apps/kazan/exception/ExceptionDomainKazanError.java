@@ -171,8 +171,20 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // Risks are reassessed at planned intervals, so the next review lies after the review and at most 24 months after it; errorValues nextReviewOn names the day.
     VAL_COMPLIANCE_RISK_NEXT_REVIEW_OUT_OF_RANGE("KAZ_VAL_098", "The next review must be after the review date and at most 24 months after it.", ExceptionCategory.VAL),
 
-    // Only members of the organization review its risks; errorValues reviewerIds lists the users who are not.
-    VAL_COMPLIANCE_RISK_REVIEWER_NOT_MEMBER("KAZ_VAL_099", "Every reviewer must be an active member of this organization.", ExceptionCategory.VAL),
+    // Only people who are members of the organization review its risks, never an agent; errorValues reviewerIds lists the users who are not.
+    VAL_COMPLIANCE_RISK_REVIEWER_NOT_MEMBER("KAZ_VAL_099", "Every reviewer must be a person who is an active member of this organization.", ExceptionCategory.VAL),
+
+    // The owner of a risk approves its treatment and accepts its residual risk, so it is a person who is a member of the organization, never an agent; errorValues ownerId names the user.
+    VAL_COMPLIANCE_RISK_OWNER_NOT_MEMBER("KAZ_VAL_100", "The risk owner must be a person who is an active member of this organization.", ExceptionCategory.VAL),
+
+    // ISO/IEC 27001 6.1.3 f: the risk owner approves the treatment plan and accepts the residual risk, so a review that approves or accepts names the owner; errorValues reviewerIds lists the reviewers it named.
+    VAL_COMPLIANCE_RISK_REVIEW_OWNER_MISSING("KAZ_VAL_101", "A review that approves the risk or accepts its residual risk must include the risk owner among its reviewers.", ExceptionCategory.VAL),
+
+    // ISO/IEC 27001 9.2: internal auditors are objective and impartial, so a member who holds INTERNAL_AUDITOR does not own a risk the audit covers; errorValues ownerId names the user.
+    VAL_COMPLIANCE_RISK_OWNER_INTERNAL_AUDITOR("KAZ_VAL_102", "An internal auditor cannot own a risk.", ExceptionCategory.VAL),
+
+    // ISO/IEC 27001 9.2: internal auditors are objective and impartial, so no member who holds INTERNAL_AUDITOR approves a treatment or accepts a residual risk; errorValues reviewerIds lists those reviewers.
+    VAL_COMPLIANCE_RISK_REVIEW_INTERNAL_AUDITOR("KAZ_VAL_103", "An internal auditor cannot take part in a review that approves the risk or accepts its residual risk.", ExceptionCategory.VAL),
 
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),

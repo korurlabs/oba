@@ -18,8 +18,15 @@ const (
 	idAKS       = "a0000000-0000-4000-8000-000000000003"
 	idCloud     = "a0000000-0000-4000-8000-000000000004"
 	idKRSK01    = "k0000000-0000-4000-8000-000000000001"
-	idKEVD01    = "e0000000-0000-4000-8000-000000000001"
-	aksJSON     = `{"id":"` + idAKS + `","key":"KAST-03","number":3,"name":"AKS production cluster","category":"INFRASTRUCTURE",` +
+	idOwner     = "0b9d4c1e-0000-4000-8000-000000000501"
+	idCEO       = "0b9d4c1e-0000-4000-8000-000000000502"
+	// riskOwnerJSON is the owner of the risk fixtures, as the risk detail and list name it.
+	riskOwnerJSON = `"owner":{"id":"` + idOwner + `","firstName":"Merthan","lastName":"Tukus"},"ownerPositions":["CISO"],`
+	membersURL    = "/organizations/" + clitest.OrgIDAcme + "/members"
+	membersJSON   = `{"data":[{"id":"m1","userId":"` + idOwner + `","email":"ciso@example.com","role":"OWNER","status":"ACTIVE"},` +
+		`{"id":"m2","userId":"` + idCEO + `","email":"ceo@example.com","role":"ADMIN","status":"ACTIVE"}]}`
+	idKEVD01 = "e0000000-0000-4000-8000-000000000001"
+	aksJSON  = `{"id":"` + idAKS + `","key":"KAST-03","number":3,"name":"AKS production cluster","category":"INFRASTRUCTURE",` +
 		`"ownerRole":"Kalseer Lead Engineer","location":"Azure West Europe","confidentiality":"HIGH","integrity":"HIGH",` +
 		`"availability":"HIGH","criticality":"HIGH","description":null,"status":"ACTIVE","retirementReason":null,` +
 		`"risks":[{"id":"` + idKRSK01 + `","key":"KRSK-01","title":"Single source","level":"CRITICAL"}]}`
@@ -27,7 +34,7 @@ const (
 		`"ownerRole":"CISO","location":null,"confidentiality":"HIGH","integrity":"HIGH","availability":"HIGH",` +
 		`"criticality":"HIGH","description":null,"status":"ACTIVE","risks":[]}`
 	krsk01JSON = `{"id":"` + idKRSK01 + `","key":"KRSK-01","number":1,"title":"Single source","category":"Configuration",` +
-		`"description":null,"ownerRole":"CISO","likelihood":4,"impact":4,"score":16,"level":"CRITICAL","treatment":"REDUCTION",` +
+		`"description":null,` + riskOwnerJSON + `"likelihood":4,"impact":4,"score":16,"level":"CRITICAL","treatment":"REDUCTION",` +
 		`"residualLevel":"MEDIUM","status":"CONTROLLED","approval":"DRAFT","approvedOn":null,"approvedBy":null,` +
 		`"assets":[{"id":"` + idAKS + `","key":"KAST-03","name":"AKS production cluster","criticality":"HIGH"}],` +
 		`"requirements":[{"id":"` + idA516 + `","key":"ISO27001:2022/A.5.16","code":"A.5.16","title":"Identity management"}],` +
@@ -269,8 +276,8 @@ func TestRiskLinkResolvesExactlyAndReplaces(t *testing.T) {
 	if !strings.Contains(out, "Linked assets KAST-04; controls KCTL-02, KCTL-01 on risk KRSK-01") {
 		t.Errorf("out = %s", out)
 	}
-	want := `{"title":"Single source","category":"Configuration","description":null,"ownerRole":"CISO","likelihood":4,` +
-		`"impact":4,"treatment":"REDUCTION","treatmentPlan":null,"residualLevel":"MEDIUM","status":"CONTROLLED",` +
+	want := `{"title":"Single source","category":"Configuration","description":null,"ownerId":"` + idOwner + `",` +
+		`"likelihood":4,"impact":4,"treatment":"REDUCTION","treatmentPlan":null,"residualLevel":"MEDIUM","status":"CONTROLLED",` +
 		`"approval":"DRAFT","approvedOn":null,"approvedBy":null,"acceptanceJustification":null,` +
 		`"assetIds":["` + idAKS + `","` + idCloud + `"],"controlIds":["` + idMFA + `","` + idBackup + `"],` +
 		`"vulnerabilityIds":[],"version":2}`

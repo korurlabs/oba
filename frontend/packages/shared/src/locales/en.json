@@ -69,6 +69,25 @@
     "MEMBER": "Member",
     "GUEST": "Guest"
   },
+  "memberPositions": {
+    "CEO": "Chief Executive Officer (CEO)",
+    "CTO": "Chief Technology Officer (CTO)",
+    "COO": "Chief Operating Officer (COO)",
+    "CFO": "Chief Financial Officer (CFO)",
+    "CISO": "Chief Information Security Officer (CISO)",
+    "DPO": "Data Protection Officer (DPO)",
+    "INTERNAL_AUDITOR": "Internal Auditor",
+    "ENGINEERING_MANAGER": "Engineering Manager",
+    "SOFTWARE_ENGINEER": "Software Engineer",
+    "DEVOPS_ENGINEER": "DevOps Engineer",
+    "SECURITY_ENGINEER": "Security Engineer",
+    "PRODUCT_MANAGER": "Product Manager",
+    "DESIGNER": "Designer",
+    "SALES_MANAGER": "Sales Manager",
+    "HR_MANAGER": "HR Manager",
+    "OFFICE_MANAGER": "Office Manager",
+    "CONSULTANT": "Consultant"
+  },
   "apps": {
     "switchApp": "Switch app",
     "kazan": {

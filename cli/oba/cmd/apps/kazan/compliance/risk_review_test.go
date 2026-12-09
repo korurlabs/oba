@@ -165,8 +165,8 @@ func TestRiskListReviewOverdueSendsTheFilter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range []string{"APPROVAL  LAST REVIEW  NEXT REVIEW  OWNER", "DRAFT     -            -            CISO",
-		"APPROVED  2026-12-09   2027-06-09   CISO"} {
+	for _, s := range []string{"APPROVAL  LAST REVIEW  NEXT REVIEW  OWNER          POSITION",
+		"DRAFT     -            -            Merthan Tukus  CISO", "APPROVED  2026-12-09   2027-06-09   Merthan Tukus  CISO"} {
 		if !strings.Contains(out, s) {
 			t.Errorf("out lacks %q:\n%s", s, out)
 		}

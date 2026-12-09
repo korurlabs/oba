@@ -102,14 +102,16 @@ export const assetFilterParams = {
 
 /**
  * The highest score first, as the register is read: the risks that need
- * action lead. `reviewOverdue` keeps the risks due for review (true) or the
- * others (false).
+ * action lead. `owner` keeps the risks a member owns, by user id.
+ * `reviewOverdue` keeps the risks due for review (true) or the others
+ * (false).
  */
 export const riskFilterParams = {
   search: parseAsString,
   status: parseAsStringEnum<RiskStatus>([...RISK_STATUSES]),
   treatment: parseAsStringEnum<RiskTreatment>([...RISK_TREATMENTS]),
   approval: parseAsStringEnum<RiskApproval>([...RISK_APPROVALS]),
+  owner: parseAsId,
   asset: parseAsId,
   control: parseAsId,
   reviewOverdue: parseAsStrictBoolean,
@@ -188,6 +190,7 @@ export function toRiskListParams(filters: RiskFilterParams): RiskListParams {
   if (filters.status) params.status = filters.status;
   if (filters.treatment) params.treatment = filters.treatment;
   if (filters.approval) params.approval = filters.approval;
+  if (filters.owner) params.ownerId = filters.owner;
   if (filters.asset) params.assetId = filters.asset;
   if (filters.control) params.controlId = filters.control;
   if (filters.reviewOverdue !== null) params.reviewOverdue = filters.reviewOverdue;

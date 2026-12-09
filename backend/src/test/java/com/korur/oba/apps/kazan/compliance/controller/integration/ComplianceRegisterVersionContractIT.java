@@ -109,7 +109,9 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
      * @return the JSON fields without the braces
      */
     private static String aRiskAssessmentWithRatings(String ratingFields) {
-        return "\"title\":\"Token leak\",\"ownerRole\":\"CISO\"," + ratingFields + ","
+        // The refusals under test come from the request shape, before the owner's membership is read, so any
+        // owner ID will do.
+        return "\"title\":\"Token leak\",\"ownerId\":\"" + UUID.randomUUID() + "\"," + ratingFields + ","
                 + "\"treatment\":\"REDUCTION\",\"status\":\"OPEN\",\"approval\":\"DRAFT\"";
     }
 

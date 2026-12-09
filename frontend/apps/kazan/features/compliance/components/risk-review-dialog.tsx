@@ -24,6 +24,7 @@ import { useOrganizationMembers } from "@/features/users/hooks/use-organization-
 import { useReviewRisk, useRiskDetail } from "../hooks/use-risks";
 import {
   followedNextReviewOn,
+  internalAuditorIds,
   reviewFieldError,
   reviewerOptions as toReviewerOptions,
   riskReviewFormDefaults,
@@ -65,12 +66,22 @@ function RiskReviewForm({ risk, reviewRisk, onClose }: RiskReviewFormProps) {
   const t = useTranslations("compliance");
   const tReview = useTranslations("compliance.risks.review");
   const tCommon = useTranslations("common");
-  const schema = useMemo(() => createRiskReviewFormSchema(t), [t]);
   const isPending = reviewRisk.isPending;
 
   const { data: meResponse } = useGetMe();
   const me = meResponse?.data;
   const membersQuery = useOrganizationMembers();
+  const members = membersQuery.data?.data;
+  const auditorIds = useMemo(() => internalAuditorIds(members ?? []), [members]);
+  const schema = useMemo(
+    () =>
+      createRiskReviewFormSchema(t, undefined, {
+        ownerId: risk.owner.id,
+        recorderId: me?.id ?? null,
+        internalAuditorIds: auditorIds,
+      }),
+    [t, risk.owner.id, me?.id, auditorIds]
+  );
   const reviewerOptions = useMemo(
     (): SelectOption[] => toReviewerOptions(membersQuery.data?.data ?? []),
     [membersQuery.data?.data]
@@ -101,6 +112,15 @@ function RiskReviewForm({ risk, reviewRisk, onClose }: RiskReviewFormProps) {
     nextReviewProposal.current = proposal;
     form.setValue("nextReviewOn", proposal, { shouldValidate: true });
   }, [form, reviewedOn]);
+
+  // An approving outcome needs the owner and no internal auditor among the
+  // reviewers, so choosing one marks the reviewers at once rather than only
+  // disabling the submit; so does the member list once it shows who audits.
+  const outcome = useWatch({ control: form.control, name: "outcome" });
+  useEffect(() => {
+    if (outcome === "") return;
+    void form.trigger("reviewerIds");
+  }, [form, outcome, auditorIds]);
 
   // A failed request is surfaced by the mutation's toast; the dialog then
   // stays open with the entered values. A refusal of one field is also
