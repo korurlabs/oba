@@ -224,7 +224,13 @@ class AgentRunServiceImplUnitTest {
     private AgentTicketView ticket(AgentTicketStage status, UUID ticketOrganizationId, UUID... assigneeIds) {
         assignees.addAll(Arrays.asList(assigneeIds));
         return new AgentTicketView(ticketId, TICKET_KEY, TITLE, DESCRIPTION, status, false, UUID.randomUUID(),
-                ticketOrganizationId);
+                ticketOrganizationId, false);
+    }
+
+    private AgentTicketView drillTicket(AgentTicketStage status, UUID ticketOrganizationId, UUID... assigneeIds) {
+        assignees.addAll(Arrays.asList(assigneeIds));
+        return new AgentTicketView(ticketId, TICKET_KEY, TITLE, DESCRIPTION, status, false, UUID.randomUUID(),
+                ticketOrganizationId, true);
     }
 
     private AgentRun run(AgentRunKind kind, AgentRunState state) {
@@ -1682,6 +1688,127 @@ class AgentRunServiceImplUnitTest {
                             assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_025"));
             verify(agentRunRepository, never()).endAndClear(any(), any(), any(), any(), any(), any());
         }
+
+        private AgentRun runningBuildWithoutPlanRead() {
+            AgentRun run = run(AgentRunKind.BUILD, AgentRunState.RUNNING);
+            run.setPlanId(planId);
+            when(agentRunRepository.findByIdAndOrganizationId(run.getId(), organizationId))
+                    .thenReturn(Optional.of(run));
+            return run;
+        }
+
+        private void endsSucceeded(AgentRun run) {
+            when(agentRunRepository.endAndClear(run.getId(), AgentRunState.SUCCEEDED, null, null,
+                    AgentRunConstant.RUNNING_STATES, NOW)).thenReturn(1);
+            when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
+        }
+
+        /**
+         * A RUNNING BUILD run on a DRILL ticket that reports no pull request ends SUCCEEDED without asking GitHub or
+         * storing a link, and then, under the ticket row, asks the ticket app to move the ticket from TODO or
+         * IN_PROGRESS to IN_REVIEW in the agent's name, for a person to check the drill and close it.
+         */
+        @Test
+        void finish_drillBuildWithoutPullRequest_endsSucceededAndMovesTheTicketToReview() {
+            AgentRun run = runningBuildWithoutPlanRead();
+            when(agentTicketReader.findLive(organizationId, ticketId))
+                    .thenReturn(Optional.of(drillTicket(AgentTicketStage.IN_PROGRESS, organizationId, agentId)));
+            endsSucceeded(run);
+
+            service.finish(agent(), run.getId(), new AgentRunFinishRequest(null));
+
+            verifyNoInteractions(githubClient);
+            verify(agentPullRequestRepository, never()).saveAndFlush(any());
+            InOrder order = inOrder(agentTicketLock, agentRunRepository, agentRunTicketReporter);
+            order.verify(agentTicketLock).lock(any(), eq(ticketId));
+            order.verify(agentRunRepository).endAndClear(run.getId(), AgentRunState.SUCCEEDED, null, null,
+                    AgentRunConstant.RUNNING_STATES, NOW);
+            order.verify(agentRunTicketReporter).move(organizationId, ticketId, agentId,
+                    Set.of(AgentTicketStage.TODO, AgentTicketStage.IN_PROGRESS), AgentTicketStage.IN_REVIEW);
+            verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
+        }
+
+        /**
+         * A drill's build run that finished without a pull request stays SUCCEEDED when the reviewer then moves the
+         * ticket to DONE: the close cancels only the ticket's QUEUED and RUNNING runs, so the finished run is never
+         * read for a cancel and no run ends CANCELLED.
+         */
+        @Test
+        void finish_drillBuildWithoutPullRequestThenReviewerMovesToDone_runStaysSucceeded() {
+            AgentRun run = runningBuildWithoutPlanRead();
+            when(agentTicketReader.findLive(organizationId, ticketId))
+                    .thenReturn(Optional.of(drillTicket(AgentTicketStage.IN_PROGRESS, organizationId, agentId)));
+            endsSucceeded(run);
+            service.finish(agent(), run.getId(), new AgentRunFinishRequest(null));
+            when(agentRunRepository.findAllByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES))
+                    .thenReturn(List.of());
+
+            service.cancelOpenRuns(organizationId, ticketId, AgentRunConstant.REASON_TICKET_DONE);
+
+            assertThat(AgentRunConstant.OPEN_STATES).doesNotContain(AgentRunState.SUCCEEDED);
+            verify(agentRunRepository).endAndClear(run.getId(), AgentRunState.SUCCEEDED, null, null,
+                    AgentRunConstant.RUNNING_STATES, NOW);
+            verify(agentRunRepository, never()).end(any(), eq(AgentRunState.CANCELLED), any(), any(), any(), any());
+            verify(agentRunRepository, never()).endAndClear(any(), eq(AgentRunState.CANCELLED), any(), any(), any(),
+                    any());
+        }
+
+        /**
+         * A RUNNING BUILD run on a ticket that is not a drill must still report its pull request: a finish without one
+         * is refused with a ValidationException of code KAY_AGW_010, before GitHub is asked or any row is locked, and
+         * the run stays RUNNING with nothing stored and the ticket not moved.
+         */
+        @Test
+        void finish_buildWithoutPullRequestOnAnotherTicketType_throwsValidationAndStoresNothing() {
+            AgentRun run = runningBuildWithoutPlanRead();
+            when(agentTicketReader.findLive(organizationId, ticketId))
+                    .thenReturn(Optional.of(ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId)));
+
+            assertThatThrownBy(() -> service.finish(agent(), run.getId(), new AgentRunFinishRequest(null)))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
+                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_010"));
+            verifyNoInteractions(githubClient, agentTicketLock, agentRunTicketReporter);
+            assertNothingStoredAndRunNotEnded();
+        }
+
+        /**
+         * A RUNNING BUILD run whose ticket is gone counts as no drill: a finish without a pull request is refused with
+         * KAY_AGW_010 and the run stays RUNNING.
+         */
+        @Test
+        void finish_buildWithoutPullRequestOnTicketGone_throwsValidationAndStoresNothing() {
+            AgentRun run = runningBuildWithoutPlanRead();
+            when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.finish(agent(), run.getId(), new AgentRunFinishRequest(null)))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
+                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_010"));
+            verifyNoInteractions(agentRunTicketReporter);
+            assertNothingStoredAndRunNotEnded();
+        }
+
+        /**
+         * A RUNNING BUILD run on a DRILL ticket that does report a pull request finishes as any build run: the pull
+         * request is read from GitHub and linked, the run ends SUCCEEDED, and the finish moves no ticket, since the
+         * pull request's CI does.
+         */
+        @Test
+        void finish_drillBuildWithPullRequest_linksThePullRequestAndMovesNoTicket() {
+            AgentRun run = runningBuild();
+            githubHasThePullRequest(BRANCH, GITHUB_REPOSITORY);
+            lenient().when(agentTicketReader.findLive(organizationId, ticketId))
+                    .thenReturn(Optional.of(drillTicket(AgentTicketStage.IN_PROGRESS, organizationId, agentId)));
+            endsSucceeded(run);
+
+            service.finish(agent(), run.getId(), new AgentRunFinishRequest(PULL_REQUEST_URL));
+
+            verify(agentPullRequestRepository).saveAndFlush(any());
+            verify(agentRunRepository).endAndClear(run.getId(), AgentRunState.SUCCEEDED, null, null,
+                    AgentRunConstant.RUNNING_STATES, NOW);
+            verify(applicationEventPublisher).publishEvent(new AgentPullRequestLinkedEvent(organizationId, agentId,
+                    ticketId, GITHUB_REPOSITORY, 2L, NUMBER, List.of(FILE_SCOPE)));
+            verify(agentRunTicketReporter, never()).move(any(), any(), any(), any(), any());
+        }
     }
 
     @Nested
@@ -2414,7 +2541,7 @@ class AgentRunServiceImplUnitTest {
                     .thenReturn(Optional.of(new FileScopeOverlapInternal(otherTicketId, List.of(SHARED_PATH))));
             when(agentTicketReader.findLive(organizationId, otherTicketId)).thenReturn(Optional.of(
                     new AgentTicketView(otherTicketId, "KZN-3", TITLE, null, AgentTicketStage.IN_PROGRESS, false,
-                            UUID.randomUUID(), organizationId)));
+                            UUID.randomUUID(), organizationId, false)));
 
             service.queueAfterDecision(organizationId, ticketId, planId);
 
@@ -2860,6 +2987,60 @@ class AgentRunServiceImplUnitTest {
                         assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_009");
                         assertThat(exception.getErrorValues())
                                 .containsEntry(AgentRunConstant.FIELD_REPOSITORY, "korurlabs/sandbox");
+                    });
+            verifyNoInteractions(planService, agentPlanVersionRepository);
+        }
+
+        /**
+         * A plan with an empty file scope on a DRILL ticket is accepted: the plan version is created and the agent
+         * plan version is stored with an empty scope, so its build neither waits nor holds another back.
+         */
+        @Test
+        void submitPlan_emptyScopeOnDrillTicket_storesThePlanWithAnEmptyScope() {
+            AgentRun run = runningPlan();
+            kayaLists("github.com/korurlabs/sandbox", RepositoryStatus.ACTIVE);
+            githubInstallationLists("korurlabs/sandbox");
+            when(agentTicketLock.lock(any(), eq(ticketId))).thenReturn(true);
+            when(agentRunRepository.findStateById(run.getId())).thenReturn(Optional.of(AgentRunState.RUNNING));
+            when(agentTicketReader.findLive(organizationId, ticketId))
+                    .thenReturn(Optional.of(drillTicket(AgentTicketStage.IN_PROGRESS, organizationId, agentId)));
+            when(agentPlanReader.findLatest(ticketId)).thenReturn(Optional.empty());
+            PlanVersion planVersion = PlanVersion.builder().id(UUID.randomUUID()).planId(UUID.randomUUID())
+                    .number(1).content(CONTENT).build();
+            when(planService.submitAgentVersion(organizationId, ticketId, agentId, repositoryId, TITLE, CONTENT))
+                    .thenReturn(planVersion);
+            when(agentPlanVersionRepository.saveAndFlush(any(AgentPlanVersion.class)))
+                    .thenAnswer((InvocationOnMock invocation) -> invocation.getArgument(0));
+
+            service.submitPlan(agent(), run.getId(), new AgentPlanSubmitRequest("korurlabs/sandbox", CONTENT,
+                    List.of()));
+
+            ArgumentCaptor<AgentPlanVersion> stored = ArgumentCaptor.forClass(AgentPlanVersion.class);
+            verify(agentPlanVersionRepository).saveAndFlush(stored.capture());
+            assertThat(stored.getValue().getFileScope()).isEmpty();
+        }
+
+        // An empty scope shares no file with any build, so a code plan without one would skip the conflict check.
+        /**
+         * A plan with an empty file scope on a ticket that is not a drill is refused with a ValidationException of
+         * code KAY_AGW_043 that names the run. No plan version is created or stored.
+         */
+        @Test
+        void submitPlan_emptyScopeOnOtherTicket_throwsValidationAndStoresNoPlan() {
+            AgentRun run = runningPlan();
+            kayaLists("github.com/korurlabs/sandbox", RepositoryStatus.ACTIVE);
+            githubInstallationLists("korurlabs/sandbox");
+            when(agentTicketLock.lock(any(), eq(ticketId))).thenReturn(true);
+            when(agentRunRepository.findStateById(run.getId())).thenReturn(Optional.of(AgentRunState.RUNNING));
+            when(agentTicketReader.findLive(organizationId, ticketId))
+                    .thenReturn(Optional.of(ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId)));
+
+            assertThatThrownBy(() -> service.submitPlan(agent(), run.getId(),
+                    new AgentPlanSubmitRequest("korurlabs/sandbox", CONTENT, List.of())))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) -> {
+                        assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_043");
+                        assertThat(exception.getErrorValues())
+                                .containsEntry(AgentRunConstant.FIELD_RUN_ID, run.getId().toString());
                     });
             verifyNoInteractions(planService, agentPlanVersionRepository);
         }

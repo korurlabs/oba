@@ -12,6 +12,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.label.dto.response.LabelResponse;
 import com.korur.oba.apps.kazan.project.dto.response.ProjectListResponse;
 import com.korur.oba.apps.kazan.ticket.enums.MissionRank;
+import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
@@ -116,6 +117,10 @@ public record AllTicketListResponse(
 
         // Backlog the ticket belongs to.
         @Schema(description = "Backlog", nullable = true)
-        TicketBacklogResponse backlog
+        TicketBacklogResponse backlog,
+
+        // Drill type of a DRILL ticket, for the drill register's column; null on every other type.
+        @Schema(description = "Drill type; null unless the type is DRILL", nullable = true, example = "PROCEDURE_TEST")
+        TicketDrillType drillType
 ) {
 }

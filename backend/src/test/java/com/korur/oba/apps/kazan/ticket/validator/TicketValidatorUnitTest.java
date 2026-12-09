@@ -26,6 +26,7 @@ import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.sprint.entity.Sprint;
 import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketIncident;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
@@ -54,8 +55,7 @@ class TicketValidatorUnitTest {
 
     private Ticket incident(TicketStatus status, String rca, String lessonsLearned) {
         Ticket ticket = ticket(TicketType.INCIDENT, status);
-        ticket.setRca(rca);
-        ticket.setLessonsLearned(lessonsLearned);
+        ticket.setIncident(TicketIncident.builder().rca(rca).lessonsLearned(lessonsLearned).build());
         return ticket;
     }
 
@@ -118,6 +118,15 @@ class TicketValidatorUnitTest {
                                 .containsEntry(TicketConstant.FIELD_TICKET_KEY, "B-1")
                                 .containsEntry(TicketConstant.FIELD_MISSING_FIELDS, expectedMissing);
                     });
+        }
+
+        @Test
+        @DisplayName("An incident without any incident details cannot close and misses both texts")
+        void closing_noIncidentDetails_throwsBothMissing() {
+            Ticket ticket = ticket(TicketType.INCIDENT, TicketStatus.DONE);
+
+            assertMissing(ticket, TicketStatus.IN_PROGRESS,
+                    List.of(TicketConstant.FIELD_RCA, TicketConstant.FIELD_LESSONS_LEARNED));
         }
 
         @Test
@@ -186,6 +195,19 @@ class TicketValidatorUnitTest {
 
             // Assert: the review is written.
             assertThat(reviewWritten).isTrue();
+        }
+
+        @Test
+        @DisplayName("An incident without any incident details has no written review")
+        void noIncidentDetails_isFalse() {
+            // Arrange: an incident whose incident details are all empty, so Hibernate loads them as null.
+            Ticket incident = ticket(TicketType.INCIDENT, TicketStatus.IN_REVIEW);
+
+            // Act: ask whether its review is written.
+            boolean reviewWritten = ticketValidator.isIncidentReviewWritten(incident, UUID.randomUUID());
+
+            // Assert: the review is not written.
+            assertThat(reviewWritten).isFalse();
         }
 
         @Test

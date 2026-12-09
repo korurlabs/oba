@@ -156,6 +156,22 @@ export const EVIDENCE_ERROR_CODES = {
   validityInvalid: "KAZ_VAL_075",
   /** A linked control is not a control of the organization (422). */
   controlNotFound: "KAZ_VAL_076",
+  /**
+   * A drill evidence cites a ticket that is not a drill ticket the member can
+   * see in this organization (422). Missing, hidden and other ticket types
+   * get the same answer, so a hidden ticket does not leak.
+   */
+  drillTicketInvalid: "KAZ_VAL_087",
+  /**
+   * A ticket evidence cites a drill ticket (422): a drill is proven by a drill
+   * evidence, which ties it to the control the drill exercises.
+   */
+  ticketIsDrill: "KAZ_VAL_091",
+  /**
+   * The controls of a drill evidence leave out the control the drill ticket
+   * exercises (422). `errorValues.controlId` names that control.
+   */
+  drillControlMissing: "KAZ_VAL_092",
   /** Someone changed the evidence after this copy was read (409); nothing was written. */
   stale: "KAZ_STA_034",
   /** The member is not an organization admin (403). */
@@ -1405,9 +1421,12 @@ export const EVIDENCE_CONTROLS_MAX = 200;
 
 /**
  * Where the proof comes from. Exactly one source matches the type: a Kazan
- * pull request, a ticket, a backup run, or one or more attached files.
+ * pull request, a ticket, a drill ticket, a backup run, or one or more
+ * attached files. TICKET and DRILL both cite a ticket through `ticketId`;
+ * DRILL only accepts a ticket of type DRILL. Declaration order is display
+ * order, as on the server.
  */
-export const EvidenceTypeSchema = z.enum(["PULL_REQUEST", "TICKET", "BACKUP_RUN", "FILE"]);
+export const EvidenceTypeSchema = z.enum(["PULL_REQUEST", "TICKET", "DRILL", "BACKUP_RUN", "FILE"]);
 export type EvidenceType = z.infer<typeof EvidenceTypeSchema>;
 export const EvidenceType = EvidenceTypeSchema.enum;
 export const EVIDENCE_TYPES: readonly EvidenceType[] = EvidenceTypeSchema.options;
@@ -1539,6 +1558,15 @@ export const createEvidenceFormSchema = (
             });
           }
           break;
+        case EvidenceType.DRILL:
+          if (values.ticketId === "") {
+            ctx.addIssue({
+              code: "custom",
+              path: ["ticketId"],
+              message: t("evidence.errors.drillTicketRequired"),
+            });
+          }
+          break;
         case EvidenceType.BACKUP_RUN:
           if (values.backupRunId === "") {
             ctx.addIssue({
@@ -1567,8 +1595,8 @@ export const evidenceControlSchema = linkedControlSchema;
 
 /**
  * An evidence row as the server returns it. Only the source of its type is
- * set: a Kazan pull request share, a ticket or a backup run, each with its
- * id and the display fields of that source. Every display field may be
+ * set: a Kazan pull request share, a ticket (TICKET and DRILL) or a backup
+ * run, each with its id and the display fields of that source. Every display field may be
  * null, for instance once the source is deleted; the ticket's key and title
  * are also null for a reader who is not on the ticket's board. A row has no
  * version and no control ids: an edit first reads the item's detail.

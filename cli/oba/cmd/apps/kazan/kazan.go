@@ -18,6 +18,7 @@ import (
 	"github.com/korurlabs/oba-cli/cmd/apps/kazan/pr"
 	"github.com/korurlabs/oba-cli/cmd/apps/kazan/project"
 	"github.com/korurlabs/oba-cli/cmd/apps/kazan/roadmap"
+	"github.com/korurlabs/oba-cli/cmd/apps/kazan/runbook"
 	"github.com/korurlabs/oba-cli/cmd/apps/kazan/sprint"
 	"github.com/korurlabs/oba-cli/cmd/apps/kazan/ticket"
 	"github.com/korurlabs/oba-cli/cmd/apps/kazan/updates"
@@ -34,9 +35,9 @@ func NewCmd() *cobra.Command {
 			"Commands that act on one board take it from --board, else from the default board chosen with " +
 			"'oba kazan board use <board>' for the current organization. The compliance score and the " +
 			"vulnerabilities belong to the organization, not to a board: 'oba kazan compliance' reads the " +
-			"score and manages its controls, 'oba kazan vulnerability' manages the vulnerabilities, and both " +
-			"ignore --board. 'oba kazan backup' reads the backup sources of the organization and the " +
-			"compliance asset each follows, and ignores --board too.",
+			"score and manages its controls, 'oba kazan vulnerability' manages the vulnerabilities and 'oba kazan " +
+			"runbook' the runbooks drills follow; all three ignore --board. 'oba kazan backup' reads the backup " +
+			"sources of the organization and the compliance asset each follows, and ignores --board too.",
 	}
 	boardflag.Add(cmd)
 	cmd.AddCommand(
@@ -55,6 +56,7 @@ func NewCmd() *cobra.Command {
 		pr.NewCmd(),
 		compliance.NewCmd(),
 		vulnerability.NewCmd(),
+		runbook.NewCmd(),
 		backup.NewCmd(),
 	)
 	return cmd

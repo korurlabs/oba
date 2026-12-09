@@ -39,6 +39,7 @@ type CreateInput struct {
 	DueDate        string
 	StoryPoints    *int
 	Attach         []string
+	Drill          DrillInput
 }
 
 // ErrParentPlacement refuses --sprint or --backlog on a sub-ticket: the API places a sub-ticket in
@@ -110,6 +111,9 @@ func PrepareCreate(in CreateInput) (PreparedCreate, error) {
 	p.req.ProjectID = given(in.Project)
 	p.req.LabelIDs = userinput.SplitCSV(in.Label)
 	p.req.Weight = in.StoryPoints
+	if in.Drill, err = checkCreateDrill(p.req.Type, in.Drill); err != nil {
+		return PreparedCreate{}, err
+	}
 	p.in = in
 	return p, nil
 }
@@ -127,6 +131,9 @@ func Create(c *client.Client, r *Resolver, p PreparedCreate, warn io.Writer) (Cr
 		return Created{}, err
 	}
 	if req.ReviewerIDs, err = peopleIDs(r.Client(), "reviewer", p.in.Reviewer); err != nil {
+		return Created{}, err
+	}
+	if err := createDrill(r.Client(), p.in.Drill, &req); err != nil {
 		return Created{}, err
 	}
 	if p.in.Milestone != "" {

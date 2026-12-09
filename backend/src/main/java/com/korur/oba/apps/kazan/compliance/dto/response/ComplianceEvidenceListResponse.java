@@ -46,9 +46,10 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
  * @param pullRequestTitle the title of the pull request, set only for PULL_REQUEST
  * @param pullRequestNumber the number of the pull request in its repository, set only for PULL_REQUEST
  * @param pullRequestRepository the repository of the pull request as owner/name, set only for PULL_REQUEST
- * @param ticketId the ticket, set only for {@link ComplianceEvidenceType#TICKET}
- * @param ticketKey the key of the ticket, set only for TICKET
- * @param ticketTitle the title of the ticket, set only for TICKET
+ * @param ticketId the ticket, set only for {@link ComplianceEvidenceType#TICKET} and
+ *                 {@link ComplianceEvidenceType#DRILL}
+ * @param ticketKey the key of the ticket, set only for TICKET and DRILL
+ * @param ticketTitle the title of the ticket, set only for TICKET and DRILL
  * @param backupRunId the backup run, set only for {@link ComplianceEvidenceType#BACKUP_RUN}
  * @param backupRunName the name of the backup run at its provider, set only for BACKUP_RUN
  * @param backupRunCompletedAt when the backup run completed, set only for BACKUP_RUN
@@ -112,17 +113,18 @@ public record ComplianceEvidenceListResponse(
                 nullable = true, example = "acme/infrastructure")
         String pullRequestRepository,
 
-        // The ticket, set only for TICKET.
-        @Schema(description = "Ticket; set only for TICKET", nullable = true,
+        // The ticket, set only for TICKET and DRILL.
+        @Schema(description = "Ticket; set only for TICKET and DRILL", nullable = true,
                 example = "8c9d0e1f-2a3b-4c4d-9e5f-6a7b8c9d0e1f")
         UUID ticketId,
 
-        // The key of the ticket, set only for TICKET.
-        @Schema(description = "Key of the ticket; set only for TICKET", nullable = true, example = "OPS-42")
+        // The key of the ticket, set only for TICKET and DRILL.
+        @Schema(description = "Key of the ticket; set only for TICKET and DRILL", nullable = true,
+                example = "OPS-42")
         String ticketKey,
 
-        // The title of the ticket, set only for TICKET.
-        @Schema(description = "Title of the ticket; set only for TICKET", nullable = true,
+        // The title of the ticket, set only for TICKET and DRILL.
+        @Schema(description = "Title of the ticket; set only for TICKET and DRILL", nullable = true,
                 example = "Quarterly restore test")
         String ticketTitle,
 

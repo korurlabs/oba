@@ -56,6 +56,7 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.helper.AgentTicketChangePublisher;
 import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
+import com.korur.oba.apps.kazan.ticket.helper.TicketCreationHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
 import com.korur.oba.apps.kazan.ticket.helper.TicketTypeNormalizer;
@@ -64,8 +65,10 @@ import com.korur.oba.apps.kazan.ticket.repository.TicketAssigneeRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketLabelRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketReviewerRepository;
+import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.apps.kazan.ticket.service.impl.TicketServiceImpl;
 import com.korur.oba.apps.kazan.ticket.specification.TicketSpecification;
+import com.korur.oba.apps.kazan.ticket.validator.TicketDrillValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketLinkValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -611,9 +614,9 @@ class TicketListRootsRepositoryIT extends ObaIntegrationTest {
             UUID parent = insertTicket(null, null, backlogId, "TODO", 5);
             jdbc.update("UPDATE kazan.tickets SET parent_ticket_id = ? WHERE id = ?", parent, sub);
 
-            TicketMapper ticketMapper = mock(TicketMapper.class);
+            TicketQueryService ticketQueryService = mock(TicketQueryService.class);
             Map<UUID, Integer> responseOrders = new HashMap<>();
-            when(ticketMapper.toDetailResponse(any(Ticket.class), any())).thenAnswer(invocation -> {
+            when(ticketQueryService.toDetailResponse(any(Ticket.class), any())).thenAnswer(invocation -> {
                 Ticket mapped = invocation.getArgument(0);
                 responseOrders.put(mapped.getId(), mapped.getDisplayOrder());
                 for (Ticket subTicket : mapped.getSubTickets()) {
@@ -627,7 +630,7 @@ class TicketListRootsRepositoryIT extends ObaIntegrationTest {
                 User user = entityManager.find(User.class, userId);
                 Board board = entityManager.find(Board.class, boardId);
                 Sprint sprint = entityManager.find(Sprint.class, sprintId);
-                moveService(ticketMapper, user, board, sprint).moveTicket(user, organizationId, boardId, parent,
+                moveService(ticketQueryService, user, board, sprint).moveTicket(user, organizationId, boardId, parent,
                         new TicketMoveRequest(sprintId, null, 2, null, null));
             });
 
@@ -650,9 +653,9 @@ class TicketListRootsRepositoryIT extends ObaIntegrationTest {
 
         /**
          * The service with the real repository, helper, validator and entity manager; access,
-         * sprint linking and the mapper are stubbed since the order is under test.
+         * sprint linking and the detail response are stubbed since the order is under test.
          */
-        private TicketServiceImpl moveService(TicketMapper ticketMapper, User user, Board board, Sprint sprint) {
+        private TicketServiceImpl moveService(TicketQueryService ticketQueryService, User user, Board board, Sprint sprint) {
             LoggingService loggingService = new LoggingService();
             TicketHelper ticketHelper = new TicketHelper(
                     ticketRepository,
@@ -694,8 +697,11 @@ class TicketListRootsRepositoryIT extends ObaIntegrationTest {
                     mock(MilestoneValidator.class),
                     mock(TicketLinkValidator.class),
                     mock(TicketComplianceLinkReader.class),
-                    ticketMapper,
+                    mock(TicketMapper.class),
+                    ticketQueryService,
+                    mock(TicketDrillValidator.class),
                     ticketHelper,
+                    mock(TicketCreationHelper.class),
                     new TicketStatusNormalizer(loggingService),
                     new TicketTypeNormalizer(loggingService),
                     mock(UserQueryService.class),

@@ -95,8 +95,39 @@ public interface TicketRepository extends SoftDeleteRepository<Ticket, UUID>,
      * @param status      status the ticket must not have
      * @return optional newest matching ticket
      */
-    Optional<Ticket> findFirstByBoard_IdAndIncidentKeyAndStatusNotOrderByCreatedAtDesc(
+    Optional<Ticket> findFirstByBoard_IdAndIncident_IncidentKeyAndStatusNotOrderByCreatedAtDesc(
             UUID boardId, String incidentKey, TicketStatus status);
+
+    /**
+     * Finds the live drill ticket that the completion of the given drill ticket opened, its next ticket in the
+     * series. A ticket has at most one live successor, which the partial unique index
+     * tickets_drill_previous_ticket_id_uk guarantees.
+     *
+     * @param previousTicketId the drill ticket whose successor is asked for
+     * @return the next drill ticket, or empty when there is none
+     */
+    Optional<Ticket> findFirstByDrill_PreviousTicketId(UUID previousTicketId);
+
+    /**
+     * Finds the keys of the live tickets of an organization that rehearse the given runbook and are not in the
+     * given status, oldest first. Called with DONE by the runbook delete check. Only a DRILL ticket carries a
+     * runbook (checks tickets_drill_ck and tickets_drill_runbook_ck), so the query needs no type condition.
+     *
+     * @param organizationId the organization the tickets' boards belong to
+     * @param runbookId      the runbook the drill tickets rehearse
+     * @param status         status the tickets must not have
+     * @return the ticket keys, oldest ticket first
+     */
+    @Query("""
+            SELECT t.key FROM Ticket t
+            WHERE t.board.organizationId = :organizationId
+              AND t.drill.runbookId = :runbookId
+              AND t.status <> :status
+            ORDER BY t.createdAt ASC, t.key ASC
+            """)
+    List<String> findKeysByOrganizationIdAndDrillRunbookIdAndStatusNot(@Param("organizationId") UUID organizationId,
+                                                                       @Param("runbookId") UUID runbookId,
+                                                                       @Param("status") TicketStatus status);
 
     /**
      * Counts the number of tickets belonging to the specified board.
@@ -500,6 +531,7 @@ public interface TicketRepository extends SoftDeleteRepository<Ticket, UUID>,
                    t.title AS title,
                    t.description AS description,
                    CAST(t.status AS text) AS status,
+                   CAST(t.type AS text) AS type,
                    t.deleted AS deleted,
                    t.board_id AS boardId,
                    b.organization_id AS organizationId

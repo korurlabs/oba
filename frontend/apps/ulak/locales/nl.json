@@ -739,6 +739,11 @@
       "evidenceKeyPrefixRule": "2 tot 10 letters of cijfers, beginnend met een letter. Opgeslagen in hoofdletters.",
       "evidenceKeyPrefixInvalid": "Dit voorvoegsel volgt de regel hierboven niet.",
       "evidenceExistingKeys": "Bestaand bewijs houdt zijn sleutels, zoals KEVD-12. Alleen nieuw bewijs krijgt het nieuwe voorvoegsel, en de nummers lopen door.",
+      "runbookKeysTitle": "Runbooksleutels",
+      "runbookKeyPrefix": "Voorvoegsel van runbooksleutels",
+      "runbookKeyPrefixRule": "2 tot 10 letters of cijfers, beginnend met een letter. Opgeslagen in hoofdletters.",
+      "runbookKeyPrefixInvalid": "Dit voorvoegsel volgt de regel hierboven niet.",
+      "runbookExistingKeys": "Bestaande runbooks houden hun sleutels, zoals KRBK-07. Alleen nieuwe runbooks krijgen het nieuwe voorvoegsel, en hun nummers lopen door.",
       "updateSuccess": "Kazan-instellingen opgeslagen.",
       "updateError": "De Kazan-instellingen konden niet worden opgeslagen."
     }

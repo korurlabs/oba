@@ -35,6 +35,7 @@ type UpdateInput struct {
 	Parent         *string
 	StoryPoints    *int
 	Percentage     *int
+	Drill          DrillInput
 }
 
 // ErrUpdatePlacement refuses --sprint or --backlog on ticket update: the update cannot change a
@@ -112,6 +113,11 @@ func PrepareUpdate(in UpdateInput) (PreparedUpdate, error) {
 	if in.Label != nil {
 		req.LabelIDs = userinput.SplitCSV(*in.Label)
 	}
+	drill, err := in.Drill.check()
+	if err != nil {
+		return PreparedUpdate{}, err
+	}
+	p.in.Drill = drill
 	if !p.changes() {
 		return PreparedUpdate{}, terminal.ErrNothingToUpdate
 	}
@@ -127,7 +133,7 @@ func (p PreparedUpdate) changes() bool {
 			return true
 		}
 	}
-	return in.ClearControl || in.StoryPoints != nil || in.Percentage != nil
+	return in.ClearControl || in.StoryPoints != nil || in.Percentage != nil || in.Drill.given()
 }
 
 // Update changes the given fields of the ticket ref names. c records the updated ticket for
@@ -178,6 +184,9 @@ func Update(c *client.Client, r *Resolver, ref string, p PreparedUpdate) (client
 			}
 			req.ParentTicketID = &parentID
 		}
+	}
+	if err := updateDrill(r.Client(), target, in.Drill, &req); err != nil {
+		return client.Ticket{}, err
 	}
 	updated, err := c.UpdateTicket(target.BoardID, target.ID, req)
 	if err != nil {

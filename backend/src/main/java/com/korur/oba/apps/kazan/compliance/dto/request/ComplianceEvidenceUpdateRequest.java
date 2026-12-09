@@ -44,7 +44,8 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
  * @param description what the evidence proves, in Markdown; optional
  * @param type where the evidence comes from
  * @param pullRequestId the pull request share of the organization; only for {@link ComplianceEvidenceType#PULL_REQUEST}
- * @param ticketId the ticket of the organization; only for {@link ComplianceEvidenceType#TICKET}
+ * @param ticketId the ticket of the organization; only for {@link ComplianceEvidenceType#TICKET}, and a DRILL
+ *                 ticket for {@link ComplianceEvidenceType#DRILL}
  * @param backupRunId the backup run of the organization; only for {@link ComplianceEvidenceType#BACKUP_RUN}
  * @param collectedAt the date the evidence was collected
  * @param validUntil the last date the evidence is valid, not before collectedAt; optional
@@ -80,8 +81,9 @@ public record ComplianceEvidenceUpdateRequest(
                 example = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d")
         UUID pullRequestId,
 
-        // Source of a TICKET item; null for every other type.
-        @Schema(description = "Ticket of the organization; only for TICKET", nullable = true,
+        // Source of a TICKET or DRILL item; null for every other type.
+        @Schema(description = "Ticket of the organization; only for TICKET, and a Drill ticket for DRILL",
+                nullable = true,
                 example = "8c9d0e1f-2a3b-4c4d-9e5f-6a7b8c9d0e1f")
         UUID ticketId,
 

@@ -10,12 +10,23 @@ import java.util.UUID;
 // 4. Internal
 
 /**
- * Published inside the transaction of a person's ticket update that moves the ticket to DONE. The work
- * is then finished, so an agent's open run on it is cancelled in the same transaction.
+ * Says that a ticket just reached DONE. Like every event, it is a small record of what happened and knows
+ * nothing of who reacts to it.
+ *
+ * Published by {@link com.korur.oba.apps.kazan.ticket.service.impl.TicketServiceImpl} through Spring's
+ * {@link org.springframework.context.ApplicationEventPublisher} from both paths to DONE, inside the transaction
+ * of the move: {@code updateTicket}, when a person moves the ticket, and {@code moveForAgentRun}, when the agent
+ * flow moves it after its pull request was merged.
+ *
+ * Listeners today, both synchronous in that transaction:
+ * {@link com.korur.oba.apps.kazan.ticket.listener.TicketAgentRoutineListener#onTicketMovedToDone} tells agent
+ * work the ticket is closed, so an agent's open run on it is cancelled, and
+ * {@link com.korur.oba.apps.kazan.ticket.listener.TicketDrillListener#onTicketMovedToDone} completes a DRILL
+ * ticket, which opens the next drill ticket of a recurring drill.
  *
  * @param organizationId organization of the ticket's board
  * @param ticketId       the ticket
- * @param actorId        the person who moved it
+ * @param actorId        the person who moved it, or the agent the move was made for
  */
 public record TicketMovedToDoneEvent(UUID organizationId, UUID ticketId, UUID actorId) {
 }

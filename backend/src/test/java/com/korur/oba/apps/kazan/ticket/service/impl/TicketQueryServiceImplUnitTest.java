@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kazan.ticket.service.impl;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -18,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
@@ -56,14 +58,20 @@ import com.korur.oba.apps.kazan.board.helper.BoardHelper;
 import com.korur.oba.apps.kazan.board.service.BoardAccessService;
 import com.korur.oba.apps.kazan.board.service.BoardMemberQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.apps.kazan.runbook.entity.Runbook;
+import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
 import com.korur.oba.apps.kazan.sprint.service.SprintQueryService;
+import com.korur.oba.apps.kazan.ticket.dto.internal.TicketComplianceLinksInternal;
 import com.korur.oba.apps.kazan.ticket.dto.request.AllTicketQueryRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketQueryRequest;
 import com.korur.oba.apps.kazan.ticket.dto.response.AllTicketListResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.HomeSummaryResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketDetailResponse;
+import com.korur.oba.apps.kazan.ticket.dto.response.TicketDrillResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketListResponse;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
+import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
@@ -113,6 +121,9 @@ class TicketQueryServiceImplUnitTest {
 
     @Spy
     private SortResolver sortResolver = new SortResolver(new LoggingService());
+
+    @Mock
+    private RunbookQueryService runbookQueryService;
 
     @Mock
     private TicketComplianceLinkReader ticketComplianceLinkReader;
@@ -439,7 +450,7 @@ class TicketQueryServiceImplUnitTest {
 
             when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.VIEWER)).thenReturn(board);
             when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
-            when(ticketMapper.toDetailResponse(eq(ticket), any())).thenReturn(expectedResponse);
+            when(ticketMapper.toDetailResponse(eq(ticket), isNull(), any())).thenReturn(expectedResponse);
 
             // Act
             TicketDetailResponse result = ticketQueryServiceImpl.getTicket(user, organizationId, boardId, ticketId);
@@ -483,6 +494,26 @@ class TicketQueryServiceImplUnitTest {
             NotFoundException exception = assertThrows(NotFoundException.class, () ->
                     ticketQueryServiceImpl.getEntityById(ticketId));
             assertEquals(ExceptionDomainKazanError.NOT_TICKET_FOUND.getCode(), exception.getErrorCode());
+        }
+    }
+
+    @Nested
+    class GetOpenDrillKeysByRunbookId {
+
+        @Test
+        void openDrillKeys_areReadWithoutTheDoneDrills() {
+            // Arrange: the repository answers the keys of the drills that are not DONE.
+            UUID organizationId = UUID.randomUUID();
+            UUID runbookId = UUID.randomUUID();
+            List<String> openKeys = List.of("KZN-302", "OPS-15");
+            when(ticketRepository.findKeysByOrganizationIdAndDrillRunbookIdAndStatusNot(
+                    organizationId, runbookId, TicketStatus.DONE)).thenReturn(openKeys);
+
+            // Act
+            List<String> result = ticketQueryServiceImpl.getOpenDrillKeysByRunbookId(organizationId, runbookId);
+
+            // Assert: a DONE drill is history, so the read leaves it out and returns the open keys as they are.
+            assertEquals(openKeys, result);
         }
     }
 
@@ -911,6 +942,138 @@ class TicketQueryServiceImplUnitTest {
             // Assert
             verify(ticketAssigneeRepository).findByAssigneesBoardsSprintsAndStatus(assigneeIds, boardIds, sprintIds,
                     TicketStatus.DONE);
+        }
+    }
+
+    @Nested
+    @DisplayName("Building a ticket's detail")
+    class ToDetailResponse {
+
+        @Test
+        @DisplayName("A procedure test's detail names its runbook and its neighbours")
+        void procedureTest_buildsDrillDetailWithRunbook() {
+            // Arrange: a procedure test with a live runbook and a previous and a next drill ticket.
+            Board board = Board.builder().name("Board").prefix("B").build();
+            board.setOrganizationId(organizationId);
+            UUID runbookId = UUID.randomUUID();
+            UUID previousId = UUID.randomUUID();
+            TicketDrill drill = TicketDrill.builder().type(TicketDrillType.PROCEDURE_TEST).runbookId(runbookId)
+                    .previousTicketId(previousId).build();
+            Ticket ticket = Ticket.builder().key("B-9").type(TicketType.DRILL).board(board).drill(drill).build();
+            ticket.setId(UUID.randomUUID());
+            Runbook runbook = Runbook.builder().key("KRBK-01").title("Restore").build();
+            Ticket previous = Ticket.builder().key("B-3").build();
+            Ticket next = Ticket.builder().key("B-12").build();
+            TicketDrillResponse drillResponse = mock(TicketDrillResponse.class);
+            TicketDetailResponse expected = mock(TicketDetailResponse.class);
+            when(runbookQueryService.getKeysByIds(organizationId, List.of(runbookId)))
+                    .thenReturn(Map.of(runbookId, "KRBK-01"));
+            when(runbookQueryService.getEntityById(organizationId, runbookId)).thenReturn(runbook);
+            when(ticketRepository.findById(previousId)).thenReturn(Optional.of(previous));
+            when(ticketRepository.findFirstByDrill_PreviousTicketId(ticket.getId())).thenReturn(Optional.of(next));
+            when(ticketMapper.toDrillResponse(drill, runbook, previous, next)).thenReturn(drillResponse);
+            TicketComplianceLinksInternal complianceLinks = new TicketComplianceLinksInternal(Map.of());
+            when(ticketMapper.toDetailResponse(ticket, drillResponse, complianceLinks))
+                    .thenReturn(expected);
+
+            // Act
+            TicketDetailResponse result = ticketQueryServiceImpl.toDetailResponse(ticket, complianceLinks);
+
+            // Assert
+            assertThat(result).isSameAs(expected);
+        }
+
+        @Test
+        @DisplayName("A DRILL ticket whose runbook was deleted still opens, its runbook named by ID alone")
+        void drillTicketWithDeletedRunbook_buildsWithoutRunbook() {
+            // Arrange: the runbook is no longer live and there is no previous or next ticket.
+            Board board = Board.builder().name("Board").prefix("B").build();
+            board.setOrganizationId(organizationId);
+            UUID runbookId = UUID.randomUUID();
+            TicketDrill drill = TicketDrill.builder().type(TicketDrillType.PROCEDURE_TEST).runbookId(runbookId)
+                    .build();
+            Ticket ticket = Ticket.builder().key("B-9").type(TicketType.DRILL).board(board).drill(drill).build();
+            ticket.setId(UUID.randomUUID());
+            when(runbookQueryService.getKeysByIds(organizationId, List.of(runbookId))).thenReturn(Map.of());
+            when(ticketRepository.findFirstByDrill_PreviousTicketId(ticket.getId())).thenReturn(Optional.empty());
+
+            // Act
+            ticketQueryServiceImpl.toDetailResponse(ticket, new TicketComplianceLinksInternal(Map.of()));
+
+            // Assert
+            verify(ticketMapper).toDrillResponse(drill, null, null, null);
+            verify(runbookQueryService, never()).getEntityById(any(), any());
+        }
+
+        @Test
+        @DisplayName("A chaos experiment's detail names no runbook and reads none")
+        void chaosExperiment_buildsWithoutRunbookRead() {
+            // Arrange: a chaos experiment names no runbook and has no previous or next ticket.
+            Board board = Board.builder().name("Board").prefix("B").build();
+            board.setOrganizationId(organizationId);
+            TicketDrill drill = TicketDrill.builder().type(TicketDrillType.CHAOS_EXPERIMENT).hypothesis("Holds")
+                    .scope("Staging").allowedFaults("Kill a pod").abortConditions("Errors").rollback("Restart")
+                    .build();
+            Ticket ticket = Ticket.builder().key("B-9").type(TicketType.DRILL).board(board).drill(drill).build();
+            ticket.setId(UUID.randomUUID());
+            when(ticketRepository.findFirstByDrill_PreviousTicketId(ticket.getId())).thenReturn(Optional.empty());
+
+            // Act
+            ticketQueryServiceImpl.toDetailResponse(ticket, new TicketComplianceLinksInternal(Map.of()));
+
+            // Assert: the drill is mapped without a runbook, and the runbook domain is never asked.
+            verify(ticketMapper).toDrillResponse(drill, null, null, null);
+            verifyNoInteractions(runbookQueryService);
+        }
+
+        @Test
+        @DisplayName("Another ticket's detail has no drill details")
+        void otherTicket_buildsWithoutDrillData() {
+            // Arrange
+            Ticket ticket = Ticket.builder().key("B-1").type(TicketType.BUG).build();
+
+            TicketComplianceLinksInternal complianceLinks = new TicketComplianceLinksInternal(Map.of());
+
+            // Act
+            ticketQueryServiceImpl.toDetailResponse(ticket, complianceLinks);
+
+            // Assert
+            verify(ticketMapper).toDetailResponse(eq(ticket), isNull(), eq(complianceLinks));
+            verifyNoInteractions(runbookQueryService);
+        }
+    }
+
+    @Nested
+    @DisplayName("Telling whether a live drill ticket follows another")
+    class HasLiveDrillSuccessor {
+
+        @Test
+        @DisplayName("A drill ticket that a live ticket names as its previous ticket has a successor")
+        void liveSuccessor_answersTrue() {
+            // Arrange: a live ticket follows the drill ticket.
+            UUID previousTicketId = UUID.randomUUID();
+            when(ticketRepository.findFirstByDrill_PreviousTicketId(previousTicketId))
+                    .thenReturn(Optional.of(Ticket.builder().key("OPS-12").build()));
+
+            // Act
+            boolean successorExists = ticketQueryServiceImpl.hasLiveDrillSuccessor(previousTicketId);
+
+            // Assert
+            assertThat(successorExists).isTrue();
+        }
+
+        @Test
+        @DisplayName("A drill ticket that no live ticket follows has no successor")
+        void noSuccessor_answersFalse() {
+            // Arrange: no live ticket follows the drill ticket.
+            UUID previousTicketId = UUID.randomUUID();
+            when(ticketRepository.findFirstByDrill_PreviousTicketId(previousTicketId)).thenReturn(Optional.empty());
+
+            // Act
+            boolean successorExists = ticketQueryServiceImpl.hasLiveDrillSuccessor(previousTicketId);
+
+            // Assert
+            assertThat(successorExists).isFalse();
         }
     }
 }

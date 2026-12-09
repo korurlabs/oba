@@ -543,6 +543,30 @@ public class AgentRunValidator {
     }
 
     /**
+     * Ensures a plan names at least one file scope entry, unless its ticket is a drill. An empty scope
+     * shares no file with any other build, so it never waits and holds no build back. That is right for a
+     * drill, whose steps may change no file, but a code build with an empty scope would skip the conflict
+     * check between tickets.
+     *
+     * @param run         the plan run
+     * @param paths       the file scope
+     * @param drillTicket whether the run's ticket is a drill
+     * @throws ValidationException {@link ExceptionDomainKayaError#AGW_PLAN_FILE_SCOPE_REQUIRED} naming the run
+     */
+    public void ensureFileScopeGiven(AgentRun run, List<String> paths, boolean drillTicket) {
+        if (!paths.isEmpty()) {
+            return;
+        }
+        if (drillTicket) {
+            return;
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.PLAN_FILE_SCOPE_EMPTY,
+                run.getId());
+        throw new ValidationException(ExceptionDomainKayaError.AGW_PLAN_FILE_SCOPE_REQUIRED,
+                Map.of(AgentRunConstant.FIELD_RUN_ID, run.getId().toString()));
+    }
+
+    /**
      * Turns a store that failed on the version number of a ticket's plans into a conflict: another
      * version of the same ticket was stored between reading the last number and this store. Any other
      * failure is left to the caller, which re-throws it.
@@ -563,16 +587,22 @@ public class AgentRunValidator {
 
     /**
      * Ensures a run reports a pull request exactly when it is a build run: a build run opens one, and no
-     * other run may link a pull request to the ticket.
+     * other run may link a pull request to the ticket. A build run on a drill ticket may also report none,
+     * since a drill's steps (a backup restore, for one) change no code.
      *
      * @param run            the run that finishes
      * @param pullRequestUrl the pull request it reports, null when none
+     * @param drillTicket    whether the run's ticket is a drill
      * @throws ValidationException {@link ExceptionDomainKayaError#AGW_RUN_PULL_REQUEST_REPORT}
      *         naming the run and its kind
      */
-    public void ensurePullRequestReport(AgentRun run, String pullRequestUrl) {
+    public void ensurePullRequestReport(AgentRun run, String pullRequestUrl, boolean drillTicket) {
         boolean reported = pullRequestUrl != null && !pullRequestUrl.isBlank();
-        if (reported == (run.getKind() == AgentRunKind.BUILD)) {
+        boolean build = run.getKind() == AgentRunKind.BUILD;
+        if (reported == build) {
+            return;
+        }
+        if (build && drillTicket) {
             return;
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.PULL_REQUEST_REPORT_INVALID,

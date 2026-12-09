@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -177,6 +178,34 @@ public class ComplianceControlQueryServiceImpl implements ComplianceControlQuery
 
     /**
      * Purpose:
+     * Reads the controls of the organization among the given IDs, by control number.
+     *
+     * Bigger picture:
+     * The ticket domain checks and links the controls of a DRILL ticket through this method. A control of
+     * another organization is left out by the query.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @param ids            the control IDs
+     * @return the controls of the organization found, by number
+     */
+    @Override
+    public List<ComplianceControl> getEntitiesByIds(UUID organizationId, Collection<UUID> ids) {
+        // Record for how many controls another domain asks.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, CONTROLS_BY_IDS_READING, organizationId, ids.size());
+        // Read the controls of this organization among the IDs, by number.
+        List<ComplianceControl> controlsOfTheOrganization = findControlsOfTheOrganization(organizationId, ids);
+        // Record how many of them are controls of the organization.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, CONTROLS_BY_IDS_READ, organizationId,
+                controlsOfTheOrganization.size());
+        return controlsOfTheOrganization;
+    }
+
+    /**
+     * Purpose:
      * Reads the summaries of the organization's controls among these IDs.
      *
      * Bigger picture:
@@ -205,6 +234,29 @@ public class ComplianceControlQueryServiceImpl implements ComplianceControlQuery
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, CONTROL_SUMMARIES_READ, organizationId,
                 summaryOfEachControl.size());
         return summaryOfEachControl;
+    }
+
+    /**
+     * Purpose:
+     * Reads the controls of the organization among the IDs, by number.
+     *
+     * Bigger picture:
+     * Feeds {@link #getEntitiesByIds}; no IDs means no query.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @param ids            the control IDs
+     * @return the controls of the organization, by number
+     */
+    private List<ComplianceControl> findControlsOfTheOrganization(UUID organizationId, Collection<UUID> ids) {
+        // No IDs means no controls to read.
+        if (ids.isEmpty()) {
+            return new ArrayList<>();
+        }
+        return controlRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId, new LinkedHashSet<>(ids));
     }
 
     /**

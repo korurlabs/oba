@@ -216,7 +216,8 @@
       "IMPROVEMENT": "Improvement",
       "INCIDENT": "Incident",
       "PROBLEM": "Problem",
-      "REFACTOR": "Refactor"
+      "REFACTOR": "Refactor",
+      "DRILL": "Drill"
     },
     "priority": {
       "LOWEST": "Lowest",
@@ -328,6 +329,7 @@
       "reviewer": "Reviewer",
       "key": "Key",
       "type": "Type",
+      "drillType": "Drill type",
       "title": "Title",
       "priority": "Priority",
       "assignee": "Assignee",
@@ -419,6 +421,51 @@
       "subTicketsMoveDesc": "They stay sub-tickets of this ticket and get new {prefix} keys, with their own sub-tickets.",
       "subTicketsDetach": "Leave them on {board} without a parent",
       "subTicketsDetachDesc": "They become standalone tickets on the current board and keep their keys, sprint and own sub-tickets. One in the backlog becomes To Do."
+    },
+    "drill": {
+      "section": "Drill",
+      "type": "Drill type",
+      "typePlaceholder": "Choose a drill type",
+      "runbook": "Runbook",
+      "runbookPlaceholder": "Choose a runbook",
+      "interval": "Repeat every (months)",
+      "intervalPlaceholder": "One-off",
+      "intervalHint": "When this drill is done, the next drill ticket is due this many months later. Leave it empty for a one-off drill.",
+      "hypothesis": "Hypothesis",
+      "hypothesisPlaceholder": "For example: checkout keeps answering within 2 seconds while one database node is down.",
+      "scope": "Scope",
+      "scopePlaceholder": "For example: the staging cluster only, the orders and payments services.",
+      "allowedFaults": "Allowed faults",
+      "allowedFaultsPlaceholder": "For example: stop one node, kill pods, add 500 ms of network latency.",
+      "abortConditions": "Abort conditions",
+      "abortConditionsPlaceholder": "For example: stop when the error rate passes 5% or a customer reports a failure.",
+      "rollback": "Rollback",
+      "rollbackPlaceholder": "For example: restart the stopped node and remove the latency rule, then check the health page.",
+      "previousTicket": "Previous drill",
+      "nextTicket": "Next drill",
+      "deletedRunbook": "Deleted runbook",
+      "listsLoadError": "The runbooks could not be loaded. Reload the page to try again.",
+      "intervalRange": "Enter a whole number of months from 1 to 36.",
+      "typeRequired": "Choose a drill type.",
+      "runbookRequired": "Choose a runbook.",
+      "hypothesisRequired": "Describe the hypothesis.",
+      "scopeRequired": "Describe the scope.",
+      "allowedFaultsRequired": "Describe the allowed faults.",
+      "abortConditionsRequired": "Describe the abort conditions.",
+      "rollbackRequired": "Describe the rollback.",
+      "hypothesisTooLong": "The hypothesis holds at most 2000 characters.",
+      "scopeTooLong": "The scope holds at most 5000 characters.",
+      "allowedFaultsTooLong": "The allowed faults hold at most 2000 characters.",
+      "abortConditionsTooLong": "The abort conditions hold at most 2000 characters.",
+      "rollbackTooLong": "The rollback holds at most 5000 characters.",
+      "types": {
+        "PROCEDURE_TEST": "Procedure test",
+        "CHAOS_EXPERIMENT": "Chaos experiment"
+      },
+      "typeHints": {
+        "PROCEDURE_TEST": "Can we carry out this task correctly? Follows a runbook, such as a backup restore or a certificate rotation.",
+        "CHAOS_EXPERIMENT": "Does the system hold when this breaks? States the experiment, such as stopping a node or adding latency."
+      }
     }
   },
   "sprint": {
@@ -1035,8 +1082,8 @@
     "incidents": "Incidents",
     "vulnerabilities": "Vulnerabilities",
     "disasterDrills": "Disaster Drills",
+    "runbooks": "Runbooks",
     "backupRuns": "Backups",
-    "chaosEngineering": "Chaos Engineering",
     "compliance": "Compliance",
     "complianceScore": "Score",
     "complianceScoreHint": "Overview: compliance score and framework readiness",
@@ -1549,9 +1596,105 @@
   },
   "disasterDrills": {
     "title": "Disaster Drills",
-    "description": "The planned exercises that prove your work can be recovered after an outage, with their scenario, date and outcome.",
+    "description": "The drill tickets of your boards: the planned exercises that prove a runbook recovers your work, and the controls they prove.",
     "emptyTitle": "No disaster drills yet",
-    "emptyDescription": "Disaster drills you plan and run will appear here."
+    "emptyDescription": "Create a ticket of type Drill on a board, and it appears here.",
+    "noAccess": {
+      "title": "Disaster drills are for organization members",
+      "description": "You are a guest in {organization}, and guests do not see its disaster drills. An owner or admin of the organization can make you a member in Ulak."
+    }
+  },
+  "runbooks": {
+    "title": "Runbooks",
+    "description": "The step-by-step procedures your disaster drills prove, each under its own key.",
+    "emptyTitle": "No runbooks yet",
+    "emptyDescription": "Write a runbook with the steps that recover a system, and drills can run it.",
+    "emptyDescriptionReader": "An owner or admin of the organization writes the runbooks.",
+    "emptyFiltered": "No runbook matches this search",
+    "add": "New runbook",
+    "addDescription": "The key is given when you save, and it never changes.",
+    "editTitle": "Edit {key}",
+    "editDescription": "Change the title, the description or the steps. Every step is saved in the order shown.",
+    "edit": "Edit",
+    "delete": "Delete",
+    "deleteTitle": "Delete {key}?",
+    "deleteConfirm": "{key} \"{title}\" leaves every list. Its key is never given to another runbook.",
+    "backToList": "All runbooks",
+    "editorUnknown": "Unknown",
+    "stepCount": "{count, plural, one {# step} other {# steps}}",
+    "stepLimit": "{count} of {max}",
+    "stepNumber": "Step {number}",
+    "addStep": "Add step",
+    "stepsFull": "A runbook holds at most {max} steps",
+    "moveStepUp": "Move step {number} up",
+    "moveStepDown": "Move step {number} down",
+    "removeStep": "Remove step {number}",
+    "columns": {
+      "key": "Key",
+      "title": "Title",
+      "steps": "Steps",
+      "updatedAt": "Updated"
+    },
+    "fields": {
+      "title": "Title",
+      "description": "Description",
+      "descriptionHint": "Purpose, scope and preconditions, in Markdown.",
+      "steps": "Steps",
+      "stepTitle": "Step title",
+      "instructions": "Instructions",
+      "command": "Command",
+      "commandHint": "Optional. The shell command the agent runs for this step.",
+      "expectedOutcome": "Expected outcome"
+    },
+    "detail": {
+      "updatedAt": "Updated",
+      "updatedBy": "Updated by",
+      "noDescription": "No description."
+    },
+    "filter": {
+      "search": "Search key or title",
+      "clearKey": "Show every runbook, not only {key}",
+      "clear": "Clear search"
+    },
+    "inUse": {
+      "description": "{key} is still in use. Point these open drill tickets and vulnerabilities at another runbook first, then delete it.",
+      "tickets": "Open drill tickets",
+      "vulnerabilities": "Vulnerabilities"
+    },
+    "notFound": {
+      "title": "Runbook not found",
+      "description": "This runbook was deleted, or it belongs to another organization."
+    },
+    "toast": {
+      "created": "{key} created",
+      "updated": "Runbook updated",
+      "deleted": "Runbook deleted",
+      "saveError": "The runbook could not be saved",
+      "deleteError": "The runbook could not be deleted"
+    },
+    "errors": {
+      "notFound": "This runbook no longer exists.",
+      "versionOutdated": "Someone else changed this runbook meanwhile. It has been reloaded; apply your change again.",
+      "inUse": "Open drill tickets or vulnerabilities use this runbook. Point them at another runbook first.",
+      "notAllowed": "Your role in this organization does not allow this.",
+      "invalid": "A field is not valid. Check the values and try again.",
+      "titleRequired": "Enter a title.",
+      "titleTooLong": "The title can have at most 255 characters.",
+      "descriptionTooLong": "The description can have at most 20000 characters.",
+      "stepsRequired": "Add at least one step.",
+      "stepsTooMany": "A runbook holds at most 50 steps.",
+      "stepTitleRequired": "Enter a step title.",
+      "stepTitleTooLong": "The step title can have at most 255 characters.",
+      "instructionsRequired": "Enter the instructions.",
+      "instructionsTooLong": "The instructions can have at most 5000 characters.",
+      "commandTooLong": "The command can have at most 5000 characters.",
+      "expectedOutcomeRequired": "Enter the expected outcome.",
+      "expectedOutcomeTooLong": "The expected outcome can have at most 1000 characters."
+    },
+    "noAccess": {
+      "title": "Runbooks are for organization members",
+      "description": "You are a guest in {organization}, and guests do not see its runbooks. An owner or admin of the organization can make you a member in Ulak."
+    }
   },
   "backupRuns": {
     "title": "Backups",
@@ -1793,12 +1936,6 @@
       "vaultAdded": "{count, plural, one {# source} other {# sources}} added from {vault}",
       "vaultAddedNone": "Following {vault}. It backs up no new storage account now; new ones appear at the next hourly check."
     }
-  },
-  "chaosEngineering": {
-    "title": "Chaos Engineering",
-    "description": "The controlled failures you inject into your systems to find weak spots before a real outage does.",
-    "emptyTitle": "No chaos experiments yet",
-    "emptyDescription": "Chaos experiments and their results will appear here."
   },
   "compliance": {
     "title": "Compliance Score",
@@ -2529,6 +2666,7 @@
         "pullRequestHint": "Paste the link or id of the pull request in Kazan.",
         "ticket": "Ticket",
         "ticketPlaceholder": "Search by key or title",
+        "drillTicket": "Drill ticket",
         "backupRun": "Backup run",
         "backupRunPlaceholder": "Choose a backup run",
         "files": "Files",
@@ -2541,6 +2679,7 @@
       "types": {
         "PULL_REQUEST": "Pull request",
         "TICKET": "Ticket",
+        "DRILL": "Drill",
         "BACKUP_RUN": "Backup run",
         "FILE": "File"
       },
@@ -2550,6 +2689,7 @@
         "validUntilBeforeCollected": "Valid until cannot be before the collection date.",
         "pullRequestRequired": "Paste a Kazan pull request link or id.",
         "ticketRequired": "Choose a ticket.",
+        "drillTicketRequired": "Choose a drill ticket.",
         "backupRunRequired": "Choose a backup run.",
         "fileRequired": "Add at least one file.",
         "tooManyControls": "Too many controls are linked.",
@@ -2560,6 +2700,9 @@
         "sourceInvalid": "The source does not match the type, or is not of this organization.",
         "validityInvalid": "Valid until cannot be before the collection date.",
         "controlNotFound": "A linked control no longer exists.",
+        "drillTicketInvalid": "Choose a drill ticket of this organization. This ticket is not a drill, or you cannot see it.",
+        "ticketIsDrill": "This ticket is a drill. Record it as a Drill evidence, which keeps the control the drill exercises.",
+        "drillControlMissing": "A drill evidence must keep the control its drill ticket exercises. Add that control again.",
         "stale": "This evidence was changed by someone else. The latest version is loaded; make your change again."
       },
       "toast": {

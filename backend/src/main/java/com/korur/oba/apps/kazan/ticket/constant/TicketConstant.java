@@ -172,4 +172,116 @@ public final class TicketConstant {
      * Prefixes each matched special character with the escape character.
      */
     public static final String LIKE_ESCAPED_REPLACEMENT = "\\\\$1";
+
+    /**
+     * Field name constant for the drill details of a ticket.
+     */
+    public static final String FIELD_DRILL = "drill";
+
+    /**
+     * Field name constant for the runbook ID of a DRILL ticket.
+     */
+    public static final String FIELD_RUNBOOK_ID = "runbookId";
+
+    /**
+     * Field name constant for the hypothesis of a chaos experiment.
+     */
+    public static final String FIELD_HYPOTHESIS = "hypothesis";
+
+    /**
+     * Field name constant for the scope of a chaos experiment.
+     */
+    public static final String FIELD_SCOPE = "scope";
+
+    /**
+     * Field name constant for the allowed faults of a chaos experiment.
+     */
+    public static final String FIELD_ALLOWED_FAULTS = "allowedFaults";
+
+    /**
+     * Field name constant for the abort conditions of a chaos experiment.
+     */
+    public static final String FIELD_ABORT_CONDITIONS = "abortConditions";
+
+    /**
+     * Field name constant for the rollback of a chaos experiment.
+     */
+    public static final String FIELD_ROLLBACK = "rollback";
+
+    /**
+     * Error value key naming the request fields a drill type misses or does not take.
+     */
+    public static final String FIELD_FIELDS = "fields";
+
+    /**
+     * Fewest months between a drill's completion and the next drill.
+     */
+    public static final int DRILL_INTERVAL_MONTHS_MIN = 1;
+
+    /**
+     * Most months between a drill's completion and the next drill, so a recurring drill repeats at least every
+     * three years.
+     */
+    public static final int DRILL_INTERVAL_MONTHS_MAX = 36;
+
+    /**
+     * Most characters of a chaos experiment's hypothesis.
+     */
+    public static final int DRILL_HYPOTHESIS_MAX_LENGTH = 2000;
+
+    /**
+     * Most characters of a chaos experiment's scope, as long as a runbook step's instructions.
+     */
+    public static final int DRILL_SCOPE_MAX_LENGTH = 5000;
+
+    /**
+     * Most characters of a chaos experiment's allowed faults.
+     */
+    public static final int DRILL_ALLOWED_FAULTS_MAX_LENGTH = 2000;
+
+    /**
+     * Most characters of a chaos experiment's abort conditions.
+     */
+    public static final int DRILL_ABORT_CONDITIONS_MAX_LENGTH = 2000;
+
+    /**
+     * Most characters of a chaos experiment's rollback, as long as a runbook step's instructions.
+     */
+    public static final int DRILL_ROLLBACK_MAX_LENGTH = 5000;
+
+    /**
+     * Validation message for a drill interval outside its range.
+     */
+    public static final String DRILL_INTERVAL_MONTHS_MESSAGE = "Interval months must be between "
+            + DRILL_INTERVAL_MONTHS_MIN + " and " + DRILL_INTERVAL_MONTHS_MAX;
+
+    /**
+     * Validation message for a hypothesis over its length limit.
+     */
+    public static final String DRILL_HYPOTHESIS_SIZE_MESSAGE = "Hypothesis must not exceed "
+            + DRILL_HYPOTHESIS_MAX_LENGTH + " characters";
+
+    /**
+     * Validation message for a scope over its length limit.
+     */
+    public static final String DRILL_SCOPE_SIZE_MESSAGE = "Scope must not exceed " + DRILL_SCOPE_MAX_LENGTH
+            + " characters";
+
+    /**
+     * Validation message for allowed faults over their length limit.
+     */
+    public static final String DRILL_ALLOWED_FAULTS_SIZE_MESSAGE = "Allowed faults must not exceed "
+            + DRILL_ALLOWED_FAULTS_MAX_LENGTH + " characters";
+
+    /**
+     * Validation message for abort conditions over their length limit.
+     */
+    public static final String DRILL_ABORT_CONDITIONS_SIZE_MESSAGE = "Abort conditions must not exceed "
+            + DRILL_ABORT_CONDITIONS_MAX_LENGTH + " characters";
+
+    /**
+     * Validation message for a rollback over its length limit.
+     */
+    public static final String DRILL_ROLLBACK_SIZE_MESSAGE = "Rollback must not exceed " + DRILL_ROLLBACK_MAX_LENGTH
+            + " characters";
 }

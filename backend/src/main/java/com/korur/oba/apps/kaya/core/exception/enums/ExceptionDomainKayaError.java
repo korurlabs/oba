@@ -117,7 +117,7 @@ public enum ExceptionDomainKayaError implements ExceptionDomainError {
     AGW_RUN_PULL_REQUEST_BRANCH_MISMATCH("KAY_AGW_005", "The pull request comes from another branch than the run's brief names.", ExceptionCategory.VAL),
     AGW_PLAN_FILE_SCOPE_INVALID("KAY_AGW_006", "Each file scope entry is a path or directory prefix relative to the repository root: no leading slash, no backslash, no '.' or '..' segment and no control character.", ExceptionCategory.VAL),
     AGW_RUN_REPOSITORY_NOT_ALLOWED("KAY_AGW_009", "Agent runs may not work in this repository. Choose one of the repositories the organization allows for agent runs.", ExceptionCategory.VAL),
-    AGW_RUN_PULL_REQUEST_REPORT("KAY_AGW_010", "A build run finishes with the URL of the pull request it opened, and no other run reports a pull request.", ExceptionCategory.VAL),
+    AGW_RUN_PULL_REQUEST_REPORT("KAY_AGW_010", "A build run finishes with the URL of the pull request it opened, unless its ticket is a drill, and no other run reports a pull request.", ExceptionCategory.VAL),
     AGW_RUN_AGENT_NOT_STARTABLE("KAY_AGW_011", "The agent of this run is no longer assigned to the ticket, or it can no longer be started, so the run cannot be retried.", ExceptionCategory.VAL),
     AGW_RUN_NOT_FOUND("KAY_AGW_012", "Agent run not found.", ExceptionCategory.NOT),
     AGW_RUN_OPEN_PULL_REQUEST_NOT_FOUND("KAY_AGW_013", "No open pull request found: GitHub reports this pull request closed or merged. A build run finishes with the open pull request it opened.", ExceptionCategory.NOT),
@@ -138,7 +138,8 @@ public enum ExceptionDomainKayaError implements ExceptionDomainError {
     AGW_TICKET_NOT_FOUND("KAY_AGW_039", "Ticket not found.", ExceptionCategory.NOT),
     AGW_GITHUB_NOT_CONFIGURED("KAY_AGW_040", "GitHub is not connected for this organization.", ExceptionCategory.NOT),
     AGW_GITHUB_REPOSITORY_NOT_FOUND("KAY_AGW_041", "GitHub repository not found.", ExceptionCategory.NOT),
-    AGW_GITHUB_PULL_REQUEST_NOT_FOUND("KAY_AGW_042", "Pull request not found on GitHub.", ExceptionCategory.NOT);
+    AGW_GITHUB_PULL_REQUEST_NOT_FOUND("KAY_AGW_042", "Pull request not found on GitHub.", ExceptionCategory.NOT),
+    AGW_PLAN_FILE_SCOPE_REQUIRED("KAY_AGW_043", "A plan names at least one file scope entry, unless its ticket is a drill.", ExceptionCategory.VAL);
 
     // KAY_BRN_001 to KAY_BRN_003 are retired: they refused approvals and cancellations of branch runs, which no longer exist.
 

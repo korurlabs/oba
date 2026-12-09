@@ -8,10 +8,14 @@ import { useTicketColumns } from "./use-ticket-columns";
  * The entries of the Columns tab for a ticket table, one per ticket column.
  *
  * Every ticket table offers the same list, so a layout saved on one table (or
- * saved as the default) names the same column ids on every other table.
+ * saved as the default) names the same column ids on every other table. The
+ * drill register adds its Drill type column, which no other table has.
  */
-export function useTicketColumnToggleItems(): ColumnToggleItem[] {
-  const columns = useTicketColumns();
+export function useTicketColumnToggleItems(options?: {
+  /** The disaster drill register also offers its Drill type column. */
+  showDrillType?: boolean;
+}): ColumnToggleItem[] {
+  const columns = useTicketColumns({ showDrillType: options?.showDrillType });
   return useMemo<ColumnToggleItem[]>(
     () =>
       columns.map((col) => {

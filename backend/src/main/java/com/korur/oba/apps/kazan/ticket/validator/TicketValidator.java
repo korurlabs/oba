@@ -19,6 +19,7 @@ import com.korur.oba.apps.kazan.sprint.entity.Sprint;
 import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.constant.TicketExceptionLogConstant;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketIncident;
 import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
@@ -207,10 +208,10 @@ public class TicketValidator {
         }
 
         List<String> missingFields = new ArrayList<>();
-        if (isBlank(ticket.getRca())) {
+        if (isBlank(readRca(ticket))) {
             missingFields.add(TicketConstant.FIELD_RCA);
         }
-        if (isBlank(ticket.getLessonsLearned())) {
+        if (isBlank(readLessonsLearned(ticket))) {
             missingFields.add(TicketConstant.FIELD_LESSONS_LEARNED);
         }
 
@@ -234,7 +235,7 @@ public class TicketValidator {
      */
     public boolean isIncidentReviewWritten(Ticket ticket, UUID agentUserId) {
         // The review is written only when both its root cause analysis and its lessons learned hold text.
-        if (!isBlank(ticket.getRca()) && !isBlank(ticket.getLessonsLearned())) {
+        if (!isBlank(readRca(ticket)) && !isBlank(readLessonsLearned(ticket))) {
             return true;
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
@@ -265,5 +266,27 @@ public class TicketValidator {
 
     private static boolean isBlank(String value) {
         return value == null || value.isBlank();
+    }
+
+    /**
+     * The incident's root cause analysis, or null when the ticket holds no incident details at all.
+     */
+    private static String readRca(Ticket ticket) {
+        TicketIncident incident = ticket.getIncident();
+        if (incident == null) {
+            return null;
+        }
+        return incident.getRca();
+    }
+
+    /**
+     * The incident's lessons learned, or null when the ticket holds no incident details at all.
+     */
+    private static String readLessonsLearned(Ticket ticket) {
+        TicketIncident incident = ticket.getIncident();
+        if (incident == null) {
+            return null;
+        }
+        return incident.getLessonsLearned();
     }
 }

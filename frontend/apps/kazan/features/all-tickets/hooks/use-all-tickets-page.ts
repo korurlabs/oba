@@ -35,12 +35,21 @@ const VIEW_MODE_KEY = "tickets-view-mode";
 // ── Variants ───────────────────────────────────────────────────────
 
 /**
- * The cross-board list serves two pages. "tickets" lists every ticket and
+ * The cross-board list serves three pages. "tickets" lists every ticket and
  * starts on the user's own; "incidents" lists only INCIDENT tickets and starts
  * on the open ones, with no person filter, because an incident concerns
- * everyone on the board until someone picks it up.
+ * everyone on the board until someone picks it up; "drills" is the disaster
+ * drill register, every DRILL ticket, finished ones included, because the
+ * register is the drills' history.
  */
-export type AllTicketsVariant = "tickets" | "incidents";
+export type AllTicketsVariant = "tickets" | "incidents" | "drills";
+
+/** The ticket type a variant pins its list to; none for the plain ticket list. */
+export const PINNED_TICKET_TYPE: Record<AllTicketsVariant, TicketType | undefined> = {
+  tickets: undefined,
+  incidents: TicketType.INCIDENT,
+  drills: TicketType.DRILL,
+};
 
 /**
  * Every status but DONE counts as open, so an incident waiting on a third
@@ -54,6 +63,7 @@ export const OPEN_STATUSES = TicketStatusSchema.options.filter(
 const PREFERENCES_KEY: Record<AllTicketsVariant, string> = {
   tickets: "main",
   incidents: "incidents",
+  drills: "drills",
 };
 
 /** The pages list every board of the organization, so their filters are kept per organization. */
@@ -68,6 +78,7 @@ export type AllTicketsPageState = ReturnType<typeof useAllTicketsPage>;
 
 export function useAllTicketsPage(variant: AllTicketsVariant = "tickets") {
   const isIncidents = variant === "incidents";
+  const pinnedType = PINNED_TICKET_TYPE[variant];
 
   const { data: meResponse, isFetched: isMeFetched } = useGetMe();
   const meUserId = meResponse?.data?.id;
@@ -98,11 +109,13 @@ export function useAllTicketsPage(variant: AllTicketsVariant = "tickets") {
 
   // ── Filters (URL-synced via nuqs, relative to a baseline) ─────────
   // The baseline is the saved set, even one that filters nothing; without a
-  // saved set, Tickets starts on the user's own tickets and Incidents on the
-  // open ones. It is unknown until the user is loaded.
+  // saved set, Tickets starts on the user's own tickets, Incidents on the
+  // open ones and Disaster Drills on every drill. It is unknown until the
+  // user is loaded.
   const filterBaseline = useMemo((): TicketFilterBaseline | null => {
     if (!isMeFetched || !boardPrefs.isMeFetched || !meUserId) return null;
     if (boardPrefs.hasSavedFilterSet && boardPrefs.savedFilters) return boardPrefs.savedFilters;
+    if (pinnedType === TicketType.DRILL) return {};
     return isIncidents ? { statuses: OPEN_STATUSES } : { assigneeIds: [meUserId] };
   }, [
     isMeFetched,
@@ -111,6 +124,7 @@ export function useAllTicketsPage(variant: AllTicketsVariant = "tickets") {
     boardPrefs.savedFilters,
     meUserId,
     isIncidents,
+    pinnedType,
   ]);
 
   const {
@@ -123,10 +137,10 @@ export function useAllTicketsPage(variant: AllTicketsVariant = "tickets") {
     isReady: filtersReady,
   } = useBaselineTicketFilters(filterBaseline);
 
-  // The Incidents page fixes the type, so a `types` value left in the URL is
-  // neither applied nor counted as an active filter.
+  // The Incidents and Disaster Drills pages fix the type, so a `types` value
+  // left in the URL is neither applied nor counted as an active filter.
   const activeFilterCount =
-    isIncidents && (filters.types ?? []).length > 0
+    pinnedType && (filters.types ?? []).length > 0
       ? rawActiveFilterCount - 1
       : rawActiveFilterCount;
 
@@ -152,7 +166,7 @@ export function useAllTicketsPage(variant: AllTicketsVariant = "tickets") {
     return {
       search: filters.search,
       statuses: filters.statuses,
-      types: isIncidents ? [TicketType.INCIDENT] : filters.types,
+      types: pinnedType ? [pinnedType] : filters.types,
       priorities: filters.priorities,
       assigneeIds: filters.assigneeIds,
       reviewerIds: filters.reviewerIds,
@@ -164,7 +178,7 @@ export function useAllTicketsPage(variant: AllTicketsVariant = "tickets") {
       sortBy: filters.sortBy ?? "createdAt",
       sortDirection: filters.sortDirection ?? "desc",
     };
-  }, [filtersReady, meUserId, filters, isIncidents]);
+  }, [filtersReady, meUserId, filters, pinnedType]);
 
   const { data: ticketsResponse, isLoading: ticketsLoading } = useAllTickets(
     ticketParams as Record<string, unknown> | undefined,
@@ -291,14 +305,15 @@ export function useAllTicketsPage(variant: AllTicketsVariant = "tickets") {
   // ── Derived Values ───────────────────────────────────────────────
   const isLoading = ticketsLoading;
 
-  // Props for the filter panel: Incidents hides the type it fixes and offers
-  // the reporter, which only this cross-board list can filter by.
+  // Props for the filter panel: Incidents and Disaster Drills hide the type
+  // they fix and offer the reporter, which only this cross-board list can
+  // filter by.
   const filterPanelOptions = useMemo(
     (): { hiddenCategories: FilterCategory[]; showReporter: boolean } =>
-      isIncidents
+      pinnedType
         ? { hiddenCategories: ["type"], showReporter: true }
         : { hiddenCategories: [], showReporter: false },
-    [isIncidents],
+    [pinnedType],
   );
 
   return {

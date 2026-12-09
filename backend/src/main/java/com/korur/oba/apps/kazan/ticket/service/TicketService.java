@@ -153,20 +153,25 @@ public interface TicketService {
 
     /**
      * Moves a ticket for an agent's run, in the agent's name: a run that starts moves its ticket from
-     * TODO to IN_PROGRESS, a run that fails moves it back to TODO, and a merged pull request moves it to
-     * DONE. The move happens only from one of the given statuses, so a person's later move is never
-     * undone. A top-level backlog ticket stays TODO, except on a move to DONE: it is first moved, without
-     * its sub-tickets, into the ACTIVE sprint of its board, as a person's move into a sprint does, because
-     * a backlog ticket may only be TODO. A board without an ACTIVE sprint keeps it in the backlog in TODO,
-     * and that is logged; no sprint is created for it. An incident whose RCA or lessons learned is blank is
-     * not moved to DONE, and not into a sprint either, since {@link TicketValidator#ensureIncidentCanBeClosed}
-     * refuses that close to a person too; the skip is logged instead of thrown, so the caller's change commits.
+     * TODO to IN_PROGRESS, a run that fails moves it back to TODO, a build of a DRILL ticket that finishes
+     * without a pull request moves it to IN_REVIEW, and a merged pull request moves it to DONE. The move
+     * happens only from one of the given statuses, so a person's later move is never undone. A top-level
+     * backlog ticket stays TODO, except on a move to DONE: it is first moved, without its sub-tickets, into
+     * the ACTIVE sprint of its board, as a person's move into a sprint does, because a backlog ticket may
+     * only be TODO. A board without an ACTIVE sprint keeps it in the backlog in TODO, and that is logged; no
+     * sprint is created for it. An incident whose RCA or lessons learned is blank is not moved to DONE, and
+     * not into a sprint either, since {@link TicketValidator#ensureIncidentCanBeClosed} refuses that close to
+     * a person too; the skip is logged instead of thrown, so the caller's change commits.
+     *
+     * A move to DONE publishes {@link com.korur.oba.apps.kazan.ticket.event.TicketMovedToDoneEvent} with
+     * the agent as the actor after the save, as a person's move to DONE does, so what follows a finished
+     * ticket (an open run's cancellation, a DRILL ticket's completion) runs in the same transaction.
      *
      * Performs no access check: the caller is the run service, which acts for an agent assigned to the
      * ticket.
      *
      * @param ticketId     the ticket
-     * @param agentUserId  the agent the move is made for, recorded in the log
+     * @param agentUserId  the agent the move is made for, recorded in the log and the DONE event
      * @param fromStages  the stages the ticket may be in for the move, by the names of its statuses
      * @param targetStage the stage to move to; DONE only for a merged pull request
      * @return true when the ticket moved; false when it is gone, in another status, or an incident or backlog

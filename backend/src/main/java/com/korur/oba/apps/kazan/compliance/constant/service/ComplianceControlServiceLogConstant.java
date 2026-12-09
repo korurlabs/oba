@@ -88,6 +88,12 @@ public final class ComplianceControlServiceLogConstant {
     public static final String CONTROL_DETAIL_BUILT = "Control detail built: id={}, organizationId={}, requirements={}, "
             + "assets={}";
 
+    // Logged when another domain asks for the controls among a set of IDs.
+    public static final String CONTROLS_BY_IDS_READING = "Reading controls by IDs: organizationId={}, ids={}";
+
+    // Logged after the controls among a set of IDs are read.
+    public static final String CONTROLS_BY_IDS_READ = "Controls by IDs read: organizationId={}, found={}";
+
     // Logged when another domain, such as tickets, asks for the summaries of controls it links to.
     public static final String CONTROL_SUMMARIES_READING = "Reading control summaries by ID: organizationId={}, "
             + "requested={}";

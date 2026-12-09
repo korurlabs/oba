@@ -33,7 +33,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 // 4. Internal
-import com.korur.oba.support.AbstractTenantIT;
 import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
 import com.korur.oba.dojo.security.constant.SecurityConstant;
 import com.korur.oba.dojo.security.token.enums.ApiTokenKind;
@@ -42,9 +41,10 @@ import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
-import com.korur.oba.shrine.organization.enums.OrganizationStatus;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
+import com.korur.oba.support.AbstractTenantIT;
+import com.korur.oba.shrine.organization.enums.OrganizationStatus;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -564,6 +564,38 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
                 Map.entry("ComplianceRequirementController#listRequirements", OrganizationMemberRole.MEMBER),
                 Map.entry("ComplianceRequirementController#setRequirementApplicability", OrganizationMemberRole.ADMIN))),
                 "The compliance handlers in the matrix differ from the expected roles: " + pinned);
+    }
+
+    /**
+     * Purpose:
+     * Pins the minimum role of every runbook handler: members and above read, admins write.
+     *
+     * Bigger picture:
+     * A runbook is the guide an agent follows in a drill and that a vulnerability points to, so only admins may change
+     * it, and a new runbook handler with another role fails here until it is pinned on purpose.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     */
+    @Test
+    void runbookController_joinsTheMatrixWithMemberReadsAndAdminWrites() {
+        Map<String, OrganizationMemberRole> pinned = new java.util.HashMap<>();
+        for (Target target : annotatedHandlers()) {
+            String controller = target.handler().getBeanType().getSimpleName();
+            if (controller.equals("RunbookController")) {
+                pinned.put(controller + "#" + target.handler().getMethod().getName(), target.required());
+            }
+        }
+
+        assertTrue(pinned.equals(Map.ofEntries(
+                Map.entry("RunbookController#listRunbooks", OrganizationMemberRole.MEMBER),
+                Map.entry("RunbookController#getRunbook", OrganizationMemberRole.MEMBER),
+                Map.entry("RunbookController#createRunbook", OrganizationMemberRole.ADMIN),
+                Map.entry("RunbookController#updateRunbook", OrganizationMemberRole.ADMIN),
+                Map.entry("RunbookController#deleteRunbook", OrganizationMemberRole.ADMIN))),
+                "The runbook handlers in the matrix differ from the expected roles: " + pinned);
     }
 
     /**

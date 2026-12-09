@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -25,8 +26,9 @@ import java.util.UUID;
  * Pins the evidence endpoints against the migrated database: a create takes the next number and records the
  * collector, each source type carries its display fields, a source that does not match the type or a validity before
  * the collection answers 422, an update can change the type, the control links are replaced, a delete hides the item
- * while its row, control links and files stay in the database, and the attachment endpoints refuse the files of
- * deleted evidence.
+ * while its row, control links and files stay in the database, the attachment endpoints refuse the files of
+ * deleted evidence, drill evidence cites only a drill ticket of the organization and keeps the drill's control, and
+ * TICKET evidence refuses a drill ticket.
  *
  * Bigger picture:
  * Evidence is what proves to a certification auditor that a control works, so an item an audit cited must never
@@ -35,7 +37,7 @@ import java.util.UUID;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-07
+ * @updated 2026-12-08
  */
 class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
 
@@ -475,6 +477,168 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
                     .andExpect(jsonPath("$.data.ticketId").value(ticketId.toString()))
                     .andExpect(jsonPath("$.data.ticketKey").doesNotExist())
                     .andExpect(jsonPath("$.data.ticketTitle").doesNotExist());
+        }
+    }
+
+    /**
+     * Purpose:
+     * Pins the create of DRILL evidence: a drill ticket the admin can see is accepted and stored as a DRILL item that
+     * cites the ticket, while a ticket of another type and a drill ticket of another organization answer 422
+     * KAZ_VAL_087 and take no number.
+     *
+     * Bigger picture:
+     * A drill is proven by evidence a person records after running it, so only a drill ticket of the organization
+     * may back that evidence.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     */
+    @Nested
+    @DisplayName("Creating drill evidence")
+    class CreateDrillEvidence {
+
+        /**
+         * Creates a runbook, a board, a sprint and a DRILL ticket through the Kazan API as the tenant's admin, so
+         * the admin is on the ticket's board, and answers the ticket ID.
+         */
+        private UUID createDrillTicketOnTheAdminsBoard(Tenant tenant) throws Exception {
+            return createDrillTicketOnTheAdminsBoard(tenant, null);
+        }
+
+        /**
+         * Creates the DRILL ticket of {@link #createDrillTicketOnTheAdminsBoard(Tenant)}, testing the given control
+         * when it is not null, and answers the ticket ID.
+         */
+        private UUID createDrillTicketOnTheAdminsBoard(Tenant tenant, String controlId) throws Exception {
+            // 1. A runbook, which a procedure test runs.
+            String runbookId = createdId(postAsAdmin(tenant, "/kazan/runbooks",
+                    "{\"title\":\"Backup restore\",\"steps\":[{\"title\":\"Restore\",\"instructions\":"
+                            + "\"Restore the latest backup.\",\"expectedOutcome\":\"Rows match.\"}]}"));
+            // 2. A board with a prefix no other test uses; its creator, the admin, becomes its member.
+            String prefix = "R" + uniqueSuffix().substring(0, 8).toUpperCase();
+            String boardId = read(postAsAdmin(tenant, "/kazan/boards",
+                            "{\"name\":\"Board " + prefix + "\",\"prefix\":\"" + prefix + "\"}")
+                    .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
+            // 3. A sprint to hold the ticket.
+            String sprintId = read(postAsAdmin(tenant, "/kazan/boards/" + boardId + "/sprints",
+                            "{\"name\":\"Sprint\"}")
+                    .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
+            // 4. The drill ticket in that sprint.
+            String ticketId = read(mockMvc.perform(in(tenant, post("/kazan/boards/" + boardId + "/tickets"),
+                            jwtOf(tenant.admin().getUser()),
+                            "{\"title\":\"Backup restore drill\",\"type\":\"DRILL\",\"priority\":\"MEDIUM\","
+                                    + "\"status\":\"TODO\",\"missionRank\":\"M\",\"sprintId\":\"" + sprintId + "\","
+                                    + controlField(controlId)
+                                    + "\"drill\":{\"type\":\"PROCEDURE_TEST\",\"runbookId\":\"" + runbookId
+                                    + "\"}}"))
+                    .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
+            return UUID.fromString(ticketId);
+        }
+
+        /**
+         * Answers the controlId member of a ticket body ending in a comma, or nothing without a control.
+         */
+        private String controlField(String controlId) {
+            if (controlId == null) {
+                return "";
+            }
+            return "\"controlId\":\"" + controlId + "\",";
+        }
+
+        @Test
+        @DisplayName("A drill ticket the admin can see is stored as DRILL evidence that cites it with its key and title")
+        void drillTicketOfTheOrganization_isAccepted() throws Exception {
+            // Arrange: a drill ticket on a board the admin is on.
+            Tenant tenant = newTenant();
+            UUID ticketId = createDrillTicketOnTheAdminsBoard(tenant);
+
+            // Act: the admin records the drill as evidence.
+            String evidenceId = createdId(postAsAdmin(tenant, EVIDENCE, evidenceBody("DRILL", "ticketId", ticketId))
+                    .andExpect(jsonPath("$.data.type").value("DRILL"))
+                    .andExpect(jsonPath("$.data.ticketId").value(ticketId.toString()))
+                    .andExpect(jsonPath("$.data.ticketKey").exists())
+                    .andExpect(jsonPath("$.data.ticketTitle").value("Backup restore drill")));
+
+            // Assert: the stored row is a DRILL item that cites the ticket and no other source.
+            assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM kazan.compliance_evidence "
+                            + "WHERE id = ?::uuid AND type::text = 'DRILL' AND ticket_id = ?::uuid "
+                            + "AND pull_request_id IS NULL AND backup_run_id IS NULL", Long.class, evidenceId,
+                    ticketId)).isEqualTo(1L);
+        }
+
+        @Test
+        @DisplayName("A ticket that is no drill and a drill ticket of another organization are refused with KAZ_VAL_087 and take no number")
+        void nonDrillOrForeignTicket_isRefusedAndTakesNoNumber() throws Exception {
+            // Arrange
+            // A feature ticket the admin can see.
+            Tenant tenant = newTenant();
+            UUID featureTicketId = createTicketOnTheMembersBoard(tenant);
+            joinBoardOfTicket(featureTicketId, tenant.admin().getUser().getId());
+            // A drill ticket of another organization.
+            UUID foreignDrillTicketId = createDrillTicketOnTheAdminsBoard(newTenant());
+
+            // Act and Assert: the feature ticket answers 422 KAZ_VAL_087 naming DRILL and the ticket.
+            postAsAdmin(tenant, EVIDENCE, evidenceBody("DRILL", "ticketId", featureTicketId))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_087"))
+                    .andExpect(jsonPath("$.error.errorValues.type").value("DRILL"))
+                    .andExpect(jsonPath("$.error.errorValues.sourceId").value(featureTicketId.toString()));
+
+            // Act and Assert: the foreign drill ticket gets the same answer.
+            postAsAdmin(tenant, EVIDENCE, evidenceBody("DRILL", "ticketId", foreignDrillTicketId))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_087"))
+                    .andExpect(jsonPath("$.error.errorValues.type").value("DRILL"))
+                    .andExpect(jsonPath("$.error.errorValues.sourceId").value(foreignDrillTicketId.toString()));
+
+            // Assert: the refused creates left no evidence and took no number.
+            postAsAdmin(tenant, EVIDENCE, evidenceBody("FILE", null, null))
+                    .andExpect(jsonPath("$.data.key").value("KEVD-01"));
+        }
+
+        @Test
+        @DisplayName("A drill ticket cited as TICKET evidence is refused with KAZ_VAL_091 and takes no number")
+        void drillTicketAsTicketEvidence_isRefusedAndTakesNoNumber() throws Exception {
+            // Arrange: a drill ticket the admin can see.
+            Tenant tenant = newTenant();
+            UUID ticketId = createDrillTicketOnTheAdminsBoard(tenant);
+
+            // Act and Assert: the drill must be proven as DRILL evidence instead.
+            postAsAdmin(tenant, EVIDENCE, evidenceBody("TICKET", "ticketId", ticketId))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_091"))
+                    .andExpect(jsonPath("$.error.errorValues.type").value("TICKET"))
+                    .andExpect(jsonPath("$.error.errorValues.sourceId").value(ticketId.toString()));
+
+            // Assert: the refused create took no number.
+            postAsAdmin(tenant, EVIDENCE, evidenceBody("FILE", null, null))
+                    .andExpect(jsonPath("$.data.key").value("KEVD-01"));
+        }
+
+        @Test
+        @DisplayName("An edit of DRILL evidence that leaves out the drill's control is refused with KAZ_VAL_092, one that lists it is saved")
+        void drillEvidenceEdit_mustKeepTheDrillControl() throws Exception {
+            // Arrange: a drill ticket testing a control, and DRILL evidence citing it.
+            Tenant tenant = newTenant();
+            String controlId = createControl(tenant, "Backups");
+            String otherControlId = createControl(tenant, "Logging");
+            UUID ticketId = createDrillTicketOnTheAdminsBoard(tenant, controlId);
+            String evidenceId = createdId(postAsAdmin(tenant, EVIDENCE, evidenceBody("DRILL", "ticketId", ticketId)));
+
+            // Act and Assert: a control list without the drill's control is refused, naming that control.
+            putAsAdmin(tenant, EVIDENCE + "/" + evidenceId,
+                    evidenceUpdateBody("DRILL", "ticketId", ticketId, idArray(otherControlId), 0))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_092"))
+                    .andExpect(jsonPath("$.error.errorValues.controlId").value(controlId));
+
+            // Act and Assert: a list that holds the drill's control is saved.
+            putAsAdmin(tenant, EVIDENCE + "/" + evidenceId,
+                    evidenceUpdateBody("DRILL", "ticketId", ticketId, idArray(controlId, otherControlId), 0))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.controls.length()").value(2));
         }
     }
 }

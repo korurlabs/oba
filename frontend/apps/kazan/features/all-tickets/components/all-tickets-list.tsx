@@ -34,6 +34,8 @@ interface AllTicketsListProps {
    * can be listed because one of its sub-tickets matched.
    */
   search?: string | null;
+  /** The disaster drill register shows the Drill type column. */
+  showDrillType?: boolean;
 }
 
 // ── Main Component ───────────────────────────────────────────────────
@@ -49,10 +51,11 @@ export function AllTicketsList({
   columnOrder,
   onColumnOrderChange,
   search,
+  showDrillType = false,
 }: AllTicketsListProps) {
   const subRowFilter = useSearchPathFilter<TicketListResponse>(search);
   const t = useTranslations();
-  const columns = useTicketColumns({ onCopyLink });
+  const columns = useTicketColumns({ onCopyLink, showDrillType });
 
   // Filter to parent tickets only (sub-tickets rendered as hierarchy)
   const parentTickets = useMemo(() => {

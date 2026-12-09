@@ -59,6 +59,35 @@ public final class TicketExceptionLogConstant {
                     + "agentUserId={}";
 
     /**
+     * Log message for drill details sent with a type other than DRILL.
+     */
+    public static final String TICKET_DRILL_NOT_ALLOWED =
+            "Drill details sent for a ticket that is no DRILL ticket: type={}";
+
+    /**
+     * Log message for a DRILL ticket without its drill type.
+     */
+    public static final String TICKET_DRILL_REQUIRED = "DRILL ticket without a drill type";
+
+    /**
+     * Log message for a drill that misses fields its drill type requires.
+     */
+    public static final String TICKET_DRILL_FIELDS_REQUIRED = "Drill misses fields its type requires: drillType={}, "
+            + "fields={}";
+
+    /**
+     * Log message for a drill that sends fields its drill type does not take.
+     */
+    public static final String TICKET_DRILL_FIELDS_NOT_ALLOWED = "Drill sends fields its type does not take: "
+            + "drillType={}, fields={}";
+
+    /**
+     * Log message for a drill runbook that is no live runbook of the organization.
+     */
+    public static final String TICKET_DRILL_RUNBOOK_NOT_FOUND =
+            "Drill runbook not found: runbookId={}, organizationId={}";
+
+    /**
      * Log message for when a ticket names a control that is unknown, deleted or of another organization.
      */
     public static final String TICKET_CONTROL_NOT_FOUND =

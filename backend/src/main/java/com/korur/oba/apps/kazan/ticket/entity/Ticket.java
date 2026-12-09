@@ -3,6 +3,7 @@ package com.korur.oba.apps.kazan.ticket.entity;
 // 1. Framework-level
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -39,6 +40,8 @@ import com.korur.oba.apps.kazan.milestone.entity.Milestone;
 import com.korur.oba.apps.kazan.project.entity.Project;
 import com.korur.oba.apps.kazan.sprint.entity.Sprint;
 import com.korur.oba.apps.kazan.systemactor.entity.SystemActor;
+import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
+import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketIncident;
 import com.korur.oba.apps.kazan.ticket.enums.MissionRank;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
@@ -87,23 +90,8 @@ public class Ticket extends SoftDeleteBaseEntity {
     @Column(name = "weight", nullable = true)
     private Integer weight;
 
-    // Root Cause Analysis
-    // This explains the root cause of the issue and why it happened.
-    @Column(name = "rca", columnDefinition = "TEXT", nullable = true)
-    private String rca;
-
-    // Lessons Learned
-    // "What will we change to prevent this from happening again?"
-    @Column(name = "lessons_learned", columnDefinition = "TEXT", nullable = true)
-    private String lessonsLearned;
-
     @Column(name = "due_date", nullable = true)
     private Instant dueDate;
-
-    // The key an external monitoring source gives an incident, used to find
-    // the incident's open ticket.
-    @Column(name = "incident_key", length = 64, nullable = true)
-    private String incidentKey;
 
     /**
      * The control of the organization whose work this ticket carries out, or null when
@@ -149,6 +137,17 @@ public class Ticket extends SoftDeleteBaseEntity {
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "priority", nullable = false)
     private TicketPriority priority = TicketPriority.MEDIUM;
+
+    // -------------Embedded-----------//
+
+    // The incident key and the incident review (root cause analysis, lessons learned). Loaded as null while all
+    // of them are null, so a reader treats null as none of them written.
+    @Embedded
+    private TicketIncident incident;
+
+    // Null on every type but DRILL; set exactly when the type is DRILL.
+    @Embedded
+    private TicketDrill drill;
 
     // -------------Relations-----------//
 

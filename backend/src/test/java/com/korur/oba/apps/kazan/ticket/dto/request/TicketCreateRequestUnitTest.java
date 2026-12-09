@@ -4,6 +4,8 @@ package com.korur.oba.apps.kazan.ticket.dto.request;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -16,9 +18,12 @@ import jakarta.validation.ValidatorFactory;
 
 // 3. Java SDK
 import java.util.Set;
+import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.enums.MissionRank;
+import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
@@ -41,7 +46,7 @@ class TicketCreateRequestUnitTest {
 
     private TicketCreateRequest request(MissionRank missionRank) {
         return new TicketCreateRequest("Title", null, TicketType.FEATURE, TicketPriority.MEDIUM, TicketStatus.TODO,
-                null, missionRank, null, null, null, null, null, null, null, null, null, null, null, null);
+                null, missionRank, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     @Test
@@ -69,5 +74,99 @@ class TicketCreateRequestUnitTest {
 
         // Assert
         assertTrue(violations.isEmpty());
+    }
+
+    private TicketCreateRequest drillRequest(Integer intervalMonths) {
+        TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.PROCEDURE_TEST, UUID.randomUUID(),
+                intervalMonths, null, null, null, null, null);
+        return new TicketCreateRequest("Title", null, TicketType.DRILL, TicketPriority.MEDIUM, TicketStatus.TODO,
+                null, MissionRank.M, null, null, null, null, null, null, null, null, null, null, null, null, drill);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 37})
+    void validate_drillIntervalOutOfRange_returnsIntervalViolation(int intervalMonths) {
+        // Arrange: a drill repeated more often than monthly or less often than every three years.
+        TicketCreateRequest request = drillRequest(intervalMonths);
+
+        // Act
+        Set<ConstraintViolation<TicketCreateRequest>> violations = validator.validate(request);
+
+        // Assert
+        assertEquals(1, violations.size());
+        assertEquals("drill.intervalMonths", violations.iterator().next().getPropertyPath().toString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 36})
+    void validate_drillIntervalAtTheBounds_returnsNoViolations(int intervalMonths) {
+        // Act
+        Set<ConstraintViolation<TicketCreateRequest>> violations = validator.validate(drillRequest(intervalMonths));
+
+        // Assert
+        assertTrue(violations.isEmpty());
+    }
+
+    @Test
+    void validate_oneOffDrill_returnsNoViolations() {
+        // Act: a drill without an interval is a one-off.
+        Set<ConstraintViolation<TicketCreateRequest>> violations = validator.validate(drillRequest(null));
+
+        // Assert
+        assertTrue(violations.isEmpty());
+    }
+
+    private TicketCreateRequest chaosRequest(String hypothesis, String scope, String allowedFaults,
+                                             String abortConditions, String rollback) {
+        TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.CHAOS_EXPERIMENT, null, null, hypothesis,
+                scope, allowedFaults, abortConditions, rollback);
+        return new TicketCreateRequest("Title", null, TicketType.DRILL, TicketPriority.MEDIUM, TicketStatus.TODO,
+                null, MissionRank.M, null, null, null, null, null, null, null, null, null, null, null, null, drill);
+    }
+
+    @Test
+    void validate_chaosFieldsAtTheirLimits_returnsNoViolations() {
+        // Arrange: each experiment field exactly as long as it may be.
+        TicketCreateRequest request = chaosRequest("h".repeat(TicketConstant.DRILL_HYPOTHESIS_MAX_LENGTH),
+                "s".repeat(TicketConstant.DRILL_SCOPE_MAX_LENGTH),
+                "f".repeat(TicketConstant.DRILL_ALLOWED_FAULTS_MAX_LENGTH),
+                "a".repeat(TicketConstant.DRILL_ABORT_CONDITIONS_MAX_LENGTH),
+                "r".repeat(TicketConstant.DRILL_ROLLBACK_MAX_LENGTH));
+
+        // Act
+        Set<ConstraintViolation<TicketCreateRequest>> violations = validator.validate(request);
+
+        // Assert
+        assertTrue(violations.isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"hypothesis", "scope", "allowedFaults", "abortConditions", "rollback"})
+    void validate_chaosFieldOverItsLimit_returnsViolationOnThatField(String field) {
+        // Arrange: one experiment field one character over its limit, the others short.
+        String hypothesis = "Holds";
+        String scope = "Staging";
+        String allowedFaults = "Kill a pod";
+        String abortConditions = "Errors";
+        String rollback = "Restart";
+        if (field.equals("hypothesis")) {
+            hypothesis = "h".repeat(TicketConstant.DRILL_HYPOTHESIS_MAX_LENGTH + 1);
+        } else if (field.equals("scope")) {
+            scope = "s".repeat(TicketConstant.DRILL_SCOPE_MAX_LENGTH + 1);
+        } else if (field.equals("allowedFaults")) {
+            allowedFaults = "f".repeat(TicketConstant.DRILL_ALLOWED_FAULTS_MAX_LENGTH + 1);
+        } else if (field.equals("abortConditions")) {
+            abortConditions = "a".repeat(TicketConstant.DRILL_ABORT_CONDITIONS_MAX_LENGTH + 1);
+        } else {
+            rollback = "r".repeat(TicketConstant.DRILL_ROLLBACK_MAX_LENGTH + 1);
+        }
+        TicketCreateRequest request = chaosRequest(hypothesis, scope, allowedFaults, abortConditions, rollback);
+
+        // Act
+        Set<ConstraintViolation<TicketCreateRequest>> violations = validator.validate(request);
+
+        // Assert
+        assertEquals(1, violations.size());
+        assertEquals("drill." + field, violations.iterator().next().getPropertyPath().toString());
     }
 }

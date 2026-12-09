@@ -83,4 +83,10 @@ public final class ComplianceRiskServiceLogConstant {
     // Logged after the risks behind a page of vulnerabilities are read.
     public static final String VULNERABILITY_RISKS_READ = "Risks of vulnerabilities read: organizationId={}, "
             + "vulnerabilitiesWithRisks={}";
+
+    // Logged when another domain asks for the live risks among a set of IDs.
+    public static final String RISKS_BY_IDS_READING = "Reading risks by IDs: organizationId={}, ids={}";
+
+    // Logged after the live risks among a set of IDs are read.
+    public static final String RISKS_BY_IDS_READ = "Risks by IDs read: organizationId={}, found={}";
 }

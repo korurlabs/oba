@@ -1,27 +1,40 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-import { EmptyState } from "@/components/ui/empty-state";
-import { PageHeader } from "@/components/ui/page-header";
+import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
+import { makeQueryClient } from "@oba/shared/providers/query-client";
+import { auth } from "@oba/shared/libs/auth";
+import { prefetchMe } from "@oba/shared/features/users/api/prefetch-me";
+import { AllTicketsView } from "@/features/all-tickets/components/all-tickets-view";
+import { DisasterDrillAccessGate } from "@/features/disaster-drills/components/disaster-drill-access-gate";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("disasterDrills");
-  return { title: t("title") };
+  return { title: t("title"), description: t("description") };
 }
 
 /**
- * Disaster Drills: the planned exercises that prove the organization can
- * recover its work after an outage. Kazan does not track them yet, so the
- * page shows only its heading and an empty state, and sends no request.
+ * Disaster Drills: the drill register, which is the DRILL tickets of every
+ * board the user is a member of. A drill is an ordinary ticket of type DRILL,
+ * so the page is the cross-board ticket list pinned to that type, as the
+ * Incidents page is to INCIDENT.
+ *
+ * Server-prefetches "me" for the same reason as the Incidents page: the first
+ * ticket params derive from the user's saved "drills" filter preferences, and
+ * the access gate needs the user's role. A guest of the organization gets the
+ * gate's no-access state instead of the register.
  */
 export default async function DisasterDrillsPage() {
-  const t = await getTranslations("disasterDrills");
+  const queryClient = makeQueryClient();
+
+  // Best-effort: on a failed prefetch the client fetches through useGetMe.
+  const session = await auth();
+  await prefetchMe(queryClient, session?.accessToken, "disaster-drills-page");
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
-      <PageHeader title={t("title")} description={t("description")} />
-      <div className="kazan-grid-frame bg-card py-10">
-        <EmptyState title={t("emptyTitle")} description={t("emptyDescription")} />
-      </div>
-    </div>
+    <HydrationBoundary state={dehydrate(queryClient)}>
+      <DisasterDrillAccessGate>
+        <AllTicketsView variant="drills" />
+      </DisasterDrillAccessGate>
+    </HydrationBoundary>
   );
 }

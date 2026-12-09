@@ -124,6 +124,35 @@ class FileScopeOverlapUnitTest {
     }
 
     /**
+     * An empty scope, the plan of a drill that changes no file, shares nothing with a scope of entries, in either
+     * order, and nothing with another empty scope.
+     */
+    @Test
+    void sharedPaths_emptyScope_sharesNothingInBothDirections() {
+        assertThat(FileScopeOverlap.sharedPaths(new String[0], new String[] {"README.md", "backend/"})).isEmpty();
+        assertThat(FileScopeOverlap.sharedPaths(new String[] {"README.md", "backend/"}, new String[0])).isEmpty();
+        assertThat(FileScopeOverlap.sharedPaths(new String[0], new String[0])).isEmpty();
+    }
+
+    /**
+     * A drill plan with an empty scope finds no overlap while another ticket builds README.md, so its build does not
+     * wait; and a plan on README.md finds no overlap with the drill in build, so the drill holds no build back.
+     */
+    @Test
+    void findOverlap_emptyScopeEitherSide_findsNothing() {
+        UUID otherTicketId = UUID.randomUUID();
+        AgentPlanVersion drill = plan(ticketId);
+        AgentPlanVersion other = plan(otherTicketId, "README.md");
+        when(agentPlanVersionRepository.findPlansInBuild(organizationId, ticketId, REPOSITORY, AgentRunKind.BUILD,
+                AgentRunConstant.OPEN_STATES, AgentPullRequestState.OPEN)).thenReturn(List.of(other));
+        when(agentPlanVersionRepository.findPlansInBuild(organizationId, otherTicketId, REPOSITORY, AgentRunKind.BUILD,
+                AgentRunConstant.OPEN_STATES, AgentPullRequestState.OPEN)).thenReturn(List.of(drill));
+
+        assertThat(overlap().findOverlap(drill)).isEmpty();
+        assertThat(overlap().findOverlap(other)).isEmpty();
+    }
+
+    /**
      * A ticket without an open BUILD run but with an open pull request still counts as building, so a run that waits
      * for it keeps waiting.
      */

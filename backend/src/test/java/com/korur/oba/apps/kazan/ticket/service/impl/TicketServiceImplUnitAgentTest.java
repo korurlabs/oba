@@ -57,7 +57,9 @@ import com.korur.oba.apps.kazan.ticket.dto.request.TicketCreateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
+import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
 import com.korur.oba.apps.kazan.ticket.enums.SubTicketMoveMode;
+import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
@@ -67,6 +69,7 @@ import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesRemovedEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketMovedToDoneEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketsDeletedEvent;
 import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
+import com.korur.oba.apps.kazan.ticket.helper.TicketCreationHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
 import com.korur.oba.apps.kazan.ticket.helper.TicketTypeNormalizer;
@@ -75,6 +78,8 @@ import com.korur.oba.apps.kazan.ticket.repository.TicketAssigneeRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketLabelRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketReviewerRepository;
+import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
+import com.korur.oba.apps.kazan.ticket.validator.TicketDrillValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketLinkValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
@@ -151,7 +156,10 @@ class TicketServiceImplUnitAgentTest {
                 mock(TicketLinkValidator.class),
                 mock(TicketComplianceLinkReader.class),
                 ticketMapper,
+                mock(TicketQueryService.class),
+                mock(TicketDrillValidator.class),
                 ticketHelper,
+                mock(TicketCreationHelper.class),
                 new TicketStatusNormalizer(loggingService),
                 new TicketTypeNormalizer(loggingService),
                 userQueryService,
@@ -361,7 +369,8 @@ class TicketServiceImplUnitAgentTest {
 
         ticketService.updateTicket(agent, organizationId, boardId, ticket.getId(),
                 new TicketUpdateRequest(ticket.getTitle(), ticket.getDescription(), null, TicketStatus.IN_REVIEW,
-                        null, null, null, null, null, null, null, null, 80, null, null, null, null, null, null, null, null));
+                        null, null, null, null, null, null, null, null, 80, null, null, null, null, null, null, null, null,
+                        null));
 
         verify(ticketRepository).save(ticket);
     }
@@ -372,7 +381,7 @@ class TicketServiceImplUnitAgentTest {
 
         ticketService.updateTicket(agent, organizationId, boardId, ticket.getId(),
                 new TicketUpdateRequest(null, null, null, null, TicketPriority.HIGH, null, null, null, null, null, null, null,
-                        50, null, null, null, null, null, null, null, List.of()));
+                        50, null, null, null, null, null, null, null, List.of(), null));
 
         verify(ticketRepository).save(ticket);
     }
@@ -597,6 +606,45 @@ class TicketServiceImplUnitAgentTest {
     }
 
     /**
+     * A finished drill run moves its ticket to DONE in the agent's name and publishes the move to DONE with the agent
+     * as the actor, so what follows a finished ticket runs in the same transaction.
+     */
+    @Test
+    void moveForAgentRun_drillTicketToDone_publishesMovedToDoneWithTheAgent() {
+        // Arrange
+        Ticket ticket = drillTicket(TicketStatus.IN_PROGRESS);
+
+        // Act
+        boolean moved = ticketService.moveForAgentRun(ticket.getId(), agent.getId(),
+                Set.of(AgentTicketStage.IN_PROGRESS), AgentTicketStage.DONE);
+
+        // Assert
+        assertThat(moved).isTrue();
+        assertThat(ticket.getStatus()).isEqualTo(TicketStatus.DONE);
+        InOrder order = inOrder(ticketRepository, applicationEventPublisher);
+        order.verify(ticketRepository).save(ticket);
+        order.verify(applicationEventPublisher)
+                .publishEvent(new TicketMovedToDoneEvent(organizationId, ticket.getId(), agent.getId()));
+    }
+
+    /**
+     * A ticket already DONE is not moved again, so no second DONE event is published.
+     */
+    @Test
+    void moveForAgentRun_ticketAlreadyDone_publishesNothing() {
+        // Arrange
+        Ticket ticket = drillTicket(TicketStatus.DONE);
+
+        // Act
+        boolean moved = ticketService.moveForAgentRun(ticket.getId(), agent.getId(),
+                Set.of(AgentTicketStage.IN_PROGRESS), AgentTicketStage.DONE);
+
+        // Assert
+        assertThat(moved).isFalse();
+        verifyNoInteractions(applicationEventPublisher);
+    }
+
+    /**
      * A run whose ticket no longer exists moves nothing: the call returns false and nothing is saved.
      */
     @Test
@@ -607,6 +655,14 @@ class TicketServiceImplUnitAgentTest {
         assertThat(ticketService.moveForAgentRun(ticketId, agent.getId(), Set.of(AgentTicketStage.TODO),
                 AgentTicketStage.IN_PROGRESS)).isFalse();
         verify(ticketRepository, never()).save(any(Ticket.class));
+    }
+
+    private Ticket drillTicket(TicketStatus status) {
+        Ticket ticket = sprintTicket(status);
+        ticket.setType(TicketType.DRILL);
+        ticket.setDrill(TicketDrill.builder().type(TicketDrillType.PROCEDURE_TEST).runbookId(UUID.randomUUID())
+                .build());
+        return ticket;
     }
 
     @Nested
@@ -638,11 +694,14 @@ class TicketServiceImplUnitAgentTest {
             boolean moved = ticketService.moveForAgentRun(ticket.getId(), agent.getId(), openStages,
                     AgentTicketStage.DONE);
 
-            // Assert: the ticket sits in the ACTIVE sprint, is DONE and is saved.
+            // Assert: the ticket sits in the ACTIVE sprint, is DONE and is saved, and then its DONE is published.
             assertThat(moved).isTrue();
             assertThat(ticket.getSprint()).isSameAs(activeSprint);
             assertThat(ticket.getStatus()).isEqualTo(TicketStatus.DONE);
-            verify(ticketRepository).save(ticket);
+            InOrder order = inOrder(ticketRepository, applicationEventPublisher);
+            order.verify(ticketRepository).save(ticket);
+            order.verify(applicationEventPublisher)
+                    .publishEvent(new TicketMovedToDoneEvent(organizationId, ticket.getId(), agent.getId()));
         }
 
         @Test
@@ -808,20 +867,20 @@ class TicketServiceImplUnitAgentTest {
                 null, null, null, null, null,
                 null, backlogId, null, null, null,
                 null,
-                assigneeIds, reviewerIds, null);
+                assigneeIds, reviewerIds, null, null);
     }
 
     private static TicketUpdateRequest updateRequest(TicketStatus status, List<UUID> assigneeIds,
                                                      List<UUID> reviewerIds) {
         return new TicketUpdateRequest(
                 null, null, null, status, null, null, null, null, null, null, null, null, null, null, null, null, null,
-                null, assigneeIds, reviewerIds, null);
+                null, assigneeIds, reviewerIds, null, null);
     }
 
     private static TicketUpdateRequest textRequest(String title, String description) {
         return new TicketUpdateRequest(
                 title, description, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null);
+                null, null, null, null, null);
     }
 
     private static User user(UserKind kind) {

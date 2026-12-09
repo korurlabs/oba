@@ -72,6 +72,7 @@ func PrintDetails(out io.Writer, t client.TicketDetail) {
 		}
 		line("Labels:  ", strings.Join(names, ", "))
 	}
+	printDrill(line, t)
 	if t.RCA != nil {
 		line("RCA:", text(*t.RCA))
 	}
@@ -98,6 +99,72 @@ func creatorName(t client.Ticket) string {
 	}
 	if t.CreatedBySystemActor != nil {
 		return cell(t.CreatedBySystemActor.Name) + " (System)"
+	}
+	return ""
+}
+
+// printDrill writes the drill of a DRILL ticket: the drill type, the runbook of a procedure test
+// by key and title (by id when it was deleted), the interval, the previous and next drill tickets
+// of its series, and the five experiment fields of a chaos experiment in full, line breaks kept.
+// A ticket without a drill writes nothing.
+func printDrill(line func(label, value string), t client.TicketDetail) {
+	d := t.Drill
+	if d == nil {
+		return
+	}
+	line("Drill Type:", cell(d.Type))
+	if d.RunbookID != nil {
+		line("Runbook:", runbookLabel(*d))
+	}
+	if d.IntervalMonths != nil {
+		line("Interval:", fmt.Sprintf("every %d months", *d.IntervalMonths))
+	} else {
+		line("Interval:", "one-off")
+	}
+	if key := ticketLink(d.PreviousTicketKey, d.PreviousTicketID); key != "" {
+		line("Previous Drill:", key)
+	}
+	if key := ticketLink(d.NextTicketKey, d.NextTicketID); key != "" {
+		line("Next Drill:", key)
+	}
+	experiment := []struct {
+		label string
+		value *string
+	}{
+		{"Hypothesis:", d.Hypothesis},
+		{"Scope:", d.Scope},
+		{"Allowed Faults:", d.AllowedFaults},
+		{"Abort Conditions:", d.AbortConditions},
+		{"Rollback:", d.Rollback},
+	}
+	for _, f := range experiment {
+		if f.value != nil {
+			line(f.label, text(*f.value))
+		}
+	}
+}
+
+// runbookLabel names the runbook of a procedure test by its key and title, which
+// 'oba kazan runbook get' takes, or by its id when the runbook was deleted.
+func runbookLabel(d client.TicketDrill) string {
+	if d.RunbookKey == nil {
+		return *d.RunbookID + " (deleted)"
+	}
+	title := ""
+	if d.RunbookTitle != nil {
+		title = " " + cell(*d.RunbookTitle)
+	}
+	return cell(*d.RunbookKey) + title
+}
+
+// ticketLink names a linked ticket by its key, else by its id when the ticket is gone; empty when
+// there is no link.
+func ticketLink(key, id *string) string {
+	if key != nil {
+		return cell(*key)
+	}
+	if id != nil {
+		return *id + " (deleted)"
 	}
 	return ""
 }

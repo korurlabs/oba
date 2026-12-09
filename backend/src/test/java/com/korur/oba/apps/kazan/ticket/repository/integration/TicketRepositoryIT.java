@@ -8,11 +8,14 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 // 2. Third-party
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -27,6 +30,7 @@ import com.korur.oba.apps.kazan.ticket.dto.request.AllTicketQueryRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketQueryRequest;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
+import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.apps.kazan.ticket.specification.TicketSpecification;
@@ -54,10 +58,15 @@ class TicketRepositoryIT extends ObaIntegrationTest {
     private final List<UUID> userIds = new ArrayList<>();
     private final Map<UUID, UUID> backlogIdByBoardId = new HashMap<>();
 
+    private final List<UUID> runbookIds = new ArrayList<>();
+
     @AfterEach
     void cleanUp() {
         for (UUID id : ticketIds) {
             jdbc.update("DELETE FROM kazan.tickets WHERE id = ?", id);
+        }
+        for (UUID id : runbookIds) {
+            jdbc.update("DELETE FROM kazan.runbooks WHERE id = ?", id);
         }
         for (UUID id : boardIds) {
             jdbc.update("DELETE FROM kazan.boards WHERE id = ?", id);
@@ -264,5 +273,77 @@ class TicketRepositoryIT extends ObaIntegrationTest {
         List<String> javaOrder = Arrays.stream(TicketPriority.values()).map(Enum::name).toList();
 
         assertEquals(javaOrder, databaseOrder);
+    }
+
+    private UUID organizationOf(UUID boardId) {
+        return jdbc.queryForObject("SELECT organization_id FROM kazan.boards WHERE id = ?", UUID.class, boardId);
+    }
+
+    private UUID insertRunbook(UUID organizationId) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO kazan.runbooks (id, organization_id, number, key, title)
+                VALUES (?, ?, 1, 'KRBK-01', 'itest runbook')
+                """, id, organizationId);
+        runbookIds.add(id);
+        return id;
+    }
+
+    private UUID insertDrillTicket(UUID boardId, UUID userId, UUID runbookId, String key, String status,
+                                   boolean deleted, Instant createdAt) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO kazan.tickets (id, title, key, type, status, mission_rank, board_id, created_by_id,
+                                           deleted, created_at, drill_type, drill_runbook_id)
+                VALUES (?, 'itest drill', ?, 'DRILL'::kazan_ticket_type_enum, ?::kazan_ticket_status_enum,
+                        'M'::kazan_mission_rank_enum, ?, ?, ?, ?, 'PROCEDURE_TEST'::kazan_ticket_drill_type_enum, ?)
+                """, id, key, status, boardId, userId, deleted, Timestamp.from(createdAt), runbookId);
+        ticketIds.add(id);
+        return id;
+    }
+
+    @Test
+    void findOpenDrillKeys_keepsOnlyLiveOpenDrillsOfTheOrganization_oldestFirst() {
+        // Arrange: a runbook with an older and a newer open drill, a DONE drill, a deleted drill, and a drill on a
+        // board of another organization that points at the same runbook.
+        UUID board = insertBoard();
+        UUID otherBoard = insertBoard();
+        UUID user = insertUser();
+        UUID organization = organizationOf(board);
+        UUID runbook = insertRunbook(organization);
+        Instant start = Instant.parse("2026-12-01T09:00:00Z");
+        insertDrillTicket(board, user, runbook, "ITEST-NEWER", "IN_PROGRESS", false, start.plusSeconds(60));
+        insertDrillTicket(board, user, runbook, "ITEST-OLDER", "TODO", false, start);
+        insertDrillTicket(board, user, runbook, "ITEST-DONE", "DONE", false, start.plusSeconds(120));
+        insertDrillTicket(board, user, runbook, "ITEST-DELETED", "TODO", true, start.plusSeconds(180));
+        insertDrillTicket(otherBoard, user, runbook, "ITEST-FOREIGN", "TODO", false, start.plusSeconds(240));
+
+        // Act
+        List<String> keys = ticketRepository.findKeysByOrganizationIdAndDrillRunbookIdAndStatusNot(
+                organization, runbook, TicketStatus.DONE);
+
+        // Assert: the open, live drills of the organization, oldest first.
+        assertEquals(List.of("ITEST-OLDER", "ITEST-NEWER"), keys);
+    }
+
+    @Test
+    void findById_incidentReviewColumns_loadIntoIncidentDetails() {
+        // Arrange: an incident whose review is written and a feature with no incident details at all.
+        UUID board = insertBoard();
+        UUID user = insertUser();
+        UUID incident = insertTicket(board, user, "INCIDENT");
+        jdbc.update("UPDATE kazan.tickets SET rca = ?, lessons_learned = ? WHERE id = ?",
+                "Disk full", "Alert at 80 percent", incident);
+        UUID feature = insertTicket(board, user, "FEATURE");
+
+        // Act
+        Ticket loadedIncident = ticketRepository.findById(incident).orElseThrow();
+        Ticket loadedFeature = ticketRepository.findById(feature).orElseThrow();
+
+        // Assert: the review columns are the incident details, and a ticket without any has none.
+        assertEquals("Disk full", loadedIncident.getIncident().getRca());
+        assertEquals("Alert at 80 percent", loadedIncident.getIncident().getLessonsLearned());
+        assertNull(loadedIncident.getIncident().getIncidentKey());
+        assertNull(loadedFeature.getIncident());
     }
 }

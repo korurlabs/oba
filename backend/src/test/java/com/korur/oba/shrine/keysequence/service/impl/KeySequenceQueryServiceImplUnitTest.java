@@ -104,7 +104,8 @@ class KeySequenceQueryServiceImplUnitTest {
                 "RISK, KRSK",
                 "EVIDENCE, KEVD",
                 "POLICY, KPOL",
-                "VULNERABILITY, KVE"
+                "VULNERABILITY, KVE",
+                "RUNBOOK, KRBK"
         })
         @DisplayName("An organization that never saved a prefix for a kind reads the kind's default prefix")
         void noSavedPrefix_readsTheDefaultOfTheKind(KeySequenceKind kind, String defaultPrefix) {
@@ -143,7 +144,7 @@ class KeySequenceQueryServiceImplUnitTest {
             assertThat(prefixes).extracting(KeySequencePrefixResponse::kind)
                     .containsExactly(KeySequenceKind.values());
             assertThat(prefixes).extracting(KeySequencePrefixResponse::prefix)
-                    .containsExactly("KCTL", "KAST", "KRSK", "KEVD", "POLX", "KVE");
+                    .containsExactly("KCTL", "KAST", "KRSK", "KEVD", "POLX", "KVE", "KRBK");
         }
     }
 }

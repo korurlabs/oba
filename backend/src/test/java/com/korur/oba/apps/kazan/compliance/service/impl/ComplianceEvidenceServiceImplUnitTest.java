@@ -44,6 +44,7 @@ import com.korur.oba.apps.kazan.compliance.validator.ComplianceEvidenceValidator
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.pullrequest.entity.PullRequestShare;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -309,6 +310,37 @@ class ComplianceEvidenceServiceImplUnitTest {
 
         /**
          * Purpose:
+         * Pins that a drill item cites the drill ticket through the drill ticket check, not the plain ticket check.
+         *
+         * Bigger picture:
+         * A person proves a drill by citing the drill ticket they ran; only a DRILL ticket may back such an item.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-08
+         * @updated 2026-12-08
+         */
+        @Test
+        @DisplayName("A drill item cites the drill ticket the caller may see")
+        void drillEvidence_setsTheDrillTicket() {
+            // Arrange: the caller may see the drill ticket, and the key prefix is EVD.
+            Ticket ticket = Ticket.builder().id(sourceId).build();
+            when(evidenceValidator.ensureDrillTicket(user.getId(), organizationId, sourceId)).thenReturn(ticket);
+            when(settingQueryService.getPrefix(organizationId, KeySequenceKind.EVIDENCE)).thenReturn("EVD");
+
+            // Act: the admin records the drill ticket as evidence.
+            service.createEvidence(user, organizationId,
+                    aCreateRequest(ComplianceEvidenceType.DRILL, null, sourceId, null));
+
+            // Assert: the saved item is a DRILL item that cites the ticket, checked as a drill ticket only.
+            ComplianceEvidence evidence = theSavedEvidence();
+            assertThat(evidence.getType()).isEqualTo(ComplianceEvidenceType.DRILL);
+            assertThat(evidence.getTicketId()).isEqualTo(ticket.getId());
+            verify(evidenceValidator, never()).ensureTicket(any(), any(), any());
+        }
+
+        /**
+         * Purpose:
          * Pins that a file item sets no source and looks none up.
          *
          * Bigger picture:
@@ -568,6 +600,45 @@ class ComplianceEvidenceServiceImplUnitTest {
             ComplianceEvidence updatedEvidence = theSavedEvidence();
             assertThat(updatedEvidence.getTitle()).isEqualTo("Audit logs");
             assertThat(updatedEvidence.getDescription()).isEqualTo("Shipped to the SIEM");
+        }
+
+        /**
+         * Purpose:
+         * Pins that a DRILL edit checks its control list against the drill ticket's control before the links change.
+         *
+         * Bigger picture:
+         * Drill evidence proves the control its drill tests, so an edit must not drop that control.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @Test
+        @DisplayName("A DRILL edit checks that the drill's control stays listed before replacing the links")
+        void drillEvidence_checksTheDrillControlBeforeTheLinks() {
+            // Arrange: EVD-01 is a DRILL item; the drill ticket tests one control, which the edit lists.
+            ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId).organizationId(organizationId)
+                    .key("EVD-01").type(ComplianceEvidenceType.DRILL).build();
+            UUID controlId = UUID.randomUUID();
+            Ticket ticket = Ticket.builder().id(sourceId).type(TicketType.DRILL).controlId(controlId).build();
+            ComplianceControl control = ComplianceControl.builder().id(controlId).build();
+            List<UUID> controlIds = List.of(controlId);
+            when(evidenceValidator.ensureEvidenceExists(organizationId, evidenceId)).thenReturn(evidence);
+            when(evidenceValidator.ensureDrillTicket(user.getId(), organizationId, sourceId)).thenReturn(ticket);
+            when(evidenceValidator.ensureControlsExist(organizationId, controlIds)).thenReturn(List.of(control));
+
+            // Act
+            service.updateEvidence(user, organizationId, evidenceId,
+                    anUpdateRequest(ComplianceEvidenceType.DRILL, null, sourceId, null, controlIds, 0L));
+
+            // Assert: the control list was checked against the drill before the links were replaced.
+            InOrder order = inOrder(evidenceValidator);
+            order.verify(evidenceValidator).ensureDrillControlListed(ticket, controlIds);
+            order.verify(evidenceValidator).ensureControlsExist(organizationId, controlIds);
+            ComplianceEvidence updatedEvidence = theSavedEvidence();
+            assertThat(updatedEvidence.getTicketId()).isEqualTo(sourceId);
+            assertThat(updatedEvidence.getControls()).containsExactly(control);
         }
     }
 

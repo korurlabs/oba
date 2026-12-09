@@ -231,7 +231,8 @@
       "IMPROVEMENT": "İyileştirme",
       "INCIDENT": "Olay",
       "PROBLEM": "Problem",
-      "REFACTOR": "Yeniden düzenleme"
+      "REFACTOR": "Yeniden düzenleme",
+      "DRILL": "Tatbikat"
     },
     "priority": {
       "LOWEST": "En Düşük",
@@ -328,6 +329,7 @@
       "reviewer": "İnceleyen",
       "key": "Anahtar",
       "type": "Tür",
+      "drillType": "Tatbikat türü",
       "title": "Başlık",
       "priority": "Öncelik",
       "assignee": "Atanan",
@@ -419,6 +421,51 @@
       "subTicketsMoveDesc": "Bu biletin alt biletleri olarak kalır ve kendi alt biletleriyle birlikte yeni {prefix} anahtarları alır.",
       "subTicketsDetach": "Onları üst bilet olmadan {board} panosunda bırak",
       "subTicketsDetachDesc": "Mevcut panoda bağımsız bilet olurlar; anahtarlarını, sprintlerini ve kendi alt biletlerini korurlar. Backlog'dakiler To Do olur."
+    },
+    "drill": {
+      "section": "Tatbikat",
+      "type": "Tatbikat türü",
+      "typePlaceholder": "Bir tatbikat türü seçin",
+      "runbook": "Runbook",
+      "runbookPlaceholder": "Bir runbook seçin",
+      "interval": "Tekrar (ay)",
+      "intervalPlaceholder": "Tek seferlik",
+      "intervalHint": "Bu tatbikat bittiğinde sonraki tatbikat biletinin son tarihi bu kadar ay sonradır. Tek seferlik bir tatbikat için boş bırakın.",
+      "hypothesis": "Hipotez",
+      "hypothesisPlaceholder": "Örneğin: bir veritabanı düğümü kapalıyken ödeme sayfası 2 saniye içinde yanıt vermeye devam eder.",
+      "scope": "Kapsam",
+      "scopePlaceholder": "Örneğin: yalnızca staging kümesi, sipariş ve ödeme servisleri.",
+      "allowedFaults": "İzin verilen arızalar",
+      "allowedFaultsPlaceholder": "Örneğin: bir düğümü durdurmak, pod'ları sonlandırmak, 500 ms ağ gecikmesi eklemek.",
+      "abortConditions": "Durdurma koşulları",
+      "abortConditionsPlaceholder": "Örneğin: hata oranı %5'i geçerse veya bir müşteri arıza bildirirse durdurun.",
+      "rollback": "Geri alma",
+      "rollbackPlaceholder": "Örneğin: durdurulan düğümü yeniden başlatın ve gecikme kuralını kaldırın, ardından durum sayfasını kontrol edin.",
+      "previousTicket": "Önceki tatbikat",
+      "nextTicket": "Sonraki tatbikat",
+      "deletedRunbook": "Silinmiş runbook",
+      "listsLoadError": "Runbook'lar yüklenemedi. Tekrar denemek için sayfayı yenileyin.",
+      "intervalRange": "1 ile 36 arasında tam bir ay sayısı girin.",
+      "typeRequired": "Bir tatbikat türü seçin.",
+      "runbookRequired": "Bir runbook seçin.",
+      "hypothesisRequired": "Hipotezi yazın.",
+      "scopeRequired": "Kapsamı yazın.",
+      "allowedFaultsRequired": "İzin verilen arızaları yazın.",
+      "abortConditionsRequired": "Durdurma koşullarını yazın.",
+      "rollbackRequired": "Geri alma adımlarını yazın.",
+      "hypothesisTooLong": "Hipotez en fazla 2000 karakter olabilir.",
+      "scopeTooLong": "Kapsam en fazla 5000 karakter olabilir.",
+      "allowedFaultsTooLong": "İzin verilen arızalar en fazla 2000 karakter olabilir.",
+      "abortConditionsTooLong": "Durdurma koşulları en fazla 2000 karakter olabilir.",
+      "rollbackTooLong": "Geri alma en fazla 5000 karakter olabilir.",
+      "types": {
+        "PROCEDURE_TEST": "Prosedür testi",
+        "CHAOS_EXPERIMENT": "Kaos deneyi"
+      },
+      "typeHints": {
+        "PROCEDURE_TEST": "Bu görevi doğru yapabiliyor muyuz? Yedekten geri yükleme veya sertifika yenileme gibi bir runbook'u izler.",
+        "CHAOS_EXPERIMENT": "Bu bozulduğunda sistem ayakta kalıyor mu? Bir düğümü durdurmak veya gecikme eklemek gibi bir deneyi tanımlar."
+      }
     }
   },
   "sprint": {
@@ -1035,8 +1082,8 @@
     "incidents": "Olaylar",
     "vulnerabilities": "Zafiyetler",
     "disasterDrills": "Afet Tatbikatları",
+    "runbooks": "Runbook'lar",
     "backupRuns": "Yedekler",
-    "chaosEngineering": "Kaos Mühendisliği",
     "compliance": "Uyum",
     "complianceScore": "Puan",
     "complianceScoreHint": "Genel bakış: uyum puanı ve çerçeve hazırlığı",
@@ -1549,9 +1596,105 @@
   },
   "disasterDrills": {
     "title": "Afet Tatbikatları",
-    "description": "Bir kesintiden sonra işinizin kurtarılabildiğini kanıtlayan planlı tatbikatlar; senaryoları, tarihleri ve sonuçlarıyla.",
+    "description": "Panolarınızdaki tatbikat biletleri: bir runbook'un işinizi kurtardığını kanıtlayan planlı tatbikatlar ve kanıtladıkları kontroller.",
     "emptyTitle": "Henüz afet tatbikatı yok",
-    "emptyDescription": "Planladığınız ve yaptığınız afet tatbikatları burada görünecek."
+    "emptyDescription": "Bir panoda Tatbikat türünde bir bilet oluşturun, burada görünür.",
+    "noAccess": {
+      "title": "Afet tatbikatları organizasyon üyeleri içindir",
+      "description": "{organization} içinde misafirsiniz ve misafirler afet tatbikatlarını görmez. Organizasyonun sahibi veya yöneticisi sizi Ulak'ta üye yapabilir."
+    }
+  },
+  "runbooks": {
+    "title": "Runbook'lar",
+    "description": "Afet tatbikatlarınızın kanıtladığı adım adım prosedürler, her biri kendi anahtarıyla.",
+    "emptyTitle": "Henüz runbook yok",
+    "emptyDescription": "Bir sistemi kurtaran adımlarla bir runbook yazın, tatbikatlar onu çalıştırabilsin.",
+    "emptyDescriptionReader": "Runbook'ları organizasyonun sahibi veya yöneticisi yazar.",
+    "emptyFiltered": "Bu aramaya uyan runbook yok",
+    "add": "Yeni runbook",
+    "addDescription": "Anahtar kaydettiğinizde verilir ve hiç değişmez.",
+    "editTitle": "{key} düzenle",
+    "editDescription": "Başlığı, açıklamayı veya adımları değiştirin. Adımlar gösterilen sırayla kaydedilir.",
+    "edit": "Düzenle",
+    "delete": "Sil",
+    "deleteTitle": "{key} silinsin mi?",
+    "deleteConfirm": "{key} \"{title}\" tüm listelerden kalkar. Anahtarı başka bir runbook'a verilmez.",
+    "backToList": "Tüm runbook'lar",
+    "editorUnknown": "Bilinmiyor",
+    "stepCount": "{count, plural, one {# adım} other {# adım}}",
+    "stepLimit": "{count} / {max}",
+    "stepNumber": "Adım {number}",
+    "addStep": "Adım ekle",
+    "stepsFull": "Bir runbook'ta en fazla {max} adım olur",
+    "moveStepUp": "Adım {number} yukarı taşı",
+    "moveStepDown": "Adım {number} aşağı taşı",
+    "removeStep": "Adım {number} kaldır",
+    "columns": {
+      "key": "Anahtar",
+      "title": "Başlık",
+      "steps": "Adımlar",
+      "updatedAt": "Güncellendi"
+    },
+    "fields": {
+      "title": "Başlık",
+      "description": "Açıklama",
+      "descriptionHint": "Amaç, kapsam ve ön koşullar, Markdown ile.",
+      "steps": "Adımlar",
+      "stepTitle": "Adım başlığı",
+      "instructions": "Talimatlar",
+      "command": "Komut",
+      "commandHint": "İsteğe bağlı. Ajanın bu adım için çalıştırdığı kabuk komutu.",
+      "expectedOutcome": "Beklenen sonuç"
+    },
+    "detail": {
+      "updatedAt": "Güncellendi",
+      "updatedBy": "Güncelleyen",
+      "noDescription": "Açıklama yok."
+    },
+    "filter": {
+      "search": "Anahtar veya başlık ara",
+      "clearKey": "Yalnızca {key} değil, tüm runbook'ları göster",
+      "clear": "Aramayı temizle"
+    },
+    "inUse": {
+      "description": "{key} hâlâ kullanılıyor. Önce bu açık tatbikat biletlerini ve zafiyetleri başka bir runbook'a yönlendirin, sonra silin.",
+      "tickets": "Açık tatbikat biletleri",
+      "vulnerabilities": "Zafiyetler"
+    },
+    "notFound": {
+      "title": "Runbook bulunamadı",
+      "description": "Bu runbook silindi veya başka bir organizasyona ait."
+    },
+    "toast": {
+      "created": "{key} oluşturuldu",
+      "updated": "Runbook güncellendi",
+      "deleted": "Runbook silindi",
+      "saveError": "Runbook kaydedilemedi",
+      "deleteError": "Runbook silinemedi"
+    },
+    "errors": {
+      "notFound": "Bu runbook artık yok.",
+      "versionOutdated": "Bu runbook'u bu arada başka biri değiştirdi. Yeniden yüklendi; değişikliğinizi tekrar uygulayın.",
+      "inUse": "Açık tatbikat biletleri veya zafiyetler bu runbook'u kullanıyor. Önce onları başka bir runbook'a yönlendirin.",
+      "notAllowed": "Bu organizasyondaki rolünüz buna izin vermiyor.",
+      "invalid": "Bir alan geçerli değil. Değerleri kontrol edip tekrar deneyin.",
+      "titleRequired": "Bir başlık girin.",
+      "titleTooLong": "Başlık en fazla 255 karakter olabilir.",
+      "descriptionTooLong": "Açıklama en fazla 20000 karakter olabilir.",
+      "stepsRequired": "En az bir adım ekleyin.",
+      "stepsTooMany": "Bir runbook'ta en fazla 50 adım olur.",
+      "stepTitleRequired": "Bir adım başlığı girin.",
+      "stepTitleTooLong": "Adım başlığı en fazla 255 karakter olabilir.",
+      "instructionsRequired": "Talimatları girin.",
+      "instructionsTooLong": "Talimatlar en fazla 5000 karakter olabilir.",
+      "commandTooLong": "Komut en fazla 5000 karakter olabilir.",
+      "expectedOutcomeRequired": "Beklenen sonucu girin.",
+      "expectedOutcomeTooLong": "Beklenen sonuç en fazla 1000 karakter olabilir."
+    },
+    "noAccess": {
+      "title": "Runbook'lar organizasyon üyeleri içindir",
+      "description": "{organization} içinde misafirsiniz ve misafirler runbook'ları görmez. Organizasyonun sahibi veya yöneticisi sizi Ulak'ta üye yapabilir."
+    }
   },
   "backupRuns": {
     "title": "Yedekler",
@@ -1793,12 +1936,6 @@
       "vaultAdded": "{vault} kasasından {count, plural, one {# kaynak} other {# kaynak}} eklendi",
       "vaultAddedNone": "{vault} takip ediliyor. Şu an yeni bir depolama hesabını yedeklemiyor; yenileri bir sonraki saatlik kontrolde görünür."
     }
-  },
-  "chaosEngineering": {
-    "title": "Kaos Mühendisliği",
-    "description": "Zayıf noktaları gerçek bir kesintiden önce bulmak için sistemlerinize bilerek verdiğiniz kontrollü arızalar.",
-    "emptyTitle": "Henüz kaos deneyi yok",
-    "emptyDescription": "Kaos deneyleri ve sonuçları burada görünecek."
   },
   "compliance": {
     "title": "Uyum Puanı",
@@ -2529,6 +2666,7 @@
         "pullRequestHint": "Kazan'daki pull request'in bağlantısını veya kimliğini yapıştırın.",
         "ticket": "Talep",
         "ticketPlaceholder": "Anahtar veya başlığa göre arayın",
+        "drillTicket": "Tatbikat talebi",
         "backupRun": "Yedekleme çalışması",
         "backupRunPlaceholder": "Bir yedekleme çalışması seçin",
         "files": "Dosyalar",
@@ -2541,6 +2679,7 @@
       "types": {
         "PULL_REQUEST": "Pull request",
         "TICKET": "Talep",
+        "DRILL": "Tatbikat",
         "BACKUP_RUN": "Yedekleme çalışması",
         "FILE": "Dosya"
       },
@@ -2550,6 +2689,7 @@
         "validUntilBeforeCollected": "Geçerlilik sonu, toplanma tarihinden önce olamaz.",
         "pullRequestRequired": "Kazan pull request bağlantısını veya kimliğini yapıştırın.",
         "ticketRequired": "Bir talep seçin.",
+        "drillTicketRequired": "Bir tatbikat talebi seçin.",
         "backupRunRequired": "Bir yedekleme çalışması seçin.",
         "fileRequired": "En az bir dosya ekleyin.",
         "tooManyControls": "Çok fazla kontrol bağlı.",
@@ -2560,6 +2700,9 @@
         "sourceInvalid": "Kaynak türle eşleşmiyor veya bu organizasyona ait değil.",
         "validityInvalid": "Geçerlilik bitişi toplama tarihinden önce olamaz.",
         "controlNotFound": "Bağlı bir kontrol artık yok.",
+        "drillTicketInvalid": "Bu organizasyona ait bir tatbikat talebi seçin. Bu talep bir tatbikat değil veya onu göremiyorsunuz.",
+        "ticketIsDrill": "Bu talep bir tatbikat. Onu, tatbikatın sınadığı kontrolü koruyan Tatbikat türünde bir kanıt olarak kaydedin.",
+        "drillControlMissing": "Bir tatbikat kanıtı, tatbikat talebinin sınadığı kontrolü korumalıdır. O kontrolü yeniden ekleyin.",
         "stale": "Bu kanıt başka biri tarafından değiştirildi. En son sürüm yüklendi; değişikliğinizi yeniden yapın."
       },
       "toast": {

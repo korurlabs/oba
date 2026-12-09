@@ -55,14 +55,29 @@ func TestReadScopeTrimsAndSkipsBlankLines(t *testing.T) {
 	}
 }
 
-// TestReadScopeRefusesWhatTheAPIRefuses checks that ReadScope refuses a scope without a path, with
-// more paths than the API takes, or with a path longer than the API takes, before anything is sent.
+// TestReadScopeOfBlankLinesIsEmpty checks that a file of blank lines, or an empty file, gives an
+// empty scope that is not nil, so that the plan request sends [] rather than null.
+func TestReadScopeOfBlankLinesIsEmpty(t *testing.T) {
+	for name, content := range map[string]string{"blank lines": "\n \r\n\t\n", "empty file": ""} {
+		t.Run(name, func(t *testing.T) {
+			got, err := ReadScope(writeFile(t, content))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got == nil || len(got) != 0 {
+				t.Fatalf("got %#v, want an empty, non-nil scope", got)
+			}
+		})
+	}
+}
+
+// TestReadScopeRefusesWhatTheAPIRefuses checks that ReadScope refuses a scope with more paths than
+// the API takes, or with a path longer than the API takes, before anything is sent.
 func TestReadScopeRefusesWhatTheAPIRefuses(t *testing.T) {
 	cases := map[string]struct {
 		content string
 		want    string
 	}{
-		"no path":       {"\n \n", "names no path"},
 		"too many":      {strings.Repeat("a.go\n", MaxScopeEntries+1), "names 201 paths; the API takes at most 200"},
 		"path too long": {strings.Repeat("a", MaxScopeEntryLength+1) + "\n", "has 501 UTF-16 code units; the API takes at most 500"},
 	}

@@ -806,4 +806,40 @@ class ComplianceRiskQueryServiceImplUnitTest {
             verify(riskRepository, never()).findVulnerabilityLinksByVulnerabilityIds(any(), anyCollection());
         }
     }
+
+    @Nested
+    @DisplayName("Reading risks by ID for another domain")
+    class GetEntitiesByIds {
+
+        @Test
+        @DisplayName("Only the live risks of the organization are returned, by number")
+        void mixedRisks_returnsThoseOfTheOrganizationByNumber() {
+            // Arrange: two risks of the organization out of order and one of another organization.
+            ComplianceRisk second = ComplianceRisk.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                    .number(2).key("KRSK-02").build();
+            ComplianceRisk first = ComplianceRisk.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                    .number(1).key("KRSK-01").build();
+            ComplianceRisk foreign = ComplianceRisk.builder().id(UUID.randomUUID()).organizationId(UUID.randomUUID())
+                    .number(1).key("KRSK-01").build();
+            when(riskRepository.findAllById(anyCollection())).thenReturn(List.of(second, foreign, first));
+
+            // Act
+            List<ComplianceRisk> result = service.getEntitiesByIds(organizationId,
+                    List.of(second.getId(), foreign.getId(), first.getId()));
+
+            // Assert
+            assertThat(result).containsExactly(first, second);
+        }
+
+        @Test
+        @DisplayName("No IDs read no risks")
+        void noIds_returnsEmptyWithoutQuery() {
+            // Act
+            List<ComplianceRisk> result = service.getEntitiesByIds(organizationId, List.of());
+
+            // Assert
+            assertThat(result).isEmpty();
+            verify(riskRepository, never()).findAllById(anyCollection());
+        }
+    }
 }

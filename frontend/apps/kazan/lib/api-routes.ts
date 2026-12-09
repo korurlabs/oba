@@ -113,6 +113,10 @@ export const API_ROUTES = {
     detail: (vulnerabilityId: string) => `/kazan/vulnerabilities/${vulnerabilityId}`,
     status: (vulnerabilityId: string) => `/kazan/vulnerabilities/${vulnerabilityId}/status`,
   },
+  runbooks: {
+    list: "/kazan/runbooks",
+    detail: (runbookId: string) => `/kazan/runbooks/${runbookId}`,
+  },
   backups: {
     sources: "/kazan/backup-sources",
     source: (sourceId: string) => `/kazan/backup-sources/${sourceId}`,

@@ -128,12 +128,36 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // Risks and controls attach only to inventory assets, so a find waiting for review, a part or an ignored find is no target.
     VAL_COMPLIANCE_ASSET_NOT_KEYED("KAZ_VAL_080", "Link only assets of the inventory: hand-made assets or finds reviewed as in scope.", ExceptionCategory.VAL),
 
+    // A vulnerability may only name a live runbook of its own organization.
+    VAL_RUNBOOK_NOT_FOUND("KAZ_VAL_081", "The runbook must be a runbook of this organization.", ExceptionCategory.VAL),
+
+    // A DRILL ticket names the kind of test it is; the type decides what else the drill needs.
+    VAL_TICKET_DRILL_REQUIRED("KAZ_VAL_084", "A Drill ticket needs a drill type.", ExceptionCategory.VAL),
+
+    // Drill details describe a drill only, so another type carries none of them.
+    VAL_TICKET_DRILL_NOT_ALLOWED("KAZ_VAL_085", "Only a Drill ticket has drill details.", ExceptionCategory.VAL),
+
     // A vulnerability names only active inventory assets of its own organization; one linked before it was retired stays.
     VAL_VULNERABILITY_ASSET_NOT_LINKABLE("KAZ_VAL_086", "Link only active inventory assets of this organization.", ExceptionCategory.VAL),
     // A backup source is read in Azure through its asset, so it can follow only an active asset of the kind its system backs up.
     VAL_BACKUP_SOURCE_ASSET_NOT_FOLLOWABLE("KAZ_VAL_089", "Follow only an active asset of this organization of the kind the backup reads, such as a discovered PostgreSQL server. Run asset discovery first if it is missing.", ExceptionCategory.VAL),
     // A ticket may only implement a control of its own organization, so the work behind a control never points at a foreign record.
     VAL_TICKET_CONTROL_NOT_FOUND("KAZ_VAL_090", "The control must be a control of this organization.", ExceptionCategory.VAL),
+
+    // Drill evidence proves that a drill was run, so it must cite a drill ticket the person can see in the organization.
+    VAL_COMPLIANCE_EVIDENCE_DRILL_TICKET_INVALID("KAZ_VAL_087", "Drill evidence must cite a Drill ticket of this organization.", ExceptionCategory.VAL),
+
+    // A drill is proven by DRILL evidence only, so a drill ticket is never cited as plain ticket evidence beside it.
+    VAL_COMPLIANCE_EVIDENCE_TICKET_IS_DRILL("KAZ_VAL_091", "This ticket is a drill. Record it as Drill evidence instead.", ExceptionCategory.VAL),
+
+    // Drill evidence proves the control the drill ticket exercises, so it must list that control; it may add others.
+    VAL_COMPLIANCE_EVIDENCE_DRILL_CONTROL_MISSING("KAZ_VAL_092", "Drill evidence must include the control of its drill ticket.", ExceptionCategory.VAL),
+
+    // The drill type decides what the drill needs: a procedure test its runbook, a chaos experiment its five experiment fields.
+    VAL_TICKET_DRILL_FIELDS_REQUIRED("KAZ_VAL_093", "This drill type needs more fields: a procedure test its runbook, a chaos experiment its hypothesis, scope, allowed faults, abort conditions and rollback.", ExceptionCategory.VAL),
+
+    // The drill type decides what the drill may carry, so a field of another type is refused rather than dropped.
+    VAL_TICKET_DRILL_FIELDS_NOT_ALLOWED("KAZ_VAL_094", "This drill type does not take these fields: a runbook only on a procedure test, the experiment fields only on a chaos experiment.", ExceptionCategory.VAL),
 
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),
@@ -181,6 +205,9 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // A backup vault that is no longer followed, because its last live source was removed meanwhile.
     NOT_BACKUP_VAULT_FOUND("KAZ_NOT_031", "Backup vault not found.", ExceptionCategory.NOT),
 
+    // A runbook ID that matches no live runbook of the organization.
+    NOT_RUNBOOK_FOUND("KAZ_NOT_032", "Runbook not found.", ExceptionCategory.NOT),
+
     // ── State (KAZ_STA) ─────────────────────────────────────────────────────
     STA_SPRINT_ALREADY_COMPLETED("KAZ_STA_001", "Sprint is already completed.", ExceptionCategory.STA),
     STA_SPRINT_ALREADY_ACTIVE("KAZ_STA_002", "Sprint is already active.", ExceptionCategory.STA),
@@ -226,10 +253,14 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_COMPLIANCE_POLICY_VERSION_OUTDATED("KAZ_STA_035", "The policy was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
     // Evidence must cite a backup that finished successfully; a run in progress or failed proves no backup.
     STA_BACKUP_RUN_NOT_COMPLETED("KAZ_STA_036", "Only a completed backup run can be cited as evidence.", ExceptionCategory.STA),
+    // A write of a runbook names the version it read; another stored version means someone changed it since.
+    STA_RUNBOOK_VERSION_OUTDATED("KAZ_STA_037", "The runbook was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
     // Deleting the asset would leave its backup sources without the Azure resource they are read by.
     STA_COMPLIANCE_ASSET_HAS_BACKUP_SOURCES("KAZ_STA_038", "Backup sources are read through this asset. Remove them first, or retire the asset instead.", ExceptionCategory.STA),
     // Stored as a vault's last error, never thrown: a storage account the vault backs up has no asset, so no source was added for it.
     STA_BACKUP_VAULT_RESOURCES_NOT_IN_INVENTORY("KAZ_STA_039", "The vault backs up storage accounts that are not in the asset inventory. Run asset discovery, then follow the vault again.", ExceptionCategory.STA),
+    // Deleting a runbook would leave the open drill tickets that rehearse it and the vulnerabilities it answers without their guide.
+    STA_RUNBOOK_IN_USE("KAZ_STA_040", "Open drill tickets or vulnerabilities use this runbook. Point them at another runbook first.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),

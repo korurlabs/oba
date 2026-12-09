@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import {
+  BookOpen,
   DatabaseBackup,
   GitPullRequest,
   House,
@@ -11,13 +12,15 @@ import {
   ShieldAlert,
   Siren,
   Ticket,
-  Tornado,
 } from "lucide-react";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { useChatChannelListRealtime } from "@/features/chat/hooks/use-chat-realtime";
 import { ChatChannelPurpose } from "@/features/chat/schemas";
 import { isBackupsClosed } from "@/features/backups/lib/backup-access";
 import { isComplianceClosed } from "@/features/compliance/lib/compliance-access";
+import { isDisasterDrillsClosed } from "@/features/disaster-drills/lib/disaster-drill-access";
+import { isRunbooksClosed } from "@/features/runbooks/lib/runbook-access";
+import { RUNBOOKS_PATH } from "@/features/runbooks/lib/runbook-routes";
 import { isVulnerabilitiesClosed } from "@/features/vulnerabilities/lib/vulnerability-access";
 import { BoardsNavItem } from "./sidebar-boards-nav";
 import { ChatChannelNavItem, ChatNavItem } from "./sidebar-chat-nav";
@@ -39,8 +42,10 @@ export interface KazanNavGroups {
 
 /**
  * The rows of Kazan's navigation, in the two labelled sections of the menu. The
- * Vulnerabilities, Backup Runs and Compliance rows are left out for a
- * guest of the organization, whom the API refuses all three; each channel row shows only once its channel
+ * Vulnerabilities, Runbooks, Backup Runs and Compliance rows are left out for a
+ * guest of the organization, whom the API refuses all four, and so is Disaster
+ * Drills, whose drills name the systems to recover; Runbooks follows
+ * Disaster Drills, whose drills run them. Each channel row shows only once its channel
  * exists. The chat rows follow channel changes on every page, not only in
  * the chat view.
  */
@@ -52,6 +57,8 @@ export function useKazanNavGroups(): KazanNavGroups {
   const complianceClosed = isComplianceClosed(me, me?.defaultOrganizationId);
   const vulnerabilitiesClosed = isVulnerabilitiesClosed(me, me?.defaultOrganizationId);
   const backupsClosed = isBackupsClosed(me, me?.defaultOrganizationId);
+  const runbooksClosed = isRunbooksClosed(me, me?.defaultOrganizationId);
+  const disasterDrillsClosed = isDisasterDrillsClosed(me, me?.defaultOrganizationId);
   useChatChannelListRealtime();
 
   const operations: KazanNavRow[] = [
@@ -74,10 +81,24 @@ export function useKazanNavGroups(): KazanNavGroups {
             ),
           },
         ]),
-    {
-      id: "disasterDrills",
-      node: <SidebarItem href="/disaster-drills" label={t("disasterDrills")} icon={LifeBuoy} />,
-    },
+    ...(disasterDrillsClosed
+      ? []
+      : [
+          {
+            id: "disasterDrills",
+            node: (
+              <SidebarItem href="/disaster-drills" label={t("disasterDrills")} icon={LifeBuoy} />
+            ),
+          },
+        ]),
+    ...(runbooksClosed
+      ? []
+      : [
+          {
+            id: "runbooks",
+            node: <SidebarItem href={RUNBOOKS_PATH} label={t("runbooks")} icon={BookOpen} />,
+          },
+        ]),
     ...(backupsClosed
       ? []
       : [
@@ -86,10 +107,6 @@ export function useKazanNavGroups(): KazanNavGroups {
             node: <SidebarItem href="/backup-runs" label={t("backupRuns")} icon={DatabaseBackup} />,
           },
         ]),
-    {
-      id: "chaosEngineering",
-      node: <SidebarItem href="/chaos-engineering" label={t("chaosEngineering")} icon={Tornado} />,
-    },
   ];
   if (!complianceClosed) {
     operations.push({

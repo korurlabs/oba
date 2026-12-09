@@ -22,6 +22,7 @@ import org.hibernate.exception.ConstraintViolationException;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -242,6 +243,58 @@ class AgentRunValidatorUnitTest {
                     assertThat(exception.getErrorValues())
                             .containsEntry(AgentRunConstant.FIELD_STATE, AgentRunState.CANCELLED.name());
                 });
+    }
+
+    @Nested
+    @DisplayName("Ensuring a plan names a file scope unless its ticket is a drill")
+    class EnsureFileScopeGiven {
+
+        private final AgentRun run = AgentRun.builder().id(UUID.randomUUID()).state(AgentRunState.RUNNING).build();
+
+        @Test
+        @DisplayName("An empty scope on a drill ticket passes")
+        void emptyScopeOnDrillTicket_passes() {
+            // Arrange: an empty file scope.
+            List<String> paths = List.of();
+
+            // Act and assert: the drill's plan is accepted.
+            assertThatCode(() -> validator.ensureFileScopeGiven(run, paths, true)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("An empty scope on a ticket that is not a drill is refused with KAY_AGW_043 naming the run")
+        void emptyScopeOnOtherTicket_throws422NamingTheRun() {
+            // Arrange: an empty file scope.
+            List<String> paths = List.of();
+
+            // Act and assert: the plan is refused, naming the run.
+            assertThatThrownBy(() -> validator.ensureFileScopeGiven(run, paths, false))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) -> {
+                        assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_043");
+                        assertThat(exception.getErrorValues())
+                                .containsEntry(AgentRunConstant.FIELD_RUN_ID, run.getId().toString());
+                    });
+        }
+
+        @Test
+        @DisplayName("A scope with entries passes on a ticket that is not a drill")
+        void scopeWithEntriesOnOtherTicket_passes() {
+            // Arrange: a scope of one directory.
+            List<String> paths = List.of("backend/src/");
+
+            // Act and assert: the plan is accepted.
+            assertThatCode(() -> validator.ensureFileScopeGiven(run, paths, false)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A scope with entries passes on a drill ticket")
+        void scopeWithEntriesOnDrillTicket_passes() {
+            // Arrange: a drill that runs a repository script names it.
+            List<String> paths = List.of("scripts/restore.sh");
+
+            // Act and assert: the plan is accepted.
+            assertThatCode(() -> validator.ensureFileScopeGiven(run, paths, true)).doesNotThrowAnyException();
+        }
     }
 
     @Nested

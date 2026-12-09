@@ -69,8 +69,12 @@ func Start(ctx context.Context, api *kayaclient.Client, runID, sessionID, sessio
 	return brief, data, err
 }
 
-// SubmitPlan stores a new plan version for the run.
+// SubmitPlan stores a new plan version for the run. A nil fileScope is sent as [], since the API
+// takes an empty scope for a drill ticket but refuses a missing one.
 func SubmitPlan(ctx context.Context, api *kayaclient.Client, runID, repository, content string, fileScope []string) (PlanVersion, json.RawMessage, error) {
+	if fileScope == nil {
+		fileScope = []string{}
+	}
 	data, err := api.AgentRunAction(ctx, runID, "plan", planRequest{Repository: repository, Content: content, FileScope: fileScope})
 	if err != nil {
 		return PlanVersion{}, nil, refusal(err)

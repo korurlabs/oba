@@ -5,6 +5,7 @@ package com.korur.oba.apps.kazan.ticket.dto.request;
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -39,7 +40,7 @@ public record TicketCreateRequest(
         String description,
 
         // Ticket type classification; INCIDENT uses the P1 to P3 priorities, every other type LOWEST to HIGHEST.
-        @Schema(description = "Ticket type: BUG, FEATURE, TECH_DEBT, IMPROVEMENT, INCIDENT, PROBLEM or REFACTOR. TASK is a deprecated alias of FEATURE and is stored as FEATURE", nullable = false)
+        @Schema(description = "Ticket type: BUG, FEATURE, TECH_DEBT, IMPROVEMENT, INCIDENT, PROBLEM, REFACTOR or DRILL. TASK is a deprecated alias of FEATURE and is stored as FEATURE. DRILL needs drill", nullable = false)
         @NotNull(message = "Ticket type is required")
         TicketType type,
 
@@ -111,6 +112,11 @@ public record TicketCreateRequest(
 
         // List of label identifiers to attach to this ticket.
         @Schema(description = "Label ids", nullable = true)
-        List<UUID> labelIds
+        List<UUID> labelIds,
+
+        // Drill details; sent only with type DRILL, which needs them.
+        @Schema(description = "Drill details; required for type DRILL and refused for any other type", nullable = true)
+        @Valid
+        TicketDrillRequest drill
 ) {
 }

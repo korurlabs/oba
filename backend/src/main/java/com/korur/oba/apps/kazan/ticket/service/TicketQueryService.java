@@ -12,6 +12,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.ticket.dto.internal.TicketComplianceLinksInternal;
 import com.korur.oba.apps.kazan.ticket.dto.request.AllTicketQueryRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketQueryRequest;
 import com.korur.oba.apps.kazan.ticket.dto.response.AllTicketListResponse;
@@ -39,6 +40,19 @@ public interface TicketQueryService {
      * Retrieves ticket details by board and id.
      */
     TicketDetailResponse getTicket(User user, UUID organizationId, UUID boardId, UUID ticketId);
+
+    /**
+     * Builds the detail response of a ticket the caller already loaded and checked. For a DRILL ticket it adds
+     * the drill details with the runbook's key and title, the previous and next drill tickets and the experiment
+     * fields of a chaos experiment; the control the drill exercises is the ticket's control. Every read and write
+     * of a ticket answers through it, so they all return the same fields.
+     *
+     * @param ticket          the ticket
+     * @param complianceLinks the control summaries of the ticket and its sub-tickets, read for the user the answer
+     *                        is for
+     * @return the ticket's detail
+     */
+    TicketDetailResponse toDetailResponse(Ticket ticket, TicketComplianceLinksInternal complianceLinks);
 
     /**
      * Loads a live ticket by id, from any board of any organization, sub-tickets included.
@@ -71,6 +85,27 @@ public interface TicketQueryService {
      * @return the live tickets found, in no particular order; a deleted or unknown id is absent
      */
     List<Ticket> findEntitiesByIds(Collection<UUID> ticketIds);
+
+    /**
+     * Names the open drill tickets of an organization that rehearse a runbook: live DRILL tickets that are not
+     * DONE, oldest first. The runbook domain refuses to delete a runbook while one is open, since its agent would
+     * lose the steps it works from; a DONE drill is history and does not hold the runbook back.
+     *
+     * @param organizationId the organization of the runbook
+     * @param runbookId      the runbook about to be deleted
+     * @return the keys of the open drill tickets, empty when none uses the runbook
+     */
+    List<String> getOpenDrillKeysByRunbookId(UUID organizationId, UUID runbookId);
+
+    /**
+     * Tells whether a live drill ticket follows the given one, that is a ticket whose previous drill ticket it
+     * is. A drill ticket has at most one live successor, so the completion of a drill ticket that is reopened
+     * and closed again opens none.
+     *
+     * @param previousTicketId the drill ticket that may have a successor
+     * @return true when a live ticket names it as its previous drill ticket
+     */
+    boolean hasLiveDrillSuccessor(UUID previousTicketId);
 
     /**
      * Counts the total number of tickets in a board.

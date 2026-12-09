@@ -126,6 +126,21 @@ class KazanAgentTicketReaderIT extends ObaIntegrationTest {
         return id;
     }
 
+    private UUID drillTicket(UUID ticketBoard, UUID ticketOrganization) {
+        UUID runbook = UUID.randomUUID();
+        jdbc.update("INSERT INTO kazan.runbooks (id, organization_id, number, key, title) "
+                + "VALUES (?, ?, 1, 'KRBK-01', 'Backup restore')", runbook, ticketOrganization);
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO kazan.tickets (id, title, description, key, type, status, mission_rank, board_id,
+                                           created_by_id, deleted, drill_type, drill_runbook_id)
+                VALUES (?, 'Restore the backup', 'Drill', ?, 'DRILL'::kazan_ticket_type_enum,
+                        'TODO'::kazan_ticket_status_enum, 'M'::kazan_mission_rank_enum, ?, ?, FALSE,
+                        'PROCEDURE_TEST'::kazan_ticket_drill_type_enum, ?)
+                """, id, "KEY-" + id, ticketBoard, creator, runbook);
+        return id;
+    }
+
     private void assign(UUID ticketId, UUID userId) {
         jdbc.update("INSERT INTO kazan.ticket_assignees (id, ticket_id, user_id) VALUES (?, ?, ?)",
                 UUID.randomUUID(), ticketId, userId);
@@ -146,10 +161,28 @@ class KazanAgentTicketReaderIT extends ObaIntegrationTest {
         UUID deleted = ticket(board, "TODO", true);
 
         assertThat(agentTicketReader.findLive(organization, live)).contains(new AgentTicketView(live, "KEY-" + live,
-                "Export the invoices", "As CSV", AgentTicketStage.IN_REVIEW, false, board, organization));
+                "Export the invoices", "As CSV", AgentTicketStage.IN_REVIEW, false, board, organization, false));
         assertThat(agentTicketReader.findLive(otherOrganization, live)).isEmpty();
         assertThat(agentTicketReader.findLive(organization, deleted)).isEmpty();
         assertThat(agentTicketReader.findLive(organization, null)).isEmpty();
+    }
+
+    /**
+     * The agent ticket query selects the type column: a DRILL ticket reads with the drill flag set and a FEATURE
+     * ticket with it clear, in the single and the batch read.
+     */
+    @Test
+    void findLive_drillTicket_setsTheDrillFlag() {
+        UUID drill = drillTicket(board, organization);
+        UUID feature = ticket(board, "TODO", false);
+
+        assertThat(agentTicketReader.findLive(organization, drill)).get().extracting(AgentTicketView::drill)
+                .isEqualTo(true);
+        assertThat(agentTicketReader.findLive(organization, feature)).get().extracting(AgentTicketView::drill)
+                .isEqualTo(false);
+        Map<UUID, AgentTicketView> found = agentTicketReader.findAllByIds(organization, List.of(drill, feature));
+        assertThat(found.get(drill).drill()).isTrue();
+        assertThat(found.get(feature).drill()).isFalse();
     }
 
     /**

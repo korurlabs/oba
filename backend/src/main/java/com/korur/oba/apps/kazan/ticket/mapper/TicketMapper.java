@@ -21,18 +21,22 @@ import com.korur.oba.apps.kazan.board.entity.Board;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.label.mapper.LabelMapper;
 import com.korur.oba.apps.kazan.milestone.entity.Milestone;
+import com.korur.oba.apps.kazan.runbook.entity.Runbook;
 import com.korur.oba.apps.kazan.project.mapper.ProjectMapper;
 import com.korur.oba.apps.kazan.ticket.dto.internal.TicketComplianceLinksInternal;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketCreateRequest;
+import com.korur.oba.apps.kazan.ticket.dto.request.TicketDrillRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.response.AllTicketListResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.HomeSummaryResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketDetailResponse;
+import com.korur.oba.apps.kazan.ticket.dto.response.TicketDrillResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketListResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketMilestoneResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketParentResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketSubTicketPlacementResponse;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
 import com.korur.oba.connect.azure.service.BlobUrlRewriterMapper;
 import com.korur.oba.shrine.identity.mapper.UserMapper;
 
@@ -54,7 +58,8 @@ import com.korur.oba.shrine.identity.mapper.UserMapper;
 public interface TicketMapper {
 
     /**
-     * Maps a ticket creation request to a new entity.
+     * Maps a ticket creation request to a new entity. The root cause analysis and lessons learned go into the
+     * incident details; the incident key is set only for a ticket a monitoring source opens.
      */
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "key", ignore = true)
@@ -77,6 +82,10 @@ public interface TicketMapper {
     @Mapping(target = "createdBySystemActor", ignore = true)
     @Mapping(target = "percentage", ignore = true)
     @Mapping(target = "completedAt", ignore = true)
+    @Mapping(target = "incident.incidentKey", ignore = true)
+    @Mapping(source = "rca", target = "incident.rca")
+    @Mapping(source = "lessonsLearned", target = "incident.lessonsLearned")
+    @Mapping(target = "drill", ignore = true)
     @Mapping(target = "controlId", ignore = true)
     Ticket toEntity(TicketCreateRequest request);
 
@@ -121,6 +130,7 @@ public interface TicketMapper {
      */
     @Mapping(source = "parentTicket.id", target = "parentTicketId")
     @Mapping(source = "ticketLabels", target = "labels")
+    @Mapping(source = "drill.type", target = "drillType")
     @Mapping(target = "subTickets", qualifiedByName = "toListResponseWithoutLinks")
     AllTicketListResponse toAllTicketListResponse(Ticket ticket);
 
@@ -150,20 +160,66 @@ public interface TicketMapper {
      * detail response carries the ticket's placement for sub-tickets too --
      * those never appear in the cross-board list.
      * <p>
+     * The drill details of a DRILL ticket come in already built, because they name the runbook and the
+     * neighbouring drill tickets, which the ticket does not hold.
+     * <p>
      * The control of the ticket and of its sub-tickets comes from the summaries read once
      * for the answer; one deleted since, or one the reader may not see, maps to null.
      */
-    @Mapping(source = "parentTicket.id", target = "parentTicketId")
-    @Mapping(source = "ticketLabels", target = "labels")
-    @Mapping(source = "description", target = "description", qualifiedByName = "rewriteHtmlBlobUrls")
-    @Mapping(source = "controlId", target = "control", qualifiedByName = "toLinkedControl")
-    TicketDetailResponse toDetailResponse(Ticket ticket, @Context TicketComplianceLinksInternal complianceLinks);
+    @Mapping(source = "ticket.type", target = "type")
+    @Mapping(source = "ticket.parentTicket.id", target = "parentTicketId")
+    @Mapping(source = "ticket.ticketLabels", target = "labels")
+    @Mapping(source = "ticket.description", target = "description", qualifiedByName = "rewriteHtmlBlobUrls")
+    @Mapping(source = "ticket.incident.rca", target = "rca")
+    @Mapping(source = "ticket.incident.lessonsLearned", target = "lessonsLearned")
+    @Mapping(source = "ticket.controlId", target = "control", qualifiedByName = "toLinkedControl")
+    @Mapping(source = "drill", target = "drill")
+    TicketDetailResponse toDetailResponse(Ticket ticket, TicketDrillResponse drill,
+                                          @Context TicketComplianceLinksInternal complianceLinks);
+
+    /**
+     * Maps the drill details of a DRILL ticket with its runbook and its previous and next drill tickets, and the
+     * five experiment fields of a chaos experiment. A runbook or ticket that is gone, or a chaos experiment's
+     * runbook that never was, is null, and so are its key and title.
+     */
+    @Mapping(source = "drill.type", target = "type")
+    @Mapping(source = "drill.runbookId", target = "runbookId")
+    @Mapping(source = "runbook.key", target = "runbookKey")
+    @Mapping(source = "runbook.title", target = "runbookTitle")
+    @Mapping(source = "drill.intervalMonths", target = "intervalMonths")
+    @Mapping(source = "drill.previousTicketId", target = "previousTicketId")
+    @Mapping(source = "previousTicket.key", target = "previousTicketKey")
+    @Mapping(source = "nextTicket.id", target = "nextTicketId")
+    @Mapping(source = "nextTicket.key", target = "nextTicketKey")
+    @Mapping(source = "drill.hypothesis", target = "hypothesis")
+    @Mapping(source = "drill.scope", target = "scope")
+    @Mapping(source = "drill.allowedFaults", target = "allowedFaults")
+    @Mapping(source = "drill.abortConditions", target = "abortConditions")
+    @Mapping(source = "drill.rollback", target = "rollback")
+    TicketDrillResponse toDrillResponse(TicketDrill drill, Runbook runbook, Ticket previousTicket,
+                                        Ticket nextTicket);
+
+    /**
+     * Maps the drill details of a create request onto new drill details, the five experiment fields included.
+     * The previous ticket is set only when the next drill ticket of a series is opened.
+     */
+    @Mapping(target = "previousTicketId", ignore = true)
+    TicketDrill toDrill(TicketDrillRequest request);
+
+    /**
+     * Replaces the drill details of a DRILL ticket with those of an update, as a full update: a null interval
+     * makes the drill a one-off, and a null runbook or experiment field clears it, so a move between drill types
+     * leaves nothing of the old type behind. The previous ticket stays.
+     */
+    @Mapping(target = "previousTicketId", ignore = true)
+    void updateDrill(@MappingTarget TicketDrill drill, TicketDrillRequest request);
 
     /**
      * Updates an existing ticket entity from an update request.
      * <p>
      * Relational fields (sprint, backlog, project, milestone) referenced by ID in the request
-     * are ignored here and must be resolved manually in the service layer.
+     * are ignored here and must be resolved manually in the service layer. The root cause analysis and lessons
+     * learned update the incident details and leave the incident key as it is.
      */
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "key", ignore = true)
@@ -185,6 +241,10 @@ public interface TicketMapper {
     @Mapping(target = "createdBy", ignore = true)
     @Mapping(target = "createdBySystemActor", ignore = true)
     @Mapping(target = "completedAt", ignore = true)
+    @Mapping(target = "incident.incidentKey", ignore = true)
+    @Mapping(source = "rca", target = "incident.rca")
+    @Mapping(source = "lessonsLearned", target = "incident.lessonsLearned")
+    @Mapping(target = "drill", ignore = true)
     @Mapping(target = "controlId", ignore = true)
     @BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     void updateEntity(@MappingTarget Ticket ticket, TicketUpdateRequest request);

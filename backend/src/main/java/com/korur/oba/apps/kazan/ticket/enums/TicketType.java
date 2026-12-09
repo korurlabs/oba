@@ -28,6 +28,11 @@ public enum TicketType {
     // Code restructuring with no change in behaviour.
     REFACTOR,
 
+    // A test that proves a procedure or the system holds: a procedure test of a runbook or a chaos experiment.
+    // Any board member may create one; it carries its drill details, exercises the ticket's control, and
+    // follows the flow of any ticket.
+    DRILL,
+
     /**
      * Former name of FEATURE, kept so older CLIs and scripts that still send it keep working.
      *

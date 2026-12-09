@@ -29,7 +29,8 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
  * A ticket builds while it has a QUEUED or RUNNING BUILD run or an open pull request, whose later
  * pushes change the same files. Two file scope entries overlap when they are equal or one is a directory
  * prefix of the other, compared by whole path segments, so "src/app" covers "src/app/Main.java" and
- * not "src/application.yml".
+ * not "src/application.yml". An empty scope, the plan of a drill that changes no file, shares no entry
+ * with any scope, so its build neither waits for another ticket nor holds one back.
  */
 @Component
 @RequiredArgsConstructor

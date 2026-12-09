@@ -10,10 +10,12 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 // 2. Third-party
 import org.mapstruct.factory.Mappers;
@@ -199,6 +201,37 @@ class ComplianceControlQueryServiceImplUnitTest {
 
             // Assert: the asset IDs are sorted by text.
             assertThat(controlDetail.assetIds()).containsExactly(lowAssetId, highAssetId);
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading controls by ID for another domain")
+    class GetEntitiesByIds {
+
+        @Test
+        @DisplayName("The controls of the organization among the IDs are returned")
+        void ids_returnsControlsOfTheOrganization() {
+            // Arrange
+            List<UUID> ids = List.of(controlId);
+            when(controlRepository.findByOrganizationIdAndIdInOrderByNumberAsc(eq(organizationId), anyCollection()))
+                    .thenReturn(List.of(control));
+
+            // Act
+            List<ComplianceControl> result = service.getEntitiesByIds(organizationId, ids);
+
+            // Assert
+            assertThat(result).containsExactly(control);
+        }
+
+        @Test
+        @DisplayName("No IDs read no controls")
+        void noIds_returnsEmptyWithoutQuery() {
+            // Act
+            List<ComplianceControl> result = service.getEntitiesByIds(organizationId, List.of());
+
+            // Assert
+            assertThat(result).isEmpty();
+            verifyNoInteractions(controlRepository);
         }
     }
 

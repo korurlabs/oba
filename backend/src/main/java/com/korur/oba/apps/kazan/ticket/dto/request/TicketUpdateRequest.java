@@ -4,6 +4,7 @@ package com.korur.oba.apps.kazan.ticket.dto.request;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 
 // 3. Java SDK
@@ -35,7 +36,7 @@ public record TicketUpdateRequest(
         String description,
 
         // Updated ticket type if provided.
-        @Schema(description = "Ticket type: BUG, FEATURE, TECH_DEBT, IMPROVEMENT, INCIDENT, PROBLEM or REFACTOR. TASK is a deprecated alias of FEATURE and is stored as FEATURE", nullable = true)
+        @Schema(description = "Ticket type: BUG, FEATURE, TECH_DEBT, IMPROVEMENT, INCIDENT, PROBLEM, REFACTOR or DRILL. TASK is a deprecated alias of FEATURE and is stored as FEATURE. Another type than DRILL clears the drill details", nullable = true)
         TicketType type,
 
         // Updated ticket status if provided.
@@ -112,6 +113,13 @@ public record TicketUpdateRequest(
 
         // List of label identifiers to attach to this ticket.
         @Schema(description = "Label ids", nullable = true)
-        List<UUID> labelIds
+        List<UUID> labelIds,
+
+        // Drill details; sent only with type DRILL, which needs them. Null keeps them; sent, they replace the stored
+        // ones whole, so a field left out is cleared.
+        @Schema(description = "Drill details; required for type DRILL and refused for any other type. Null keeps "
+                + "the stored details; sent, they replace them whole", nullable = true)
+        @Valid
+        TicketDrillRequest drill
 ) {
 }

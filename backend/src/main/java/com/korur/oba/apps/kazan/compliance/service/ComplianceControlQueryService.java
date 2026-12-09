@@ -95,6 +95,24 @@ public interface ComplianceControlQueryService {
 
     /**
      * Purpose:
+     * Reads the controls of the organization among the given IDs, by control number.
+     *
+     * Bigger picture:
+     * Lets the ticket domain check and link the controls a DRILL ticket proves: an ID that is missing from the
+     * answer is no control of the organization. Performs no access check.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @param ids            the control IDs; empty answers without a query
+     * @return the controls of the organization found, by number; a foreign or unknown ID is absent
+     */
+    List<ComplianceControl> getEntitiesByIds(UUID organizationId, Collection<UUID> ids);
+
+    /**
+     * Purpose:
      * Reads the summaries of the organization's controls among these IDs, for a domain
      * that links to controls, such as tickets.
      *
@@ -115,5 +133,4 @@ public interface ComplianceControlQueryService {
      */
     Map<UUID, ComplianceRequirementControlResponse> getSummariesByIds(UUID organizationId,
                                                                       Collection<UUID> controlIds);
-
 }

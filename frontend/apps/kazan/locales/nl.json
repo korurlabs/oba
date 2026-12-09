@@ -231,7 +231,8 @@
       "IMPROVEMENT": "Verbetering",
       "INCIDENT": "Incident",
       "PROBLEM": "Probleem",
-      "REFACTOR": "Refactor"
+      "REFACTOR": "Refactor",
+      "DRILL": "Oefening"
     },
     "priority": {
       "LOWEST": "Laagste",
@@ -328,6 +329,7 @@
       "reviewer": "Reviewer",
       "key": "Sleutel",
       "type": "Type",
+      "drillType": "Soort oefening",
       "title": "Titel",
       "priority": "Prioriteit",
       "assignee": "Toegewezen",
@@ -419,6 +421,51 @@
       "subTicketsMoveDesc": "Ze blijven subtickets van dit ticket en krijgen nieuwe {prefix}-sleutels, samen met hun eigen subtickets.",
       "subTicketsDetach": "Op {board} laten zonder bovenliggend ticket",
       "subTicketsDetachDesc": "Ze worden losse tickets op het huidige bord en houden hun sleutels, sprint en eigen subtickets. Een ticket in de backlog wordt To Do."
+    },
+    "drill": {
+      "section": "Oefening",
+      "type": "Soort oefening",
+      "typePlaceholder": "Kies een soort oefening",
+      "runbook": "Runbook",
+      "runbookPlaceholder": "Kies een runbook",
+      "interval": "Herhalen elke (maanden)",
+      "intervalPlaceholder": "Eenmalig",
+      "intervalHint": "Als deze oefening klaar is, is het volgende oefenticket zoveel maanden later aan de beurt. Laat het leeg voor een eenmalige oefening.",
+      "hypothesis": "Hypothese",
+      "hypothesisPlaceholder": "Bijvoorbeeld: de checkout antwoordt binnen 2 seconden terwijl één databasenode uitvalt.",
+      "scope": "Reikwijdte",
+      "scopePlaceholder": "Bijvoorbeeld: alleen het stagingcluster, de order- en betaaldiensten.",
+      "allowedFaults": "Toegestane storingen",
+      "allowedFaultsPlaceholder": "Bijvoorbeeld: één node stoppen, pods beëindigen, 500 ms netwerkvertraging toevoegen.",
+      "abortConditions": "Stopvoorwaarden",
+      "abortConditionsPlaceholder": "Bijvoorbeeld: stoppen als het foutpercentage boven 5% komt of een klant een storing meldt.",
+      "rollback": "Terugdraaien",
+      "rollbackPlaceholder": "Bijvoorbeeld: de gestopte node herstarten en de vertragingsregel verwijderen, daarna de statuspagina controleren.",
+      "previousTicket": "Vorige oefening",
+      "nextTicket": "Volgende oefening",
+      "deletedRunbook": "Verwijderd runbook",
+      "listsLoadError": "De runbooks konden niet worden geladen. Laad de pagina opnieuw om het nog eens te proberen.",
+      "intervalRange": "Vul een heel aantal maanden in, van 1 tot 36.",
+      "typeRequired": "Kies een soort oefening.",
+      "runbookRequired": "Kies een runbook.",
+      "hypothesisRequired": "Beschrijf de hypothese.",
+      "scopeRequired": "Beschrijf de reikwijdte.",
+      "allowedFaultsRequired": "Beschrijf de toegestane storingen.",
+      "abortConditionsRequired": "Beschrijf de stopvoorwaarden.",
+      "rollbackRequired": "Beschrijf hoe je terugdraait.",
+      "hypothesisTooLong": "De hypothese bevat hoogstens 2000 tekens.",
+      "scopeTooLong": "De reikwijdte bevat hoogstens 5000 tekens.",
+      "allowedFaultsTooLong": "De toegestane storingen bevatten hoogstens 2000 tekens.",
+      "abortConditionsTooLong": "De stopvoorwaarden bevatten hoogstens 2000 tekens.",
+      "rollbackTooLong": "Het terugdraaien bevat hoogstens 5000 tekens.",
+      "types": {
+        "PROCEDURE_TEST": "Proceduretest",
+        "CHAOS_EXPERIMENT": "Chaosexperiment"
+      },
+      "typeHints": {
+        "PROCEDURE_TEST": "Kunnen we deze taak goed uitvoeren? Volgt een runbook, zoals een back-up terugzetten of een certificaat vervangen.",
+        "CHAOS_EXPERIMENT": "Houdt het systeem stand als dit breekt? Beschrijft het experiment, zoals een node stoppen of vertraging toevoegen."
+      }
     }
   },
   "sprint": {
@@ -1035,8 +1082,8 @@
     "incidents": "Incidenten",
     "vulnerabilities": "Kwetsbaarheden",
     "disasterDrills": "Rampoefeningen",
+    "runbooks": "Runbooks",
     "backupRuns": "Back-ups",
-    "chaosEngineering": "Chaos Engineering",
     "compliance": "Compliance",
     "complianceScore": "Score",
     "complianceScoreHint": "Overzicht: compliancescore en gereedheid per framework",
@@ -1549,9 +1596,105 @@
   },
   "disasterDrills": {
     "title": "Rampoefeningen",
-    "description": "De geplande oefeningen die bewijzen dat je werk na een storing te herstellen is, met hun scenario, datum en uitkomst.",
+    "description": "De oefentickets van je borden: de geplande oefeningen die aantonen dat een runbook je werk herstelt, en de beheersmaatregelen die ze aantonen.",
     "emptyTitle": "Nog geen rampoefeningen",
-    "emptyDescription": "Rampoefeningen die je plant en uitvoert verschijnen hier."
+    "emptyDescription": "Maak op een bord een ticket van het type Oefening, en het verschijnt hier.",
+    "noAccess": {
+      "title": "Rampoefeningen zijn voor leden van de organisatie",
+      "description": "Je bent gast in {organization}, en gasten zien de rampoefeningen niet. Een eigenaar of beheerder van de organisatie kan je in Ulak lid maken."
+    }
+  },
+  "runbooks": {
+    "title": "Runbooks",
+    "description": "De stapsgewijze procedures die je rampoefeningen bewijzen, elk onder een eigen sleutel.",
+    "emptyTitle": "Nog geen runbooks",
+    "emptyDescription": "Schrijf een runbook met de stappen die een systeem herstellen, zodat oefeningen het kunnen uitvoeren.",
+    "emptyDescriptionReader": "Een eigenaar of beheerder van de organisatie schrijft de runbooks.",
+    "emptyFiltered": "Geen runbook past bij deze zoekopdracht",
+    "add": "Nieuw runbook",
+    "addDescription": "De sleutel wordt bij het opslaan gegeven en verandert nooit.",
+    "editTitle": "{key} bewerken",
+    "editDescription": "Wijzig de titel, de beschrijving of de stappen. De stappen worden opgeslagen in de getoonde volgorde.",
+    "edit": "Bewerken",
+    "delete": "Verwijderen",
+    "deleteTitle": "{key} verwijderen?",
+    "deleteConfirm": "{key} \"{title}\" verdwijnt uit elke lijst. De sleutel wordt nooit aan een ander runbook gegeven.",
+    "backToList": "Alle runbooks",
+    "editorUnknown": "Onbekend",
+    "stepCount": "{count, plural, one {# stap} other {# stappen}}",
+    "stepLimit": "{count} van {max}",
+    "stepNumber": "Stap {number}",
+    "addStep": "Stap toevoegen",
+    "stepsFull": "Een runbook heeft hoogstens {max} stappen",
+    "moveStepUp": "Stap {number} omhoog",
+    "moveStepDown": "Stap {number} omlaag",
+    "removeStep": "Stap {number} verwijderen",
+    "columns": {
+      "key": "Sleutel",
+      "title": "Titel",
+      "steps": "Stappen",
+      "updatedAt": "Bijgewerkt"
+    },
+    "fields": {
+      "title": "Titel",
+      "description": "Beschrijving",
+      "descriptionHint": "Doel, reikwijdte en voorwaarden, in Markdown.",
+      "steps": "Stappen",
+      "stepTitle": "Titel van de stap",
+      "instructions": "Instructies",
+      "command": "Opdracht",
+      "commandHint": "Optioneel. De shellopdracht die de agent voor deze stap uitvoert.",
+      "expectedOutcome": "Verwacht resultaat"
+    },
+    "detail": {
+      "updatedAt": "Bijgewerkt",
+      "updatedBy": "Bijgewerkt door",
+      "noDescription": "Geen beschrijving."
+    },
+    "filter": {
+      "search": "Zoek op sleutel of titel",
+      "clearKey": "Toon elk runbook, niet alleen {key}",
+      "clear": "Zoekopdracht wissen"
+    },
+    "inUse": {
+      "description": "{key} is nog in gebruik. Laat deze open oefentickets en kwetsbaarheden eerst naar een ander runbook verwijzen en verwijder het daarna.",
+      "tickets": "Open oefentickets",
+      "vulnerabilities": "Kwetsbaarheden"
+    },
+    "notFound": {
+      "title": "Runbook niet gevonden",
+      "description": "Dit runbook is verwijderd, of het hoort bij een andere organisatie."
+    },
+    "toast": {
+      "created": "{key} aangemaakt",
+      "updated": "Runbook bijgewerkt",
+      "deleted": "Runbook verwijderd",
+      "saveError": "Het runbook kon niet worden opgeslagen",
+      "deleteError": "Het runbook kon niet worden verwijderd"
+    },
+    "errors": {
+      "notFound": "Dit runbook bestaat niet meer.",
+      "versionOutdated": "Iemand anders heeft dit runbook intussen gewijzigd. Het is opnieuw geladen; voer je wijziging opnieuw uit.",
+      "inUse": "Open oefentickets of kwetsbaarheden gebruiken dit runbook. Laat ze eerst naar een ander runbook verwijzen.",
+      "notAllowed": "Je rol in deze organisatie staat dit niet toe.",
+      "invalid": "Een veld is niet geldig. Controleer de waarden en probeer het opnieuw.",
+      "titleRequired": "Vul een titel in.",
+      "titleTooLong": "De titel mag hoogstens 255 tekens hebben.",
+      "descriptionTooLong": "De beschrijving mag hoogstens 20000 tekens hebben.",
+      "stepsRequired": "Voeg minstens één stap toe.",
+      "stepsTooMany": "Een runbook heeft hoogstens 50 stappen.",
+      "stepTitleRequired": "Vul een titel voor de stap in.",
+      "stepTitleTooLong": "De titel van de stap mag hoogstens 255 tekens hebben.",
+      "instructionsRequired": "Vul de instructies in.",
+      "instructionsTooLong": "De instructies mogen hoogstens 5000 tekens hebben.",
+      "commandTooLong": "De opdracht mag hoogstens 5000 tekens hebben.",
+      "expectedOutcomeRequired": "Vul het verwachte resultaat in.",
+      "expectedOutcomeTooLong": "Het verwachte resultaat mag hoogstens 1000 tekens hebben."
+    },
+    "noAccess": {
+      "title": "Runbooks zijn voor leden van de organisatie",
+      "description": "Je bent gast in {organization}, en gasten zien de runbooks niet. Een eigenaar of beheerder van de organisatie kan je in Ulak lid maken."
+    }
   },
   "backupRuns": {
     "title": "Back-ups",
@@ -1793,12 +1936,6 @@
       "vaultAdded": "{count, plural, one {# bron} other {# bronnen}} toegevoegd uit {vault}",
       "vaultAddedNone": "{vault} wordt gevolgd. Hij maakt nu geen back-up van een nieuw opslagaccount; nieuwe verschijnen bij de volgende controle van het uur."
     }
-  },
-  "chaosEngineering": {
-    "title": "Chaos Engineering",
-    "description": "De gecontroleerde storingen die je in je systemen veroorzaakt om zwakke plekken te vinden voordat een echte storing dat doet.",
-    "emptyTitle": "Nog geen chaosexperimenten",
-    "emptyDescription": "Chaosexperimenten en hun resultaten verschijnen hier."
   },
   "compliance": {
     "title": "Compliancescore",
@@ -2529,6 +2666,7 @@
         "pullRequestHint": "Plak de link of id van de pull request in Kazan.",
         "ticket": "Ticket",
         "ticketPlaceholder": "Zoek op sleutel of titel",
+        "drillTicket": "Oefenticket",
         "backupRun": "Back-uprun",
         "backupRunPlaceholder": "Kies een back-uprun",
         "files": "Bestanden",
@@ -2541,6 +2679,7 @@
       "types": {
         "PULL_REQUEST": "Pull request",
         "TICKET": "Ticket",
+        "DRILL": "Oefening",
         "BACKUP_RUN": "Back-uprun",
         "FILE": "Bestand"
       },
@@ -2550,6 +2689,7 @@
         "validUntilBeforeCollected": "Geldig tot kan niet vóór de verzameldatum liggen.",
         "pullRequestRequired": "Plak een link of id van een Kazan-pull request.",
         "ticketRequired": "Kies een ticket.",
+        "drillTicketRequired": "Kies een oefenticket.",
         "backupRunRequired": "Kies een back-uprun.",
         "fileRequired": "Voeg minstens één bestand toe.",
         "tooManyControls": "Er zijn te veel maatregelen gekoppeld.",
@@ -2560,6 +2700,9 @@
         "sourceInvalid": "De bron past niet bij het type, of hoort niet bij deze organisatie.",
         "validityInvalid": "Geldig tot kan niet vóór de verzameldatum liggen.",
         "controlNotFound": "Een gekoppelde beheersmaatregel bestaat niet meer.",
+        "drillTicketInvalid": "Kies een oefenticket van deze organisatie. Dit ticket is geen oefening, of je kunt het niet zien.",
+        "ticketIsDrill": "Dit ticket is een oefening. Leg het vast als bewijs van het type Oefening, dat de maatregel van de oefening behoudt.",
+        "drillControlMissing": "Een oefenbewijs moet de maatregel behouden die het oefenticket test. Voeg die maatregel weer toe.",
         "stale": "Dit bewijs is door iemand anders gewijzigd. De nieuwste versie is geladen; breng je wijziging opnieuw aan."
       },
       "toast": {
