@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kaya.agentwork.controller.integration;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
 
@@ -55,15 +56,20 @@ class AgentRunSessionRequiredIT extends AbstractAgentRunIT {
      * stays QUEUED without a session, so a session that read its id from next cannot take it first.
      */
     @Test
+    @DisplayName("Once required, a routine agent's run no fire named a session for is refused with KAY_AGW_044 and "
+            + "stays QUEUED")
     void startRun_runNoFireNamedASessionFor_answers409AndStaysQueued() throws Exception {
+        // Arrange: a routine agent's run whose fire answered without a session id.
         String agentId = fireableAgent();
         String machineToken = issueMachineToken(agentId);
         String firedRunId = runIdOf(createTicket(agentId), agentId);
         awaitFired(firedRunId);
 
+        // Act and assert: any session's start is refused with 409.
         mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + firedRunId + "/start"), startBody("cse_01Plan")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("KAY_AGW_044"));
+        // Assert: the run stays QUEUED without a session.
         assertEquals("QUEUED", run(firedRunId).get("state"));
         assertNull(run(firedRunId).get("session_id"));
     }

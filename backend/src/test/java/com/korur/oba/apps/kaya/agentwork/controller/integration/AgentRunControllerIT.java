@@ -2,6 +2,7 @@ package com.korur.oba.apps.kaya.agentwork.controller.integration;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MvcResult;
@@ -208,16 +209,20 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
      * link its fire stored, since any session of the agent may end any of its running runs with the same token.
      */
     @Test
+    @DisplayName("A session's finish answers the SUCCEEDED run without its session link")
     void finishRun_planRunWithItsPlan_answersTheRunWithoutItsSessionLink() throws Exception {
+        // Arrange: the session starts the PLAN run and submits its plan.
         readyToSubmitPlan();
         mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + runId + "/plan"), planBody()))
                 .andExpect(status().isCreated());
 
+        // Act and assert: the finish answers the SUCCEEDED run without the session link.
         mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + runId + "/finish"), null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id").value(runId))
                 .andExpect(jsonPath("$.data.state").value("SUCCEEDED"))
                 .andExpect(jsonPath("$.data.sessionUrl").doesNotExist());
+        // Assert: the run still keeps the link its fire stored.
         assertEquals(SESSION_URL, run(runId).get("session_url"));
     }
 
@@ -226,14 +231,18 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
      * since any session of the agent may end any of its running runs with the same token.
      */
     @Test
+    @DisplayName("A session's fail answers the FAILED run without its session link")
     void failRun_runningRun_answersTheRunWithoutItsSessionLink() throws Exception {
+        // Arrange: the session starts the run.
         startAsAgent("session-own").andExpect(status().isOk());
 
+        // Act and assert: the fail answers the FAILED run without the session link.
         mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + runId + "/fail"), failBody()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id").value(runId))
                 .andExpect(jsonPath("$.data.state").value("FAILED"))
                 .andExpect(jsonPath("$.data.sessionUrl").doesNotExist());
+        // Assert: the run still keeps the link its fire stored.
         assertEquals(SESSION_URL, run(runId).get("session_url"));
     }
 
