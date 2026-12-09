@@ -459,7 +459,7 @@ class ComplianceRiskServiceImplUnitTest {
             // Arrange: the owner check refuses the named owner.
             ComplianceRisk risk = ComplianceRisk.builder().id(riskId).organizationId(organizationId).number(2)
                     .key("KRSK-02").build();
-            when(riskValidator.ensureRiskExists(organizationId, riskId)).thenReturn(risk);
+            when(riskValidator.ensureRiskExistsForUpdate(organizationId, riskId)).thenReturn(risk);
             doThrow(new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_OWNER_NOT_MEMBER, Map.of()))
                     .when(riskValidator).ensureOwnerIsMember(organizationId, OWNER_ID);
 
