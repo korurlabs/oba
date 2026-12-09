@@ -1,4 +1,6 @@
-package repository
+// Package packlookup finds the packs of the organization a command-line value names, for every
+// command that sends a pack id.
+package packlookup
 
 import (
 	"errors"
@@ -18,7 +20,7 @@ import (
 // Example: `--pack ""` or `--pack "  "` stops the command with this error and sends nothing.
 var errEmptyPack = errors.New("a --pack value is empty; give a pack name or id")
 
-// findPackForEveryPackFlag turns every --pack value into the id of exactly one pack of the
+// FindPackForEveryPackFlag turns every --pack value into the id of exactly one pack of the
 // organization and returns those ids in the order the flags were given. That order matters: the
 // repository composes its packs in it.
 //
@@ -28,11 +30,11 @@ var errEmptyPack = errors.New("a --pack value is empty; give a pack name or id")
 // Example: with the packs korur (id k1) and backend-java (id b1),
 // `--pack korur --pack Backend-Java` gives ["k1", "b1"], and `--pack korur --pack KORUR` is
 // refused because both flags name the pack korur.
-func findPackForEveryPackFlag(organizationPacks []client.Pack, packFlagValues []string) ([]string, error) {
+func FindPackForEveryPackFlag(organizationPacks []client.Pack, packFlagValues []string) ([]string, error) {
 	packIDsInFlagOrder := make([]string, 0, len(packFlagValues))
 	packFlagValueByPackID := make(map[string]string, len(packFlagValues))
 	for _, packFlagValue := range packFlagValues {
-		pack, err := findPackByIDThenExactNameThenNameIgnoringCase(organizationPacks, packFlagValue)
+		pack, err := FindPackByIDThenExactNameThenNameIgnoringCase(organizationPacks, packFlagValue)
 		if err != nil {
 			return nil, err
 		}
@@ -47,7 +49,7 @@ func findPackForEveryPackFlag(organizationPacks []client.Pack, packFlagValues []
 	return packIDsInFlagOrder, nil
 }
 
-// findPackByIDThenExactNameThenNameIgnoringCase finds the one pack a single --pack value names.
+// FindPackByIDThenExactNameThenNameIgnoringCase finds the one pack a single --pack value names.
 // It tries three steps in this order and stops at the first that matches:
 //
 //  1. The value looks like an id: the pack with that id. An id the list does not hold is not
@@ -62,7 +64,7 @@ func findPackForEveryPackFlag(organizationPacks []client.Pack, packFlagValues []
 // Example: with the packs korur and backend-java, "backend-java" matches in step 2, "Backend-Java"
 // matches in step 3, and "frontend" is not found. With the packs Backend and backend, "BACKEND"
 // is refused and the error lists both ids.
-func findPackByIDThenExactNameThenNameIgnoringCase(organizationPacks []client.Pack, packFlagValue string) (client.Pack, error) {
+func FindPackByIDThenExactNameThenNameIgnoringCase(organizationPacks []client.Pack, packFlagValue string) (client.Pack, error) {
 	packFlagValue = strings.TrimSpace(packFlagValue)
 	if packFlagValue == "" {
 		return client.Pack{}, errEmptyPack
