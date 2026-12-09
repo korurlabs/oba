@@ -19,10 +19,32 @@ type ComplianceRiskVulnerability struct {
 	Status   string `json:"status"`
 }
 
+// ComplianceRiskReviewer is a person who took part in a risk review.
+type ComplianceRiskReviewer struct {
+	ID        string `json:"id"`
+	FirstName string `json:"firstName"`
+	LastName  string `json:"lastName"`
+}
+
+// ComplianceRiskReview is one dated review of a risk (ComplianceRiskReviewResponse): who reviewed
+// it, the outcome, the note and the date of the next review. Reviews are never changed; a
+// correction is a new review.
+type ComplianceRiskReview struct {
+	ID           string                   `json:"id"`
+	ReviewedOn   string                   `json:"reviewedOn"`
+	Outcome      string                   `json:"outcome"`
+	Note         string                   `json:"note"`
+	NextReviewAt string                   `json:"nextReviewAt"`
+	Reviewers    []ComplianceRiskReviewer `json:"reviewers"`
+	CreatedByID  string                   `json:"createdById"`
+	CreatedAt    string                   `json:"createdAt"`
+}
+
 // ComplianceRisk is one risk of the register. As a list row (ComplianceRiskListResponse) it has no
 // version and no id lists; the detail of GET by id, POST and PUT (ComplianceRiskDetailResponse)
-// adds AssetIDs, ControlIDs and VulnerabilityIDs, the stored link sets an update sends back, and
-// Version. Score is likelihood × impact and Level its band, both derived by the API. Controls are
+// adds AssetIDs, ControlIDs and VulnerabilityIDs, the stored link sets an update sends back,
+// Version and the review history, newest first. LastReviewedAt and NextReviewAt are dates set by
+// the latest review, null before the first one. Score is likelihood × impact and Level its band, both derived by the API. Controls are
 // the organization's controls chosen to treat the risk; Requirements are the distinct requirements
 // those controls meet, derived by the API and never sent. Raw keeps the risk as the API sent it.
 type ComplianceRisk struct {
@@ -52,6 +74,9 @@ type ComplianceRisk struct {
 	AssetIDs                []string                      `json:"assetIds"`
 	ControlIDs              []string                      `json:"controlIds"`
 	VulnerabilityIDs        []string                      `json:"vulnerabilityIds"`
+	LastReviewedAt          *string                       `json:"lastReviewedAt"`
+	NextReviewAt            *string                       `json:"nextReviewAt"`
+	Reviews                 []ComplianceRiskReview        `json:"reviews"`
 	Version                 int64                         `json:"version"`
 	UpdatedAt               string                        `json:"updatedAt"`
 	Raw                     json.RawMessage               `json:"-"`
@@ -148,6 +173,17 @@ func (c *Client) UpdateComplianceRisk(id string, req any) (ComplianceRisk, error
 		return ComplianceRisk{}, err
 	}
 	return parseData[ComplianceRisk](body, "the updated risk")
+}
+
+// ReviewComplianceRisk records a review of risk id with a ComplianceRiskReviewCreateRequest body,
+// which carries the risk version it is based on, and returns the risk detail with the new review,
+// approval and next review date.
+func (c *Client) ReviewComplianceRisk(id string, req any) (ComplianceRisk, error) {
+	body, err := c.Post(complianceRiskPath(id)+"/reviews", req)
+	if err != nil {
+		return ComplianceRisk{}, err
+	}
+	return parseData[ComplianceRisk](body, "the reviewed risk")
 }
 
 // DeleteComplianceRisk deletes risk id with its links.

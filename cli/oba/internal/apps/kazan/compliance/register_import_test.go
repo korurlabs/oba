@@ -468,3 +468,21 @@ func TestRiskInputApprovalAndAssets(t *testing.T) {
 		t.Errorf("req = %+v err %v", req, err)
 	}
 }
+
+// An IN_REVIEW risk keeps its last approval visible, so it takes the date and the approvers
+// together or neither.
+func TestRiskInputInReviewTakesBothApprovalFieldsOrNeither(t *testing.T) {
+	in := RiskInput{Title: "T", OwnerRole: "CISO", Likelihood: 2, Impact: 3, Treatment: "reduction", Status: "open",
+		Approval: "in review", ApprovedOn: "2026-11-18", Assets: []string{"BM-03"}}
+	if _, err := in.Request(); err == nil || !strings.Contains(err.Error(), "an IN_REVIEW risk takes approved_on and approved_by together or neither") {
+		t.Errorf("err = %v", err)
+	}
+	in.ApprovedBy = "CISO"
+	if req, err := in.Request(); err != nil || req.Approval != "IN_REVIEW" {
+		t.Errorf("req = %+v err %v", req, err)
+	}
+	in.ApprovedOn, in.ApprovedBy = "", ""
+	if _, err := in.Request(); err != nil {
+		t.Errorf("err = %v", err)
+	}
+}
