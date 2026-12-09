@@ -216,6 +216,12 @@ public class ChatMessageQueryServiceImpl implements ChatMessageQueryService {
     }
 
     @Override
+    public Optional<UUID> findDailyUpdateEntryId(UUID dailyUpdateId) {
+        // Only the entry's ID leaves the chat, so the caller replies under it without reading chat rows itself.
+        return chatMessageRepository.findLiveIdByDailyUpdateId(dailyUpdateId);
+    }
+
+    @Override
     public Optional<Instant> findMessageVersion(UUID organizationId, UUID messageId) {
         return chatMessageRepository.findByIdAndOrganizationId(messageId, organizationId)
                 .filter(message -> !message.isDeleted())

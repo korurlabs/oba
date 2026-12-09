@@ -22,6 +22,8 @@ export const API_ROUTES = {
     bulkMove: (boardId: string) => `/kazan/boards/${boardId}/tickets/bulk-move`,
     restore: (boardId: string, ticketId: string) =>
       `/kazan/boards/${boardId}/tickets/${ticketId}/restore`,
+    comments: (boardId: string, ticketId: string) =>
+      `/kazan/boards/${boardId}/tickets/${ticketId}/comments`,
   },
   sprints: {
     list: (boardId: string) => `/kazan/boards/${boardId}/sprints`,

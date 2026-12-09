@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.chat.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -687,6 +688,37 @@ class ChatMessageQueryServiceImplUnitTest {
             // Act and assert
             assertThat(service.findMessageVersion(organizationId, goneId)).isEmpty();
             assertThat(service.findMessageVersion(organizationId, deleted.getId())).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Finding the message that carries a daily update, for a reply under it")
+    class FindDailyUpdateEntryId {
+
+        /** A daily update with a live entry in its channel gives the entry's ID, without a reader's check. */
+        @Test
+        @DisplayName("A daily update with a live entry gives the entry's ID")
+        void liveEntry_givesItsId() {
+            // Arrange: the update's entry is live.
+            UUID dailyUpdateId = UUID.randomUUID();
+            UUID entryId = UUID.randomUUID();
+            when(chatMessageRepository.findLiveIdByDailyUpdateId(dailyUpdateId)).thenReturn(Optional.of(entryId));
+
+            // Act and Assert: the entry's ID comes back, and no channel access is checked.
+            assertThat(service.findDailyUpdateEntryId(dailyUpdateId)).contains(entryId);
+            verify(chatChannelQueryService, never()).verifyChannelAccess(any(), any(), any());
+        }
+
+        /** A daily update without a live entry, posted without a channel or with its entry deleted, gives none. */
+        @Test
+        @DisplayName("A daily update without a live entry gives nothing")
+        void noLiveEntry_givesNothing() {
+            // Arrange: the update has no live entry.
+            UUID dailyUpdateId = UUID.randomUUID();
+            when(chatMessageRepository.findLiveIdByDailyUpdateId(dailyUpdateId)).thenReturn(Optional.empty());
+
+            // Act and Assert: nothing comes back.
+            assertThat(service.findDailyUpdateEntryId(dailyUpdateId)).isEmpty();
         }
     }
 

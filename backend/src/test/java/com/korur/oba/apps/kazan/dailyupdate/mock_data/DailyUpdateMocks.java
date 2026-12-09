@@ -14,6 +14,7 @@ import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
 import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
@@ -102,5 +103,17 @@ public final class DailyUpdateMocks {
                                                 OrganizationMemberStatus memberStatus) {
         Organization organization = Organization.builder().status(organizationStatus).build();
         return OrganizationMember.builder().organization(organization).status(memberStatus).build();
+    }
+
+    /**
+     * Builds one row of the organization's active member list: an active membership held by an active user
+     * account, the people the chat lets a message mention.
+     */
+    public static OrganizationMemberSummaryProjection anActiveMember(UUID userId) {
+        return new MemberSummary(userId, null, null, null, "MEMBER");
+    }
+
+    private record MemberSummary(UUID getUserId, String getEmail, String getFirstName, String getLastName,
+                                 String getRole) implements OrganizationMemberSummaryProjection {
     }
 }

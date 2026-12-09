@@ -9,8 +9,12 @@ public final class AgentRunServiceLogConstant {
     private AgentRunServiceLogConstant() {
     }
 
-    public static final String RUN_QUEUED =
-            "Agent run queued: organizationId={}, ticketId={}, agentUserId={}, runId={}, kind={}";
+    public static final String PLAN_RUN_ENQUEUING =
+            "Queuing a plan run for an assignment: organizationId={}, ticketId={}, agentUserId={}, actorKind={}, "
+                    + "actorId={}";
+    public static final String PLAN_RUN_ENQUEUED =
+            "Assignment of an agent handled: organizationId={}, ticketId={}, agentUserId={}, planRunQueued={}, "
+                    + "runId={}";
     public static final String RUN_CLAIMED_FOR_FIRE =
             "Agent run claimed for a fire: organizationId={}, agentUserId={}, runId={}, kind={}";
     public static final String RUN_FIRE_RECORDED =
@@ -35,6 +39,8 @@ public final class AgentRunServiceLogConstant {
             "Agent run cancelled by a person: runId={}, ticketId={}, userId={}";
     public static final String PULL_REQUEST_LINKED =
             "Agent run pull request linked: runId={}, ticketId={}, repository={}, number={}";
+    public static final String PLAN_SUBMITTING =
+            "Submitting an agent plan: runId={}, agentUserId={}";
     public static final String PLAN_SUBMITTED =
             "Agent plan submitted: runId={}, ticketId={}, planId={}, versionNumber={}, superseded={}";
 

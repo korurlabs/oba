@@ -5,12 +5,17 @@ package com.korur.oba.apps.kazan.dailyupdate.service;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.dailyupdate.dto.request.DailyUpdateCreateRequest;
 import com.korur.oba.apps.kazan.dailyupdate.dto.request.DailyUpdateUpdateRequest;
 import com.korur.oba.apps.kazan.dailyupdate.dto.response.DailyUpdateResponse;
+import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.shrine.agent.dto.AgentWaitingItem;
+import com.korur.oba.shrine.agent.enums.AgentWorkPhase;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -60,4 +65,91 @@ public interface DailyUpdateService {
      * progress is not reverted.
      */
     void deleteDailyUpdate(User user, UUID updateId);
+
+    /**
+     * Records that an agent's work on a ticket moved to a phase, on the agent's daily update card of today. The
+     * agent's first phase of a business day posts its card, as {@link #createDailyUpdate} posts a person's update;
+     * a later phase edits the card, so the ticket's line shows the phase's percentage and note and every other line
+     * stays. The card writes the percentage to the ticket as a person's update does, so the ticket shows how far
+     * the agent's work is.
+     *
+     * A ticket the agent may not name on an update, because it is gone or on a board the agent is not a member of,
+     * gets no line, and a line that already shows the phase is not written again; both are logged. The write holds
+     * the agent's card lock until the transaction ends, so two phases of one agent at once post one card.
+     *
+     * The caller checks the agent first, as the request interceptor checks a person.
+     *
+     * @param agent          the agent, the author of the card
+     * @param organizationId the organization of the agent and the ticket
+     * @param ticketId       the ticket the agent works on
+     * @param phase          where the agent's work on the ticket stands now
+     */
+    void recordAgentTicketPhase(User agent, UUID organizationId, UUID ticketId, AgentWorkPhase phase);
+
+    /**
+     * Posts an agent's notice about a ticket in the organization's Updates channel, in the agent's name, because
+     * a ticket comment reaches nobody by itself. The notice first records the ticket's phase on the agent's card of
+     * today ({@link #recordAgentTicketPhase}) and then replies in the thread under the card's channel entry, so
+     * the channel shows one entry per agent and day. When the agent has no card today, because it may not name the
+     * ticket, the notice replies under the agent's plain root message of the day instead, so a notice is never
+     * lost because of the card.
+     *
+     * The reply holds on its first line the label followed by a mention of each recipient, so each gets the chat's
+     * mention notification, and below it the ticket's key and the text. Every user and ticket token in the key and
+     * the text is written as plain text, so they mention and refer to nothing, and only the text is cut when the
+     * reply would not fit in one chat message.
+     *
+     * Only recipients who can read the channel, have an active user account and may open Kazan are mentioned,
+     * because the chat refuses a message that mentions anyone else, and one such recipient would cost the others
+     * their notice. An organization without an Updates channel, or a notice none of whose recipients can read it,
+     * posts no reply; each skip is logged.
+     *
+     * The card line, the root and the reply are one transaction under the agent's card lock, so two notices of one
+     * agent at once post one card or one root, and a reply the chat refuses leaves no card line without its notice.
+     *
+     * The caller checks the agent first, as the request interceptor checks a person.
+     *
+     * @param agent            the agent, the author of the card, the root and the reply
+     * @param organizationId   the organization of the agent and the ticket
+     * @param ticket           the ticket the notice is about
+     * @param phase            where the agent's work on the ticket stands now
+     * @param text             what the recipients must know or do, with the link to act on
+     * @param recipientLabel   why the recipients are named, such as "Owner"
+     * @param recipientUserIds the people who must act
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException when the agent cannot read the
+     *         Updates channel, or the entry it replies under is deleted
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_CHAT_THREAD_CLOSED when the
+     *         thread under that entry is closed
+     */
+    void postAgentNotice(User agent, UUID organizationId, Ticket ticket, AgentWorkPhase phase, String text,
+                         String recipientLabel, Collection<UUID> recipientUserIds);
+
+    /**
+     * Posts an agent's morning reminder of the tickets that still wait for people, as one reply under the agent's
+     * card of today, or under its plain root of the day when it has no card. The reminder first records each
+     * ticket's phase on the card, so the day's card lists the waiting tickets from the morning on.
+     *
+     * The reply holds a header and one block per ticket, each written by the rules of a notice: its label and
+     * mentions on the first line, then the ticket's key and the text, every token written as plain text, only the
+     * text cut. Only recipients who can read the channel, have an active user account and may open Kazan are
+     * mentioned, because one such recipient would cost everyone the whole reminder, and a ticket none of whose
+     * people can read the channel gets no block. The first block is always written; a later one only while it fits
+     * in one chat message with the people it mentions, and a last line counts the blocks left out.
+     *
+     * The reply carries
+     * {@link com.korur.oba.apps.kazan.dailyupdate.constant.DailyUpdateConstant#AGENT_REMINDER_NONCE} of the agent
+     * and the day, so a second run of the reminder job on the same day, on this or another instance, gets the
+     * first run's reply back from the chat instead of a second reminder.
+     *
+     * The caller checks the agent first, as the request interceptor checks a person.
+     *
+     * @param agent          the agent, the author of the card, the root and the reply
+     * @param organizationId the organization of the agent and the tickets
+     * @param waitingItems   the agent's tickets that wait for people, with what each person must do; not empty
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException when the agent cannot read the
+     *         Updates channel, or the entry it replies under is deleted
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_CHAT_THREAD_CLOSED when the
+     *         thread under that entry is closed
+     */
+    void postAgentReminder(User agent, UUID organizationId, List<AgentWaitingItem> waitingItems);
 }

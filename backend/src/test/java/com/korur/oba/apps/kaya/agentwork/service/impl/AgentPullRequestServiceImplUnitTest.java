@@ -56,6 +56,7 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
+import com.korur.oba.shrine.agent.enums.AgentWorkPhase;
 import com.korur.oba.shrine.agent.event.AgentPullRequestMergedEvent;
 import com.korur.oba.shrine.agent.helper.AgentConfigPathMatcher;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
@@ -376,6 +377,30 @@ class AgentPullRequestServiceImplUnitTest {
         }
 
         /**
+         * The push that brings the count to the cap tells the agent's owner, through the ticket reporter, the same
+         * sentence the ticket comment carries, with the phase BACK_TO_TODO, because the owner takes the ticket over.
+         */
+        @Test
+        @DisplayName("The push that uses the last fix run tells the agent's owner the pushes are used")
+        void pushThatReachesTheCap_tellsTheOwnerThePushesAreUsed() {
+            // Arrange
+            // The pull request is one push short of the cap.
+            int maxPushes = new AgentPullRequestProperties().getMaxFixRuns();
+            pullRequest.setFixRunsUsed(maxPushes - 1);
+            // GitHub delivers the push as a new delivery, and the run that opened the pull request still exists.
+            stubDelivery(GithubConstant.EVENT_PULL_REQUEST, 1);
+            when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
+
+            // Act: the push that reaches the cap is applied.
+            service.applyPush(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, BASE, HEAD_SHA, OTHER_SHA);
+
+            // Assert: the owner is told, in the ticket comment's words, that the pushes are used.
+            verify(agentRunTicketReporter).notifyOwner(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
+                    AgentWorkPhase.BACK_TO_TODO, String.format(AgentPullRequestConstant.COMMENT_FIX_RUNS_USED, 7,
+                            maxPushes));
+        }
+
+        /**
          * A push after the cap was reached still counts, but the ticket was moved back on the push that
          * reached it, so it is not moved or commented on again.
          */
@@ -658,6 +683,10 @@ class AgentPullRequestServiceImplUnitTest {
     @DisplayName("Closing an agent's pull request that GitHub reports merged or closed")
     class ClosePullRequest {
 
+        /**
+         * A merge into the default branch, while the agent is still assigned, moves the ticket to DONE in the
+         * agent's name and shows the ticket as DONE on the agent's card.
+         */
         @Test
         @DisplayName("A merge into the default branch moves the ticket to DONE in the agent's name, from TODO, "
                 + "IN_PROGRESS or IN_REVIEW, while the agent is assigned")
@@ -672,9 +701,10 @@ class AgentPullRequestServiceImplUnitTest {
             // Act: the pull request merges into the default branch.
             service.closePullRequest(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, BASE);
 
-            // Assert: the ticket moves to DONE in the agent's name.
+            // Assert: the ticket moves to DONE in the agent's name, and the agent's card shows it as DONE.
             verify(agentRunTicketReporter).move(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID,
                     AgentPullRequestConstant.STATUSES_DONE_ON_MERGE, AgentTicketStage.DONE);
+            verify(agentRunTicketReporter).reportPhase(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID, AgentWorkPhase.DONE);
         }
 
         @Test
@@ -802,6 +832,10 @@ class AgentPullRequestServiceImplUnitTest {
             verify(applicationEventPublisher, never()).publishEvent(any(AgentPullRequestMergedEvent.class));
         }
 
+        /**
+         * A merge after a person unassigned the agent moves no ticket and reports no phase, since the ticket is no
+         * longer the agent's work.
+         */
         @Test
         @DisplayName("A person who unassigned the agent and took the ticket over keeps the status they set when the "
                 + "pull request merges")
@@ -816,9 +850,11 @@ class AgentPullRequestServiceImplUnitTest {
             // Act: the pull request merges into the default branch.
             service.closePullRequest(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, BASE);
 
-            // Assert: the ticket is not moved.
+            // Assert: the ticket is not moved, and the agent's card shows no phase for it.
             verify(agentRunTicketReporter, never()).move(any(UUID.class), any(UUID.class), any(UUID.class),
                     any(), any(AgentTicketStage.class));
+            verify(agentRunTicketReporter, never()).reportPhase(any(UUID.class), any(UUID.class), any(UUID.class),
+                    any(AgentWorkPhase.class));
         }
 
         @Test
@@ -856,6 +892,46 @@ class AgentPullRequestServiceImplUnitTest {
                     AgentPullRequestConstant.STATUSES_RESET_TO_TODO, AgentTicketStage.TODO);
         }
 
+        /**
+         * A close without a merge tells the agent's owner, through the ticket reporter, the sentence that the pull
+         * request was closed, with the phase BACK_TO_TODO, because the owner picks the ticket up again.
+         */
+        @Test
+        @DisplayName("A close without a merge tells the agent's owner that the pull request was closed")
+        void closedWithoutAMerge_tellsTheOwner() {
+            // Arrange
+            // GitHub delivers the end of the agent's pull request for the first time, and its opening run is there.
+            aFirstDeliveryForTheAgentsPullRequest();
+            when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
+
+            // Act: the pull request closes without a merge.
+            service.closePullRequest(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, false, BASE, BASE);
+
+            // Assert: the owner is told in the agent's name.
+            verify(agentRunTicketReporter).notifyOwner(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
+                    AgentWorkPhase.BACK_TO_TODO, String.format(AgentPullRequestConstant.COMMENT_CLOSED, 7));
+        }
+
+        /**
+         * A merge tells nobody directly: the owner has nothing to take over.
+         */
+        @Test
+        @DisplayName("A merge into the default branch does not tell the owner")
+        void mergedIntoTheDefaultBranch_doesNotTellTheOwner() {
+            // Arrange
+            // GitHub delivers the end of the agent's pull request for the first time, and its opening run is there.
+            aFirstDeliveryForTheAgentsPullRequest();
+            when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
+            when(agentTicketReader.isAgentAssigned(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID)).thenReturn(true);
+
+            // Act: the pull request merges into the default branch.
+            service.closePullRequest(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, BASE);
+
+            // Assert: nobody is told.
+            verify(agentRunTicketReporter, never()).notifyOwner(any(UUID.class), any(UUID.class), any(UUID.class),
+                    any(AgentWorkPhase.class), anyString());
+        }
+
         @Test
         @DisplayName("A close without a merge marks no share MERGED")
         void closedWithoutAMerge_marksNoShare() {
@@ -886,8 +962,8 @@ class AgentPullRequestServiceImplUnitTest {
     class ApplyWorkflowRun {
 
         /**
-         * A head whose only workflow run passed is GREEN: the ticket moves to IN_REVIEW and the agent
-         * comments that the pull request is ready for review.
+         * A head whose only workflow run passed is GREEN: the ticket moves to IN_REVIEW, the agent's card shows
+         * it as IN_REVIEW, and the agent comments that the pull request is ready for review.
          */
         @Test
         void greenHead_movesTheTicketToReviewAndComments() {
@@ -898,6 +974,8 @@ class AgentPullRequestServiceImplUnitTest {
             assertEquals(AgentPullRequestCiState.GREEN, pullRequest.getCiState());
             verify(agentRunTicketReporter).move(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID,
                     AgentPullRequestConstant.STATUSES_LEFT_FOR_REVIEW, AgentTicketStage.IN_REVIEW);
+            verify(agentRunTicketReporter).reportPhase(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID,
+                    AgentWorkPhase.IN_REVIEW);
             verify(agentRunTicketReporter).comment(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
                     String.format(AgentPullRequestConstant.COMMENT_CI_GREEN, 7));
         }

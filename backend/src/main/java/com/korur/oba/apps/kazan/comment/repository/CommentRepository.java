@@ -28,13 +28,14 @@ import com.korur.oba.dojo.repository.SoftDeleteRepository;
 public interface CommentRepository extends SoftDeleteRepository<Comment, UUID> {
 
     /**
-     * Finds all comments belonging to the specified ticket and board.
+     * Finds all comments belonging to the specified ticket and board, oldest first, so a ticket's
+     * comments read as the conversation they are.
      *
      * @param ticketId ID of the ticket
      * @param boardId  ID of the board
-     * @return list of comments
+     * @return list of comments, oldest first
      */
-    List<Comment> findByTicket_IdAndTicket_Board_Id(UUID ticketId, UUID boardId);
+    List<Comment> findByTicket_IdAndTicket_Board_IdOrderByCreatedAtAsc(UUID ticketId, UUID boardId);
 
     /**
      * Finds a single comment by its ID, ticket ID, and board ID.

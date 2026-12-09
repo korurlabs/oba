@@ -12,6 +12,7 @@ import { useTranslations } from "next-intl";
 import {
   listTickets,
   getTicketById,
+  getTicketComments,
   createTicket,
   updateTicket,
   deleteTicket,
@@ -173,6 +174,14 @@ export function useTicket(boardId: string, ticketId: string) {
   return useQuery({
     queryKey: KEYS.detail(boardId, ticketId),
     queryFn: () => getTicketById(boardId, ticketId),
+    enabled: !!boardId && !!ticketId,
+  });
+}
+
+export function useTicketComments(boardId: string, ticketId: string) {
+  return useQuery({
+    queryKey: KEYS.comments(boardId, ticketId),
+    queryFn: () => getTicketComments(boardId, ticketId),
     enabled: !!boardId && !!ticketId,
   });
 }

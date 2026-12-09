@@ -66,6 +66,21 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
     Optional<ChatMessage> findByDailyUpdateId(UUID dailyUpdateId);
 
     /**
+     * Finds the ID of the live channel entry of a daily update, without loading the message. The unique key on
+     * daily_update_id allows at most one.
+     *
+     * @param dailyUpdateId ID of the daily update
+     * @return the entry's ID, empty when the update was posted without an organization or its entry is deleted
+     */
+    @Query(value = """
+            SELECT m.id
+            FROM kazan.chat_messages m
+            WHERE m.daily_update_id = :dailyUpdateId
+              AND m.deleted = false
+            """, nativeQuery = true)
+    Optional<UUID> findLiveIdByDailyUpdateId(@Param("dailyUpdateId") UUID dailyUpdateId);
+
+    /**
      * Tells whether a daily update has a chat entry, a deleted one included:
      * the unique key on daily_update_id covers deleted rows too, so an update
      * is posted to the chat at most once.

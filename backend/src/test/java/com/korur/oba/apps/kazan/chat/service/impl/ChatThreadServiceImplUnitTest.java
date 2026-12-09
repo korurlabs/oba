@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.chat.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -25,6 +26,7 @@ import static org.mockito.Mockito.when;
 // 3. Java SDK
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -32,9 +34,11 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
 import com.korur.oba.apps.kazan.chat.constant.ChatExceptionLogConstant;
+import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageCreateRequest;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatThreadCreateRequest;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatThreadStatusUpdateRequest;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatThreadUpdateRequest;
+import com.korur.oba.apps.kazan.chat.dto.response.ChatMessageResponse;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatThreadResponse;
 import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
 import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
@@ -51,6 +55,7 @@ import com.korur.oba.apps.kazan.chat.repository.ChatReadStateRepository;
 import com.korur.oba.apps.kazan.chat.repository.ChatThreadMemberRepository;
 import com.korur.oba.apps.kazan.chat.repository.ChatThreadRepository;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
+import com.korur.oba.apps.kazan.chat.service.ChatMessageService;
 import com.korur.oba.apps.kazan.chat.validator.ChatValidator;
 import com.korur.oba.apps.kazan.dailyupdate.service.DailyUpdateQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
@@ -89,6 +94,8 @@ class ChatThreadServiceImplUnitTest {
     private OrganizationMemberQueryService organizationMemberQueryService;
     @Mock
     private ApplicationEventPublisher applicationEventPublisher;
+    @Mock
+    private ChatMessageService chatMessageService;
 
     private ChatThreadServiceImpl service;
 
@@ -105,7 +112,7 @@ class ChatThreadServiceImplUnitTest {
                 dailyUpdateQueryService, null, appAccessValidator, loggingService);
         service = new ChatThreadServiceImpl(chatThreadRepository, chatThreadMemberRepository, chatReadStateRepository,
                 validator, new ChatThreadMapperImpl(), chatThreadMapperHelper, new ChatThreadStatusResolver(),
-                chatChannelQueryService,
+                chatChannelQueryService, chatMessageService,
                 organizationMemberQueryService, applicationEventPublisher, loggingService);
 
         root = ChatMocks.message(rootAuthor, organizationId, "Release is out");
@@ -518,7 +525,7 @@ class ChatThreadServiceImplUnitTest {
             ChatThreadServiceImpl loggedService = new ChatThreadServiceImpl(chatThreadRepository,
                     chatThreadMemberRepository, chatReadStateRepository, validator, new ChatThreadMapperImpl(),
                     chatThreadMapperHelper, new ChatThreadStatusResolver(), chatChannelQueryService,
-                    organizationMemberQueryService, applicationEventPublisher, loggingService);
+                    chatMessageService, organizationMemberQueryService, applicationEventPublisher, loggingService);
             ChatThread thread = storedThread(user.getId());
             thread.setStatus(ChatThreadStatus.CLOSED);
             givenRole(OrganizationMemberRole.MEMBER);
@@ -773,5 +780,108 @@ class ChatThreadServiceImplUnitTest {
         assertThat(thread.getMessageCount()).isEqualTo(7);
         verify(chatThreadMemberRepository, never()).insertIfAbsent(any(), any());
         verify(chatReadStateRepository, never()).upsertThreadReadState(any(), any(), any(), any(), any(), any());
+    }
+
+    @Nested
+    @DisplayName("Replying under a channel message for a sender that writes from the server")
+    class ReplyInThread {
+
+        private static final String REPLY = "KZN-7: Plan v2 is waiting for approval";
+        private static final String NONCE = "reply-nonce";
+
+        /** The chat answers the reply's send with a stored message. */
+        private ChatMessageResponse aPostedReply() {
+            ChatMessageResponse postedReply = mock(ChatMessageResponse.class);
+            when(postedReply.id()).thenReturn(UUID.randomUUID());
+            when(chatMessageService.postMessage(eq(user), eq(organizationId), any(ChatMessageCreateRequest.class),
+                    eq(List.of()))).thenReturn(postedReply);
+            return postedReply;
+        }
+
+        /**
+         * A message without a thread gets one started in the sender's name, and the reply is sent into that
+         * thread, in its channel, with the text and the sender's nonce.
+         */
+        @Test
+        @DisplayName("A message without a thread gets one started, and the reply goes into it")
+        void messageWithoutThread_startsTheThreadAndRepliesInIt() {
+            // Arrange
+            // The message has no thread yet, and the start stores one under the ID the chat answers with.
+            when(chatThreadRepository.findByRootMessageId(root.getId())).thenReturn(Optional.empty());
+            givenRelationsSet();
+            when(chatThreadRepository.insertIfAbsent(any(), any(), any(), any(), any(), any(), any(), anyInt()))
+                    .thenReturn(1);
+            givenStoredAfterInsert();
+            UUID startedThreadId = UUID.randomUUID();
+            when(response.id()).thenReturn(startedThreadId);
+            ChatMessageResponse postedReply = aPostedReply();
+
+            // Act: the sender replies under the message.
+            ChatMessageResponse reply = service.replyInThread(user, organizationId, root.getId(), REPLY, NONCE);
+
+            // Assert: a thread was started, and the reply went into it with the text and the nonce.
+            verify(chatThreadRepository).insertIfAbsent(any(), any(), any(), any(), any(), any(), any(), anyInt());
+            ArgumentCaptor<ChatMessageCreateRequest> sentReply =
+                    ArgumentCaptor.forClass(ChatMessageCreateRequest.class);
+            verify(chatMessageService).postMessage(eq(user), eq(organizationId), sentReply.capture(), eq(List.of()));
+            ChatMessageCreateRequest sent = sentReply.getValue();
+            assertThat(sent.threadId()).isEqualTo(startedThreadId);
+            assertThat(sent.content()).isEqualTo(REPLY);
+            assertThat(sent.clientNonce()).isEqualTo(NONCE);
+            assertThat(reply).isSameAs(postedReply);
+        }
+
+        /**
+         * A message that already has a thread keeps it: no thread is started, and the reply goes into the
+         * existing thread, in that thread's channel.
+         */
+        @Test
+        @DisplayName("A message that has a thread keeps it, and the reply goes into that thread")
+        void messageWithThread_repliesInTheExistingThread() {
+            // Arrange: the message already has a thread.
+            ChatThread existing = ChatMocks.thread(organizationId, root.getId(), rootAuthor.getId());
+            when(chatThreadRepository.findByRootMessageId(root.getId())).thenReturn(Optional.of(existing));
+            aPostedReply();
+
+            // Act: the sender replies under the message.
+            service.replyInThread(user, organizationId, root.getId(), REPLY, NONCE);
+
+            // Assert: no thread was started, and the reply went into the existing thread and its channel.
+            verifyNoInsert();
+            ArgumentCaptor<ChatMessageCreateRequest> sentReply =
+                    ArgumentCaptor.forClass(ChatMessageCreateRequest.class);
+            verify(chatMessageService).postMessage(eq(user), eq(organizationId), sentReply.capture(), eq(List.of()));
+            ChatMessageCreateRequest sent = sentReply.getValue();
+            assertThat(sent.threadId()).isEqualTo(existing.getId());
+            assertThat(sent.channelId()).isEqualTo(existing.getChannelId());
+        }
+
+        /**
+         * When a concurrent request starts the thread on the message first, the start is refused as a thread that
+         * exists, and the reply joins the thread that request stored instead of failing.
+         */
+        @Test
+        @DisplayName("When a concurrent request starts the thread first, the reply joins the thread it stored")
+        void concurrentStartWins_repliesInTheWinnersThread() {
+            // Arrange
+            // The message has no thread at the first two looks; the concurrent request's thread shows after that.
+            ChatThread winner = ChatMocks.thread(organizationId, root.getId(), rootAuthor.getId());
+            when(chatThreadRepository.findByRootMessageId(root.getId()))
+                    .thenReturn(Optional.empty(), Optional.empty(), Optional.of(winner));
+            // The insert finds the winner's row and stores nothing.
+            givenRelationsSet();
+            when(chatThreadRepository.insertIfAbsent(any(), any(), any(), any(), any(), any(), any(), anyInt()))
+                    .thenReturn(0);
+            aPostedReply();
+
+            // Act: the sender replies under the message.
+            service.replyInThread(user, organizationId, root.getId(), REPLY, NONCE);
+
+            // Assert: the reply went into the winner's thread.
+            ArgumentCaptor<ChatMessageCreateRequest> sentReply =
+                    ArgumentCaptor.forClass(ChatMessageCreateRequest.class);
+            verify(chatMessageService).postMessage(eq(user), eq(organizationId), sentReply.capture(), eq(List.of()));
+            assertThat(sentReply.getValue().threadId()).isEqualTo(winner.getId());
+        }
     }
 }

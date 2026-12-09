@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.dailyupdate.validator;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -12,6 +13,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import org.springframework.data.jpa.domain.Specification;
@@ -34,20 +38,31 @@ import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserStatus;
+import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.shrine.organization.service.OrganizationAccessService;
 
 @ExtendWith(MockitoExtension.class)
 class DailyUpdateValidatorUnitTest {
 
     @Mock
     private DailyUpdateRepository dailyUpdateRepository;
+    @Mock
+    private UserQueryService userQueryService;
+    @Mock
+    private OrganizationAccessService organizationAccessService;
 
     private DailyUpdateValidator validator;
 
     @BeforeEach
     void setUp() {
-        validator = new DailyUpdateValidator(dailyUpdateRepository, new LoggingService());
+        validator = new DailyUpdateValidator(dailyUpdateRepository, userQueryService, organizationAccessService,
+                new LoggingService());
     }
 
     private static List<DailyUpdateTicketRequest> lines(int count) {
@@ -251,6 +266,127 @@ class DailyUpdateValidatorUnitTest {
                 validator.ensureDateRangeValid(null, day);
                 validator.ensureDateRangeValid(null, null);
             }).doesNotThrowAnyException();
+        }
+    }
+
+    @Nested
+    @DisplayName("Checking that an agent may post in Kazan as a person would")
+    class EnsureAgentMayPost {
+
+        private final UUID organizationId = UUID.randomUUID();
+        private final UUID agentUserId = UUID.randomUUID();
+
+        /** An agent of the organization with the given account status. */
+        private User anAgent(UserStatus status) {
+            User agent = User.builder().status(status).build();
+            agent.setId(agentUserId);
+            return agent;
+        }
+
+        /**
+         * An active agent of the organization that passes the MEMBER and Kazan checks is returned, so the caller
+         * posts in its name.
+         */
+        @Test
+        @DisplayName("An active agent that is a member with Kazan is returned")
+        void activeMemberWithKazan_isReturned() {
+            // Arrange: the agent is active in the organization.
+            User agent = anAgent(UserStatus.ACTIVE);
+            when(userQueryService.findAgent(organizationId, agentUserId)).thenReturn(Optional.of(agent));
+
+            // Act: the agent's right to post is checked.
+            User checked = validator.ensureAgentMayPost(organizationId, agentUserId);
+
+            // Assert: the agent is returned after the organization, role and app check.
+            assertThat(checked).isSameAs(agent);
+            verify(organizationAccessService).verifyOrganizationAccess(organizationId,
+                    agentUserId, OrganizationMemberRole.MEMBER, App.KAZAN);
+        }
+
+        /** An agent that is no agent of the organization is not found, and no access is checked. */
+        @Test
+        @DisplayName("An agent that is not in the organization is not found")
+        void agentNotInOrganization_isNotFound() {
+            // Arrange: the organization has no such agent.
+            when(userQueryService.findAgent(organizationId, agentUserId)).thenReturn(Optional.empty());
+
+            // Act and Assert: an agent the organization does not have is not found, and no access is checked.
+            assertThatThrownBy(() -> validator.ensureAgentMayPost(organizationId, agentUserId))
+                    .isInstanceOf(NotFoundException.class);
+            verifyNoInteractions(organizationAccessService);
+        }
+
+        /** A disabled agent account is refused before its membership is checked. */
+        @Test
+        @DisplayName("A disabled agent is refused")
+        void disabledAgent_isRefused() {
+            // Arrange: the agent's account is disabled.
+            when(userQueryService.findAgent(organizationId, agentUserId))
+                    .thenReturn(Optional.of(anAgent(UserStatus.DISABLED)));
+
+            // Act and Assert: a disabled agent is refused, and no access is checked.
+            assertThatThrownBy(() -> validator.ensureAgentMayPost(organizationId, agentUserId))
+                    .isInstanceOf(ForbiddenException.class);
+            verifyNoInteractions(organizationAccessService);
+        }
+
+        /** An agent that lost Kazan, or whose membership or organization is disabled, is refused by that check. */
+        @Test
+        @DisplayName("An agent refused by the organization, role and app check is refused")
+        void accessRefused_isRefused() {
+            // Arrange: the agent is active, but the organization, role and app check refuses it.
+            when(userQueryService.findAgent(organizationId, agentUserId))
+                    .thenReturn(Optional.of(anAgent(UserStatus.ACTIVE)));
+            doThrow(new ForbiddenException(ExceptionSecurityError.FORBIDDEN)).when(organizationAccessService)
+                    .verifyOrganizationAccess(organizationId, agentUserId, OrganizationMemberRole.MEMBER, App.KAZAN);
+
+            // Act and Assert: the agent is refused as the access check refused it.
+            assertThatThrownBy(() -> validator.ensureAgentMayPost(organizationId, agentUserId))
+                    .isInstanceOf(ForbiddenException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Deciding whether an agent's notice has a channel and somebody to tell")
+    class IsAgentNoticePostable {
+
+        private final UUID organizationId = UUID.randomUUID();
+        private final UUID agentUserId = UUID.randomUUID();
+
+        /** A notice with an Updates channel and at least one recipient who can read it is postable. */
+        @Test
+        @DisplayName("A channel and a reader make the notice postable")
+        void channelAndReader_isPostable() {
+            // Act: a notice with an Updates channel and one reader is weighed.
+            boolean postable = validator.isAgentNoticePostable(organizationId, agentUserId, "KZN-7",
+                    UUID.randomUUID(), List.of(UUID.randomUUID()));
+
+            // Assert: the notice is postable.
+            assertThat(postable).isTrue();
+        }
+
+        /** Without an Updates channel there is nowhere to post, so the notice is not postable. */
+        @Test
+        @DisplayName("Without an Updates channel the notice is not postable")
+        void noChannel_isNotPostable() {
+            // Act: a notice without an Updates channel is weighed.
+            boolean postable = validator.isAgentNoticePostable(organizationId, agentUserId, "KZN-7", null,
+                    List.of());
+
+            // Assert: the notice is not postable.
+            assertThat(postable).isFalse();
+        }
+
+        /** With an Updates channel that none of the recipients can read, the notice tells nobody. */
+        @Test
+        @DisplayName("Without a recipient who can read the channel the notice is not postable")
+        void noReader_isNotPostable() {
+            // Act: a notice with an Updates channel and no reader is weighed.
+            boolean postable = validator.isAgentNoticePostable(organizationId, agentUserId, "KZN-7",
+                    UUID.randomUUID(), List.of());
+
+            // Assert: the notice is not postable.
+            assertThat(postable).isFalse();
         }
     }
 }

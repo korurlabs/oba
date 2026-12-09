@@ -47,7 +47,7 @@ public class AgentTicketListener {
     @EventListener
     public void onAgentTicketAssigned(AgentTicketAssignedEvent event) {
         agentRunService.enqueuePlan(event.organizationId(), event.ticketId(), event.assigneeUserId(),
-                event.actorKind());
+                event.actorKind(), event.actorId());
     }
 
     /**
