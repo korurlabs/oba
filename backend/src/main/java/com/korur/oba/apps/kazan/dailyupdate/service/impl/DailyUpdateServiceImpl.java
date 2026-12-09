@@ -263,10 +263,12 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
      * person writes a mention in the chat, and below it the ticket's key and the text. The mentions lead, so
      * nothing in the text, such as a code block left open, can hide them.
      *
-     * The text can carry what the agent's session reported, such as its link, so every user and ticket token in
-     * it is written as plain text: it mentions nobody beyond the recipients, and refers to no ticket, which the
-     * chat would refuse the whole reply for when the agent cannot open it. Only the text is cut, so the
-     * mentions and the key always fit in one chat message.
+     * The text can carry what the agent's session reported, such as its link, and the key starts with a board's
+     * prefix, which may hold any characters. So every {@link ChatConstant#TOKEN_START} in the key and the text
+     * becomes {@link DailyUpdateConstant#AGENT_NOTICE_TOKEN_START_LOOK_ALIKE}: with no token start left, neither
+     * can mention anybody beyond the recipients or refer to a ticket, which the chat would refuse the whole reply
+     * for when the agent cannot open it. That holds inside code or not, and wherever the text is cut. Only the
+     * text is cut, so the mentions and the key always fit in one chat message.
      */
     private String buildNoticeReply(String ticketKey, String text, String recipientLabel,
                                     List<UUID> recipientsWhoCanRead) {
@@ -275,17 +277,20 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
         for (UUID recipientUserId : recipientsWhoCanRead) {
             mentions.add(ChatConstant.TOKEN_USER_PREFIX + recipientUserId + ChatConstant.TOKEN_SUFFIX);
         }
+        // The key's board prefix may hold a token start, so the key starts no token either.
+        String keyWithoutTokens = ticketKey.replace(ChatConstant.TOKEN_START,
+                DailyUpdateConstant.AGENT_NOTICE_TOKEN_START_LOOK_ALIKE);
         String replyBeforeTheText = String.format(DailyUpdateConstant.AGENT_NOTICE_REPLY_BEFORE_TEXT, recipientLabel,
-                String.join(DailyUpdateConstant.AGENT_NOTICE_MENTION_SEPARATOR, mentions), ticketKey);
-        // No user is looked up and no ticket is known, so each user token reads "@unknown member" and each ticket
-        // token "#unknown ticket"; "@everyone" and "@here" stay as words.
-        String plainText = chatTokenParser.renderPlain(text, Map.of(), Map.of());
+                String.join(DailyUpdateConstant.AGENT_NOTICE_MENTION_SEPARATOR, mentions), keyWithoutTokens);
         // The text gets what the chat's limit leaves after the mentions and the key, and never less than nothing:
         // mentions that fill the limit alone are more than the chat accepts, and it refuses the reply for them.
         int roomForTheText = Math.max(0, ChatConstant.MAX_CONTENT_LENGTH - replyBeforeTheText.length()
                 - DailyUpdateConstant.AGENT_NOTICE_ELLIPSIS.length());
-        return replyBeforeTheText + chatTokenParser.truncate(plainText, roomForTheText,
-                DailyUpdateConstant.AGENT_NOTICE_ELLIPSIS);
+        String textThatFits = chatTokenParser.truncate(text, roomForTheText, DailyUpdateConstant.AGENT_NOTICE_ELLIPSIS);
+        // No token start is left in the text the reply carries, so nothing in it mentions anybody or refers to a
+        // ticket; the look-alike is one character like the one it replaces, so the cut text still fits.
+        return replyBeforeTheText + textThatFits.replace(ChatConstant.TOKEN_START,
+                DailyUpdateConstant.AGENT_NOTICE_TOKEN_START_LOOK_ALIKE);
     }
 
     /**

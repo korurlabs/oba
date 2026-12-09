@@ -840,6 +840,9 @@ class DailyUpdateServiceImplUnitTest {
         private final UUID reviewerId = UUID.randomUUID();
         private final UUID rootId = UUID.randomUUID();
 
+        /** The chat's own parser, which reads the tokens of a stored message. */
+        private final ChatTokenParser chatParser = new ChatTokenParser();
+
         /** The organization has an Updates channel. */
         private void givenUpdatesChannel() {
             when(chatChannelQueryService.findDailyUpdateChannelId(organizationId))
@@ -910,14 +913,14 @@ class DailyUpdateServiceImplUnitTest {
         }
 
         /**
-         * The text can carry what the agent's session reported, so every user and ticket token in it is written as
-         * plain text: a member's token reads "@unknown member", the everyone token reads "@everyone", and a ticket
-         * token reads "#unknown ticket". The reply then mentions only the recipients and refers to no ticket, which
-         * the chat would refuse the whole reply for when the agent cannot open it.
+         * The text can carry what the agent's session reported, so every token start in it is written as a
+         * look-alike: a member's token, the everyone token and a ticket token keep their shape for the reader but
+         * are no tokens. The reply then mentions only the recipients and refers to no ticket, which the chat would
+         * refuse the whole reply for when the agent cannot open it.
          */
         @Test
-        @DisplayName("User and ticket tokens in the text are written as plain text, so only the recipients are mentioned")
-        void tokensInTheText_areWrittenAsPlainText() {
+        @DisplayName("User and ticket tokens in the text start with a look-alike, so only the recipients are mentioned")
+        void tokensInTheText_startWithALookAlike() {
             // Arrange
             // The channel exists, and the reviewer can read it and may open Kazan.
             givenUpdatesChannel();
@@ -926,18 +929,115 @@ class DailyUpdateServiceImplUnitTest {
             givenRootStored();
             givenReplyStored();
             // A text that mentions another member and everyone, and refers to a ticket.
-            String textWithTokens = "Session: https://claude.ai/<@" + UUID.randomUUID() + "> <@everyone> <#"
-                    + UUID.randomUUID() + ">";
+            UUID otherMemberId = UUID.randomUUID();
+            UUID ticketId = UUID.randomUUID();
+            String textWithTokens = "Session: https://claude.ai/<@" + otherMemberId + "> <@everyone> <#" + ticketId
+                    + ">";
 
             // Act: the agent posts the notice.
             service.postAgentNotice(user, organizationId, TICKET_KEY, textWithTokens, LABEL, List.of(reviewerId));
 
-            // Assert: the tokens of the text are plain words, and the reviewer is the only mention.
+            // Assert: each token of the text starts with the look-alike, and the reviewer is the only mention.
             ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
             verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(rootId), content.capture(),
                     any());
             assertThat(content.getValue()).isEqualTo(LABEL + ": <@" + reviewerId + ">\n" + TICKET_KEY
-                    + ": Session: https://claude.ai/@unknown member @everyone #unknown ticket");
+                    + ": Session: https://claude.ai/‹@" + otherMemberId + "> ‹@everyone> ‹#" + ticketId + ">");
+        }
+
+        /**
+         * A session link can wrap a token in a second pair of brackets, such as "<<@everyone>>". With every token
+         * start written as a look-alike, neither pair forms a token, so the chat reads only the recipients' mentions
+         * in the reply.
+         */
+        @Test
+        @DisplayName("Everyone and here in doubled brackets mention nobody, so only the recipients are mentioned")
+        void everyoneAndHereInDoubledBrackets_mentionOnlyTheRecipients() {
+            // Arrange
+            // The channel exists, and the reviewer can read it and may open Kazan.
+            givenUpdatesChannel();
+            givenTheReviewerCanReadTheChannelWithKazan();
+            // The chat stores the root and the reply.
+            givenRootStored();
+            givenReplyStored();
+            // A session link that wraps the everyone and here tokens in a second pair of brackets.
+            String textWithDoubledBrackets = "Session: https://s/<<@everyone>> https://s/<<@here>>";
+
+            // Act: the agent posts the notice.
+            service.postAgentNotice(user, organizationId, TICKET_KEY, textWithDoubledBrackets, LABEL,
+                    List.of(reviewerId));
+
+            // Assert: the chat reads the reviewer's mention and nothing else in the reply.
+            ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(rootId), content.capture(),
+                    any());
+            assertThat(chatParser.parse(content.getValue()))
+                    .isEqualTo(new ChatTokenParser.ChatTokens(List.of(reviewerId), false, false, List.of()));
+        }
+
+        /**
+         * Tokens inside an inline code span are no tokens, but a cut that drops the span's closing backtick ends the
+         * code, and the chat would read them. With every token start written as a look-alike, the cut text holds no
+         * token, so the chat reads only the recipients' mentions in the reply.
+         */
+        @Test
+        @DisplayName("A cut that drops a code span's closing backtick leaves no token, so only the recipients are mentioned")
+        void cutThatOpensACodeSpan_mentionsOnlyTheRecipients() {
+            // Arrange
+            // The channel exists, and the reviewer can read it and may open Kazan.
+            givenUpdatesChannel();
+            givenTheReviewerCanReadTheChannelWithKazan();
+            // The chat stores the root and the reply.
+            givenRootStored();
+            givenReplyStored();
+            // A code span with a member's, the everyone and a ticket token that closes only after the chat's limit.
+            String textWithALongCodeSpan = "`<@" + UUID.randomUUID() + "> <@everyone> <#" + UUID.randomUUID() + "> "
+                    + "x".repeat(2000) + "`";
+
+            // Act: the agent posts the notice.
+            service.postAgentNotice(user, organizationId, TICKET_KEY, textWithALongCodeSpan, LABEL,
+                    List.of(reviewerId));
+
+            // Assert
+            ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(rootId), content.capture(),
+                    any());
+            // The text was cut before the closing backtick, so the code span is open.
+            assertThat(content.getValue()).endsWith("x…");
+            // The chat reads the reviewer's mention and nothing else in the reply.
+            assertThat(chatParser.parse(content.getValue()))
+                    .isEqualTo(new ChatTokenParser.ChatTokens(List.of(reviewerId), false, false, List.of()));
+        }
+
+        /**
+         * A ticket's key starts with its board's prefix, which may hold any characters, so every token start in the
+         * key is written as a look-alike too. The chat then reads only the recipients' mentions in the reply.
+         */
+        @Test
+        @DisplayName("A ticket key holding the here token mentions nobody, so only the recipients are mentioned")
+        void ticketKeyHoldingTheHereToken_mentionsOnlyTheRecipients() {
+            // Arrange
+            // The channel exists, and the reviewer can read it and may open Kazan.
+            givenUpdatesChannel();
+            givenTheReviewerCanReadTheChannelWithKazan();
+            // The chat stores the root and the reply.
+            givenRootStored();
+            givenReplyStored();
+            // A ticket on a board whose prefix is the here token.
+            String keyWithTheHereToken = "<@here>-7";
+
+            // Act: the agent posts the notice.
+            service.postAgentNotice(user, organizationId, keyWithTheHereToken, NOTICE, LABEL, List.of(reviewerId));
+
+            // Assert
+            ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(rootId), content.capture(),
+                    any());
+            // The key keeps its shape for the reader.
+            assertThat(content.getValue()).contains("\n‹@here>-7: " + NOTICE);
+            // The chat reads the reviewer's mention and nothing else in the reply.
+            assertThat(chatParser.parse(content.getValue()))
+                    .isEqualTo(new ChatTokenParser.ChatTokens(List.of(reviewerId), false, false, List.of()));
         }
 
         /**

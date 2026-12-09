@@ -234,6 +234,13 @@ public final class DailyUpdateConstant {
     public static final String AGENT_NOTICE_REPLY_BEFORE_TEXT = "%s: %s\n%s: ";
 
     /**
+     * Stands in for every {@link com.korur.oba.apps.kazan.chat.constant.ChatConstant#TOKEN_START} in an agent's
+     * notice text and ticket key (U+2039, one character like the one it replaces), so both read the same but start
+     * no chat token.
+     */
+    public static final String AGENT_NOTICE_TOKEN_START_LOOK_ALIKE = "‹";
+
+    /**
      * Ends the text of an agent's notice that was cut to fit one chat message.
      */
     public static final String AGENT_NOTICE_ELLIPSIS = "…";
