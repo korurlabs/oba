@@ -194,7 +194,7 @@ export function ConnectRepositoryDialog({
                 value={remoteUrl}
                 maxLength={500}
                 autoFocus
-                placeholder="https://github.com/owner/name"
+                placeholder={t("connect.remotePlaceholder")}
                 className="font-mono"
                 onChange={(event) => setRemoteUrl(event.target.value)}
               />

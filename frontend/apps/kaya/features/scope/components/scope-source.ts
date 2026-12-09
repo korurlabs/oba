@@ -1,6 +1,5 @@
 import type { useTranslations } from "next-intl";
 
-import { STATUS_BADGES } from "@/features/changes/components/change-data";
 import type { ReleaseDetailResponse } from "@/features/releases/schemas";
 import type { VersionDetailResponse } from "@/features/versions/schemas";
 import { dateTimeText, type TimeTranslator } from "@/lib/format-time";
@@ -37,7 +36,7 @@ export function scopeSourceText(
     return t("source.version", {
       name,
       number: source.version.number,
-      status: STATUS_BADGES[source.version.status].label.toLowerCase(),
+      status: source.version.status,
       files: source.version.files.length,
     });
   }
@@ -87,7 +86,7 @@ export function packVersionTip(
   if (version === null) return t("tree.noVersion");
   return t("tree.versionTip", {
     number: version.number,
-    status: STATUS_BADGES[version.status].label.toLowerCase(),
+    status: version.status,
     files: version.files.length,
   });
 }

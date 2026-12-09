@@ -564,6 +564,7 @@
     "edit": {
       "title": "Edit {name}",
       "templateHint": "An https URL with '{key}' where the ticket key goes; empty for no ticket links.",
+      "templatePlaceholder": "https://tickets.example.com/browse/'{key}'",
       "statusHint": "Kaya refuses new sessions of an archived repository; its old sessions stay.",
       "cancel": "Cancel"
     },
@@ -571,6 +572,7 @@
       "title": "Connect a repository",
       "description": "Kaya delivers the organization's required packs and the packs you choose.",
       "remoteHint": "An HTTPS or SSH git remote, such as git@github.com:owner/name.git.",
+      "remotePlaceholder": "https://github.com/owner/name",
       "nameHint": "Leave empty to use the last part of the remote.",
       "packs": "Packs",
       "noRequired": "No pack is required.",
@@ -634,7 +636,7 @@
     },
     "source": {
       "release": "{name}: config release {number} of {date}, {paths} delivered paths. Read only: each file is edited in its pack.",
-      "version": "Pack {name}: version {number} ({status}), {files} files.",
+      "version": "Pack {name}: version {number} ({status, select, DRAFT {open} IN_REVIEW {in review} APPROVED {approved} REJECTED {rejected} SUPERSEDED {superseded} other {{status}}}), {files} files.",
       "noVersion": "Pack {name}: no approved version yet. Its first change starts empty.",
       "packLabel": "Pack {name}",
       "olderRelease": "An older release; the newest is {newest}.",
@@ -652,7 +654,7 @@
       "versionLoading": "Loading its version.",
       "versionFailed": "Could not load its version.",
       "noVersion": "No approved version yet.",
-      "versionTip": "Version {number} ({status}), {files} files.",
+      "versionTip": "Version {number} ({status, select, DRAFT {open} IN_REVIEW {in review} APPROVED {approved} REJECTED {rejected} SUPERSEDED {superseded} other {{status}}}), {files} files.",
       "repositories": "Repositories",
       "releaseMark": "r{number}",
       "releaseLoading": "Loading its release.",
@@ -683,7 +685,22 @@
       "narrowedFor": "Narrowed for {name}",
       "narrowedForUnknown": "Narrowed for a mounted pack"
     },
+    "effective": {
+      "anotherPack": "another pack",
+      "requiredBy": "Required by {name}",
+      "guardrailBy": "Guardrail, set by {name}",
+      "lockedRequired": "The item {path} is locked: pack {name} is required, so no descendant can override it",
+      "lockedGuardrail": "The item {path} is locked: it is a guardrail of pack {name}, so no descendant can override it",
+      "overrides": "Overrides {name}",
+      "parentRemoved": "{name} no longer gives this item. Your pack keeps it as its own item until you decide.",
+      "parentUpdated": "{name} updated to v{parent}, you override v{base}.",
+      "parentAt": "{name} is at v{parent}; the version your override is based on is not known.",
+      "parentChanged": "{name} changed this item since your override."
+    },
+    "bytes": "{bytes, number} bytes",
     "schema": {
+      "nameInvalid": "A pack name is 1 to {max} lowercase letters, digits or hyphens.",
+      "descriptionTooLong": "A description has at most {max} characters.",
       "folderRequired": "Enter the folder.",
       "folderTooLong": "A folder has at most {max} characters.",
       "folderInvalid": "The folder must be 1 to 4 repository-relative segments of letters, digits, '.', '_' or '-', none starting with '.' or '-'.",
@@ -1433,7 +1450,7 @@
       "unsaved": "Unsaved changes.",
       "submitTitle": "Submit this change for review",
       "submitDescription": "<code>{path}</code> goes to review as a change of its own. Nothing reaches a repository until the change is approved.",
-      "otherOwner": "This file comes from {owner}, so it is edited there.",
+      "otherOwner": "This file comes from pack {name}, so it is edited there.",
       "otherOwnerUnknown": "This file comes from another pack, so it is edited there.",
       "editThere": "Edit it there"
     },
@@ -1444,8 +1461,16 @@
       "frontmatterNotClosed": "The frontmatter block is not closed by a line of ---.",
       "frontmatterKeyUnknown": "The frontmatter key {key} is not a skill key.",
       "listingTooLong": "The description and when_to_use have {listing} characters; the limit is {limit}.",
-      "settingsInvalid": "The settings file is not a JSON object."
-    }
+      "settingsInvalid": "The settings file is not a JSON object.",
+      "mountOutsideNamespace": "The path is outside the namespace of pack {name}, which is mounted in a folder; its files go under .agents/rules/{name}/, .agents/skills/{name}-*, docs/private/conventions/projects/{name}/ or AGENTS.md",
+      "mountRuleScope": "The rule {path} of pack {name} needs paths frontmatter whose every pattern lies under {folder}/",
+      "skillNameRequired": "Enter the skill's name.",
+      "skillNameOneFolder": "A skill name is one folder name, without a slash.",
+      "skillNameMounted": "A skill of pack {name}, which is mounted in a folder, is named {name}-'<name>'.",
+      "skillNameNotDelivered": "This name gives a path Kaya does not deliver.",
+      "skillNameTaken": "A skill of this name exists in this scope."
+    },
+    "discardEditQuestion": "Your open edit is not saved. Discard it?"
   },
   "lessons": {
     "list": {
@@ -1739,6 +1764,7 @@
     "tooManyVersions": "These files come from more than {max} versions, more than Kaya describes at once, so the list shows their paths only.",
     "tabs": {
       "rules": {
+        "label": "Rules",
         "new": "New rule",
         "loadFailed": "Could not load the rules",
         "emptyTitle": "No rules yet",
@@ -1747,6 +1773,7 @@
         "filteredDescription": "No rules match the search."
       },
       "agents-md": {
+        "label": "AGENTS.md",
         "new": "New AGENTS.md",
         "loadFailed": "Could not load the AGENTS.md files",
         "emptyTitle": "No AGENTS.md yet",
@@ -1755,6 +1782,7 @@
         "filteredDescription": "No AGENTS.md match the search."
       },
       "roles": {
+        "label": "Roles",
         "new": "New role",
         "loadFailed": "Could not load the roles",
         "emptyTitle": "No roles yet",
@@ -1763,6 +1791,7 @@
         "filteredDescription": "No roles match the search."
       },
       "subagents": {
+        "label": "Subagents",
         "new": "New subagent",
         "loadFailed": "Could not load the subagents",
         "emptyTitle": "No subagents yet",
@@ -1771,6 +1800,7 @@
         "filteredDescription": "No subagents match the search."
       },
       "workflows": {
+        "label": "Workflows",
         "new": "New workflow",
         "loadFailed": "Could not load the workflows",
         "emptyTitle": "No workflows yet",
@@ -1779,6 +1809,7 @@
         "filteredDescription": "No workflows match the search."
       },
       "templates": {
+        "label": "Templates",
         "new": "New template",
         "loadFailed": "Could not load the templates",
         "emptyTitle": "No templates yet",
@@ -1787,6 +1818,7 @@
         "filteredDescription": "No templates match the search."
       },
       "hooks": {
+        "label": "Hooks",
         "new": "New hook"
       }
     },

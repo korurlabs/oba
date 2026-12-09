@@ -20,7 +20,6 @@ import { describeError } from "@/lib/api/error-text";
 import { useVersionFile, useVersion } from "../hooks/use-versions";
 import { useOwners } from "@/features/scope/hooks/use-owners";
 import type { VersionDetailResponse, VersionFileResponse } from "../schemas";
-import { ownerLabel } from "@/features/scope/components/owner-labels";
 import type { Owner } from "@/features/scope/schemas";
 import { formatBytes, type ScopeFile } from "@/features/scope/components/scope-files";
 import { useGuardedLink, useLiveEdit, type EditOrigin, type LiveEdit } from "./draft-context";
@@ -187,12 +186,13 @@ function useDraftLimits(
   mount: MountRef | null;
   lockOf: (path: string) => string | null;
 } {
+  const tScope = useTranslations("scope");
   const { owners } = useOwners();
   const effective = usePackEffective(packId, versionId);
   const items = effectiveByItem(effective.data?.data ?? []);
   return {
     mount: mountRefOf(owners?.find((owner: Owner) => owner.id === packId)),
-    lockOf: (path: string) => lockRefusal(path, items, owners ?? []),
+    lockOf: (path: string) => lockRefusal(tScope, path, items, owners ?? []),
   };
 }
 
@@ -228,6 +228,7 @@ export function FileEditor({
   onCancel,
 }: FileEditorProps) {
   const t = useTranslations("versions.editor");
+  const tScope = useTranslations("scope");
   const tr = useTranslations("versions.rules");
   const tApi = useTranslations("apiErrors");
   const isNew = file === null;
@@ -419,7 +420,9 @@ export function FileEditor({
       </div>
       {binary ? (
         <p className="text-muted-foreground text-sm">
-          {data?.size != null ? t("binarySized", { size: formatBytes(data.size) }) : t("binary")}
+          {data?.size != null
+            ? t("binarySized", { size: formatBytes(tScope, data.size) })
+            : t("binary")}
         </p>
       ) : (
         <div className="flex flex-col gap-1">
@@ -433,7 +436,7 @@ export function FileEditor({
           />
           <span className="text-muted-foreground text-xs">
             {t("stats", {
-              size: formatBytes(textBytes(current ?? "")),
+              size: formatBytes(tScope, textBytes(current ?? "")),
               lines: lineCount(current ?? ""),
               shortcut: locked ? "none" : single ? "submit" : "save",
             })}
@@ -537,11 +540,6 @@ export function FileEditor({
 /** A path inside a sentence, set in the code font as the rest of the editor shows paths. */
 const CODE = (chunks: ReactNode) => <code className="font-mono break-all">{chunks}</code>;
 
-/** "pack agents", for the middle of a sentence. */
-function ownerText(owner: Owner): string {
-  return ownerLabel(owner).replace(/^\w+/, (word: string) => word.toLowerCase());
-}
-
 /**
  * Says which pack a file comes from, with a link to edit it there: in a
  * repository scope, which is read only, and while another pack is edited.
@@ -554,7 +552,7 @@ export function OtherOwnerNote({ file, owners }: { file: ScopeFile; owners: read
   const scope = owner ? scopeOfOwner(owner) : null;
   return (
     <p className="text-muted-foreground text-sm">
-      {owner ? t("otherOwner", { owner: ownerText(owner) }) : t("otherOwnerUnknown")}{" "}
+      {owner ? t("otherOwner", { name: owner.name }) : t("otherOwnerUnknown")}{" "}
       {scope && (
         <Link
           href={`${pathname}?scope=${encodeURIComponent(scopeValue(scope))}`}

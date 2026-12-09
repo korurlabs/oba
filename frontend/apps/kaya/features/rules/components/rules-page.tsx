@@ -103,7 +103,7 @@ function RulesView({ ready }: { ready: ReadyScope }) {
           <TabsList>
             {RULE_TABS.map((entry) => (
               <TabsTrigger key={entry.id} value={entry.id}>
-                {entry.label}
+                {t(`tabs.${entry.id}.label`)}
                 <span className="text-muted-foreground text-xs">
                   {filesForTab(ready.files, entry.id).length}
                 </span>

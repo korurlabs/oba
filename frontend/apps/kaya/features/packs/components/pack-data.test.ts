@@ -76,7 +76,8 @@ describe("repositories offered to add the pack to", () => {
 });
 
 describe("version rows", () => {
-  test("keep the server order, label the status and name the proposer when known", () => {
+  /** versionRows keeps the server order, carries each status with its colour and names the proposer. */
+  test("keep the server order, give the status and name the proposer when known", () => {
     const rows = versionRows(
       [version("v-3", 3, "DRAFT", "u-1"), version("v-2", 2, "APPROVED", "u-gone")],
       new Map([["u-1", "Ada"]])
@@ -85,7 +86,7 @@ describe("version rows", () => {
       {
         id: "v-3",
         number: 3,
-        statusLabel: "Open",
+        status: "DRAFT",
         statusVariant: "muted",
         createdAt: "2026-10-23T10:00:00Z",
         by: "Ada",
@@ -93,7 +94,7 @@ describe("version rows", () => {
       {
         id: "v-2",
         number: 2,
-        statusLabel: "Approved",
+        status: "APPROVED",
         statusVariant: "success",
         createdAt: "2026-10-22T10:00:00Z",
         by: "u-gone",
@@ -101,6 +102,7 @@ describe("version rows", () => {
     ]);
   });
 
+  /** Every status a row carries has its words in the changes messages. */
   test("every status has a label", () => {
     const labels = versionRows(
       [
@@ -109,7 +111,7 @@ describe("version rows", () => {
         version("c", 3, "REJECTED", "u"),
       ],
       new Map()
-    ).map((row) => row.statusLabel);
+    ).map((row) => tChanges(`status.${row.status}`));
     expect(labels).toEqual(["In review", "Superseded", "Rejected"]);
   });
 });
@@ -118,6 +120,7 @@ describe("version rows", () => {
 // refusal is checked as a reader sees it.
 const messages: Messages = en;
 const t = createTranslator({ locale: "en", messages, namespace: "packs" });
+const tChanges = createTranslator({ locale: "en", messages, namespace: "changes" });
 const tApi = createTranslator({ locale: "en", messages, namespace: "apiErrors" });
 
 describe("renameFailure", () => {

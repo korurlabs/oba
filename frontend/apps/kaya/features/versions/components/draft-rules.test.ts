@@ -164,12 +164,13 @@ describe("checkFile", () => {
 });
 
 describe("skillNameIssue", () => {
+  /** skillNameIssue takes one folder name that no skill of the scope has. */
   test("one folder name that is not taken", () => {
-    expect(skillNameIssue("kazan", [])).toBeNull();
-    expect(skillNameIssue("", [])).not.toBeNull();
-    expect(skillNameIssue("a/b", [])).not.toBeNull();
-    expect(skillNameIssue("..", [])).not.toBeNull();
-    expect(skillNameIssue("kazan", ["kazan"])).not.toBeNull();
+    expect(skillNameIssue(t, "kazan", [])).toBeNull();
+    expect(skillNameIssue(t, "", [])).not.toBeNull();
+    expect(skillNameIssue(t, "a/b", [])).not.toBeNull();
+    expect(skillNameIssue(t, "..", [])).not.toBeNull();
+    expect(skillNameIssue(t, "kazan", ["kazan"])).not.toBeNull();
   });
 
   /** The SKILL.md template of a new skill passes the skill checks. */

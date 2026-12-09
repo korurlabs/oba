@@ -493,6 +493,7 @@ export function FileDetail({
   children,
 }: FileDetailProps) {
   const t = useTranslations("rules.detail");
+  const tScope = useTranslations("scope");
   const [{ at, view }, setEditor] = useEditorParams();
   const session = useDraftSession(ready.scope, ready.owners);
   const source = useEditSource(ready);
@@ -574,7 +575,7 @@ export function FileDetail({
               />
             </>
           ),
-          size: file.size === null ? null : formatBytes(file.size),
+          size: file.size === null ? null : formatBytes(tScope, file.size),
           edit:
             mayEdit && !editing ? (
               <span className="flex items-center gap-1">

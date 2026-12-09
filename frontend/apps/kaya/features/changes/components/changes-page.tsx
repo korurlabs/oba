@@ -28,7 +28,7 @@ import { useChangeFilterParams } from "../hooks/use-change-filter-params";
 import { useChanges } from "../hooks/use-changes";
 import type { ChangeResponse } from "../schemas";
 import {
-  STATUS_BADGES,
+  STATUS_VARIANTS,
   STATUS_FILTERS,
   approverText,
   toChangeQuery,
@@ -46,6 +46,7 @@ export type ChangeRowsProps = {
 /** The changes as table rows: pack and number, status, source, proposer, reason, approver. */
 export function ChangeRows({ changes, owners, memberNames, now }: ChangeRowsProps) {
   const t = useTranslations("changes");
+  const tScope = useTranslations("scope");
   const tMember = useTranslations("memberName");
   const tTime = useTranslations("time");
   return (
@@ -64,7 +65,6 @@ export function ChangeRows({ changes, owners, memberNames, now }: ChangeRowsProp
       <TableBody>
         {changes.map((change: ChangeResponse) => {
           const { version } = change;
-          const status = STATUS_BADGES[version.status];
           return (
             <TableRow key={version.id} className="align-top">
               <TableCell className="font-medium">
@@ -73,13 +73,15 @@ export function ChangeRows({ changes, owners, memberNames, now }: ChangeRowsProp
                   className="hover:underline"
                 >
                   {t("list.changeName", {
-                    owner: versionOwnerLabel(t, version, owners),
+                    owner: versionOwnerLabel(t, tScope, version, owners),
                     number: version.number,
                   })}
                 </Link>
               </TableCell>
               <TableCell>
-                <Badge variant={status.variant}>{t(`status.${version.status}`)}</Badge>
+                <Badge variant={STATUS_VARIANTS[version.status]}>
+                  {t(`status.${version.status}`)}
+                </Badge>
               </TableCell>
               <TableCell className="whitespace-nowrap">{t(`source.${version.source}`)}</TableCell>
               <TableCell className="whitespace-nowrap">
@@ -160,6 +162,7 @@ export function ChangesPage() {
  */
 function ChangeList({ tabs }: { tabs: ReactNode }) {
   const t = useTranslations("changes");
+  const tScope = useTranslations("scope");
   const tList = useTranslations("listParts");
   const tApi = useTranslations("apiErrors");
   const [filters, setFilters] = useChangeFilterParams();
@@ -197,7 +200,10 @@ function ChangeList({ tabs }: { tabs: ReactNode }) {
       mode: "single",
       searchable: true,
       options: withChosen(
-        (owners ?? []).map((owner: Owner) => ({ value: owner.id, label: ownerLabel(owner) })),
+        (owners ?? []).map((owner: Owner) => ({
+          value: owner.id,
+          label: ownerLabel(tScope, owner),
+        })),
         filters.packId
       ),
       value: filters.packId,

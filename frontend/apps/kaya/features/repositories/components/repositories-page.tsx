@@ -108,7 +108,7 @@ function EditRepositoryDialog({ repository }: { repository: RepositoryListRespon
             <Input
               value={template}
               maxLength={500}
-              placeholder="https://tickets.example.com/browse/{key}"
+              placeholder={t("edit.templatePlaceholder")}
               onChange={(event) => setTemplate(event.target.value)}
             />
           </Field>

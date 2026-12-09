@@ -19,6 +19,7 @@ import { versionRows, type VersionRow } from "./pack-data";
 /** A pack's versions, newest first and paged, each opening its change. */
 export function PackVersions({ packId }: { packId: string }) {
   const t = useTranslations("packs.versions");
+  const tChanges = useTranslations("changes");
   const tApi = useTranslations("apiErrors");
   const tTime = useTranslations("time");
   const [page, setPage] = useState(1);
@@ -65,7 +66,7 @@ export function PackVersions({ packId }: { packId: string }) {
                   </Link>
                 </TableCell>
                 <TableCell>
-                  <Badge variant={row.statusVariant}>{row.statusLabel}</Badge>
+                  <Badge variant={row.statusVariant}>{tChanges(`status.${row.status}`)}</Badge>
                 </TableCell>
                 <TableCell className="whitespace-nowrap">
                   {dateTimeText(tTime, row.createdAt)}

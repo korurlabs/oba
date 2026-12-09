@@ -190,9 +190,9 @@ describe("mount paths", () => {
       KAGI
     );
     expect(issues).toEqual([
-      { rule: "MOUNT_PATH_OUTSIDE_NAMESPACE", message: mountNamespaceMessage(KAGI) },
+      { rule: "MOUNT_PATH_OUTSIDE_NAMESPACE", message: mountNamespaceMessage(t, KAGI) },
     ]);
-    expect(mountNamespaceMessage(KAGI)).toBe(
+    expect(mountNamespaceMessage(t, KAGI)).toBe(
       "The path is outside the namespace of pack kagi, which is mounted in a folder; its files go under .agents/rules/kagi/, .agents/skills/kagi-*, docs/private/conventions/projects/kagi/ or AGENTS.md"
     );
     expect(
@@ -217,15 +217,15 @@ describe("mount paths", () => {
     const rule = ".agents/rules/kagi/api.md";
     const message = `The rule ${rule} of pack kagi needs paths frontmatter whose every pattern lies under projects/kagi/`;
     const refused = (frontmatter: string) =>
-      mountRuleRefusal(rule, `---\n${frontmatter}\n---\n# Api\n`, KAGI);
-    expect(mountRuleRefusal(rule, "# Api\n", KAGI)).toBe(message);
+      mountRuleRefusal(t, rule, `---\n${frontmatter}\n---\n# Api\n`, KAGI);
+    expect(mountRuleRefusal(t, rule, "# Api\n", KAGI)).toBe(message);
     expect(refused('paths: "**/*.java"')).toBe(message);
     expect(refused('paths: "projects/kagi*/**"')).toBe(message);
     expect(refused('paths: "{projects/kagi,projects/kazan}/**"')).toBe(message);
     expect(refused("paths: projects/kagi/**")).toBeNull();
     expect(refused('paths:\n  - "./projects/kagi/src/**"')).toBeNull();
-    expect(mountRuleRefusal("AGENTS.md", "# A\n", KAGI)).toBeNull();
-    expect(mountRuleRefusal(".agents/rules/kazan/api.md", "# A\n", KAGI)).toBeNull();
+    expect(mountRuleRefusal(t, "AGENTS.md", "# A\n", KAGI)).toBeNull();
+    expect(mountRuleRefusal(t, ".agents/rules/kazan/api.md", "# A\n", KAGI)).toBeNull();
     expect(
       checkFile(t, { path: rule, mode: "FILE", content: "# Api\n" }, null, KAGI).map(
         (issue) => issue.rule
@@ -233,22 +233,24 @@ describe("mount paths", () => {
     ).toEqual(["MOUNT_RULE_SCOPE"]);
   });
 
+  /** mountRuleRefusal names the first folder of a pack mounted twice that a pattern leaves. */
   test("a pack mounted in two folders is checked against both", () => {
     const twice: MountRef = { name: "kagi", mountPaths: ["projects/kagi", "tools/kagi"] };
     expect(
-      mountRuleRefusal(".agents/rules/kagi/a.md", "---\npaths: projects/kagi/**\n---\n", twice)
+      mountRuleRefusal(t, ".agents/rules/kagi/a.md", "---\npaths: projects/kagi/**\n---\n", twice)
     ).toBe(
       "The rule .agents/rules/kagi/a.md of pack kagi needs paths frontmatter whose every pattern lies under tools/kagi/"
     );
   });
 
+  /** skillNameIssue asks a mounted pack's skill for the pack's name as its prefix. */
   test("a skill of a mounted pack is named with the pack's prefix", () => {
-    expect(skillNameIssue("release", [], "kagi")).toBe(
+    expect(skillNameIssue(t, "release", [], "kagi")).toBe(
       "A skill of pack kagi, which is mounted in a folder, is named kagi-<name>."
     );
-    expect(skillNameIssue("kagi-", [], "kagi")).not.toBeNull();
-    expect(skillNameIssue("kagi-release", [], "kagi")).toBeNull();
-    expect(skillNameIssue("release", [])).toBeNull();
+    expect(skillNameIssue(t, "kagi-", [], "kagi")).not.toBeNull();
+    expect(skillNameIssue(t, "kagi-release", [], "kagi")).toBeNull();
+    expect(skillNameIssue(t, "release", [])).toBeNull();
   });
 
   test("new files of a mounted pack start in its namespace, and hooks are not offered", () => {

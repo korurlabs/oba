@@ -1,4 +1,4 @@
-import { STATUS_BADGES } from "@/features/changes/components/change-data";
+import { STATUS_VARIANTS } from "@/features/changes/components/change-data";
 import { packTree } from "@/features/scope/components/owners";
 import type { Owner, PackRepositoryResponse } from "@/features/scope/schemas";
 import type { RepositoryResponse } from "@/features/sessions/schemas";
@@ -8,7 +8,7 @@ import { KayaApiError } from "@/lib/api/errors";
 
 import type { PacksTranslator } from "../schemas";
 
-type BadgeVariant = (typeof STATUS_BADGES)[VersionStatus]["variant"];
+type BadgeVariant = (typeof STATUS_VARIANTS)[VersionStatus];
 
 /**
  * The pack the page shows: the one the URL names, even when it no longer
@@ -44,7 +44,8 @@ export function attachableRepositories(
 export type VersionRow = {
   id: string;
   number: number;
-  statusLabel: string;
+  /** Worded by `changes.status.<STATUS>`. */
+  status: VersionStatus;
   statusVariant: BadgeVariant;
   createdAt: string;
   /** The proposer's display name, or the user id when the member list does not name them. */
@@ -57,12 +58,11 @@ export function versionRows(
   memberNames: ReadonlyMap<string, string>
 ): VersionRow[] {
   return versions.map((version: VersionResponse) => {
-    const badge = STATUS_BADGES[version.status];
     return {
       id: version.id,
       number: version.number,
-      statusLabel: badge.label,
-      statusVariant: badge.variant,
+      status: version.status,
+      statusVariant: STATUS_VARIANTS[version.status],
       createdAt: version.createdAt,
       by: memberNames.get(version.proposedBy) ?? version.proposedBy,
     };

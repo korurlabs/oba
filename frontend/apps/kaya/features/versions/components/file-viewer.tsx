@@ -19,13 +19,14 @@ import {
 /** Mode, size and always-on flag of a file, as badges. */
 export function FileBadges({ file }: { file: ScopeFile }) {
   const t = useTranslations("versions.viewer");
+  const tScope = useTranslations("scope");
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {file.mode === "EXECUTABLE" && <Badge variant="warning">{t("executable")}</Badge>}
       {file.mode === "SYMLINK" && <Badge variant="info">{t("symlink")}</Badge>}
       {file.alwaysOn === true && <Badge variant="secondary">{t("alwaysOn")}</Badge>}
       {file.size !== null && (
-        <span className="text-muted-foreground text-xs">{formatBytes(file.size)}</span>
+        <span className="text-muted-foreground text-xs">{formatBytes(tScope, file.size)}</span>
       )}
     </div>
   );
@@ -66,6 +67,7 @@ export function FileViewer({
   showHeader?: boolean;
 }) {
   const t = useTranslations("versions.viewer");
+  const tScope = useTranslations("scope");
   const tApi = useTranslations("apiErrors");
   const isLink = file.mode === "SYMLINK";
   const content = useVersionFile(isLink ? "" : file.versionId, file.path);
@@ -99,7 +101,9 @@ export function FileViewer({
         <div className="bg-muted h-64 animate-pulse rounded-md" aria-busy="true" />
       ) : data.encoding === "BASE64" ? (
         <p className="text-muted-foreground text-sm">
-          {data.size != null ? t("binarySized", { size: formatBytes(data.size) }) : t("binary")}
+          {data.size != null
+            ? t("binarySized", { size: formatBytes(tScope, data.size) })
+            : t("binary")}
         </p>
       ) : (
         <DocumentBody

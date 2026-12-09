@@ -174,10 +174,10 @@ export function checkFile(
     ];
   }
   if (mount !== null && !isInMountNamespace(path, mount.name)) {
-    return [{ rule: "MOUNT_PATH_OUTSIDE_NAMESPACE", message: mountNamespaceMessage(mount) }];
+    return [{ rule: "MOUNT_PATH_OUTSIDE_NAMESPACE", message: mountNamespaceMessage(t, mount) }];
   }
   const issues: FileIssue[] = [];
-  const unscoped = mount === null ? null : mountRuleRefusal(path, file.content, mount);
+  const unscoped = mount === null ? null : mountRuleRefusal(t, path, file.content, mount);
   if (unscoped !== null) issues.push({ rule: "MOUNT_RULE_SCOPE", message: unscoped });
   const hasBase = base !== null;
   const bytes = textBytes(file.content);
@@ -247,24 +247,24 @@ function isJsonObject(text: string): boolean {
  * hyphen.
  */
 export function skillNameIssue(
+  t: RulesTranslator,
   name: string,
   taken: readonly string[],
   mountedName: string | null = null
 ): string | null {
   const trimmed = name.trim();
-  if (trimmed === "") return "Enter the skill's name.";
+  if (trimmed === "") return t("skillNameRequired");
   if (trimmed.includes("/") || trimmed.includes("\\") || trimmed === "." || trimmed === "..") {
-    return "A skill name is one folder name, without a slash.";
+    return t("skillNameOneFolder");
   }
   if (
     mountedName !== null &&
     !(trimmed.startsWith(`${mountedName}-`) && trimmed.length > mountedName.length + 1)
   ) {
-    return `A skill of pack ${mountedName}, which is mounted in a folder, is named ${mountedName}-<name>.`;
+    return t("skillNameMounted", { name: mountedName });
   }
-  if (!isAllowedPath(`.agents/skills/${trimmed}/SKILL.md`))
-    return "This name gives a path Kaya does not deliver.";
-  if (taken.includes(trimmed)) return "A skill of this name exists in this scope.";
+  if (!isAllowedPath(`.agents/skills/${trimmed}/SKILL.md`)) return t("skillNameNotDelivered");
+  if (taken.includes(trimmed)) return t("skillNameTaken");
   return null;
 }
 

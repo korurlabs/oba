@@ -146,10 +146,11 @@ const { submitBlocker } = await import("./change-control");
 const messages: Messages = en;
 const t = createTranslator({ locale: "en", messages, namespace: "versions.changeControl" });
 const UNSAVED_EDIT_BLOCKER = t("unsavedBlocker");
+const tVersions = createTranslator({ locale: "en", messages, namespace: "versions" });
+const DISCARD_EDIT_QUESTION = tVersions("discardEditQuestion");
 const { FileEditor, liveEditOf, mayBeExecutable, saveBody, saveConfirmed, textAfterSave } =
   await import("./file-editor");
 const {
-  DISCARD_EDIT_QUESTION,
   guardUnload,
   hasUnsavedEdit,
   holdUnsavedEdit,
@@ -342,23 +343,25 @@ describe("unsaved edits", () => {
     expect(submitBlocker(t, true, true)).toBe("Rebase the change onto the current version first.");
   });
 
+  /** mayLeaveEdit asks before a dirty editor closes and follows the answer. */
   test("leaving a dirty editor asks first and follows the answer", () => {
     const asked: string[] = [];
     const answer = (value: boolean) => (question: string) => {
       asked.push(question);
       return value;
     };
-    expect(mayLeaveEdit({ ...LIVE, dirty: true }, answer(false))).toBe(false);
-    expect(mayLeaveEdit({ ...LIVE, dirty: true }, answer(true))).toBe(true);
+    expect(mayLeaveEdit(tVersions, { ...LIVE, dirty: true }, answer(false))).toBe(false);
+    expect(mayLeaveEdit(tVersions, { ...LIVE, dirty: true }, answer(true))).toBe(true);
     expect(asked).toEqual([DISCARD_EDIT_QUESTION, DISCARD_EDIT_QUESTION]);
   });
 
+  /** mayLeaveEdit asks nothing when no edit is unsaved. */
   test("leaving a clean editor or none asks nothing", () => {
     const never = () => {
       throw new Error("asked without an unsaved edit");
     };
-    expect(mayLeaveEdit({ ...LIVE, dirty: false }, never)).toBe(true);
-    expect(mayLeaveEdit(null, never)).toBe(true);
+    expect(mayLeaveEdit(tVersions, { ...LIVE, dirty: false }, never)).toBe(true);
+    expect(mayLeaveEdit(tVersions, null, never)).toBe(true);
   });
 
   test("a reload with an unsaved edit is held for the browser's prompt", () => {
@@ -489,6 +492,7 @@ describe("leaving from outside the page", () => {
     return value;
   };
 
+  /** guardNavigation asks while an edit is unsaved and keeps the page on a no. */
   test("a menu link asks while an edit is unsaved and stays on a no", () => {
     const release = holdUnsavedEdit();
     const asked: string[] = [];
@@ -499,29 +503,30 @@ describe("leaving from outside the page", () => {
       },
     };
     try {
-      guardNavigation(event, answer(false, asked));
+      guardNavigation(tVersions, event, answer(false, asked));
       expect(prevented).toBe(true);
       expect(asked).toEqual([DISCARD_EDIT_QUESTION]);
       prevented = false;
-      guardNavigation(event, answer(true, asked));
+      guardNavigation(tVersions, event, answer(true, asked));
       expect(prevented).toBe(false);
     } finally {
       release();
     }
   });
 
+  /** Once every unsaved edit is released, mayLeavePage and guardNavigation ask nothing. */
   test("with every edit released, leaving asks nothing", () => {
     const first = holdUnsavedEdit();
     const second = holdUnsavedEdit();
     first();
-    expect(mayLeavePage(() => false)).toBe(false);
+    expect(mayLeavePage(tVersions, () => false)).toBe(false);
     second();
     const never = () => {
       throw new Error("asked without an unsaved edit");
     };
-    expect(mayLeavePage(never)).toBe(true);
+    expect(mayLeavePage(tVersions, never)).toBe(true);
     let prevented = false;
-    guardNavigation({ preventDefault: () => (prevented = true) }, never);
+    guardNavigation(tVersions, { preventDefault: () => (prevented = true) }, never);
     expect(prevented).toBe(false);
   });
 });

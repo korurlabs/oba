@@ -8,11 +8,11 @@ import {
   MOUNT_RESERVED_ROOTS,
   PACK_LIMITS,
   createMountFolderSchema,
+  createPackCreateRequestSchema,
+  createPackUpdateRequestSchema,
   createRepositoryPackUpdateRequestSchema,
   effectiveItemResponseSchema,
-  packCreateRequestSchema,
   packResponseSchema,
-  packUpdateRequestSchema,
   repositoryPackResponseSchema,
 } from ".";
 
@@ -22,6 +22,8 @@ const messages: Messages = en;
 const t = createTranslator({ locale: "en", messages, namespace: "scope" });
 const mountFolderSchema = createMountFolderSchema(t);
 const repositoryPackUpdateRequestSchema = createRepositoryPackUpdateRequestSchema(t);
+const packCreateRequestSchema = createPackCreateRequestSchema(t);
+const packUpdateRequestSchema = createPackUpdateRequestSchema(t);
 
 const PACK = {
   id: "k-1",

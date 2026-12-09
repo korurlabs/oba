@@ -30,7 +30,12 @@ import { describeError } from "@/lib/api/error-text";
 import { useChangeWrite } from "../hooks/use-change-write";
 import { useRebaseDraft, useVersionDiff } from "../hooks/use-versions";
 import type { RebaseConflict, VersionDetailResponse } from "../schemas";
-import { mayLeavePage, unsavedEditOrigin, useHasUnsavedEdit } from "./draft-context";
+import {
+  mayLeavePage,
+  unsavedEditOrigin,
+  useHasUnsavedEdit,
+  type DiscardTranslator,
+} from "./draft-context";
 import { useOpenChange } from "./open-change";
 
 /** The translator of the `versions.changeControl` messages, the words of {@link submitBlocker}. */
@@ -178,8 +183,8 @@ export function RebaseDialog({ draftId }: { draftId: string }) {
 }
 
 /** The top bar leaves the page and its open editor, so it asks first while an edit is unsaved. */
-function guardLeave(event: MouseEvent<HTMLAnchorElement>): void {
-  if (!mayLeavePage((question: string) => window.confirm(question))) event.preventDefault();
+function guardLeave(t: DiscardTranslator, event: MouseEvent<HTMLAnchorElement>): void {
+  if (!mayLeavePage(t, (question: string) => window.confirm(question))) event.preventDefault();
 }
 
 /**
@@ -296,6 +301,7 @@ function StartChangeDialog() {
  */
 function OpenChangeBar({ change }: { change: VersionDetailResponse }) {
   const t = useTranslations("versions.changeControl");
+  const tVersions = useTranslations("versions");
   const router = useRouter();
   const { setChangeId } = useOpenChange();
   const { owners } = useOwners();
@@ -309,14 +315,14 @@ function OpenChangeBar({ change }: { change: VersionDetailResponse }) {
   const files = diff.data?.data?.length;
 
   const close = () => {
-    if (mayLeavePage((question: string) => window.confirm(question))) setChangeId(null);
+    if (mayLeavePage(tVersions, (question: string) => window.confirm(question))) setChangeId(null);
   };
 
   return (
     <div className="flex min-w-0 items-center gap-2 text-sm">
       <Link
         href={href}
-        onClick={guardLeave}
+        onClick={(event) => guardLeave(tVersions, event)}
         className="text-korur-blue max-w-40 truncate font-medium underline-offset-2 hover:underline sm:max-w-56"
       >
         {owner ? t("bar.changeOf", { pack: owner.name }) : t("bar.changeOfUnknown")}
@@ -329,7 +335,7 @@ function OpenChangeBar({ change }: { change: VersionDetailResponse }) {
       {stale && (
         <Link
           href={href}
-          onClick={guardLeave}
+          onClick={(event) => guardLeave(tVersions, event)}
           className="text-warning-text hidden shrink-0 text-xs underline underline-offset-2 sm:inline"
         >
           {t("bar.rebaseNeeded")}

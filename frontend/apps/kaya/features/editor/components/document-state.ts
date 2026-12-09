@@ -1,6 +1,6 @@
 import type { useTranslations } from "next-intl";
 
-import { STATUS_BADGES } from "@/features/changes/components/change-data";
+import { STATUS_VARIANTS } from "@/features/changes/components/change-data";
 import type { FileHistoryResponse, ReviewResponse } from "@/features/changes/schemas";
 import type { VersionStatus } from "@/features/versions/schemas";
 
@@ -98,7 +98,7 @@ export function stateBadge(
     case "CURRENT":
       return {
         label: versionText(t, state.version) ?? t("current"),
-        variant: state.version ? STATUS_BADGES[state.version.status].variant : "success",
+        variant: state.version ? STATUS_VARIANTS[state.version.status] : "success",
       };
     case "DRAFT":
       return { label: t("openChange"), variant: "muted" };

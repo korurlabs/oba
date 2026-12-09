@@ -16,6 +16,7 @@ import {
 
 // The real English messages, so each fact is checked as a reader sees it.
 const t = createTranslator({ locale: LOCALE, messages, namespace: "rules" });
+const tScope = createTranslator({ locale: LOCALE, messages, namespace: "scope" });
 
 function file(path: string, versionId = "v-1"): ScopeFile {
   return {
@@ -197,7 +198,7 @@ describe("rowField", () => {
       file: file(".agents/rules/a.md"),
       summary: summary({ alwaysOn: true }),
     };
-    expect(rowField(t, "rules", row)).toBe("Always on, 2,150 bytes");
+    expect(rowField(t, tScope, "rules", row)).toBe("Always on, 2,150 bytes");
   });
 
   /** A rule scoped to paths lists the paths it applies to. */
@@ -206,46 +207,55 @@ describe("rowField", () => {
       file: file(".agents/rules/a.md"),
       summary: summary({ alwaysOn: false, paths: ["a/**", "b/**"] }),
     };
-    expect(rowField(t, "rules", row)).toBe("Applies to a/**, b/**");
+    expect(rowField(t, tScope, "rules", row)).toBe("Applies to a/**, b/**");
   });
 
   /** Before its list loads, a rule's field falls back to the file's always-on flag and size. */
   test("a rule without a summary falls back to the file's flag and size", () => {
     const base = file(".agents/rules/a.md");
-    expect(rowField(t, "rules", { file: base, summary: null })).toBeNull();
-    expect(rowField(t, "rules", { file: { ...base, size: 10 }, summary: null })).toBe("10 bytes");
-    expect(rowField(t, "rules", { file: { ...base, alwaysOn: true }, summary: null })).toBe(
+    expect(rowField(t, tScope, "rules", { file: base, summary: null })).toBeNull();
+    expect(rowField(t, tScope, "rules", { file: { ...base, size: 10 }, summary: null })).toBe(
+      "10 bytes"
+    );
+    expect(rowField(t, tScope, "rules", { file: { ...base, alwaysOn: true }, summary: null })).toBe(
       "Always on"
     );
     expect(
-      rowField(t, "rules", { file: { ...base, alwaysOn: true, size: 4 }, summary: null })
+      rowField(t, tScope, "rules", { file: { ...base, alwaysOn: true, size: 4 }, summary: null })
     ).toBe("Always on, 4 bytes");
   });
 
   /** An AGENTS.md file always reads Always on, with its size when known. */
   test("an AGENTS.md file is always on, with its size when known", () => {
-    expect(rowField(t, "agents-md", { file: file("AGENTS.md"), summary: summary() })).toBe(
+    expect(rowField(t, tScope, "agents-md", { file: file("AGENTS.md"), summary: summary() })).toBe(
       "Always on, 2,150 bytes"
     );
-    expect(rowField(t, "agents-md", { file: file("AGENTS.md"), summary: null })).toBe("Always on");
+    expect(rowField(t, tScope, "agents-md", { file: file("AGENTS.md"), summary: null })).toBe(
+      "Always on"
+    );
   });
 
   /** A subagent's field is its description, and empty before its list loads. */
   test("a subagent shows its description, or nothing before its list loads", () => {
     const base = file(".claude/agents/a.md");
     expect(
-      rowField(t, "subagents", { file: base, summary: summary({ description: "Writes code" }) })
+      rowField(t, tScope, "subagents", {
+        file: base,
+        summary: summary({ description: "Writes code" }),
+      })
     ).toBe("Writes code");
-    expect(rowField(t, "subagents", { file: base, summary: null })).toBeNull();
+    expect(rowField(t, tScope, "subagents", { file: base, summary: null })).toBeNull();
   });
 
   /** Roles, workflows and templates show their size, and nothing when it is unknown. */
   test("roles, workflows and templates show their size, nothing when unknown", () => {
     for (const tab of ["roles", "workflows", "templates"] as const) {
       const base = file(`.agents/${tab}/a.md`);
-      expect(rowField(t, tab, { file: base, summary: summary() })).toBe("2,150 bytes");
-      expect(rowField(t, tab, { file: base, summary: null })).toBeNull();
-      expect(rowField(t, tab, { file: { ...base, size: 1 }, summary: null })).toBe("1 bytes");
+      expect(rowField(t, tScope, tab, { file: base, summary: summary() })).toBe("2,150 bytes");
+      expect(rowField(t, tScope, tab, { file: base, summary: null })).toBeNull();
+      expect(rowField(t, tScope, tab, { file: { ...base, size: 1 }, summary: null })).toBe(
+        "1 bytes"
+      );
     }
   });
 

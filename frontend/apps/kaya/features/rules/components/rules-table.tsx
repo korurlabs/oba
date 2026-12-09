@@ -49,6 +49,7 @@ export type RulesTableProps = {
 /** A tab's files as a full-width table; a row opens the file's detail page. */
 export function RulesTable({ tab, rows, ready, detailHref }: RulesTableProps) {
   const t = useTranslations("rules");
+  const tScope = useTranslations("scope");
   const router = useRouter();
   const searchParams = useSearchParams();
   const guard = useGuardedLink();
@@ -72,7 +73,7 @@ export function RulesTable({ tab, rows, ready, detailHref }: RulesTableProps) {
             ? detailHref(file.path, current)
             : ruleDetailHref(tab, file.path, current);
           const origin = ready.origins.get(file.path);
-          const field = rowField(t, tab, row);
+          const field = rowField(t, tScope, tab, row);
           return (
             <TableRow
               key={file.path}

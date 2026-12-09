@@ -54,6 +54,7 @@ function NewSkillDialog({
   onCreated: (directory: string) => void;
 }) {
   const t = useTranslations("skills");
+  const tRules = useTranslations("versions.rules");
   const tApi = useTranslations("apiErrors");
   const save = useSaveDraftFile();
   const writer = useChangeWrite(source);
@@ -63,11 +64,11 @@ function NewSkillDialog({
   const taken = rows.map((row: SkillRow) => row.directory.split("/").pop() ?? row.directory);
   // A mounted pack's skills share the root's skills folder, so their names carry the pack's prefix.
   const mountedName = mountRefOf(target)?.name ?? null;
-  const issue = name === "" ? null : skillNameIssue(name, taken, mountedName);
+  const issue = name === "" ? null : skillNameIssue(tRules, name, taken, mountedName);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const refusal = skillNameIssue(name, taken, mountedName);
+    const refusal = skillNameIssue(tRules, name, taken, mountedName);
     if (refusal !== null) {
       setError(refusal);
       return;

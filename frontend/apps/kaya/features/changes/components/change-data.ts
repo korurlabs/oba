@@ -5,6 +5,7 @@ import type { Identity } from "@/lib/identity/identity-context";
 import type { ChangeFilterParams } from "../hooks/use-change-filter-params";
 import { CHANGES_PAGE_SIZE } from "../hooks/use-changes";
 import { ownerLabel } from "@/features/scope/components/owner-labels";
+import type { ScopeTranslator } from "@/features/scope/components/scope-source";
 import type { Owner } from "@/features/scope/schemas";
 import {
   rebaseConflictSchema,
@@ -20,14 +21,13 @@ import {
 
 type BadgeVariant = "muted" | "warning" | "success" | "error" | "info" | "secondary";
 
-export const STATUS_BADGES: Readonly<
-  Record<VersionStatus, { label: string; variant: BadgeVariant }>
-> = {
-  DRAFT: { label: "Open", variant: "muted" },
-  IN_REVIEW: { label: "In review", variant: "warning" },
-  APPROVED: { label: "Approved", variant: "success" },
-  REJECTED: { label: "Rejected", variant: "error" },
-  SUPERSEDED: { label: "Superseded", variant: "secondary" },
+/** The badge colour of each version status; its words are `changes.status.<STATUS>`. */
+export const STATUS_VARIANTS: Readonly<Record<VersionStatus, BadgeVariant>> = {
+  DRAFT: "muted",
+  IN_REVIEW: "warning",
+  APPROVED: "success",
+  REJECTED: "error",
+  SUPERSEDED: "secondary",
 };
 
 /** The statuses offered as a filter; REJECTED is never set, since a rejection reopens the change. */
@@ -52,23 +52,25 @@ export function toChangeQuery(filters: ChangeFilterParams): ChangeQueryRequest {
 /** The label of the pack a version belongs to; packs load separately, so it may be unknown. */
 export function versionOwnerLabel(
   t: ChangeTranslator,
+  tScope: ScopeTranslator,
   version: Pick<VersionResponse, "packId">,
   owners: readonly Owner[] | undefined
 ): string {
   const owner = owners?.find((entry: Owner) => entry.id === version.packId);
-  if (owner) return ownerLabel(owner);
+  if (owner) return ownerLabel(tScope, owner);
   return owners === undefined ? t("data.unknownPack") : t("data.gonePack");
 }
 
 /** "Version 7 of Pack village" as a change's title. */
 export function changeTitle(
   t: ChangeTranslator,
+  tScope: ScopeTranslator,
   version: Pick<VersionResponse, "number" | "packId">,
   owners: readonly Owner[] | undefined
 ): string {
   return t("data.title", {
     number: version.number,
-    owner: versionOwnerLabel(t, version, owners),
+    owner: versionOwnerLabel(t, tScope, version, owners),
   });
 }
 

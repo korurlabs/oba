@@ -10,7 +10,7 @@ import { Input, Textarea } from "@oba/ui/sky/field";
 import { InfoTip } from "@oba/ui/sky/info-tip";
 import {
   PACK_LIMITS,
-  packUpdateRequestSchema,
+  createPackUpdateRequestSchema,
   type PackDetailResponse,
 } from "@/features/scope/schemas";
 import { useIdentity } from "@/lib/identity/identity-context";
@@ -27,6 +27,7 @@ import { renameFailure, type RenameFailure } from "./pack-data";
  */
 export function PackName({ pack }: { pack: PackDetailResponse }) {
   const t = useTranslations("packs");
+  const tScope = useTranslations("scope");
   const tRoot = useTranslations();
   const tApi = useTranslations("apiErrors");
   const { can } = useIdentity();
@@ -45,7 +46,7 @@ export function PackName({ pack }: { pack: PackDetailResponse }) {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const parsed = packUpdateRequestSchema.safeParse({ name, description });
+    const parsed = createPackUpdateRequestSchema(tScope).safeParse({ name, description });
     if (!parsed.success) {
       setFailure({
         message: parsed.error.issues[0]?.message ?? t("name.checkValues"),

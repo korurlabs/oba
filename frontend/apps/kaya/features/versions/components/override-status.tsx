@@ -71,9 +71,10 @@ export function ItemStatusBadges({
   owners: readonly Owner[];
 }) {
   const t = useTranslations("versions.override");
+  const tScope = useTranslations("scope");
   if (!item) return null;
   if (!item.own) {
-    const lock = lockText(item, owners);
+    const lock = lockText(tScope, item, owners);
     if (lock === null) return null;
     return (
       <Badge variant="muted" title={lock} aria-label={t("lockedLabel", { lock })}>
@@ -86,7 +87,7 @@ export function ItemStatusBadges({
   if (!override) return null;
   return (
     <span className="flex flex-wrap items-center gap-1.5">
-      <Badge variant="info">{overridesLabel(override, owners)}</Badge>
+      <Badge variant="info">{overridesLabel(tScope, override, owners)}</Badge>
       {override.status === "PARENT_UPDATED" && (
         <Badge variant="warning">{t("parentUpdated")}</Badge>
       )}
@@ -267,6 +268,7 @@ function OverrideDialog({
   onSubmitted: (submitted: SubmittedChange) => void;
 }) {
   const t = useTranslations("versions.override");
+  const tScope = useTranslations("scope");
   const tForms = useTranslations("forms");
   const actions = useOverrideActions(ready);
   const [error, setError] = useState<string | null>(null);
@@ -302,7 +304,9 @@ function OverrideDialog({
       <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{removed ? t("parentRemoved") : t("parentUpdated")}</DialogTitle>
-          <DialogDescription>{overrideStatusText(override, ready.owners)}</DialogDescription>
+          <DialogDescription>
+            {overrideStatusText(tScope, override, ready.owners)}
+          </DialogDescription>
         </DialogHeader>
         {!removed && (
           <div className="max-h-[50vh] overflow-auto">
@@ -369,6 +373,7 @@ function OverrideDialog({
 /** An own item's override that waits for a decision, with the dialog that makes it. */
 export function OverrideNote({ file, ready }: { file: ScopeFile; ready: ReadyScope }) {
   const t = useTranslations("versions.override");
+  const tScope = useTranslations("scope");
   const [open, setOpen] = useState(false);
   const [submitted, setSubmitted] = useState<SubmittedChange | null>(null);
   const confirmLeave = useConfirmLeave();
@@ -381,7 +386,7 @@ export function OverrideNote({ file, ready }: { file: ScopeFile; ready: ReadySco
         {override.status === "PARENT_REMOVED" ? t("parentRemoved") : t("parentUpdated")}
       </AlertTitle>
       <AlertDescription>
-        <p>{overrideStatusText(override, ready.owners)}</p>
+        <p>{overrideStatusText(tScope, override, ready.owners)}</p>
         {submitted !== null && <SubmittedNotice submitted={submitted} />}
         <Button
           size="sm"
@@ -413,6 +418,7 @@ export function OverrideNote({ file, ready }: { file: ScopeFile; ready: ReadySco
  */
 export function InheritedNote({ file, ready }: { file: ScopeFile; ready: ReadyScope }) {
   const t = useTranslations("versions.override");
+  const tScope = useTranslations("scope");
   const pathname = usePathname();
   const guard = useGuardedLink();
   const confirmLeave = useConfirmLeave();
@@ -420,7 +426,7 @@ export function InheritedNote({ file, ready }: { file: ScopeFile; ready: ReadySc
   const [error, setError] = useState<string | null>(null);
   const owner = ready.owners.find((entry: Owner) => entry.id === file.ownerId);
   const item = effectiveOf(ready.effective, file.path);
-  const lock = item ? lockText(item, ready.owners) : null;
+  const lock = item ? lockText(tScope, item, ready.owners) : null;
   const canOverride = item !== undefined && !item.own && lock === null && file.mode !== "SYMLINK";
   const changeLock = actions.source?.kind === "locked" ? actions.source.openPackName : null;
 

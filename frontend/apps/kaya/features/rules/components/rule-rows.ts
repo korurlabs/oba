@@ -12,6 +12,7 @@ import {
   type RuleTab,
   type ScopeFile,
 } from "@/features/scope/components/scope-files";
+import type { ScopeTranslator } from "@/features/scope/components/scope-source";
 
 import type {
   AgentsFileListResponse,
@@ -231,11 +232,12 @@ export const ROW_FIELDS: Readonly<Record<FileListTab, "loaded" | "size" | "descr
  */
 export function rowField(
   t: RulesTranslator,
+  tScope: ScopeTranslator,
   tab: FileListTab,
   { file, summary }: RuleTabRow
 ): string | null {
   const bytes = summary?.sizeBytes ?? file.size;
-  const size = bytes === null ? null : formatBytes(bytes);
+  const size = bytes === null ? null : formatBytes(tScope, bytes);
   const alwaysOn = size === null ? t("summary.alwaysOn") : t("summary.alwaysOnSized", { size });
   switch (tab) {
     case "rules": {

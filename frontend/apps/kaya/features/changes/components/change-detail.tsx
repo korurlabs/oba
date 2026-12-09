@@ -30,7 +30,7 @@ import { useChange, useSubmitDraft } from "../hooks/use-changes";
 import { useDeleteDraft, useRestoreVersion } from "@/features/versions/hooks/use-versions";
 import type { ChangeDetailResponse, ChangeTranslator, ReviewResponse } from "../schemas";
 import {
-  STATUS_BADGES,
+  STATUS_VARIANTS,
   approverText,
   changeTitle,
   draftViolationsTitle,
@@ -251,6 +251,7 @@ function DraftActions({
  */
 export function ChangeDetail({ versionId }: { versionId: string }) {
   const t = useTranslations("changes");
+  const tScope = useTranslations("scope");
   const tApi = useTranslations("apiErrors");
   const tMember = useTranslations("memberName");
   const tTime = useTranslations("time");
@@ -283,11 +284,10 @@ export function ChangeDetail({ versionId }: { versionId: string }) {
   if (!detail) return <TableLoading label={t("detail.loading")} />;
 
   const { version } = detail;
-  const status = STATUS_BADGES[version.status];
   const actions = reviewActions(t, detail, identity);
   const owner = owners?.find((entry: Owner) => entry.id === version.packId);
   const currentVersionId = owners ? (owner?.currentVersionId ?? null) : undefined;
-  const ownerText = versionOwnerLabel(t, version, owners);
+  const ownerText = versionOwnerLabel(t, tScope, version, owners);
   const ownDraft = version.status === "DRAFT" && version.proposedBy === identity.me.id;
   const violations = detail.violations ?? [];
   const openPackName = (packId: string): string =>
@@ -302,12 +302,14 @@ export function ChangeDetail({ versionId }: { versionId: string }) {
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
-        title={changeTitle(t, version, owners)}
+        title={changeTitle(t, tScope, version, owners)}
         back={{ href: "/changes", label: t("detail.allChanges") }}
         description={
           <div className="mt-1 flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant={status.variant}>{t(`status.${version.status}`)}</Badge>
+              <Badge variant={STATUS_VARIANTS[version.status]}>
+                {t(`status.${version.status}`)}
+              </Badge>
               {version.executableChange && <Badge variant="warning">{t("executable")}</Badge>}
               {version.id === currentVersionId && (
                 <Badge variant="info">{t("detail.current")}</Badge>
