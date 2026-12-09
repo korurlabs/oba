@@ -24,8 +24,9 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskReviewOutcome;
  *
  * Bigger picture:
  * A review is the dated record ISO/IEC 27001 asks for when the owners approve the treatment plan or accept the
- * residual risk, and when a risk is reassessed. The review day is not after today in UTC (KAZ_VAL_097); the next
- * review lies after it and at most 24 months after it (KAZ_VAL_098). The reviewers are active members of the
+ * residual risk, and when a risk is reassessed. The review day is not after today on the business calendar, the
+ * Istanbul day of the owners' meeting (KAZ_VAL_097); the next review lies after it and at most 24 months after it
+ * (KAZ_VAL_098). The reviewers are active members of the
  * organization (KAZ_VAL_099); none means the member who records the review. The version is the risk's, as for a
  * risk update, so a review against a risk that changed since is refused with 409. The version is a primitive: a
  * missing or null value is refused with 422 GEN_VAL_001, never read as 0.
@@ -34,7 +35,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskReviewOutcome;
  * @author Merthan Tukus
  * @since 2026-12-09
  * @updated 2026-12-09
- * @param reviewedOn the day of the review, not after today in UTC
+ * @param reviewedOn the day of the review, not after today on the business calendar (Istanbul)
  * @param outcome what the owners decided
  * @param note what was discussed and decided, 1 to 2000 characters after strip
  * @param reviewerIds the members who took part, 0 to 10; empty or absent means the member who records the review
@@ -44,9 +45,9 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskReviewOutcome;
 @Schema(description = "Risk review create request")
 public record ComplianceRiskReviewCreateRequest(
 
-        // Day of the review; not after today in UTC.
-        @Schema(description = "Day of the review, not after today (UTC)", requiredMode = Schema.RequiredMode.REQUIRED,
-                example = "2026-12-09")
+        // Day of the review; not after today on the business calendar (Istanbul).
+        @Schema(description = "Day of the review, not after today (Istanbul business day)",
+                requiredMode = Schema.RequiredMode.REQUIRED, example = "2026-12-09")
         @NotNull(message = ComplianceRiskConstant.REVIEWED_ON_REQUIRED_MESSAGE)
         LocalDate reviewedOn,
 

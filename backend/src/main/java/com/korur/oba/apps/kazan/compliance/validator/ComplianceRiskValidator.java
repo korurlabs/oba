@@ -7,9 +7,7 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
-import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -34,6 +32,7 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.time.BusinessCalendar;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
@@ -65,8 +64,8 @@ public class ComplianceRiskValidator {
     // Reads live risks scoped by organization.
     private final ComplianceRiskRepository riskRepository;
 
-    // UTC clock that decides what today is for the approval and review dates.
-    private final Clock clock;
+    // Business calendar that decides what today is for the approval and review dates.
+    private final BusinessCalendar businessCalendar;
 
     // Answers whether a reviewer is an active member of the organization.
     private final OrganizationMemberQueryService organizationMemberQueryService;
@@ -144,13 +143,15 @@ public class ComplianceRiskValidator {
 
     /**
      * Purpose:
-     * Ensures an approved risk has its approval date, not after today in UTC, and its approvers, a draft neither, and
-     * a risk under review both or neither. The database checks the presence too, but not the date.
+     * Ensures an approved risk has its approval date, not after today on the business calendar, and its approvers, a
+     * draft neither, and a risk under review both or neither. The database checks the presence too, but not the date.
      *
      * Bigger picture:
      * Approval by the risk owners is what ISO/IEC 27001 asks of the risk treatment plan, so an approved risk must say
-     * when and by whom. A date in the future would claim an approval that has not happened yet. A risk under review
-     * keeps its last approval visible while the owners reassess it, or has none when it was never approved.
+     * when and by whom. A date in the future would claim an approval that has not happened yet. Today is the day of
+     * {@link BusinessCalendar}, where the risk owners meet, so an approval given in the morning in Istanbul is not
+     * refused as a future one while it is still yesterday in UTC. A risk under review keeps its last approval
+     * visible while the owners reassess it, or has none when it was never approved.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -162,7 +163,7 @@ public class ComplianceRiskValidator {
      * @throws ValidationException if the fields do not match the approval state
      */
     public void validateApproval(ComplianceRiskApproval approval, LocalDate approvedOn, String approvedBy) {
-        LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
+        LocalDate today = businessCalendar.today();
         // A full approval has a date that is not in the future and an approver; no approval has neither.
         boolean fullApproval = approvedOn != null && !approvedOn.isAfter(today) && approvedBy != null;
         boolean noApproval = approvedOn == null && approvedBy == null;
@@ -224,7 +225,8 @@ public class ComplianceRiskValidator {
      * changed since the client read it, through {@link #ensureVersion}.
      *
      * Step 2 - Check the review day:
-     * A review records a meeting that took place, so its day is not after today in UTC (KAZ_VAL_097).
+     * A review records a meeting that took place, so its day is not after today on the business calendar, the day
+     * of the risk owners' meeting (KAZ_VAL_097).
      *
      * Step 3 - Check the next review day:
      * Risks are reassessed at planned intervals: the next review lies after the review day and at most 24 months
@@ -252,8 +254,8 @@ public class ComplianceRiskValidator {
                                           ComplianceRiskReviewCreateRequest request, User actor) {
         // 1. Refuse a review based on an older version of the risk.
         ensureVersion(organizationId, risk, request.version());
-        // 2. Refuse a review dated after today in UTC.
-        LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
+        // 2. Refuse a review dated after today on the business calendar.
+        LocalDate today = businessCalendar.today();
         ensureReviewDayHasPassed(risk, request.reviewedOn(), today);
         // 3. Refuse a next review that is not after the review or lies too far after it.
         ensureNextReviewIsPlannedInRange(risk, request.reviewedOn(), request.nextReviewOn());
@@ -264,7 +266,7 @@ public class ComplianceRiskValidator {
 
     /**
      * Purpose:
-     * Ensures a review day is not after today in UTC.
+     * Ensures a review day is not after today on the business calendar.
      *
      * Bigger picture:
      * A review in the future would record an approval that has not happened yet.
@@ -275,7 +277,7 @@ public class ComplianceRiskValidator {
      * @updated 2026-12-09
      * @param risk the reviewed risk, for the log
      * @param reviewedOn the review day
-     * @param today the current day in UTC
+     * @param today the current day on the business calendar
      * @throws ValidationException if the review day is after today
      */
     private void ensureReviewDayHasPassed(ComplianceRisk risk, LocalDate reviewedOn, LocalDate today) {

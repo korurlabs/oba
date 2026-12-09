@@ -311,7 +311,7 @@ class ComplianceRiskMapperUnitTest {
             // Act: the register row of the risk is built with a high level.
             ComplianceRiskListResponse riskRow = riskMapper.toListResponse(risk, null, ComplianceRiskLevel.HIGH,
                     List.of(threatenedAsset), List.of(anAccessControlRequirementLink(risk.getId(), requirementId)),
-                    List.of(treatingControl), List.of(linkedVulnerability));
+                    List.of(treatingControl), List.of(linkedVulnerability), true);
 
             // Assert: the score, level and every link are shown, and the editor fields are empty.
             assertThat(riskRow.score()).isEqualTo(12);
@@ -324,6 +324,7 @@ class ComplianceRiskMapperUnitTest {
             assertThat(riskRow.vulnerabilities()).containsExactly(linkedVulnerability);
             assertThat(riskRow.updatedById()).isNull();
             assertThat(riskRow.updatedByFirstName()).isNull();
+            assertThat(riskRow.reviewOverdue()).isTrue();
         }
     }
 
@@ -387,7 +388,7 @@ class ComplianceRiskMapperUnitTest {
             // Act: the detail of the risk is built.
             ComplianceRiskDetailResponse riskDetail = riskMapper.toDetailResponse(risk, editor,
                     ComplianceRiskLevel.LOW, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(),
-                    List.of(), List.of());
+                    List.of(), false, List.of());
 
             // Assert: the editor and the version are shown.
             assertThat(riskDetail.updatedById()).isEqualTo(editor.getId());
@@ -407,7 +408,7 @@ class ComplianceRiskMapperUnitTest {
             // Act: the detail of the risk is built with those IDs.
             ComplianceRiskDetailResponse riskDetail = riskMapper.toDetailResponse(risk, null, ComplianceRiskLevel.LOW,
                     List.of(), List.of(), List.of(), List.of(), List.of(firstId, secondId), List.of(secondId),
-                    List.of(), List.of());
+                    List.of(), false, List.of());
 
             // Assert: the IDs keep the caller's order and the empty list stays an empty list.
             assertThat(riskDetail.assetIds()).containsExactly(firstId, secondId);

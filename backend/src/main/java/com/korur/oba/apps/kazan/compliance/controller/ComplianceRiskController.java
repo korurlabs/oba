@@ -109,7 +109,8 @@ public class ComplianceRiskController {
             + "partial and case ignored; key keeps the one risk with exactly that key, case ignored; status; "
             + "treatment; approval; ownerRole, exact and case ignored; assetId, controlId and vulnerabilityId "
             + "keep the risks linked to it; requirementId keeps the risks with a linked control that meets it; "
-            + "reviewOverdue true keeps the risks whose nextReviewOn is null or before today (UTC), false the others")
+            + "reviewOverdue true keeps the risks whose nextReviewOn is null or before today (Istanbul business "
+            + "day), false the others. Each row carries reviewOverdue by the same rule")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),

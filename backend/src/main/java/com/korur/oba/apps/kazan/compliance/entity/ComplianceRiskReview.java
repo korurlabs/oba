@@ -70,7 +70,7 @@ public class ComplianceRiskReview extends BaseEntity {
     @Column(name = "risk_id", nullable = false, updatable = false)
     private UUID riskId;
 
-    // Day of the review; not after today in UTC.
+    // Day of the review; not after today on the business calendar.
     @Column(name = "reviewed_on", nullable = false, updatable = false)
     private LocalDate reviewedOn;
 

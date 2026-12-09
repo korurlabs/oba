@@ -8,9 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
-import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -45,6 +43,7 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceRiskReview;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetCriticalityCalculator;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkGrouper;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceRiskLevelCalculator;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceRiskReviewOverdueRule;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceUserLookup;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapper;
@@ -59,6 +58,7 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.time.BusinessCalendar;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -120,8 +120,11 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
     // Reads the review history of a risk.
     private final ComplianceRiskReviewRepository reviewRepository;
 
-    // UTC clock that decides what today is for the overdue filter.
-    private final Clock clock;
+    // Business calendar that decides what today is for the overdue filter and flag.
+    private final BusinessCalendar businessCalendar;
+
+    // Decides whether a risk's review is overdue, by the rule of the overdue filter.
+    private final ComplianceRiskReviewOverdueRule reviewOverdueRule;
 
     /**
      * Purpose:
@@ -144,13 +147,13 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
     public List<ComplianceRiskListResponse> listRisks(UUID organizationId, ComplianceRiskQueryRequest query) {
         // Record which organization asks for its register, so a slow or surprising list can be traced to its request.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RISKS_LISTING, organizationId);
-        // Today in UTC decides which risks are overdue for review.
-        LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
+        // Today on the business calendar decides which risks are overdue for review.
+        LocalDate today = businessCalendar.today();
         // Read the organization's risks that match the filters, in the order the register asked for.
         List<ComplianceRisk> matchingRisks = riskRepository.findAll(
                 ComplianceRiskSpecification.filterBy(organizationId, query, today), sortResolver.toSort(query));
         // Put together each row with its level, links and the requirements its controls meet.
-        List<ComplianceRiskListResponse> riskList = buildRiskList(organizationId, matchingRisks);
+        List<ComplianceRiskListResponse> riskList = buildRiskList(organizationId, matchingRisks, today);
         // Record how many risks the register shows, to explain a list that looks too short.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RISKS_LISTED, organizationId, riskList.size());
         return riskList;
@@ -187,8 +190,10 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
         ComplianceRiskLinksInternal riskLinks = readLinks(organizationId, List.of(risk));
         // Read the review history with the names of its reviewers.
         List<ComplianceRiskReviewResponse> reviewHistory = buildReviewHistory(organizationId, risk);
+        // Decide on today's business day whether the review is overdue, as the register's overdue filter does.
+        boolean reviewOverdue = reviewOverdueRule.isReviewOverdue(risk, businessCalendar.today());
         // Put together the detail with the sorted link lists the edit screen sends back.
-        ComplianceRiskDetailResponse riskDetail = buildRiskDetail(risk, riskLinks, reviewHistory);
+        ComplianceRiskDetailResponse riskDetail = buildRiskDetail(risk, riskLinks, reviewOverdue, reviewHistory);
         // Record how many assets, controls and vulnerabilities the risk is linked to.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RISK_DETAIL_BUILT, risk.getId(), organizationId,
                 riskDetail.assetIds().size(), riskDetail.controlIds().size(),
@@ -421,8 +426,8 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      *
      * Step 3 - Build one response per risk:
      * Each risk gets its last editor, the level of its score, its links and the
-     * requirements its controls meet, an empty list for a link type it has none of, in the
-     * order of the input.
+     * requirements its controls meet, an empty list for a link type it has none of, and
+     * whether its review is overdue on the given business day, in the order of the input.
      *
      * @docType GUIDE
      * @author Merthan Tukus
@@ -430,9 +435,11 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @param risks the risks, in the order of the answer
+     * @param today the current business day, for the reviewOverdue flag of each row
      * @return one response per risk
      */
-    private List<ComplianceRiskListResponse> buildRiskList(UUID organizationId, List<ComplianceRisk> risks) {
+    private List<ComplianceRiskListResponse> buildRiskList(UUID organizationId, List<ComplianceRisk> risks,
+                                                           LocalDate today) {
         List<ComplianceRiskListResponse> riskList = new ArrayList<>();
         // No risks means nothing to show, so no link query runs for nothing.
         if (risks.isEmpty()) {
@@ -445,7 +452,8 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
                     levelCalculator.levelOf(risk.getScore()), linkGrouper.linksOf(riskLinks.assets(), risk.getId()),
                     linkGrouper.linksOf(riskLinks.requirements(), risk.getId()),
                     linkGrouper.linksOf(riskLinks.controls(), risk.getId()),
-                    linkGrouper.linksOf(riskLinks.vulnerabilities(), risk.getId())));
+                    linkGrouper.linksOf(riskLinks.vulnerabilities(), risk.getId()),
+                    reviewOverdueRule.isReviewOverdue(risk, today)));
         }
         return riskList;
     }
@@ -465,10 +473,12 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      * @updated 2026-12-07
      * @param risk the risk
      * @param riskLinks the links and last editor of the risk, read by {@link #readLinks}
+     * @param reviewOverdue whether the risk's review is overdue on today's business day
      * @param reviewHistory the reviews of the risk, newest first, built by {@link #buildReviewHistory}
      * @return the detail response
      */
     private ComplianceRiskDetailResponse buildRiskDetail(ComplianceRisk risk, ComplianceRiskLinksInternal riskLinks,
+                                                         boolean reviewOverdue,
                                                          List<ComplianceRiskReviewResponse> reviewHistory) {
         List<ComplianceAssetSummaryResponse> assetLinks = linkGrouper.linksOf(riskLinks.assets(), risk.getId());
         List<ComplianceRequirementControlResponse> controlLinks = linkGrouper.linksOf(riskLinks.controls(),
@@ -480,7 +490,7 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
                 linkGrouper.linksOf(riskLinks.requirements(), risk.getId()), controlLinks,
                 vulnerabilityLinks, listAssetsInTheOrderTheDatabaseSorts(assetLinks),
                 listControlsInTheOrderTheDatabaseSorts(controlLinks),
-                listVulnerabilitiesInTheOrderTheDatabaseSorts(vulnerabilityLinks), reviewHistory);
+                listVulnerabilitiesInTheOrderTheDatabaseSorts(vulnerabilityLinks), reviewOverdue, reviewHistory);
     }
 
     /**

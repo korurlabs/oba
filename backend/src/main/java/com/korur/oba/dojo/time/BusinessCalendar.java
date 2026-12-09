@@ -19,8 +19,10 @@ import java.time.ZoneId;
  * {@link #ZONE}.
  *
  * The team works in Istanbul, so the daily-update report day, its posting
- * deadline, the sprint burndown and the chat day filter use the Istanbul day,
- * for every organization and whatever the reader's own zone. No other rule
+ * deadline, the sprint burndown, the chat day filter, the compliance score trend
+ * and the risk review days (the review and approval dates and the overdue review
+ * rule) use the Istanbul day, for every organization and whatever the reader's own
+ * zone. No other rule
  * uses this calendar: every other backend "today" is the UTC day of the
  * injected {@link Clock}, and the viewer's day exists only in the clients.
  *

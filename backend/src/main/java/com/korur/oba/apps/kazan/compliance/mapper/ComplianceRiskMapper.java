@@ -155,6 +155,7 @@ public interface ComplianceRiskMapper {
      * @param requirementLinks the distinct requirements met by the risk's controls, in framework and document order
      * @param controls         the controls chosen to treat the risk, by control number
      * @param vulnerabilities  the risk's live vulnerabilities with their severity, by vulnerability number
+     * @param reviewOverdue    whether the risk's review is overdue, decided by the caller on the business day
      * @return the list row
      */
     @Mapping(target = "id", source = "risk.id")
@@ -187,11 +188,13 @@ public interface ComplianceRiskMapper {
     @Mapping(target = "updatedAt", source = "risk.updatedAt")
     @Mapping(target = "lastReviewedOn", source = "risk.lastReviewedOn")
     @Mapping(target = "nextReviewOn", source = "risk.nextReviewOn")
+    @Mapping(target = "reviewOverdue", source = "reviewOverdue")
     ComplianceRiskListResponse toListResponse(ComplianceRisk risk, User updatedBy, ComplianceRiskLevel level,
                                               List<ComplianceAssetSummaryResponse> assets,
                                               List<ComplianceRiskRequirementLinkProjection> requirementLinks,
                                               List<ComplianceRequirementControlResponse> controls,
-                                              List<ComplianceRiskVulnerabilityResponse> vulnerabilities);
+                                              List<ComplianceRiskVulnerabilityResponse> vulnerabilities,
+                                              boolean reviewOverdue);
 
     /**
      * Purpose:
@@ -221,6 +224,7 @@ public interface ComplianceRiskMapper {
      * @param assetIds         the IDs of the risk's assets, sorted, never null
      * @param controlIds       the IDs of the risk's controls, sorted, never null
      * @param vulnerabilityIds the IDs of the risk's vulnerabilities, sorted, never null
+     * @param reviewOverdue    whether the risk's review is overdue, decided by the caller on the business day
      * @param reviews          the review history of the risk, newest review day first, then newest record first
      * @return the detail response
      */
@@ -258,6 +262,7 @@ public interface ComplianceRiskMapper {
     @Mapping(target = "version", source = "risk.version")
     @Mapping(target = "lastReviewedOn", source = "risk.lastReviewedOn")
     @Mapping(target = "nextReviewOn", source = "risk.nextReviewOn")
+    @Mapping(target = "reviewOverdue", source = "reviewOverdue")
     @Mapping(target = "reviews", source = "reviews")
     ComplianceRiskDetailResponse toDetailResponse(ComplianceRisk risk, User updatedBy, ComplianceRiskLevel level,
                                                   List<ComplianceAssetSummaryResponse> assets,
@@ -265,7 +270,7 @@ public interface ComplianceRiskMapper {
                                                   List<ComplianceRequirementControlResponse> controls,
                                                   List<ComplianceRiskVulnerabilityResponse> vulnerabilities,
                                                   List<UUID> assetIds, List<UUID> controlIds,
-                                                  List<UUID> vulnerabilityIds,
+                                                  List<UUID> vulnerabilityIds, boolean reviewOverdue,
                                                   List<ComplianceRiskReviewResponse> reviews);
 
     /**

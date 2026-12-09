@@ -39,6 +39,7 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.time.BusinessCalendar;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
@@ -63,8 +64,12 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 @DisplayName("Risk rules of the compliance register")
 class ComplianceRiskValidatorUnitTest {
 
-    // The day of the fixed clock in UTC, the latest valid approval date.
-    private static final LocalDate TODAY = LocalDate.of(2026, 12, 6);
+    // The business day of the fixed clock in Istanbul, the latest valid approval and review date. The clock stands
+    // at 23:30 UTC on 2026-12-06, which is already 02:30 on 2026-12-07 in Istanbul.
+    private static final LocalDate TODAY = LocalDate.of(2026, 12, 7);
+
+    // The UTC day of the fixed clock, one day behind the business day.
+    private static final LocalDate UTC_DAY = LocalDate.of(2026, 12, 6);
 
     // The organization the request acts in.
     private final UUID organizationId = UUID.randomUUID();
@@ -89,10 +94,12 @@ class ComplianceRiskValidatorUnitTest {
 
     /**
      * Purpose:
-     * Builds the validator with a clock fixed late on 2026-12-06 in UTC.
+     * Builds the validator on a business calendar whose clock is fixed late on 2026-12-06 in UTC, early on
+     * 2026-12-07 in Istanbul.
      *
      * Bigger picture:
-     * The approval date may not lie in the future, so a fixed clock makes today and tomorrow exact.
+     * The approval and review dates may not lie in the future, so a fixed clock makes today and tomorrow exact, and
+     * a clock between the UTC and the Istanbul midnight shows which day counts.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -102,7 +109,8 @@ class ComplianceRiskValidatorUnitTest {
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(Instant.parse("2026-12-06T23:30:00Z"), ZoneOffset.UTC);
-        validator = new ComplianceRiskValidator(riskRepository, clock, organizationMemberQueryService, loggingService);
+        validator = new ComplianceRiskValidator(riskRepository, new BusinessCalendar(clock),
+                organizationMemberQueryService, loggingService);
     }
 
     /**
@@ -224,6 +232,30 @@ class ComplianceRiskValidatorUnitTest {
         void approvedTodayWithApprovers_isAccepted() {
             // Act and Assert: an approval on the latest valid day passes.
             assertThatCode(() -> validator.validateApproval(ComplianceRiskApproval.APPROVED, TODAY, "CISO"))
+                    .doesNotThrowAnyException();
+        }
+
+        /**
+         * Purpose:
+         * Checks that an approval dated today in Istanbul passes while the UTC day is still the day before.
+         *
+         * Bigger picture:
+         * The risk owners meet on the business calendar, so an approval given early in the Istanbul morning is not a
+         * future one.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @Test
+        @DisplayName("An approval dated the Istanbul day is accepted while that day has not started in UTC")
+        void approvedOnBusinessDayAheadOfUtc_isAccepted() {
+            // Arrange: the approval day is the business day, one day after the UTC day of the clock.
+            LocalDate approvedOn = UTC_DAY.plusDays(1);
+
+            // Act and Assert: the approval on the Istanbul day passes.
+            assertThatCode(() -> validator.validateApproval(ComplianceRiskApproval.APPROVED, approvedOn, "CISO"))
                     .doesNotThrowAnyException();
         }
 
@@ -714,7 +746,7 @@ class ComplianceRiskValidatorUnitTest {
 
         /**
          * Purpose:
-         * Checks that a review dated tomorrow in UTC fails with KAZ_VAL_097 naming the day.
+         * Checks that a review dated tomorrow on the business calendar fails with KAZ_VAL_097 naming the day.
          *
          * Bigger picture:
          * A review records a meeting that took place.
@@ -727,7 +759,7 @@ class ComplianceRiskValidatorUnitTest {
         @Test
         @DisplayName("A review dated tomorrow is refused naming the review day")
         void reviewTomorrow_isRefused() {
-            // Act and Assert: a review dated after today in UTC is refused.
+            // Act and Assert: a review dated after today on the business calendar is refused.
             LocalDate tomorrow = TODAY.plusDays(1);
             assertThatThrownBy(() -> validator.ensureReviewIsValid(organizationId, risk,
                     aReview(tomorrow, tomorrow.plusMonths(1), null), actor))
@@ -736,6 +768,33 @@ class ComplianceRiskValidatorUnitTest {
                         assertThat(exception.getErrorValues())
                                 .isEqualTo(Map.of(ComplianceRiskConstant.FIELD_REVIEWED_ON, tomorrow.toString()));
                     });
+        }
+
+        /**
+         * Purpose:
+         * Checks that a review dated today in Istanbul passes while the UTC day is still the day before.
+         *
+         * Bigger picture:
+         * A review records the risk owners' meeting, which takes place on the business calendar.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @Test
+        @DisplayName("A review dated the Istanbul day is accepted while that day has not started in UTC")
+        void reviewOnBusinessDayAheadOfUtc_isAccepted() {
+            // Arrange: the actor is an active member, and the review day is one day after the UTC day of the clock.
+            givenMember(actor, OrganizationMemberStatus.ACTIVE);
+            LocalDate reviewedOn = UTC_DAY.plusDays(1);
+
+            // Act: the review is checked.
+            List<User> reviewers = validator.ensureReviewIsValid(organizationId, risk,
+                    aReview(reviewedOn, reviewedOn.plusMonths(6), null), actor);
+
+            // Assert: the review passes, signed by the actor.
+            assertThat(reviewers).containsExactly(actor);
         }
 
         /**

@@ -21,12 +21,14 @@ import com.jayway.jsonpath.JsonPath;
 
 // 3. Java SDK
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.dojo.time.BusinessCalendar;
 
 /**
  * Purpose:
@@ -67,19 +69,19 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
 
     /**
      * Purpose:
-     * Returns today in UTC, the day the server compares review days with.
+     * Returns today on the business calendar, the Istanbul day the server compares review days with.
      *
      * Bigger picture:
-     * A review may not be dated after today in UTC, so the valid bodies are dated today.
+     * A review may not be dated after today on the business calendar, so the valid bodies are dated today.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-09
      * @updated 2026-12-09
-     * @return today in UTC
+     * @return today in Istanbul
      */
     private static LocalDate today() {
-        return LocalDate.now(ZoneOffset.UTC);
+        return LocalDate.now(BusinessCalendar.ZONE);
     }
 
     /**
@@ -493,7 +495,7 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
 
         /**
          * Purpose:
-         * Pins that a review dated tomorrow in UTC answers 422 KAZ_VAL_097 naming the field.
+         * Pins that a review dated tomorrow on the business calendar answers 422 KAZ_VAL_097 naming the field.
          *
          * Bigger picture:
          * A review records a meeting that took place.
@@ -630,7 +632,8 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
         /**
          * Purpose:
          * Pins that reviewOverdue=true keeps the never-reviewed and the overdue risks, false keeps the planned one,
-         * no filter keeps all, the list carries the review days, and sortBy=nextReviewOn sorts by the next review.
+         * no filter keeps all, the list and the detail carry the review days and the reviewOverdue flag, and
+         * sortBy=nextReviewOn sorts by the next review.
          *
          * Bigger picture:
          * A risk never reviewed is as overdue as one whose planned review passed.
@@ -668,10 +671,19 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
             assertThat(allTitles).hasSize(3);
             // The overdue risk sorts before the planned one.
             assertThat(byNextReview.indexOf("Overdue")).isLessThan(byNextReview.indexOf("Planned"));
-            // The list carries the review days.
+            // The list carries the review days and the overdue flag of the filter's rule.
             mockMvc.perform(in(tenant, get(RISKS + "?reviewOverdue=false"), jwtOf(tenant.member().getUser()), null))
                     .andExpect(jsonPath("$.data[0].lastReviewedOn").value(today().toString()))
-                    .andExpect(jsonPath("$.data[0].nextReviewOn").value(today().plusMonths(12).toString()));
+                    .andExpect(jsonPath("$.data[0].nextReviewOn").value(today().plusMonths(12).toString()))
+                    .andExpect(jsonPath("$.data[0].reviewOverdue").value(false));
+            MvcResult overdueRows = mockMvc.perform(in(tenant, get(RISKS + "?reviewOverdue=true"),
+                    jwtOf(tenant.member().getUser()), null)).andExpect(status().isOk()).andReturn();
+            List<Boolean> overdueFlags = JsonPath.read(overdueRows.getResponse().getContentAsString(),
+                    "$.data[*].reviewOverdue");
+            assertThat(overdueFlags).containsExactly(true, true);
+            // The detail of the overdue risk says so too.
+            mockMvc.perform(in(tenant, get(RISKS + "/" + overdue), jwtOf(tenant.member().getUser()), null))
+                    .andExpect(jsonPath("$.data.reviewOverdue").value(true));
         }
     }
 

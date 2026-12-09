@@ -73,10 +73,10 @@ public class ComplianceRiskQueryRequest extends QuerySortRequest {
     @Schema(description = "Filter by approval", nullable = true, example = "IN_REVIEW")
     private ComplianceRiskApproval approval;
 
-    // True keeps the risks whose next review is before today (UTC) or was never planned, false the others; null
-    // means every risk.
-    @Schema(description = "True keeps the risks whose nextReviewOn is null or before today (UTC); false keeps the "
-            + "others; absent keeps every risk", nullable = true, example = "true")
+    // True keeps the risks whose next review is before today on the business calendar (Istanbul) or was never
+    // planned, false the others; null means every risk.
+    @Schema(description = "True keeps the risks whose nextReviewOn is null or before today (Istanbul business day); "
+            + "false keeps the others; absent keeps every risk", nullable = true, example = "true")
     private Boolean reviewOverdue;
 
     // Exact owner role, case ignored, so a role sees the risks it owns.

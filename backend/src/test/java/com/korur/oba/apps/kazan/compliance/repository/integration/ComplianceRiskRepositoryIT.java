@@ -71,7 +71,7 @@ import com.korur.oba.support.ObaIntegrationTest;
  */
 class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
 
-    // The UTC day the list filters treat as today; the overdue filter compares the next review with it.
+    // The business day the list filters treat as today; the overdue filter compares the next review with it.
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 9);
 
     // The organization of this test; a fresh one per test keeps tests independent.
@@ -915,8 +915,8 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
         }
 
         @Test
-        @DisplayName("Overdue means never reviewed or due before today in UTC; a risk due today is not overdue yet")
-        void overdueFilter_splitsTheRisksAtTheStartOfTodayInUtc() {
+        @DisplayName("Overdue means never reviewed or due before the business day; a risk due that day is not overdue yet")
+        void overdueFilter_splitsTheRisksAtTheStartOfTheBusinessDay() {
             // Arrange: risks never reviewed, due yesterday, due today and due tomorrow.
             UUID neverReviewed = aRiskDueOn(1, null);
             UUID dueYesterday = aRiskDueOn(2, TODAY.minusDays(1));
@@ -932,7 +932,7 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
             List<UUID> plannedRisks = listTheRisks(notOverdue);
             List<UUID> allRisks = listTheRisks(new ComplianceRiskQueryRequest());
 
-            // Assert: the day boundary is today in UTC, and no filter keeps all four.
+            // Assert: the day boundary is the business day passed in, and no filter keeps all four.
             assertEquals(2, overdueRisks.size());
             assertTrue(overdueRisks.contains(neverReviewed));
             assertTrue(overdueRisks.contains(dueYesterday));

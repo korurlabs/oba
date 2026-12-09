@@ -175,14 +175,17 @@ public final class ComplianceRiskSpecification {
      * Bigger picture:
      * ISO/IEC 27001 asks for risk assessment at planned intervals, so the register lists the risks whose next
      * review day lies before today or was never planned. A review planned for today is not overdue yet. Today is the
-     * UTC day the caller passes in from its clock, so the filter does not depend on the database's zone.
+     * business day the caller passes in from {@link com.korur.oba.dojo.time.BusinessCalendar#today()}, the day of
+     * the risk owners' meetings, so the filter does not depend on the database's zone and agrees with the reviewOverdue
+     * flag of each row, which {@link com.korur.oba.apps.kazan.compliance.helper.ComplianceRiskReviewOverdueRule}
+     * decides by the same rule; a change here changes both.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-09
      * @updated 2026-12-09
      * @param reviewOverdue true for the overdue risks, false for the others, null for all
-     * @param today the current day in UTC
+     * @param today the current business day
      * @return the overdue filter
      */
     private static Specification<ComplianceRisk> byReviewOverdue(Boolean reviewOverdue, LocalDate today) {
@@ -434,7 +437,7 @@ public final class ComplianceRiskSpecification {
      * @updated 2026-12-09
      * @param organizationId the request's organization
      * @param request        the query request containing filter criteria
-     * @param today          the current day in UTC, for the overdue filter
+     * @param today          the current business day, for the overdue filter
      * @return combined specification with all applicable filters
      */
     public static Specification<ComplianceRisk> filterBy(UUID organizationId, ComplianceRiskQueryRequest request,
