@@ -1835,6 +1835,69 @@
     }
   },
   "guardrails": {
+    "types": {
+      "PERMISSION": {
+        "title": "Permissions",
+        "description": "The commands, files and web domains an agent may use, must ask about or may not touch.",
+        "back": "Back to Permissions",
+        "emptyTitle": "No permissions yet",
+        "emptyDescription": "This scope delivers no permissions.",
+        "filteredTitle": "No permissions match",
+        "filteredDescription": "No permissions match the search."
+      },
+      "HOOK": {
+        "title": "Hooks",
+        "description": "The scripts Kaya runs when something happens in an agent's session.",
+        "back": "Back to Hooks",
+        "emptyTitle": "No hooks yet",
+        "emptyDescription": "This scope delivers no hooks.",
+        "filteredTitle": "No hooks match",
+        "filteredDescription": "No hooks match the search."
+      }
+    },
+    "search": "Search guardrails",
+    "searchPlaceholder": "Search by name, path, description or pattern",
+    "newGuardrail": "New guardrail",
+    "help": "A guardrail is a permission or a hook that every provider Kaya delivers to enforces where it can.",
+    "mountedRefusal": "A pack mounted in a folder cannot add guardrails: they steer the whole repository, so they stay with the packs at the repository root.",
+    "loadFailed": "Could not load the guardrails",
+    "tooManyVersions": "These files come from more than {max} versions, more than Kaya describes at once, so the cards show their paths only.",
+    "loading": "Loading guardrails",
+    "card": {
+      "type": {
+        "PERMISSION": "Permission",
+        "HOOK": "Hook"
+      },
+      "guardType": {
+        "COMMAND": "Command",
+        "FILE": "File",
+        "DOMAIN": "Domain"
+      },
+      "decision": {
+        "ALLOW": "Allow",
+        "ASK": "Ask",
+        "DENY": "Deny"
+      },
+      "event": "Event",
+      "matcher": "Matcher",
+      "everyTool": "every tool",
+      "script": "Script",
+      "patterns": "Patterns",
+      "morePatterns": "+{more} more",
+      "fromPack": "from pack {name}"
+    },
+    "mapping": {
+      "title": "What each provider gets",
+      "loadFailed": "Could not load what each provider gets",
+      "loading": "Loading",
+      "notSaved": "Save the guardrail to see what each provider gets.",
+      "emptyTitle": "No provider mappings yet",
+      "emptyDescription": "Kaya has not worked out what Claude Code and Codex get for this guardrail's patterns.",
+      "pattern": "Pattern",
+      "notMapped": "Not mapped",
+      "inFile": "in <code>{file}</code>",
+      "inSection": "in <code>{file}</code> <code>{section}</code>"
+    },
     "hooks": {
       "tooManyVersions": "These files come from more than {max} versions, more than Kaya describes at once, so the list shows their paths only.",
       "scripts": "Hook scripts:",

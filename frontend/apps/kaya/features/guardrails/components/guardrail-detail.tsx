@@ -97,8 +97,9 @@ function GuardrailDetailView({
   path: string;
   ready: ReadyScope;
 }) {
+  const t = useTranslations("guardrails");
   const tRules = useTranslations("rules");
-  const section = guardrailsSection(type);
+  const section = guardrailsSection(t, type);
   const files = section.files(ready.files);
   const kind = useRuleTabKind(section.tab, tabVersionIds(files, section.tab));
   const guardrails = useGuardrails(versionIdsOf(files));
@@ -118,7 +119,10 @@ function GuardrailDetailView({
       <div className="flex flex-col gap-4">
         <BackLink to={section.listHref} label={section.back} />
         <p className="text-muted-foreground text-sm">
-          This scope does not deliver <code className="font-mono break-all">{path}</code>.
+          {tRules.rich("notDelivered", {
+            path,
+            code: (chunks) => <code className="font-mono break-all">{chunks}</code>,
+          })}
         </p>
       </div>
     );
@@ -131,7 +135,8 @@ function GuardrailDetailView({
  * in the scope the URL names.
  */
 export function GuardrailDetail({ type, path }: { type: GuardrailType; path: string | null }) {
-  const section = guardrailsSection(type);
+  const t = useTranslations("guardrails");
+  const section = guardrailsSection(t, type);
   if (path === null) return <RuleSectionDetail section={section} path={null} />;
   return (
     <ScopePage title={section.title} description={section.description} variant="detail">
