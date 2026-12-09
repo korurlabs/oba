@@ -636,6 +636,49 @@
       "versions": "{count, plural, one {# version} other {# versions}}",
       "versionsWithFeedback": "{count, plural, one {# version} other {# versions}}, {feedback} open feedback"
     },
+    "detail": {
+      "notFound": "This plan does not exist",
+      "loadFailed": "Could not load the plan",
+      "loading": "Loading the plan",
+      "allPlans": "All plans",
+      "sessionEnded": "(ended)",
+      "sessionRunning": "(running)",
+      "sessionDeleted": "Deleted",
+      "branchUnknown": "Unknown",
+      "version": "Version",
+      "versionNumber": "Version {number}",
+      "source": {
+        "FILE": "File",
+        "PLAN_MODE": "Plan mode",
+        "MESSAGE": "Message",
+        "AGENT_RUN": "Agent run"
+      },
+      "versionSession": "session {id}",
+      "versionNoSession": "no session",
+      "versionSessionDeleted": "session deleted",
+      "latest": "(latest)",
+      "tabOutline": "Outline",
+      "tabDocument": "Document",
+      "tabChanges": "Changes",
+      "versionLoadFailed": "Could not load this version",
+      "versionLoading": "Loading the version",
+      "documentHint": "Click the number beside a block to select it and comment on it; Shift-click, or Shift and the arrow keys, select several blocks.",
+      "firstVersionTitle": "The first version",
+      "firstVersionDescription": "Version 1 has no version before it to compare with.",
+      "changesLoadFailed": "Could not load the changes",
+      "changesLoading": "Loading the changes",
+      "noChangeTitle": "No change",
+      "noChangeDescription": "Version {version} equals the one before.",
+      "feedbackTitle": "Feedback",
+      "agentDecided": "The latest version is decided and its agent run is queued. A new version opens for review when the agent plans again.",
+      "agentApproverOnly": "Only an admin or owner of the organization, other than the plan's agent, approves an agent plan or requests changes. You can comment."
+    },
+    "handoff": {
+      "title": "Planning handoff",
+      "openItems": "Open questions and items",
+      "nextStep": "Next step",
+      "none": "None"
+    },
     "outline": {
       "specNotFormatted": "This spec does not follow the spec format, so it is shown in full.",
       "planNotFormatted": "This plan does not follow the plan format, so it is shown in full.",
@@ -656,6 +699,65 @@
       "unit": "unit {number}",
       "assumptions": "Assumptions to confirm",
       "toConfirm": "To confirm"
+    },
+    "document": {
+      "empty": "This version is empty.",
+      "label": "Plan document; select a block's number to comment on it",
+      "line": "Line {start}",
+      "lines": "Lines {start} to {end}",
+      "hasFeedback": "{range}, has feedback"
+    },
+    "feedbackForm": {
+      "onPlan": "Feedback on the plan",
+      "onRange": "Feedback on {range}",
+      "rangeOfVersion": "{range} of version {version}",
+      "onLines": "Comment on these lines",
+      "hintAgent": "At most {max} characters. The agent reads the comment of Approve or Request changes in the run it queues; a plain comment stays in Kaya.",
+      "hint": "At most {max} characters; Claude reads it with your name. Approve needs no comment.",
+      "olderVersion": "This is not the latest version, so you can only comment on it.",
+      "checkInput": "Check the feedback entered.",
+      "decision": {
+        "REQUEST_CHANGES": "Request changes",
+        "COMMENT": "Comment",
+        "APPROVE": "Approve"
+      },
+      "cancel": "Cancel"
+    },
+    "feedbackList": {
+      "empty": "No feedback yet.",
+      "decision": {
+        "APPROVE": "Approved",
+        "REQUEST_CHANGES": "Requested changes",
+        "COMMENT": "Commented"
+      },
+      "onVersion": "on version {version}",
+      "withdraw": "Withdraw",
+      "withdrawTitle": "Withdraw this feedback",
+      "withdrawAgent": "It is removed from the plan.",
+      "withdrawSession": "No session has received it yet. It is removed and Claude never reads it.",
+      "sentToAgent": "Sent to the agent with the run it queued",
+      "waitingForSession": "Waiting for the session",
+      "deliveredTo": "Delivered to <session></session> at {time}",
+      "deliveredToSession": "Delivered to a session at {time}"
+    },
+    "validation": {
+      "commentMax": "A comment has at most {max} characters.",
+      "quoteMax": "A quote has at most {max} characters.",
+      "sayWhatChanges": "Say what should change.",
+      "comment": "Enter a comment.",
+      "lineStart": "Lines start at 1.",
+      "rangeBounds": "A line range needs its first and its last line.",
+      "rangeOrder": "The last line comes at or after the first."
+    },
+    "refusal": {
+      "staleVersion": "A newer version of this plan exists. On an older version you can only comment; open the latest version to approve or request changes.",
+      "badCommentOrRange": "Kaya refused the comment or the line range: a decision other than Approve needs a comment, and the lines must lie within this version.",
+      "alreadyDelivered": "This feedback has already reached a session, so it can no longer be withdrawn.",
+      "agentDecided": "This agent plan is already approved or sent back, and its run is queued. A new version opens for review when the agent plans again.",
+      "decisionQueuedRun": "This decision queued an agent run, so it can no longer be withdrawn.",
+      "withdrawOwnOnly": "You can withdraw only your own feedback.",
+      "agentApproverOnly": "Only an admin or owner of the organization, other than the plan's agent, can approve an agent plan or request changes.",
+      "approverOnly": "Only the user who wrote the plan, an admin or an owner can approve it."
     }
   }
 }

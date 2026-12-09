@@ -1,12 +1,21 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator, type Messages } from "next-intl";
+
+import en from "@/locales/en.json";
 
 import {
   PLAN_LIMITS,
+  createPlanFeedbackRequestSchema,
   planDetailResponseSchema,
-  planFeedbackRequestSchema,
   planListResponseSchema,
   planQueryRequestSchema,
 } from ".";
+
+// The schema as the feedback form builds it, with the real English refusals.
+const messages: Messages = en;
+const planFeedbackRequestSchema = createPlanFeedbackRequestSchema(
+  createTranslator({ locale: "en", messages, namespace: "plans" })
+);
 
 const LIST_ROW = {
   id: "p-1",

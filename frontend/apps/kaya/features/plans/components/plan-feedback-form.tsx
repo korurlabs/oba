@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type Ref } from "react";
+import { useMemo, useState, type Ref } from "react";
+import { useTranslations } from "next-intl";
 
 import { Button } from "@oba/ui/sky/button";
 import { Field, Textarea } from "@oba/ui/sky/field";
@@ -8,11 +9,11 @@ import { Field, Textarea } from "@oba/ui/sky/field";
 import { useGiveFeedback } from "../hooks/use-plans";
 import {
   PLAN_LIMITS,
-  planFeedbackRequestSchema,
+  createPlanFeedbackRequestSchema,
   type PlanFeedbackDecision,
   type PlanKind,
 } from "../schemas";
-import { DECISION_BUTTONS, feedbackDecisions, planRefusalText } from "./plan-detail-data";
+import { feedbackDecisions, planRefusalText } from "./plan-detail-data";
 import { rangeText, type LineRange } from "./line-selection";
 
 export type PlanFeedbackFormProps = {
@@ -49,13 +50,15 @@ export function PlanFeedbackForm({
   onCancel,
   textareaRef,
 }: PlanFeedbackFormProps) {
+  const t = useTranslations("plans");
+  const schema = useMemo(() => createPlanFeedbackRequestSchema(t), [t]);
   const give = useGiveFeedback();
   const [comment, setComment] = useState("");
   const [error, setError] = useState<string | null>(null);
   const decisions = feedbackDecisions(kind, canApprove, isLatestVersion);
 
   const submit = async (decision: PlanFeedbackDecision) => {
-    const parsed = planFeedbackRequestSchema.safeParse({
+    const parsed = schema.safeParse({
       versionNumber,
       decision,
       comment,
@@ -64,7 +67,7 @@ export function PlanFeedbackForm({
       quote: range === null || quote === undefined || quote === "" ? undefined : quote,
     });
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? "Check the feedback entered.");
+      setError(parsed.error.issues[0]?.message ?? t("feedbackForm.checkInput"));
       return;
     }
     setError(null);
@@ -73,7 +76,7 @@ export function PlanFeedbackForm({
       setComment("");
       onSaved?.();
     } catch (failure: unknown) {
-      setError(planRefusalText(failure, "feedback", kind));
+      setError(planRefusalText(t, failure, "feedback", kind));
     }
   };
 
@@ -84,20 +87,22 @@ export function PlanFeedbackForm({
         void submit("COMMENT");
       }}
       className="flex flex-col gap-2"
-      aria-label={range === null ? "Feedback on the plan" : `Feedback on ${rangeText(range)}`}
+      aria-label={
+        range === null
+          ? t("feedbackForm.onPlan")
+          : t("feedbackForm.onRange", { range: rangeText(t, range) })
+      }
     >
       {range !== null && (
         <p className="text-muted-foreground text-xs">
-          {rangeText(range)} of version {versionNumber}
+          {t("feedbackForm.rangeOfVersion", { range: rangeText(t, range), version: versionNumber })}
         </p>
       )}
       <Field
-        label={range === null ? "Feedback on the plan" : "Comment on these lines"}
-        hint={
-          kind === "AGENT"
-            ? `At most ${PLAN_LIMITS.commentMax} characters. The agent reads the comment of Approve or Request changes in the run it queues; a plain comment stays in Kaya.`
-            : `At most ${PLAN_LIMITS.commentMax} characters; Claude reads it with your name. Approve needs no comment.`
-        }
+        label={t(range === null ? "feedbackForm.onPlan" : "feedbackForm.onLines")}
+        hint={t(kind === "AGENT" ? "feedbackForm.hintAgent" : "feedbackForm.hint", {
+          max: String(PLAN_LIMITS.commentMax),
+        })}
       >
         <Textarea
           ref={textareaRef}
@@ -107,9 +112,7 @@ export function PlanFeedbackForm({
         />
       </Field>
       {!isLatestVersion && (
-        <p className="text-muted-foreground text-xs">
-          This is not the latest version, so you can only comment on it.
-        </p>
+        <p className="text-muted-foreground text-xs">{t("feedbackForm.olderVersion")}</p>
       )}
       {error !== null && (
         <p className="text-error text-sm" role="alert">
@@ -126,12 +129,12 @@ export function PlanFeedbackForm({
             disabled={give.isPending}
             onClick={() => void submit(decision)}
           >
-            {DECISION_BUTTONS[decision]}
+            {t(`feedbackForm.decision.${decision}`)}
           </Button>
         ))}
         {onCancel && (
           <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
-            Cancel
+            {t("feedbackForm.cancel")}
           </Button>
         )}
       </div>

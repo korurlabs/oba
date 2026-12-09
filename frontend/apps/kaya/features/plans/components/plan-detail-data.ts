@@ -8,29 +8,9 @@ import type {
   PlanFeedbackResponse,
   PlanHandoffResponse,
   PlanKind,
-  PlanVersionSource,
   PlanVersionSummaryResponse,
 } from "../schemas";
 import type { PlansTranslator } from "./plan-data";
-
-export const DECISION_LABELS: Readonly<Record<PlanFeedbackDecision, string>> = {
-  APPROVE: "Approved",
-  REQUEST_CHANGES: "Requested changes",
-  COMMENT: "Commented",
-};
-
-export const DECISION_BUTTONS: Readonly<Record<PlanFeedbackDecision, string>> = {
-  APPROVE: "Approve",
-  REQUEST_CHANGES: "Request changes",
-  COMMENT: "Comment",
-};
-
-export const SOURCE_LABELS: Readonly<Record<PlanVersionSource, string>> = {
-  FILE: "File",
-  PLAN_MODE: "Plan mode",
-  MESSAGE: "Message",
-  AGENT_RUN: "Agent run",
-};
 
 /**
  * The decisions the form offers. An older version takes only a comment, since
@@ -49,19 +29,21 @@ export function feedbackDecisions(
 }
 
 /** A version as the select lists it: number, source, session and time. */
-export function versionLabel(version: PlanVersionSummaryResponse): string {
+export function versionLabel(t: PlansTranslator, version: PlanVersionSummaryResponse): string {
   return [
-    `Version ${version.number}`,
-    SOURCE_LABELS[version.source],
-    versionOrigin(version),
+    t("detail.versionNumber", { number: version.number }),
+    t(`detail.source.${version.source}`),
+    versionOrigin(t, version),
     dateTimeText(version.capturedAt),
   ].join(" · ");
 }
 
 /** The session that captured a version; an agent run's version has none. */
-function versionOrigin(version: PlanVersionSummaryResponse): string {
-  if (version.sessionId) return `session ${version.sessionId.slice(0, 8)}`;
-  return version.source === "AGENT_RUN" ? "no session" : "session deleted";
+function versionOrigin(t: PlansTranslator, version: PlanVersionSummaryResponse): string {
+  if (version.sessionId) return t("detail.versionSession", { id: version.sessionId.slice(0, 8) });
+  return t(
+    version.source === "AGENT_RUN" ? "detail.versionNoSession" : "detail.versionSessionDeleted"
+  );
 }
 
 /**
@@ -83,13 +65,12 @@ export function mayWithdraw(
  * agent plan is decided once per version, by an admin or owner only.
  */
 export function agentDecisionNote(
+  t: PlansTranslator,
   plan: Pick<PlanDetailResponse, "kind" | "reviewState" | "canApprove">
 ): string | null {
   if (plan.kind !== "AGENT" || plan.canApprove) return null;
-  if (plan.reviewState !== "OPEN") {
-    return "The latest version is decided and its agent run is queued. A new version opens for review when the agent plans again.";
-  }
-  return "Only an admin or owner of the organization, other than the plan's agent, approves an agent plan or requests changes. You can comment.";
+  if (plan.reviewState !== "OPEN") return t("detail.agentDecided");
+  return t("detail.agentApproverOnly");
 }
 
 /** The status of a unit: that of the first feature handoff that implements it, if any. */
@@ -113,24 +94,27 @@ export type FeedbackAction = "feedback" | "withdraw";
  * feature's own; a role refusal is told by what was tried; anything else
  * reads as every other form in Kaya reads it.
  */
-export function planRefusalText(error: unknown, action: FeedbackAction, kind: PlanKind): string {
+export function planRefusalText(
+  t: PlansTranslator,
+  error: unknown,
+  action: FeedbackAction,
+  kind: PlanKind
+): string {
   if (error instanceof KayaApiError) {
     switch (error.code) {
       case "KAY_PLN_001":
-        return "A newer version of this plan exists. On an older version you can only comment; open the latest version to approve or request changes.";
+        return t("refusal.staleVersion");
       case "KAY_PLN_002":
-        return "Kaya refused the comment or the line range: a decision other than Approve needs a comment, and the lines must lie within this version.";
+        return t("refusal.badCommentOrRange");
       case "KAY_PLN_003":
-        return "This feedback has already reached a session, so it can no longer be withdrawn.";
+        return t("refusal.alreadyDelivered");
       case "KAY_PLN_005":
-        return "This agent plan is already approved or sent back, and its run is queued. A new version opens for review when the agent plans again.";
+        return t("refusal.agentDecided");
       case "KAY_PLN_006":
-        return "This decision queued an agent run, so it can no longer be withdrawn.";
+        return t("refusal.decisionQueuedRun");
       case "GEN_SEC_003":
-        if (action === "withdraw") return "You can withdraw only your own feedback.";
-        return kind === "AGENT"
-          ? "Only an admin or owner of the organization, other than the plan's agent, can approve an agent plan or request changes."
-          : "Only the user who wrote the plan, an admin or an owner can approve it.";
+        if (action === "withdraw") return t("refusal.withdrawOwnOnly");
+        return t(kind === "AGENT" ? "refusal.agentApproverOnly" : "refusal.approverOnly");
     }
   }
   return describeError(error);
