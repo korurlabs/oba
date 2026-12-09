@@ -1,6 +1,6 @@
 name: Pull Request Size Limit
 
-# Fails a pull request into main that changes more than 400 counted lines: added plus deleted
+# Fails a pull request into main that changes more than 600 counted lines: added plus deleted
 # lines, without whitespace-only changes and without lockfiles, generated, vendored and other
 # excluded files. A `size/override` label applied by someone other than the author lets a
 # necessarily large change through. The logic lives in .github/actions/pr-size-limit.

@@ -17,7 +17,7 @@ inputs:
   max-lines:
     description: 'Counted lines a pull request may change.'
     required: false
-    default: '400'
+    default: '600'
   exclude-paths:
     description: 'Globs in the syntax of a workflow paths filter, one per line, whose files count 0 lines, on top of the built-in list of lockfiles, snapshots, minified, map and vendored files and the Kaya agent configuration. `*` stays within a directory, `**` crosses directories, `?` makes the preceding character optional (zero or one of it); every other character is literal.'
     required: false
