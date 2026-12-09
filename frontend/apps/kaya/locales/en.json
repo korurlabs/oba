@@ -291,5 +291,78 @@
       "storedKey": "I stored the key",
       "storedToken": "I stored the token"
     }
+  },
+  "accounts": {
+    "page": {
+      "title": "Accounts",
+      "description": "The AI provider accounts your users work on, with how much of each limit is used.",
+      "search": "Search accounts",
+      "searchPlaceholder": "E-mail, organization or user",
+      "user": "User",
+      "membersFailed": "The user list could not be loaded: {reason}",
+      "loadFailed": "Could not load the accounts",
+      "loading": "Loading accounts",
+      "emptyTitle": "No account reported yet",
+      "emptyDescription": "An account shows here once a user's recorder reports it.",
+      "filteredTitle": "No account matches",
+      "filteredDescription": "No account matches the search and filters.",
+      "reloadFailed": "The latest reload failed, showing the previous list: {reason}",
+      "machines": "Machines",
+      "usage": "Usage"
+    },
+    "account": "Account",
+    "provider": "Provider",
+    "organization": "Organization",
+    "tier": "Tier",
+    "users": "Users",
+    "lastSeen": "Last seen",
+    "personal": "Personal",
+    "notReported": "Not reported",
+    "noUser": "No user",
+    "notReportedForProvider": "Not reported for this provider",
+    "detail": {
+      "notFoundTitle": "Account not found",
+      "notFoundDescription": "Your organization has no account with this id.",
+      "loadFailed": "Could not load the account",
+      "loading": "Loading the account",
+      "organizationUuid": "Organization UUID",
+      "billingType": "Billing type",
+      "organizationType": "Organization type",
+      "activeMachines": "Active machines",
+      "never": "Never",
+      "lastUsed": "last used {age}",
+      "sources": {
+        "RECORDER": "Recorder",
+        "MANUAL": "Manual"
+      },
+      "currentUsage": "Current usage",
+      "reported": "Reported by the Kaya recorder",
+      "reportedCaptured": "Reported by the Kaya recorder, captured {capturedAt}",
+      "machinesLoadFailed": "Could not load the machines",
+      "machinesLoading": "Loading machines",
+      "noMachines": "No machines",
+      "noMachinesDescription": "No machine has reported this account yet."
+    },
+    "providerUsage": {
+      "title": "Provider usage",
+      "notConnected": "Not connected",
+      "notRead": "Kaya does not read usage from {provider} yet.",
+      "groups": {
+        "plan": "Plan",
+        "limits": "Limits",
+        "spend": "Spend",
+        "seats": "Seats"
+      },
+      "fields": {
+        "plan": "Plan",
+        "status": "Status",
+        "renewsOn": "Renews on",
+        "usedOfLimit": "Used of limit",
+        "resetsAt": "Resets at",
+        "thisPeriod": "This period",
+        "creditsLeft": "Credits left",
+        "usedOfTotal": "Used of total"
+      }
+    }
   }
 }
