@@ -33,8 +33,10 @@ public interface ChatMemberQueryService {
      * @param channelId      optional channel whose readers are listed; null lists the organization
      * @param authorsOnly    true to list only the distinct authors of live messages in the channel;
      *                       ignored without a channel
+     * @param includeAgents  true to list the active agents among the members as well, for the mention list,
+     *                       so a person can call on an agent; false lists people only
      * @return the members, empty when none match
      */
     List<ChatMemberResponse> listMembers(User user, UUID organizationId, String search, UUID channelId,
-                                         boolean authorsOnly);
+                                         boolean authorsOnly, boolean includeAgents);
 }

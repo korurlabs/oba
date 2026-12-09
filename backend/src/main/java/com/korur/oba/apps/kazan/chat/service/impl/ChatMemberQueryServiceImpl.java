@@ -42,8 +42,12 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * The members come from one projection query of the organization domain,
  * which already keeps only ACTIVE memberships held by ACTIVE accounts, the
  * same set a mention is checked against, so the list never offers a user the
- * server would refuse. Agents are left out, so the list holds only the
- * people of the organization. Online state is the realtime registry's in-memory
+ * server would refuse. Agents are left out unless they are asked for: only
+ * the mention list asks, so a person can call on an agent in its thread,
+ * and every other list holds only the people of the organization. An agent
+ * gets its Kazan access from the same read as a person, which is the rule
+ * {@link com.korur.oba.apps.kazan.chat.validator.ChatValidator#ensureMentionsAreMembers}
+ * checks when the message is sent. Online state is the realtime registry's in-memory
  * snapshot and costs no query. An organization has few enough members that
  * the search and the ordering run in memory. With a channel the list narrows
  * after the channel check: to the member list of a private channel, or to
@@ -77,7 +81,7 @@ public class ChatMemberQueryServiceImpl implements ChatMemberQueryService {
 
     @Override
     public List<ChatMemberResponse> listMembers(User user, UUID organizationId, String search, UUID channelId,
-                                                boolean authorsOnly) {
+                                                boolean authorsOnly, boolean includeAgents) {
         Set<UUID> allowed = resolveListedUserIds(user, organizationId, channelId, authorsOnly);
 
         String needle = normalize(search);
@@ -86,7 +90,7 @@ public class ChatMemberQueryServiceImpl implements ChatMemberQueryService {
         List<UUID> memberIds = new ArrayList<>();
         for (OrganizationMemberKindSummaryProjection member
                 : organizationMemberQueryService.listActiveMemberKindSummaries(organizationId, Instant.now())) {
-            if (UserKind.AGENT.name().equals(member.getKind())) {
+            if (!includeAgents && UserKind.AGENT.name().equals(member.getKind())) {
                 continue;
             }
             if (allowed != null && !allowed.contains(member.getUserId())) {
