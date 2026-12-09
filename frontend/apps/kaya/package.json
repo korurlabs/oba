@@ -50,7 +50,7 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "eslint": "^9.20.1",
+    "eslint": "^10.16.0",
     "eslint-config-next": "^16.4.6",
     "prettier": "catalog:",
     "prettier-plugin-tailwindcss": "catalog:",
