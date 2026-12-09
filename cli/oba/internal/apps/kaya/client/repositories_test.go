@@ -29,7 +29,7 @@ func TestCreateRepository_postsTheRemoteAndNameAndKeepsTheAnswer(t *testing.T) {
 	defer server.Close()
 	api := New(server.URL, "org-1", tokenFunc)
 
-	got, err := api.CreateRepository(context.Background(), "https://github.com/korurlabs/kara.git", "Kara")
+	got, err := api.CreateRepository(context.Background(), "https://github.com/korurlabs/kara.git", "Kara", nil)
 
 	if err != nil {
 		t.Fatal(err)
@@ -58,7 +58,7 @@ func TestCreateRepository_omitsAnEmptyName(t *testing.T) {
 	defer server.Close()
 	api := New(server.URL, "org-1", tokenFunc)
 
-	if _, err := api.CreateRepository(context.Background(), "https://github.com/o/n.git", ""); err != nil {
+	if _, err := api.CreateRepository(context.Background(), "https://github.com/o/n.git", "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if want := map[string]any{"remoteUrl": "https://github.com/o/n.git"}; !reflect.DeepEqual(sent, want) {
@@ -75,7 +75,7 @@ func TestCreateRepository_postsThePacksInTheOrderGivenAtTheRoot(t *testing.T) {
 	defer server.Close()
 	api := New(server.URL, "org-1", tokenFunc)
 
-	if _, err := api.CreateRepository(context.Background(), "https://github.com/o/n.git", "N", "p2", "p1"); err != nil {
+	if _, err := api.CreateRepository(context.Background(), "https://github.com/o/n.git", "N", []string{"p2", "p1"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -97,7 +97,7 @@ func TestCreateRepository_aRefusalKeepsItsCodeAndErrorValues(t *testing.T) {
 	defer server.Close()
 	api := New(server.URL, "org-1", tokenFunc)
 
-	_, err := api.CreateRepository(context.Background(), "https://github.com/o/n.git", "")
+	_, err := api.CreateRepository(context.Background(), "https://github.com/o/n.git", "", nil)
 
 	if !IsCode(err, CodeRepositoryExists) {
 		t.Fatalf("err = %v", err)
