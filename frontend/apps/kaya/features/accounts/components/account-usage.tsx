@@ -1,10 +1,11 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+
 import { MachineUsage } from "@/features/machines/components";
 import { cn } from "@/lib/utils";
 
 import { providerReportsUsage, type AccountListResponse } from "../schemas";
-import { NOT_REPORTED_FOR_PROVIDER } from "./account-text";
 
 export type AccountUsageProps = {
   account: Pick<AccountListResponse, "provider" | "usage">;
@@ -19,10 +20,11 @@ export type AccountUsageProps = {
  * says so instead of showing an empty usage.
  */
 export function AccountUsage({ account, now, className }: AccountUsageProps) {
+  const t = useTranslations("accounts");
   if (!providerReportsUsage(account.provider)) {
     return (
       <span className={cn("text-muted-foreground text-xs", className)}>
-        {NOT_REPORTED_FOR_PROVIDER}
+        {t("notReportedForProvider")}
       </span>
     );
   }

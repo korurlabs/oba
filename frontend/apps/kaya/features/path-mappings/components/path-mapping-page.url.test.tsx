@@ -1,6 +1,10 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
+import { NextIntlClientProvider } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { renderToStaticMarkup } from "react-dom/server";
+
+import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
 
 import { PROVIDER_COMPARISON_ROWS } from "../schemas/provider-comparison.fixture";
 
@@ -49,11 +53,16 @@ afterAll(() => {
 
 const { PathMappingPage } = await import("./path-mapping-page");
 
+const messages = { ...sharedMessages, ...appMessages };
+
+/** The page at the given URL, inside the app's real English messages, as its provider gives them. */
 function render(search: string): string {
   return renderToStaticMarkup(
-    <NuqsTestingAdapter searchParams={search}>
-      <PathMappingPage />
-    </NuqsTestingAdapter>
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      <NuqsTestingAdapter searchParams={search}>
+        <PathMappingPage />
+      </NuqsTestingAdapter>
+    </NextIntlClientProvider>
   );
 }
 

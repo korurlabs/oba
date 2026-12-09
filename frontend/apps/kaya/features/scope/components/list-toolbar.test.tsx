@@ -1,9 +1,27 @@
 import { describe, expect, test } from "bun:test";
-import { renderToStaticMarkup } from "react-dom/server";
+import { createTranslator, NextIntlClientProvider, type Messages } from "next-intl";
+import { renderToStaticMarkup as renderStatic } from "react-dom/server";
 import { FilterPopoverPanel } from "@oba/ui/sky/filter-popover";
+import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
+
+const intlMessages = { ...sharedMessages, ...appMessages };
+
+/** A static render inside the app's real English messages, as its provider gives them. */
+function renderToStaticMarkup(node: Parameters<typeof renderStatic>[0]): string {
+  return renderStatic(
+    <NextIntlClientProvider locale="en" messages={intlMessages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
 
 const { INHERITED_SHOWN, ListToolbar, NewButton, inheritedCategory } =
   await import("./list-toolbar");
+
+// The toolbar's real English messages, so the category is checked as a reader sees it.
+const messages: Messages = appMessages;
+const t = createTranslator({ locale: "en", messages, namespace: "scope.toolbar" });
 
 const noop = () => undefined;
 const SEARCH = { value: "", onChange: noop, label: "Search skills", placeholder: "Search" };
@@ -12,7 +30,7 @@ const SEARCH = { value: "", onChange: noop, label: "Search skills", placeholder:
 function panel(shown: boolean): string {
   return renderToStaticMarkup(
     <FilterPopoverPanel
-      categories={[inheritedCategory({ shown, onChange: noop })]}
+      categories={[inheritedCategory(t, { shown, onChange: noop })]}
       selectedKey={null}
       onSelectCategory={noop}
       search=""
@@ -31,18 +49,20 @@ function panel(shown: boolean): string {
 }
 
 describe("ListToolbar filter", () => {
+  /** The Inherited filter is one single-select option, set only while inherited items show. */
   test("Show inherited is the one option of a single select Inherited category", () => {
-    const category = inheritedCategory({ shown: true, onChange: noop });
+    const category = inheritedCategory(t, { shown: true, onChange: noop });
     expect(category.mode).toBe("single");
     expect(category.label).toBe("Inherited");
     expect(category.options.map((option) => option.label)).toEqual(["Show inherited"]);
     expect(category.value).toBe(INHERITED_SHOWN);
-    expect(inheritedCategory({ shown: false, onChange: noop }).value).toBeNull();
+    expect(inheritedCategory(t, { shown: false, onChange: noop }).value).toBeNull();
   });
 
+  /** Choosing the option shows inherited items and clearing it hides them again. */
   test("choosing or clearing the option hands the boolean to the filter", () => {
     const changes: boolean[] = [];
-    const category = inheritedCategory({
+    const category = inheritedCategory(t, {
       shown: false,
       onChange: (shown: boolean) => changes.push(shown),
     });

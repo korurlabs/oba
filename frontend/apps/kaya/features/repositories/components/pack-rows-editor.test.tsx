@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement } from "react";
+
+import sharedMessages from "@oba/shared/locales/en";
 
 import { PACK_LIMITS, type PackResponse } from "@/features/scope/schemas";
 import { cleanup, renderLive } from "@oba/shared/testing/live-render";
+import appMessages from "@/locales/en.json";
 
 import { PackRowsEditor } from "./pack-rows-editor";
 import type { PackRow } from "./repository-pack-rows";
@@ -15,16 +20,28 @@ const pack = (id: string, name: string, required = false): PackResponse => ({
 });
 const PACKS = [pack("p-req", "acme", true), pack("p-1", "korur"), pack("p-2", "kagi")];
 
+const messages = { ...sharedMessages, ...appMessages };
+
+/** The node inside the app's real English messages, as its provider gives them. */
+function intl(node: ReactElement): ReactElement {
+  return (
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
+
 let changes: PackRow[][] = [];
-const editor = (rows: PackRow[], invalidRowKey: string | null = null, disabled = false) => (
-  <PackRowsEditor
-    packs={PACKS}
-    rows={rows}
-    invalidRowKey={invalidRowKey}
-    disabled={disabled}
-    onChange={(next: PackRow[]) => changes.push(next)}
-  />
-);
+const editor = (rows: PackRow[], invalidRowKey: string | null = null, disabled = false) =>
+  intl(
+    <PackRowsEditor
+      packs={PACKS}
+      rows={rows}
+      invalidRowKey={invalidRowKey}
+      disabled={disabled}
+      onChange={(next: PackRow[]) => changes.push(next)}
+    />
+  );
 
 afterEach(async () => {
   changes = [];

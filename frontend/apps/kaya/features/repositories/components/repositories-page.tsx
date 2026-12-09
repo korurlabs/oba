@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { Pencil } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { parseAsStringEnum, useQueryState } from "nuqs";
 
 import { Badge } from "@oba/ui/sky/badge";
@@ -35,7 +36,7 @@ import { NewButton } from "@/features/scope/components/list-toolbar";
 
 import { useAllRepositories, useUpdateRepository } from "../hooks/use-repositories";
 import {
-  repositoryUpdateRequestSchema,
+  createRepositoryUpdateRequestSchema,
   RepositoryStatusSchema,
   type RepositoryListResponse,
   type RepositoryStatus,
@@ -43,12 +44,9 @@ import {
 import { ConnectRepositoryDialog } from "./connect-repository-dialog";
 import { RepositoryPacksDialog } from "./repository-packs-dialog";
 
-const STATUS_LABELS: Record<RepositoryStatus, string> = {
-  ACTIVE: "Active",
-  ARCHIVED: "Archived",
-};
-
 function EditRepositoryDialog({ repository }: { repository: RepositoryListResponse }) {
+  const t = useTranslations("repositories");
+  const tRoot = useTranslations();
   const update = useUpdateRepository();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(repository.name);
@@ -58,7 +56,7 @@ function EditRepositoryDialog({ repository }: { repository: RepositoryListRespon
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const parsed = repositoryUpdateRequestSchema.safeParse({
+    const parsed = createRepositoryUpdateRequestSchema(t).safeParse({
       name,
       ticketUrlTemplate: template,
       status,
@@ -91,23 +89,24 @@ function EditRepositoryDialog({ repository }: { repository: RepositoryListRespon
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label={`Edit ${repository.name}`}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t("edit.title", { name: repository.name })}
+        >
           <Pencil aria-hidden />
         </Button>
       </DialogTrigger>
       <DialogContent>
         <form onSubmit={submit} className="flex flex-col gap-4">
           <DialogHeader>
-            <DialogTitle>Edit {repository.name}</DialogTitle>
+            <DialogTitle>{t("edit.title", { name: repository.name })}</DialogTitle>
             <DialogDescription>{repository.remoteUrl}</DialogDescription>
           </DialogHeader>
-          <Field label="Name">
+          <Field label={t("fields.name")}>
             <Input value={name} maxLength={100} onChange={(event) => setName(event.target.value)} />
           </Field>
-          <Field
-            label="Ticket URL template"
-            hint="An https URL with {key} where the ticket key goes; empty for no ticket links."
-          >
+          <Field label={t("fields.ticketUrlTemplate")} hint={t("edit.templateHint")}>
             <Input
               value={template}
               maxLength={500}
@@ -115,16 +114,13 @@ function EditRepositoryDialog({ repository }: { repository: RepositoryListRespon
               onChange={(event) => setTemplate(event.target.value)}
             />
           </Field>
-          <Field
-            label="Status"
-            hint="Kaya refuses new sessions of an archived repository; its old sessions stay."
-          >
+          <Field label={t("fields.status")} hint={t("edit.statusHint")}>
             <NativeSelect
               value={status}
               onChange={(event) => setStatus(RepositoryStatusSchema.parse(event.target.value))}
             >
-              <option value="ACTIVE">{STATUS_LABELS.ACTIVE}</option>
-              <option value="ARCHIVED">{STATUS_LABELS.ARCHIVED}</option>
+              <option value="ACTIVE">{t("statuses.ACTIVE")}</option>
+              <option value="ARCHIVED">{t("statuses.ARCHIVED")}</option>
             </NativeSelect>
           </Field>
           {error !== null && (
@@ -139,10 +135,10 @@ function EditRepositoryDialog({ repository }: { repository: RepositoryListRespon
               onClick={() => setOpen(false)}
               disabled={update.isPending}
             >
-              Cancel
+              {t("edit.cancel")}
             </Button>
             <Button type="submit" disabled={update.isPending}>
-              Save
+              {tRoot("save")}
             </Button>
           </DialogFooter>
         </form>
@@ -179,6 +175,7 @@ export function searchRepositories(
  * The Status filter is bound to `?status`.
  */
 export function RepositoriesPage() {
+  const t = useTranslations("repositories");
   const { can } = useIdentity();
   const [status, setStatus] = useQueryState(
     "status",
@@ -191,11 +188,11 @@ export function RepositoriesPage() {
   const rows = searchRepositories(repositories.data?.data ?? [], search, status);
   const statusCategory: FilterCategory = {
     key: "status",
-    label: "Status",
+    label: t("fields.status"),
     mode: "single",
     options: RepositoryStatusSchema.options.map((value: RepositoryStatus) => ({
       value,
-      label: STATUS_LABELS[value],
+      label: t(`statuses.${value}`),
     })),
     value: status,
     onChange: (value: string | null) =>
@@ -204,7 +201,7 @@ export function RepositoriesPage() {
 
   const connect = can("OWNER") ? (
     <NewButton
-      label="Connect repository"
+      label={t("page.connect")}
       onClick={() => {
         setConnectRun((run: number) => run + 1);
         setConnectOpen(true);
@@ -214,17 +211,14 @@ export function RepositoriesPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeading
-        title="Repositories"
-        description="Every repository Kaya delivers to, with the packs it receives. An owner connects a repository here; one is also connected when its first session is recorded."
-      />
+      <PageHeading title={t("page.title")} description={t("page.description")} />
       <ListToolbar
         search={
           <SearchInput
             value={search}
             onSearchChange={(next: string | undefined) => setSearch(next ?? "")}
-            label="Search repositories"
-            placeholder="Name or remote"
+            label={t("page.search")}
+            placeholder={t("page.searchPlaceholder")}
             clearLabel={CLEAR_SEARCH_LABEL}
           />
         }
@@ -239,12 +233,12 @@ export function RepositoriesPage() {
       />
       {repositories.error !== null && repositories.data === undefined ? (
         <LoadError
-          title="Could not load the repositories"
+          title={t("page.loadFailed")}
           message={describeError(repositories.error)}
           onRetry={() => void repositories.refetch()}
         />
       ) : repositories.data === undefined ? (
-        <TableLoading label="Loading repositories" />
+        <TableLoading label={t("page.loading")} />
       ) : rows.length === 0 ? (
         <ListEmptyState
           filtered={status !== null || search !== ""}
@@ -254,11 +248,10 @@ export function RepositoriesPage() {
           }}
           create={connect}
           labels={{
-            emptyTitle: "No repositories yet",
-            emptyDescription:
-              "An owner connects a repository here, or it appears once a session in it is recorded.",
-            filteredTitle: "No repository matches",
-            filteredDescription: "No repository matches the search and filters.",
+            emptyTitle: t("page.emptyTitle"),
+            emptyDescription: t("page.emptyDescription"),
+            filteredTitle: t("page.filteredTitle"),
+            filteredDescription: t("page.filteredDescription"),
             clearFilters: CLEAR_FILTERS_LABEL,
           }}
         />
@@ -266,19 +259,18 @@ export function RepositoriesPage() {
         <>
           {repositories.error !== null && (
             <p className="text-warning-text text-sm" role="status">
-              The latest reload failed, showing the previous list:{" "}
-              {describeError(repositories.error)}
+              {t("page.reloadFailed", { reason: describeError(repositories.error) })}
             </p>
           )}
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Remote</TableHead>
-                <TableHead>Ticket URL template</TableHead>
-                <TableHead>Status</TableHead>
+                <TableHead>{t("fields.name")}</TableHead>
+                <TableHead>{t("fields.remote")}</TableHead>
+                <TableHead>{t("fields.ticketUrlTemplate")}</TableHead>
+                <TableHead>{t("fields.status")}</TableHead>
                 <TableHead>
-                  <span className="sr-only">Actions</span>
+                  <span className="sr-only">{t("page.actions")}</span>
                 </TableHead>
               </TableRow>
             </TableHeader>
@@ -289,12 +281,14 @@ export function RepositoriesPage() {
                   <TableCell className="font-mono text-xs">{repository.remoteUrl}</TableCell>
                   <TableCell className="font-mono text-xs break-all whitespace-normal">
                     {repository.ticketUrlTemplate ?? (
-                      <span className="text-muted-foreground font-sans">None</span>
+                      <span className="text-muted-foreground font-sans">
+                        {t("page.noTemplate")}
+                      </span>
                     )}
                   </TableCell>
                   <TableCell>
                     <Badge variant={repository.status === "ACTIVE" ? "success" : "muted"}>
-                      {STATUS_LABELS[repository.status]}
+                      {t(`statuses.${repository.status}`)}
                     </Badge>
                   </TableCell>
                   <TableCell className="text-right">

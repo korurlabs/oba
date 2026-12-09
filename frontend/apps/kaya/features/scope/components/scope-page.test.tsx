@@ -1,7 +1,10 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
-import type { ReactNode } from "react";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
 import type { DraftSession } from "@/features/versions/hooks/use-draft-session";
 
 // The frame's reads are replaced; what stays above the page body is real.
@@ -45,16 +48,18 @@ mock.module("../hooks/use-scope", () => ({
     retry: () => undefined,
   }),
 }));
+const READY = {
+  status: "ready",
+  files: [],
+  owners: [],
+  release: null,
+  newestReleaseNumber: null,
+  version: { number: 1, status: "APPROVED", files: [] },
+};
+let content: object = READY;
 mock.module("../hooks/use-scope-content", () => ({
   ...actualContent,
-  useScopeContent: () => ({
-    status: "ready",
-    files: [],
-    owners: [],
-    release: null,
-    newestReleaseNumber: null,
-    version: { number: 1, status: "APPROVED", files: [] },
-  }),
+  useScopeContent: () => content,
 }));
 mock.module("../hooks/use-effective", () => ({
   ...actualEffective,
@@ -90,8 +95,19 @@ afterAll(() => {
 
 const { ScopePage } = await import("./scope-page");
 
-function render(variant: "list" | "detail"): string {
+const messages = { ...sharedMessages, ...appMessages };
+
+/** A static render inside the app's real English messages, as its provider gives them. */
+function markup(node: ReactElement): string {
   return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
+
+function render(variant: "list" | "detail"): string {
+  return markup(
     <ScopePage title="Rules" description="The rules." variant={variant}>
       {(): ReactNode => <article>document</article>}
     </ScopePage>
@@ -130,5 +146,16 @@ describe("ScopePage frame", () => {
       }
     }
     editing = false;
+  });
+
+  /** The empty state reads its title and description from the scope page messages. */
+  test("a scope with nothing to show names why, for a repository and for a pack", () => {
+    content = { status: "empty", reason: "no-release" };
+    expect(render("list")).toContain("No release yet");
+    content = { status: "empty", reason: "unknown-pack" };
+    const html = render("list");
+    expect(html).toContain("Pack not found");
+    expect(html).toContain("This pack no longer exists in the organization. Choose another scope.");
+    content = READY;
   });
 });

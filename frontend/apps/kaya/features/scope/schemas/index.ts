@@ -71,39 +71,45 @@ export const packUpdateRequestSchema = packCreateRequestSchema.pick({ name: true
   description: packDescriptionSchema.nullable(),
 });
 
+/** The `scope` translator the mount folder and pack list schemas word their refusals with. */
+type ScopeSchemaTranslator = (key: string, values?: Record<string, number>) => string;
+
 /**
  * A pack's mount folder in a repository. The server also refuses a folder
  * inside or around another mount's folder, which only the whole list shows.
  */
-export const mountFolderSchema = z
-  .string()
-  .trim()
-  .min(1, "Enter the folder.")
-  .max(PACK_LIMITS.rootMax, `A folder has at most ${PACK_LIMITS.rootMax} characters.`)
-  .regex(
-    /^[A-Za-z0-9_][A-Za-z0-9._-]*(\/[A-Za-z0-9_][A-Za-z0-9._-]*){0,3}$/,
-    "The folder must be 1 to 4 repository-relative segments of letters, digits, '.', '_' or '-', none starting with '.' or '-'."
-  )
-  .refine(
-    (root: string) => !MOUNT_RESERVED_ROOTS.has(root.split("/")[0] ?? ""),
-    "The folder cannot start with .agents, .claude or docs, the folders of the delivered config."
-  );
+export const createMountFolderSchema = (t: ScopeSchemaTranslator) =>
+  z
+    .string()
+    .trim()
+    .min(1, t("schema.folderRequired"))
+    .max(PACK_LIMITS.rootMax, t("schema.folderTooLong", { max: PACK_LIMITS.rootMax }))
+    .regex(
+      /^[A-Za-z0-9_][A-Za-z0-9._-]*(\/[A-Za-z0-9_][A-Za-z0-9._-]*){0,3}$/,
+      t("schema.folderInvalid")
+    )
+    .refine(
+      (root: string) => !MOUNT_RESERVED_ROOTS.has(root.split("/")[0] ?? ""),
+      t("schema.folderReserved")
+    );
 
 /** One pack of a repository's list: at the root (`rootPath` null) or mounted in a folder. */
-export const repositoryPackItemRequestSchema = z.object({
-  packId: z.string().min(1),
-  rootPath: mountFolderSchema.nullable().optional(),
-});
+export const createRepositoryPackItemRequestSchema = (t: ScopeSchemaTranslator) =>
+  z.object({
+    packId: z.string().min(1),
+    rootPath: createMountFolderSchema(t).nullable().optional(),
+  });
 
 /** `PUT /repositories/{id}/packs` (owners only): the whole list, in display order. */
-export const repositoryPackUpdateRequestSchema = z.object({
-  packs: z
-    .array(repositoryPackItemRequestSchema)
-    .max(
-      PACK_LIMITS.repositoryPacksMax,
-      `A repository uses at most ${PACK_LIMITS.repositoryPacksMax} packs.`
-    ),
-});
+export const createRepositoryPackUpdateRequestSchema = (t: ScopeSchemaTranslator) =>
+  z.object({
+    packs: z
+      .array(createRepositoryPackItemRequestSchema(t))
+      .max(
+        PACK_LIMITS.repositoryPacksMax,
+        t("schema.packsTooMany", { max: PACK_LIMITS.repositoryPacksMax })
+      ),
+  });
 
 // ── Response Schemas ────────────────────────────────────────────────
 /** `GET /packs`: a pack of the organization, a node of its pack tree. */
@@ -186,8 +192,12 @@ export const effectiveItemResponseSchema = z.object({
 // ── Inferred Types ──────────────────────────────────────────────────
 export type PackCreateRequest = z.output<typeof packCreateRequestSchema>;
 export type PackUpdateRequest = z.output<typeof packUpdateRequestSchema>;
-export type RepositoryPackItemRequest = z.output<typeof repositoryPackItemRequestSchema>;
-export type RepositoryPackUpdateRequest = z.output<typeof repositoryPackUpdateRequestSchema>;
+export type RepositoryPackItemRequest = z.output<
+  ReturnType<typeof createRepositoryPackItemRequestSchema>
+>;
+export type RepositoryPackUpdateRequest = z.output<
+  ReturnType<typeof createRepositoryPackUpdateRequestSchema>
+>;
 export type PackResponse = z.infer<typeof packResponseSchema>;
 export type PackRepositoryResponse = z.infer<typeof packRepositoryResponseSchema>;
 export type PackDetailResponse = z.infer<typeof packDetailResponseSchema>;

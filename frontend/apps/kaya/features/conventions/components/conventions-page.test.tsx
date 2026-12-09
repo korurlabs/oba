@@ -1,11 +1,25 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
 import type { ReactNode } from "react";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
-import { renderToStaticMarkup } from "react-dom/server";
+import { NextIntlClientProvider } from "next-intl";
+import { renderToStaticMarkup as renderStatic } from "react-dom/server";
 
 import type { ReadyScope } from "@/features/scope/components";
 import type { ScopeFile } from "@/features/scope/components/scope-files";
 import type { EditSource } from "@/features/versions/hooks/use-change-write";
+import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
+
+const intlMessages = { ...sharedMessages, ...appMessages };
+
+/** A static render inside the app's real English messages, as its provider gives them. */
+function renderToStaticMarkup(node: Parameters<typeof renderStatic>[0]): string {
+  return renderStatic(
+    <NextIntlClientProvider locale="en" messages={intlMessages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
 
 // The page frame, the convention list and the edit source read through the
 // query cache; the frame hands over a loaded scope, and the table is real.

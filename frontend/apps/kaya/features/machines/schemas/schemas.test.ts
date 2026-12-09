@@ -1,15 +1,24 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator, type Messages } from "next-intl";
+
+import en from "@/locales/en.json";
 
 import {
-  cloudKeyCreateRequestSchema,
+  createCloudKeyCreateRequestSchema,
+  createMachineCreateRequestSchema,
   machineAgentSchema,
-  machineCreateRequestSchema,
   machineCreatedResponseSchema,
   machineResponseSchema,
   machineTokenCreatedResponseSchema,
   machineUsageResponseSchema,
   machineUsageWindowSchema,
 } from ".";
+
+// The real English messages, so a refusal is checked as the form shows it.
+const messages: Messages = en;
+const t = createTranslator({ locale: "en", messages, namespace: "machines" });
+const machineCreateRequestSchema = createMachineCreateRequestSchema(t);
+const cloudKeyCreateRequestSchema = createCloudKeyCreateRequestSchema(t);
 
 const MACHINE = {
   id: "machine-1",

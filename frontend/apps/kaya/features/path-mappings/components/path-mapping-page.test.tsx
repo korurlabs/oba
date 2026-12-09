@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
 import type { ScopeContent } from "@/features/scope/hooks/use-scope-content";
 import type { ScopeFile } from "@/features/scope/components/scope-files";
 
@@ -9,6 +13,17 @@ import { PROVIDER_COMPARISON_ROWS, withCounts } from "../schemas/provider-compar
 import { countedVersions, PathMappingBody, requestedVersionIds } from "./path-mapping-page";
 
 const noop = () => undefined;
+
+const messages = { ...sharedMessages, ...appMessages };
+
+/** A static render inside the app's real English messages, as its provider gives them. */
+function markup(node: ReactElement): string {
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
 
 const NO_FILTERS: PathMappingFilterParams = {
   providers: [],
@@ -32,7 +47,7 @@ function file(path: string, versionId: string): ScopeFile {
 }
 
 function body(props: Partial<Parameters<typeof PathMappingBody>[0]>): string {
-  return renderToStaticMarkup(
+  return markup(
     <PathMappingBody
       rows={PROVIDER_COMPARISON_ROWS}
       loading={false}

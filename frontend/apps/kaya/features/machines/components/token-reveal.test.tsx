@@ -1,6 +1,10 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
-import type { ReactNode } from "react";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+
+import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
 
 // The dialog's content sits in a portal that a static render leaves out, so the
 // dialog shows it in place. The dialog body is real.
@@ -21,15 +25,25 @@ afterAll(() => {
 
 const { TokenReveal } = await import("./token-reveal");
 
-const TOKEN = "kyt_secret";
+const messages = { ...sharedMessages, ...appMessages };
 
-function render(): string {
+/** A static render inside the app's real English messages, as its provider gives them. */
+function markup(node: ReactElement): string {
   return renderToStaticMarkup(
-    <TokenReveal token={TOKEN} machineName="laptop" onClose={() => undefined} />
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
   );
 }
 
+const TOKEN = "kyt_secret";
+
+function render(): string {
+  return markup(<TokenReveal token={TOKEN} machineName="laptop" onClose={() => undefined} />);
+}
+
 describe("TokenReveal", () => {
+  /** The person types the variable name before the token, so the token never reaches the command line. */
   test("shows the stdin command and leaves the token out of it", () => {
     const html = render();
     expect(html).toContain(
@@ -44,7 +58,7 @@ describe("TokenReveal", () => {
 
 describe("TokenReveal for an agent's cloud key", () => {
   function renderKey(): string {
-    return renderToStaticMarkup(
+    return markup(
       <TokenReveal
         token={TOKEN}
         machineName="cloud"

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 
 import { Badge } from "@oba/ui/sky/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
@@ -9,11 +10,12 @@ import { ageText } from "@/lib/format-time";
 import type { MachineAgent, MachineResponse } from "../schemas";
 import { accountPlanText } from "./machine-account";
 import { MachineActions } from "./machine-actions";
-import { CLOUD_KEY_LABEL, cloudKeyAgent, NOT_REPORTED } from "./machine-text";
+import { cloudKeyAgent } from "./machine-text";
 import { MachineUsageCompact } from "./machine-usage";
 
 function Missing() {
-  return <span className="text-muted-foreground">{NOT_REPORTED}</span>;
+  const t = useTranslations("machines");
+  return <span className="text-muted-foreground">{t("notReported")}</span>;
 }
 
 /** No agents: the list is not needed, may not be read by the viewer, or is still loading. */
@@ -38,34 +40,35 @@ export type MachinesTableProps = {
  * cut and shown whole on hover.
  */
 export function MachinesTable({ machines, now, agents = NO_AGENTS }: MachinesTableProps) {
+  const t = useTranslations("machines");
   return (
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Name</TableHead>
-          <TableHead>User</TableHead>
-          <TableHead>Account</TableHead>
-          <TableHead>Usage</TableHead>
-          <TableHead>Last seen</TableHead>
-          <TableHead className="text-right">Sessions</TableHead>
-          <TableHead>Status</TableHead>
+          <TableHead>{t("table.name")}</TableHead>
+          <TableHead>{t("table.user")}</TableHead>
+          <TableHead>{t("table.account")}</TableHead>
+          <TableHead>{t("table.usage")}</TableHead>
+          <TableHead>{t("table.lastSeen")}</TableHead>
+          <TableHead className="text-right">{t("table.sessions")}</TableHead>
+          <TableHead>{t("table.status")}</TableHead>
           <TableHead className="w-10">
-            <span className="sr-only">Actions</span>
+            <span className="sr-only">{t("table.actions")}</span>
           </TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         {machines.map((machine: MachineResponse) => {
           const email = machine.account?.accountEmail;
-          const plan = accountPlanText(machine.account);
+          const plan = accountPlanText(t, machine.account);
           const agent = cloudKeyAgent(machine, agents);
           const version = machine.claudeCodeVersion
-            ? `Claude Code ${machine.claudeCodeVersion}`
+            ? t("table.version", { version: machine.claudeCodeVersion })
             : null;
           const subtitle =
             agent === null
               ? version
-              : [CLOUD_KEY_LABEL, version]
+              : [t("cloudKey"), version]
                   .filter((part: string | null): part is string => part !== null)
                   .join(" · ");
           return (
@@ -90,7 +93,7 @@ export function MachinesTable({ machines, now, agents = NO_AGENTS }: MachinesTab
                 ) : (
                   <div className="flex flex-col">
                     <span>{agent.name}</span>
-                    <span className="text-muted-foreground text-xs">Agent</span>
+                    <span className="text-muted-foreground text-xs">{t("table.agent")}</span>
                   </div>
                 )}
               </TableCell>
@@ -127,7 +130,7 @@ export function MachinesTable({ machines, now, agents = NO_AGENTS }: MachinesTab
               </TableCell>
               <TableCell>
                 <Badge variant={machine.status === "ACTIVE" ? "success" : "muted"}>
-                  {machine.status === "ACTIVE" ? "Active" : "Retired"}
+                  {t(machine.status === "ACTIVE" ? "active" : "retired")}
                 </Badge>
               </TableCell>
               <TableCell className="text-right">

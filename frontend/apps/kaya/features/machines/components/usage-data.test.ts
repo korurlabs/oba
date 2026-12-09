@@ -1,20 +1,27 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator, type Messages } from "next-intl";
+
+import en from "@/locales/en.json";
 
 import type { MachineUsageResponse } from "../schemas";
 import {
   countdownText,
-  FIVE_HOUR,
-  NO_ACCOUNT_TEXT,
-  NO_SNAPSHOT_TEXT,
-  RESET_VALUE_TEXT,
   resetClockText,
   usageDetailLines,
   usageView,
-  WEEKLY,
   windowDetailText,
+  windowNames,
   windowValueText,
   windowView,
 } from "./usage-data";
+
+// The real English messages, typed as the app's provider types them, so each
+// text is checked as a reader sees it.
+const messages: Messages = en;
+const t = createTranslator({ locale: "en", messages, namespace: "machines" });
+const { fiveHour: FIVE_HOUR, weekly: WEEKLY } = windowNames(t);
+const NO_ACCOUNT_TEXT = "Unknown: no Claude subscription reported";
+const NO_SNAPSHOT_TEXT = "Unknown: no usage reported yet";
 
 const NOW = Date.parse("2026-10-23T12:25:00Z");
 const UTC = "UTC";
@@ -41,11 +48,12 @@ function known(overrides: Partial<MachineUsageResponse> = {}): MachineUsageRespo
 }
 
 describe("countdownText", () => {
+  /** The reset countdown reads in minutes, hours or days, and under a minute rather than zero. */
   test("counts minutes, hours and days", () => {
-    expect(countdownText(NOW + 30_000, NOW)).toBe("in under a minute");
-    expect(countdownText(NOW + 12 * 60_000, NOW)).toBe("in 12 min");
-    expect(countdownText(NOW + (2 * 60 + 5) * 60_000, NOW)).toBe("in 2 h 05 min");
-    expect(countdownText(NOW + (3 * 24 + 4) * 3_600_000, NOW)).toBe("in 3 d 4 h");
+    expect(countdownText(t, NOW + 30_000, NOW)).toBe("in under a minute");
+    expect(countdownText(t, NOW + 12 * 60_000, NOW)).toBe("in 12 min");
+    expect(countdownText(t, NOW + (2 * 60 + 5) * 60_000, NOW)).toBe("in 2 h 05 min");
+    expect(countdownText(t, NOW + (3 * 24 + 4) * 3_600_000, NOW)).toBe("in 3 d 4 h");
   });
 });
 
@@ -64,8 +72,9 @@ describe("resetClockText", () => {
 });
 
 describe("usageView", () => {
+  /** A known snapshot shows each window's rounded percentage, local reset time and countdown. */
   test("shows percentage, local reset time, countdown and age", () => {
-    const view = usageView(known(), NOW, UTC);
+    const view = usageView(t, known(), NOW, UTC);
     expect(view.kind).toBe("known");
     if (view.kind !== "known") return;
     const [fiveHour, weekly] = view.windows;
@@ -83,9 +92,10 @@ describe("usageView", () => {
     expect(view.sharedText).toBeNull();
   });
 
+  /** A window whose reset time has passed shows Reset at, not its old percentage. */
   test("turns a window into Reset at once the clock passes resetsAt", () => {
     const later = Date.parse("2026-10-23T14:30:00Z");
-    const view = usageView(known(), later, UTC);
+    const view = usageView(t, known(), later, UTC);
     if (view.kind !== "known") throw new Error("expected a known view");
     expect(view.windows[0]).toEqual({
       kind: "reset",
@@ -95,8 +105,10 @@ describe("usageView", () => {
     });
   });
 
+  /** The server's reset flag resets a window even when it sends no percentage. */
   test("trusts the server's reset flag with a null percentage", () => {
     const view = windowView(
+      t,
       FIVE_HOUR,
       { usedPercentage: null, resetsAt: "2026-10-23T12:00:00Z", reset: true },
       NOW,
@@ -105,20 +117,23 @@ describe("usageView", () => {
     expect(view.kind).toBe("reset");
   });
 
+  /** No account and no snapshot each have their own text; no usage at all reads as no account. */
   test("renders both unknown texts", () => {
-    expect(usageView(known({ state: "NO_ACCOUNT" }), NOW)).toEqual({
+    expect(usageView(t, known({ state: "NO_ACCOUNT" }), NOW)).toEqual({
       kind: "unknown",
       text: NO_ACCOUNT_TEXT,
     });
-    expect(usageView(known({ state: "NO_SNAPSHOT" }), NOW)).toEqual({
+    expect(usageView(t, known({ state: "NO_SNAPSHOT" }), NOW)).toEqual({
       kind: "unknown",
       text: NO_SNAPSHOT_TEXT,
     });
-    expect(usageView(null, NOW)).toEqual({ kind: "unknown", text: NO_ACCOUNT_TEXT });
+    expect(usageView(t, null, NOW)).toEqual({ kind: "unknown", text: NO_ACCOUNT_TEXT });
   });
 
+  /** A shared account names the machines that share it and the machine whose report is shown. */
   test("names the machines sharing the account and the reporter", () => {
     const view = usageView(
+      t,
       known({
         sharedWith: [
           { machineId: "a2", machineName: "ada-studio" },
@@ -132,8 +147,9 @@ describe("usageView", () => {
     expect(view.sharedText).toBe("Shared with ada-studio, ada-laptop · reported by ada-mini");
   });
 
+  /** A window the machine did not report is marked missing, not shown as zero. */
   test("marks a window the machine did not report", () => {
-    const view = usageView(known({ sevenDay: null }), NOW, UTC);
+    const view = usageView(t, known({ sevenDay: null }), NOW, UTC);
     if (view.kind !== "known") throw new Error("expected a known view");
     expect(view.windows[1]).toEqual({ kind: "missing", label: "Weekly", shortLabel: "Week" });
   });
@@ -147,27 +163,32 @@ describe("compact usage cell", () => {
     expect(WEEKLY).toEqual({ label: "Weekly", shortLabel: "Week" });
   });
 
+  /** The compact cell never shows an old percentage once its window has reset. */
   test("shows the percentage beside a used window, reset after its reset, a dash when missing", () => {
-    const used = windowView(FIVE_HOUR, known().fiveHour, NOW, UTC);
+    const used = windowView(t, FIVE_HOUR, known().fiveHour, NOW, UTC);
     const reset = windowView(
+      t,
       FIVE_HOUR,
       { usedPercentage: null, resetsAt: "2026-10-23T12:00:00Z", reset: true },
       NOW,
       UTC
     );
-    const missing = windowView(WEEKLY, null, NOW, UTC);
-    expect(windowValueText(used)).toBe("24%");
-    expect(windowValueText(reset)).toBe(RESET_VALUE_TEXT);
-    expect(windowValueText(missing)).toBeNull();
+    const missing = windowView(t, WEEKLY, null, NOW, UTC);
+    expect(windowValueText(t, used)).toBe("24%");
+    expect(windowValueText(t, reset)).toBe("reset");
+    expect(windowValueText(t, missing)).toBeNull();
   });
 
+  /** Each window's tooltip line holds its percentage, reset time and countdown, or Not reported. */
   test("puts the percentage, reset time and countdown of each window in the tooltip", () => {
-    expect(windowDetailText(windowView(FIVE_HOUR, known().fiveHour, NOW, UTC))).toBe(
+    expect(windowDetailText(t, windowView(t, FIVE_HOUR, known().fiveHour, NOW, UTC))).toBe(
       `5-hour: 24%, resets ${RESETS_TODAY}, in 2 h 05 min`
     );
     expect(
       windowDetailText(
+        t,
         windowView(
+          t,
           FIVE_HOUR,
           { usedPercentage: null, resetsAt: "2026-10-23T12:00:00Z", reset: true },
           NOW,
@@ -175,17 +196,19 @@ describe("compact usage cell", () => {
         )
       )
     ).toBe(`5-hour: Reset at ${clock("2026-10-23T12:00:00Z")}`);
-    expect(windowDetailText(windowView(WEEKLY, null, NOW, UTC))).toBe("Weekly: Not reported");
+    expect(windowDetailText(t, windowView(t, WEEKLY, null, NOW, UTC))).toBe("Weekly: Not reported");
   });
 
+  /** The tooltip lists both windows, the snapshot's age and the sharing machines, in that order. */
   test("lists both windows, the snapshot's age and the sharing machines as tooltip lines", () => {
     const view = usageView(
+      t,
       known({ sharedWith: [{ machineId: "a2", machineName: "ada-studio" }], sevenDay: null }),
       NOW,
       UTC
     );
     if (view.kind !== "known") throw new Error("expected a known view");
-    expect(usageDetailLines(view)).toEqual([
+    expect(usageDetailLines(t, view)).toEqual([
       `5-hour: 24%, resets ${RESETS_TODAY}, in 2 h 05 min`,
       "Weekly: Not reported",
       "Updated 4 min ago",
@@ -193,9 +216,10 @@ describe("compact usage cell", () => {
     ]);
   });
 
+  /** The tooltip leaves out the age and sharing lines when there is nothing to say. */
   test("leaves out the age and the sharing line when there are none", () => {
-    const view = usageView(known({ capturedAt: null }), NOW, UTC);
+    const view = usageView(t, known({ capturedAt: null }), NOW, UTC);
     if (view.kind !== "known") throw new Error("expected a known view");
-    expect(usageDetailLines(view)).toHaveLength(2);
+    expect(usageDetailLines(t, view)).toHaveLength(2);
   });
 });

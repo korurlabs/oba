@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator, NextIntlClientProvider, type Messages } from "next-intl";
+import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { FilterPopoverPanel, type MultiFilterCategory } from "@oba/ui/sky/filter-popover";
+
+import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
 
 import type { PathMappingFilterParams } from "../hooks/use-path-mapping-filter-params";
 import {
@@ -22,11 +27,25 @@ const NO_FILTERS: PathMappingFilterParams = {
 const DISABLED = / disabled=""/;
 const noop = () => undefined;
 
+const messages: Messages = { ...sharedMessages, ...appMessages };
+
+/** A static render inside the app's real English messages, as its provider gives them. */
+function markup(node: ReactElement): string {
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
+
+// The categories are built outside a component, so they take the translator of the same messages.
+const t = createTranslator({ locale: "en", messages, namespace: "pathMappings" });
+
 function categories(
   filters: PathMappingFilterParams = NO_FILTERS,
   onChange: (change: Partial<PathMappingFilterParams>) => void = noop
 ): MultiFilterCategory[] {
-  return pathMappingFilterCategories(filters, onChange).map((category) => {
+  return pathMappingFilterCategories(t, filters, onChange).map((category) => {
     if (category.mode !== "multi") throw new Error("expected a multi select");
     return category;
   });
@@ -46,9 +65,7 @@ function toggle(
   filters: PathMappingFilterParams,
   providers: Parameters<typeof OnlyDifferencesToggle>[0]["providers"]
 ): string {
-  return renderToStaticMarkup(
-    <OnlyDifferencesToggle filters={filters} onChange={noop} providers={providers} />
-  );
+  return markup(<OnlyDifferencesToggle filters={filters} onChange={noop} providers={providers} />);
 }
 
 describe("pathMappingFilterCategories", () => {
@@ -130,10 +147,9 @@ describe("clearing", () => {
 });
 
 describe("PathMappingFilterPanel", () => {
+  /** The page keeps the filter button every Kaya list shares, with its shared label. */
   test("renders the shared filter button", () => {
-    const html = renderToStaticMarkup(
-      <PathMappingFilterPanel filters={NO_FILTERS} onChange={noop} />
-    );
+    const html = markup(<PathMappingFilterPanel filters={NO_FILTERS} onChange={noop} />);
     expect(html).toContain("Filter");
     expect(html).toContain('aria-haspopup="dialog"');
   });

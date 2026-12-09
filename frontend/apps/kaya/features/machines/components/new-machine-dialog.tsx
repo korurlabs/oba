@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState, type FormEvent } from "react";
 import { Plus } from "lucide-react";
 
@@ -21,7 +22,7 @@ import {
 import { Field, Input, NativeSelect } from "@oba/ui/sky/field";
 
 import { useCreateMachine } from "../hooks/use-machines";
-import { machineCreateRequestSchema } from "../schemas";
+import { createMachineCreateRequestSchema } from "../schemas";
 import type { IssuedToken } from "./token-reveal";
 
 /** The select value for "the signed-in user". */
@@ -40,21 +41,22 @@ export function machineOwnerOptions(
 
 /** The user select an admin gets; "Me" is the signed-in user. */
 function UserSelect({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const t = useTranslations("machines");
   const { me } = useIdentity();
   const members = useMembers();
   const options = machineOwnerOptions(members.data?.data ?? [], me.id);
   return (
     <Field
-      label="User"
+      label={t("table.user")}
       error={
         members.error === null
           ? null
-          : `The members could not be loaded: ${describeError(members.error)}`
+          : t("newMachine.membersFailed", { reason: describeError(members.error) })
       }
-      hint="An admin may register a machine for another member of the organization."
+      hint={t("newMachine.userHint")}
     >
       <NativeSelect value={value} onChange={(event) => onChange(event.target.value)}>
-        <option value={SELF}>Me</option>
+        <option value={SELF}>{t("newMachine.me")}</option>
         {options.map((member: MemberResponse) => (
           <option key={member.userId} value={member.userId}>
             {`${member.displayName} (${member.email})`}
@@ -75,6 +77,7 @@ export type NewMachineDialogProps = {
  * member registers their own machines; an admin may pick another user.
  */
 export function NewMachineDialog({ onCreated }: NewMachineDialogProps) {
+  const t = useTranslations("machines");
   const { can, me } = useIdentity();
   const create = useCreateMachine();
   const [open, setOpen] = useState(false);
@@ -89,7 +92,7 @@ export function NewMachineDialog({ onCreated }: NewMachineDialogProps) {
   // per-call callbacks of an unmounted mutate, which would lose the token.
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const parsed = machineCreateRequestSchema.safeParse({
+    const parsed = createMachineCreateRequestSchema(t).safeParse({
       machineName,
       userId: forOther ? user : undefined,
     });
@@ -102,9 +105,7 @@ export function NewMachineDialog({ onCreated }: NewMachineDialogProps) {
       const response = await create.mutateAsync(parsed.data);
       const data = response.data;
       if (data === null || data === undefined) {
-        setError(
-          "Kaya registered the machine but sent no token. Rotate the token on the machine's page."
-        );
+        setError(t("newMachine.noToken"));
         return;
       }
       setOpen(false);
@@ -128,24 +129,21 @@ export function NewMachineDialog({ onCreated }: NewMachineDialogProps) {
       <DialogTrigger asChild>
         <Button>
           <Plus className="size-4" aria-hidden />
-          New machine
+          {t("newMachine.title")}
         </Button>
       </DialogTrigger>
       <DialogContent>
         <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
           <DialogHeader>
-            <DialogTitle>New machine</DialogTitle>
-            <DialogDescription>
-              A machine is one Claude Code installation on one computer. The name is a label you
-              choose to recognize the machine, such as &quot;Work MacBook&quot;.
-            </DialogDescription>
+            <DialogTitle>{t("newMachine.title")}</DialogTitle>
+            <DialogDescription>{t("newMachine.description")}</DialogDescription>
           </DialogHeader>
-          <Field label="Machine name">
+          <Field label={t("newMachine.name")}>
             <Input
               value={machineName}
               maxLength={255}
               autoFocus
-              placeholder="Work MacBook"
+              placeholder={t("newMachine.namePlaceholder")}
               onChange={(event) => setMachineName(event.target.value)}
             />
           </Field>
@@ -162,10 +160,10 @@ export function NewMachineDialog({ onCreated }: NewMachineDialogProps) {
               onClick={() => setOpen(false)}
               disabled={create.isPending}
             >
-              Cancel
+              {t("cancel")}
             </Button>
             <Button type="submit" disabled={create.isPending}>
-              Register
+              {t("register")}
             </Button>
           </DialogFooter>
         </form>

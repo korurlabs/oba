@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 
 import { PageHeading } from "@oba/ui/sky/page-heading";
@@ -66,18 +67,12 @@ export type ScopePageProps = {
   variant?: "list" | "detail";
 };
 
+/** The message keys of the empty state of a scope that holds nothing to show. */
 const EMPTY_TEXTS: Readonly<
   Record<"no-release" | "unknown-pack", { title: string; description: string }>
 > = {
-  "no-release": {
-    title: "No release yet",
-    description:
-      "This repository has no config release. One is created when its packs are set or a change to one of its packs is approved.",
-  },
-  "unknown-pack": {
-    title: "Pack not found",
-    description: "This pack no longer exists in the organization. Choose another scope.",
-  },
+  "no-release": { title: "noReleaseTitle", description: "noReleaseDescription" },
+  "unknown-pack": { title: "unknownPackTitle", description: "unknownPackDescription" },
 };
 
 /**
@@ -87,11 +82,12 @@ const EMPTY_TEXTS: Readonly<
  * that holds the whole source in its tooltip.
  */
 function ScopeSource({ ready, compact = false }: { ready: ReadyScope; compact?: boolean }) {
+  const t = useTranslations("scope");
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const guard = useGuardedLink();
   const name = scopeLabel(ready.scope, ready.options);
-  const text = scopeSourceText(ready, name);
+  const text = scopeSourceText(t, ready, name);
   const newest = newerRelease(ready);
   const newestParams = new URLSearchParams(searchParams.toString());
   newestParams.delete("release");
@@ -101,7 +97,7 @@ function ScopeSource({ ready, compact = false }: { ready: ReadyScope; compact?: 
       onClick={guard}
       className="text-foreground underline underline-offset-2"
     >
-      Show the newest
+      {t("source.showNewest")}
     </Link>
   );
   if (compact) {
@@ -114,12 +110,12 @@ function ScopeSource({ ready, compact = false }: { ready: ReadyScope; compact?: 
                 type="button"
                 className="text-muted-foreground hover:text-foreground focus-visible:ring-ring rounded-sm font-medium outline-none focus-visible:ring-2"
               >
-                {scopeSourceLabel(ready, name)}
+                {scopeSourceLabel(t, ready, name)}
               </button>
             </TooltipTrigger>
             <TooltipContent className="max-w-xs">
               {text}
-              {newest !== null && ` An older release; the newest is ${newest}.`}
+              {newest !== null && ` ${t("source.olderRelease", { newest })}`}
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>
@@ -130,8 +126,7 @@ function ScopeSource({ ready, compact = false }: { ready: ReadyScope; compact?: 
   if (newest === null || ready.release === null) return null;
   return (
     <p className="text-muted-foreground text-sm">
-      {`Release ${ready.release.number}, an older release; the newest is ${newest}. `}
-      {newestLink}
+      {t("source.olderReleaseLine", { number: ready.release.number, newest })} {newestLink}
     </p>
   );
 }
@@ -143,6 +138,8 @@ function ScopeSource({ ready, compact = false }: { ready: ReadyScope; compact?: 
  * renders a loaded scope.
  */
 export function ScopePage({ title, description, children, variant = "list" }: ScopePageProps) {
+  const t = useTranslations("scope.page");
+  const tScope = useTranslations("scope");
   const list = variant === "list";
   const scopeState = useScope();
   const owners = scopeState.loading || scopeState.error !== null ? undefined : scopeState.owners;
@@ -174,32 +171,28 @@ export function ScopePage({ title, description, children, variant = "list" }: Sc
   if (scopeState.error !== null) {
     body = (
       <LoadError
-        title="Could not load the repositories and packs"
+        title={t("scopeLoadFailed")}
         message={describeError(scopeState.error)}
         onRetry={scopeState.retry}
       />
     );
   } else if (scopeState.loading) {
-    body = <TableLoading label={`Loading ${title.toLowerCase()}`} />;
+    body = <TableLoading label={t("loading", { what: title.toLowerCase() })} />;
   } else if (scopeState.scope === null) {
-    body = (
-      <EmptyState
-        title="No repository or pack yet"
-        description="Kaya shows agent configuration once a repository records sessions or a pack is created."
-      />
-    );
+    body = <EmptyState title={t("noScopeTitle")} description={t("noScopeDescription")} />;
   } else if (content.status === "error") {
     body = (
       <LoadError
-        title={`Could not load the ${title.toLowerCase()}`}
+        title={t("loadFailed", { what: title.toLowerCase() })}
         message={describeError(content.error)}
         onRetry={content.retry}
       />
     );
   } else if (content.status === "loading") {
-    body = <TableLoading label={`Loading ${title.toLowerCase()}`} />;
+    body = <TableLoading label={t("loading", { what: title.toLowerCase() })} />;
   } else if (content.status === "empty") {
-    body = <EmptyState {...EMPTY_TEXTS[content.reason]} />;
+    const empty = EMPTY_TEXTS[content.reason];
+    body = <EmptyState title={t(empty.title)} description={t(empty.description)} />;
   } else {
     const edit: DraftEdit | null =
       session.draft && session.target
@@ -224,7 +217,7 @@ export function ScopePage({ title, description, children, variant = "list" }: Sc
       scope: scopeState.scope,
       options: scopeState.options,
       edit,
-      origins: fileOrigins(files, content.owners),
+      origins: fileOrigins(tScope, files, content.owners),
       effective: effectiveByItem(items),
       inherited: listInherited,
       inheritedFilter:
@@ -248,7 +241,7 @@ export function ScopePage({ title, description, children, variant = "list" }: Sc
         )}
         {readFailure && (
           <LoadError
-            title="Could not load the inherited items"
+            title={t("inheritedLoadFailed")}
             message={describeError(readFailure.error)}
             onRetry={() => void readFailure.refetch()}
           />

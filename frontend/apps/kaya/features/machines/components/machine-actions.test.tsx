@@ -1,8 +1,11 @@
 import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
-import { createContext, useContext, type ReactNode } from "react";
+import { NextIntlClientProvider } from "next-intl";
+import { createContext, useContext, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import sharedMessages from "@oba/shared/locales/en";
 import { cleanup, renderLive, type Screen } from "@oba/shared/testing/live-render";
+import appMessages from "@/locales/en.json";
 
 import type { MachineResponse } from "../schemas";
 
@@ -113,6 +116,17 @@ afterEach(async () => {
 const { MachineActions } = await import("./machine-actions");
 const { MachinesTable } = await import("./machines-table");
 
+const messages = { ...sharedMessages, ...appMessages };
+
+/** The node inside the app's real English messages, as its provider gives them. */
+function intl(node: ReactElement): ReactElement {
+  return (
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
+
 const NOW = Date.parse("2026-10-23T12:25:00Z");
 
 function machine(overrides: Partial<MachineResponse> = {}): MachineResponse {
@@ -161,7 +175,7 @@ function menuEntries(html: string): string[] {
 }
 
 function renderMenu(subject: MachineResponse = machine()): string {
-  return renderToStaticMarkup(<MachineActions machine={subject} layout="menu" />);
+  return renderToStaticMarkup(intl(<MachineActions machine={subject} layout="menu" />));
 }
 
 describe("MachineActions as a row menu", () => {
@@ -202,9 +216,10 @@ describe("MachineActions as a row menu", () => {
     expect(renderMenu(machine({ status: "RETIRED" }))).toBe("");
   });
 
+  /** The machine's page shows its three actions as buttons, not folded into a row menu. */
   test("keeps one button per action on the machine's page", () => {
     viewer = { id: "user-ada", admin: false };
-    const html = renderToStaticMarkup(<MachineActions machine={machine()} />);
+    const html = renderToStaticMarkup(intl(<MachineActions machine={machine()} />));
     expect(html).not.toContain("data-menu");
     expect(html).toContain("Rotate token");
     expect(html).toContain("Revoke token");
@@ -218,7 +233,7 @@ describe("MachineActions confirmations from the row menu", () => {
   const RETIRE_TITLE = "Retire ada-laptop";
 
   function row(subject: MachineResponse) {
-    return <MachineActions machine={subject} layout="menu" />;
+    return intl(<MachineActions machine={subject} layout="menu" />);
   }
 
   /** A dialog button, apart from the menu entry that carries the same label. */
@@ -297,9 +312,10 @@ describe("MachineActions confirmations from the row menu", () => {
 });
 
 describe("MachinesTable", () => {
+  /** The table keeps its columns in order and shows plan and usage as text, never raw values. */
   test("shows version under the name, one account column and a compact usage cell", () => {
     viewer = { id: "user-ada", admin: false };
-    const html = renderToStaticMarkup(<MachinesTable machines={[machine()]} now={NOW} />);
+    const html = renderToStaticMarkup(intl(<MachinesTable machines={[machine()]} now={NOW} />));
     const headers = [...html.matchAll(/<th [^>]*>([^<]*)/g)].map(([, text]) => text);
     expect(headers).toEqual([
       "Name",
@@ -324,10 +340,13 @@ describe("MachinesTable", () => {
     expect(html).toContain("Actions for ada-laptop");
   });
 
+  /** A machine without an account or version says Not reported instead of an empty cell. */
   test("says Not reported for a machine without an account", () => {
     viewer = { id: "user-ada", admin: false };
     const html = renderToStaticMarkup(
-      <MachinesTable machines={[machine({ account: null, claudeCodeVersion: null })]} now={NOW} />
+      intl(
+        <MachinesTable machines={[machine({ account: null, claudeCodeVersion: null })]} now={NOW} />
+      )
     );
     expect(html).toContain("Not reported");
     expect(html).not.toContain("Claude Code");

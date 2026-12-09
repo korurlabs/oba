@@ -1,18 +1,27 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator, type Messages } from "next-intl";
 
 import { createApiResponseSchema } from "@/types/api";
+import en from "@/locales/en.json";
 
 import {
   MOUNT_RESERVED_ROOTS,
   PACK_LIMITS,
+  createMountFolderSchema,
+  createRepositoryPackUpdateRequestSchema,
   effectiveItemResponseSchema,
-  mountFolderSchema,
   packCreateRequestSchema,
   packResponseSchema,
   packUpdateRequestSchema,
   repositoryPackResponseSchema,
-  repositoryPackUpdateRequestSchema,
 } from ".";
+
+// The real English messages, typed as the app's provider types them, so each
+// refusal is checked as a reader sees it.
+const messages: Messages = en;
+const t = createTranslator({ locale: "en", messages, namespace: "scope" });
+const mountFolderSchema = createMountFolderSchema(t);
+const repositoryPackUpdateRequestSchema = createRepositoryPackUpdateRequestSchema(t);
 
 const PACK = {
   id: "k-1",
