@@ -682,7 +682,7 @@ class AgentRunValidatorUnitTest {
     /** A live ticket of the organization in the given stage. */
     private AgentTicketView aTicketIn(AgentTicketStage stage) {
         return new AgentTicketView(ticketId, "KZN-7", "Add export", null, stage, false, UUID.randomUUID(),
-                organizationId);
+                organizationId, false);
     }
 
     /** An agent's pull request on the ticket, opened by the given run. */

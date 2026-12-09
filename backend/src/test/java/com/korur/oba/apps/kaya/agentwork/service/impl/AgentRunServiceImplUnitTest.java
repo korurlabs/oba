@@ -2719,7 +2719,7 @@ class AgentRunServiceImplUnitTest {
                     .thenReturn(Optional.of(new FileScopeOverlapInternal(otherTicketId, List.of(SHARED_PATH))));
             when(agentTicketReader.findLive(organizationId, otherTicketId)).thenReturn(Optional.of(
                     new AgentTicketView(otherTicketId, "KZN-3", TITLE, null, AgentTicketStage.IN_PROGRESS, false,
-                            UUID.randomUUID(), organizationId)));
+                            UUID.randomUUID(), organizationId, false)));
 
             // Act: queue the work that follows the decision.
             service.queueAfterDecision(organizationId, ticketId, planId);
