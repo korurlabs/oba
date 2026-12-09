@@ -240,12 +240,10 @@ class PullRequestShareValidatorUnitTest {
             return PullRequestMocks.share(agent, organizationId);
         }
 
-        /** The reviewer is an ACTIVE member of the organization with the given role. */
-        private void reviewerHasRole(OrganizationMemberRole role) {
-            OrganizationMember membership = OrganizationMember.builder().user(reviewer).role(role)
+        /** The reviewer's ACTIVE membership of the organization, with the given role. */
+        private OrganizationMember anActiveMembership(OrganizationMemberRole role) {
+            return OrganizationMember.builder().user(reviewer).role(role)
                     .status(OrganizationMemberStatus.ACTIVE).build();
-            when(organizationMemberQueryService.findMember(organizationId, reviewer.getId()))
-                    .thenReturn(Optional.of(membership));
         }
 
         /**
@@ -270,7 +268,8 @@ class PullRequestShareValidatorUnitTest {
         void adminOnAnAgentsShare_passes() {
             // Arrange: an agent's share, and a reviewer who is an ADMIN.
             PullRequestShare share = anAgentsShare();
-            reviewerHasRole(OrganizationMemberRole.ADMIN);
+            when(organizationMemberQueryService.findMember(organizationId, reviewer.getId()))
+                    .thenReturn(Optional.of(anActiveMembership(OrganizationMemberRole.ADMIN)));
 
             // Act and Assert: the ADMIN passes.
             assertThatCode(() -> validator.ensureCanManage(organizationId, share, reviewer))
@@ -302,13 +301,82 @@ class PullRequestShareValidatorUnitTest {
         void memberOnAnAgentsShare_throwsForbidden() {
             // Arrange: an agent's share, and a reviewer who is a MEMBER.
             PullRequestShare share = anAgentsShare();
-            reviewerHasRole(OrganizationMemberRole.MEMBER);
+            when(organizationMemberQueryService.findMember(organizationId, reviewer.getId()))
+                    .thenReturn(Optional.of(anActiveMembership(OrganizationMemberRole.MEMBER)));
 
             // Act and Assert: the MEMBER is refused.
             assertThatThrownBy(() -> validator.ensureCanManage(organizationId, share, reviewer))
                     .isInstanceOf(ForbiddenException.class)
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainKazanError.SEC_CANNOT_EDIT_OTHERS_SHARE.getCode());
+        }
+    }
+
+    /**
+     * Only the author changes a share's note, because the card shows the note in the author's name; an OWNER or
+     * ADMIN who manages an agent's share must send the stored note unchanged.
+     */
+    @Nested
+    @DisplayName("Checking who may change a share's note")
+    class EnsureOnlyAuthorChangesNote {
+
+        /** An agent of the organization, which posts shares in its own name. */
+        private User anAgent() {
+            User agent = PullRequestMocks.user("Build", "Agent");
+            agent.setKind(UserKind.AGENT);
+            return agent;
+        }
+
+        /** A share of the organization the given author posted, with the given note. */
+        private PullRequestShare aShareWithNote(User shareAuthor, String note) {
+            PullRequestShare share = PullRequestMocks.share(shareAuthor, organizationId);
+            share.setNote(note);
+            return share;
+        }
+
+        /**
+         * The author rewrites the note of their own share.
+         */
+        @Test
+        @DisplayName("The author may change the note of their own share")
+        void authorWithANewNote_passes() {
+            // Arrange: a share a person posted with a note.
+            PullRequestShare share = aShareWithNote(author, "please look");
+
+            // Act and Assert: the author's new note passes.
+            assertThatCode(() -> validator.ensureOnlyAuthorChangesNote(share, author, "merged for testing"))
+                    .doesNotThrowAnyException();
+        }
+
+        /**
+         * An ADMIN who sends the stored note unchanged writes nothing in the agent's name.
+         */
+        @Test
+        @DisplayName("An ADMIN who keeps the stored note of an agent's share passes")
+        void adminKeepingTheStoredNote_passes() {
+            // Arrange: an agent's share with the ticket's key as its note.
+            PullRequestShare share = aShareWithNote(anAgent(), "ACME-241");
+
+            // Act and Assert: the ADMIN, sending the same note, passes.
+            assertThatCode(() -> validator.ensureOnlyAuthorChangesNote(share, reviewer, "ACME-241"))
+                    .doesNotThrowAnyException();
+        }
+
+        /**
+         * An ADMIN's own words would read as the agent's on the card, so a changed note is refused.
+         */
+        @Test
+        @DisplayName("An ADMIN may not change the note of an agent's share")
+        void adminWithANewNote_throwsForbidden() {
+            // Arrange: an agent's share with the ticket's key as its note.
+            PullRequestShare share = aShareWithNote(anAgent(), "ACME-241");
+
+            // Act: the ADMIN sends a note of their own.
+            Throwable thrown = catchThrowable(
+                    () -> validator.ensureOnlyAuthorChangesNote(share, reviewer, "looks fine to me"));
+
+            // Assert: the ADMIN is refused as for a share they may not edit.
+            assertRefusal(thrown, ForbiddenException.class, ExceptionDomainKazanError.SEC_CANNOT_EDIT_OTHERS_SHARE);
         }
     }
 

@@ -133,6 +133,30 @@ public class PullRequestShareValidator {
     }
 
     /**
+     * Ensures only the share's author changes its note. The card shows the note in the author's name, so a note
+     * an OWNER or ADMIN writes on an agent's share would read as the agent's own words. Such a user, let in by
+     * {@link #ensureCanManage}, may still change the status and reviewers and delete the share, but must send the
+     * stored note unchanged.
+     *
+     * @param share the share, which the user may manage
+     * @param user  the current user
+     * @param note  the note the edit would store, normalized as
+     *              {@link com.korur.oba.apps.kazan.pullrequest.mapper.PullRequestShareMapper#blankToNull} does
+     * @throws ForbiddenException SEC_CANNOT_EDIT_OTHERS_SHARE when someone other than the author changes the note
+     */
+    public void ensureOnlyAuthorChangesNote(PullRequestShare share, User user, String note) {
+        // The author may write any note; anyone else must leave the stored note as it is.
+        if (!share.getAuthor().getId().equals(user.getId()) && !Objects.equals(share.getNote(), note)) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                    PullRequestShareExceptionLogConstant.PULL_REQUEST_SHARE_NOTE_NOT_AUTHOR, share.getId(),
+                    user.getId());
+            throw new ForbiddenException(
+                    ExceptionDomainKazanError.SEC_CANNOT_EDIT_OTHERS_SHARE,
+                    Map.of(PullRequestShareConstant.FIELD_SHARE_ID, share.getId()));
+        }
+    }
+
+    /**
      * Tells whether an agent wrote the share and the user is an OWNER or ADMIN of the organization, who looks
      * after the organization's agents.
      *

@@ -121,11 +121,14 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
         AgentPullRequest pullRequest = findPullRequest(organizationId, ticketId).orElse(null);
         // Only a person who is an ADMIN or OWNER may approve a plan or request changes.
         boolean callerCanDecide = canDecide(user, organizationId);
-        // The tickets a queued build is held for, read in one query so the queue can name them by key.
-        Map<UUID, AgentTicketView> ticketsWaitedFor = agentTicketReader.findAllByIds(organizationId,
-                selectTicketsWaitedFor(runs));
+        // The tickets the queued builds are held for, because they change the same files.
+        Set<UUID> ticketsHeldFor = selectTicketsWaitedFor(runs);
+        // Those tickets, read in one query so the queue can name them by key.
+        Map<UUID, AgentTicketView> ticketsWaitedFor = agentTicketReader.findAllByIds(organizationId, ticketsHeldFor);
+        // The ticket's queued run, the one whose wait the page explains.
+        AgentRun queuedRun = selectQueuedRun(runs);
         // Why the ticket's queued run has not started yet, so a person sees what it waits on.
-        AgentRunQueueResponse queue = buildQueue(findQueuedRun(runs), ticketsWaitedFor);
+        AgentRunQueueResponse queue = buildQueue(queuedRun, ticketsWaitedFor);
         // The pull request with how many of its pushes were used, so a person sees how close it is to the limit.
         AgentPullRequestResponse pullRequestResponse = buildPullRequest(pullRequest);
         // Record what came back, to explain a page that looks too short.
@@ -178,11 +181,11 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
     }
 
     /**
-     * Finds the ticket's QUEUED run, the one whose queue the page explains; a ticket has at most one open run.
+     * Picks the ticket's QUEUED run, the one whose queue the page explains; a ticket has at most one open run.
      *
      * @return the newest QUEUED run, or null when none is queued
      */
-    private AgentRun findQueuedRun(List<AgentRun> runs) {
+    private AgentRun selectQueuedRun(List<AgentRun> runs) {
         // The runs come newest first, so the first QUEUED one is the newest.
         for (AgentRun run : runs) {
             if (run.getState() == AgentRunState.QUEUED) {

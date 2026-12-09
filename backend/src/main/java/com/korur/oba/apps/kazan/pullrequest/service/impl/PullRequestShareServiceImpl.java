@@ -118,6 +118,10 @@ public class PullRequestShareServiceImpl implements PullRequestShareService {
         PullRequestShare share = pullRequestShareValidator.ensureShareExists(organizationId, shareId);
         // The author edits the share, and so may an OWNER or ADMIN when an agent wrote it.
         pullRequestShareValidator.ensureCanManage(organizationId, share, user);
+        // The note as the edit would store it, a blank one as none, so an unchanged note compares equal.
+        String noteToStore = pullRequestShareMapper.blankToNull(request.note());
+        // Only the author changes the note, which the card shows in the author's name.
+        pullRequestShareValidator.ensureOnlyAuthorChangesNote(share, user, noteToStore);
         pullRequestShareValidator.ensureWithinLimits(request.note(), request.reviewerIds());
         // Reviewers are checked against the share's author, so an admin who edits an agent's share may stay a reviewer.
         pullRequestShareValidator.ensureReviewersEligible(organizationId, share.getAuthor(), request.reviewerIds());

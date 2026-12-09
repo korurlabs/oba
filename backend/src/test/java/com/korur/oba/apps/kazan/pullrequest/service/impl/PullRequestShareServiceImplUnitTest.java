@@ -15,6 +15,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -160,22 +161,20 @@ class PullRequestShareServiceImplUnitTest {
         return share;
     }
 
-    /** A stored share an agent of the organization posted. */
-    private PullRequestShare anAgentsStoredShare() {
+    /** A stored share an agent of the organization posted, with the given note. */
+    private PullRequestShare anAgentsStoredShare(String note) {
         User agent = PullRequestMocks.user("Build", "Agent");
         agent.setKind(UserKind.AGENT);
         PullRequestShare share = PullRequestMocks.share(agent, organizationId);
+        share.setNote(note);
         when(pullRequestShareRepository.findByIdAndOrganizationId(share.getId(), organizationId))
                 .thenReturn(Optional.of(share));
         return share;
     }
 
-    /** The user is an ACTIVE member of the organization with the given role. */
-    private void userHasRole(User user, OrganizationMemberRole role) {
-        OrganizationMember membership = OrganizationMember.builder().user(user).role(role)
-                .status(OrganizationMemberStatus.ACTIVE).build();
-        when(organizationMemberQueryService.findMember(organizationId, user.getId()))
-                .thenReturn(Optional.of(membership));
+    /** The user's ACTIVE membership of the organization, with the given role. */
+    private OrganizationMember anActiveMembership(User user, OrganizationMemberRole role) {
+        return OrganizationMember.builder().user(user).role(role).status(OrganizationMemberStatus.ACTIVE).build();
     }
 
     @Nested
@@ -663,9 +662,12 @@ class PullRequestShareServiceImplUnitTest {
         @Test
         @DisplayName("An ADMIN edits an agent's share and may stay its reviewer")
         void adminOnAnAgentsShare_editsItAndMayBeItsReviewer() {
-            // Arrange: an agent's share, edited by an ADMIN who is an eligible reviewer.
-            PullRequestShare share = anAgentsStoredShare();
-            userHasRole(reviewerOne, OrganizationMemberRole.ADMIN);
+            // Arrange
+            // An agent's share without a note.
+            PullRequestShare share = anAgentsStoredShare(null);
+            // It is edited by an ADMIN who is an eligible reviewer.
+            when(organizationMemberQueryService.findMember(organizationId, reviewerOne.getId()))
+                    .thenReturn(Optional.of(anActiveMembership(reviewerOne, OrganizationMemberRole.ADMIN)));
             reviewersEligible(reviewerOne);
 
             // Act: the ADMIN names themselves as the reviewer.
@@ -676,6 +678,82 @@ class PullRequestShareServiceImplUnitTest {
             assertThat(share.getReviewers()).extracting(row -> row.getUser().getId())
                     .containsExactly(reviewerOne.getId());
             verify(chatMessageService).touchPullRequestShareMessage(eq(share), any(), eq(true));
+        }
+
+        /**
+         * An ADMIN moves an agent's share on and sends its note unchanged, so nothing is written in the agent's
+         * name and the edit is saved.
+         */
+        @Test
+        @DisplayName("An ADMIN who keeps the note of an agent's share changes its status")
+        void adminKeepingTheNoteOfAnAgentsShare_changesItsStatus() {
+            // Arrange
+            // An agent's share with the ticket's key as its note.
+            PullRequestShare share = anAgentsStoredShare("ACME-241");
+            // It is edited by an ADMIN of the organization.
+            when(organizationMemberQueryService.findMember(organizationId, reviewerOne.getId()))
+                    .thenReturn(Optional.of(anActiveMembership(reviewerOne, OrganizationMemberRole.ADMIN)));
+
+            // Act: the ADMIN marks the share merged and sends the stored note.
+            service.editShare(reviewerOne, organizationId, share.getId(),
+                    PullRequestMocks.updateRequest(PullRequestShareStatus.MERGED, "ACME-241", List.of()));
+
+            // Assert: the new status is saved, the note is the agent's own, and the entry is touched.
+            assertThat(share.getStatus()).isEqualTo(PullRequestShareStatus.MERGED);
+            assertThat(share.getNote()).isEqualTo("ACME-241");
+            verify(pullRequestShareRepository).saveAndFlush(share);
+            verify(chatMessageService).touchPullRequestShareMessage(eq(share), any(), eq(true));
+        }
+
+        /**
+         * The note is compared as the edit would store it, so a blank note on a share without one is no change.
+         */
+        @Test
+        @DisplayName("An ADMIN's blank note on an agent's share without a note is no change of the note")
+        void adminBlankNoteOnAnAgentsShareWithoutOne_isSaved() {
+            // Arrange
+            // An agent's share without a note.
+            PullRequestShare share = anAgentsStoredShare(null);
+            // It is edited by an ADMIN of the organization.
+            when(organizationMemberQueryService.findMember(organizationId, reviewerOne.getId()))
+                    .thenReturn(Optional.of(anActiveMembership(reviewerOne, OrganizationMemberRole.ADMIN)));
+
+            // Act: the ADMIN's form sends the empty note field as blank.
+            service.editShare(reviewerOne, organizationId, share.getId(),
+                    PullRequestMocks.updateRequest(PullRequestShareStatus.DISCUSS, "  ", List.of()));
+
+            // Assert: the edit is saved and the share still has no note.
+            assertThat(share.getStatus()).isEqualTo(PullRequestShareStatus.DISCUSS);
+            assertThat(share.getNote()).isNull();
+            verify(pullRequestShareRepository).saveAndFlush(share);
+        }
+
+        /**
+         * A note an ADMIN writes would read as the agent's on the card, so the edit is refused before anything
+         * is saved.
+         */
+        @Test
+        @DisplayName("An ADMIN may not change the note of an agent's share, and nothing is saved")
+        void adminNewNoteOnAnAgentsShare_throwsForbiddenAndSavesNothing() {
+            // Arrange
+            // An agent's share with the ticket's key as its note.
+            PullRequestShare share = anAgentsStoredShare("ACME-241");
+            // It is edited by an ADMIN of the organization.
+            when(organizationMemberQueryService.findMember(organizationId, reviewerOne.getId()))
+                    .thenReturn(Optional.of(anActiveMembership(reviewerOne, OrganizationMemberRole.ADMIN)));
+
+            // Act: the ADMIN marks the share merged and writes a note of their own.
+            Throwable thrown = catchThrowable(() -> service.editShare(reviewerOne, organizationId, share.getId(),
+                    PullRequestMocks.updateRequest(PullRequestShareStatus.MERGED, "looks fine to me", List.of())));
+
+            // Assert: the edit is refused, the share keeps its status and note, and nothing is saved or touched.
+            assertThat(thrown).isInstanceOf(ForbiddenException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.SEC_CANNOT_EDIT_OTHERS_SHARE.getCode());
+            assertThat(share.getStatus()).isEqualTo(PullRequestShareStatus.IN_REVIEW);
+            assertThat(share.getNote()).isEqualTo("ACME-241");
+            verify(pullRequestShareRepository, never()).saveAndFlush(any());
+            verifyNoInteractions(chatMessageService);
         }
     }
 
@@ -714,9 +792,12 @@ class PullRequestShareServiceImplUnitTest {
         @Test
         @DisplayName("An ADMIN deletes a share an agent posted")
         void adminOnAnAgentsShare_deletesItAndRemovesItsEntry() {
-            // Arrange: an agent's share, and a user who is an ADMIN.
-            PullRequestShare share = anAgentsStoredShare();
-            userHasRole(reviewerOne, OrganizationMemberRole.ADMIN);
+            // Arrange
+            // An agent's share without a note.
+            PullRequestShare share = anAgentsStoredShare(null);
+            // The user who deletes it is an ADMIN.
+            when(organizationMemberQueryService.findMember(organizationId, reviewerOne.getId()))
+                    .thenReturn(Optional.of(anActiveMembership(reviewerOne, OrganizationMemberRole.ADMIN)));
 
             // Act: the ADMIN deletes the share.
             service.deleteShare(reviewerOne, organizationId, share.getId());
