@@ -942,6 +942,19 @@ oba kazan vulnerability get KVE-03                          # with the risks it 
 - `list` prints `KEY  TITLE  IMPACT  STATUS  UPDATED`, the highest impact score first, or `No vulnerabilities found.`. `--risk` takes a compliance risk key (`KRSK-07`, read through the exact `key` filter of the risk list) or its id and sends the risk's id as `riskId`, so the list holds only the vulnerabilities linked to that risk. A key that matches no risk exits 2 before the list is read; a bare number or an empty value is refused before any call. It combines with `--status`, `--severity` and `--search`. `--json` prints the array.
 - `get <KVE-key>` prints the vulnerability as labelled lines; under `Risks:` each linked risk gets one line with its key and title, and the label is left out when no risk links to it. `--json` prints the vulnerability with its `risks` (`id`, `key`, `title`, `level`).
 
+## Kazan backups
+
+```sh
+oba kazan backup source list                                # every source with the asset it follows
+oba kazan backup source list --no-asset                     # only the sources that follow no asset yet
+oba kazan backup source list --status failing --system azure-storage-blob --json
+oba kazan backup source get <id>                            # every field, the asset included
+```
+
+- Backup sources belong to the organization, so `--board` does not apply. Every member may read them; the commands only read.
+- `source list` reads `GET /kazan/backup-sources`, which sends the whole list at once (no pages), by name, and prints `NAME  SYSTEM  STATUS  ASSET  ASSET TYPE  ASSET STATUS  DISCOVERY  ID`. `ASSET` is the key of the compliance asset the source follows, or `(find) <name>` for a discovered asset that has no key yet; a source without an asset reads `NO ASSET`. The source carries only a summary of its asset (`id`, `key`, `name`, `criticality`), so the command reads each distinct asset once (`GET /kazan/compliance/assets/{id}`) for its resource type, status and discovery status; an asset the API does not find reads `NOT FOUND` under `ASSET STATUS`, and any other failed asset read stops the command. `--search` (part of the name or the resource name, case ignored), `--status` (`PENDING`, `HEALTHY`, `NEEDS_ATTENTION`, `NO_BACKUPS`, `FAILING`), `--system` (`AZURE_POSTGRESQL_FLEXIBLE`, `AZURE_STORAGE_BLOB`; both read with case ignored and `-` for `_`, an unknown value refused before any call) and `--no-asset` (`assetMissing=true`) narrow the list. `--json` prints the array as the API sent it, without the asset reads.
+- `source get <id>` names a source by its id only, as `source list` prints it; anything else is refused before any call, and an unknown id exits 2 (`KAZ_NOT_023`). It reads `GET /kazan/backup-sources/{id}` and prints every field as labelled lines: status and reason, the asset with its type, status, discovery status and criticality, connection, subscription, resource group and id, the vault and its protection settings, and the containers (`in vault copy` marks those the vault copy holds). `--json` prints the detail as the API sent it.
+
 ## Kazan comments in a cloud run
 
 Of the `kazan` commands, a cloud session runs `comment list` and `comment add`. In a cloud run (a Claude Code session on the web) the VM holds no credential: they send no `Authorization` header and rely on the egress proxy of the cloud environment, which adds the agent's token to every request to the API host. They ignore `OBA_TOKEN` with a warning, read the agent's organization from `GET /users/me`, call `OBA_API_URL`, else `https://api.korur.com`, only over https or to a loopback address, and follow no redirect: a 3xx answer is itself the refusal, with exit 1. A 401 names the network secret to fix in the environment's settings. On a laptop they sign in as every other command does.
