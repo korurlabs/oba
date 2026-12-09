@@ -1613,7 +1613,7 @@ class AgentRunServiceImplUnitTest {
          * the ticket row, then stores the link and ends the run SUCCEEDED. The link holds the organization, the ticket,
          * the plan, the run, the repository as the GitHub installation spells it (korurlabs/Sandbox, not the URL's
          * korurlabs/sandbox), the number, GitHub's URL, the head branch and commit, the author and the state OPEN. The
-         * finish answers with the stored run and requests a fire for the agent.
+         * finish answers with the stored run without its session link and requests a fire for the agent.
          */
         @Test
         void finish_buildRunWithPullRequestOfItsBranch_linksThePullRequestAsGithubSpellsTheRepository() {
@@ -1624,12 +1624,13 @@ class AgentRunServiceImplUnitTest {
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
             AgentRunResponse response = new AgentRunResponse(run.getId(), ticketId, agentId, null, AgentRunKind.BUILD,
                     AgentRunState.SUCCEEDED, planId, null, null, false, null, run.getCreatedAt(), null, null, NOW, null, null);
-            when(agentRunMapper.toResponse(run, null, null)).thenReturn(response);
+            when(agentRunMapper.toNextResponse(run, null, null)).thenReturn(response);
 
             AgentRunResponse result = service.finish(agent(), run.getId(),
                     new AgentRunFinishRequest(PULL_REQUEST_URL));
 
             assertThat(result).isEqualTo(response);
+            verify(agentRunMapper, never()).toResponse(any(), any(), any());
             ArgumentCaptor<AgentPullRequest> stored = ArgumentCaptor.forClass(AgentPullRequest.class);
             InOrder order = inOrder(githubClient, agentTicketLock, agentPullRequestRepository, agentRunRepository);
             order.verify(githubClient).getPullRequest(GITHUB_REPOSITORY, NUMBER);
@@ -1853,7 +1854,7 @@ class AgentRunServiceImplUnitTest {
             when(agentRunRepository.endAndClear(run.getId(), AgentRunState.SUCCEEDED, null, null,
                     AgentRunConstant.RUNNING_STATES, NOW)).thenReturn(1);
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
-            when(agentRunMapper.toResponse(run, null, null)).thenReturn(new AgentRunResponse(run.getId(), ticketId,
+            when(agentRunMapper.toNextResponse(run, null, null)).thenReturn(new AgentRunResponse(run.getId(), ticketId,
                     agentId, null, AgentRunKind.BUILD, AgentRunState.SUCCEEDED, planId, null, null, false, null,
                     run.getCreatedAt(), null, null, NOW, null, null));
 
@@ -1878,7 +1879,7 @@ class AgentRunServiceImplUnitTest {
             when(agentRunRepository.endAndClear(run.getId(), AgentRunState.SUCCEEDED, null, null,
                     AgentRunConstant.RUNNING_STATES, NOW)).thenReturn(1);
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
-            when(agentRunMapper.toResponse(run, null, null)).thenReturn(new AgentRunResponse(run.getId(), ticketId,
+            when(agentRunMapper.toNextResponse(run, null, null)).thenReturn(new AgentRunResponse(run.getId(), ticketId,
                     agentId, null, AgentRunKind.BUILD, AgentRunState.SUCCEEDED, planId, null, null, false, null,
                     run.getCreatedAt(), null, null, NOW, null, null));
 
@@ -2091,7 +2092,8 @@ class AgentRunServiceImplUnitTest {
         /**
          * A session's fail of its own RUNNING BUILD run ends the run FAILED with the reason and detail and reports the
          * end on the ticket in the agent's name, with the comment that names the kind, the reason and the session URL.
-         * It answers with the stored run and requests a fire for the agent, whose slot the run freed.
+         * It answers with the stored run without its session link and requests a fire for the agent, whose slot the
+         * run freed.
          */
         @Test
         void fail_runningRun_endsItFailedMovesTheTicketBackAndCommentsInTheAgentsName() {
@@ -2102,12 +2104,13 @@ class AgentRunServiceImplUnitTest {
             when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.of(ticket));
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
             AgentRunResponse response = new AgentRunResponse(run.getId(), ticketId, agentId, null, AgentRunKind.BUILD,
-                    AgentRunState.FAILED, null, SESSION_URL, null, false, REASON, run.getCreatedAt(), null, null, NOW, null, null);
-            when(agentRunMapper.toResponse(run, null, null)).thenReturn(response);
+                    AgentRunState.FAILED, null, null, null, false, REASON, run.getCreatedAt(), null, null, NOW, null, null);
+            when(agentRunMapper.toNextResponse(run, null, null)).thenReturn(response);
 
             AgentRunResponse result = service.fail(agent, run.getId(), new AgentRunFailRequest(REASON, DETAIL));
 
             assertThat(result).isEqualTo(response);
+            verify(agentRunMapper, never()).toResponse(any(), any(), any());
             verify(agentRunTicketReporter).reportEnd(organizationId, agentId, ticketId,
                     String.format(AgentRunConstant.COMMENT_RUN_FAILED, AgentRunKind.BUILD, REASON, SESSION_URL));
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
@@ -2192,7 +2195,7 @@ class AgentRunServiceImplUnitTest {
             when(agentTicketReader.findLive(organizationId, ticketId))
                     .thenReturn(Optional.of(ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId)));
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
-            when(agentRunMapper.toResponse(run, null, null)).thenReturn(new AgentRunResponse(run.getId(), ticketId,
+            when(agentRunMapper.toNextResponse(run, null, null)).thenReturn(new AgentRunResponse(run.getId(), ticketId,
                     agentId, null, AgentRunKind.BUILD, AgentRunState.FAILED, null, SESSION_URL, null, false, REASON,
                     run.getCreatedAt(), null, null, NOW, null, null));
 

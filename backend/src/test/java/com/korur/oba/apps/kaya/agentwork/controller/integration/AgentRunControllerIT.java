@@ -204,6 +204,40 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
     }
 
     /**
+     * The session that submitted its plan finishes its PLAN run and is answered the SUCCEEDED run without the session
+     * link its fire stored, since any session of the agent may end any of its running runs with the same token.
+     */
+    @Test
+    void finishRun_planRunWithItsPlan_answersTheRunWithoutItsSessionLink() throws Exception {
+        readyToSubmitPlan();
+        mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + runId + "/plan"), planBody()))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + runId + "/finish"), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(runId))
+                .andExpect(jsonPath("$.data.state").value("SUCCEEDED"))
+                .andExpect(jsonPath("$.data.sessionUrl").doesNotExist());
+        assertEquals(SESSION_URL, run(runId).get("session_url"));
+    }
+
+    /**
+     * The session fails its running run and is answered the FAILED run without the session link its fire stored,
+     * since any session of the agent may end any of its running runs with the same token.
+     */
+    @Test
+    void failRun_runningRun_answersTheRunWithoutItsSessionLink() throws Exception {
+        startAsAgent("session-own").andExpect(status().isOk());
+
+        mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + runId + "/fail"), failBody()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(runId))
+                .andExpect(jsonPath("$.data.state").value("FAILED"))
+                .andExpect(jsonPath("$.data.sessionUrl").doesNotExist());
+        assertEquals(SESSION_URL, run(runId).get("session_url"));
+    }
+
+    /**
      * The agent's own machine asks for its next run and is answered the fired run of its ticket, still QUEUED, without
      * the session link its fire stored, which names the only session that may start it.
      */

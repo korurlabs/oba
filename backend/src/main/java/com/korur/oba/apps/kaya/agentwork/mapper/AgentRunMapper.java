@@ -72,11 +72,12 @@ public interface AgentRunMapper {
     AgentRunResponse toResponse(AgentRun run, String agentName, AgentRunSession session);
 
     /**
-     * Maps the run a session may start next, without its session link. The link holds the id of the session
-     * the run's fire started, the one session {@link com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator}
-     * lets start the run, and every session of the agent may ask for the next run.
+     * Maps a run for an agent session, without its session link: the run it may start next, and the run it just
+     * finished or failed. The link holds the id of the session the run's fire started, the one session
+     * {@link com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator} lets start the run and push as it, and
+     * every session of the agent may ask for the next run or end a running one with the same machine token.
      *
-     * @param run       the QUEUED run
+     * @param run       the run
      * @param agentName the display name of the run's agent
      * @param session   the Kaya session that recorded the run's session on the web; null when none did
      */

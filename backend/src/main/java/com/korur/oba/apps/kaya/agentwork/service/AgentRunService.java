@@ -173,7 +173,7 @@ public interface AgentRunService {
      * @param agent   the calling agent
      * @param runId   the run
      * @param request the pull request the run opened, or null for a run that opens none
-     * @return the SUCCEEDED run
+     * @return the SUCCEEDED run, without its session link
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_AGENT_RUN_FOUND when the
      *         agent's organization has no such run, or the caller is not an agent; AGW_GITHUB_NOT_CONFIGURED
      *         when the organization does not own the GitHub integration; AGW_GITHUB_REPOSITORY_NOT_FOUND when the
@@ -203,7 +203,7 @@ public interface AgentRunService {
      * @param agent   the calling agent
      * @param runId   the run
      * @param request the reason code and an optional detail
-     * @return the FAILED run
+     * @return the FAILED run, without its session link
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_AGENT_RUN_FOUND when the
      *         agent's organization has no such run, or the caller is not an agent
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException SEC_AGENT_RUN_OF_ANOTHER_AGENT

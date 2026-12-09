@@ -586,7 +586,7 @@ public class AgentRunServiceImpl implements AgentRunService {
             agentPlanReader.findLatest(run.getTicketId())
                     .ifPresent((AgentPlanVersionView plan) -> queueDecision(plan, false));
         }
-        return responseOf(run);
+        return buildResponseWithoutSessionLink(run);
     }
 
     @Override
@@ -602,7 +602,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         String sessionUrl = run.getSessionUrl() == null ? AgentRunConstant.NO_SESSION_URL : run.getSessionUrl();
         reportFailure(run, String.format(AgentRunConstant.COMMENT_RUN_FAILED, run.getKind(), request.reason(),
                 sessionUrl));
-        return responseOf(run);
+        return buildResponseWithoutSessionLink(run);
     }
 
     @Override
@@ -1001,6 +1001,18 @@ public class AgentRunServiceImpl implements AgentRunService {
         AgentRun stored = agentRunValidator.ensureRunFound(agentRunRepository.findById(run.getId()), run.getId(),
                 run.getOrganizationId());
         return agentRunMapper.toResponse(stored, runAgentReader.agentNameOf(stored),
+                agentRunSessionLinker.sessionOf(stored));
+    }
+
+    /**
+     * The run as stored now, for the session that ended it. Any session of the agent may end any of its running
+     * runs with the shared machine token, so the answer leaves out the session link, which names the session
+     * the run's fire started.
+     */
+    private AgentRunResponse buildResponseWithoutSessionLink(AgentRun run) {
+        AgentRun stored = agentRunValidator.ensureRunFound(agentRunRepository.findById(run.getId()), run.getId(),
+                run.getOrganizationId());
+        return agentRunMapper.toNextResponse(stored, runAgentReader.agentNameOf(stored),
                 agentRunSessionLinker.sessionOf(stored));
     }
 

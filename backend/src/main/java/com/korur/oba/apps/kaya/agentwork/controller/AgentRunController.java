@@ -327,7 +327,7 @@ public class AgentRunController {
                     + "or an incident with a playbook) may report none: its steps change no code, and the finish moves the ticket to IN_REVIEW for a person to close. That pull request is read from GitHub and linked to the ticket "
                     + "when its repository is the GitHub organization's and its head branch is the run's, in that "
                     + "repository and not in a fork. The body may be left out for a run that reports no pull "
-                    + "request")
+                    + "request. The answer leaves out the run's session link")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Malformed body"),
@@ -376,7 +376,8 @@ public class AgentRunController {
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Fail agent run",
             description = "Ends the caller's RUNNING run as FAILED, moves the ticket back to TODO and comments the "
-                    + "kind, the reason and the session URL in the agent's name")
+                    + "kind, the reason and the session URL in the agent's name. The answer leaves out the run's "
+                    + "session link")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Malformed body"),
