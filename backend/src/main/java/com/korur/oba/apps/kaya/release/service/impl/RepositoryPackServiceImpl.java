@@ -301,9 +301,9 @@ public class RepositoryPackServiceImpl implements RepositoryPackService {
         // Record who connects a repository to which organization, so a refused or slow connect can be traced to its request.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.CONNECTING_REPOSITORY_WITH_RELEASE, actor.getId(), organizationId);
         // The packs the owner chose for the repository, in request order, each at the root or in a folder.
-        List<PackMountInternal> mounts = mountsOf(request);
+        List<PackMountInternal> mounts = selectTheChosenMounts(request);
         // The required packs are the root of every repository and the chosen ones follow, so together they make the first release; id order is the order a pack list change locks them in.
-        Set<UUID> composedPacks = composedPacksOf(organizationId, mounts);
+        Set<UUID> composedPacks = collectTheComposedPacks(organizationId, mounts);
         // Hold every composed pack, so an approval of one sees the new repository either before or after, never half, and cannot change the check below.
         lockThePacks(composedPacks);
         // Refuse an unknown, deleted or repeated chosen pack first, so a wrong id never reads as nothing approved.
@@ -328,7 +328,7 @@ public class RepositoryPackServiceImpl implements RepositoryPackService {
     }
 
     /** Turns the chosen packs of a connect into mounts in request order; no list means no pack of the repository's own. */
-    private List<PackMountInternal> mountsOf(RepositoryCreateRequest request) {
+    private List<PackMountInternal> selectTheChosenMounts(RepositoryCreateRequest request) {
         List<PackMountInternal> mounts = new ArrayList<>();
         // A connect without a pack list composes the required packs only.
         if (request.packs() == null) {
@@ -342,7 +342,7 @@ public class RepositoryPackServiceImpl implements RepositoryPackService {
     }
 
     /** Collects the organization's required packs and the chosen ones, in id order. */
-    private Set<UUID> composedPacksOf(UUID organizationId, List<PackMountInternal> mounts) {
+    private Set<UUID> collectTheComposedPacks(UUID organizationId, List<PackMountInternal> mounts) {
         Set<UUID> composedPacks = new TreeSet<>(packQueryService.getRequiredPackIds(organizationId));
         // A chosen pack that is also required is composed once, so the set holds it once too.
         for (PackMountInternal mount : mounts) {
