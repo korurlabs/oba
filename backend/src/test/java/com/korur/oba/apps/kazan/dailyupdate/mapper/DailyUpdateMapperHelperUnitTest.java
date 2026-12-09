@@ -62,7 +62,7 @@ class DailyUpdateMapperHelperUnitTest {
 
     @BeforeEach
     void setUp() {
-        DailyUpdateValidator validator = new DailyUpdateValidator(null, new LoggingService());
+        DailyUpdateValidator validator = new DailyUpdateValidator(null, null, null, new LoggingService());
         helper = new DailyUpdateMapperHelper(ticketQueryService,
                 new DailyUpdateMapperImpl(new TicketEmbeddedMapperImpl()), new DailyUpdateSummaryRenderer(),
                 validator, organizationMemberQueryService);

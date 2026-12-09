@@ -202,7 +202,12 @@
     },
     "tabs": {
       "details": "Details",
-      "attachments": "Attachments"
+      "attachments": "Attachments",
+      "comments": "Comments"
+    },
+    "comments": {
+      "empty": "No comments yet.",
+      "loadError": "The comments could not be loaded."
     },
     "delete": "Delete",
     "dangerZone": "Danger Zone",

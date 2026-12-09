@@ -1,0 +1,154 @@
+package com.korur.oba.apps.kazan.dailyupdate.listener;
+
+// 1. Framework-level
+
+// 2. Third-party
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+// 3. Java SDK
+import java.util.Set;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kazan.dailyupdate.service.DailyUpdateService;
+import com.korur.oba.apps.kazan.dailyupdate.validator.DailyUpdateValidator;
+import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
+import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
+import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.event.AgentTicketNoticeRequestedEvent;
+import com.korur.oba.shrine.agent.exception.ExceptionDomainAgentError;
+import com.korur.oba.shrine.identity.entity.User;
+
+@ExtendWith(MockitoExtension.class)
+class AgentTicketNoticeListenerUnitTest {
+
+    private static final String TICKET_KEY = "KZN-7";
+    private static final String NOTICE_TEXT = "Plan v2 is waiting for approval";
+    private static final String LABEL = "Reviewer";
+
+    @Mock
+    private DailyUpdateValidator dailyUpdateValidator;
+    @Mock
+    private TicketQueryService ticketQueryService;
+    @Mock
+    private DailyUpdateService dailyUpdateService;
+    @Mock
+    private LoggingService loggingService;
+
+    @InjectMocks
+    private AgentTicketNoticeListener listener;
+
+    private final UUID organizationId = UUID.randomUUID();
+    private final UUID ticketId = UUID.randomUUID();
+    private final UUID agentId = UUID.randomUUID();
+    private final UUID deciderId = UUID.randomUUID();
+
+    private User agent;
+    private AgentTicketNoticeRequestedEvent notice;
+
+    @BeforeEach
+    void setUp() {
+        agent = User.builder().build();
+        agent.setId(agentId);
+        notice = new AgentTicketNoticeRequestedEvent(organizationId, ticketId, agentId, NOTICE_TEXT, LABEL,
+                Set.of(deciderId));
+    }
+
+    @Nested
+    @DisplayName("Posting an agent's notice about its ticket for the people who must act")
+    class OnAgentTicketNoticeRequested {
+
+        /**
+         * An agent that may still write in Kazan, about a ticket that still exists, posts the notice through the
+         * daily update service, with the ticket's key, the text, the label and the recipients of the event.
+         */
+        @Test
+        @DisplayName("An agent that may still write posts the notice with the ticket's key, text, label and recipients")
+        void agentMayPost_postsTheNoticeWithTheTicketsKey() {
+            // Arrange
+            // The agent passes the checks, and the ticket still exists.
+            when(dailyUpdateValidator.ensureAgentMayPost(organizationId, agentId)).thenReturn(agent);
+            Ticket ticket = Ticket.builder().key(TICKET_KEY).title("Fix").build();
+            ticket.setId(ticketId);
+            when(ticketQueryService.getEntityById(ticketId)).thenReturn(ticket);
+
+            // Act: the notice is delivered.
+            listener.onAgentTicketNoticeRequested(notice);
+
+            // Assert: the service posts it in the agent's name, led by the ticket's key.
+            verify(dailyUpdateService).postAgentNotice(agent, organizationId, TICKET_KEY, NOTICE_TEXT, LABEL,
+                    Set.of(deciderId));
+        }
+
+        /**
+         * An agent that may no longer write in Kazan, such as one that lost Kazan, posts nothing, and the refusal
+         * does not leave the listener.
+         */
+        @Test
+        @DisplayName("An agent that may no longer write in Kazan posts nothing, and the listener does not fail")
+        void agentMayNotPost_postsNothing() {
+            // Arrange: the check of the agent refuses it.
+            when(dailyUpdateValidator.ensureAgentMayPost(organizationId, agentId))
+                    .thenThrow(new ForbiddenException(ExceptionSecurityError.FORBIDDEN));
+
+            // Act and Assert: the notice is delivered without an error.
+            assertThatCode(() -> listener.onAgentTicketNoticeRequested(notice)).doesNotThrowAnyException();
+
+            // Assert: the ticket is not read and nothing is posted.
+            verifyNoInteractions(ticketQueryService, dailyUpdateService);
+        }
+
+        /**
+         * A ticket deleted since the notice was asked for has nothing to post about, so nothing is posted and the
+         * listener does not fail.
+         */
+        @Test
+        @DisplayName("A ticket deleted since posts nothing, and the listener does not fail")
+        void ticketGone_postsNothing() {
+            // Arrange: the agent passes the checks, but the ticket is gone.
+            when(dailyUpdateValidator.ensureAgentMayPost(organizationId, agentId)).thenReturn(agent);
+            when(ticketQueryService.getEntityById(ticketId))
+                    .thenThrow(new NotFoundException(ExceptionDomainKazanError.NOT_TICKET_FOUND));
+
+            // Act and Assert: the notice is delivered without an error.
+            assertThatCode(() -> listener.onAgentTicketNoticeRequested(notice)).doesNotThrowAnyException();
+
+            // Assert: nothing is posted.
+            verifyNoInteractions(dailyUpdateService);
+        }
+
+        /**
+         * An agent that left the organization since the notice was asked for has nobody to post in the name of,
+         * so nothing is posted and the listener does not fail.
+         */
+        @Test
+        @DisplayName("An agent that is gone posts nothing, and the listener does not fail")
+        void agentGone_postsNothing() {
+            // Arrange: the agent is no agent of the organization any more.
+            when(dailyUpdateValidator.ensureAgentMayPost(organizationId, agentId))
+                    .thenThrow(new NotFoundException(ExceptionDomainAgentError.NOT_AGENT_FOUND));
+
+            // Act and Assert: the notice is delivered without an error.
+            assertThatCode(() -> listener.onAgentTicketNoticeRequested(notice)).doesNotThrowAnyException();
+
+            // Assert: the ticket is not read and nothing is posted.
+            verifyNoInteractions(ticketQueryService, dailyUpdateService);
+        }
+    }
+}

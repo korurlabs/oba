@@ -503,6 +503,11 @@ public final class ChatConstant {
     public static final String TOKEN_HERE = "<@here>";
 
     /**
+     * Start of every token: no mention or ticket reference can form in a text without it.
+     */
+    public static final String TOKEN_START = "<";
+
+    /**
      * Start of a user mention token, followed by the user ID and TOKEN_SUFFIX.
      */
     public static final String TOKEN_USER_PREFIX = "<@";

@@ -9,7 +9,8 @@
  *   - right: a ~20rem properties panel of label-left / value-right rows
  *
  * The only difference between the shells is `withTabs`: the full page
- * (`variant="page"`) splits the left pane into Details / Attachments tabs,
+ * (`variant="page"`) splits the left pane into Details / Attachments /
+ * Comments tabs (Comments for a saved ticket only),
  * the dialog (`variant="dialog"`) shows it as one column.
  *
  * Must be rendered inside a <Form> (FormProvider) to access useFormContext.
@@ -52,6 +53,7 @@ import { AgentBadge } from "@/components/shared/agent-badge";
 import { isAgent } from "@/lib/agent-member";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SubTicketList } from "./sub-ticket-list";
+import { TicketComments } from "./ticket-comments";
 import { TicketFormSkeleton } from "./ticket-form-skeleton";
 import { MarkdownEditor } from "@oba/shared/components/markdown-editor-lazy";
 import type { MarkdownEditorComponents } from "@oba/shared/components/markdown-editor-components";
@@ -124,7 +126,7 @@ export interface BoardSelectorProps {
 export interface TicketFormFieldsProps {
   mode: "create" | "edit";
   /**
-   * Split the left pane into Details / Attachments tabs. Set by the full
+   * Split the left pane into Details / Attachments / Comments tabs. Set by the full
    * page; the dialog shows the left pane as one column.
    */
   withTabs?: boolean;
@@ -1115,6 +1117,11 @@ export function TicketFormFields({
     </div>
   );
 
+  /** Comments (edit mode only): read-only, so the create page has nothing to show. */
+  const commentsSection = mode === "edit" && ticket?.board && (
+    <TicketComments boardId={ticket.board.id} ticketId={ticket.id} />
+  );
+
   /** Sub-tickets (edit mode only, not for sub-tickets — depth limited to 1) */
   const subTicketsSection = mode === "edit" && ticket && !ticket.parentTicketId && (
     <div className="border-border border-t pt-3">
@@ -1207,18 +1214,21 @@ export function TicketFormFields({
               rendering them per tab would put the same RHF-registered field
               in the tree twice.
 
-              `forceMount` on both panels: the description is a TipTap editor
+              `forceMount` on every panel: the description is a TipTap editor
               and the title input carries `autoFocus`, so letting Radix unmount
               the inactive panel would re-initialise the editor (losing its
               undo history) and steal focus back to the title on every return
               to Details. Radix does NOT hide a force-mounted panel for you —
               it renders `hidden={!present}` and `present` is true whenever
-              `forceMount` is set, so both panels would be visible — hence the
+              `forceMount` is set, so every panel would be visible, hence the
               explicit `data-[state=inactive]:hidden` on each one.
+
+              The create page has no comments tab, so a `t_tab=comments` link
+              there opens Details instead of an empty pane.
             */}
             <div className="min-w-0">
               <Tabs
-                value={activeTab}
+                value={activeTab === "comments" && !commentsSection ? "details" : activeTab}
                 onValueChange={(value) => void setActiveTab(value as TicketPageTab)}
                 className="flex flex-col gap-4"
               >
@@ -1227,6 +1237,9 @@ export function TicketFormFields({
                   <TabsTrigger value="attachments">
                     {t("ticket.tabs.attachments")}
                   </TabsTrigger>
+                  {commentsSection && (
+                    <TabsTrigger value="comments">{t("ticket.tabs.comments")}</TabsTrigger>
+                  )}
                 </TabsList>
 
                 <TabsContent
@@ -1247,6 +1260,16 @@ export function TicketFormFields({
                 >
                   {attachmentsSection}
                 </TabsContent>
+
+                {commentsSection && (
+                  <TabsContent
+                    value="comments"
+                    forceMount
+                    className="mt-0 data-[state=inactive]:hidden"
+                  >
+                    {commentsSection}
+                  </TabsContent>
+                )}
               </Tabs>
             </div>
 

@@ -376,6 +376,29 @@ class AgentPullRequestServiceImplUnitTest {
         }
 
         /**
+         * The push that brings the count to the cap tells the agent's owner, through the ticket reporter, the same
+         * sentence the ticket comment carries, because the owner takes the ticket over.
+         */
+        @Test
+        @DisplayName("The push that uses the last fix run tells the agent's owner the pushes are used")
+        void pushThatReachesTheCap_tellsTheOwnerThePushesAreUsed() {
+            // Arrange
+            // The pull request is one push short of the cap.
+            int maxPushes = new AgentPullRequestProperties().getMaxFixRuns();
+            pullRequest.setFixRunsUsed(maxPushes - 1);
+            // GitHub delivers the push as a new delivery, and the run that opened the pull request still exists.
+            stubDelivery(GithubConstant.EVENT_PULL_REQUEST, 1);
+            when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
+
+            // Act: the push that reaches the cap is applied.
+            service.applyPush(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, BASE, HEAD_SHA, OTHER_SHA);
+
+            // Assert: the owner is told, in the ticket comment's words, that the pushes are used.
+            verify(agentRunTicketReporter).notifyOwner(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
+                    String.format(AgentPullRequestConstant.COMMENT_FIX_RUNS_USED, 7, maxPushes));
+        }
+
+        /**
          * A push after the cap was reached still counts, but the ticket was moved back on the push that
          * reached it, so it is not moved or commented on again.
          */
@@ -854,6 +877,46 @@ class AgentPullRequestServiceImplUnitTest {
             // Assert: the ticket goes back from IN_PROGRESS or IN_REVIEW to TODO.
             verify(agentRunTicketReporter).move(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID,
                     AgentPullRequestConstant.STATUSES_RESET_TO_TODO, AgentTicketStage.TODO);
+        }
+
+        /**
+         * A close without a merge tells the agent's owner, through the ticket reporter, the sentence that the pull
+         * request was closed, because the owner picks the ticket up again.
+         */
+        @Test
+        @DisplayName("A close without a merge tells the agent's owner that the pull request was closed")
+        void closedWithoutAMerge_tellsTheOwner() {
+            // Arrange
+            // GitHub delivers the end of the agent's pull request for the first time, and its opening run is there.
+            aFirstDeliveryForTheAgentsPullRequest();
+            when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
+
+            // Act: the pull request closes without a merge.
+            service.closePullRequest(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, false, BASE, BASE);
+
+            // Assert: the owner is told in the agent's name.
+            verify(agentRunTicketReporter).notifyOwner(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
+                    String.format(AgentPullRequestConstant.COMMENT_CLOSED, 7));
+        }
+
+        /**
+         * A merge tells nobody directly: the owner has nothing to take over.
+         */
+        @Test
+        @DisplayName("A merge into the default branch does not tell the owner")
+        void mergedIntoTheDefaultBranch_doesNotTellTheOwner() {
+            // Arrange
+            // GitHub delivers the end of the agent's pull request for the first time, and its opening run is there.
+            aFirstDeliveryForTheAgentsPullRequest();
+            when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
+            when(agentTicketReader.isAgentAssigned(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID)).thenReturn(true);
+
+            // Act: the pull request merges into the default branch.
+            service.closePullRequest(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, BASE);
+
+            // Assert: nobody is told.
+            verify(agentRunTicketReporter, never()).notifyOwner(any(UUID.class), any(UUID.class), any(UUID.class),
+                    anyString());
         }
 
         @Test

@@ -6,6 +6,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -13,6 +15,10 @@ import org.springframework.dao.DataIntegrityViolationException;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 // 2. Third-party
@@ -30,6 +36,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
@@ -41,6 +48,12 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.dto.AgentTicketView;
+import com.korur.oba.shrine.agent.enums.AgentTicketStage;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.entity.embedded.UserAgentDetail;
+import com.korur.oba.shrine.identity.enums.AgentFlow;
+import com.korur.oba.shrine.identity.enums.UserKind;
 
 @ExtendWith(MockitoExtension.class)
 class AgentRunValidatorUnitTest {
@@ -54,6 +67,7 @@ class AgentRunValidatorUnitTest {
 
     private final UUID ticketId = UUID.randomUUID();
     private final UUID agentId = UUID.randomUUID();
+    private final UUID organizationId = UUID.randomUUID();
 
     @BeforeEach
     void setUp() {
@@ -98,30 +112,6 @@ class AgentRunValidatorUnitTest {
                 new SQLException("null value"));
 
         assertThatCode(() -> validator.ensureNoParallelRun(violation, ticketId, agentId)).doesNotThrowAnyException();
-    }
-
-    /**
-     * A ticket that created two plan runs in the window, below its cap of three, may create another, so the check
-     * passes.
-     */
-    @Test
-    void ensurePlanRunCapNotReached_belowTheCap_passes() {
-        assertThatCode(() -> validator.ensurePlanRunCapNotReached(2, 3, Duration.ofHours(1), ticketId, agentId))
-                .doesNotThrowAnyException();
-    }
-
-    /**
-     * A ticket that created three plan runs in the window, its cap, is refused with a too-many-requests error whose
-     * retry-after is the given 90-minute wait until the oldest run leaves the window and that carries no error values.
-     */
-    @Test
-    void ensurePlanRunCapNotReached_atTheCap_throws429WithTheWait() {
-        assertThatThrownBy(() -> validator.ensurePlanRunCapNotReached(3, 3, Duration.ofMinutes(90), ticketId,
-                agentId))
-                .isInstanceOfSatisfying(TooManyRequestsException.class, (TooManyRequestsException exception) -> {
-                    assertThat(exception.getRetryAfter()).isEqualTo(Duration.ofMinutes(90));
-                    assertThat(exception.getErrorValues()).isNull();
-                });
     }
 
     /**
@@ -327,6 +317,372 @@ class AgentRunValidatorUnitTest {
             // Assert: it does not.
             assertThat(runFound).isFalse();
         }
+    }
+
+    @Nested
+    @DisplayName("Refusing a plan run of a ticket that used its plan runs of the day")
+    class EnsurePlanRunCapNotReached {
+
+        private static final Instant NOW = Instant.parse("2026-11-30T10:00:00Z");
+        private static final Duration WINDOW = Duration.ofHours(24);
+
+        /**
+         * A ticket with two PLAN runs in the window, below its cap of three, passes, and its oldest plan run is not
+         * read, because only a refusal names a wait.
+         */
+        @Test
+        @DisplayName("A ticket below its plan run cap may plan again, and its oldest plan run is not read")
+        void belowTheCap_passesWithoutReadingTheOldestPlanRun() {
+            // Arrange: the ticket created two plan runs in the last 24 hours.
+            when(agentRunRepository.countByTicketIdAndKindAndCreatedAtAfter(ticketId, AgentRunKind.PLAN,
+                    NOW.minus(WINDOW))).thenReturn(2L);
+
+            // Act: ask for a third plan run.
+            Throwable refusal = catchThrowable(() -> validator.ensurePlanRunCapNotReached(ticketId, agentId, 3, WINDOW,
+                    NOW));
+
+            // Assert: it is allowed, and the oldest plan run was never looked up.
+            assertThat(refusal).isNull();
+            verify(agentRunRepository, never())
+                    .findFirstByTicketIdAndKindAndCreatedAtAfterOrderByCreatedAtAsc(any(), any(), any());
+        }
+
+        /**
+         * A ticket with three PLAN runs in the window, its cap, is refused with GEN_API_004, no error values, and a
+         * Retry-After of 4 hours, the time until its oldest plan run, created 20 hours ago, leaves the 24-hour window.
+         */
+        @Test
+        @DisplayName("A ticket at its cap is refused with the wait until its oldest plan run leaves the window")
+        void atTheCap_isRefusedWithTheWaitUntilTheOldestLeaves() {
+            // Arrange: the ticket created three plan runs in the last 24 hours, the oldest 20 hours ago.
+            when(agentRunRepository.countByTicketIdAndKindAndCreatedAtAfter(ticketId, AgentRunKind.PLAN,
+                    NOW.minus(WINDOW))).thenReturn(3L);
+            when(agentRunRepository.findFirstByTicketIdAndKindAndCreatedAtAfterOrderByCreatedAtAsc(ticketId,
+                    AgentRunKind.PLAN, NOW.minus(WINDOW))).thenReturn(Optional.of(aPlanRunCreatedAt(
+                    NOW.minus(Duration.ofHours(20)))));
+
+            // Act: ask for a fourth plan run.
+            Throwable refusal = catchThrowable(() -> validator.ensurePlanRunCapNotReached(ticketId, agentId, 3, WINDOW,
+                    NOW));
+
+            // Assert: it is refused, with four hours to wait.
+            assertThat(refusal).isInstanceOfSatisfying(TooManyRequestsException.class,
+                    (TooManyRequestsException exception) -> {
+                        assertThat(exception.getErrorCode()).isEqualTo("GEN_API_004");
+                        assertThat(exception.getRetryAfter()).isEqualTo(Duration.ofHours(4));
+                        assertThat(exception.getErrorValues()).isNull();
+                    });
+        }
+
+        /**
+         * A ticket at its cap whose oldest plan run is no longer found in the window, because it left the window
+         * between the count and the read, is refused with the least wait, AgentRunConstant.MIN_RETRY_AFTER.
+         */
+        @Test
+        @DisplayName("A ticket at its cap whose oldest plan run just left the window is refused with the least wait")
+        void atTheCapWithTheOldestGone_isRefusedWithTheLeastWait() {
+            // Arrange: the ticket counts three plan runs, but the oldest is no longer in the window when it is read.
+            when(agentRunRepository.countByTicketIdAndKindAndCreatedAtAfter(ticketId, AgentRunKind.PLAN,
+                    NOW.minus(WINDOW))).thenReturn(3L);
+            when(agentRunRepository.findFirstByTicketIdAndKindAndCreatedAtAfterOrderByCreatedAtAsc(ticketId,
+                    AgentRunKind.PLAN, NOW.minus(WINDOW))).thenReturn(Optional.empty());
+
+            // Act: ask for a fourth plan run.
+            Throwable refusal = catchThrowable(() -> validator.ensurePlanRunCapNotReached(ticketId, agentId, 3, WINDOW,
+                    NOW));
+
+            // Assert: the refusal names the least wait.
+            assertThat(refusal).isInstanceOfSatisfying(TooManyRequestsException.class,
+                    (TooManyRequestsException exception) ->
+                            assertThat(exception.getRetryAfter()).isEqualTo(AgentRunConstant.MIN_RETRY_AFTER));
+        }
+
+        /**
+         * A ticket at its cap whose oldest plan run leaves the window in less than the least wait, here half a second,
+         * is refused with AgentRunConstant.MIN_RETRY_AFTER, so a client never retries at once.
+         */
+        @Test
+        @DisplayName("A ticket at its cap whose oldest plan run leaves within the least wait gets the least wait")
+        void oldestLeavingWithinTheLeastWait_isRefusedWithTheLeastWait() {
+            // Arrange: the ticket created three plan runs, the oldest of which leaves the window in half a second.
+            when(agentRunRepository.countByTicketIdAndKindAndCreatedAtAfter(ticketId, AgentRunKind.PLAN,
+                    NOW.minus(WINDOW))).thenReturn(3L);
+            when(agentRunRepository.findFirstByTicketIdAndKindAndCreatedAtAfterOrderByCreatedAtAsc(ticketId,
+                    AgentRunKind.PLAN, NOW.minus(WINDOW))).thenReturn(Optional.of(aPlanRunCreatedAt(
+                    NOW.minus(WINDOW).plus(Duration.ofMillis(500)))));
+
+            // Act: ask for a fourth plan run.
+            Throwable refusal = catchThrowable(() -> validator.ensurePlanRunCapNotReached(ticketId, agentId, 3, WINDOW,
+                    NOW));
+
+            // Assert: the refusal names the least wait, not the half second.
+            assertThat(refusal).isInstanceOfSatisfying(TooManyRequestsException.class,
+                    (TooManyRequestsException exception) ->
+                            assertThat(exception.getRetryAfter()).isEqualTo(AgentRunConstant.MIN_RETRY_AFTER));
+        }
+
+        /** A PLAN run of the ticket, created at the given time. */
+        private AgentRun aPlanRunCreatedAt(Instant createdAt) {
+            return AgentRun.builder().id(UUID.randomUUID()).ticketId(ticketId).kind(AgentRunKind.PLAN)
+                    .state(AgentRunState.FAILED).createdAt(createdAt).build();
+        }
+    }
+
+    @Nested
+    @DisplayName("Asking whether an assignment of an agent was made by a person")
+    class IsAssignedByAPerson {
+
+        /**
+         * An assignment made by a person passes, so the assigned agent may still be started.
+         */
+        @Test
+        @DisplayName("A person's assignment may start the agent")
+        void personsAssignment_isTrue() {
+            // Arrange: the assignment was made by a person.
+            UserKind actorKind = UserKind.HUMAN;
+
+            // Act: ask whether a person made the assignment.
+            boolean assignedByAPerson = validator.isAssignedByAPerson(actorKind, organizationId, ticketId, agentId);
+
+            // Assert: a person did.
+            assertThat(assignedByAPerson).isTrue();
+        }
+
+        /**
+         * An assignment made by an agent does not pass, so it starts no agent and agents cannot keep each other
+         * busy.
+         */
+        @Test
+        @DisplayName("An agent's assignment starts no agent")
+        void agentsAssignment_isFalse() {
+            // Arrange: the assignment was made by an agent.
+            UserKind actorKind = UserKind.AGENT;
+
+            // Act: ask whether a person made the assignment.
+            boolean assignedByAPerson = validator.isAssignedByAPerson(actorKind, organizationId, ticketId, agentId);
+
+            // Assert: no person did.
+            assertThat(assignedByAPerson).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("Asking whether an assigned agent may be started now")
+    class IsAssignedAgentStartable {
+
+        /**
+         * An agent for which the routine service found an owner to run for passes.
+         */
+        @Test
+        @DisplayName("An agent with an owner to run for may be started now")
+        void ownerFound_isTrue() {
+            // Arrange: the routine service found the owner the agent runs for.
+            UUID ownerUserId = UUID.randomUUID();
+
+            // Act: ask whether the agent may be started now.
+            boolean agentStartable = validator.isAssignedAgentStartable(ownerUserId, organizationId, ticketId,
+                    agentId);
+
+            // Assert: it may.
+            assertThat(agentStartable).isTrue();
+        }
+
+        /**
+         * A user for which the routine service found no owner to run for, such as a person or an agent without a
+         * routine, does not pass.
+         */
+        @Test
+        @DisplayName("A user without an owner to run for cannot be started")
+        void noOwner_isFalse() {
+            // Arrange: the routine service found no owner to run for.
+            UUID ownerUserId = null;
+
+            // Act: ask whether the agent may be started now.
+            boolean agentStartable = validator.isAssignedAgentStartable(ownerUserId, organizationId, ticketId,
+                    agentId);
+
+            // Assert: it may not.
+            assertThat(agentStartable).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("Asking whether the person who assigned an agent that cannot start expected a plan run")
+    class IsAssignerExpectingAPlanRun {
+
+        /**
+         * The assigner of an API agent, which an assignment never starts, expected no plan run, so the check is false.
+         */
+        @Test
+        @DisplayName("The assigner of an API agent expects no plan run")
+        void apiAgent_isFalse() {
+            // Arrange: the assigned agent runs as an API agent.
+            User agent = anAgentThatRunsIn(AgentFlow.API);
+
+            // Act: ask whether the assigner expected a plan run.
+            boolean assignerExpectsAPlanRun = validator.isAssignerExpectingAPlanRun(agent);
+
+            // Assert: they did not.
+            assertThat(assignerExpectsAPlanRun).isFalse();
+        }
+
+        /**
+         * The assigner of a ROUTINE agent, which an assignment starts, expected a plan run, so the check is true.
+         */
+        @Test
+        @DisplayName("The assigner of a ROUTINE agent expects a plan run")
+        void routineAgent_isTrue() {
+            // Arrange: the assigned agent runs through its routine.
+            User agent = anAgentThatRunsIn(AgentFlow.ROUTINE);
+
+            // Act: ask whether the assigner expected a plan run.
+            boolean assignerExpectsAPlanRun = validator.isAssignerExpectingAPlanRun(agent);
+
+            // Assert: they did.
+            assertThat(assignerExpectsAPlanRun).isTrue();
+        }
+
+        /**
+         * The assigner of a user that is no agent of the organization, passed as null, is treated as expecting a
+         * plan run, so the check is true and only a found API agent stays silent.
+         */
+        @Test
+        @DisplayName("The assigner of a user that is no agent of the organization is treated as expecting a plan run")
+        void agentNotFound_isTrue() {
+            // Arrange: the assigned user is no agent of the organization.
+            User agent = null;
+
+            // Act: ask whether the assigner expected a plan run.
+            boolean assignerExpectsAPlanRun = validator.isAssignerExpectingAPlanRun(agent);
+
+            // Assert: they did.
+            assertThat(assignerExpectsAPlanRun).isTrue();
+        }
+
+        /** An agent of the organization that runs in the given flow. */
+        private User anAgentThatRunsIn(AgentFlow flow) {
+            return User.builder().id(agentId).kind(UserKind.AGENT)
+                    .agentDetail(UserAgentDetail.builder().organizationId(organizationId).flow(flow).build())
+                    .build();
+        }
+    }
+
+    @Nested
+    @DisplayName("Asking whether the ticket an agent was assigned to is live in the organization")
+    class IsTicketToPlanFound {
+
+        /**
+         * A live ticket of the assignment's organization passes.
+         */
+        @Test
+        @DisplayName("A live ticket of the organization has something to plan")
+        void ticketFound_isTrue() {
+            // Arrange: the ticket is live in the organization.
+            AgentTicketView ticket = aTicketIn(AgentTicketStage.TODO);
+
+            // Act: ask whether the ticket was found.
+            boolean ticketFound = validator.isTicketToPlanFound(ticket, organizationId, ticketId, agentId);
+
+            // Assert: it was.
+            assertThat(ticketFound).isTrue();
+        }
+
+        /**
+         * A ticket that is deleted or of another organization, passed as null, does not pass.
+         */
+        @Test
+        @DisplayName("A deleted ticket, or one of another organization, has nothing to plan")
+        void ticketUnknown_isFalse() {
+            // Arrange: the ticket is deleted or belongs to another organization.
+            AgentTicketView ticket = null;
+
+            // Act: ask whether the ticket was found.
+            boolean ticketFound = validator.isTicketToPlanFound(ticket, organizationId, ticketId, agentId);
+
+            // Assert: it was not.
+            assertThat(ticketFound).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("Asking whether the ticket an agent was assigned to is in TODO")
+    class IsTicketInTodo {
+
+        /**
+         * A ticket in TODO passes, because a plan run starts from TODO.
+         */
+        @Test
+        @DisplayName("A plan run may start from a TODO ticket")
+        void todoTicket_isTrue() {
+            // Arrange: the ticket is in TODO.
+            AgentTicketView ticket = aTicketIn(AgentTicketStage.TODO);
+
+            // Act: ask whether the ticket is in TODO.
+            boolean ticketInTodo = validator.isTicketInTodo(ticket, agentId);
+
+            // Assert: it is.
+            assertThat(ticketInTodo).isTrue();
+        }
+
+        /**
+         * A ticket in any stage other than TODO does not pass, because a plan is made before the work begins.
+         */
+        @ParameterizedTest
+        @EnumSource(value = AgentTicketStage.class, names = "TODO", mode = EnumSource.Mode.EXCLUDE)
+        @DisplayName("A plan run never starts from a ticket outside TODO")
+        void ticketOutsideTodo_isFalse(AgentTicketStage stage) {
+            // Arrange: the ticket is in another stage than TODO.
+            AgentTicketView ticket = aTicketIn(stage);
+
+            // Act: ask whether the ticket is in TODO.
+            boolean ticketInTodo = validator.isTicketInTodo(ticket, agentId);
+
+            // Assert: it is not.
+            assertThat(ticketInTodo).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("Asking whether the ticket an agent was assigned to still waits for a plan")
+    class IsTicketWaitingForAPlan {
+
+        /**
+         * A ticket without an approved plan passes, because it still waits for one.
+         */
+        @Test
+        @DisplayName("A ticket without an approved plan still waits for one")
+        void noApprovedPlan_isTrue() {
+            // Arrange: a TODO ticket without an approved plan.
+            AgentTicketView ticket = aTicketIn(AgentTicketStage.TODO);
+
+            // Act: ask whether the ticket still waits for a plan.
+            boolean ticketWaitsForAPlan = validator.isTicketWaitingForAPlan(false, ticket, agentId);
+
+            // Assert: it does.
+            assertThat(ticketWaitsForAPlan).isTrue();
+        }
+
+        /**
+         * A ticket with an approved plan does not pass, because an approved plan is built, not planned again.
+         */
+        @Test
+        @DisplayName("A ticket with an approved plan is built, not planned again")
+        void approvedPlan_isFalse() {
+            // Arrange: a TODO ticket with an approved plan.
+            AgentTicketView ticket = aTicketIn(AgentTicketStage.TODO);
+
+            // Act: ask whether the ticket still waits for a plan.
+            boolean ticketWaitsForAPlan = validator.isTicketWaitingForAPlan(true, ticket, agentId);
+
+            // Assert: it does not.
+            assertThat(ticketWaitsForAPlan).isFalse();
+        }
+    }
+
+    /** A live ticket of the organization in the given stage. */
+    private AgentTicketView aTicketIn(AgentTicketStage stage) {
+        return new AgentTicketView(ticketId, "KZN-7", "Add export", null, stage, false, UUID.randomUUID(),
+                organizationId, false);
     }
 
     /** An agent's pull request on the ticket, opened by the given run. */

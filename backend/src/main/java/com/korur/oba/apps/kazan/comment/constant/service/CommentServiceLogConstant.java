@@ -16,4 +16,6 @@ public final class CommentServiceLogConstant {
     public static final String AGENT_COMMENT_CREATED = "Comment created in an agent's name: commentId={}, ticketId={}, agentUserId={}";
     public static final String COMMENT_UPDATED = "Comment updated: {}";
     public static final String COMMENT_DELETED = "Comment deleted: {}";
+    public static final String COMMENTS_LISTING = "Listing comments: boardId={}, ticketId={}";
+    public static final String COMMENTS_LISTED = "Comments listed: ticketId={}, count={}";
 }

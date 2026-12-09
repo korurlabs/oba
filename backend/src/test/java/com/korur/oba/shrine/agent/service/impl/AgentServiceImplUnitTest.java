@@ -134,7 +134,8 @@ class AgentServiceImplUnitTest {
 
     @BeforeEach
     void setUp() {
-        AgentHelper agentHelper = new AgentHelper(appAccessQueryService, auditLogMapper, auditService);
+        AgentHelper agentHelper = new AgentHelper(appAccessQueryService, auditLogMapper, auditService, userQueryService,
+                applicationEventPublisher, loggingService);
         AgentValidator agentValidator = new AgentValidator(userQueryService, loggingService);
         agentService = new AgentServiceImpl(userService, agentQueryService, organizationMemberService,
                 organizationMemberQueryService, appAccessService, apiTokenService, agentRoutineService, machineService,

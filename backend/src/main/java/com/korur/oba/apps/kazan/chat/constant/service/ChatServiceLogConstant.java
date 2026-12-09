@@ -28,6 +28,8 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_REACTION_ADDED = "Chat reaction added: message {}, user {}, emoji {}";
     public static final String CHAT_REACTION_REMOVED = "Chat reaction removed: message {}, user {}, emoji {}";
     public static final String CHAT_THREAD_CREATED = "Chat thread created: {} on message {}";
+    public static final String CHAT_THREAD_REPLYING = "Chat thread reply requested under message {} by {}";
+    public static final String CHAT_THREAD_REPLIED = "Chat thread reply posted: {} in thread {}";
     public static final String CHAT_THREAD_UPDATED = "Chat thread updated: {}. Auto-archive minutes: {}";
     public static final String CHAT_THREAD_STATUS_CHANGED = "Chat thread status changed: {} from {} to {} by {}";
     public static final String CHAT_THREAD_STATUS_UNCHANGED = "Chat thread status already {}: {}";

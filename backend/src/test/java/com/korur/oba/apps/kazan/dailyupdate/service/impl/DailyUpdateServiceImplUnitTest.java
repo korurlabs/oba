@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.dailyupdate.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -17,7 +18,9 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -26,6 +29,8 @@ import org.springframework.data.jpa.domain.Specification;
 
 // 3. Java SDK
 import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -37,8 +42,11 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.board.entity.Board;
 import com.korur.oba.apps.kazan.board.service.BoardMemberQueryService;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageCreateRequest;
+import com.korur.oba.apps.kazan.chat.dto.response.ChatMessageResponse;
+import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatMessageService;
+import com.korur.oba.apps.kazan.chat.service.ChatThreadService;
 import com.korur.oba.apps.kazan.dailyupdate.dto.request.DailyUpdateCreateRequest;
 import com.korur.oba.apps.kazan.dailyupdate.dto.request.DailyUpdateTicketRequest;
 import com.korur.oba.apps.kazan.dailyupdate.dto.request.DailyUpdateUpdateRequest;
@@ -96,6 +104,8 @@ class DailyUpdateServiceImplUnitTest {
     private ChatMessageService chatMessageService;
     @Mock
     private ChatChannelQueryService chatChannelQueryService;
+    @Mock
+    private ChatThreadService chatThreadService;
 
     private DailyUpdateServiceImpl service;
     private User user;
@@ -105,7 +115,7 @@ class DailyUpdateServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         LoggingService loggingService = new LoggingService();
-        DailyUpdateValidator validator = new DailyUpdateValidator(dailyUpdateRepository, loggingService);
+        DailyUpdateValidator validator = new DailyUpdateValidator(dailyUpdateRepository, null, null, loggingService);
         DailyUpdateMapperImpl mapper = new DailyUpdateMapperImpl(new TicketEmbeddedMapperImpl());
         DailyUpdateMapperHelper mapperHelper = new DailyUpdateMapperHelper(
                 ticketQueryService, mapper, new DailyUpdateSummaryRenderer(), validator, organizationMemberQueryService);
@@ -118,7 +128,9 @@ class DailyUpdateServiceImplUnitTest {
                 appAccessQueryService, businessCalendar, new SortResolver(new LoggingService()));
         service = new DailyUpdateServiceImpl(dailyUpdateRepository, queryService, validator, mapper, mapperHelper,
                 ticketService, organizationMemberQueryService, chatMessageService,
-                chatChannelQueryService, loggingService);
+                chatChannelQueryService, chatThreadService, new ChatTokenParser(), appAccessQueryService,
+                new BusinessCalendar(Clock.fixed(Instant.parse("2026-12-08T09:00:00Z"), ZoneOffset.UTC)),
+                loggingService);
 
         user = DailyUpdateMocks.user();
         board = DailyUpdateMocks.board("Fabrikam Board");
@@ -812,6 +824,371 @@ class DailyUpdateServiceImplUnitTest {
                     .isInstanceOf(NotFoundException.class);
 
             verify(dailyUpdateRepository, never()).deleteByIdWithoutRelations(any());
+        }
+    }
+
+    @Nested
+    @DisplayName("Posting an agent's notice under its root message of the day in the Updates channel")
+    class PostAgentNotice {
+
+        private static final String TICKET_KEY = "KZN-7";
+        private static final String NOTICE = "Plan v2 is waiting for approval";
+        private static final String LABEL = "Reviewer";
+        private static final String TODAY = "2026-12-08";
+
+        private final UUID updatesChannelId = UUID.randomUUID();
+        private final UUID reviewerId = UUID.randomUUID();
+        private final UUID rootId = UUID.randomUUID();
+
+        /** The chat's own parser, which reads the tokens of a stored message. */
+        private final ChatTokenParser chatParser = new ChatTokenParser();
+
+        /** The organization has an Updates channel. */
+        private void givenUpdatesChannel() {
+            when(chatChannelQueryService.findDailyUpdateChannelId(organizationId))
+                    .thenReturn(Optional.of(updatesChannelId));
+        }
+
+        /** The chat stores every root post as the same message, as a repeated send with the same nonce does. */
+        private void givenRootStored() {
+            ChatMessageResponse storedRoot = mock(ChatMessageResponse.class);
+            when(storedRoot.id()).thenReturn(rootId);
+            when(chatMessageService.postMessage(eq(user), eq(organizationId), any(ChatMessageCreateRequest.class),
+                    eq(List.of()))).thenReturn(storedRoot);
+        }
+
+        /** The chat stores every reply under the root. */
+        private void givenReplyStored() {
+            ChatMessageResponse storedReply = mock(ChatMessageResponse.class);
+            when(storedReply.id()).thenReturn(UUID.randomUUID());
+            when(chatThreadService.replyInThread(eq(user), eq(organizationId), eq(rootId), any(), any()))
+                    .thenReturn(storedReply);
+        }
+
+        /** The reviewer can read the Updates channel and may open Kazan, so the chat accepts a mention of them. */
+        private void givenTheReviewerCanReadTheChannelWithKazan() {
+            when(chatChannelQueryService.canRead(organizationId, reviewerId, updatesChannelId)).thenReturn(true);
+            when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN, List.of(reviewerId)))
+                    .thenReturn(Set.of(reviewerId));
+        }
+
+        /**
+         * The root of the day says whose updates of which day it is and carries a nonce of the agent and the
+         * business day. The reply leads with the label and a mention of each recipient, so nothing in the text can
+         * hide the mentions, and below them holds the ticket's key and the text, under a nonce of its own.
+         */
+        @Test
+        @DisplayName("The root names the day under the agent's nonce of the day; the reply leads with the label and the reviewer's mention, then the key and the text")
+        void readableRecipient_rootAndReplyHaveTheirShape() {
+            // Arrange
+            // The channel exists, and the reviewer can read it and may open Kazan.
+            givenUpdatesChannel();
+            givenTheReviewerCanReadTheChannelWithKazan();
+            // The chat stores the root and the reply.
+            givenRootStored();
+            givenReplyStored();
+
+            // Act: the agent posts the notice.
+            service.postAgentNotice(user, organizationId, TICKET_KEY, NOTICE, LABEL, List.of(reviewerId));
+
+            // Assert
+            // The root names the day in the Updates channel under the agent's nonce of the day.
+            ArgumentCaptor<ChatMessageCreateRequest> sentRoot =
+                    ArgumentCaptor.forClass(ChatMessageCreateRequest.class);
+            verify(chatMessageService).postMessage(eq(user), eq(organizationId), sentRoot.capture(), eq(List.of()));
+            ChatMessageCreateRequest root = sentRoot.getValue();
+            assertThat(root.content()).isEqualTo("Updates of " + TODAY);
+            assertThat(root.channelId()).isEqualTo(updatesChannelId);
+            assertThat(root.threadId()).isNull();
+            assertThat(root.clientNonce()).isEqualTo(user.getId() + ":" + TODAY);
+            // The reply goes under the root: the label and the mention first, then the key and the text.
+            ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+            ArgumentCaptor<String> nonce = ArgumentCaptor.forClass(String.class);
+            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(rootId), content.capture(),
+                    nonce.capture());
+            assertThat(content.getValue())
+                    .isEqualTo(LABEL + ": <@" + reviewerId + ">\n" + TICKET_KEY + ": " + NOTICE);
+            assertThat(nonce.getValue()).isNotEqualTo(root.clientNonce());
+            assertThat(UUID.fromString(nonce.getValue())).isNotNull();
+        }
+
+        /**
+         * The text can carry what the agent's session reported, so every token start in it is written as a
+         * look-alike: a member's token, the everyone token and a ticket token keep their shape for the reader but
+         * are no tokens. The reply then mentions only the recipients and refers to no ticket, which the chat would
+         * refuse the whole reply for when the agent cannot open it.
+         */
+        @Test
+        @DisplayName("User and ticket tokens in the text start with a look-alike, so only the recipients are mentioned")
+        void tokensInTheText_startWithALookAlike() {
+            // Arrange
+            // The channel exists, and the reviewer can read it and may open Kazan.
+            givenUpdatesChannel();
+            givenTheReviewerCanReadTheChannelWithKazan();
+            // The chat stores the root and the reply.
+            givenRootStored();
+            givenReplyStored();
+            // A text that mentions another member and everyone, and refers to a ticket.
+            UUID otherMemberId = UUID.randomUUID();
+            UUID ticketId = UUID.randomUUID();
+            String textWithTokens = "Session: https://claude.ai/<@" + otherMemberId + "> <@everyone> <#" + ticketId
+                    + ">";
+
+            // Act: the agent posts the notice.
+            service.postAgentNotice(user, organizationId, TICKET_KEY, textWithTokens, LABEL, List.of(reviewerId));
+
+            // Assert: each token of the text starts with the look-alike, and the reviewer is the only mention.
+            ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(rootId), content.capture(),
+                    any());
+            assertThat(content.getValue()).isEqualTo(LABEL + ": <@" + reviewerId + ">\n" + TICKET_KEY
+                    + ": Session: https://claude.ai/‹@" + otherMemberId + "> ‹@everyone> ‹#" + ticketId + ">");
+        }
+
+        /**
+         * A session link can wrap a token in a second pair of brackets, such as "<<@everyone>>". With every token
+         * start written as a look-alike, neither pair forms a token, so the chat reads only the recipients' mentions
+         * in the reply.
+         */
+        @Test
+        @DisplayName("Everyone and here in doubled brackets mention nobody, so only the recipients are mentioned")
+        void everyoneAndHereInDoubledBrackets_mentionOnlyTheRecipients() {
+            // Arrange
+            // The channel exists, and the reviewer can read it and may open Kazan.
+            givenUpdatesChannel();
+            givenTheReviewerCanReadTheChannelWithKazan();
+            // The chat stores the root and the reply.
+            givenRootStored();
+            givenReplyStored();
+            // A session link that wraps the everyone and here tokens in a second pair of brackets.
+            String textWithDoubledBrackets = "Session: https://s/<<@everyone>> https://s/<<@here>>";
+
+            // Act: the agent posts the notice.
+            service.postAgentNotice(user, organizationId, TICKET_KEY, textWithDoubledBrackets, LABEL,
+                    List.of(reviewerId));
+
+            // Assert: the chat reads the reviewer's mention and nothing else in the reply.
+            ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(rootId), content.capture(),
+                    any());
+            assertThat(chatParser.parse(content.getValue()))
+                    .isEqualTo(new ChatTokenParser.ChatTokens(List.of(reviewerId), false, false, List.of()));
+        }
+
+        /**
+         * Tokens inside an inline code span are no tokens, but a cut that drops the span's closing backtick ends the
+         * code, and the chat would read them. With every token start written as a look-alike, the cut text holds no
+         * token, so the chat reads only the recipients' mentions in the reply.
+         */
+        @Test
+        @DisplayName("A cut that drops a code span's closing backtick leaves no token, so only the recipients are mentioned")
+        void cutThatOpensACodeSpan_mentionsOnlyTheRecipients() {
+            // Arrange
+            // The channel exists, and the reviewer can read it and may open Kazan.
+            givenUpdatesChannel();
+            givenTheReviewerCanReadTheChannelWithKazan();
+            // The chat stores the root and the reply.
+            givenRootStored();
+            givenReplyStored();
+            // A code span with a member's, the everyone and a ticket token that closes only after the chat's limit.
+            String textWithALongCodeSpan = "`<@" + UUID.randomUUID() + "> <@everyone> <#" + UUID.randomUUID() + "> "
+                    + "x".repeat(2000) + "`";
+
+            // Act: the agent posts the notice.
+            service.postAgentNotice(user, organizationId, TICKET_KEY, textWithALongCodeSpan, LABEL,
+                    List.of(reviewerId));
+
+            // Assert
+            ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(rootId), content.capture(),
+                    any());
+            // The text was cut before the closing backtick, so the code span is open.
+            assertThat(content.getValue()).endsWith("x…");
+            // The chat reads the reviewer's mention and nothing else in the reply.
+            assertThat(chatParser.parse(content.getValue()))
+                    .isEqualTo(new ChatTokenParser.ChatTokens(List.of(reviewerId), false, false, List.of()));
+        }
+
+        /**
+         * A ticket's key starts with its board's prefix, which may hold any characters, so every token start in the
+         * key is written as a look-alike too. The chat then reads only the recipients' mentions in the reply.
+         */
+        @Test
+        @DisplayName("A ticket key holding the here token mentions nobody, so only the recipients are mentioned")
+        void ticketKeyHoldingTheHereToken_mentionsOnlyTheRecipients() {
+            // Arrange
+            // The channel exists, and the reviewer can read it and may open Kazan.
+            givenUpdatesChannel();
+            givenTheReviewerCanReadTheChannelWithKazan();
+            // The chat stores the root and the reply.
+            givenRootStored();
+            givenReplyStored();
+            // A ticket on a board whose prefix is the here token.
+            String keyWithTheHereToken = "<@here>-7";
+
+            // Act: the agent posts the notice.
+            service.postAgentNotice(user, organizationId, keyWithTheHereToken, NOTICE, LABEL, List.of(reviewerId));
+
+            // Assert
+            ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(rootId), content.capture(),
+                    any());
+            // The key keeps its shape for the reader.
+            assertThat(content.getValue()).contains("\n‹@here>-7: " + NOTICE);
+            // The chat reads the reviewer's mention and nothing else in the reply.
+            assertThat(chatParser.parse(content.getValue()))
+                    .isEqualTo(new ChatTokenParser.ChatTokens(List.of(reviewerId), false, false, List.of()));
+        }
+
+        /**
+         * A text longer than the chat accepts in one message is cut and ends with an ellipsis, so the reply is
+         * exactly as long as the chat allows and still holds the mention and the key.
+         */
+        @Test
+        @DisplayName("A text too long for one chat message is cut with an ellipsis, and the mention and the key stay")
+        void textTooLong_isCutToFitOneMessage() {
+            // Arrange
+            // The channel exists, and the reviewer can read it and may open Kazan.
+            givenUpdatesChannel();
+            givenTheReviewerCanReadTheChannelWithKazan();
+            // The chat stores the root and the reply.
+            givenRootStored();
+            givenReplyStored();
+            // A text as long as a whole chat message.
+            String longText = "x".repeat(2000);
+
+            // Act: the agent posts the notice.
+            service.postAgentNotice(user, organizationId, TICKET_KEY, longText, LABEL, List.of(reviewerId));
+
+            // Assert: the reply fills the chat's 2000 characters: the mention, the key, the cut text and the ellipsis.
+            ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(rootId), content.capture(),
+                    any());
+            String replyBeforeTheText = LABEL + ": <@" + reviewerId + ">\n" + TICKET_KEY + ": ";
+            assertThat(content.getValue()).isEqualTo(
+                    replyBeforeTheText + "x".repeat(2000 - replyBeforeTheText.length() - 1) + "…");
+        }
+
+        /** Without an Updates channel there is nowhere to post, so nothing is posted and nobody is checked. */
+        @Test
+        @DisplayName("Without an Updates channel nothing is posted")
+        void noUpdatesChannel_postsNothing() {
+            // Arrange: the organization has no Updates channel.
+            when(chatChannelQueryService.findDailyUpdateChannelId(organizationId)).thenReturn(Optional.empty());
+
+            // Act: the agent posts the notice.
+            service.postAgentNotice(user, organizationId, TICKET_KEY, NOTICE, LABEL, List.of(reviewerId));
+
+            // Assert: no reader is checked and nothing is posted.
+            verify(chatChannelQueryService, never()).canRead(any(), any(), any());
+            verifyNoInteractions(chatMessageService, chatThreadService);
+        }
+
+        /** A recipient who cannot read the Updates channel is left out of the mentions, and the others stay. */
+        @Test
+        @DisplayName("A recipient who cannot read the Updates channel is not mentioned")
+        void unreadableRecipient_isLeftOut() {
+            // Arrange
+            // The channel exists, and the reviewer can read it and may open Kazan.
+            UUID outsiderId = UUID.randomUUID();
+            givenUpdatesChannel();
+            givenTheReviewerCanReadTheChannelWithKazan();
+            // The other recipient cannot read the channel.
+            when(chatChannelQueryService.canRead(organizationId, outsiderId, updatesChannelId)).thenReturn(false);
+            // The chat stores the root and the reply.
+            givenRootStored();
+            givenReplyStored();
+
+            // Act: the agent posts the notice for both.
+            service.postAgentNotice(user, organizationId, TICKET_KEY, NOTICE, LABEL, List.of(reviewerId, outsiderId));
+
+            // Assert: only the reviewer is mentioned.
+            ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(rootId), content.capture(),
+                    any());
+            assertThat(content.getValue()).startsWith(LABEL + ": <@" + reviewerId + ">\n");
+            assertThat(content.getValue()).doesNotContain(outsiderId.toString());
+        }
+
+        /**
+         * A reader of the Updates channel who may not open Kazan is left out of the mentions, because the chat
+         * refuses a mention of such a person and would refuse the notice for everyone; the others stay.
+         */
+        @Test
+        @DisplayName("A reader of the Updates channel who may not open Kazan is not mentioned")
+        void readerWithoutKazan_isLeftOut() {
+            // Arrange
+            // The channel exists, and both the reviewer and an admin can read it.
+            UUID adminWithoutKazanId = UUID.randomUUID();
+            givenUpdatesChannel();
+            when(chatChannelQueryService.canRead(organizationId, reviewerId, updatesChannelId)).thenReturn(true);
+            when(chatChannelQueryService.canRead(organizationId, adminWithoutKazanId, updatesChannelId))
+                    .thenReturn(true);
+            // Only the reviewer may open Kazan.
+            when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN,
+                    List.of(reviewerId, adminWithoutKazanId))).thenReturn(Set.of(reviewerId));
+            // The chat stores the root and the reply.
+            givenRootStored();
+            givenReplyStored();
+
+            // Act: the agent posts the notice for both.
+            service.postAgentNotice(user, organizationId, TICKET_KEY, NOTICE, LABEL,
+                    List.of(reviewerId, adminWithoutKazanId));
+
+            // Assert: only the reviewer is mentioned.
+            ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(rootId), content.capture(),
+                    any());
+            assertThat(content.getValue()).startsWith(LABEL + ": <@" + reviewerId + ">\n");
+            assertThat(content.getValue()).doesNotContain(adminWithoutKazanId.toString());
+        }
+
+        /**
+         * When no recipient can read the Updates channel, the notice tells nobody, so nothing is posted and nobody's
+         * Kazan access is read.
+         */
+        @Test
+        @DisplayName("When no recipient can read the Updates channel nothing is posted")
+        void noRecipientCanRead_postsNothing() {
+            // Arrange: the channel exists, and the reviewer cannot read it.
+            givenUpdatesChannel();
+            when(chatChannelQueryService.canRead(organizationId, reviewerId, updatesChannelId)).thenReturn(false);
+
+            // Act: the agent posts the notice.
+            service.postAgentNotice(user, organizationId, TICKET_KEY, NOTICE, LABEL, List.of(reviewerId));
+
+            // Assert: no Kazan access is read and nothing is posted.
+            verifyNoInteractions(appAccessQueryService, chatMessageService, chatThreadService);
+        }
+
+        /**
+         * Two notices of the same agent on the same day send the root under the same nonce, so the chat returns
+         * the stored root the second time, and both replies go under that one root.
+         */
+        @Test
+        @DisplayName("Two notices on the same day reuse the root of the day")
+        void sameDay_reusesTheRoot() {
+            // Arrange
+            // The channel exists, and the reviewer can read it and may open Kazan.
+            givenUpdatesChannel();
+            givenTheReviewerCanReadTheChannelWithKazan();
+            // The chat answers both root sends with the same root, and stores each reply.
+            givenRootStored();
+            givenReplyStored();
+
+            // Act: two notices on the same day.
+            service.postAgentNotice(user, organizationId, TICKET_KEY, NOTICE, LABEL, List.of(reviewerId));
+            service.postAgentNotice(user, organizationId, "KZN-8", NOTICE, LABEL, List.of(reviewerId));
+
+            // Assert: both root sends carry the same nonce, and both replies go under the same root.
+            ArgumentCaptor<ChatMessageCreateRequest> sentRoots =
+                    ArgumentCaptor.forClass(ChatMessageCreateRequest.class);
+            verify(chatMessageService, times(2)).postMessage(eq(user), eq(organizationId), sentRoots.capture(),
+                    eq(List.of()));
+            List<ChatMessageCreateRequest> roots = sentRoots.getAllValues();
+            assertThat(roots.get(1).clientNonce()).isEqualTo(roots.get(0).clientNonce());
+            verify(chatThreadService, times(2)).replyInThread(eq(user), eq(organizationId),
+                    eq(rootId), any(), any());
         }
     }
 }

@@ -202,7 +202,12 @@
     },
     "tabs": {
       "details": "Detaylar",
-      "attachments": "Ekler"
+      "attachments": "Ekler",
+      "comments": "Yorumlar"
+    },
+    "comments": {
+      "empty": "Henüz yorum yok.",
+      "loadError": "Yorumlar yüklenemedi."
     },
     "status": {
       "TODO": "Yapılacak",

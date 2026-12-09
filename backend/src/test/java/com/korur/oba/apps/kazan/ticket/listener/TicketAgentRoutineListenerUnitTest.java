@@ -52,11 +52,12 @@ class TicketAgentRoutineListenerUnitTest {
 
     private final UUID organizationId = UUID.randomUUID();
     private final UUID ticketId = UUID.randomUUID();
+    private final UUID actorId = UUID.randomUUID();
 
     /**
      * Every agent among the added assignees is published, in the order added, as one agent ticket assigned event with
-     * the ticket and the HUMAN actor kind, and the person among them gets no event. Agent work reads the ticket
-     * itself, so the event carries no ticket fields.
+     * the ticket, the HUMAN actor kind and the person who made the change, and the person among them gets no event.
+     * Agent work reads the ticket itself, so the event carries no ticket fields.
      */
     @Test
     void onTicketAssigneesAdded_everyAddedAgent_isPublishedInOrderWithTheTicketAndTheActorKind() {
@@ -174,11 +175,11 @@ class TicketAgentRoutineListenerUnitTest {
     }
 
     private TicketAssigneesAddedEvent added(List<UUID> userIds, List<UUID> agentIds, UserKind actorKind) {
-        return new TicketAssigneesAddedEvent(organizationId, ticketId, TICKET_KEY, userIds, agentIds,
-                UUID.randomUUID(), actorKind);
+        return new TicketAssigneesAddedEvent(organizationId, ticketId, TICKET_KEY, userIds, agentIds, actorId,
+                actorKind);
     }
 
     private AgentTicketAssignedEvent assigned(UUID assigneeUserId, UserKind actorKind) {
-        return new AgentTicketAssignedEvent(organizationId, ticketId, assigneeUserId, actorKind);
+        return new AgentTicketAssignedEvent(organizationId, ticketId, assigneeUserId, actorKind, actorId);
     }
 }

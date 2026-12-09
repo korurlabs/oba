@@ -377,14 +377,18 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                 loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.FIX_CAP_REACHED,
                         id, pullRequest.getNumber(), pullRequest.getFixRunsUsed());
                 UUID agentUserId = findAgentWhoOpenedThePullRequest(pullRequest);
-                // The ticket is moved and commented in the agent's name; when the run that opened the pull
-                // request is gone, there is no name to write in and only the log above records the cap.
+                // The ticket is moved and commented in the agent's name, and the owner, who takes over, is told
+                // directly; when the run that opened the pull request is gone, there is no name to write in and
+                // only the log above records the cap.
                 if (agentUserId != null) {
+                    String fixRunsUsed = String.format(AgentPullRequestConstant.COMMENT_FIX_RUNS_USED,
+                            pullRequest.getNumber(), pullRequest.getFixRunsUsed());
                     agentRunTicketReporter.move(pullRequest.getOrganizationId(), pullRequest.getTicketId(),
                             agentUserId, AgentPullRequestConstant.STATUSES_RESET_TO_TODO, AgentTicketStage.TODO);
                     agentRunTicketReporter.comment(pullRequest.getOrganizationId(), agentUserId,
-                            pullRequest.getTicketId(), String.format(AgentPullRequestConstant.COMMENT_FIX_RUNS_USED,
-                                    pullRequest.getNumber(), pullRequest.getFixRunsUsed()));
+                            pullRequest.getTicketId(), fixRunsUsed);
+                    agentRunTicketReporter.notifyOwner(pullRequest.getOrganizationId(), agentUserId,
+                            pullRequest.getTicketId(), fixRunsUsed);
                 }
             }
             // A push past the cap still counts, but the ticket went back to TODO on the push that reached it and
@@ -557,7 +561,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
 
     /**
      * Moves the ticket of a pull request closed without a merge back from IN_PROGRESS or IN_REVIEW to TODO in the
-     * agent's name, so a person picks it up again.
+     * agent's name, so a person picks it up again, and tells the agent's owner directly, because a ticket comment
+     * alone reaches nobody.
      *
      * @param agentUserId the agent whose run opened the pull request; null when that run is gone
      */
@@ -569,6 +574,9 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         }
         agentRunTicketReporter.move(pullRequest.getOrganizationId(), pullRequest.getTicketId(), agentUserId,
                 AgentPullRequestConstant.STATUSES_RESET_TO_TODO, AgentTicketStage.TODO);
+        // The owner picks the ticket up again, so the agent tells the owner that its pull request was closed.
+        agentRunTicketReporter.notifyOwner(pullRequest.getOrganizationId(), agentUserId, pullRequest.getTicketId(),
+                String.format(AgentPullRequestConstant.COMMENT_CLOSED, pullRequest.getNumber()));
     }
 
     /**
