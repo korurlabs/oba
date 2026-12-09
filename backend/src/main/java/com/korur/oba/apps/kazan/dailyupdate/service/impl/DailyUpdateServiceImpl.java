@@ -245,8 +245,8 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
 
     /**
      * The agent's root message of today, the business day, in the Updates channel; null when no notice is posted.
-     * The first notice of the day posts it; the client nonce is the same all day, so each later notice gets the
-     * stored root back from the chat.
+     * The first notice of the day posts it. The client nonce is {@link DailyUpdateConstant#AGENT_NOTICE_ROOT_NONCE}
+     * of the agent and the day, the same all day, so each later notice gets the stored root back from the chat.
      */
     private UUID postTodaysRoot(boolean noticeToPost, User agent, UUID organizationId, UUID updatesChannelId) {
         // A skipped notice needs no root.
@@ -254,8 +254,10 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
             return null;
         }
         LocalDate today = businessCalendar.today();
+        // The agent and the day name the root, so every notice of the agent today sends the same root.
+        String todaysRootNonce = String.format(DailyUpdateConstant.AGENT_NOTICE_ROOT_NONCE, agent.getId(), today);
         return chatMessageService.postMessage(agent, organizationId,
-                dailyUpdateMapper.toAgentNoticeRootRequest(agent.getId(), today, updatesChannelId), List.of()).id();
+                dailyUpdateMapper.toAgentNoticeRootRequest(today, todaysRootNonce, updatesChannelId), List.of()).id();
     }
 
     /**

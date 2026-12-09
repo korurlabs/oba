@@ -52,7 +52,7 @@ import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummar
  * chat validates like any message.
  */
 @Mapper(componentModel = "spring", injectionStrategy = InjectionStrategy.CONSTRUCTOR,
-        uses = { TicketEmbeddedMapper.class }, imports = { DailyUpdateConstant.class })
+        uses = { TicketEmbeddedMapper.class })
 public interface DailyUpdateMapper {
 
     /**
@@ -92,22 +92,21 @@ public interface DailyUpdateMapper {
     /**
      * Builds the chat send request of an agent's root message of a business day in the Updates channel, which
      * the agent's notices of that day reply under. The text is {@link DailyUpdateConstant#AGENT_NOTICE_ROOT} with
-     * the day. The client nonce is {@link DailyUpdateConstant#AGENT_NOTICE_ROOT_NONCE} of the agent and the day,
-     * so every notice of that day sends the same root and the chat answers a repeated send with the stored one.
+     * the day, written by {@link #toAgentNoticeRootContent(LocalDate)}. The client nonce is the same for every
+     * notice of the agent on that day, so the chat answers a repeated send with the stored root.
      *
-     * @param agentUserId the agent, the author of the root
      * @param day         the business day the root gathers
+     * @param clientNonce {@link DailyUpdateConstant#AGENT_NOTICE_ROOT_NONCE} of the agent and the day
      * @param channelId   the organization's Updates channel
      */
-    @Mapping(target = "content", expression = "java(String.format(DailyUpdateConstant.AGENT_NOTICE_ROOT, day))")
+    @Mapping(target = "content", source = "day", qualifiedByName = "toAgentNoticeRootContent")
     @Mapping(target = "channelId", source = "channelId")
     @Mapping(target = "threadId", ignore = true)
     @Mapping(target = "replyToMessageId", ignore = true)
     @Mapping(target = "dailyUpdateId", ignore = true)
     @Mapping(target = "pullRequestShareId", ignore = true)
-    @Mapping(target = "clientNonce",
-            expression = "java(String.format(DailyUpdateConstant.AGENT_NOTICE_ROOT_NONCE, agentUserId, day))")
-    ChatMessageCreateRequest toAgentNoticeRootRequest(UUID agentUserId, LocalDate day, UUID channelId);
+    @Mapping(target = "clientNonce", source = "clientNonce")
+    ChatMessageCreateRequest toAgentNoticeRootRequest(LocalDate day, String clientNonce, UUID channelId);
 
     /**
      * Replaces focus and questions with the edit request's values; the request
@@ -302,5 +301,14 @@ public interface DailyUpdateMapper {
     @Named("stripToNull")
     default String stripToNull(String value) {
         return value == null || value.isBlank() ? null : value.strip();
+    }
+
+    /**
+     * Writes the text of an agent's root message of a business day: {@link DailyUpdateConstant#AGENT_NOTICE_ROOT}
+     * with the day as YYYY-MM-DD.
+     */
+    @Named("toAgentNoticeRootContent")
+    default String toAgentNoticeRootContent(LocalDate day) {
+        return String.format(DailyUpdateConstant.AGENT_NOTICE_ROOT, day);
     }
 }
