@@ -12,6 +12,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -76,6 +77,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -351,6 +353,24 @@ class RepositoryPackServiceImplUnitTest {
         when(validationQueryService.validateComposition(composition.toCandidate())).thenReturn(List.of());
     }
 
+    /** A connect request for the remote that chooses these packs, each at the root, in this order. */
+    private RepositoryCreateRequest aConnectChoosing(UUID... packIds) {
+        List<RepositoryPackItemRequest> chosenPacks = new ArrayList<>();
+        // Every chosen pack goes at the root.
+        for (UUID packId : packIds) {
+            chosenPacks.add(new RepositoryPackItemRequest(packId, null));
+        }
+        return new RepositoryCreateRequest("https://github.com/o/r", null, chosenPacks);
+    }
+
+    /** The connect adds the repository, which composes the given mounts into the given composition, and that composition breaks no rule. */
+    private void theNewRepositoryComposesTheMountsInto(RepositoryCreateRequest request, List<PackMountInternal> mounts,
+            CompositionInternal composition) {
+        when(repositoryService.createRepository(actor, organizationId, request)).thenReturn(aConnectedRepository());
+        when(composer.compose(organizationId, repositoryId, mounts, Map.of())).thenReturn(composition);
+        when(validationQueryService.validateComposition(composition.toCandidate())).thenReturn(List.of());
+    }
+
     @Nested
     @DisplayName("Connecting a repository with its first release")
     class CreateRepository {
@@ -428,7 +448,7 @@ class RepositoryPackServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("When nothing is approved, the connect is refused after the required packs are locked, and nothing is added")
+        @DisplayName("When nothing is approved, the connect is refused after the composed packs are locked, and nothing is added")
         void nothingApproved_isRefusedAfterTheLocksAndNothingIsAdded() {
             // Arrange
             // The organization requires two packs.
@@ -487,6 +507,165 @@ class RepositoryPackServiceImplUnitTest {
 
             // Assert: the connect fails as an unexpected error, which rolls the repository back.
             assertEquals(ExceptionInternalError.UNEXPECTED.getCode(), failure.getErrorCode());
+        }
+
+        @Test
+        @DisplayName("The required and the chosen packs are locked together in id order before the repository is added")
+        void requiredAndChosenPacks_areLockedTogetherInIdOrderBeforeTheRepositoryIsAdded() {
+            // Arrange
+            // The organization requires the pack with the higher id, and the owner chooses the one with the lower id.
+            anOrganizationWhoseRequiredPacksAre(high);
+            RepositoryCreateRequest request = aConnectChoosing(low.getId());
+            UUID firstComposedVersion = UUID.randomUUID();
+            theNewRepositoryComposesTheMountsInto(request, atRoot(low.getId()),
+                    composition(List.of(Version.builder().id(firstComposedVersion).build())));
+            when(releaseService.releaseRepository(organizationId, repositoryId, firstComposedVersion))
+                    .thenReturn(Optional.of(Release.builder().id(UUID.randomUUID()).number(1).build()));
+
+            // Act: the owner connects the repository with the chosen pack.
+            service.createRepository(actor, organizationId, request);
+
+            // Assert: the lower id is locked first, both before the repository is added, and the approved check sees both.
+            InOrder lockOrder = inOrder(releaseService, releaseValidator, repositoryService);
+            lockOrder.verify(releaseService).lockOwner(low.getId());
+            lockOrder.verify(releaseService).lockOwner(high.getId());
+            lockOrder.verify(releaseValidator).ensureAnyPackApproved(actor, organizationId, Set.of(low.getId(), high.getId()));
+            lockOrder.verify(repositoryService).createRepository(actor, organizationId, request);
+        }
+
+        @Test
+        @DisplayName("A pack that is both required and chosen is locked once")
+        void packBothRequiredAndChosen_isLockedOnce() {
+            // Arrange: the organization requires a pack that the owner also chooses.
+            anOrganizationWhoseRequiredPacksAre(low);
+            RepositoryCreateRequest request = aConnectChoosing(low.getId());
+            UUID firstComposedVersion = UUID.randomUUID();
+            theNewRepositoryComposesTheMountsInto(request, atRoot(low.getId()),
+                    composition(List.of(Version.builder().id(firstComposedVersion).build())));
+            when(releaseService.releaseRepository(organizationId, repositoryId, firstComposedVersion))
+                    .thenReturn(Optional.of(Release.builder().id(UUID.randomUUID()).number(1).build()));
+
+            // Act: the owner connects the repository.
+            service.createRepository(actor, organizationId, request);
+
+            // Assert: the pack is locked once and the approved check sees it once.
+            verify(releaseService, times(1)).lockOwner(low.getId());
+            verify(releaseValidator).ensureAnyPackApproved(actor, organizationId, Set.of(low.getId()));
+        }
+
+        @Test
+        @DisplayName("The chosen packs are stored in request order and composed as the repository's mounts")
+        void chosenPacks_areStoredInRequestOrderAndComposedAsTheMounts() {
+            // Arrange
+            // The owner chooses the higher-id pack at the root and the lower-id pack in a folder.
+            RepositoryCreateRequest request = new RepositoryCreateRequest("https://github.com/o/r", null,
+                    List.of(new RepositoryPackItemRequest(high.getId(), null), new RepositoryPackItemRequest(low.getId(), "services/api")));
+            List<PackMountInternal> mounts = List.of(PackMountInternal.atRoot(high.getId()), new PackMountInternal(low.getId(), "services/api"));
+            UUID firstComposedVersion = UUID.randomUUID();
+            theNewRepositoryComposesTheMountsInto(request, mounts, composition(List.of(Version.builder().id(firstComposedVersion).build())));
+            when(releaseService.releaseRepository(organizationId, repositoryId, firstComposedVersion))
+                    .thenReturn(Optional.of(Release.builder().id(UUID.randomUUID()).number(1).build()));
+
+            // Act: the owner connects the repository.
+            service.createRepository(actor, organizationId, request);
+
+            // Assert: the rows are written after the repository, in request order with their folders, and compose receives the same mounts.
+            InOrder writeOrder = inOrder(repositoryService, releaseService, repositoryPackRepository, composer);
+            writeOrder.verify(repositoryService).createRepository(actor, organizationId, request);
+            writeOrder.verify(releaseService).lockReleases(repositoryId);
+            writeOrder.verify(repositoryPackRepository).deleteByRepositoryId(repositoryId);
+            ArgumentCaptor<List<RepositoryPack>> rows = ArgumentCaptor.captor();
+            writeOrder.verify(repositoryPackRepository).saveAll(rows.capture());
+            writeOrder.verify(composer).compose(organizationId, repositoryId, mounts, Map.of());
+            assertEquals(List.of(high.getId(), low.getId()), rows.getValue().stream().map(RepositoryPack::getPackId).toList());
+            assertEquals(List.of(0, 1), rows.getValue().stream().map(RepositoryPack::getPosition).toList());
+            assertEquals(Arrays.asList(null, "services/api"), rows.getValue().stream().map(RepositoryPack::getRootPath).toList());
+        }
+
+        @Test
+        @DisplayName("A chosen pack the organization does not have is refused as not found before anything is checked or written")
+        void unknownChosenPack_isRefusedAsNotFoundAndNoRepositoryIsAdded() {
+            // Arrange: the owner chooses a pack id the organization does not have.
+            RepositoryCreateRequest request = aConnectChoosing(UUID.randomUUID());
+
+            // Act: the owner connects the repository.
+            assertThrows(NotFoundException.class, () -> service.createRepository(actor, organizationId, request));
+
+            // Assert: the refusal comes before the approved check, and no repository or pack row is written.
+            verify(releaseValidator, never()).ensureAnyPackApproved(any(), any(), any());
+            verify(repositoryService, never()).createRepository(any(), any(), any());
+            verify(repositoryPackRepository, never()).saveAll(any());
+        }
+
+        @Test
+        @DisplayName("A deleted chosen pack is refused as not found")
+        void deletedChosenPack_isRefusedAsNotFound() {
+            // Arrange: the owner chooses a pack that was deleted.
+            low.setDeletedAt(Instant.now());
+            RepositoryCreateRequest request = aConnectChoosing(low.getId());
+
+            // Act: the owner connects the repository.
+            assertThrows(NotFoundException.class, () -> service.createRepository(actor, organizationId, request));
+
+            // Assert: no repository is added.
+            verify(repositoryService, never()).createRepository(any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("A pack chosen twice is refused as a duplicate and no repository is added")
+        void packChosenTwice_isRefusedAsADuplicateAndNoRepositoryIsAdded() {
+            // Arrange: the owner chooses the same pack twice.
+            RepositoryCreateRequest request = aConnectChoosing(low.getId(), low.getId());
+
+            // Act: the owner connects the repository.
+            assertThrows(ValidationException.class, () -> service.createRepository(actor, organizationId, request));
+
+            // Assert: the refusal names the duplicate rule, and no repository is added.
+            verify(validationQueryService).requireValid(argThat(violations -> violations.size() == 1
+                    && violations.get(0).rule() == ViolationRule.PACK_DUPLICATE));
+            verify(repositoryService, never()).createRepository(any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("A chosen pack in a folder of the delivered config is refused, which rolls the repository back before any pack row is written")
+        void chosenPackInAReservedFolder_isRefusedBeforeAnyRowIsWritten() {
+            // Arrange: the owner chooses a pack mounted in a reserved folder, and the repository would be added.
+            RepositoryCreateRequest request = new RepositoryCreateRequest("https://github.com/o/r", null,
+                    List.of(new RepositoryPackItemRequest(low.getId(), ".agents/x")));
+            when(repositoryService.createRepository(actor, organizationId, request)).thenReturn(aConnectedRepository());
+
+            // Act: the owner connects the repository.
+            ValidationException refusal = assertThrows(ValidationException.class,
+                    () -> service.createRepository(actor, organizationId, request));
+
+            // Assert: the folder is refused, and no pack row, composition or release follows.
+            assertEquals(ExceptionDomainKayaError.PACK_MOUNT_INVALID.getCode(), refusal.getErrorCode());
+            verify(repositoryPackRepository, never()).saveAll(any());
+            verify(composer, never()).compose(any(), any(), anyList(), any());
+            verify(releaseService, never()).releaseRepository(any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("A connect with an empty pack list reads and writes no pack list, as a connect without one does")
+        void emptyPackList_readsAndWritesNoPackList() {
+            // Arrange
+            // The organization requires one approved pack, and the owner sends an empty list.
+            anOrganizationWhoseRequiredPacksAre(low);
+            RepositoryCreateRequest request = new RepositoryCreateRequest("https://github.com/o/r", null, List.of());
+            UUID firstComposedVersion = UUID.randomUUID();
+            theNewRepositoryComposesTheMountsInto(request, List.of(), composition(List.of(Version.builder().id(firstComposedVersion).build())));
+            when(releaseService.releaseRepository(organizationId, repositoryId, firstComposedVersion))
+                    .thenReturn(Optional.of(Release.builder().id(UUID.randomUUID()).number(1).build()));
+
+            // Act: the owner connects the repository.
+            service.createRepository(actor, organizationId, request);
+
+            // Assert: no chosen pack is resolved and no pack row is written, and the required pack alone is composed.
+            verify(packQueryService, never()).getEntitiesByIds(any(), any());
+            verify(repositoryPackRepository, never()).deleteByRepositoryId(any());
+            verify(repositoryPackRepository, never()).saveAll(any());
+            verify(composer).compose(organizationId, repositoryId, List.of(), Map.of());
+            verify(releaseValidator).ensureAnyPackApproved(actor, organizationId, Set.of(low.getId()));
         }
     }
 }

@@ -94,6 +94,29 @@ class RepositoryCreateIT extends AbstractVersionIT {
                 + "WHERE p.organization_id = ?", tenant.organization().getId());
     }
 
+    /** A pack of this organization, not required, with one approved version. */
+    private UUID anApprovedChosenPack() {
+        return packWith("korur-" + uniqueSuffix(), "AGENTS.md", "# Korur\n");
+    }
+
+    /** The body of a connect request for the remote that chooses these packs, each at the root. */
+    private static String aConnectRequestChoosing(String remoteUrl, UUID... packIds) {
+        StringBuilder items = new StringBuilder();
+        // Every chosen pack becomes one item of the list.
+        for (int index = 0; index < packIds.length; index++) {
+            if (index > 0) {
+                items.append(",");
+            }
+            items.append("{\"packId\":\"").append(packIds[index]).append("\"}");
+        }
+        return "{\"remoteUrl\":\"" + remoteUrl + "\",\"packs\":[" + items + "]}";
+    }
+
+    private long repositoryPackCount() {
+        return count("SELECT count(*) FROM kaya.repository_packs rp JOIN kaya.repositories r ON r.id = rp.repository_id "
+                + "WHERE r.organization_id = ?", tenant.organization().getId());
+    }
+
     @Nested
     @DisplayName("Connecting a repository over HTTP")
     class CreateRepository {
@@ -128,8 +151,8 @@ class RepositoryCreateIT extends AbstractVersionIT {
         }
 
         @Test
-        @DisplayName("An organization without a required pack cannot connect a repository (409 KAY_CFG_038), and nothing is written")
-        void organizationWithoutARequiredPack_isRefusedAndNothingIsWritten() throws Exception {
+        @DisplayName("A connect that composes no pack, required or chosen, is refused (409 KAY_CFG_038), and nothing is written")
+        void connectComposingNoPack_isRefusedAndNothingIsWritten() throws Exception {
             // Arrange: the organization requires no pack.
 
             // Act and Assert: the owner's connect is refused as having nothing approved.
@@ -143,7 +166,7 @@ class RepositoryCreateIT extends AbstractVersionIT {
         }
 
         @Test
-        @DisplayName("A required pack without an approved version gives nothing to release, so the connect is refused (409 KAY_CFG_038) and nothing is written")
+        @DisplayName("A required pack without an approved version, with no chosen pack, gives nothing to release, so the connect is refused (409 KAY_CFG_038) and nothing is written")
         void requiredPackWithoutAnApprovedVersion_isRefusedAndNothingIsWritten() throws Exception {
             // Arrange: the organization requires a pack that has no approved version.
             UUID unapprovedPack = insertPack(tenant.organization(), "unapproved-" + uniqueSuffix());
@@ -333,6 +356,84 @@ class RepositoryCreateIT extends AbstractVersionIT {
             assertEquals(1L, repositoryCount());
             assertEquals(repositoryId, jdbcTemplate.queryForObject(
                     "SELECT repository_id::text FROM kaya.sessions WHERE session_id = ?", String.class, session));
+        }
+
+        @Test
+        @DisplayName("Without a required pack, an approved chosen pack connects the repository with release 1 and one stored pack row")
+        void approvedChosenPackWithoutARequiredPack_connectsWithReleaseOneAndOnePackRow() throws Exception {
+            // Arrange: the organization requires no pack, and has one approved pack the owner will choose.
+            UUID chosenPack = anApprovedChosenPack();
+
+            // Act and Assert: the owner connects the remote choosing that pack and gets release 1.
+            mockMvc.perform(in(tenant, post(PATH), owner, aConnectRequestChoosing("https://" + aNewRemote(), chosenPack)))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.release.number").value(1));
+
+            // Assert: one repository, one release and one pack row naming the chosen pack at position 0.
+            assertEquals(1L, repositoryCount());
+            assertEquals(1L, releaseCount());
+            assertEquals(1L, repositoryPackCount());
+            assertEquals(chosenPack, jdbcTemplate.queryForObject(
+                    "SELECT rp.pack_id FROM kaya.repository_packs rp JOIN kaya.repositories r ON r.id = rp.repository_id "
+                            + "WHERE r.organization_id = ? AND rp.position = 0", UUID.class, tenant.organization().getId()));
+        }
+
+        @Test
+        @DisplayName("A chosen pack without an approved version, with nothing else approved, is refused (409 KAY_CFG_038) and no repository is written")
+        void unapprovedChosenPack_isRefusedAndNothingIsWritten() throws Exception {
+            // Arrange: the organization requires no pack, and the pack the owner will choose has no approved version.
+            UUID unapprovedPack = insertPack(tenant.organization(), "unapproved-" + uniqueSuffix());
+
+            // Act and Assert: the owner's connect is refused as having nothing approved.
+            mockMvc.perform(in(tenant, post(PATH), owner, aConnectRequestChoosing("https://" + aNewRemote(), unapprovedPack)))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error.code").value("KAY_CFG_038"));
+
+            // Assert: no repository, release or pack row is stored.
+            assertEquals(0L, repositoryCount());
+            assertEquals(0L, releaseCount());
+            assertEquals(0L, repositoryPackCount());
+        }
+
+        @Test
+        @DisplayName("Another organization's pack id is refused as not found (404 KAY_NF_001), and nothing is written")
+        void packOfAnotherOrganization_isRefusedAsNotFoundAndNothingIsWritten() throws Exception {
+            // Arrange: this organization has an approved required pack, and another organization has an approved pack.
+            anApprovedRequiredPack();
+            Tenant other = newTenant();
+            UUID foreignPack = anApprovedRequiredPackIn(other);
+
+            // Act and Assert: the owner chooses the other organization's pack and gets 404 naming the pack.
+            mockMvc.perform(in(tenant, post(PATH), owner, aConnectRequestChoosing("https://" + aNewRemote(), foreignPack)))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"))
+                    .andExpect(jsonPath("$.error.errorValues.packId").value(foreignPack.toString()));
+
+            // Assert: no repository, release or pack row is stored.
+            assertEquals(0L, repositoryCount());
+            assertEquals(0L, releaseCount());
+            assertEquals(0L, repositoryPackCount());
+        }
+
+        @Test
+        @DisplayName("More than 50 chosen packs are refused as an invalid field (422 GEN_VAL_001), and nothing is written")
+        void fiftyOnePacks_areRefusedAsAnInvalidField() throws Exception {
+            // Arrange: the organization has an approved required pack, and the request lists 51 packs.
+            anApprovedRequiredPack();
+            UUID[] packIds = new UUID[51];
+            // The ids need not exist: the size limit is checked before any lookup.
+            for (int index = 0; index < packIds.length; index++) {
+                packIds[index] = UUID.randomUUID();
+            }
+
+            // Act and Assert: the owner's connect is refused as an invalid field.
+            mockMvc.perform(in(tenant, post(PATH), owner, aConnectRequestChoosing("https://" + aNewRemote(), packIds)))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
+
+            // Assert: no repository is stored.
+            assertEquals(0L, repositoryCount());
+            assertEquals(0L, releaseCount());
         }
     }
 }
