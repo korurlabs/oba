@@ -32,12 +32,9 @@ import com.korur.oba.shrine.agent.enums.AgentTicketStage;
  * @param withoutPullRequest whether the ticket's build run works a procedure instead of changing code, so it
  *                       may finish without a pull request and hands the ticket to review: true for a drill (a
  *                       procedure test, a response exercise or a chaos experiment) and for an incident worked by
- *                       a playbook
- * @param playbook       the playbook the ticket is worked by, with its runbooks and their conditions in order:
- *                       an incident's playbook or a drill's; null when the ticket names none or its playbook was
- *                       deleted since
+ *                       a playbook. The agent reads the playbook itself with oba kazan playbook get, so this
+ *                       view carries only the flag
  */
 public record AgentTicketView(UUID id, String key, String title, String description, AgentTicketStage stage,
-                              boolean deleted, UUID boardId, UUID organizationId, boolean withoutPullRequest,
-                              AgentPlaybookView playbook) {
+                              boolean deleted, UUID boardId, UUID organizationId, boolean withoutPullRequest) {
 }

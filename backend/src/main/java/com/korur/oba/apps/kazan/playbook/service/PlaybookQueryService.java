@@ -121,11 +121,11 @@ public interface PlaybookQueryService {
 
     /**
      * Purpose:
-     * Returns the detail of every live playbook of the organization among the given IDs, entries in order.
+     * Returns every live playbook of the organization among the given IDs, by ID.
      *
      * Bigger picture:
-     * Lets the ticket domain hand an agent the playbook its ticket is worked by, with each runbook and its condition.
-     * The playbooks are read with one query; a deleted or foreign playbook has no entry, so the caller shows none.
+     * Lets the ticket domain show the key and title of the playbook a ticket names with one query. An ID missing
+     * from the map is a foreign, deleted or unknown playbook, which the caller shows by its id alone.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -133,9 +133,9 @@ public interface PlaybookQueryService {
      * @updated 2026-12-09
      * @param organizationId the organization of the request
      * @param playbookIds    the playbook IDs; null entries are skipped
-     * @return the detail of each live playbook of the organization, by ID
+     * @return each live playbook of the organization, by ID
      */
-    Map<UUID, PlaybookDetailResponse> getDetailsByIds(UUID organizationId, Collection<UUID> playbookIds);
+    Map<UUID, Playbook> getEntitiesByIds(UUID organizationId, Collection<UUID> playbookIds);
 
     /**
      * Purpose:

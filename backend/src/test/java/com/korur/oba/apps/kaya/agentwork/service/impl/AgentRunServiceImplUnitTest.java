@@ -123,8 +123,6 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.util.JsonUtil;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
-import com.korur.oba.shrine.agent.dto.AgentPlaybookRunbookView;
-import com.korur.oba.shrine.agent.dto.AgentPlaybookView;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.agent.event.AgentPullRequestLinkedEvent;
@@ -226,22 +224,20 @@ class AgentRunServiceImplUnitTest {
     private AgentTicketView ticket(AgentTicketStage status, UUID ticketOrganizationId, UUID... assigneeIds) {
         assignees.addAll(Arrays.asList(assigneeIds));
         return new AgentTicketView(ticketId, TICKET_KEY, TITLE, DESCRIPTION, status, false, UUID.randomUUID(),
-                ticketOrganizationId, false, null);
+                ticketOrganizationId, false);
     }
 
     private AgentTicketView drillTicket(AgentTicketStage status, UUID ticketOrganizationId, UUID... assigneeIds) {
         assignees.addAll(Arrays.asList(assigneeIds));
         return new AgentTicketView(ticketId, TICKET_KEY, TITLE, DESCRIPTION, status, false, UUID.randomUUID(),
-                ticketOrganizationId, true, null);
+                ticketOrganizationId, true);
     }
 
     // An incident the alert opened through a route with a playbook: worked without a pull request.
     private AgentTicketView incidentWithPlaybook(AgentTicketStage status, UUID... assigneeIds) {
         assignees.addAll(Arrays.asList(assigneeIds));
-        AgentPlaybookView playbook = new AgentPlaybookView(UUID.randomUUID(), "KPBK-01", "Database outage", null,
-                List.of(new AgentPlaybookRunbookView(UUID.randomUUID(), "KRBK-01", "Fail over", "Always")));
         return new AgentTicketView(ticketId, TICKET_KEY, TITLE, DESCRIPTION, status, false, UUID.randomUUID(),
-                organizationId, true, playbook);
+                organizationId, true);
     }
 
     private AgentRun run(AgentRunKind kind, AgentRunState state) {
@@ -2572,7 +2568,7 @@ class AgentRunServiceImplUnitTest {
                     .thenReturn(Optional.of(new FileScopeOverlapInternal(otherTicketId, List.of(SHARED_PATH))));
             when(agentTicketReader.findLive(organizationId, otherTicketId)).thenReturn(Optional.of(
                     new AgentTicketView(otherTicketId, "KZN-3", TITLE, null, AgentTicketStage.IN_PROGRESS, false,
-                            UUID.randomUUID(), organizationId, false, null)));
+                            UUID.randomUUID(), organizationId, false)));
 
             service.queueAfterDecision(organizationId, ticketId, planId);
 

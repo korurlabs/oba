@@ -204,11 +204,11 @@ class PlaybookServiceImplUnitTest {
             when(runbookQueryService.getKeysByIds(eq(organizationId), anyCollection())).thenReturn(Map.of());
             PlaybookCreateRequest request = new PlaybookCreateRequest("Outage", null, oneEntry());
 
-            // Act and Assert: the create is refused with KAZ_VAL_081, no number is used and nothing is saved.
+            // Act and Assert: the create is refused with KAZ_VAL_095, no number is used and nothing is saved.
             assertThatThrownBy(() -> service.createPlaybook(admin, organizationId, request))
                     .isInstanceOf(ValidationException.class)
                     .satisfies(exception -> assertThat(codeOf(exception))
-                            .isEqualTo(ExceptionDomainKazanError.VAL_RUNBOOK_NOT_FOUND.getCode()));
+                            .isEqualTo(ExceptionDomainKazanError.VAL_PLAYBOOK_NOT_FOUND.getCode()));
             verifyNoInteractions(keySequenceService);
             verify(playbookRepository, never()).saveAndFlush(any(Playbook.class));
         }

@@ -99,25 +99,25 @@ class PlaybookControllerIT extends AbstractTenantIT {
     }
 
     @Test
-    @DisplayName("A runbook named twice is refused with 422 KAZ_VAL_097 naming it")
+    @DisplayName("A runbook named twice is refused with 422 GEN_VAL_001 on runbooks naming it")
     void create_runbookNamedTwice_isRefused() throws Exception {
         String restore = createRunbook(tenant, "Restore");
 
         mockMvc.perform(in(tenant, post("/kazan/playbooks"), owner,
                         body(List.of(entry(restore, "First"), entry(restore, "Second")), null)))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_097"))
-                .andExpect(jsonPath("$.error.errorValues.runbookIds[0]").value(restore));
+                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                .andExpect(jsonPath("$.error.errorValues.runbooks[0]").value(restore));
     }
 
     @Test
-    @DisplayName("A runbook of another organization is refused with 422 KAZ_VAL_081 naming it")
+    @DisplayName("A runbook of another organization is refused with 422 KAZ_VAL_095 naming it")
     void create_foreignRunbook_isRefused() throws Exception {
         String foreign = createRunbook(newTenant(), "Foreign");
 
         mockMvc.perform(in(tenant, post("/kazan/playbooks"), owner, body(List.of(entry(foreign, "Always")), null)))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_081"))
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_095"))
                 .andExpect(jsonPath("$.error.errorValues.runbookIds[0]").value(foreign));
     }
 

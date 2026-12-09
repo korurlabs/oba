@@ -197,9 +197,9 @@ public class PlaybookController {
                     + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as a blank "
-                    + "title, no runbooks, more than 20 runbooks or an entry without runbook or condition; a runbook "
-                    + "listed twice (KAZ_VAL_097) or one that is no live runbook of the organization (KAZ_VAL_081), "
-                    + "error values runbookIds name them"),
+                    + "title, no runbooks, more than 20 runbooks, an entry without runbook or condition, or a "
+                    + "runbook listed twice (error values runbooks name them); a runbook that is no live runbook of "
+                    + "the organization (KAZ_VAL_095, error values runbookIds name them)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<PlaybookDetailResponse>> createPlaybook(
@@ -251,8 +251,8 @@ public class PlaybookController {
             @ApiResponse(responseCode = "409", description = "The playbook changed since the client read it "
                     + "(KAZ_STA_041, error values carry the stored version)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as no version, "
-                    + "a blank title or no runbooks; a runbook listed twice (KAZ_VAL_097) or one that is no live "
-                    + "runbook of the organization (KAZ_VAL_081)"),
+                    + "a blank title, no runbooks or a runbook listed twice; a runbook that is no live runbook of the "
+                    + "organization (KAZ_VAL_095)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<PlaybookDetailResponse>> updatePlaybook(

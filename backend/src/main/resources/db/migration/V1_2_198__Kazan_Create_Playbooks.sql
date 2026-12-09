@@ -12,8 +12,8 @@
 --   kazan.alert_routes.playbook_id: the playbook an alert route attaches to the incidents it opens.
 --
 -- Drill types now (kazan_ticket_drill_type_enum): PROCEDURE_TEST requires a runbook and no
--- playbook; RESPONSE_EXERCISE requires a playbook and no runbook; CHAOS_EXPERIMENT takes at most
--- one of either as the response under test, plus the five experiment fields.
+-- playbook; RESPONSE_EXERCISE requires a playbook and no runbook; CHAOS_EXPERIMENT takes no
+-- runbook and at most one playbook as the response under test, plus the five experiment fields.
 --
 -- Check constraints on kazan.tickets:
 --   tickets_drill_playbook_ck: drill_playbook_id is set on a RESPONSE_EXERCISE, free on a

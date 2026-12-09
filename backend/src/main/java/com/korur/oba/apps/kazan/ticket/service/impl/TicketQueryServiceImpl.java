@@ -211,12 +211,10 @@ public class TicketQueryServiceImpl implements TicketQueryService {
         if (playbookId == null) {
             return null;
         }
-        Map<UUID, String> livePlaybooks = playbookQueryService.getKeysByIds(organizationId, List.of(playbookId));
-        // A deleted playbook is named by its id alone.
-        if (!livePlaybooks.containsKey(playbookId)) {
-            return null;
-        }
-        return playbookQueryService.getEntityById(organizationId, playbookId);
+        Map<UUID, Playbook> livePlaybooks = playbookQueryService.getEntitiesByIds(organizationId,
+                List.of(playbookId));
+        // A deleted playbook is missing from the answer, so the ticket names it by its id alone.
+        return livePlaybooks.get(playbookId);
     }
 
     /**

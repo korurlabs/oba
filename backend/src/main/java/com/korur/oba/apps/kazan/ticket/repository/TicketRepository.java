@@ -558,8 +558,7 @@ public interface TicketRepository extends SoftDeleteRepository<Ticket, UUID>,
                    t.deleted AS deleted,
                    t.board_id AS boardId,
                    b.organization_id AS organizationId,
-                   t.incident_playbook_id AS incidentPlaybookId,
-                   t.drill_playbook_id AS drillPlaybookId
+                   t.incident_playbook_id AS incidentPlaybookId
             FROM kazan.tickets t
             JOIN kazan.boards b ON b.id = t.board_id
             WHERE t.id IN (:ticketIds) AND b.organization_id = :organizationId

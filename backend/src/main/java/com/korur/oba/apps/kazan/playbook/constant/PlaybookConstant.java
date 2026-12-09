@@ -78,8 +78,11 @@ public final class PlaybookConstant {
     // Key of the stored version in the error values of a write based on an older version.
     public static final String FIELD_VERSION = "version";
 
-    // Names the runbook IDs of an entry list that are no live runbooks of the organization, or listed twice.
+    // Names the runbook IDs of an entry list that are no live runbooks of the organization.
     public static final String FIELD_RUNBOOK_IDS = "runbookIds";
+
+    // The request field of the entry list; a runbook listed twice is refused on it, naming the runbook IDs.
+    public static final String FIELD_RUNBOOKS = "runbooks";
 
     // Names the keys of the open incident and drill tickets that still use a playbook an admin tries to delete.
     public static final String FIELD_TICKET_KEYS = "ticketKeys";

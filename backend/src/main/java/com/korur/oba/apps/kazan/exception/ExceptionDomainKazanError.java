@@ -159,14 +159,11 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // The drill type decides what the drill may carry, so a field of another type is refused rather than dropped.
     VAL_TICKET_DRILL_FIELDS_NOT_ALLOWED("KAZ_VAL_094", "This drill type does not take these fields: a runbook only on a procedure test, a playbook only on a response exercise or a chaos experiment, the experiment fields only on a chaos experiment.", ExceptionCategory.VAL),
 
-    // An incident or a drill may only name a live playbook of its own organization.
-    VAL_PLAYBOOK_NOT_FOUND("KAZ_VAL_095", "The playbook must be a playbook of this organization.", ExceptionCategory.VAL),
+    // An incident, a drill or an alert route may only name a live playbook of its own organization, and a playbook only live runbooks of it; errorValues playbookId or runbookIds say which link failed.
+    VAL_PLAYBOOK_NOT_FOUND("KAZ_VAL_095", "The playbook, and every runbook it lists, must be a live one of this organization.", ExceptionCategory.VAL),
 
     // Only an incident is worked by a playbook; a drill names its playbook in its drill details.
     VAL_TICKET_PLAYBOOK_NOT_ALLOWED("KAZ_VAL_096", "Only an Incident ticket has a playbook. A response exercise names its playbook in its drill details.", ExceptionCategory.VAL),
-
-    // A playbook lists each runbook once with one condition, so the agent never weighs the same runbook twice.
-    VAL_PLAYBOOK_RUNBOOK_DUPLICATE("KAZ_VAL_097", "A playbook lists each runbook only once. Merge the conditions into one entry.", ExceptionCategory.VAL),
 
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),

@@ -1066,9 +1066,8 @@ class TicketQueryServiceImplUnitTest {
             Ticket ticket = Ticket.builder().key("B-9").type(TicketType.DRILL).board(board).drill(drill).build();
             ticket.setId(UUID.randomUUID());
             Playbook playbook = Playbook.builder().key("KPBK-01").title("Ransomware").build();
-            when(playbookQueryService.getKeysByIds(organizationId, List.of(playbookId)))
-                    .thenReturn(Map.of(playbookId, "KPBK-01"));
-            when(playbookQueryService.getEntityById(organizationId, playbookId)).thenReturn(playbook);
+            when(playbookQueryService.getEntitiesByIds(organizationId, List.of(playbookId)))
+                    .thenReturn(Map.of(playbookId, playbook));
             when(ticketRepository.findFirstByDrill_PreviousTicketId(ticket.getId())).thenReturn(Optional.empty());
 
             // Act
@@ -1089,16 +1088,18 @@ class TicketQueryServiceImplUnitTest {
             Ticket ticket = Ticket.builder().key("B-2").type(TicketType.INCIDENT).board(board)
                     .incident(TicketIncident.builder().playbookId(playbookId).build()).build();
             Playbook playbook = Playbook.builder().key("KPBK-01").title("Ransomware").build();
-            when(playbookQueryService.getKeysByIds(organizationId, List.of(playbookId)))
-                    .thenReturn(Map.of(playbookId, "KPBK-01"));
-            when(playbookQueryService.getEntityById(organizationId, playbookId)).thenReturn(playbook);
+            when(playbookQueryService.getEntitiesByIds(organizationId, List.of(playbookId)))
+                    .thenReturn(Map.of(playbookId, playbook));
             TicketComplianceLinksInternal complianceLinks = new TicketComplianceLinksInternal(Map.of());
 
             // Act
             ticketQueryServiceImpl.toDetailResponse(ticket, complianceLinks);
 
-            // Assert: the detail is mapped with the playbook.
+            // Assert: the detail is mapped with the playbook, read once.
             verify(ticketMapper).toDetailResponse(ticket, null, playbook, complianceLinks);
+            verify(playbookQueryService).getEntitiesByIds(organizationId, List.of(playbookId));
+            verify(playbookQueryService, never()).getEntityById(any(), any());
+            verify(playbookQueryService, never()).getKeysByIds(any(), any());
         }
 
         @Test
@@ -1110,13 +1111,13 @@ class TicketQueryServiceImplUnitTest {
             UUID playbookId = UUID.randomUUID();
             Ticket ticket = Ticket.builder().key("B-2").type(TicketType.INCIDENT).board(board)
                     .incident(TicketIncident.builder().playbookId(playbookId).build()).build();
-            when(playbookQueryService.getKeysByIds(organizationId, List.of(playbookId))).thenReturn(Map.of());
+            when(playbookQueryService.getEntitiesByIds(organizationId, List.of(playbookId))).thenReturn(Map.of());
             TicketComplianceLinksInternal complianceLinks = new TicketComplianceLinksInternal(Map.of());
 
             // Act
             ticketQueryServiceImpl.toDetailResponse(ticket, complianceLinks);
 
-            // Assert: the detail is mapped without the playbook entity, which is never loaded.
+            // Assert: the detail is mapped without the playbook, and no 404 lookup follows.
             verify(ticketMapper).toDetailResponse(ticket, null, null, complianceLinks);
             verify(playbookQueryService, never()).getEntityById(any(), any());
         }

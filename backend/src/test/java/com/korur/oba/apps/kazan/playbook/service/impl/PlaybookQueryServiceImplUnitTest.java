@@ -108,6 +108,12 @@ class PlaybookQueryServiceImplUnitTest {
         return playbook;
     }
 
+    private void stubLiveRunbook(UUID runbookId) {
+        Runbook runbook = Runbook.builder().id(runbookId).key("KRBK-05").title("Fail over").build();
+        when(runbookQueryService.getEntitiesByIds(organizationId, List.of(runbookId)))
+                .thenReturn(Map.of(runbookId, runbook));
+    }
+
     @Nested
     @DisplayName("Listing the playbooks")
     class ListPlaybooks {
@@ -142,7 +148,7 @@ class PlaybookQueryServiceImplUnitTest {
             // Act and Assert: the read is refused and no runbook is read.
             assertThatThrownBy(() -> service.getPlaybook(organizationId, playbookId))
                     .isInstanceOf(NotFoundException.class);
-            verify(runbookQueryService, never()).getEntityById(any(UUID.class), any(UUID.class));
+            verify(runbookQueryService, never()).getEntitiesByIds(any(UUID.class), anyCollection());
         }
 
         @Test
@@ -153,8 +159,7 @@ class PlaybookQueryServiceImplUnitTest {
             Playbook playbook = aPlaybookWithOneEntry(runbookId, null);
             when(playbookRepository.findByIdAndOrganizationId(playbookId, organizationId))
                     .thenReturn(Optional.of(playbook));
-            when(runbookQueryService.getEntityById(organizationId, runbookId))
-                    .thenReturn(Runbook.builder().id(runbookId).key("KRBK-05").title("Fail over").build());
+            stubLiveRunbook(runbookId);
 
             // Act: the playbook is read.
             PlaybookDetailResponse detail = service.getPlaybook(organizationId, playbookId);
@@ -177,8 +182,7 @@ class PlaybookQueryServiceImplUnitTest {
             UUID runbookId = UUID.randomUUID();
             UUID editorId = UUID.randomUUID();
             Playbook playbook = aPlaybookWithOneEntry(runbookId, editorId);
-            when(runbookQueryService.getEntityById(organizationId, runbookId))
-                    .thenReturn(Runbook.builder().id(runbookId).key("KRBK-05").title("Fail over").build());
+            stubLiveRunbook(runbookId);
             User editor = User.builder().id(editorId)
                     .profile(UserProfile.builder().firstName("Ada").lastName("Lovelace").build()).build();
             when(userQueryService.getUserEntitiesByIds(anyList())).thenReturn(List.of(editor));
@@ -201,8 +205,7 @@ class PlaybookQueryServiceImplUnitTest {
             // Arrange: the editor ID was cleared when the user was deleted.
             UUID runbookId = UUID.randomUUID();
             Playbook playbook = aPlaybookWithOneEntry(runbookId, null);
-            when(runbookQueryService.getEntityById(organizationId, runbookId))
-                    .thenReturn(Runbook.builder().id(runbookId).key("KRBK-05").title("Fail over").build());
+            stubLiveRunbook(runbookId);
 
             // Act: the detail is built.
             PlaybookDetailResponse detail = service.toDetailResponse(playbook);
@@ -211,6 +214,45 @@ class PlaybookQueryServiceImplUnitTest {
             assertThat(detail.updatedById()).isNull();
             assertThat(detail.updatedByFirstName()).isNull();
             verify(userQueryService, never()).getUserEntitiesByIds(anyList());
+        }
+
+        @Test
+        @DisplayName("The runbooks of all entries are read in one call and shown in the playbook's order")
+        void severalEntries_readTheirRunbooksOnce() {
+            // Arrange: the playbook runs a second runbook after the first.
+            UUID firstRunbookId = UUID.randomUUID();
+            UUID secondRunbookId = UUID.randomUUID();
+            Playbook playbook = aPlaybookWithOneEntry(firstRunbookId, null);
+            playbook.getRunbooks().add(PlaybookRunbook.builder().id(UUID.randomUUID()).runbookId(secondRunbookId)
+                    .position(1).condition("If the pods crash-loop").playbook(playbook).build());
+            Runbook first = Runbook.builder().id(firstRunbookId).key("KRBK-05").title("Fail over").build();
+            Runbook second = Runbook.builder().id(secondRunbookId).key("KRBK-02").title("Restart").build();
+            when(runbookQueryService.getEntitiesByIds(organizationId, List.of(firstRunbookId, secondRunbookId)))
+                    .thenReturn(Map.of(firstRunbookId, first, secondRunbookId, second));
+
+            // Act: the detail is built.
+            PlaybookDetailResponse detail = service.toDetailResponse(playbook);
+
+            // Assert: both entries are shown in order, and the runbooks were read with one call.
+            assertThat(detail.runbooks()).extracting(PlaybookRunbookResponse::runbookKey)
+                    .containsExactly("KRBK-05", "KRBK-02");
+            verify(runbookQueryService).getEntitiesByIds(organizationId, List.of(firstRunbookId, secondRunbookId));
+        }
+
+        @Test
+        @DisplayName("An entry whose runbook was deleted since is left out instead of failing the read")
+        void deletedRunbook_isSkipped() {
+            // Arrange: the entry's runbook is no longer a live runbook of the organization.
+            UUID runbookId = UUID.randomUUID();
+            Playbook playbook = aPlaybookWithOneEntry(runbookId, null);
+            when(runbookQueryService.getEntitiesByIds(organizationId, List.of(runbookId))).thenReturn(Map.of());
+
+            // Act: the detail is built.
+            PlaybookDetailResponse detail = service.toDetailResponse(playbook);
+
+            // Assert: the detail is answered without the entry.
+            assertThat(detail.key()).isEqualTo("KPBK-02");
+            assertThat(detail.runbooks()).isEmpty();
         }
     }
 
@@ -269,40 +311,34 @@ class PlaybookQueryServiceImplUnitTest {
     }
 
     @Nested
-    @DisplayName("Reading the details of several playbooks")
-    class GetDetailsByIds {
+    @DisplayName("Reading several playbooks")
+    class GetEntitiesByIds {
 
         @Test
-        @DisplayName("Each live playbook of the organization among the IDs is answered with its ordered entries")
-        void livePlaybooks_areAnsweredWithTheirEntries() {
+        @DisplayName("Each live playbook of the organization among the IDs is answered under its ID")
+        void livePlaybooks_areAnsweredById() {
             // Arrange: of two IDs asked, only one is a live playbook of the organization.
-            UUID runbookId = UUID.randomUUID();
             UUID foreignPlaybookId = UUID.randomUUID();
-            Playbook playbook = aPlaybookWithOneEntry(runbookId, null);
+            Playbook playbook = aPlaybookWithOneEntry(UUID.randomUUID(), null);
             when(playbookRepository.findByOrganizationIdAndIdIn(organizationId, Set.of(playbookId, foreignPlaybookId)))
                     .thenReturn(List.of(playbook));
-            when(runbookQueryService.getEntityById(organizationId, runbookId))
-                    .thenReturn(Runbook.builder().id(runbookId).key("KRBK-05").title("Fail over").build());
 
-            // Act: the agent view asks the details of both.
-            Map<UUID, PlaybookDetailResponse> details = service.getDetailsByIds(organizationId,
+            // Act: the ticket domain asks for both.
+            Map<UUID, Playbook> playbooks = service.getEntitiesByIds(organizationId,
                     List.of(playbookId, foreignPlaybookId));
 
-            // Assert: only the live playbook is answered, with its runbook and condition.
-            assertThat(details).containsOnlyKeys(playbookId);
-            assertThat(details.get(playbookId).runbooks())
-                    .extracting(PlaybookRunbookResponse::runbookKey, PlaybookRunbookResponse::condition)
-                    .containsExactly(tuple("KRBK-05", "If the database is down"));
+            // Assert: only the live playbook is answered.
+            assertThat(playbooks).containsExactly(Map.entry(playbookId, playbook));
         }
 
         @Test
         @DisplayName("Without any real ID no query runs")
         void noIds_runNoQuery() {
-            // Act: the agent view asks with no playbook named.
-            Map<UUID, PlaybookDetailResponse> details = service.getDetailsByIds(organizationId, List.of());
+            // Act: the ticket domain asks with no playbook named.
+            Map<UUID, Playbook> playbooks = service.getEntitiesByIds(organizationId, List.of());
 
             // Assert: nothing is answered and nothing is read.
-            assertThat(details).isEmpty();
+            assertThat(playbooks).isEmpty();
             verify(playbookRepository, never()).findByOrganizationIdAndIdIn(any(UUID.class), anyCollection());
         }
     }

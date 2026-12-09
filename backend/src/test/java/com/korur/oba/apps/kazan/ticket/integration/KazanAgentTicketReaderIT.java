@@ -20,7 +20,6 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.shrine.agent.dto.AgentPlaybookRunbookView;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
@@ -209,7 +208,7 @@ class KazanAgentTicketReaderIT extends ObaIntegrationTest {
         UUID deleted = ticket(board, "TODO", true);
 
         assertThat(agentTicketReader.findLive(organization, live)).contains(new AgentTicketView(live, "KEY-" + live,
-                "Export the invoices", "As CSV", AgentTicketStage.IN_REVIEW, false, board, organization, false, null));
+                "Export the invoices", "As CSV", AgentTicketStage.IN_REVIEW, false, board, organization, false));
         assertThat(agentTicketReader.findLive(otherOrganization, live)).isEmpty();
         assertThat(agentTicketReader.findLive(organization, deleted)).isEmpty();
         assertThat(agentTicketReader.findLive(organization, null)).isEmpty();
@@ -230,69 +229,53 @@ class KazanAgentTicketReaderIT extends ObaIntegrationTest {
         AgentTicketView featureView = agentTicketReader.findLive(organization, feature).orElseThrow();
         Map<UUID, AgentTicketView> found = agentTicketReader.findAllByIds(organization, List.of(drill, feature));
 
-        // Assert: only the drill skips the pull request, and neither names a playbook.
+        // Assert: only the drill skips the pull request.
         assertThat(drillView.withoutPullRequest()).isTrue();
         assertThat(featureView.withoutPullRequest()).isFalse();
         assertThat(found.get(drill).withoutPullRequest()).isTrue();
         assertThat(found.get(feature).withoutPullRequest()).isFalse();
-        assertThat(drillView.playbook()).isNull();
-        assertThat(featureView.playbook()).isNull();
     }
 
     /**
-     * An incident worked by a playbook reads as worked without a pull request and carries the playbook with its
-     * runbooks in the playbook's order, each with its condition, in the single and the batch read.
+     * An incident worked by a playbook reads as worked without a pull request, in the single and the batch read.
      */
     @Test
-    void findLive_incidentWithPlaybook_carriesThePlaybookInOrderAndSkipsThePullRequest() {
-        // Arrange: a playbook that runs KRBK-03 before KRBK-02, and an incident worked by it.
-        UUID failover = runbook(organization, 2, "KRBK-02", "Fail over the database");
+    void findLive_incidentWithPlaybook_skipsThePullRequest() {
+        // Arrange: a playbook with one runbook, and an incident worked by it.
         UUID restart = runbook(organization, 3, "KRBK-03", "Restart the pods");
         UUID playbook = playbook(organization, "KPBK-01", "Database outage");
         playbookEntry(playbook, restart, 0, "When the pods crash-loop");
-        playbookEntry(playbook, failover, 1, "When the primary is unreachable");
         UUID incident = incidentTicket(board, playbook);
 
         // Act: read the incident one by one and in a batch.
         AgentTicketView single = agentTicketReader.findLive(organization, incident).orElseThrow();
         AgentTicketView batched = agentTicketReader.findAllByIds(organization, List.of(incident)).get(incident);
 
-        // Assert: the incident skips the pull request and names its playbook with both runbooks in order.
+        // Assert: the incident skips the pull request in both reads.
         assertThat(single.withoutPullRequest()).isTrue();
-        assertThat(single.playbook()).isNotNull();
-        assertThat(single.playbook().id()).isEqualTo(playbook);
-        assertThat(single.playbook().key()).isEqualTo("KPBK-01");
-        assertThat(single.playbook().title()).isEqualTo("Database outage");
-        assertThat(single.playbook().runbooks()).extracting(AgentPlaybookRunbookView::runbookKey)
-                .containsExactly("KRBK-03", "KRBK-02");
-        assertThat(single.playbook().runbooks()).extracting(AgentPlaybookRunbookView::runbookTitle)
-                .containsExactly("Restart the pods", "Fail over the database");
-        assertThat(single.playbook().runbooks()).extracting(AgentPlaybookRunbookView::condition)
-                .containsExactly("When the pods crash-loop", "When the primary is unreachable");
         assertThat(batched).isEqualTo(single);
     }
 
     /**
-     * An incident without a playbook changes code like any ticket: it needs a pull request and names no playbook.
+     * An incident without a playbook changes code like any ticket: it needs a pull request.
      */
     @Test
-    void findLive_incidentWithoutPlaybook_needsAPullRequestAndNamesNoPlaybook() {
+    void findLive_incidentWithoutPlaybook_needsAPullRequest() {
         // Arrange: an incident opened without a playbook.
         UUID incident = incidentTicket(board, null);
 
         // Act: read the incident.
         AgentTicketView view = agentTicketReader.findLive(organization, incident).orElseThrow();
 
-        // Assert: it needs a pull request and names no playbook.
+        // Assert: it needs a pull request.
         assertThat(view.withoutPullRequest()).isFalse();
-        assertThat(view.playbook()).isNull();
     }
 
     /**
-     * A response exercise carries the playbook it rehearses, so its agent works the playbook as for an incident.
+     * A response exercise is a drill, so its build may finish without a pull request.
      */
     @Test
-    void findLive_responseExercise_carriesTheDrillsPlaybook() {
+    void findLive_responseExercise_skipsThePullRequest() {
         // Arrange: a playbook with one runbook and a response exercise of it.
         UUID restart = runbook(organization, 4, "KRBK-04", "Restart the pods");
         UUID playbook = playbook(organization, "KPBK-02", "Ransomware");
@@ -302,11 +285,8 @@ class KazanAgentTicketReaderIT extends ObaIntegrationTest {
         // Act: read the drill.
         AgentTicketView view = agentTicketReader.findLive(organization, drill).orElseThrow();
 
-        // Assert: it skips the pull request and names the playbook with its runbook.
+        // Assert: it skips the pull request.
         assertThat(view.withoutPullRequest()).isTrue();
-        assertThat(view.playbook().key()).isEqualTo("KPBK-02");
-        assertThat(view.playbook().runbooks()).extracting(AgentPlaybookRunbookView::runbookKey)
-                .containsExactly("KRBK-04");
     }
 
     /**

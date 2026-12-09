@@ -152,17 +152,16 @@ public class PlaybookQueryServiceImpl implements PlaybookQueryService {
     }
 
     @Override
-    public Map<UUID, PlaybookDetailResponse> getDetailsByIds(UUID organizationId, Collection<UUID> playbookIds) {
-        // Record for how many playbooks another domain asks the details.
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PLAYBOOK_DETAILS_READING, organizationId,
+    public Map<UUID, Playbook> getEntitiesByIds(UUID organizationId, Collection<UUID> playbookIds) {
+        // Record for how many playbooks another domain asks.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PLAYBOOKS_BY_IDS_READING, organizationId,
                 playbookIds.size());
-        // Read the live playbooks of the organization among the IDs and describe each with its entries.
-        Map<UUID, PlaybookDetailResponse> detailOfEachPlaybook = findDetailOfEachPlaybook(organizationId,
-                playbookIds);
+        // Read the live playbooks of the organization among the IDs in one query and note each under its ID.
+        Map<UUID, Playbook> playbooksById = indexLivePlaybooks(organizationId, playbookIds);
         // Record how many of them are live playbooks of the organization.
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PLAYBOOK_DETAILS_READ, organizationId,
-                detailOfEachPlaybook.size());
-        return detailOfEachPlaybook;
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PLAYBOOKS_BY_IDS_READ, organizationId,
+                playbooksById.size());
+        return playbooksById;
     }
 
     @Override
@@ -189,11 +188,22 @@ public class PlaybookQueryServiceImpl implements PlaybookQueryService {
     }
 
     private List<PlaybookRunbookResponse> buildEntries(Playbook playbook) {
-        List<PlaybookRunbookResponse> entries = new ArrayList<>();
-        // A playbook holds at most 20 entries, and the runbook domain refuses to delete a runbook a live playbook
-        // names, so each entry's runbook is live and read on its own.
+        List<UUID> runbookIds = new ArrayList<>();
         for (PlaybookRunbook entry : playbook.getRunbooks()) {
-            Runbook runbook = runbookQueryService.getEntityById(playbook.getOrganizationId(), entry.getRunbookId());
+            runbookIds.add(entry.getRunbookId());
+        }
+        // Read the runbooks of all entries in one query.
+        Map<UUID, Runbook> runbooksById = runbookQueryService.getEntitiesByIds(playbook.getOrganizationId(),
+                runbookIds);
+        List<PlaybookRunbookResponse> entries = new ArrayList<>();
+        for (PlaybookRunbook entry : playbook.getRunbooks()) {
+            Runbook runbook = runbooksById.get(entry.getRunbookId());
+            // The runbook domain refuses to delete a runbook a live playbook names, but a delete racing a playbook
+            // write can still leave an entry without its runbook; the detail then leaves that entry out instead of
+            // failing the whole read.
+            if (runbook == null) {
+                continue;
+            }
             entries.add(playbookMapper.toRunbookResponse(entry, runbook));
         }
         return entries;
@@ -216,21 +226,6 @@ public class PlaybookQueryServiceImpl implements PlaybookQueryService {
         return null;
     }
 
-    private Map<UUID, PlaybookDetailResponse> findDetailOfEachPlaybook(UUID organizationId,
-                                                                       Collection<UUID> playbookIds) {
-        Set<UUID> wanted = selectNamedPlaybooks(playbookIds);
-        Map<UUID, PlaybookDetailResponse> detailOfEachPlaybook = new HashMap<>();
-        // Without IDs there is nothing to look up, so no query runs.
-        if (wanted.isEmpty()) {
-            return detailOfEachPlaybook;
-        }
-        // Describe every live playbook of the organization; foreign and deleted ones stay out.
-        for (Playbook playbook : playbookRepository.findByOrganizationIdAndIdIn(organizationId, wanted)) {
-            detailOfEachPlaybook.put(playbook.getId(), toDetailResponse(playbook));
-        }
-        return detailOfEachPlaybook;
-    }
-
     private static Set<UUID> selectNamedPlaybooks(Collection<UUID> playbookIds) {
         Set<UUID> wanted = new LinkedHashSet<>();
         // A null entry names no playbook, so only real IDs are looked up.
@@ -243,16 +238,29 @@ public class PlaybookQueryServiceImpl implements PlaybookQueryService {
     }
 
     private Map<UUID, String> findKeyOfEachPlaybook(UUID organizationId, Collection<UUID> playbookIds) {
-        Set<UUID> wanted = selectNamedPlaybooks(playbookIds);
         Map<UUID, String> keyOfEachPlaybook = new HashMap<>();
-        // Without IDs there is nothing to look up, so no query runs.
-        if (wanted.isEmpty()) {
-            return keyOfEachPlaybook;
-        }
         // Note the key of every live playbook of the organization; foreign and deleted ones stay out.
-        for (Playbook playbook : playbookRepository.findByOrganizationIdAndIdIn(organizationId, wanted)) {
+        for (Playbook playbook : findLivePlaybooks(organizationId, playbookIds)) {
             keyOfEachPlaybook.put(playbook.getId(), playbook.getKey());
         }
         return keyOfEachPlaybook;
+    }
+
+    private Map<UUID, Playbook> indexLivePlaybooks(UUID organizationId, Collection<UUID> playbookIds) {
+        Map<UUID, Playbook> playbooksById = new HashMap<>();
+        // Note every live playbook of the organization under its ID; foreign and deleted ones stay out.
+        for (Playbook playbook : findLivePlaybooks(organizationId, playbookIds)) {
+            playbooksById.put(playbook.getId(), playbook);
+        }
+        return playbooksById;
+    }
+
+    private List<Playbook> findLivePlaybooks(UUID organizationId, Collection<UUID> playbookIds) {
+        Set<UUID> wanted = selectNamedPlaybooks(playbookIds);
+        // Without IDs there is nothing to look up, so no query runs.
+        if (wanted.isEmpty()) {
+            return List.of();
+        }
+        return playbookRepository.findByOrganizationIdAndIdIn(organizationId, wanted);
     }
 }

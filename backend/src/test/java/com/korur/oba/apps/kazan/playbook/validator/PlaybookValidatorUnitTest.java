@@ -29,6 +29,7 @@ import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookRunbookRequest;
 import com.korur.oba.apps.kazan.playbook.entity.Playbook;
 import com.korur.oba.apps.kazan.playbook.repository.PlaybookRepository;
 import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
+import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -188,14 +189,14 @@ class PlaybookValidatorUnitTest {
             List<PlaybookRunbookRequest> entries = List.of(entry(repeatedRunbookId), entry(UUID.randomUUID()),
                     entry(repeatedRunbookId), entry(repeatedRunbookId));
 
-            // Act and Assert: the entries are refused with KAZ_VAL_097 naming the runbook once.
+            // Act and Assert: the entries are refused with GEN_VAL_001 on runbooks, naming the runbook once.
             assertThatThrownBy(() -> validator.ensureRunbooksUsable(organizationId, entries))
                     .isInstanceOf(ValidationException.class)
                     .satisfies(exception -> {
                         assertThat(asApplicationException(exception).getErrorCode())
-                                .isEqualTo(ExceptionDomainKazanError.VAL_PLAYBOOK_RUNBOOK_DUPLICATE.getCode());
+                                .isEqualTo(ExceptionValidationError.VALIDATION.getCode());
                         assertThat(asApplicationException(exception).getErrorValues())
-                                .containsEntry("runbookIds", List.of(repeatedRunbookId));
+                                .containsEntry("runbooks", List.of(repeatedRunbookId));
                     });
             verifyNoInteractions(runbookQueryService);
         }
@@ -209,13 +210,13 @@ class PlaybookValidatorUnitTest {
             when(runbookQueryService.getKeysByIds(eq(organizationId), anyCollection()))
                     .thenReturn(Map.of(liveRunbookId, "KRBK-01"));
 
-            // Act and Assert: the entries are refused with KAZ_VAL_081 naming only the foreign runbook.
+            // Act and Assert: the entries are refused with KAZ_VAL_095 naming only the foreign runbook.
             assertThatThrownBy(() -> validator.ensureRunbooksUsable(organizationId,
                     List.of(entry(liveRunbookId), entry(foreignRunbookId))))
                     .isInstanceOf(ValidationException.class)
                     .satisfies(exception -> {
                         assertThat(asApplicationException(exception).getErrorCode())
-                                .isEqualTo(ExceptionDomainKazanError.VAL_RUNBOOK_NOT_FOUND.getCode());
+                                .isEqualTo(ExceptionDomainKazanError.VAL_PLAYBOOK_NOT_FOUND.getCode());
                         assertThat(asApplicationException(exception).getErrorValues())
                                 .containsEntry("runbookIds", List.of(foreignRunbookId));
                     });

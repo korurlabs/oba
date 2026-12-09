@@ -73,11 +73,11 @@ public final class PlaybookServiceLogConstant {
     // Logged after the keys of some playbooks are read, with how many are live playbooks of the organization.
     public static final String PLAYBOOK_KEYS_READ = "Playbook keys read: organizationId={}, found={}";
 
-    // Another domain starts to read the details of a set of playbooks.
-    public static final String PLAYBOOK_DETAILS_READING = "Reading playbook details: organizationId={}, playbooks={}";
+    // Another domain starts to read a set of playbooks in one query.
+    public static final String PLAYBOOKS_BY_IDS_READING = "Reading playbooks by ids: organizationId={}, playbooks={}";
 
-    // The details of the live playbooks among them were read.
-    public static final String PLAYBOOK_DETAILS_READ = "Playbook details read: organizationId={}, found={}";
+    // The live playbooks among them were read.
+    public static final String PLAYBOOKS_BY_IDS_READ = "Playbooks read by ids: organizationId={}, found={}";
 
     // Logged when the runbook domain asks which playbooks use a runbook.
     public static final String PLAYBOOK_KEYS_BY_RUNBOOK_READING = "Reading keys of playbooks using runbook: "

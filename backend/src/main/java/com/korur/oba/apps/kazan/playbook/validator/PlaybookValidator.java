@@ -24,6 +24,7 @@ import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookRunbookRequest;
 import com.korur.oba.apps.kazan.playbook.entity.Playbook;
 import com.korur.oba.apps.kazan.playbook.repository.PlaybookRepository;
 import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
+import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -121,8 +122,8 @@ public class PlaybookValidator {
 
     /**
      * Purpose:
-     * Refuses an entry list that names a runbook twice (422 KAZ_VAL_097) or a runbook that is no live runbook of the
-     * organization (422 KAZ_VAL_081), naming the runbook IDs in request order.
+     * Refuses an entry list that names a runbook twice (422 GEN_VAL_001 on runbooks) or a runbook that is no live
+     * runbook of the organization (422 KAZ_VAL_095 with runbookIds), naming the runbook IDs in request order.
      *
      * Bigger picture:
      * Each runbook appears once per playbook with one condition, which the database also enforces; checking it here
@@ -185,8 +186,8 @@ public class PlaybookValidator {
         }
         loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, PlaybookExceptionLogConstant.RUNBOOK_DUPLICATE,
                 organizationId, duplicateRunbooks);
-        throw new ValidationException(ExceptionDomainKazanError.VAL_PLAYBOOK_RUNBOOK_DUPLICATE,
-                Map.of(PlaybookConstant.FIELD_RUNBOOK_IDS, duplicateRunbooks));
+        throw new ValidationException(ExceptionValidationError.VALIDATION,
+                Map.of(PlaybookConstant.FIELD_RUNBOOKS, duplicateRunbooks));
     }
 
     private void refuseUnknownRunbooks(UUID organizationId, List<PlaybookRunbookRequest> entries) {
@@ -197,7 +198,7 @@ public class PlaybookValidator {
         }
         loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, PlaybookExceptionLogConstant.RUNBOOK_NOT_FOUND,
                 organizationId, unknownRunbooks);
-        throw new ValidationException(ExceptionDomainKazanError.VAL_RUNBOOK_NOT_FOUND,
+        throw new ValidationException(ExceptionDomainKazanError.VAL_PLAYBOOK_NOT_FOUND,
                 Map.of(PlaybookConstant.FIELD_RUNBOOK_IDS, unknownRunbooks));
     }
 
