@@ -76,7 +76,7 @@ export function ChangeRows({ changes, owners, memberNames, now }: ChangeRowsProp
                   className="hover:underline"
                 >
                   {t("list.changeName", {
-                    owner: versionOwnerLabel(version, owners),
+                    owner: versionOwnerLabel(t, version, owners),
                     number: version.number,
                   })}
                 </Link>
@@ -94,7 +94,7 @@ export function ChangeRows({ changes, owners, memberNames, now }: ChangeRowsProp
                 )}
               </TableCell>
               <TableCell className="whitespace-nowrap">
-                <div>{approverText(change.requiredRole)}</div>
+                <div>{approverText(t, change.requiredRole)}</div>
                 <div className="text-muted-foreground text-xs">
                   {t("list.reviewCount", { count: change.reviews.length })}
                 </div>

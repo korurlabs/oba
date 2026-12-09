@@ -15,6 +15,7 @@ import {
 import {
   type ChangeDetailResponse,
   type ChangeQueryRequest,
+  type ChangeTranslator,
   type ReviewDecision,
 } from "../schemas";
 
@@ -64,25 +65,30 @@ export function toChangeQuery(filters: ChangeFilterParams): ChangeQueryRequest {
 
 /** The label of the pack a version belongs to; packs load separately, so it may be unknown. */
 export function versionOwnerLabel(
+  t: ChangeTranslator,
   version: Pick<VersionResponse, "packId">,
   owners: readonly Owner[] | undefined
 ): string {
   const owner = owners?.find((entry: Owner) => entry.id === version.packId);
   if (owner) return ownerLabel(owner);
-  return owners === undefined ? "a pack" : "a pack that no longer exists";
+  return owners === undefined ? t("data.unknownPack") : t("data.gonePack");
 }
 
 /** "Version 7 of Pack village" as a change's title. */
 export function changeTitle(
+  t: ChangeTranslator,
   version: Pick<VersionResponse, "number" | "packId">,
   owners: readonly Owner[] | undefined
 ): string {
-  return `Version ${version.number} of ${versionOwnerLabel(version, owners)}`;
+  return t("data.title", {
+    number: version.number,
+    owner: versionOwnerLabel(t, version, owners),
+  });
 }
 
 /** Who approves it: an owner for executable code, hooks or permissions; else an admin. */
-export function approverText(requiredRole: string): string {
-  return requiredRole === "OWNER" ? "An owner" : "An admin or owner";
+export function approverText(t: ChangeTranslator, requiredRole: string): string {
+  return requiredRole === "OWNER" ? t("data.approverOwner") : t("data.approverAdmin");
 }
 
 /** A review control: not shown, usable, or shown greyed out with the reason. */
@@ -104,6 +110,7 @@ const ENABLED: ActionState = { kind: "enabled" };
  * sees no review control, and nothing is reviewed outside IN_REVIEW.
  */
 export function reviewActions(
+  t: ChangeTranslator,
   detail: Pick<
     ChangeDetailResponse,
     "version" | "requiredRole" | "violations" | "canApprove" | "canReview"
@@ -114,21 +121,20 @@ export function reviewActions(
     return { approve: HIDDEN, reject: HIDDEN, comment: HIDDEN };
   }
   const proposer = detail.version.proposedBy === identity.me.id;
-  const ownProposal = "You proposed this change, so another admin or owner reviews it.";
+  const ownProposal = t("data.ownProposal");
   const review: ActionState = detail.canReview
     ? ENABLED
-    : { kind: "disabled", reason: proposer ? ownProposal : "You cannot review this change now." };
+    : { kind: "disabled", reason: proposer ? ownProposal : t("data.cannotReview") };
 
   let approve: ActionState = ENABLED;
   if (!detail.canApprove) {
     const violations = detail.violations ?? [];
-    let reason = "You cannot approve this change now.";
+    let reason = t("data.cannotApprove");
     if (proposer) reason = ownProposal;
     else if (detail.requiredRole === "OWNER" && !identity.can("OWNER")) {
-      reason =
-        "This change touches executable code, hooks or permissions; only an owner approves it.";
+      reason = t("data.ownerApproves");
     } else if (violations.length > 0) {
-      reason = "The change breaks the rules listed below, so it cannot be approved now.";
+      reason = t("data.breaksRules");
     }
     approve = { kind: "disabled", reason };
   }
@@ -140,10 +146,8 @@ export function reviewActions(
  * checks an open change only for its proposer, as a submit would, so the heading
  * says the submit is refused until they are fixed.
  */
-export function draftViolationsTitle(count: number): string {
-  return count === 1
-    ? "Your change breaks a rule; a submit refuses it until it is fixed."
-    : `Your change breaks ${count} rules; a submit refuses it until they are fixed.`;
+export function draftViolationsTitle(t: ChangeTranslator, count: number): string {
+  return t("data.draftViolations", { count });
 }
 
 /**
@@ -209,20 +213,14 @@ export function diffStats(unifiedDiff: string | null | undefined): {
   );
 }
 
-const MODE_WORDS: Readonly<Record<string, string>> = {
-  FILE: "a file",
-  EXECUTABLE: "an executable",
-  SYMLINK: "a symlink",
-};
-
 /**
  * What a diff entry shows besides its lines: a mode change, a symlink and its
  * target, or binary content. Empty when the line diff says it all.
  */
-export function diffNotes(file: FileDiffResponse): string[] {
+export function diffNotes(t: ChangeTranslator, file: FileDiffResponse): string[] {
   const notes: string[] = [];
   if (file.change === "MODIFIED" && file.oldMode && file.newMode && file.oldMode !== file.newMode) {
-    notes.push(`Changed from ${MODE_WORDS[file.oldMode]} to ${MODE_WORDS[file.newMode]}.`);
+    notes.push(t("data.modeChanged", { from: file.oldMode, to: file.newMode }));
   }
   if (
     file.oldSymlinkTarget &&
@@ -230,14 +228,14 @@ export function diffNotes(file: FileDiffResponse): string[] {
     file.oldSymlinkTarget !== file.newSymlinkTarget
   ) {
     notes.push(
-      `The symlink pointed to ${file.oldSymlinkTarget} and now points to ${file.newSymlinkTarget}.`
+      t("data.symlinkRetargeted", { from: file.oldSymlinkTarget, to: file.newSymlinkTarget })
     );
   } else if (file.newSymlinkTarget && file.newSymlinkTarget !== file.oldSymlinkTarget) {
-    notes.push(`A symlink to ${file.newSymlinkTarget}.`);
+    notes.push(t("data.symlinkAdded", { target: file.newSymlinkTarget }));
   } else if (file.oldSymlinkTarget && file.change === "DELETED") {
-    notes.push(`The symlink to ${file.oldSymlinkTarget} is removed.`);
+    notes.push(t("data.symlinkRemoved", { target: file.oldSymlinkTarget }));
   }
-  if (file.binary) notes.push("Binary content; no line diff is shown.");
-  if (file.unifiedDiff === "" && notes.length === 0) notes.push("Only the mode changed.");
+  if (file.binary) notes.push(t("data.binary"));
+  if (file.unifiedDiff === "" && notes.length === 0) notes.push(t("data.modeOnly"));
   return notes;
 }

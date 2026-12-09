@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+
 import { Badge } from "@oba/ui/sky/badge";
 import { EmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { describeError } from "@/lib/api/error-text";
@@ -9,12 +11,10 @@ import { useVersionDiff } from "@/features/versions/hooks/use-versions";
 import type { FileChange, FileDiffResponse } from "@/features/versions/schemas";
 import { diffLines, diffNotes, diffStats, type DiffLine, type DiffLineKind } from "./change-data";
 
-const CHANGE_BADGES: Readonly<
-  Record<FileChange, { label: string; variant: "success" | "info" | "error" }>
-> = {
-  ADDED: { label: "Added", variant: "success" },
-  MODIFIED: { label: "Changed", variant: "info" },
-  DELETED: { label: "Deleted", variant: "error" },
+const CHANGE_VARIANTS: Readonly<Record<FileChange, "success" | "info" | "error">> = {
+  ADDED: "success",
+  MODIFIED: "info",
+  DELETED: "error",
 };
 
 const LINE_CLASSES: Readonly<Record<DiffLineKind, string>> = {
@@ -28,18 +28,18 @@ const LINE_CLASSES: Readonly<Record<DiffLineKind, string>> = {
 
 /** One path's change: its kind, line counts, notes and the coloured unified diff. */
 export function FileDiff({ file }: { file: FileDiffResponse }) {
-  const badge = CHANGE_BADGES[file.change];
+  const t = useTranslations("changes");
   const stats = diffStats(file.unifiedDiff);
-  const notes = diffNotes(file);
+  const notes = diffNotes(t, file);
   const lines = file.unifiedDiff
     ? diffLines(file.unifiedDiff).filter((line) => line.kind !== "header")
     : [];
   return (
     <section className="flex min-w-0 flex-col gap-2 rounded-md border" aria-label={file.path}>
       <header className="bg-muted/40 flex flex-wrap items-center gap-2 border-b px-3 py-2">
-        <Badge variant={badge.variant}>{badge.label}</Badge>
+        <Badge variant={CHANGE_VARIANTS[file.change]}>{t(`diff.change.${file.change}`)}</Badge>
         {(file.newMode ?? file.oldMode) === "EXECUTABLE" && (
-          <Badge variant="warning">Executable</Badge>
+          <Badge variant="warning">{t("executable")}</Badge>
         )}
         <code className="min-w-0 flex-1 font-mono text-sm break-all">{file.path}</code>
         {lines.length > 0 && (
@@ -78,31 +78,34 @@ export type DiffViewProps = {
   versionId: string;
   /** The version to compare with; the version's base when absent. */
   against?: string;
-  /** What the comparison is against, for the empty text. */
-  baseLabel: string;
+  /** What the comparison is against, for the texts: a base version or an empty one. */
+  base: "version" | "empty";
 };
 
 /** Every changed path of a version against its base or another version, by path. */
-export function DiffView({ versionId, against, baseLabel }: DiffViewProps) {
+export function DiffView({ versionId, against, base }: DiffViewProps) {
+  const t = useTranslations("changes");
   const diff = useVersionDiff(versionId, against);
   const files = diff.data?.data ?? [];
   if (diff.error !== null && diff.data === undefined) {
     return (
       <LoadError
-        title="Could not load the diff"
+        title={t("diff.loadError")}
         message={describeError(diff.error)}
         onRetry={() => void diff.refetch()}
       />
     );
   }
-  if (diff.data === undefined) return <TableLoading label="Loading the diff" />;
+  if (diff.data === undefined) return <TableLoading label={t("diff.loading")} />;
   if (files.length === 0) {
-    return <EmptyState title="No file changed" description={`The files equal ${baseLabel}.`} />;
+    return (
+      <EmptyState title={t("diff.emptyTitle")} description={t("diff.emptyDescription", { base })} />
+    );
   }
   return (
     <div className="flex flex-col gap-4">
       <p className="text-muted-foreground text-sm">
-        {files.length} {files.length === 1 ? "path changed" : "paths changed"} against {baseLabel}.
+        {t("diff.changedCount", { count: files.length, base })}
       </p>
       {files.map((file: FileDiffResponse) => (
         <FileDiff key={file.path} file={file} />

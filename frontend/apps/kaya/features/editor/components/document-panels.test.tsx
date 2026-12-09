@@ -1,5 +1,10 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+
+import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
 
 import type { ChangeDetailResponse, Violation } from "@/features/changes/schemas";
 import type { DependencyResponse } from "@/features/links/schemas";
@@ -59,6 +64,17 @@ const { ChecksPanel } = await import("./checks-panel");
 const { DependencyPanel } = await import("./dependency-panel");
 const { CompareView } = await import("./compare-view");
 
+const messages = { ...sharedMessages, ...appMessages };
+
+/** A static render inside the app's real English messages, as its provider gives them. */
+function markup(node: ReactElement): string {
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
+
 function file(path: string): ScopeFile {
   return {
     path,
@@ -85,12 +101,13 @@ describe("ChecksPanel", () => {
     expect(html).not.toContain('role="alert"');
   });
 
+  /** ChecksPanel lists each violation as an alert with its path and message, as plain text. */
   test("violations are listed with their path and message", () => {
     violations = [
       { path: ".agents/rules/x.md", rule: "PATH", message: "Name the <path> clearly" },
       { rule: "NAME" },
     ];
-    const html = renderToStaticMarkup(<ChecksPanel draftId="d-1" />);
+    const html = markup(<ChecksPanel draftId="d-1" />);
     expect(html).toContain('role="alert"');
     expect(html).toContain(".agents/rules/x.md");
     expect(html).toContain("Name the &lt;path&gt; clearly");
@@ -172,6 +189,7 @@ describe("CompareView", () => {
     expect(html).toContain("the current version");
   });
 
+  /** CompareView shows the diff of its path and says which two versions it compares. */
   test("a diff is shown for its path", () => {
     diff = [
       {
@@ -181,7 +199,7 @@ describe("CompareView", () => {
         unifiedDiff: "--- a/AGENTS.md\n+++ b/AGENTS.md\n@@ -1 +1 @@\n-old\n+new\n",
       },
     ];
-    const html = renderToStaticMarkup(
+    const html = markup(
       <CompareView versionId="v-9" against="v-3" path="AGENTS.md" label="your draft" />
     );
     expect(html).toContain("From the version you opened to your draft.");

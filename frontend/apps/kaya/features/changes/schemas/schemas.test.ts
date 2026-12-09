@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator, type Messages } from "next-intl";
+
+import en from "@/locales/en.json";
 
 import {
   CHANGE_LIMITS,
   changeDetailResponseSchema,
   changeSubmitRequestSchema,
-  reviewRequestSchema,
+  createReviewRequestSchema,
   reviewResultResponseSchema,
 } from ".";
 
@@ -24,6 +27,12 @@ const VERSION = {
   createdAt: "2026-10-24T08:00:00Z",
   updatedAt: "2026-10-24T09:00:00Z",
 };
+
+// The real English messages, as the review form gives them to the schema.
+const messages: Messages = en;
+const reviewRequestSchema = createReviewRequestSchema(
+  createTranslator({ locale: "en", messages, namespace: "changes" })
+);
 
 describe("review request", () => {
   test("an approval needs no comment; an empty one is left out", () => {

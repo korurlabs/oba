@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator, type Messages } from "next-intl";
 
 import { KayaApiError } from "@/lib/api/errors";
 import { hasRole, type OrganizationRole } from "@/lib/identity/schemas";
+import en from "@/locales/en.json";
 
 import type { ChangeDetailResponse } from "../schemas";
 import type { FileDiffResponse } from "@/features/versions/schemas";
@@ -15,7 +17,11 @@ import {
   toChangeQuery,
 } from "./change-data";
 
-type Detail = Parameters<typeof reviewActions>[0];
+// The real English messages, so each reason and note is checked as a reader sees it.
+const messages: Messages = en;
+const t = createTranslator({ locale: "en", messages, namespace: "changes" });
+
+type Detail = Parameters<typeof reviewActions>[1];
 
 function detail(
   overrides: Partial<Omit<Detail, "version">> & { status?: string; proposedBy?: string } = {}
@@ -36,29 +42,34 @@ function viewer(role: OrganizationRole, id = "user-me") {
 }
 
 describe("reviewActions", () => {
+  /** reviewActions hides all three review controls from a member. */
   test("a member sees no review control", () => {
-    expect(reviewActions(detail(), viewer("MEMBER"))).toEqual({
+    expect(reviewActions(t, detail(), viewer("MEMBER"))).toEqual({
       approve: { kind: "hidden" },
       reject: { kind: "hidden" },
       comment: { kind: "hidden" },
     });
   });
 
+  /** reviewActions hides the controls of a change that is not in review, even from an owner. */
   test("nothing is reviewed outside IN_REVIEW", () => {
-    const actions = reviewActions(detail({ status: "APPROVED" }), viewer("OWNER"));
+    const actions = reviewActions(t, detail({ status: "APPROVED" }), viewer("OWNER"));
     expect(actions.approve.kind).toBe("hidden");
     expect(actions.comment.kind).toBe("hidden");
   });
 
+  /** reviewActions enables Approve, Reject and Comment for an admin the server lets review. */
   test("an eligible admin approves, rejects and comments", () => {
-    const actions = reviewActions(detail(), viewer("ADMIN"));
+    const actions = reviewActions(t, detail(), viewer("ADMIN"));
     expect(actions.approve.kind).toBe("enabled");
     expect(actions.reject.kind).toBe("enabled");
     expect(actions.comment.kind).toBe("enabled");
   });
 
+  /** reviewActions greys out all three controls for the proposer and gives the proposer rule. */
   test("the proposer's controls are greyed out with the proposer rule", () => {
     const actions = reviewActions(
+      t,
       detail({ proposedBy: "user-me", canApprove: false, canReview: false }),
       viewer("OWNER")
     );
@@ -70,8 +81,10 @@ describe("reviewActions", () => {
     expect(actions.comment.kind).toBe("disabled");
   });
 
+  /** reviewActions keeps executable code for an owner to approve; an admin may still reject it. */
   test("an admin may not approve executable code but may reject it", () => {
     const actions = reviewActions(
+      t,
       detail({ requiredRole: "OWNER", canApprove: false, canReview: true }),
       viewer("ADMIN")
     );
@@ -82,8 +95,10 @@ describe("reviewActions", () => {
     expect(actions.reject.kind).toBe("enabled");
   });
 
+  /** reviewActions greys out Approve of a change that breaks the rules and says so. */
   test("a change that breaks rules cannot be approved now", () => {
     const actions = reviewActions(
+      t,
       detail({ canApprove: false, violations: [{ path: "a", rule: "FILE_TOO_LARGE" }] }),
       viewer("OWNER")
     );
@@ -92,8 +107,10 @@ describe("reviewActions", () => {
     );
   });
 
+  /** reviewActions follows the server for an owner's own rollback: Approve on, Reject off. */
   test("an owner approving their own rollback follows the server", () => {
     const actions = reviewActions(
+      t,
       detail({ proposedBy: "user-me", requiredRole: "OWNER", canApprove: true, canReview: false }),
       viewer("OWNER")
     );
@@ -200,13 +217,14 @@ describe("diff helpers", () => {
     expect(diffStats(null)).toEqual({ added: 0, removed: 0 });
   });
 
+  /** diffNotes names a mode change, a symlink target and binary content, and nothing else. */
   test("notes a mode change, a symlink, binary content", () => {
-    expect(diffNotes(ENTRY)).toEqual([]);
-    expect(diffNotes({ ...ENTRY, newMode: "EXECUTABLE", unifiedDiff: "" })).toEqual([
+    expect(diffNotes(t, ENTRY)).toEqual([]);
+    expect(diffNotes(t, { ...ENTRY, newMode: "EXECUTABLE", unifiedDiff: "" })).toEqual([
       "Changed from a file to an executable.",
     ]);
     expect(
-      diffNotes({
+      diffNotes(t, {
         ...ENTRY,
         change: "ADDED",
         oldMode: null,
@@ -215,7 +233,7 @@ describe("diff helpers", () => {
         unifiedDiff: null,
       })
     ).toEqual(["A symlink to AGENTS.md."]);
-    expect(diffNotes({ ...ENTRY, binary: true, unifiedDiff: null })).toEqual([
+    expect(diffNotes(t, { ...ENTRY, binary: true, unifiedDiff: null })).toEqual([
       "Binary content; no line diff is shown.",
     ]);
   });

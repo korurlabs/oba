@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 
@@ -27,10 +28,8 @@ import { memberName } from "@/lib/identity/member-name";
 
 import { useChange, useSubmitDraft } from "../hooks/use-changes";
 import { useDeleteDraft, useRestoreVersion } from "@/features/versions/hooks/use-versions";
-import type { ChangeDetailResponse, ReviewResponse } from "../schemas";
+import type { ChangeDetailResponse, ChangeTranslator, ReviewResponse } from "../schemas";
 import {
-  DECISION_LABELS,
-  SOURCE_LABELS,
   STATUS_BADGES,
   approverText,
   changeTitle,
@@ -59,8 +58,9 @@ function Reviews({
   reviews: readonly ReviewResponse[];
   memberNames: ReadonlyMap<string, string>;
 }) {
+  const t = useTranslations("changes");
   if (reviews.length === 0) {
-    return <p className="text-muted-foreground text-sm">No review or comment yet.</p>;
+    return <p className="text-muted-foreground text-sm">{t("detail.noReviews")}</p>;
   }
   return (
     <ol className="flex flex-col gap-3">
@@ -68,7 +68,7 @@ function Reviews({
         <li key={review.id} className="flex flex-col gap-1 rounded-md border p-3">
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="font-medium">{memberName(review.reviewerId, memberNames)}</span>
-            <span>{DECISION_LABELS[review.decision]}</span>
+            <span>{t(`decision.${review.decision}`)}</span>
             <span className="text-muted-foreground text-xs">{dateTimeText(review.createdAt)}</span>
           </div>
           {review.comment && (
@@ -89,6 +89,7 @@ export type OverrideBaseMove = { path: string; packName: string; from: number; t
  * lines the reviewer would see a change with nothing in it.
  */
 export function overrideBaseMoves(
+  t: ChangeTranslator,
   changed: readonly EffectiveItemResponse[],
   base: readonly EffectiveItemResponse[],
   owners: readonly Owner[] | undefined
@@ -108,7 +109,7 @@ export function overrideBaseMoves(
     const pack = owners?.find((owner: Owner) => owner.id === after.basePackId);
     moves.push({
       path: item.path,
-      packName: pack?.name ?? "a parent pack",
+      packName: pack?.name ?? t("detail.parentPack"),
       from: previous.baseItemVersion,
       to: after.baseItemVersion,
     });
@@ -128,13 +129,14 @@ function OverrideBaseMoves({
   baseVersionId: string;
   owners: readonly Owner[] | undefined;
 }) {
+  const t = useTranslations("changes");
   const changed = usePackEffective(packId, versionId);
   const base = usePackEffective(packId, baseVersionId);
   const error = changed.error ?? base.error;
   if (error !== null) {
     return (
       <LoadError
-        title="Could not load the overrides of this change"
+        title={t("detail.overridesLoadError")}
         message={describeError(error)}
         onRetry={() => {
           void changed.refetch();
@@ -143,17 +145,21 @@ function OverrideBaseMoves({
       />
     );
   }
-  const moves = overrideBaseMoves(changed.data?.data ?? [], base.data?.data ?? [], owners);
+  const moves = overrideBaseMoves(t, changed.data?.data ?? [], base.data?.data ?? [], owners);
   if (moves.length === 0) return null;
   return (
-    <ul className="flex flex-col gap-2" aria-label="Override bases">
+    <ul className="flex flex-col gap-2" aria-label={t("detail.overrideBases")}>
       {moves.map((move: OverrideBaseMove) => (
         <li key={move.path} className="flex flex-col gap-0.5 rounded-md border p-3">
           <span className="text-sm font-medium">
-            Override base v{move.from} to v{move.to}
+            {t("detail.overrideBaseMove", { from: move.from, to: move.to })}
           </span>
           <span className="text-muted-foreground text-xs">
-            <span className="font-mono">{move.path}</span>, from {move.packName}
+            {t.rich("detail.overrideBaseSource", {
+              path: move.path,
+              pack: move.packName,
+              mono: (chunks) => <span className="font-mono">{chunks}</span>,
+            })}
           </span>
         </li>
       ))}
@@ -173,6 +179,7 @@ function DraftActions({
   change: ChangeDetailResponse;
   lockedBy: string | null;
 }) {
+  const t = useTranslations("changes");
   const router = useRouter();
   const submit = useSubmitDraft();
   const remove = useDeleteDraft();
@@ -193,20 +200,17 @@ function DraftActions({
             );
           }}
         >
-          Continue editing
+          {t("detail.continueEditing")}
         </Button>
         {lockedBy !== null && <ChangeLockTip packName={lockedBy} />}
       </span>
       <ReasonDialog
-        trigger={<Button size="sm">Submit for review</Button>}
-        title="Submit this change for review"
+        trigger={<Button size="sm">{t("detail.submitForReview")}</Button>}
+        title={t("detail.submitTitle")}
         description={
-          <p>
-            {approverText(change.requiredRole)} other than you reviews it. Say why the change is
-            needed; the reviewer reads it.
-          </p>
+          <p>{t("detail.submitDescription", { approver: approverText(t, change.requiredRole) })}</p>
         }
-        confirmLabel="Submit"
+        confirmLabel={t("detail.submit")}
         onConfirm={(reason: string) =>
           submit.mutateAsync({ draftId: version.id, data: { reason } })
         }
@@ -216,12 +220,12 @@ function DraftActions({
         <ConfirmDialog
           trigger={
             <Button size="sm" variant="outline">
-              Delete change
+              {t("detail.deleteChange")}
             </Button>
           }
-          title="Delete this change"
-          description={<p>The change and its edited files are removed. This cannot be undone.</p>}
-          confirmLabel="Delete"
+          title={t("detail.deleteTitle")}
+          description={<p>{t("detail.deleteDescription")}</p>}
+          confirmLabel={t("detail.delete")}
           destructive
           onConfirm={async () => {
             await remove.mutateAsync(version.id);
@@ -239,6 +243,7 @@ function DraftActions({
  * decide; a refused control is greyed out with the reason.
  */
 export function ChangeDetail({ versionId }: { versionId: string }) {
+  const t = useTranslations("changes");
   const identity = useIdentity();
   const router = useRouter();
   const change = useChange(versionId);
@@ -258,25 +263,25 @@ export function ChangeDetail({ versionId }: { versionId: string }) {
       <div className="flex flex-col gap-4">
         <BackLink />
         <LoadError
-          title={gone ? "This change does not exist" : "Could not load the change"}
+          title={gone ? t("detail.notFound") : t("detail.loadError")}
           message={describeError(change.error)}
           onRetry={() => void change.refetch()}
         />
       </div>
     );
   }
-  if (!detail) return <TableLoading label="Loading the change" />;
+  if (!detail) return <TableLoading label={t("detail.loading")} />;
 
   const { version } = detail;
   const status = STATUS_BADGES[version.status];
-  const actions = reviewActions(detail, identity);
+  const actions = reviewActions(t, detail, identity);
   const owner = owners?.find((entry: Owner) => entry.id === version.packId);
   const currentVersionId = owners ? (owner?.currentVersionId ?? null) : undefined;
-  const ownerText = versionOwnerLabel(version, owners);
+  const ownerText = versionOwnerLabel(t, version, owners);
   const ownDraft = version.status === "DRAFT" && version.proposedBy === identity.me.id;
   const violations = detail.violations ?? [];
   const openPackName = (packId: string): string =>
-    (owners && ownerById(owners, packId)?.name) ?? "another pack";
+    (owners && ownerById(owners, packId)?.name) ?? t("detail.anotherPack");
   const continueLockedBy =
     openChange !== null && openChange.id !== version.id ? openPackName(openChange.packId) : null;
   const restoreLockedBy =
@@ -287,25 +292,31 @@ export function ChangeDetail({ versionId }: { versionId: string }) {
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
-        title={changeTitle(version, owners)}
-        back={{ href: "/changes", label: "All changes" }}
+        title={changeTitle(t, version, owners)}
+        back={{ href: "/changes", label: t("detail.allChanges") }}
         description={
           <div className="mt-1 flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant={status.variant}>{status.label}</Badge>
-              {version.executableChange && <Badge variant="warning">Executable</Badge>}
-              {version.id === currentVersionId && <Badge variant="info">Current</Badge>}
+              <Badge variant={status.variant}>{t(`status.${version.status}`)}</Badge>
+              {version.executableChange && <Badge variant="warning">{t("executable")}</Badge>}
+              {version.id === currentVersionId && (
+                <Badge variant="info">{t("detail.current")}</Badge>
+              )}
             </div>
             <dl className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-4">
-              <Meta label="Of">{ownerText}</Meta>
-              <Meta label="Source">{SOURCE_LABELS[version.source]}</Meta>
-              <Meta label="Proposed by">{memberName(version.proposedBy, memberNames)}</Meta>
-              <Meta label="Approval by">{approverText(detail.requiredRole)}</Meta>
-              <Meta label="Created">{dateTimeText(version.createdAt)}</Meta>
-              <Meta label="Submitted">
-                {version.submittedAt ? dateTimeText(version.submittedAt) : "Not yet"}
+              <Meta label={t("detail.of")}>{ownerText}</Meta>
+              <Meta label={t("detail.source")}>{t(`source.${version.source}`)}</Meta>
+              <Meta label={t("detail.proposedBy")}>
+                {memberName(version.proposedBy, memberNames)}
               </Meta>
-              {version.decidedAt && <Meta label="Decided">{dateTimeText(version.decidedAt)}</Meta>}
+              <Meta label={t("detail.approvalBy")}>{approverText(t, detail.requiredRole)}</Meta>
+              <Meta label={t("detail.created")}>{dateTimeText(version.createdAt)}</Meta>
+              <Meta label={t("detail.submitted")}>
+                {version.submittedAt ? dateTimeText(version.submittedAt) : t("detail.notYet")}
+              </Meta>
+              {version.decidedAt && (
+                <Meta label={t("detail.decided")}>{dateTimeText(version.decidedAt)}</Meta>
+              )}
             </dl>
             {version.reason && (
               <p className="max-w-3xl text-sm break-words whitespace-pre-wrap">{version.reason}</p>
@@ -319,7 +330,10 @@ export function ChangeDetail({ versionId }: { versionId: string }) {
           versionId={version.id}
           approve={actions.approve}
           reject={actions.reject}
-          approveDescription={`Version ${version.number} becomes the current version of ${ownerText}, and every repository that composes it gets a new signed release.`}
+          approveDescription={t("detail.approveDescription", {
+            number: version.number,
+            owner: ownerText,
+          })}
         />
         {ownDraft && <DraftActions change={detail} lockedBy={continueLockedBy} />}
         {mayRestore(version, currentVersionId) && (
@@ -327,22 +341,16 @@ export function ChangeDetail({ versionId }: { versionId: string }) {
             <ConfirmDialog
               trigger={
                 <Button size="sm" variant="outline" disabled={restoreLockedBy !== null}>
-                  Restore
+                  {t("detail.restore")}
                 </Button>
               }
-              title={`Restore version ${version.number}`}
-              description={
-                <p>
-                  A new change with the files of version {version.number} is created on top of the
-                  current version. You submit it for review like any change.
-                </p>
-              }
-              confirmLabel="Restore"
+              title={t("detail.restoreTitle", { number: version.number })}
+              description={<p>{t("detail.restoreDescription", { number: version.number })}</p>}
+              confirmLabel={t("detail.restore")}
               onConfirm={async () => {
                 const created = await restore.mutateAsync(version.id);
                 const id = created.data?.id;
-                if (!id)
-                  throw new Error("Kaya restored the version but did not name the new change.");
+                if (!id) throw new Error(t("detail.restoreUnnamed"));
                 router.push(`/changes/${encodeURIComponent(id)}`);
               }}
             />
@@ -354,12 +362,12 @@ export function ChangeDetail({ versionId }: { versionId: string }) {
       {(version.status === "IN_REVIEW" || ownDraft) && violations.length > 0 && (
         <Violations
           violations={violations}
-          title={ownDraft ? draftViolationsTitle(violations.length) : undefined}
+          title={ownDraft ? draftViolationsTitle(t, violations.length) : undefined}
         />
       )}
 
       <section className="flex flex-col gap-3" aria-labelledby="diff-title">
-        <h2 id="diff-title">Files</h2>
+        <h2 id="diff-title">{t("detail.files")}</h2>
         {version.baseVersionId && (
           <OverrideBaseMoves
             packId={version.packId}
@@ -368,14 +376,11 @@ export function ChangeDetail({ versionId }: { versionId: string }) {
             owners={owners}
           />
         )}
-        <DiffView
-          versionId={version.id}
-          baseLabel={version.baseVersionId ? "the version it is based on" : "an empty version"}
-        />
+        <DiffView versionId={version.id} base={version.baseVersionId ? "version" : "empty"} />
       </section>
 
       <section className="flex flex-col gap-3" aria-labelledby="reviews-title">
-        <h2 id="reviews-title">Reviews and comments</h2>
+        <h2 id="reviews-title">{t("detail.reviews")}</h2>
         <Reviews reviews={detail.reviews} memberNames={memberNames} />
         <CommentForm versionId={version.id} state={actions.comment} />
       </section>
@@ -384,13 +389,14 @@ export function ChangeDetail({ versionId }: { versionId: string }) {
 }
 
 function BackLink() {
+  const t = useTranslations("changes");
   return (
     <Link
       href="/changes"
       className="text-muted-foreground hover:text-foreground flex w-fit items-center gap-1 text-sm"
     >
       <ArrowLeft className="size-4" aria-hidden />
-      All changes
+      {t("detail.allChanges")}
     </Link>
   );
 }
