@@ -325,7 +325,7 @@ class RepositoryPackServiceImplUnitTest {
         verify(releaseService, never()).releaseRepository(any(), any(), any());
     }
 
-    private static final RepositoryCreateRequest CREATE = new RepositoryCreateRequest("https://github.com/o/r", null);
+    private static final RepositoryCreateRequest CREATE = new RepositoryCreateRequest("https://github.com/o/r", null, null);
 
     /** The repository the connect adds: ACTIVE, under the test's repository id. */
     private RepositoryResponse aConnectedRepository() {
@@ -436,7 +436,7 @@ class RepositoryPackServiceImplUnitTest {
             // Neither they nor their ancestors have an approved version, so the connect is refused.
             ConflictException nothingApproved = new ConflictException(ExceptionDomainKayaError.RELEASE_NOTHING_APPROVED);
             doThrow(nothingApproved).when(releaseValidator)
-                    .ensureAnyRequiredPackApproved(actor, organizationId, Set.of(low.getId(), high.getId()));
+                    .ensureAnyPackApproved(actor, organizationId, Set.of(low.getId(), high.getId()));
 
             // Act: the owner connects the repository.
             ConflictException refusal = assertThrows(ConflictException.class, () -> service.createRepository(actor, organizationId, CREATE));
@@ -446,7 +446,7 @@ class RepositoryPackServiceImplUnitTest {
             InOrder refusalOrder = inOrder(releaseService, releaseValidator);
             refusalOrder.verify(releaseService).lockOwner(low.getId());
             refusalOrder.verify(releaseService).lockOwner(high.getId());
-            refusalOrder.verify(releaseValidator).ensureAnyRequiredPackApproved(any(), any(), any());
+            refusalOrder.verify(releaseValidator).ensureAnyPackApproved(any(), any(), any());
             verify(repositoryService, never()).createRepository(any(), any(), any());
             verify(releaseService, never()).lockReleases(any());
             verify(releaseService, never()).releaseRepository(any(), any(), any());

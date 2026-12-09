@@ -19,5 +19,5 @@ public final class ReleaseExceptionLogConstant {
     }
 
     public static final String REPOSITORY_CREATE_NOTHING_APPROVED =
-            "Refused connect by user {} to organization {}: no required pack or its ancestors has an approved version";
+            "Refused connect by user {} to organization {}: no composed pack or its ancestors has an approved version";
 }

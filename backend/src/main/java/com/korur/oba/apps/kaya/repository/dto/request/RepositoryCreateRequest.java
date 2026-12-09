@@ -4,13 +4,18 @@ package com.korur.oba.apps.kaya.repository.dto.request;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 // 3. Java SDK
+import java.util.List;
 
 // 4. Internal
 import com.korur.oba.dojo.annotation.NullOrNotBlank;
+import com.korur.oba.apps.kaya.release.constant.ReleaseConstant;
+import com.korur.oba.apps.kaya.release.dto.request.RepositoryPackItemRequest;
 import com.korur.oba.apps.kaya.repository.constant.RepositoryConstant;
 
 @Schema(description = "A repository an OWNER connects to Kaya by its git remote")
@@ -27,6 +32,13 @@ public record RepositoryCreateRequest(
                 nullable = true, example = "kara")
         @NullOrNotBlank(message = RepositoryConstant.NAME_BLANK_MESSAGE)
         @Size(max = RepositoryConstant.NAME_MAX_LENGTH, message = RepositoryConstant.NAME_SIZE_MESSAGE)
-        String name
+        String name,
+
+        // The repository's own packs, composed after the required ones; they let an organization
+        // without a required pack connect a repository that still gets a first release.
+        @Schema(description = "The repository's own packs in display order, 0 to 50, each at the root or in a folder; "
+                + "null or empty composes the required packs only", nullable = true)
+        @Size(max = ReleaseConstant.PACKS_MAX)
+        List<@NotNull @Valid RepositoryPackItemRequest> packs
 ) {
 }

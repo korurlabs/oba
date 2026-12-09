@@ -192,7 +192,7 @@ class RepositoryServiceImplUnitTest {
 
             // Act: the owner connects an SSH remote with a padded name.
             RepositoryResponse connectedRepository = service.createRepository(actor, organizationId,
-                    new RepositoryCreateRequest("git@GitHub.com:senseylabs/Village.git", " Village "));
+                    new RepositoryCreateRequest("git@GitHub.com:senseylabs/Village.git", " Village ", null));
 
             // Assert: the repository is added under the trimmed name and the normal form, and comes back ACTIVE.
             assertEquals(repository.getId(), connectedRepository.id());
@@ -210,7 +210,7 @@ class RepositoryServiceImplUnitTest {
             when(repositoryRepository.findByOrganizationIdAndRemoteUrl(organizationId, REMOTE)).thenReturn(Optional.of(repository));
 
             // Act: the owner connects the remote without a name.
-            service.createRepository(actor, organizationId, new RepositoryCreateRequest("https://github.com/senseylabs/village", null));
+            service.createRepository(actor, organizationId, new RepositoryCreateRequest("https://github.com/senseylabs/village", null, null));
 
             // Assert: the repository is added under the last part of its remote.
             verify(repositoryRepository).insertIfAbsent(organizationId, "village", REMOTE);
@@ -230,7 +230,7 @@ class RepositoryServiceImplUnitTest {
 
             // Act: the owner connects the same remote again.
             ConflictException refusal = assertThrows(ConflictException.class, () -> service.createRepository(actor,
-                    organizationId, new RepositoryCreateRequest("https://github.com/senseylabs/village", null)));
+                    organizationId, new RepositoryCreateRequest("https://github.com/senseylabs/village", null, null)));
 
             // Assert: the owner gets the refusal.
             assertSame(alreadyConnected, refusal);
@@ -245,7 +245,7 @@ class RepositoryServiceImplUnitTest {
 
             // Act: the owner connects a remote with a token and only one path part.
             BadRequestException refusal = assertThrows(BadRequestException.class, () -> service.createRepository(actor,
-                    organizationId, new RepositoryCreateRequest("https://tok3n@github.com/only-one", null)));
+                    organizationId, new RepositoryCreateRequest("https://tok3n@github.com/only-one", null, null)));
 
             // Assert: the owner gets the refusal, and nothing is added.
             assertSame(unreadable, refusal);

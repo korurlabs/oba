@@ -43,6 +43,7 @@ import com.korur.oba.apps.kaya.release.dto.internal.CompositionInternal;
 import com.korur.oba.apps.kaya.release.dto.internal.PackMountInternal;
 import com.korur.oba.apps.kaya.release.dto.request.PackParentRequest;
 import com.korur.oba.apps.kaya.release.dto.request.PackRequiredRequest;
+import com.korur.oba.apps.kaya.release.dto.request.RepositoryPackItemRequest;
 import com.korur.oba.apps.kaya.release.dto.request.RepositoryPackUpdateRequest;
 import com.korur.oba.apps.kaya.release.dto.response.PackParentResponse;
 import com.korur.oba.apps.kaya.release.dto.response.PackRequiredResponse;
@@ -73,8 +74,8 @@ import com.korur.oba.apps.kaya.version.entity.Version;
  * and releases the repository when the composed order changed, sets a pack's required flag under
  * the release locks of every active repository, and moves a pack under another parent under the
  * release locks of every repository that composes it or a pack below it, releasing each whose
- * composition changed, and connects a new repository with its first release under the locks of the
- * required packs.
+ * composition changed, and connects a new repository with its chosen packs and its first release
+ * under the locks of the required and chosen packs.
  */
 @Service
 @RequiredArgsConstructor
@@ -299,18 +300,24 @@ public class RepositoryPackServiceImpl implements RepositoryPackService {
     public RepositoryCreateResponse createRepository(User actor, UUID organizationId, RepositoryCreateRequest request) {
         // Record who connects a repository to which organization, so a refused or slow connect can be traced to its request.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.CONNECTING_REPOSITORY_WITH_RELEASE, actor.getId(), organizationId);
-        // The organization's required packs are the root of every repository, so they make the first release; id order is the order a pack list change locks them in.
-        Set<UUID> requiredPacks = new TreeSet<>(packQueryService.getRequiredPackIds(organizationId));
-        // Hold the required packs, so an approval of one sees the new repository either before or after, never half, and cannot change the check below.
-        lockTheRequiredPacks(requiredPacks);
+        // The packs the owner chose for the repository, in request order, each at the root or in a folder.
+        List<PackMountInternal> mounts = mountsOf(request);
+        // The required packs are the root of every repository and the chosen ones follow, so together they make the first release; id order is the order a pack list change locks them in.
+        Set<UUID> composedPacks = composedPacksOf(organizationId, mounts);
+        // Hold every composed pack, so an approval of one sees the new repository either before or after, never half, and cannot change the check below.
+        lockThePacks(composedPacks);
+        // Refuse an unknown, deleted or repeated chosen pack first, so a wrong id never reads as nothing approved.
+        resolveTheChosenPacks(organizationId, mounts);
         // Refuse before anything is written when nothing is approved: a delivered checkout without a release would refuse every tool but the read-only ones.
-        releaseValidator.ensureAnyRequiredPackApproved(actor, organizationId, requiredPacks);
+        releaseValidator.ensureAnyPackApproved(actor, organizationId, composedPacks);
         // Add the repository, ACTIVE; a remote the organization already has is refused here.
         RepositoryResponse connectedRepository = repositoryService.createRepository(actor, organizationId, request);
         // Hold the new repository's releases while its first one is written.
         releaseService.lockReleases(connectedRepository.id());
-        // A new repository has no packs of its own, so it is made of the required packs only.
-        CompositionInternal composition = composer.compose(organizationId, connectedRepository.id(), List.of(), Map.of());
+        // Store the chosen packs as the repository's own pack list; a bad folder is refused and rolls the repository back.
+        storeTheChosenPacks(organizationId, connectedRepository.id(), mounts);
+        // The repository is made of the required packs plus the chosen ones.
+        CompositionInternal composition = composer.compose(organizationId, connectedRepository.id(), mounts, Map.of());
         // A composition that breaks a rule is refused, which rolls the new repository back with it.
         validationQueryService.requireValid(validationQueryService.validateComposition(composition.toCandidate()));
         // Write the first release, naming the approved version that caused it.
@@ -320,12 +327,59 @@ public class RepositoryPackServiceImpl implements RepositoryPackService {
         return releaseMapper.toCreateResponse(connectedRepository, firstRelease);
     }
 
-    /** Locks the required packs in id order, the order an approval or a pack list change takes them in. */
-    private void lockTheRequiredPacks(Set<UUID> requiredPacks) {
-        // Lock every required pack, in id order.
-        for (UUID pack : requiredPacks) {
+    /** Turns the chosen packs of a connect into mounts in request order; no list means no pack of the repository's own. */
+    private List<PackMountInternal> mountsOf(RepositoryCreateRequest request) {
+        List<PackMountInternal> mounts = new ArrayList<>();
+        // A connect without a pack list composes the required packs only.
+        if (request.packs() == null) {
+            return mounts;
+        }
+        // Keep the request order, which is the display and composition order of the repository's packs.
+        for (RepositoryPackItemRequest item : request.packs()) {
+            mounts.add(new PackMountInternal(item.packId(), item.rootPath()));
+        }
+        return mounts;
+    }
+
+    /** Collects the organization's required packs and the chosen ones, in id order. */
+    private Set<UUID> composedPacksOf(UUID organizationId, List<PackMountInternal> mounts) {
+        Set<UUID> composedPacks = new TreeSet<>(packQueryService.getRequiredPackIds(organizationId));
+        // A chosen pack that is also required is composed once, so the set holds it once too.
+        for (PackMountInternal mount : mounts) {
+            composedPacks.add(mount.packId());
+        }
+        return composedPacks;
+    }
+
+    /** Locks the given packs in id order, the order an approval or a pack list change takes them in. */
+    private void lockThePacks(Set<UUID> packs) {
+        // Lock every pack, in id order.
+        for (UUID pack : packs) {
             releaseService.lockOwner(pack);
         }
+    }
+
+    /** Refuses a chosen pack the organization does not have, a deleted one, or one listed twice. */
+    private void resolveTheChosenPacks(UUID organizationId, List<PackMountInternal> mounts) {
+        // Without chosen packs there is nothing to resolve.
+        if (mounts.isEmpty()) {
+            return;
+        }
+        List<UUID> packIds = new ArrayList<>();
+        for (PackMountInternal mount : mounts) {
+            packIds.add(mount.packId());
+        }
+        resolvePacks(organizationId, packIds);
+    }
+
+    /** Checks the folders of the chosen packs and writes them as the new repository's pack rows. */
+    private void storeTheChosenPacks(UUID organizationId, UUID repositoryId, List<PackMountInternal> mounts) {
+        // Without chosen packs the repository has no rows of its own, as before packs could be chosen at connect.
+        if (mounts.isEmpty()) {
+            return;
+        }
+        requireValidFolders(organizationId, repositoryId, mounts);
+        writeRows(repositoryId, mounts);
     }
 
     /** Writes the new repository's first release, naming the approved version that caused it. */

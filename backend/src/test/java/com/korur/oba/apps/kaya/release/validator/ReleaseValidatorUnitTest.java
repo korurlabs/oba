@@ -65,7 +65,7 @@ class ReleaseValidatorUnitTest {
         void organizationWithoutARequiredPack_isRefused() {
             // Act: the owner connects a repository to an organization that requires no pack.
             ConflictException refusal = assertThrows(ConflictException.class,
-                    () -> validator.ensureAnyRequiredPackApproved(actor, organizationId, Set.of()));
+                    () -> validator.ensureAnyPackApproved(actor, organizationId, Set.of()));
 
             // Assert: the connect is refused as having nothing approved, without reading a pack.
             assertEquals("KAY_CFG_038", refusal.getErrorCode());
@@ -83,7 +83,7 @@ class ReleaseValidatorUnitTest {
 
             // Act: the owner connects a repository.
             ConflictException refusal = assertThrows(ConflictException.class,
-                    () -> validator.ensureAnyRequiredPackApproved(actor, organizationId, Set.of(first.getId(), second.getId())));
+                    () -> validator.ensureAnyPackApproved(actor, organizationId, Set.of(first.getId(), second.getId())));
 
             // Assert: the connect is refused as having nothing approved.
             assertEquals("KAY_CFG_038", refusal.getErrorCode());
@@ -97,7 +97,7 @@ class ReleaseValidatorUnitTest {
             when(packQueryService.getChain(organizationId, required.getId())).thenReturn(List.of(required));
 
             // Act and Assert: the connect passes the check.
-            assertDoesNotThrow(() -> validator.ensureAnyRequiredPackApproved(actor, organizationId, Set.of(required.getId())));
+            assertDoesNotThrow(() -> validator.ensureAnyPackApproved(actor, organizationId, Set.of(required.getId())));
         }
 
         @Test
@@ -109,7 +109,7 @@ class ReleaseValidatorUnitTest {
             when(packQueryService.getChain(organizationId, child.getId())).thenReturn(List.of(child, parent));
 
             // Act and Assert: the connect passes the check.
-            assertDoesNotThrow(() -> validator.ensureAnyRequiredPackApproved(actor, organizationId, Set.of(child.getId())));
+            assertDoesNotThrow(() -> validator.ensureAnyPackApproved(actor, organizationId, Set.of(child.getId())));
         }
     }
 }

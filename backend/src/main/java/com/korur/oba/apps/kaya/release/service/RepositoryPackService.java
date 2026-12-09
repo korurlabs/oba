@@ -125,25 +125,31 @@ public interface RepositoryPackService {
     PackRequiredResponse setPackRequired(User actor, UUID organizationId, UUID packId, PackRequiredRequest request);
 
     /**
-     * Connects a new repository to the organization by its git remote and builds its first release
-     * from the organization's required packs, in one transaction. The required packs are locked
-     * first, so an approval of one of them sees the repository either before or after, never half.
-     * When no required pack, nor any ancestor of one, has an approved version, the request is
+     * Connects a new repository to the organization by its git remote, stores the packs the owner
+     * chose for it as its own pack list, and builds its first release from the organization's
+     * required packs plus the chosen ones, in one transaction. The required and chosen packs are
+     * locked first, in id order, so an approval of one of them sees the repository either before or
+     * after, never half. An unknown, deleted or repeated chosen pack is refused before the approved
+     * check. When no composed pack, nor any ancestor of one, has an approved version, the request is
      * refused before anything is written: a delivered checkout without a release would refuse every
-     * tool but the read-only ones. A composition that breaks a rule rolls the repository back too.
+     * tool but the read-only ones. A bad folder or a composition that breaks a rule rolls the
+     * repository back too.
      *
      * @param actor          the signed-in user, OWNER of the organization
      * @param organizationId the organization of the request
-     * @param request        the remote and the optional display name
+     * @param request        the remote, the optional display name and the optional chosen packs
      * @return the connected repository and its first release, never null
      * @throws com.korur.oba.dojo.exception.internal.business.BadRequestException GEN_API_001 with
      *         remoteUrl when Kaya does not accept the remote
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 with packId
+     *         when a chosen pack is not one of the organization's packs, or is deleted
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_CFG_038 when no
-     *         required pack or ancestor of one has an approved version; KAY_VAL_019 with repositoryId
+     *         composed pack or ancestor of one has an approved version; KAY_VAL_019 with repositoryId
      *         and status when the organization already has a repository with this remote, ACTIVE or
      *         ARCHIVED; KAY_CFG_003 when the composition gives a path from two packs not on one chain
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_CFG_001 when the
-     *         composition breaks a rule
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_CFG_001 when a
+     *         chosen pack is listed twice or the composition breaks a rule; KAY_CFG_026 with rootPath
+     *         when a chosen folder is malformed, reserved, taken or overlaps another
      */
     RepositoryCreateResponse createRepository(User actor, UUID organizationId, RepositoryCreateRequest request);
 }

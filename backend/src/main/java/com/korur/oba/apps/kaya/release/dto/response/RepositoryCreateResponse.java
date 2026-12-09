@@ -19,7 +19,7 @@ public record RepositoryCreateResponse(
         @Schema(description = "The connected repository, ACTIVE")
         RepositoryResponse repository,
 
-        @Schema(description = "The first release, composed of the organization's required packs")
+        @Schema(description = "The first release, composed of the organization's required packs and the chosen ones")
         ReleaseResponse release
 ) {
 }

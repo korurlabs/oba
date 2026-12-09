@@ -93,26 +93,32 @@ public class RepositoryController {
 
     /**
      * Connects a repository by its git remote and builds its first release from the organization's
-     * required packs.
+     * required packs plus the packs the owner chose.
      */
     @PostMapping
     @RequiredUserAccess(OrganizationMemberRole.OWNER)
     @Operation(summary = "Connect a repository by its git remote",
-            description = "Adds the repository ACTIVE and, in the same transaction, builds its first release from the "
-                    + "organization's required packs; a refusal connects nothing. The next oba kaya sync in a checkout "
-                    + "delivers the release. A name left out or null takes the last part of the remote")
+            description = "Adds the repository ACTIVE with the chosen packs as its own pack list and, in the same "
+                    + "transaction, builds its first release from the organization's required packs plus the chosen "
+                    + "ones; packs left out or empty compose the required packs only. A refusal connects nothing. "
+                    + "The next oba kaya sync in a checkout delivers the release. A name left out or null takes the "
+                    + "last part of the remote")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Repository connected with its first release"),
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, or malformed body; "
                     + "GEN_API_001 with remoteUrl: the remote is not an accepted git remote"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_003: the caller is not OWNER"),
+            @ApiResponse(responseCode = "404", description = "KAY_NF_001 with packId: a chosen pack is not one of the "
+                    + "organization's packs, or is deleted"),
             @ApiResponse(responseCode = "409", description = "KAY_VAL_019 with repositoryId and status: the organization "
-                    + "already has a repository with this remote, ACTIVE or ARCHIVED; KAY_CFG_038: no required pack nor "
-                    + "an ancestor of one has an approved version, so the repository would get no release; KAY_CFG_003 "
-                    + "with violations: the composition gives a path from two packs not on one chain"),
-            @ApiResponse(responseCode = "422", description = "GEN_VAL_001: a field is invalid; KAY_CFG_001 with "
-                    + "violations: the composition breaks a rule"),
+                    + "already has a repository with this remote, ACTIVE or ARCHIVED; KAY_CFG_038: no composed pack "
+                    + "(required or chosen) nor an ancestor of one has an approved version, so the repository would get "
+                    + "no release; KAY_CFG_003 with violations: the composition gives a path from two packs not on one chain"),
+            @ApiResponse(responseCode = "422", description = "GEN_VAL_001: a field is invalid, such as more than 50 "
+                    + "packs; KAY_CFG_001 with violations: a chosen pack is listed twice (PACK_DUPLICATE) or the "
+                    + "composition breaks a rule; KAY_CFG_026 with rootPath: a chosen folder is malformed, reserved, "
+                    + "taken or overlaps another"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<RepositoryCreateResponse>> createRepository(
