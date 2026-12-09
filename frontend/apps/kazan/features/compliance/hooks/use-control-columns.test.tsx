@@ -85,6 +85,7 @@ describe("useControlColumns", () => {
       "key",
       "name",
       "category",
+      "requirements",
       "weight",
       "outcome",
       "status",

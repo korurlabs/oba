@@ -1900,6 +1900,7 @@
       "columns": {
         "key": "Key",
         "name": "Control",
+        "requirements": "Requirements",
         "category": "Category",
         "weight": "Weight",
         "outcome": "Outcome",
@@ -1930,7 +1931,9 @@
         "outcomePlaceholder": "Choose an outcome",
         "status": "Status",
         "statusHint": "Filled in from the outcome. You can change it; the status does not affect the score."
-      }
+      },
+      "noRequirement": "No requirement",
+      "requirementsUnavailable": "Requirements could not be loaded"
     },
     "errors": {
       "nameRequired": "Enter a name.",

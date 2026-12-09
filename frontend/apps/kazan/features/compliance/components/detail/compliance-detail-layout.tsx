@@ -82,7 +82,7 @@ export function ComplianceDetailLayout({
             )}
             <span className="min-w-0 break-words">{title}</span>
           </h1>
-          {subtitle && <p className="text-muted-foreground text-sm">{subtitle}</p>}
+          {subtitle && <div className="text-muted-foreground text-sm">{subtitle}</div>}
         </div>
         {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
       </header>

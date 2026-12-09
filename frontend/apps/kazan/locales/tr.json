@@ -1900,6 +1900,7 @@
       "columns": {
         "key": "Anahtar",
         "name": "Kontrol",
+        "requirements": "Gereksinimler",
         "category": "Kategori",
         "weight": "Ağırlık",
         "outcome": "Sonuç",
@@ -1930,7 +1931,9 @@
         "outcomePlaceholder": "Bir sonuç seçin",
         "status": "Durum",
         "statusHint": "Sonuca göre doldurulur. Değiştirebilirsiniz; durum puanı etkilemez."
-      }
+      },
+      "noRequirement": "Gereksinim yok",
+      "requirementsUnavailable": "Gereksinimler yüklenemedi"
     },
     "errors": {
       "nameRequired": "Bir ad girin.",

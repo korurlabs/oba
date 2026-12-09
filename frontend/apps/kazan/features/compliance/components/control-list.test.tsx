@@ -44,6 +44,11 @@ const actualGetMe = { ...(await import("@oba/shared/features/users/hooks/use-get
 const actualControls = { ...(await import("../hooks/use-controls")) };
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
 const actualNuqs = { ...(await import("nuqs")) };
+const actualControlRequirements = { ...(await import("../hooks/use-control-requirements")) };
+
+// The Annex A requirements each control meets, by control id; a control
+// missing here meets none.
+let requirementsOf: Record<string, { id: string; code: string; title: string }[]>;
 
 const idleMutation = {
   isPending: false,
@@ -96,12 +101,21 @@ mock.module("nuqs", () => ({
   ...actualNuqs,
   useQueryStates: () => [filters, () => Promise.resolve(new URLSearchParams())],
 }));
+mock.module("../hooks/use-control-requirements", () => ({
+  ...actualControlRequirements,
+  useControlRequirements: (controlId: string) => ({
+    requirements: requirementsOf[controlId] ?? [],
+    isPending: false,
+    isError: false,
+  }),
+}));
 
 afterAll(() => {
   mock.module("@oba/shared/features/users/hooks/use-get-me", () => actualGetMe);
   mock.module("../hooks/use-controls", () => actualControls);
   mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
   mock.module("nuqs", () => actualNuqs);
+  mock.module("../hooks/use-control-requirements", () => actualControlRequirements);
 });
 
 const { ControlList, filterControls, trackControlSave } = await import("./control-list");
@@ -120,6 +134,7 @@ beforeEach(() => {
   role = "MEMBER";
   controls = [mfaControl];
   filters = { status: null, category: null, search: null, key: null, view: "cards" };
+  requirementsOf = {};
 });
 
 describe("ControlList write controls", () => {
@@ -516,5 +531,45 @@ describe("ControlList views", () => {
     expect(markup()).not.toContain("max-w-6xl");
     filters = { ...filters, view: "kanban" };
     expect(markup()).not.toContain("max-w-6xl");
+  });
+});
+
+describe("ControlList Annex A requirements", () => {
+  const twoControls = () => [
+    makeControl("c1", "MFA on admin accounts", "IDENTITY"),
+    makeControl("c84", "Clause-only control", "IDENTITY"),
+  ];
+  const mfaRequirements = [
+    { id: "r-5.17", code: "A.5.17", title: "Authentication information" },
+    { id: "r-8.5", code: "A.8.5", title: "Secure authentication" },
+  ];
+  const noRequirement = en.compliance.controls.noRequirement;
+
+  test.each(["cards", "list", "kanban"] as const)(
+    "the %s view links each requirement a control meets and marks a control without one",
+    (view) => {
+      controls = twoControls();
+      requirementsOf = { c1: mfaRequirements };
+      filters = { ...filters, view };
+      const html = markup();
+      expect(html).toContain('href="/compliance/requirements/A.5.17">A.5.17</a>');
+      expect(html).toContain('href="/compliance/requirements/A.8.5">A.8.5</a>');
+      expect(html.match(new RegExp(noRequirement, "g"))).toHaveLength(1);
+    }
+  );
+
+  test("the list view has a requirements column", () => {
+    controls = twoControls();
+    filters = { ...filters, view: "list" };
+    expect(markup()).toContain(`>${en.compliance.controls.columns.requirements}<`);
+  });
+
+  test("the messages exist in EN, TR and NL", async () => {
+    for (const locale of ["tr", "nl"]) {
+      const messages = (await import(`@/locales/${locale}.json`)).default as typeof en;
+      expect(messages.compliance.controls.noRequirement.length).toBeGreaterThan(0);
+      expect(messages.compliance.controls.requirementsUnavailable.length).toBeGreaterThan(0);
+      expect(messages.compliance.controls.columns.requirements.length).toBeGreaterThan(0);
+    }
   });
 });

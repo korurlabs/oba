@@ -1900,6 +1900,7 @@
       "columns": {
         "key": "Sleutel",
         "name": "Beheersmaatregel",
+        "requirements": "Eisen",
         "category": "Categorie",
         "weight": "Gewicht",
         "outcome": "Uitkomst",
@@ -1930,7 +1931,9 @@
         "outcomePlaceholder": "Kies een uitkomst",
         "status": "Status",
         "statusHint": "Ingevuld op basis van de uitkomst. Je kunt hem wijzigen; de status telt niet mee in de score."
-      }
+      },
+      "noRequirement": "Geen eis",
+      "requirementsUnavailable": "De eisen konden niet worden geladen"
     },
     "errors": {
       "nameRequired": "Vul een naam in.",

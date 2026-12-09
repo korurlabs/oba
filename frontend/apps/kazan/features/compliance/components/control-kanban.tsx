@@ -42,6 +42,7 @@ import {
 } from "../schemas";
 import { controlHref } from "../lib/compliance-routes";
 import { ControlOutcomeChip } from "./control-outcome-chip";
+import { ControlRequirementChips } from "./control-requirement-chips";
 
 /**
  * The column a drop lands in: the column itself, the column of the card it
@@ -70,7 +71,8 @@ interface ControlKanbanCardProps {
  * A control on the board, compact: key, category, name, weight and outcome, on the
  * surface and blue hover edge of Kazan's ticket card. A card that can move is
  * picked up with the pointer or, from keyboard focus, with Space or Enter and
- * moved with the arrow keys. The name links to the control's page.
+ * moved with the arrow keys. The name links to the control's page, and the
+ * Annex A requirements it meets show as chips.
  */
 function ControlKanbanCard({ control, canDrag, isOverlay = false }: ControlKanbanCardProps) {
   const t = useTranslations("compliance");
@@ -120,6 +122,7 @@ function ControlKanbanCard({ control, canDrag, isOverlay = false }: ControlKanba
           </Link>
         )}
       </h4>
+      <ControlRequirementChips controlId={control.id} />
       <div className="flex items-center justify-between gap-2">
         <ControlOutcomeChip outcome={control.outcome} />
         <span

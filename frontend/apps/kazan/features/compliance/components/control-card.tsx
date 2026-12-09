@@ -15,6 +15,7 @@ import {
 } from "../schemas";
 import { controlHref } from "../lib/compliance-routes";
 import { FAIL_CHIP_CLASS } from "./control-outcome-chip";
+import { ControlRequirementChips } from "./control-requirement-chips";
 import { ControlOutcomeSelect, ControlStatusSelect } from "./control-row-selects";
 
 interface ControlCardProps {
@@ -59,7 +60,8 @@ function ControlText({ label, text }: { label: string; text: string }) {
  * the text wraps in full and the meta row wraps on a narrow screen. Outcome
  * and status are selects for an organization admin and read-only chips for
  * every other reader, who may not change them. A reader who is not an admin
- * opens the control read-only, to see the policies that cover it. A click
+ * opens the control read-only, to see the policies that cover it. The Annex
+ * A requirements it meets sit beside its name, each a link. A click
  * anywhere else on the card leads to the control's page: the name is a link
  * stretched over the card, and the buttons and selects sit above it.
  */
@@ -84,18 +86,24 @@ export function ControlCard({
       )}
     >
       <header className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-1">
-          <span className="text-muted-foreground font-mono text-xs font-semibold tracking-[0.08em]">
-            {control.key}
-          </span>
-          <h3 className="text-foreground text-base leading-snug font-semibold break-words">
-            <Link
-              href={controlHref(control.key)}
-              className="hover:text-primary underline-offset-2 after:absolute after:inset-0 hover:underline"
-            >
-              {control.name}
-            </Link>
-          </h3>
+        <div className="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-x-4 gap-y-2">
+          <div className="flex min-w-0 flex-col gap-1">
+            <span className="text-muted-foreground font-mono text-xs font-semibold tracking-[0.08em]">
+              {control.key}
+            </span>
+            <h3 className="text-foreground text-base leading-snug font-semibold break-words">
+              <Link
+                href={controlHref(control.key)}
+                className="hover:text-primary underline-offset-2 after:absolute after:inset-0 hover:underline"
+              >
+                {control.name}
+              </Link>
+            </h3>
+          </div>
+          <ControlRequirementChips
+            controlId={control.id}
+            className="relative z-10 shrink-0 sm:max-w-[45%] sm:justify-end"
+          />
         </div>
         {!canManage && (
           <div className="relative z-10 -mt-1 -mr-2 flex shrink-0 items-center gap-1">

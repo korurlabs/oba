@@ -33,19 +33,17 @@ import {
   riskHref,
 } from "../../lib/compliance-routes";
 import { NO_VALUE } from "../../lib/display";
+import { ISO_REQUIREMENTS_PARAMS } from "../../lib/control-requirements";
 import {
-  ISO27001_FRAMEWORK_KEY,
-  RequirementSortBy,
-  SortDirection,
   type ControlListResponse,
   type EvidenceListResponse,
   type PolicyListResponse,
-  type RequirementListParams,
   type RiskListResponse,
 } from "../../schemas";
 import { ControlDeleteDialog } from "../control-delete-dialog";
 import { ControlDialog } from "../control-dialog";
 import { ControlOutcomeChip } from "../control-outcome-chip";
+import { ControlRequirementChips } from "../control-requirement-chips";
 import { ControlOutcomeSelect, ControlStatusSelect } from "../control-row-selects";
 import { DetailRow } from "../detail-row";
 import { CriticalityChip, RiskLevelChip } from "../register-chips";
@@ -65,13 +63,6 @@ import {
   type DetailRegister,
 } from "./compliance-detail-layout";
 import { ItemKeyLink } from "./item-link";
-
-/** The Statement of Applicability in its default order, which the requirement links are named from. */
-const ISO_REQUIREMENTS_PARAMS: RequirementListParams = {
-  frameworkKey: ISO27001_FRAMEWORK_KEY,
-  sortBy: RequirementSortBy.code,
-  sortDirection: SortDirection.asc,
-};
 
 /**
  * The ISO 27001 requirements the control serves. The control holds only
@@ -291,7 +282,12 @@ export function ControlDetailView({ controlKey }: { controlKey: string }) {
       register={register}
       itemKey={control.key}
       title={control.name}
-      subtitle={t(`categories.${control.category ?? "NONE"}`)}
+      subtitle={
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span>{t(`categories.${control.category ?? "NONE"}`)}</span>
+          <ControlRequirementChips controlId={control.id} />
+        </span>
+      }
       actions={
         canManage && (
           <>
