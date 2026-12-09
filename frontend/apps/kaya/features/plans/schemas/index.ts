@@ -175,6 +175,13 @@ export const planHandoffResponseSchema = z.object({
   content: z.string(),
 });
 
+/** What a person asked of the agent about the ticket in Updates, in their own words. */
+export const planChatInputResponseSchema = z.object({
+  authorName: z.string(),
+  text: z.string(),
+  givenAt: z.string(),
+});
+
 export const planDetailResponseSchema = planListResponseSchema.extend({
   /** The `handoffs/{feature}/` directory of the spec's planning handoff. */
   feature: z.string().nullish(),
@@ -197,6 +204,12 @@ export const planDetailResponseSchema = planListResponseSchema.extend({
   ticketKey: z.string().nullish(),
   /** The board of an agent plan's ticket; null when the row is gone. */
   ticketBoardId: z.string().nullish(),
+  /**
+   * The chat input of an agent plan's ticket that its next plan run reads:
+   * the newest 20 of people who are still members, oldest first. Empty for
+   * the other kinds.
+   */
+  chatInputs: z.array(planChatInputResponseSchema).default([]),
 });
 
 export const planVersionContentResponseSchema = z.object({
@@ -220,6 +233,7 @@ export type PlanSessionResponse = z.infer<typeof planSessionResponseSchema>;
 export type PlanVersionSummaryResponse = z.infer<typeof planVersionSummaryResponseSchema>;
 export type PlanFeedbackResponse = z.infer<typeof planFeedbackResponseSchema>;
 export type PlanHandoffResponse = z.infer<typeof planHandoffResponseSchema>;
+export type PlanChatInputResponse = z.infer<typeof planChatInputResponseSchema>;
 export type PlanDetailResponse = z.infer<typeof planDetailResponseSchema>;
 export type PlanVersionContentResponse = z.infer<typeof planVersionContentResponseSchema>;
 export type PlanVersionDiffResponse = z.infer<typeof planVersionDiffResponseSchema>;

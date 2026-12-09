@@ -12,6 +12,7 @@ import { NativeSelect } from "@oba/ui/sky/field";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { EmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@oba/ui/sky/tabs";
+import { AgentChatInputs } from "@/features/agent-runs/components/agent-chat-inputs";
 import { TicketCell } from "@/features/agent-runs/components/runs-page";
 import { FileDiff } from "@/features/changes/components/diff-view";
 import { Markdown } from "@/components/common/markdown";
@@ -346,6 +347,9 @@ function PlanView({ plan }: { plan: PlanDetailResponse }) {
   const review = REVIEW_BADGES[plan.reviewState];
   const planning = planningHandoff(plan);
   const session = plan.latestSession;
+  // The response is not parsed, so the schema's default does not apply: an API
+  // released before chat input leaves the field out while the two roll out.
+  const chatInputs = plan.chatInputs ?? [];
 
   return (
     <div className="flex flex-col gap-6">
@@ -419,9 +423,10 @@ function PlanView({ plan }: { plan: PlanDetailResponse }) {
           </label>
           <VersionTabs plan={plan} version={version} />
         </div>
-        {planning !== null && (
+        {(planning !== null || chatInputs.length > 0) && (
           <aside className="flex flex-col gap-4">
-            <PlanningHandoffPanel handoff={planning} />
+            {planning !== null && <PlanningHandoffPanel handoff={planning} />}
+            <AgentChatInputs inputs={chatInputs} />
           </aside>
         )}
       </div>

@@ -88,6 +88,7 @@ const PLAN: PlanDetailResponse = {
   handoffs: [],
   planningHandoffPath: null,
   canApprove: false,
+  chatInputs: [],
 };
 
 const answer = (data: unknown) => ({
@@ -359,6 +360,26 @@ describe("agent plans", () => {
     const html = render({ ...AGENT_PLAN, ticketKey: "KZN-12", ticketBoardId: "board-1" });
     expect(html).toContain('href="/runs/boards/board-1/tickets/ticket-0123456789"');
     expect(html).toContain(">KZN-12<");
+  });
+
+  /** The ticket's chat input shows its author and words, markup in the words stays text, and none shows nothing. */
+  test("chat input shows who asked and their words, never their markup", () => {
+    const html = render({
+      ...AGENT_PLAN,
+      chatInputs: [
+        {
+          authorName: "Ada Lovelace",
+          text: "<img src=x onerror=alert(1)> **Use** BillingHelper",
+          givenAt: "2026-12-09T09:15:00Z",
+        },
+      ],
+    });
+    expect(html).toContain("Chat input from Updates");
+    expect(html).toContain("Ada Lovelace");
+    expect(html).toContain("&lt;img src=x onerror=alert(1)&gt; **Use** BillingHelper");
+    expect(html).not.toContain("<img");
+    expect(html).not.toContain("<strong>Use</strong>");
+    expect(render(AGENT_PLAN)).not.toContain("Chat input from Updates");
   });
 
   /**

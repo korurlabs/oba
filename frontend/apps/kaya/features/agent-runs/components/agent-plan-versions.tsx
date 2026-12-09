@@ -15,6 +15,7 @@ import { useIdentity } from "@/lib/identity/identity-context";
 
 import { kayaPlanId, plansNewestFirst, waitingPlan } from "../lib/agent-run-state";
 import type { AgentPlanResponse } from "../schemas";
+import { AgentChatInputs } from "./agent-chat-inputs";
 import { AGENT_PLANS_HREF, EARLIER_PLAN_BADGE } from "./agent-run-data";
 
 /** Where a person approves the ticket's plan or requests changes. */
@@ -52,6 +53,7 @@ export function AgentPlanVersions({ plans }: { plans: readonly AgentPlanResponse
           {describeError(detail.error)}
         </p>
       )}
+      <AgentChatInputs inputs={detail.data?.data?.chatInputs ?? []} />
       {plansNewestFirst(plans).map((plan: AgentPlanResponse) => (
         <PlanVersionView
           key={plan.id}
