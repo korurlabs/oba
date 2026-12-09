@@ -79,6 +79,7 @@ class AgentRunQueryServiceImplUnitTest {
     private static final int MAX_PUSHES = 3;
     private static final String SESSION_ID = "session_01BuildRun";
     private static final String PLAN_SESSION_ID = "session_01PlanRun";
+    private static final String NEXT_BUILD_SESSION_ID = "session_01NextBuildRun";
 
     @Mock
     private AgentRunRepository agentRunRepository;
@@ -604,6 +605,33 @@ class AgentRunQueryServiceImplUnitTest {
         assertThat(service.findPushAllowance(agent, REPOSITORY, BRANCH, PLAN_SESSION_ID))
                 .isEqualTo(new AgentPushAllowanceResponse(false, 0, MAX_PUSHES,
                         AgentPushAllowanceReason.NOT_THE_RUN_SESSION));
+    }
+
+    /** A later build run of the ticket may push, from its own session, to the pull request an earlier one opened. */
+    @Test
+    void findPushAllowance_laterBuildRunSessionOnTheOwnPullRequest_allowsItAsOwnPullRequest() {
+        User agent = agentIn(organizationId);
+        branchHas(openPullRequestOf(agent.getId(), 1));
+        runningRunOf(agent, AgentRunKind.BUILD).setSessionId(NEXT_BUILD_SESSION_ID);
+        planIsFor(REPOSITORY);
+        ticketHasKey("OPS-12");
+        when(githubApprovalsClient.isConfigured()).thenReturn(true);
+        when(githubClient.isEnabledFor(organizationId)).thenReturn(true);
+
+        assertThat(service.findPushAllowance(agent, REPOSITORY, BRANCH, NEXT_BUILD_SESSION_ID)).isEqualTo(
+                new AgentPushAllowanceResponse(true, 1, MAX_PUSHES, AgentPushAllowanceReason.OWN_PULL_REQUEST));
+    }
+
+    /** A running plan run of the same ticket never owns the branch, so its session is refused on the pull request. */
+    @Test
+    void findPushAllowance_runningPlanRunSessionOnTheOwnPullRequest_refusesItAsNotTheRunSession() {
+        User agent = agentIn(organizationId);
+        branchHas(openPullRequestOf(agent.getId(), 1));
+        runningRunOf(agent, AgentRunKind.PLAN).setSessionId(PLAN_SESSION_ID);
+
+        assertThat(service.findPushAllowance(agent, REPOSITORY, BRANCH, PLAN_SESSION_ID)).isEqualTo(
+                new AgentPushAllowanceResponse(false, 0, MAX_PUSHES, AgentPushAllowanceReason.NOT_THE_RUN_SESSION));
+        verifyNoInteractions(agentPlanVersionRepository, agentTicketReader);
     }
 
     /**

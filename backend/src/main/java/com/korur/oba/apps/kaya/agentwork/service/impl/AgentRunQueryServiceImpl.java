@@ -291,7 +291,8 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
      * Decides a push in the order of its reasons: a person's machine, then the open agent pull requests on
      * the branch, then the branch of a running run; any other branch is refused. On the agent's own branch
      * only the session of the run that owns it may push, as {@link AgentRunValidator#isPushFromRunSession}
-     * decides.
+     * decides. On an open pull request a later build run of the ticket may push too, when its session is the one
+     * of the running run {@link #findRunningRunOfBranch} finds; a plan run's session never may.
      */
     private AgentPushAllowanceResponse decidePush(User agent, UUID organizationId, String repository,
                                                   String branch, String sessionId) {
@@ -339,8 +340,13 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
             // fixes. Another session of the same agent, such as a plan run's on another ticket, may not.
             if (!agentRunValidator.isPushFromRunSession(sessionId, openingRun, sessionIdRequired, repository,
                     branch)) {
-                return new AgentPushAllowanceResponse(false, 0, maxPushes,
-                        AgentPushAllowanceReason.NOT_THE_RUN_SESSION);
+                // A later build run of the ticket may push, from its own session, to the pull request an earlier
+                // one opened. A plan run never counts: findRunningRunOfBranch skips it.
+                AgentRun runOfBranch = findRunningRunOfBranch(agent, organizationId, repository, branch);
+                if (sessionId == null || runOfBranch == null || !sessionId.equals(runOfBranch.getSessionId())) {
+                    return new AgentPushAllowanceResponse(false, 0, maxPushes,
+                            AgentPushAllowanceReason.NOT_THE_RUN_SESSION);
+                }
             }
             // Each ticket has its own branch and at most one open pull request, so this is one row in
             // practice; should there be more, the one with the most pushes decides.
