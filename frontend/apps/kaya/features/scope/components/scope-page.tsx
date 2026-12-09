@@ -54,7 +54,7 @@ const NO_ITEMS: readonly EffectiveItemResponse[] = [];
 
 export type ScopePageProps = {
   title: string;
-  /** A sentence, or a short explainer for a page whose kind needs one. */
+  /** A sentence, or a sentence with an info tip for a page whose kind needs explaining. */
   description: ReactNode;
   /** The page body for a scope whose files have loaded. */
   children: (ready: ReadyScope) => ReactNode;

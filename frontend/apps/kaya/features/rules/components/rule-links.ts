@@ -136,16 +136,16 @@ export const RULE_NEW_LABELS: Readonly<Record<RuleTab, string>> = {
   hooks: "New hook",
 };
 
-/** What a rule is, in one sentence: the Rules page's lead and the detail pages' description. */
-export const RULES_SUMMARY =
-  "Rules are short do's and don'ts the agent must know before it starts. Claude Code gives them to the agent automatically.";
+/** What the Rules page lists, under its title. */
+export const RULES_DESCRIPTION =
+  "The rules and agent files a repository's release or a pack delivers.";
 
 /** A Rules tab as a section; every file of the scope is offered to the tab. */
 export function rulesSection(tab: RuleTab): RuleSection {
   return {
     tab,
     title: "Rules",
-    description: RULES_SUMMARY,
+    description: RULES_DESCRIPTION,
     back: "Back to Rules",
     newTitle: RULE_NEW_LABELS[tab],
     files: (files: readonly ScopeFile[]) => files,

@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { parseAsStringEnum, useQueryStates } from "nuqs";
 
+import { InfoTip } from "@oba/ui/sky/info-tip";
 import { ListEmptyState, LoadError } from "@oba/ui/sky/page-states";
 import { CLEAR_FILTERS_LABEL } from "@/components/common/list-parts";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@oba/ui/sky/tabs";
@@ -22,9 +23,9 @@ import { useEditSource } from "@/features/versions/hooks/use-change-write";
 import { describeError } from "@/lib/api/error-text";
 
 import { RULE_KIND_VERSIONS_MAX, useRuleTabKind } from "../hooks/use-rule-kinds";
-import { RULE_NEW_LABELS, newFileStart, ruleNewHref } from "./rule-links";
+import { RULE_NEW_LABELS, RULES_DESCRIPTION, newFileStart, ruleNewHref } from "./rule-links";
 import { filterRuleRows, ruleTabRows, tabVersionIds } from "./rule-rows";
-import { RulesIntro } from "./rules-intro";
+import { RulesHelp } from "./rules-help";
 import { RulesTable } from "./rules-table";
 
 /** The open tab, kept in the URL so a link and the detail page's back link open the same tab. */
@@ -184,7 +185,17 @@ function RulesView({ ready }: { ready: ReadyScope }) {
 /** The rules, `AGENTS.md`, roles, subagents, workflows, templates and hooks of a scope. */
 export function RulesPage() {
   return (
-    <ScopePage title="Rules" description={<RulesIntro />}>
+    <ScopePage
+      title="Rules"
+      description={
+        <div className="text-muted-foreground flex items-center gap-2">
+          <p>{RULES_DESCRIPTION}</p>
+          <InfoTip label="What is a rule?" contentClassName="max-w-sm">
+            <RulesHelp />
+          </InfoTip>
+        </div>
+      }
+    >
       {(ready: ReadyScope) => <RulesView ready={ready} />}
     </ScopePage>
   );

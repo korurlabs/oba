@@ -10,7 +10,16 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./tool
  * hand without taking a line of the page. It is its own button, never inside
  * a label, so a click on the label does not toggle the control it explains.
  */
-export function InfoTip({ label, children }: { label: string; children: React.ReactNode }) {
+export function InfoTip({
+  label,
+  children,
+  contentClassName = "max-w-xs",
+}: {
+  label: string;
+  children: React.ReactNode;
+  /** The tooltip's width; a longer explanation passes a wider one. */
+  contentClassName?: string;
+}) {
   return (
     <TooltipProvider delayDuration={0}>
       <Tooltip>
@@ -23,7 +32,7 @@ export function InfoTip({ label, children }: { label: string; children: React.Re
             <Info className="size-4" />
           </button>
         </TooltipTrigger>
-        <TooltipContent className="max-w-xs">{children}</TooltipContent>
+        <TooltipContent className={contentClassName}>{children}</TooltipContent>
       </Tooltip>
     </TooltipProvider>
   );
