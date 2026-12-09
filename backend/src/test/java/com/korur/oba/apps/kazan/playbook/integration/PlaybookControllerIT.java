@@ -16,10 +16,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // 3. Java SDK
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.support.AbstractTenantIT;
 
 /**
@@ -206,5 +208,71 @@ class PlaybookControllerIT extends AbstractTenantIT {
                 .andExpect(status().isNotFound());
         mockMvc.perform(in(tenant, delete("/kazan/runbooks/" + restore), owner, null))
                 .andExpect(status().isNoContent());
+    }
+
+    @Test
+    @DisplayName("A playbook of 20 runbooks is stored and one of 21 is refused with 422 GEN_VAL_001")
+    void create_twentyRunbooksStored_twentyOneRefused() throws Exception {
+        // Arrange: 21 runbooks of the organization.
+        List<String> entries = new ArrayList<>();
+        for (int index = 0; index < 21; index++) {
+            entries.add(entry(createRunbook(tenant, "Runbook " + index), "Condition " + index));
+        }
+
+        // Act and Assert: the 21st entry is refused, the first 20 are stored.
+        mockMvc.perform(in(tenant, post("/kazan/playbooks"), owner, body(entries, null)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
+        String playbookId = read(create(entries.subList(0, 20)), "$.data.id");
+        assertThat(storedRunbooksInOrder(playbookId)).hasSize(20);
+    }
+
+    @Test
+    @DisplayName("A guest reads and writes no playbook, and a member lists them by title search")
+    void guest_isRefused_memberSearchesByTitle() throws Exception {
+        // Arrange
+        String restore = createRunbook(tenant, "Restore");
+        create(List.of(entry(restore, "Always")));
+        RequestPostProcessor guest = jwtOf(createActiveMember(tenant.organization(), tenant.domain(),
+                OrganizationMemberRole.GUEST).getUser());
+        RequestPostProcessor member = jwtOf(tenant.member().getUser());
+
+        // Act and Assert
+        mockMvc.perform(in(tenant, get("/kazan/playbooks"), guest, null)).andExpect(status().isForbidden());
+        mockMvc.perform(in(tenant, post("/kazan/playbooks"), guest, body(List.of(entry(restore, "Always")), null)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(in(tenant, get("/kazan/playbooks").param("search", "database"), member, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1));
+        mockMvc.perform(in(tenant, get("/kazan/playbooks").param("search", "no such title"), member, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(0));
+    }
+
+    @Test
+    @DisplayName("An update naming a foreign runbook, a runbook twice, or a missing playbook is refused and changes "
+            + "nothing")
+    void update_refusals_changeNothing() throws Exception {
+        // Arrange
+        String restore = createRunbook(tenant, "Restore");
+        String foreign = createRunbook(newTenant(), "Foreign");
+        MvcResult created = create(List.of(entry(restore, "Always")));
+        String playbookId = read(created, "$.data.id");
+        long version = Long.parseLong(read(created, "$.data.version"));
+
+        // Act and Assert
+        mockMvc.perform(in(tenant, put("/kazan/playbooks/" + playbookId), owner,
+                        body(List.of(entry(foreign, "Always")), version)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_095"));
+        mockMvc.perform(in(tenant, put("/kazan/playbooks/" + playbookId), owner,
+                        body(List.of(entry(restore, "One"), entry(restore, "Two")), version)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
+        mockMvc.perform(in(tenant, put("/kazan/playbooks/" + UUID.randomUUID()), owner,
+                        body(List.of(entry(restore, "Always")), version)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("KAZ_NOT_033"));
+        assertThat(storedRunbooksInOrder(playbookId)).containsExactly(restore);
     }
 }

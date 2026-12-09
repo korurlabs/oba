@@ -145,6 +145,28 @@ class AlertRoutePlaybookIT extends AbstractAgentIT {
     }
 
     @Test
+    @DisplayName("An alert of a mapped system whose route names a playbook opens the incident with it, while the "
+            + "default route without one adds none")
+    void alertThroughMappedRouteWithPlaybook_opensTheIncidentWithThePlaybook() throws Exception {
+        // Arrange: the mapped route names the playbook, the default route does not.
+        createRoute("database", false, playbookId);
+        createRoute("fallback", true, null);
+        UUID organizationId = UUID.fromString(tenant.id());
+
+        // Act
+        alertmanagerIncidentHandler.handle(organizationId, firing("fp-mapped", "database"));
+        alertmanagerIncidentHandler.handle(organizationId, firing("fp-other", "unmapped"));
+
+        // Assert
+        assertThat(jdbcTemplate.queryForObject("SELECT incident_playbook_id FROM kazan.tickets "
+                + "WHERE board_id = ?::uuid AND incident_key = 'fp-mapped'", UUID.class, boardId))
+                .isEqualTo(UUID.fromString(playbookId));
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM kazan.tickets WHERE board_id = ?::uuid "
+                + "AND incident_key = 'fp-other' AND incident_playbook_id IS NULL", Long.class, boardId))
+                .isEqualTo(1L);
+    }
+
+    @Test
     @DisplayName("An alert through a route with a playbook opens one unassigned incident worked by that playbook, "
             + "starts no agent, and a repeated alert writes nothing")
     void alertThroughRouteWithPlaybook_opensTheIncidentWithThePlaybook() throws Exception {

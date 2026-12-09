@@ -518,6 +518,56 @@ class TicketDrillIT extends AbstractAgentIT {
     }
 
     @Test
+    @DisplayName("An update that turns a response exercise into a procedure test with a runbook drops the playbook")
+    void updateResponseExerciseToProcedureTest_dropsThePlaybook() throws Exception {
+        // Arrange
+        String ticketId = read(postDrill(drillBody(responseExercise(playbookId), ""))
+                .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
+
+        // Act
+        putTicket(ticketId, "{\"drill\":" + procedureTest(runbookId) + "}").andExpect(status().isOk());
+
+        // Assert
+        assertThat(count("SELECT count(*) FROM kazan.tickets WHERE id = ?::uuid "
+                + "AND drill_type::text = 'PROCEDURE_TEST' AND drill_runbook_id = ?::uuid "
+                + "AND drill_playbook_id IS NULL", ticketId, runbookId)).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("An update that sends the chaos drill without its playbook drops the playbook, and an update "
+            + "without drill keeps it")
+    void updateChaosWithPlaybook_withoutPlaybookDropsIt_withoutDrillKeepsIt() throws Exception {
+        // Arrange
+        String ticketId = read(postDrill(drillBody(chaosUnder(playbookId), ""))
+                .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
+
+        // Act and Assert: an update without drill keeps the playbook.
+        putTicket(ticketId, "{\"title\":\"Renamed\"}").andExpect(status().isOk());
+        assertThat(count("SELECT count(*) FROM kazan.tickets WHERE id = ?::uuid AND drill_playbook_id = ?::uuid",
+                ticketId, playbookId)).isEqualTo(1L);
+
+        // Act and Assert: the same chaos drill sent without a playbook drops it.
+        putTicket(ticketId, "{\"drill\":" + CHAOS_DRILL + "}").andExpect(status().isOk());
+        assertThat(count("SELECT count(*) FROM kazan.tickets WHERE id = ?::uuid AND drill_playbook_id IS NULL "
+                + "AND drill_type::text = 'CHAOS_EXPERIMENT'", ticketId)).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("An update that moves a response exercise off DRILL clears the playbook")
+    void updateResponseExerciseToFeature_clearsThePlaybook() throws Exception {
+        // Arrange
+        String ticketId = read(postDrill(drillBody(responseExercise(playbookId), ""))
+                .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
+
+        // Act
+        putTicket(ticketId, "{\"type\":\"FEATURE\"}").andExpect(status().isOk());
+
+        // Assert
+        assertThat(count("SELECT count(*) FROM kazan.tickets WHERE id = ?::uuid AND drill_type IS NULL "
+                + "AND drill_playbook_id IS NULL", ticketId)).isEqualTo(1L);
+    }
+
+    @Test
     @DisplayName("A playbook of another organization is refused with KAZ_VAL_095 and creates no ticket")
     void createResponseExercise_foreignPlaybook_answers095() throws Exception {
         // Arrange: a playbook of another organization.
