@@ -131,7 +131,7 @@ Web (`frontend/apps/kalkan`); internal names stay "section" to keep the diff sma
 - Recent and breadcrumbs: name a root via `findSectionRoot(pages, rootSlug)` and `pageTitle`, else `rootSlug`; crumbs link roots to `sectionHref(root.slug)`; `page-view.tsx` after-delete goes to `sectionHref(rootSlug)` when known.
 - Locales en/tr/nl: remove the keys listed in section 3; add `overview.empty` ("No space to show yet." / "Henüz gösterilecek alan yok." / "Nog geen ruimte om te tonen."); reword `overview.subtitle`, `overview.sectionsLabel` ("Spaces"), `sections.loading`, `sections.loadError`, `sections.inTrash.*` to "space".
 
-CLI (Go, skill `go-convention`): `MoveKalkanPage(pageID string, in KalkanPageMove) (KalkanPageDetail, error)` with `KalkanPageMove{ParentID *string; Position int; Version int64}` (JSON `parentId`, `position`, `version`, `parentId` null for a root reorder). `page.Move(c, path, to string, position *int)`: resolves both paths exactly with `Find`, reads the version with `Get`, defaults the position to the count of the target's live children (root reorder: required `--position`). Help text states that a root moved under a page loses its own grants to the target space. Policy import: replace the constant with a required `--from <path>` flag on `oba kazan compliance policy import`.
+CLI (Go, skill `go-convention`): `MoveKalkanPage(pageID string, in KalkanPageMove) (KalkanPageDetail, error)` with `KalkanPageMove{ParentID *string; Position int; Version int64}` (JSON `parentId`, `position`, `version`, `parentId` null for a root reorder). `page.Move(c, path, to string, position *int)`: resolves both paths exactly with `Find`, reads the version with `Get`, defaults the position to max(position)+1 over the target's live children, excluding the moved page, or 0 when there are none, so the page lands last even when positions have gaps (root reorder: required `--position`). Help text states that a root moved under a page loses its own grants to the target space. Policy import: replace the constant with a required `--from <path>` flag on `oba kazan compliance policy import`.
 
 ## 5. Access control
 
@@ -197,3 +197,4 @@ Risks: upload bundles still targeting old root paths (section 6). `kalkan_key.go
 ## Revisions
 
 - US-4 and 4.5: the access checks of a root move run MANAGE on the moved root first, then the ADMIN role, so a hidden root answers 404 and does not reveal that it exists; a non-admin below MANAGE gets `level=MANAGE`, not `role=ADMIN`.
+- 4.6: the default position of `oba kalkan page move` without `--position` is max(position)+1 over the target's live children, excluding the moved page, or 0 when there are none, instead of the child count, so the page lands last even when positions have gaps.
