@@ -26,4 +26,13 @@ public final class DeliveryExceptionLogConstant {
 
     public static final String PROPOSAL_CHANGES_SEVERAL_PACKS =
             "Refused proposal from machine {} on release {}: it changes files of {} packs";
+
+    public static final String PROPOSAL_RECEIVING_PACK_NOT_DELIVERED =
+            "Refused proposal into pack {} on release {} of organization {}: the release does not deliver the pack";
+
+    public static final String PROPOSAL_RECEIVING_PACK_DOES_NOT_INHERIT_FILES =
+            "Refused proposal into pack {} on release {} of organization {}: it does not inherit files of {} packs";
+
+    public static final String PROPOSAL_FILES_OUTSIDE_RECEIVING_PACK_FOLDER =
+            "Refused proposal into pack {} on release {} of organization {}: files of {} packs lie outside its folder";
 }

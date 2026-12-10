@@ -48,6 +48,7 @@ import com.korur.oba.shrine.agent.validator.AgentValidator;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
@@ -136,7 +137,12 @@ class DeliveryProposalServiceImplUnitTest {
 
     private static DeliveryProposalRequest request(String... paths) {
         return new DeliveryProposalRequest(REMOTE_URL, RELEASE_NUMBER, REASON,
-                List.of(paths).stream().map(DeliveryProposalServiceImplUnitTest::file).toList());
+                List.of(paths).stream().map(DeliveryProposalServiceImplUnitTest::file).toList(), null);
+    }
+
+    /** A proposal of one path into a named pack. */
+    private static DeliveryProposalRequest requestInto(UUID targetPackId, String path) {
+        return new DeliveryProposalRequest(REMOTE_URL, RELEASE_NUMBER, REASON, List.of(file(path)), targetPackId);
     }
 
     private VersionResponse version() {
@@ -266,6 +272,63 @@ class DeliveryProposalServiceImplUnitTest {
             // Assert: the refusal is KAY_CFG_019, and nothing goes to review.
             assertEquals("KAY_CFG_019", refusal.getErrorCode());
             verify(versionService, never()).propose(any(), any(), any(), anyMap(), anyList(), any());
+        }
+    }
+
+    @Nested
+    @DisplayName("Proposing into a receiving pack")
+    class ProposeIntoAReceivingPack {
+
+        @Test
+        @DisplayName("A parent pack's file proposed into a child goes to the child and is compared with no file there")
+        @SuppressWarnings("unchecked")
+        void parentPackFileIntoChild_goesToTheChildWithoutAnEarlierVersion() {
+            // Arrange: korur delivered the rule; the member names its child oba to receive it.
+            UUID korur = UUID.randomUUID();
+            UUID oba = UUID.randomUUID();
+            releaseDelivering(entry(".agents/rules/backend.md", korur));
+            aProposalThatChangesOnly(oba);
+            when(packQueryService.getEntityById(organizationId, oba)).thenReturn(
+                    Pack.builder().id(oba).organizationId(organizationId).name("oba").build());
+            VersionResponse version = version();
+            ArgumentCaptor<Map<String, DeliveredFile>> delivered = ArgumentCaptor.forClass(Map.class);
+            when(versionService.propose(eq(userId), eq(organizationId), eq(oba), delivered.capture(), anyList(),
+                    eq(REASON))).thenReturn(version);
+
+            // Act: the member proposes the rule into oba.
+            service.propose(principal, requestInto(oba, ".agents/rules/backend.md"));
+
+            // Assert: the validator saw korur as the pack that delivered the rule, and oba's earlier version
+            // is no file, since oba stored none at the path in this release.
+            verify(deliveryValidator).ensureReceivingPackIsDeliveredToThisRepository(eq(organizationId), eq(oba), any(),
+                    eq(Map.of(".agents/rules/backend.md", korur)));
+            assertTrue(delivered.getValue().isEmpty());
+            verify(deliveryMapper, never()).toDeliveredFile(any(ReleaseEntry.class));
+        }
+
+        @Test
+        @DisplayName("Naming the pack that delivered the file keeps the delivered file as the earlier version")
+        @SuppressWarnings("unchecked")
+        void packThatDeliveredTheFileNamed_keepsTheDeliveredFile() {
+            // Arrange: korur delivered the rule and is named to receive it.
+            UUID korur = UUID.randomUUID();
+            ReleaseEntry entry = entry(".agents/rules/backend.md", korur);
+            releaseDelivering(entry);
+            aProposalThatChangesOnly(korur);
+            when(packQueryService.getEntityById(organizationId, korur)).thenReturn(
+                    Pack.builder().id(korur).organizationId(organizationId).name("korur").build());
+            DeliveredFile manifestState = new DeliveredFile("a".repeat(64), FileMode.FILE, null);
+            when(deliveryMapper.toDeliveredFile(entry)).thenReturn(manifestState);
+            VersionResponse version = version();
+            ArgumentCaptor<Map<String, DeliveredFile>> delivered = ArgumentCaptor.forClass(Map.class);
+            when(versionService.propose(eq(userId), eq(organizationId), eq(korur), delivered.capture(), anyList(),
+                    eq(REASON))).thenReturn(version);
+
+            // Act: the member proposes the rule into korur.
+            service.propose(principal, requestInto(korur, ".agents/rules/backend.md"));
+
+            // Assert: the earlier version is the delivered file, as without a receiving pack.
+            assertEquals(Map.of(".agents/rules/backend.md", manifestState), delivered.getValue());
         }
     }
 

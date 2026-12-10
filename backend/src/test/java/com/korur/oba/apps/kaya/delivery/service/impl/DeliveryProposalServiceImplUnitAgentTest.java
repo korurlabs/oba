@@ -148,6 +148,6 @@ class DeliveryProposalServiceImplUnitAgentTest {
 
     private static DeliveryProposalRequest request() {
         return new DeliveryProposalRequest(REMOTE_URL, RELEASE_NUMBER, REASON,
-                List.of(new ProposalFileRequest(PATH, FileMode.FILE, FileEncoding.UTF_8, "{}\n", null, null)));
+                List.of(new ProposalFileRequest(PATH, FileMode.FILE, FileEncoding.UTF_8, "{}\n", null, null)), null);
     }
 }

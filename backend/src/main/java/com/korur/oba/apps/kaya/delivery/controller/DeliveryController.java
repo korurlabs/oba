@@ -258,7 +258,9 @@ public class DeliveryController {
                     + "KAY_CFG_016: the files change nothing; KAY_CFG_003: a path given by two packs"),
             @ApiResponse(responseCode = "413", description = "KAY_VAL_012: body over 8 MiB"),
             @ApiResponse(responseCode = "422", description = "KAY_CFG_001 {violations}: a validation rule broken; KAY_CFG_019 "
-                    + "{owners}: paths of several packs, or {candidates}: a new path with no single deepest root pack; KAY_CFG_028: "
+                    + "{owners}: paths of several packs, or {candidates}: a new path with no single deepest root pack; "
+                    + "KAY_CFG_040 {targetPackId, owners}: the target pack is unknown or not composed in the release, or not the "
+                    + "delivering pack or a child of it; KAY_CFG_028: "
                     + "a new path no file kind accepts; KAY_VAL_002: repository archived; GEN_VAL_001: a field missing or "
                     + "invalid, a path named twice, content not base64"),
             @ApiResponse(responseCode = "500", description = "Internal server error")

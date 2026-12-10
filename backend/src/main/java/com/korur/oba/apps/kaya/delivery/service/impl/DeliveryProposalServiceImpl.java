@@ -85,6 +85,9 @@ public class DeliveryProposalServiceImpl implements DeliveryProposalService {
         // rules can exclude from approving it. The machine token chain has checked that the user still
         // acts in the organization with the Kaya app.
         UUID proposerId = principal.userId();
+        // The pack the member named to receive the change, so a child pack can override a file its parent
+        // pack delivers; none when every file goes to the pack that delivered it.
+        UUID receivingPackId = request.targetPackId();
         // Record which machine proposes how many files on which release, so a refused proposal can be traced.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeliveryServiceLogConstant.PROPOSAL_PROPOSING,
                 principal.machineId(), request.files().size(), request.releaseNumber(), organizationId);
@@ -109,20 +112,31 @@ public class DeliveryProposalServiceImpl implements DeliveryProposalService {
         // whose folder holds a new file; none for a new file at the repository root.
         Map<String, UUID> packThatDeliveredEachFile = findPackThatDeliveredEachProposedFile(request.files(),
                 filesTheReleaseDelivered, folderOfEachMountedPack, mountedPacks);
+        // The receiving pack must be delivered to this repository by the release the checkout was edited on.
+        PackVersionEntry receivingPackInTheRelease = deliveryValidator.ensureReceivingPackIsDeliveredToThisRepository(
+                organizationId, receivingPackId, release, packThatDeliveredEachFile);
+        // The receiving pack overrides only files it inherits: its own files and those of its parent packs.
+        deliveryValidator.ensureReceivingPackInheritsEveryFileItWouldOverride(organizationId,
+                receivingPackInTheRelease, release, packThatDeliveredEachFile);
+        // A mounted receiving pack takes only files in its own folder; a new file at the repository root
+        // needs a receiving pack at the root.
+        deliveryValidator.ensureNewFilesLieInsideTheReceivingPacksFolder(organizationId, receivingPackInTheRelease,
+                release, packThatDeliveredEachFile);
         // Whether a new file at the repository root needs the repository's own root pack, because no
-        // mounted folder holds the file.
-        boolean aNewFileNeedsTheRootPack = isANewFileAtTheRepositoryRoot(packThatDeliveredEachFile);
+        // receiving pack was named and no mounted folder holds the file.
+        boolean aNewFileNeedsTheRootPack = isANewFileAtTheRepositoryRootWithoutAReceivingPack(receivingPackId,
+                packThatDeliveredEachFile);
         // The deepest packs the repository composes at its root, its most specific configuration; only
         // looked up when a new file at the root needs one.
         List<UUID> deepestPacksAtTheRepositoryRoot = findDeepestPacksAtTheRepositoryRoot(organizationId, release,
                 aNewFileNeedsTheRootPack);
         // A new file at the root goes to the one deepest root pack; two at that depth are sibling packs,
-        // and neither is more specific.
+        // and the member must name the one that receives the file.
         UUID rootPackThatReceivesNewFiles = deliveryValidator.ensureOnlyOneRootPackReceivesNewFilesAtTheRepositoryRoot(
                 organizationId, repository.id(), aNewFileNeedsTheRootPack, deepestPacksAtTheRepositoryRoot);
-        // Each file goes to the pack that delivered it, else to the root pack.
+        // Each file goes to the receiving pack, else to the pack that delivered it, else to the root pack.
         Map<String, UUID> packThatReceivesEachFile = selectPackThatReceivesEachProposedFile(request.files(),
-                packThatDeliveredEachFile, rootPackThatReceivesNewFiles);
+                receivingPackId, packThatDeliveredEachFile, rootPackThatReceivesNewFiles);
         // A proposal changes one pack only.
         UUID packThatReceivesTheProposal = deliveryValidator.ensureProposalChangesOnlyOnePack(principal.machineId(),
                 release.getId(), packThatReceivesEachFile);
@@ -238,8 +252,13 @@ public class DeliveryProposalServiceImpl implements DeliveryProposalService {
         return packThatDeliveredEachFile;
     }
 
-    /** Whether a new file lies at the repository root. */
-    private static boolean isANewFileAtTheRepositoryRoot(Map<String, UUID> packThatDeliveredEachFile) {
+    /** Whether a new file lies at the repository root with no receiving pack named to take it. */
+    private static boolean isANewFileAtTheRepositoryRootWithoutAReceivingPack(UUID receivingPackId,
+                                                                             Map<String, UUID> packThatDeliveredEachFile) {
+        // A named receiving pack takes every file, so the root pack is never needed.
+        if (receivingPackId != null) {
+            return false;
+        }
         // A file that no pack delivered and no mounted folder holds lies at the repository root.
         for (UUID packThatDeliveredTheFile : packThatDeliveredEachFile.values()) {
             if (packThatDeliveredTheFile == null) {
@@ -278,16 +297,20 @@ public class DeliveryProposalServiceImpl implements DeliveryProposalService {
         return deepestPacks;
     }
 
-    /** The pack each proposed file goes to: the pack that delivered it, else the root pack. */
+    /** The pack each proposed file goes to: the receiving pack, else the pack that delivered it, else the root pack. */
     private static Map<String, UUID> selectPackThatReceivesEachProposedFile(List<ProposalFileRequest> files,
+                                                                           UUID receivingPackId,
                                                                            Map<String, UUID> packThatDeliveredEachFile,
                                                                            UUID rootPackThatReceivesNewFiles) {
         Map<String, UUID> packThatReceivesEachFile = new LinkedHashMap<>();
         // Decide every proposed file in the order it was proposed.
         for (ProposalFileRequest file : files) {
             UUID packThatDeliveredTheFile = packThatDeliveredEachFile.get(file.path());
-            // The file stays with its pack, and a new file at the repository root goes to the root pack.
-            if (packThatDeliveredTheFile != null) {
+            // A named receiving pack takes every file; otherwise the file stays with its pack, and a new file
+            // at the repository root goes to the root pack.
+            if (receivingPackId != null) {
+                packThatReceivesEachFile.put(file.path(), receivingPackId);
+            } else if (packThatDeliveredTheFile != null) {
                 packThatReceivesEachFile.put(file.path(), packThatDeliveredTheFile);
             } else {
                 packThatReceivesEachFile.put(file.path(), rootPackThatReceivesNewFiles);
@@ -317,7 +340,9 @@ public class DeliveryProposalServiceImpl implements DeliveryProposalService {
     }
 
     /**
-     * The proposed files the pack delivered itself in the release, by the path it stores them at.
+     * The proposed files the pack delivered itself in the release, by the path it stores them at. A file
+     * a child pack overrides from a parent pack is left out: the child stored nothing at that path in the
+     * release, so its draft is checked for a meanwhile change against no file.
      */
     private static Map<String, ReleaseEntry> selectFilesThePackDeliveredItself(List<ProposalFileRequest> files,
                                                                               Map<String, ReleaseEntry> filesTheReleaseDelivered,

@@ -132,6 +132,16 @@ class DeliveryProposalIT extends AbstractVersionIT {
         return proposeBody(machineToken, JSON.writeValueAsString(body));
     }
 
+    private ResultActions proposeInto(UUID targetPackId, int releaseNumber, Map<String, Object> file) throws Exception {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("remoteUrl", remote);
+        body.put("releaseNumber", releaseNumber);
+        body.put("reason", REASON);
+        body.put("files", List.of(file));
+        body.put("targetPackId", targetPackId.toString());
+        return proposeBody(token, JSON.writeValueAsString(body));
+    }
+
     private ResultActions proposeBody(String machineToken, String body) throws Exception {
         return mockMvc.perform(post("/kaya/delivery/proposals")
                 .header("Authorization", "Bearer " + machineToken)
@@ -373,6 +383,16 @@ class DeliveryProposalIT extends AbstractVersionIT {
     }
 
     // --- Refused ---
+
+    @Test
+    void propose_intoAPackNotBelowTheDeliveringPack_answers422WithThePathUnderItsPack() throws Exception {
+        proposeInto(rootPack, 1, file(".agents/rules/style.md", "---\npaths: \"src/**\"\n---\nStyle v2\n"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAY_CFG_040"))
+                .andExpect(jsonPath("$.error.errorValues.targetPackId").value(rootPack.toString()))
+                .andExpect(jsonPath("$.error.errorValues.owners['" + pack + "'][0]").value(".agents/rules/style.md"));
+        assertEquals(1, count(VERSIONS_OF_ROOT_PACK, rootPack));
+    }
 
     @Test
     void propose_settingsChangedInKayaSinceAReleaseWithAGuardrail_answers409WithTheConflict() throws Exception {
