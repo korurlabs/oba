@@ -1,0 +1,65 @@
+package agentrun
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"regexp"
+	"slices"
+	"strings"
+
+	kayaclient "github.com/korurlabs/oba-cli/internal/apps/kaya/client"
+)
+
+// MaxReviewBodyLength is the API's limit on a review's body, in UTF-16 code units.
+const MaxReviewBodyLength = 65_536
+
+// ReviewEvents are the reviews a reviewer agent can post, named as GitHub names them.
+var ReviewEvents = []string{"APPROVE", "REQUEST_CHANGES", "COMMENT"}
+
+// headSHA is a full commit SHA as the API takes it: 40 lower-case hex characters.
+var headSHA = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
+// ReviewRequest is the body of a review post. HeadSHA is the head the review was written for: the
+// API refuses the review with a 409 when the pull request has moved on since.
+type ReviewRequest struct {
+	Repository string `json:"repository"`
+	Number     int    `json:"number"`
+	HeadSHA    string `json:"headSha"`
+	Event      string `json:"event"`
+	Body       string `json:"body"`
+}
+
+// Review is the review GitHub stored, as Kaya answers a post (AgentReviewResponse).
+type Review struct {
+	ReviewID int64  `json:"reviewId"`
+	State    string `json:"state"`
+	URL      string `json:"url"`
+}
+
+// Check refuses a review the API would refuse for its repository, number, head or event, so a
+// mistake costs no call. The body is checked when it is read (see ReadTextOrStdin).
+func (r ReviewRequest) Check() error {
+	switch {
+	case r.Repository == "":
+		return errors.New("--repository is required")
+	case r.Number <= 0:
+		return errors.New("--number must be the pull request's number, a positive whole number")
+	case !headSHA.MatchString(r.HeadSHA):
+		return errors.New("--head-sha must be the full commit SHA of the pull request's head: 40 lower-case hex characters")
+	case !slices.Contains(ReviewEvents, r.Event):
+		return errors.New("--event must be one of " + strings.Join(ReviewEvents, ", "))
+	}
+	return nil
+}
+
+// PostReview has Kaya post the review on GitHub as the reviewer account, and returns the stored
+// review with the data of Kaya's answer, which the command prints with --json.
+func PostReview(ctx context.Context, api *kayaclient.Client, review ReviewRequest) (Review, json.RawMessage, error) {
+	data, err := api.PostAgentReview(ctx, review)
+	if err != nil {
+		return Review{}, nil, refusal(err)
+	}
+	posted, err := parseData[Review](data, "review")
+	return posted, data, err
+}
