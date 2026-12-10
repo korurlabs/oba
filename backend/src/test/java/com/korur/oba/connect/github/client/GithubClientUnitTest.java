@@ -110,6 +110,7 @@ class GithubClientUnitTest {
         return "{\"number\":" + number + ",\"title\":\"" + title + "\",\"state\":\"" + state + "\",\"draft\":" + draft
                 + ",\"merged_at\":" + (mergedAt == null ? "null" : "\"" + mergedAt + "\"")
                 + ",\"updated_at\":\"2026-10-20T08:00:00Z\",\"user\":{\"login\":\"octo\"},"
+                + "\"author_association\":\"CONTRIBUTOR\","
                 + "\"html_url\":\"https://evil.example/x\","
                 + "\"head\":{\"ref\":\"feat/KAI-12-thing\"},\"base\":{\"ref\":\"main\"}}";
     }
@@ -599,6 +600,7 @@ class GithubClientUnitTest {
             assertThat(result.get().baseRef()).isEqualTo("main");
             assertThat(result.get().url()).isEqualTo("https://github.com/senseylabs/village/pull/688");
             assertThat(result.get().state()).isEqualTo(GithubPullRequestState.OPEN);
+            assertThat(result.get().authorAssociation()).isEqualTo("CONTRIBUTOR");
         }
 
         @Test

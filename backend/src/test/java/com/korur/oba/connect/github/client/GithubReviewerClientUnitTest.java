@@ -1,0 +1,245 @@
+package com.korur.oba.connect.github.client;
+
+// 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.json.JsonCompareMode;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.springframework.test.web.client.ExpectedCount.once;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
+
+// 2. Third-party
+
+// 3. Java SDK
+import java.net.SocketTimeoutException;
+import java.time.Instant;
+
+// 4. Internal
+import com.korur.oba.connect.github.dto.GithubReviewPayload;
+import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
+import com.korur.oba.connect.github.exception.GithubOutcomeUnknownException;
+import com.korur.oba.connect.github.mapper.GithubPayloadMapperImpl;
+import com.korur.oba.connect.github.mock_data.GithubMocks;
+import com.korur.oba.connect.github.properties.GithubReviewerProperties;
+import com.korur.oba.connect.github.validator.GithubReviewerValidator;
+import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
+import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
+import com.korur.oba.dojo.logging.service.LoggingService;
+
+@ExtendWith(MockitoExtension.class)
+class GithubReviewerClientUnitTest {
+
+    private static final String FULL_NAME = "korurlabs/sandbox";
+    private static final int NUMBER = 42;
+    private static final String HEAD_SHA = "0123456789abcdef0123456789abcdef01234567";
+    private static final String TOKEN = "ghp_reviewer0123456789";
+    private static final String BODY = "backend/src/Foo.java:12 the null check is missing";
+    private static final String REVIEWS_URL = "https://api.github.com/repos/korurlabs/sandbox/pulls/42/reviews";
+    private static final String REVIEW_URL = "https://github.com/korurlabs/sandbox/pull/42#pullrequestreview-80";
+
+    @Mock
+    private LoggingService loggingService;
+
+    private MockRestServiceServer server;
+    private GithubReviewerProperties properties;
+    private GithubReviewerClient client;
+
+    @BeforeEach
+    void setUp() {
+        properties = new GithubReviewerProperties();
+        properties.setToken(TOKEN);
+        RestClient.Builder builder = GithubMocks.restClientBuilder();
+        server = MockRestServiceServer.bindTo(builder).build();
+        client = new GithubReviewerClient(builder.build(), properties, new GithubPayloadMapperImpl(),
+                new GithubReviewerValidator(properties, loggingService), loggingService);
+    }
+
+    /** The body GitHub must receive for an approval of the head. */
+    private static String expectedApprovalBody() {
+        return "{\"commit_id\":\"" + HEAD_SHA + "\",\"event\":\"APPROVE\",\"body\":\"" + BODY + "\"}";
+    }
+
+    /** GitHub's answer to a stored approval. */
+    private static String storedApproval() {
+        return "{\"id\":80,\"user\":{\"login\":\"reviewer-agent-1\",\"type\":\"User\"},\"body\":\"" + BODY + "\","
+                + "\"state\":\"APPROVED\",\"commit_id\":\"" + HEAD_SHA + "\",\"html_url\":\"" + REVIEW_URL + "\","
+                + "\"submitted_at\":\"2026-12-10T10:00:00Z\"}";
+    }
+
+    @Nested
+    @DisplayName("Telling whether the reviewer account's token is set")
+    class IsTokenSet {
+
+        /** A set token turns agent reviews on. */
+        @Test
+        @DisplayName("A set token is reported as set")
+        void tokenSet_isTrue() {
+            // Act and Assert: the token from the setup is set.
+            assertThat(client.isTokenSet()).isTrue();
+        }
+
+        /** A blank token keeps agent reviews off. */
+        @Test
+        @DisplayName("A token of only spaces is reported as not set")
+        void blankToken_isFalse() {
+            // Arrange: the environment set only spaces.
+            properties.setToken(" ");
+
+            // Act and Assert: the client reports the token as not set.
+            assertThat(client.isTokenSet()).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("Posting a review")
+    class CreateReview {
+
+        /** The review goes to GitHub once, on the head, with the reviewer account's token, and comes back mapped. */
+        @Test
+        @DisplayName("A review is posted on the head with the reviewer token and its ID, state and address come back")
+        void validInput_postsTheReviewOnTheHeadAndReturnsIt() {
+            // Arrange: GitHub stores the approval.
+            server.expect(once(), requestTo(REVIEWS_URL))
+                    .andExpect(method(HttpMethod.POST))
+                    .andExpect(header("Authorization", "Bearer " + TOKEN))
+                    .andExpect(content().json(expectedApprovalBody(), JsonCompareMode.STRICT))
+                    .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON)
+                            .body(storedApproval()));
+
+            // Act: the approval is posted.
+            GithubReviewPayload review = client.createReview(FULL_NAME, NUMBER, HEAD_SHA, "APPROVE", BODY);
+
+            // Assert: the stored review is returned as GitHub named it.
+            assertThat(review.id()).isEqualTo(80L);
+            assertThat(review.state()).isEqualTo("APPROVED");
+            assertThat(review.htmlUrl()).isEqualTo(REVIEW_URL);
+            assertThat(review.commitId()).isEqualTo(HEAD_SHA);
+            assertThat(review.submittedAt()).isEqualTo(Instant.parse("2026-12-10T10:00:00Z"));
+            server.verify();
+        }
+
+        /** Without a token nothing reaches GitHub. */
+        @Test
+        @DisplayName("A blank token is refused as not configured before anything is sent")
+        void blankToken_throwsNotConfiguredWithoutRequest() {
+            // Arrange: the token is blank.
+            properties.setToken("");
+
+            // Act: a review is posted.
+            InternalServerErrorException exception = assertThrows(InternalServerErrorException.class,
+                    () -> client.createReview(FULL_NAME, NUMBER, HEAD_SHA, "APPROVE", BODY));
+
+            // Assert: the refusal names the missing configuration, and no request went out.
+            assertThat(exception.getErrorCode()).isEqualTo(ExceptionDomainGithubError.INT_GITHUB_NOT_CONFIGURED.getCode());
+            server.verify();
+        }
+
+        /** A name without an owner and a repository cannot be turned into an address. */
+        @Test
+        @DisplayName("A repository name without an owner is refused before anything is sent")
+        void nameWithoutOwner_throwsUnexpectedWithoutRequest() {
+            // Act: a review is posted for a name with no "/".
+            InternalServerErrorException exception = assertThrows(InternalServerErrorException.class,
+                    () -> client.createReview("sandbox", NUMBER, HEAD_SHA, "APPROVE", BODY));
+
+            // Assert: the refusal is unexpected, and no request went out.
+            assertThat(exception.getErrorCode()).isEqualTo(ExceptionInternalError.UNEXPECTED.getCode());
+            server.verify();
+        }
+
+        /** A refused token is reported as refused credentials and never carried in the refusal. */
+        @Test
+        @DisplayName("A token GitHub refuses answers refused credentials, once, without the token in the refusal")
+        void unauthorized_throwsCredentialsRefusedOnceWithoutTheToken() {
+            // Arrange: GitHub refuses the token.
+            server.expect(once(), requestTo(REVIEWS_URL)).andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+
+            // Act: a review is posted.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.createReview(FULL_NAME, NUMBER, HEAD_SHA, "APPROVE", BODY));
+
+            // Assert: the refusal names refused credentials, holds no token and the post was sent once.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_CREDENTIALS_REFUSED.getCode());
+            assertThat(String.valueOf(exception.getMessage())).doesNotContain(TOKEN);
+            assertThat(String.valueOf(exception.getErrorValues())).doesNotContain(TOKEN);
+            server.verify();
+        }
+
+        /** A review GitHub rejected was not stored, so it is not reported as an unknown outcome. */
+        @Test
+        @DisplayName("A review GitHub rejects answers unreachable, not an unknown outcome, and is not sent again")
+        void unprocessable_throwsUnreachableNotOutcomeUnknown() {
+            // Arrange: GitHub rejects the review, for example on a commit that is not in the pull request.
+            server.expect(once(), requestTo(REVIEWS_URL)).andRespond(withStatus(HttpStatus.UNPROCESSABLE_ENTITY));
+
+            // Act: a review is posted.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.createReview(FULL_NAME, NUMBER, HEAD_SHA, "APPROVE", BODY));
+
+            // Assert: the refusal is GitHub's, with no claim that the review may exist.
+            assertThat(exception).isNotInstanceOf(GithubOutcomeUnknownException.class);
+            assertThat(exception.getErrorCode()).isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
+            server.verify();
+        }
+
+        /** A server error may come after GitHub stored the review, so the post is not repeated. */
+        @Test
+        @DisplayName("A server error answers an unknown outcome and the review is not posted again")
+        void serverError_throwsOutcomeUnknownWithoutRetry() {
+            // Arrange: GitHub answers with a server error once.
+            server.expect(once(), requestTo(REVIEWS_URL)).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+
+            // Act and Assert: the outcome is unknown, and only one post was sent.
+            assertThrows(GithubOutcomeUnknownException.class,
+                    () -> client.createReview(FULL_NAME, NUMBER, HEAD_SHA, "APPROVE", BODY));
+            server.verify();
+        }
+
+        /** A timeout may come after GitHub stored the review, so the post is not repeated. */
+        @Test
+        @DisplayName("A timeout answers an unknown outcome and the review is not posted again")
+        void timeout_throwsOutcomeUnknownWithoutRetry() {
+            // Arrange: the call times out.
+            server.expect(once(), requestTo(REVIEWS_URL))
+                    .andRespond(withException(new SocketTimeoutException("read timed out")));
+
+            // Act and Assert: the outcome is unknown, and only one post was sent.
+            assertThrows(GithubOutcomeUnknownException.class,
+                    () -> client.createReview(FULL_NAME, NUMBER, HEAD_SHA, "APPROVE", BODY));
+            server.verify();
+        }
+
+        /** A success answer without the review's ID leaves open whether a review was stored. */
+        @Test
+        @DisplayName("A success answer without a review ID answers an unknown outcome")
+        void answerWithoutId_throwsOutcomeUnknown() {
+            // Arrange: GitHub answers success with an empty object.
+            server.expect(once(), requestTo(REVIEWS_URL))
+                    .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON).body("{}"));
+
+            // Act and Assert: the outcome is unknown.
+            assertThrows(GithubOutcomeUnknownException.class,
+                    () -> client.createReview(FULL_NAME, NUMBER, HEAD_SHA, "APPROVE", BODY));
+            server.verify();
+        }
+    }
+}

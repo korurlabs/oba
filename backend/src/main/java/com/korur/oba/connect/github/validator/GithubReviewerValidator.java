@@ -1,0 +1,107 @@
+package com.korur.oba.connect.github.validator;
+
+// 1. Framework-level
+import org.springframework.stereotype.Component;
+
+// 2. Third-party
+import lombok.RequiredArgsConstructor;
+
+// 3. Java SDK
+
+// 4. Internal
+import com.korur.oba.connect.github.client.GithubReviewerClient;
+import com.korur.oba.connect.github.constant.GithubConstant;
+import com.korur.oba.connect.github.dto.api.GithubApiReview;
+import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
+import com.korur.oba.connect.github.exception.GithubOutcomeUnknownException;
+import com.korur.oba.connect.github.properties.GithubReviewerProperties;
+import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
+import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+
+import static com.korur.oba.connect.github.constant.validator.GithubReviewerValidatorLogConstant.*;
+
+/**
+ * Checks around a review that {@link GithubReviewerClient} posts as the reviewer account: before the post, that
+ * the account's token is set and that the repository name holds an owner and a name; after it, that GitHub's
+ * answer names the stored review.
+ *
+ * Each failure is a server fault, not a refused request: the caller has already checked the agent, the
+ * repository and the pull request. So every failure is logged at error. The token is never logged.
+ */
+@Component
+@RequiredArgsConstructor
+public class GithubReviewerValidator {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(GithubReviewerValidator.class);
+
+    private final GithubReviewerProperties properties;
+    private final LoggingService loggingService;
+
+    /**
+     * Ensures the reviewer account's token is set, so nothing is sent to GitHub without it.
+     *
+     * @param fullName the repository's "owner/name", for the log
+     * @param number   the pull request number, for the log
+     * @throws InternalServerErrorException {@link ExceptionDomainGithubError#INT_GITHUB_NOT_CONFIGURED} when the
+     *                                      token is blank
+     */
+    public void ensureTokenSet(String fullName, int number) {
+        // A blank token is a server fault: the reviewer account was never set up for this environment.
+        if (!properties.isTokenSet()) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, CALL_REFUSED_NOT_CONFIGURED, fullName, number);
+            throw new InternalServerErrorException(ExceptionDomainGithubError.INT_GITHUB_NOT_CONFIGURED);
+        }
+    }
+
+    /**
+     * Ensures the repository name is "owner/name" with both parts filled, because the review's address is built
+     * from the two parts.
+     *
+     * @param fullName the repository's "owner/name"
+     * @throws InternalServerErrorException {@link ExceptionInternalError#UNEXPECTED} for a missing name, a name
+     *                                      without "/", or a blank owner or name
+     */
+    public void ensureOwnerAndName(String fullName) {
+        // A name with both parts can become the review's address.
+        if (isOwnerAndName(fullName)) {
+            return;
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, REPOSITORY_NAME_INCOMPLETE, fullName);
+        throw new InternalServerErrorException(ExceptionInternalError.UNEXPECTED);
+    }
+
+    /**
+     * Ensures GitHub's success answer names the review it stored. An answer without the review's ID leaves open
+     * whether GitHub stored one, so it is refused as an unknown outcome and never posted again.
+     *
+     * @param review   GitHub's answer, null when it had no body
+     * @param fullName the repository's "owner/name", for the log
+     * @param number   the pull request number, for the log
+     * @param headSha  the commit the review was written on, for the log
+     * @throws GithubOutcomeUnknownException when the answer holds no review ID
+     */
+    public void ensureReviewAnswered(GithubApiReview review, String fullName, int number, String headSha) {
+        // The ID is a number that cannot be null, so an answer without one reads as 0.
+        if (review == null || review.id() == 0) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, REVIEW_RESPONSE_INCOMPLETE, fullName, number,
+                    headSha);
+            throw new GithubOutcomeUnknownException();
+        }
+    }
+
+    /**
+     * Tells whether the name has an owner and a name on both sides of the first "/".
+     */
+    private static boolean isOwnerAndName(String fullName) {
+        // A missing name has no owner and no name.
+        if (fullName == null) {
+            return false;
+        }
+        String[] parts = fullName.split(GithubConstant.FULL_NAME_SEPARATOR, 2);
+        // Both an owner and a name are needed to build the address.
+        return parts.length == 2 && !parts[0].isBlank() && !parts[1].isBlank();
+    }
+}
