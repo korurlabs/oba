@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -75,7 +76,13 @@ class AgentPullRequestReviewListenerUnitTest {
     /** A delivery of the action for a pull request into the given base, with the given draft flag. */
     private GithubPullRequestEvent pullRequest(String action, String baseRef, Boolean draft) {
         return new GithubPullRequestEvent(context(organizationId, action), NUMBER, HEAD_SHA, "feat/loop", baseRef,
-                AUTHOR_LOGIN, false, null, "main", draft, "MEMBER");
+                AUTHOR_LOGIN, false, null, "main", draft, "MEMBER", REPOSITORY);
+    }
+
+    /** An opened, ready pull request into the default branch whose head branch lives in the given repository. */
+    private GithubPullRequestEvent pullRequestWithHeadIn(String headRepository) {
+        return new GithubPullRequestEvent(context(organizationId, "opened"), NUMBER, HEAD_SHA, "feat/loop", "main",
+                AUTHOR_LOGIN, false, null, "main", false, "MEMBER", headRepository);
     }
 
     /** The repository is listed and the author is an active member. */
@@ -138,6 +145,19 @@ class AgentPullRequestReviewListenerUnitTest {
         void anotherBase_firesNothing() {
             // Act: a pull request into a release branch is opened.
             listener.onPullRequest(pullRequest("opened", "release/1.0", false));
+
+            // Assert: nothing was looked up or fired.
+            verifyNoInteractions(agentReviewValidator, agentRoutineService);
+        }
+
+        /** A fork owner's pushes must not use up the reviewer's hourly fires; a deleted fork names no repository. */
+        @ParameterizedTest(name = "head in {0}")
+        @NullSource
+        @ValueSource(strings = {"outsider/loop-it"})
+        @DisplayName("A pull request whose head lives in a fork, or in a deleted fork, fires nothing")
+        void headInAnotherRepository_firesNothing(String headRepository) {
+            // Act: a pull request from a fork is opened.
+            listener.onPullRequest(pullRequestWithHeadIn(headRepository));
 
             // Assert: nothing was looked up or fired.
             verifyNoInteractions(agentReviewValidator, agentRoutineService);

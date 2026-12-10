@@ -190,6 +190,6 @@ class AgentRunGithubListenerUnitTest {
 
     private static GithubPullRequestEvent pullRequest(GithubDeliveryContext context, String before, boolean merged) {
         return new GithubPullRequestEvent(context, 7, HEAD_SHA, "feat/loop", "main", "kazan-agent", merged, before,
-                "trunk", false, "MEMBER");
+                "trunk", false, "MEMBER", REPOSITORY);
     }
 }

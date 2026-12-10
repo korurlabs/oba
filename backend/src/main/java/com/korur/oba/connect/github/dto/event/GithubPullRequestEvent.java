@@ -26,6 +26,9 @@ package com.korur.oba.connect.github.dto.event;
  * @param authorAssociation how the account that opened it relates to the repository, as GitHub names it in
  *                      pull_request.author_association, such as "MEMBER" or "NONE"; null when a delivery leaves it
  *                      out
+ * @param headRepository the repository the head branch lives in, as "owner/name", from
+ *                      pull_request.head.repo.full_name; another repository than the base for a pull request from a
+ *                      fork, and null when the fork was deleted
  */
 public record GithubPullRequestEvent(
         GithubDeliveryContext context,
@@ -38,6 +41,7 @@ public record GithubPullRequestEvent(
         String before,
         String defaultBranch,
         Boolean draft,
-        String authorAssociation
+        String authorAssociation,
+        String headRepository
 ) {
 }

@@ -37,9 +37,10 @@ import com.korur.oba.shrine.agent.routine.service.AgentRoutineService;
  *
  * A review is asked for only when every one of these holds, so the reviewer agent spends its fires only on pull
  * requests its review can count for: the action is in {@link AgentReviewConstant#PULL_REQUEST_REVIEW_ACTIONS};
- * the pull request is no draft; it merges into the repository's default branch; a reviewer agent is configured in
- * {@link AgentReviewProperties}; the repository is in the review list; and its author is an active member, by the
- * same rule as {@link AgentReviewValidator#isAuthorAnActiveMember}.
+ * the pull request is no draft; it merges into the repository's default branch; its head branch lives in that same
+ * repository, not in a fork; a reviewer agent is configured in {@link AgentReviewProperties}; the repository is in
+ * the review list; and its author is an active member, by the same rule as
+ * {@link AgentReviewValidator#isAuthorAnActiveMember}.
  *
  * The webhook publishes its events outside a transaction, so this is a plain event listener, and it runs on the
  * routine executor, so the webhook's answer to GitHub never waits for the routine vendor and a failure here never
@@ -92,6 +93,11 @@ public class AgentPullRequestReviewListener {
         }
         // Only a merge into the default branch ships, and that branch's rules are the ones the approval counts for.
         if (event.defaultBranch() == null || !event.defaultBranch().equals(event.baseRef())) {
+            return false;
+        }
+        // A fork owner's pushes would otherwise fire the reviewer and use up its hourly fires, so only a head in the
+        // base repository is reviewed. A deleted fork names no head repository and counts as another one.
+        if (event.headRepository() == null || !event.headRepository().equalsIgnoreCase(context.repositoryFullName())) {
             return false;
         }
         // Without a configured reviewer agent there is nobody to ask.

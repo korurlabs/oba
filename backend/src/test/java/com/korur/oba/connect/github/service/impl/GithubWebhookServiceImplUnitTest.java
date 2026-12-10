@@ -96,7 +96,7 @@ class GithubWebhookServiceImplUnitTest {
          * An opened pull_request delivery is answered as published, and the event it publishes carries the
          * delivery context, the number, the head commit, the head and base branches and the author, is not
          * merged, and has no head before a push, since only a synchronize delivery reports one. It also carries
-         * the draft flag and the author's association with the repository.
+         * the draft flag, the author's association with the repository and the repository of the head branch.
          */
         @Test
         void pullRequestOpened_publishesPullRequestEvent() {
@@ -106,7 +106,23 @@ class GithubWebhookServiceImplUnitTest {
             // Assert
             assertThat(response).isEqualTo(new GithubWebhookResponse("pull_request", true));
             assertThat(publishedEvent()).isEqualTo(new GithubPullRequestEvent(context("opened"), 17, "head-sha-1",
-                    "fix/ACME-17-menu", "main", "kazan-agent", false, null, "main", false, "MEMBER"));
+                    "fix/ACME-17-menu", "main", "kazan-agent", false, null, "main", false, "MEMBER", "acme/shop"));
+        }
+
+        /**
+         * GitHub sends a pull request from a deleted fork with a head that names no repository, and the published
+         * event then names no head repository.
+         */
+        @Test
+        void pullRequestFromDeletedFork_publishesNoHeadRepository() {
+            String body = GithubWebhookMocks.pullRequest("synchronize", null)
+                    .replace("\"head\":{\"repo\":{\"id\":42,\"full_name\":\"acme/shop\",\"private\":true},",
+                            "\"head\":{\"repo\":null,");
+
+            receive("pull_request", body);
+
+            GithubPullRequestEvent event = (GithubPullRequestEvent) publishedEvent();
+            assertThat(event.headRepository()).isNull();
         }
 
         /**
