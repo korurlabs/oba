@@ -19,12 +19,15 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentChatInputRef;
+import com.korur.oba.apps.kaya.agentwork.service.AgentChatInputQueryService;
 import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.identity.mock_data.IdentityMocks;
@@ -85,6 +88,8 @@ class PlanQueryServiceImplUnitTest {
     private UserAccessHelper userAccessHelper;
     @Mock
     private AgentTicketReader agentTicketReader;
+    @Mock
+    private AgentChatInputQueryService agentChatInputQueryService;
 
     private PlanQueryServiceImpl planQueryService;
 
@@ -100,7 +105,7 @@ class PlanQueryServiceImplUnitTest {
                 sessionQueryService, kayaUserQueryService, repositoryQueryService, packQueryService,
                 organizationAccessQueryService, userAccessHelper, new DeliveryProposalProperties("https://kaya.example.com/"),
                 Mappers.getMapper(PlanMapper.class), new LoggingService(), new SortResolver(new LoggingService()),
-                agentTicketReader);
+                agentTicketReader, agentChatInputQueryService);
     }
 
     /** The terminal's question for the plans of its session, without a sort of its own, as the CLI sends it. */
@@ -287,6 +292,45 @@ class PlanQueryServiceImplUnitTest {
             assertNull(page.ticketKey());
             assertNull(page.ticketBoardId());
             verifyNoInteractions(agentTicketReader);
+        }
+
+        /**
+         * The people who decide an agent plan see what people asked of its agent about the ticket, the same inputs
+         * the ticket's next plan run reads, in the order the read gives them.
+         */
+        @Test
+        @DisplayName("An agent plan shows what people asked of its agent about the ticket")
+        void agentPlan_showsTheChatInputsOfItsTicket() {
+            // Arrange: an agent plan whose ticket holds two inputs, oldest first.
+            UUID ticketId = UUID.randomUUID();
+            Plan plan = aStoredPlan(PlanKind.AGENT, UUID.randomUUID(), ticketId);
+            List<AgentChatInputRef> inputs = List.of(
+                    new AgentChatInputRef("Ada Lovelace", "Use the existing helper.", Instant.parse("2026-12-09T09:00:00Z")),
+                    new AgentChatInputRef("Alan Turing", "Split the change.", Instant.parse("2026-12-09T10:00:00Z")));
+            when(agentChatInputQueryService.findNewestChatInputs(organizationId, ticketId)).thenReturn(inputs);
+
+            // Act: the reader opens the plan's page.
+            PlanDetailResponse page = planQueryService.getPlan(reader, organizationId, plan.getId());
+
+            // Assert: the page shows both inputs with author, text and time, oldest first.
+            assertEquals(inputs, page.chatInputs());
+        }
+
+        /**
+         * A spec plan has no ticket, so its page shows no chat input and the inputs are never read.
+         */
+        @Test
+        @DisplayName("A spec plan shows no chat input and never reads one")
+        void specPlan_showsNoChatInputAndNeverReadsOne() {
+            // Arrange: the reader's own spec plan, written for no ticket.
+            Plan plan = aStoredPlan(PlanKind.SPEC, reader.getId(), null);
+
+            // Act: the reader opens the plan's page.
+            PlanDetailResponse page = planQueryService.getPlan(reader, organizationId, plan.getId());
+
+            // Assert: the page shows no input and the inputs were not read.
+            assertTrue(page.chatInputs().isEmpty());
+            verifyNoInteractions(agentChatInputQueryService);
         }
     }
 }

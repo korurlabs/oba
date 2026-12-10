@@ -222,4 +222,17 @@ describe("channel management requests", () => {
     expect(calls[0]?.params).toEqual({ channelId: THROWAWAY_ID, authorsOnly: true });
     expect(calls[1]?.params).toEqual({ channelId: THROWAWAY_ID, authorsOnly: undefined });
   });
+
+  /** Only the `@` list asks for the agents; every other member list sends no flag. */
+  it("asks for the agents with includeAgents, and leaves them out without it", async () => {
+    answer(200, AUTHORS_BODY);
+
+    await listChatMembers(undefined, false, true);
+    await listChatMembers();
+    await listChatMembers(THROWAWAY_ID, false, true);
+
+    expect(calls[0]?.params).toEqual({ includeAgents: true });
+    expect(calls[1]?.params).toEqual({});
+    expect(calls[2]?.params).toEqual({ channelId: THROWAWAY_ID, includeAgents: true });
+  });
 });

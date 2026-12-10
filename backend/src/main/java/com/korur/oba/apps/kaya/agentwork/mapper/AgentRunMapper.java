@@ -17,6 +17,7 @@ import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentWorkflowConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentRunSession;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentChatInputRef;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionRef;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionResponse;
@@ -26,6 +27,7 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunListResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunQueueResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentTicketRef;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentChatInput;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
@@ -210,6 +212,21 @@ public interface AgentRunMapper {
      * @param plans the plan versions
      */
     List<AgentPlanVersionRef> toPlanVersionRefs(List<AgentPlanVersionView> plans);
+
+    /**
+     * Maps what a person asked of the agent about a ticket, as a plan run's brief and the ticket's plan serve it.
+     *
+     * @param input the kept chat input
+     */
+    @Mapping(target = "givenAt", source = "createdAt")
+    AgentChatInputRef toChatInputRef(AgentChatInput input);
+
+    /**
+     * Maps chat inputs as a brief serves them, in the given order.
+     *
+     * @param inputs the kept chat inputs
+     */
+    List<AgentChatInputRef> toChatInputRefs(List<AgentChatInput> inputs);
 
     /**
      * Maps the ticket with the title and description the run serves, never the ticket's current text.

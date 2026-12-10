@@ -47,13 +47,15 @@ export const chatKeys = {
   search: (orgId: string, q: string, authorId: string | null, channelId: string | null) =>
     [...chatKeys.searchAll(orgId), q, authorId, channelId] as const,
   membersAll: (orgId: string) => [...chatKeys.all(orgId), "members"] as const,
-  members: (orgId: string) => [...chatKeys.membersAll(orgId), null, false] as const,
+  /** The organization's active members; with `includeAgents` the `@` list, which adds the agents. */
+  members: (orgId: string, includeAgents: boolean = false) =>
+    [...chatKeys.membersAll(orgId), null, false, includeAgents] as const,
   /** Every member list of one channel: its members and its authors. */
   channelMemberLists: (orgId: string, channelId: string) =>
     [...chatKeys.membersAll(orgId), channelId] as const,
-  /** The members of one private channel. */
-  channelMembers: (orgId: string, channelId: string) =>
-    [...chatKeys.channelMemberLists(orgId, channelId), false] as const,
+  /** The members of one private channel; with `includeAgents` its `@` list. */
+  channelMembers: (orgId: string, channelId: string, includeAgents: boolean = false) =>
+    [...chatKeys.channelMemberLists(orgId, channelId), false, includeAgents] as const,
   /** The distinct authors of one channel's live messages. */
   channelAuthors: (orgId: string, channelId: string) =>
     [...chatKeys.channelMemberLists(orgId, channelId), true] as const,

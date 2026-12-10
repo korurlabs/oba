@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentChatInputRef;
 import com.korur.oba.apps.kaya.plan.dto.response.embedded.PlanHandoffResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.embedded.PlanReferenceResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.embedded.PlanSessionResponse;
@@ -83,6 +84,11 @@ public record PlanDetailResponse(
         String planningHandoffPath,
 
         @Schema(description = "Whether the signed-in user may approve: the plan's user, an ADMIN or an OWNER", example = "true")
-        boolean canApprove
+        boolean canApprove,
+
+        @Schema(description = "What people asked of the agent about the ticket of an agent plan in Updates, the input its "
+                + "next plan run reads: newest 20 of people who are still active members, oldest first; empty for the "
+                + "other kinds")
+        List<AgentChatInputRef> chatInputs
 ) {
 }

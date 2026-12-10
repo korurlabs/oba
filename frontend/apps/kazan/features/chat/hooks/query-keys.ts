@@ -102,10 +102,15 @@ export const CHAT_KEYS = {
   membersAll: (orgId: string) => [...CHAT_KEYS.all(orgId), "members"] as const,
   /**
    * The organization's active members (`channelId` null), a private
-   * channel's members, or with `authorsOnly` a channel's message authors.
+   * channel's members, or with `authorsOnly` a channel's message authors;
+   * `includeAgents` keeps the `@` list, which adds agents, apart from the rest.
    */
-  members: (orgId: string, channelId: string | null = null, authorsOnly: boolean = false) =>
-    [...CHAT_KEYS.channelMembers(orgId, channelId), authorsOnly] as const,
+  members: (
+    orgId: string,
+    channelId: string | null = null,
+    authorsOnly: boolean = false,
+    includeAgents: boolean = false,
+  ) => [...CHAT_KEYS.channelMembers(orgId, channelId), authorsOnly, includeAgents] as const,
   /** A channel's member and author lists; `channelId` null is the organization's list. */
   channelMembers: (orgId: string, channelId: string | null) => [...CHAT_KEYS.membersAll(orgId), channelId] as const,
   /** One message by ID, the preview of a message link; one entry per message however often it is linked. */

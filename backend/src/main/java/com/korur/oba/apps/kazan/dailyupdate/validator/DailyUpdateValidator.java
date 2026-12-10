@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
 import com.korur.oba.apps.kazan.dailyupdate.constant.DailyUpdateConstant;
 import com.korur.oba.apps.kazan.dailyupdate.constant.DailyUpdateExceptionLogConstant;
 import com.korur.oba.apps.kazan.dailyupdate.dto.request.DailyUpdateTicketRequest;
@@ -38,6 +39,7 @@ import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.agent.enums.AgentWorkPhase;
 import com.korur.oba.shrine.agent.exception.ExceptionDomainAgentError;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.enums.UserStatus;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
@@ -298,6 +300,43 @@ public class DailyUpdateValidator {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
                     DailyUpdateExceptionLogConstant.AGENT_NOTICE_NOBODY_CAN_READ, organizationId, agentUserId,
                     ticketKey);
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Whether a chat reply is input for the agent of its thread. Only a person gives input, only in a thread under
+     * an agent's message in the Updates channel, only while the reply still reads as sent, and only when the reply
+     * mentions that agent: an agent's own answer would start a loop, an edit or delete changed the words a plan
+     * would read, and a reply without the mention talks to the others in the thread. A skip is logged at debug, so
+     * a reply the agent never answered can be traced. The service reads the reply through
+     * {@link com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService#getMessageEntityById}.
+     *
+     * @param reply            the reply as the chat stores it now
+     * @param agentOfTheThread the agent who wrote the message the reply's thread hangs under; null when the thread
+     *                         is no agent's thread in the Updates channel
+     * @param mentionedPeople  the users the reply mentions
+     * @return true when the reply is input for the agent
+     */
+    public boolean isInputForTheAgent(ChatMessage reply, UUID agentOfTheThread, List<UUID> mentionedPeople) {
+        // An agent never gives input, so an agent's own answer in the thread starts nothing.
+        if (reply.getAuthor().getKind() == UserKind.AGENT) {
+            loggingService.debug(LOG_PREFIX, LogLayer.VALIDATOR,
+                    DailyUpdateExceptionLogConstant.AGENT_INPUT_SKIPPED_AUTHOR_IS_AN_AGENT, reply.getId());
+            return false;
+        }
+        // Only a reply in an agent's thread that still reads as sent is input for that agent.
+        if (agentOfTheThread == null || reply.isDeleted() || reply.getEditedAt() != null) {
+            loggingService.debug(LOG_PREFIX, LogLayer.VALIDATOR,
+                    DailyUpdateExceptionLogConstant.AGENT_INPUT_SKIPPED_NOT_IN_AN_AGENT_THREAD, reply.getId());
+            return false;
+        }
+        // A reply that does not mention the thread's agent talks to the others in the thread.
+        if (!mentionedPeople.contains(agentOfTheThread)) {
+            loggingService.debug(LOG_PREFIX, LogLayer.VALIDATOR,
+                    DailyUpdateExceptionLogConstant.AGENT_INPUT_SKIPPED_AGENT_NOT_MENTIONED, reply.getId(),
+                    agentOfTheThread);
             return false;
         }
         return true;

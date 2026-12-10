@@ -6,6 +6,10 @@
     "planApproved": "The plan is approved, so no new plan run starts.",
     "planApprovedRetry": "The plan is approved, so no new plan run starts. Use Retry when the build failed.",
     "reloadFailed": "The latest reload failed, showing the previous data: {reason}",
+    "chatInputs": {
+      "title": "Chat input from Updates",
+      "description": "What people asked the agent about this ticket in Updates, as they wrote it. The agent's next plan run reads the newest 20, oldest first."
+    },
     "errors": {
       "agentRefused": "An agent cannot start, retry or cancel a run; only a person can.",
       "notAdminOrAgentOwner": "Only an admin or owner of the organization, or the agent's owner, may see or act on this agent work.",

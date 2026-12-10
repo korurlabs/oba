@@ -210,7 +210,7 @@ export default function ThreadScreen() {
   const channel: ChatChannelResponse | undefined = channels.data?.find(
     (item) => item.id === channelId
   );
-  const membersQuery = useChatChannelMembers(channel);
+  const membersQuery = useChatChannelMembers(channel, true);
   const members: ChatMemberResponse[] | undefined = membersQuery.data;
   const role: string | null = useOrganizationRole();
   const meId: string | undefined = useChatMeId();

@@ -363,12 +363,14 @@ export const chatThreadStatusUpdateRequestSchema = z.object({
 /**
  * Without `channelId` the organization's active members. With it, a private
  * channel lists its members; `authorsOnly` lists the distinct authors of the
- * channel's live messages instead.
+ * channel's live messages instead. `includeAgents` adds the agents, for the
+ * `@` list only, so a person can address an agent in its thread.
  */
 export const chatMembersParamsSchema = z.object({
   search: z.string().optional(),
   channelId: z.string().optional(),
   authorsOnly: z.boolean().optional(),
+  includeAgents: z.boolean().optional(),
 });
 
 /** OWNER and ADMIN only. A private channel's members are the creator plus `memberIds`, each an active member. */
