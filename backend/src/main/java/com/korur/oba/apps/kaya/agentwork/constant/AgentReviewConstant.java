@@ -10,8 +10,8 @@ import java.util.Set;
 // 4. Internal
 
 /**
- * Constants of the reviews the reviewer agent posts on pull requests: the request limits, the configuration
- * prefix and the field names refusals carry.
+ * Constants of the reviews of the reviewer agent: the request limits of its pull request reviews, the configuration
+ * prefix, the plan review fire text and the field names refusals carry.
  *
  * Kept final with a private constructor to prevent instantiation or extension.
  */
@@ -47,6 +47,18 @@ public final class AgentReviewConstant {
      * Prefix of the agent review settings in application.properties.
      */
     public static final String PROPERTIES_PREFIX = "oba.kaya.agent-reviews";
+
+    // ── Plan review fire ────────────────────────────────────────────────────
+
+    /**
+     * Version of the plan review fire text format.
+     */
+    public static final int PLAN_REVIEW_FIRE_TEXT_VERSION = 1;
+
+    /**
+     * The kind a plan review fire text names, so the reviewer's routine tells it from a pull request review.
+     */
+    public static final String PLAN_REVIEW_FIRE_KIND = "PLAN_REVIEW";
 
     // ── Pull request author ─────────────────────────────────────────────────
 

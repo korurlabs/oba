@@ -17,4 +17,8 @@ public final class AgentRunListenerLogConstant {
             "Agent plan decision follow-up raised an error: organizationId={}, planId={}";
     public static final String SESSION_TICKET_LINK_FAILED =
             "Agent run ticket link on an updated session raised an error: organizationId={}, sessionId={}";
+    public static final String PLAN_REVIEW_FIRING =
+            "Asking the reviewer agent for a verdict: organizationId={}, planId={}, versionId={}";
+    public static final String PLAN_REVIEW_FIRE_HANDLED =
+            "Plan review fire handled: planId={}, versionId={}, reviewerAgentUserId={}, fired={}";
 }

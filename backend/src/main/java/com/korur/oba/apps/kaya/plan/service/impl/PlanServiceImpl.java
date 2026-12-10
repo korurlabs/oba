@@ -52,6 +52,7 @@ import com.korur.oba.apps.kaya.plan.enums.PlanKind;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 import com.korur.oba.apps.kaya.plan.enums.PlanVersionSource;
 import com.korur.oba.apps.kaya.plan.event.AgentPlanReviewedEvent;
+import com.korur.oba.apps.kaya.plan.event.AgentPlanSubmittedEvent;
 import com.korur.oba.apps.kaya.plan.mapper.PlanMapper;
 import com.korur.oba.apps.kaya.plan.repository.PlanFeedbackRepository;
 import com.korur.oba.apps.kaya.plan.repository.PlanRepository;
@@ -412,6 +413,10 @@ public class PlanServiceImpl implements PlanService {
         planRepository.save(plan);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.AGENT_VERSION_ADDED,
                 number, plan.getId(), ticketId, agentUserId);
+        // Ask the reviewer agent for its verdict once the version has committed, so a version that rolls back is
+        // never reviewed.
+        applicationEventPublisher.publishEvent(
+                new AgentPlanSubmittedEvent(organizationId, ticketId, plan.getId(), version.getId()));
         return version;
     }
 

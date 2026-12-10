@@ -142,7 +142,9 @@ public interface PlanService {
      * Stores the plan an agent's PLAN run submitted as the next version of the ticket's AGENT plan,
      * creating the plan with its first version. The new version is open for review again, and the
      * plan follows the repository the version names. The caller holds the ticket row, so two submits
-     * of one ticket never store one number twice.
+     * of one ticket never store one number twice. It publishes an
+     * {@link com.korur.oba.apps.kaya.plan.event.AgentPlanSubmittedEvent}, so the reviewer agent is asked for its
+     * verdict once the version has committed.
      *
      * @param organizationId the organization of the run
      * @param ticketId       the ticket the run plans
