@@ -5,6 +5,7 @@ package com.korur.oba.apps.kaya.plan.mapper;
 // 2. Third-party
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
+import org.mapstruct.Named;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -13,7 +14,10 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentChatInputRef;
+import com.korur.oba.apps.kaya.plan.dto.request.AgentPlanReviewDecisionRequest;
 import com.korur.oba.apps.kaya.plan.dto.request.PlanFeedbackRequest;
+import com.korur.oba.apps.kaya.plan.dto.response.AgentPlanReviewDecisionResponse;
+import com.korur.oba.apps.kaya.plan.dto.response.AgentPlanReviewResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanDetailResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackAckResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackDeliveryResponse;
@@ -23,6 +27,7 @@ import com.korur.oba.apps.kaya.plan.dto.response.PlanListResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanVerdictResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanVersionContentResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanVersionDiffResponse;
+import com.korur.oba.apps.kaya.plan.dto.response.embedded.AgentPlanReviewTicketResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.embedded.PlanHandoffResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.embedded.PlanReferenceResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.embedded.PlanSessionResponse;
@@ -30,8 +35,10 @@ import com.korur.oba.apps.kaya.plan.dto.response.embedded.PlanVersionSummaryResp
 import com.korur.oba.apps.kaya.plan.entity.Plan;
 import com.korur.oba.apps.kaya.plan.entity.PlanFeedback;
 import com.korur.oba.apps.kaya.plan.entity.PlanVersion;
+import com.korur.oba.apps.kaya.plan.enums.AgentPlanReviewDecision;
 import com.korur.oba.apps.kaya.session.dto.response.SessionHandoffResponse;
 import com.korur.oba.apps.kaya.session.entity.Session;
+import com.korur.oba.dojo.util.TextUtil;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 
 /**
@@ -164,4 +171,55 @@ public interface PlanMapper {
     @Mapping(target = "deliveredSessionId", source = "deliveredSessionId")
     PlanFeedback toSessionApprovalEntity(UUID planId, UUID versionId, UUID reviewerId, Instant deliveredAt,
             String deliveredSessionId);
+
+    /**
+     * A version of an {@link com.korur.oba.apps.kaya.plan.enums.PlanKind#AGENT} plan as the reviewer agent reads it,
+     * with the ticket it was written for and the repository it changes, which the caller resolves.
+     */
+    @Mapping(target = "planId", source = "plan.id")
+    @Mapping(target = "versionId", source = "version.id")
+    @Mapping(target = "latest", source = "latest")
+    @Mapping(target = "reviewState", source = "plan.reviewState")
+    @Mapping(target = "ticket", source = "ticket")
+    @Mapping(target = "repository", source = "repository")
+    @Mapping(target = "content", source = "version.content")
+    AgentPlanReviewResponse toAgentPlanReviewResponse(Plan plan, PlanVersion version, boolean latest,
+            AgentTicketView ticket, String repository);
+
+    AgentPlanReviewTicketResponse toAgentPlanReviewTicketResponse(AgentTicketView ticket);
+
+    /**
+     * The reviewer agent's verdict as the feedback a person gives on a version, so the plan's own checks and
+     * storage apply to it unchanged. Each {@link AgentPlanReviewDecision} has the
+     * {@link com.korur.oba.apps.kaya.plan.enums.PlanFeedbackDecision} of the same name. A blank comment becomes
+     * none, so an approval without words is stored like a person's and a request for changes without words is
+     * refused like a person's. The verdict speaks about the whole version, so it names no lines and quotes nothing.
+     */
+    @Mapping(target = "versionNumber", source = "versionNumber")
+    @Mapping(target = "decision", source = "request.decision")
+    @Mapping(target = "comment", source = "request.comment", qualifiedByName = "blankToNull")
+    @Mapping(target = "lineStart", ignore = true)
+    @Mapping(target = "lineEnd", ignore = true)
+    @Mapping(target = "quote", ignore = true)
+    PlanFeedbackRequest toFeedbackRequest(AgentPlanReviewDecisionRequest request, int versionNumber);
+
+    /** The reviewer agent's verdict as stored: the feedback on the version, with the verdict the agent gave. */
+    @Mapping(target = "planId", source = "feedback.planId")
+    @Mapping(target = "versionId", source = "feedback.versionId")
+    @Mapping(target = "decision", source = "decision")
+    @Mapping(target = "feedbackId", source = "feedback.id")
+    AgentPlanReviewDecisionResponse toAgentPlanReviewDecisionResponse(PlanFeedback feedback,
+            AgentPlanReviewDecision decision);
+
+    /**
+     * A comment as the plan stores it: stripped, and none when it is missing or blank, so feedback has one empty
+     * state whatever the caller sent.
+     *
+     * @param comment the comment as sent, may be null
+     * @return the stripped comment, or null when it is missing or blank
+     */
+    @Named("blankToNull")
+    default String blankToNull(String comment) {
+        return TextUtil.blankToNull(comment);
+    }
 }

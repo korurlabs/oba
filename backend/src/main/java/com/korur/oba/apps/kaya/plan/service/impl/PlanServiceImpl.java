@@ -21,6 +21,7 @@ import java.util.TreeSet;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
@@ -37,8 +38,10 @@ import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.kaya.plan.constant.PlanConstant;
 import com.korur.oba.apps.kaya.plan.constant.service.PlanServiceLogConstant;
+import com.korur.oba.apps.kaya.plan.dto.request.AgentPlanReviewDecisionRequest;
 import com.korur.oba.apps.kaya.plan.dto.request.PlanFeedbackRequest;
 import com.korur.oba.apps.kaya.plan.dto.request.PlanSessionApprovalRequest;
+import com.korur.oba.apps.kaya.plan.dto.response.AgentPlanReviewDecisionResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanVerdictResponse;
 import com.korur.oba.apps.kaya.plan.entity.Plan;
@@ -76,6 +79,8 @@ public class PlanServiceImpl implements PlanService {
     private final UserAccessHelper userAccessHelper;
     private final AgentValidator agentValidator;
     private final PlanValidator planValidator;
+    // Lets only the configured reviewer agent decide an agent's plan in an admin's place.
+    private final AgentReviewValidator agentReviewValidator;
     private final PlanMapper planMapper;
     private final LoggingService loggingService;
     private final ApplicationEventPublisher applicationEventPublisher;
@@ -123,6 +128,52 @@ public class PlanServiceImpl implements PlanService {
         // Show the reviewer the feedback as stored, with the reviewer's name as its author.
         return planMapper.toFeedbackResponse(feedback, version.getNumber(),
                 planMapper.toReferenceResponse(user.getId(), UserDisplayNameHelper.displayNameOf(user)));
+    }
+
+    @Override
+    @Transactional
+    public AgentPlanReviewDecisionResponse decideAsReviewerAgent(User reviewer, AgentPlanReviewDecisionRequest request) {
+        // Record which agent gives which verdict on which version of which plan.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.REVIEWER_AGENT_DECIDING,
+                reviewer.getId(), request.decision(), request.planId(), request.versionId());
+        // Only the configured reviewer agent decides an agent's plan in an admin's place; any other caller is
+        // refused before the plan is read, so it learns nothing of the plan.
+        agentReviewValidator.ensureReviewerAgent(reviewer);
+        // The reviewer agent acts in its own organization, the one its machine token belongs to.
+        UUID organizationId = reviewer.getAgentDetail().getOrganizationId();
+        // The plan row is locked before the version is checked, so a version the agent stores meanwhile either
+        // commits first and makes this version old, or waits for this verdict.
+        Plan plan = lockedPlan(organizationId, request.planId());
+        // The reviewer agent decides agents' plans only; a person's plan answers as not found.
+        planValidator.ensureAgentPlan(reviewer.getId(), plan);
+        // The version the reviewer read, which must be a version of this plan.
+        PlanVersion version = planValidator.ensureVersionOfThePlan(reviewer.getId(), plan, request.versionId());
+        // The verdict is given as the feedback an admin gives, so the same checks and storage apply to it.
+        PlanFeedbackRequest feedbackRequest = planMapper.toFeedbackRequest(request, version.getNumber());
+        // A request for changes says what to change, so only an approval may come without words.
+        planValidator.ensureCommentUnlessApproval(reviewer.getId(), plan, feedbackRequest);
+        // A verdict speaks about the latest version, never about content the agent has already replaced.
+        planValidator.ensureDecisionOnLatestVersion(reviewer.getId(), plan, version, feedbackRequest.decision());
+        // The plan's own agent never decides its plan, so a reviewer agent that wrote the plan cannot approve it.
+        planValidator.ensureNotOwnAgentDecision(reviewer, plan, feedbackRequest.decision());
+        // A version takes one decision, because that decision has already queued its run.
+        planValidator.ensureAgentPlanOpen(reviewer, plan, version, feedbackRequest.decision());
+        // Store the verdict on the version it speaks about.
+        PlanFeedback feedback = planFeedbackRepository.save(
+                planMapper.toFeedbackEntity(plan.getId(), version.getId(), reviewer.getId(), feedbackRequest));
+        // The verdict becomes the plan's review state.
+        recordTheVerdict(plan, feedbackRequest.decision());
+        // The new feedback is not delivered yet, so the plan counts one more open feedback.
+        plan.setOpenFeedbackCount(plan.getOpenFeedbackCount() + 1);
+        // Store the plan's verdict and its count of open feedback.
+        planRepository.save(plan);
+        // Every verdict decides the agent's plan, so it queues the run it asks for once it commits.
+        queueTheNextAgentRun(organizationId, plan, version, true);
+        // Record the verdict and the plan's review state after it.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.REVIEWER_AGENT_DECIDED,
+                reviewer.getId(), request.decision(), plan.getId(), version.getNumber(), plan.getReviewState());
+        // Show the reviewer agent the verdict as stored.
+        return planMapper.toAgentPlanReviewDecisionResponse(feedback, request.decision());
     }
 
     /**

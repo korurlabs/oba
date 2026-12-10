@@ -142,7 +142,7 @@ public enum ExceptionDomainKayaError implements ExceptionDomainError {
     AGW_GITHUB_PULL_REQUEST_NOT_FOUND("KAY_AGW_042", "Pull request not found on GitHub.", ExceptionCategory.NOT),
     AGW_PLAN_FILE_SCOPE_REQUIRED("KAY_AGW_043", "A plan names at least one file scope entry, unless its ticket is worked without a pull request: a drill, or an incident with a playbook.", ExceptionCategory.VAL),
     AGW_RUN_NOT_FIRED_SESSION("KAY_AGW_044", "Only the session Kaya started for this agent run may start it.", ExceptionCategory.STA),
-    AGW_REVIEW_NOT_REVIEWER_AGENT("KAY_AGW_045", "Only the reviewer agent may post pull request reviews.", ExceptionCategory.SEC),
+    AGW_REVIEW_NOT_REVIEWER_AGENT("KAY_AGW_045", "Only the reviewer agent may review plans and pull requests.", ExceptionCategory.SEC),
     AGW_REVIEW_REPOSITORY_NOT_ALLOWED("KAY_AGW_046", "The reviewer agent may not review pull requests in this repository.", ExceptionCategory.VAL),
     AGW_REVIEW_PULL_REQUEST_NOT_OPEN("KAY_AGW_047", "The pull request is closed or merged, so it can no longer be reviewed.", ExceptionCategory.STA),
     AGW_REVIEW_AUTHOR_NOT_MEMBER("KAY_AGW_048", "The reviewer agent reviews only pull requests opened by an active member of its organization.", ExceptionCategory.SEC),

@@ -31,6 +31,7 @@ import java.util.stream.Collectors;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentChatInputRef;
 import com.korur.oba.apps.kaya.agentwork.service.AgentChatInputQueryService;
+import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
 import com.korur.oba.dojo.dto.SortResolver;
@@ -52,6 +53,7 @@ import com.korur.oba.apps.kaya.plan.constant.service.PlanServiceLogConstant;
 import com.korur.oba.apps.kaya.plan.dto.request.PlanFeedbackDeliveryQueryRequest;
 import com.korur.oba.apps.kaya.plan.dto.request.PlanQueryRequest;
 import com.korur.oba.apps.kaya.plan.dto.request.PlanSessionPlansQueryRequest;
+import com.korur.oba.apps.kaya.plan.dto.response.AgentPlanReviewResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanDetailResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackDeliveryResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackResponse;
@@ -75,9 +77,12 @@ import com.korur.oba.apps.kaya.plan.repository.PlanRepository;
 import com.korur.oba.apps.kaya.plan.repository.PlanVersionRepository;
 import com.korur.oba.apps.kaya.plan.service.PlanQueryService;
 import com.korur.oba.apps.kaya.plan.specification.PlanSpecification;
+import com.korur.oba.apps.kaya.plan.validator.PlanValidator;
 import com.korur.oba.apps.kaya.pack.entity.Pack;
 import com.korur.oba.apps.kaya.pack.service.PackQueryService;
+import com.korur.oba.apps.kaya.repository.constant.RepositoryConstant;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
+import com.korur.oba.apps.kaya.repository.entity.Repository;
 import com.korur.oba.apps.kaya.repository.helper.RemoteUrlHelper;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.session.dto.response.SessionHandoffResponse;
@@ -112,6 +117,9 @@ public class PlanQueryServiceImpl implements PlanQueryService {
     private final AgentTicketReader agentTicketReader;
     // Reads what people asked of the agent about an agent plan's ticket, kept by agent work.
     private final AgentChatInputQueryService agentChatInputQueryService;
+    private final PlanValidator planValidator;
+    // Lets only the configured reviewer agent read an agent's plan for its verdict.
+    private final AgentReviewValidator agentReviewValidator;
 
     @Override
     public Page<PlanListResponse> listPlans(User user, UUID organizationId, PlanQueryRequest request) {
@@ -241,6 +249,45 @@ public class PlanQueryServiceImpl implements PlanQueryService {
         String path = plan.getKind() == PlanKind.SPEC ? plan.getPath() : PlanConstant.SESSION_PLAN_DIFF_PATH;
         return planMapper.toVersionDiffResponse(version.getNumber(),
                 UnifiedDiff.diff(path, previous.getContent(), version.getContent()));
+    }
+
+    @Override
+    public AgentPlanReviewResponse getAgentPlanReview(User reviewer, UUID planId, UUID versionId) {
+        // Record which agent reads which version of which plan, to trace the verdict that follows to it.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.REVIEWER_AGENT_READING,
+                reviewer.getId(), planId, versionId);
+        // Only the configured reviewer agent reads an agent's plan for its verdict; any other caller is refused
+        // before the plan is read, so it learns nothing of the plan.
+        agentReviewValidator.ensureReviewerAgent(reviewer);
+        // The reviewer agent acts in its own organization, the one its machine token belongs to.
+        UUID organizationId = reviewer.getAgentDetail().getOrganizationId();
+        // The plan, within that organization.
+        Plan plan = getEntity(organizationId, planId);
+        // The reviewer agent reads agents' plans only; a person's plan answers as not found.
+        planValidator.ensureAgentPlan(reviewer.getId(), plan);
+        // The version the review fire named, which must be a version of this plan.
+        PlanVersion version = planValidator.ensureVersionOfThePlan(reviewer.getId(), plan, versionId);
+        // The plan is judged against the ticket it was written for; a ticket removed since names none.
+        AgentTicketView ticket = findAgentPlanTicket(organizationId, plan);
+        // The repository the plan changes, as the reviewer names it on GitHub.
+        Repository repository = repositoryQueryService.getEntityById(organizationId, plan.getRepositoryId());
+        // Show the version with whether it still takes a verdict.
+        return planMapper.toAgentPlanReviewResponse(plan, version, isLatestVersion(plan, version), ticket,
+                ownerAndNameOf(repository));
+    }
+
+    /** Whether the version is the plan's latest, the only version a verdict is given on. */
+    private static boolean isLatestVersion(Plan plan, PlanVersion version) {
+        return version.getNumber() == plan.getLatestVersionNumber();
+    }
+
+    /**
+     * The repository as "owner/name": its stored remote is "host/owner/name" in lower case, and GitHub names a
+     * repository without its host and in any case.
+     */
+    private static String ownerAndNameOf(Repository repository) {
+        String remoteUrl = repository.getRemoteUrl();
+        return remoteUrl.substring(remoteUrl.indexOf(RepositoryConstant.PATH_SEPARATOR) + 1);
     }
 
     @Override
