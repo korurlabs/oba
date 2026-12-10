@@ -35,6 +35,6 @@ public final class DeliveryServiceLogConstant {
     public static final String BLOB_RESOLVED = "Serving blob {} of organization {}";
 
     // --- Proposals ---
-    public static final String PROPOSAL_BREAKS_RULES = "Proposal from machine {} as version {} breaks {} composition rules; refused";
-    public static final String PROPOSAL_RESOLVED = "Proposal from machine {} on release {} of repository {} goes to pack {}";
+    public static final String PROPOSAL_PROPOSING = "Machine {} proposes {} files edited on release number {} in organization {}";
+    public static final String PROPOSAL_PROPOSED = "Proposal from machine {} became version {} of pack {}, edited on release {} of repository {}";
 }
