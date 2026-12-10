@@ -47,6 +47,8 @@ type FakeKaya struct {
 	Propose   func(body map[string]any) (int, map[string]any)
 	// Listed are the remotes GET /kaya/delivery/repositories lists for the organization.
 	Listed []string
+	// Packs are the packs GET /kaya/packs lists to the user of 'oba login' (clitest.LoginTo).
+	Packs []map[string]any
 }
 
 // PathsSince returns the paths requested after the first n requests.
@@ -62,6 +64,10 @@ func (k *FakeKaya) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	k.pathsMu.Lock()
 	k.paths = append(k.paths, r.URL.Path)
 	k.pathsMu.Unlock()
+	if r.Method == http.MethodGet && r.URL.Path == "/kaya/packs" && r.Header.Get("Authorization") == "Bearer access-token" {
+		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": k.Packs})
+		return
+	}
 	if r.Header.Get("Authorization") != "Bearer kyt_test" {
 		w.WriteHeader(http.StatusUnauthorized)
 		return

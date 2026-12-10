@@ -19,6 +19,7 @@ const (
 	codeInReview        = "KAY_CFG_015"
 	codeUnchanged       = "KAY_CFG_016"
 	codeSpansOwners     = "KAY_CFG_019"
+	codeTargetRefused   = "KAY_CFG_040"
 	codeNotFound        = "KAY_NF_001"
 	codeArchived        = "KAY_VAL_002"
 	codeBodyTooLarge    = "KAY_VAL_012"
@@ -92,6 +93,25 @@ func Explain(err error, release int) error {
 			refusal.Lines = append(refusal.Lines, fmt.Sprintf("owner %s: oba kaya propose --reason <why> %s", id, strings.Join(group, " ")))
 		}
 		refusal.Hint = "Propose each group on its own, with the commands above."
+	case apiErr.Code == codeTargetRefused:
+		refusal.Summary = "The pack named with --pack" + valueSuffix(values, "targetPackId", " (%s)") + " cannot take these paths: this release does not compose it, or it is neither the pack that delivers a path nor a child of that pack:"
+		var owners map[string][]string
+		decode(values["owners"], &owners)
+		ids := make([]string, 0, len(owners))
+		for id := range owners {
+			ids = append(ids, id)
+		}
+		sort.Strings(ids)
+		for _, id := range ids {
+			group := append([]string{}, owners[id]...)
+			sort.Strings(group)
+			holder := "pack " + id
+			if id == "root" {
+				holder = "new at the repository root"
+			}
+			refusal.Lines = append(refusal.Lines, fmt.Sprintf("%s: %s", holder, strings.Join(group, " ")))
+		}
+		refusal.Hint = "Name a pack this repository composes that is the pack above or a child of it, or leave out --pack to send each path to the pack that delivered it."
 	case apiErr.Code == codeNotFound && values["release"] != nil:
 		refusal.Summary = fmt.Sprintf("Kaya knows no release %d of this repository.", release)
 		refusal.Hint = "Run `oba kaya sync` online and propose again."
