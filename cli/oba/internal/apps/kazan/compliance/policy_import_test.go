@@ -89,7 +89,7 @@ var lookupCalls = []string{
 
 func TestPolicyImportPlanCreatesInOrderAndListsReferences(t *testing.T) {
 	api, c := newPolicyImportAPI(t, noPoliciesJSON)
-	plan, err := LoadPolicyImport(c, true)
+	plan, err := LoadPolicyImport(c, "policies", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestPolicyImportRerunIsUnchanged(t *testing.T) {
 	_, c := newPolicyImportAPI(t, `{"data":[`+
 		policyRowJSON("k1", "KPOL-01", 1, " information SECURITY policy ")+`,`+
 		policyRowJSON("k2", "KPOL-02", 2, "Access control policy")+`]}`)
-	plan, err := LoadPolicyImport(c, false)
+	plan, err := LoadPolicyImport(c, "policies", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestPolicyImportRerunIsUnchanged(t *testing.T) {
 
 func TestPolicyImportRefusesAKeyClash(t *testing.T) {
 	_, c := newPolicyImportAPI(t, `{"data":[`+policyRowJSON("k2", "KPOL-02", 2, "Supplier policy")+`]}`)
-	_, err := LoadPolicyImport(c, true)
+	_, err := LoadPolicyImport(c, "policies", true)
 	if err == nil || !strings.Contains(err.Error(), "1 problem(s); nothing was changed") ||
 		!strings.Contains(err.Error(), `policies/POL-02 is KPOL-02, but KPOL-02 exists with the title "Supplier policy"`) {
 		t.Errorf("err = %v", err)
@@ -164,7 +164,7 @@ func TestPolicyImportRefusesAPageWithoutEnglish(t *testing.T) {
 	api, c := newPolicyImportAPI(t, noPoliciesJSON)
 	api.Respond("GET "+kalkanPagesURL+"/p2", http.StatusOK, kalkanPageJSON("p2", "policies/POL-02",
 		[3]string{"TR", "POL-02 Erişim politikası", "Metin"}, [3]string{"EN", "POL-02 Access", "  "}))
-	_, err := LoadPolicyImport(c, false)
+	_, err := LoadPolicyImport(c, "policies", false)
 	if err == nil || !strings.Contains(err.Error(), "policies/POL-02 has no English title and text") {
 		t.Errorf("err = %v", err)
 	}
@@ -173,8 +173,8 @@ func TestPolicyImportRefusesAPageWithoutEnglish(t *testing.T) {
 func TestPolicyImportRefusesAMissingPoliciesPage(t *testing.T) {
 	api := clitest.NewMockAPI(t)
 	api.Respond("GET "+kalkanPagesURL, http.StatusOK, `{"data":[]}`)
-	_, err := LoadPolicyImport(client.NewWithToken(api.URL(), clitest.OrgIDAcme, "tok"), false)
-	if client.ExitCode(err) != 2 || !strings.Contains(err.Error(), "No Kalkan page at policies") {
+	_, err := LoadPolicyImport(client.NewWithToken(api.URL(), clitest.OrgIDAcme, "tok"), "isms/policies", false)
+	if client.ExitCode(err) != 2 || !strings.Contains(err.Error(), "No Kalkan page at isms/policies") {
 		t.Errorf("err = %v, exit %d", err, client.ExitCode(err))
 	}
 }
@@ -336,7 +336,7 @@ func TestKalkanPolicyTitlePrefix(t *testing.T) {
 
 func TestApplyPolicyImportCreatesThenDeletes(t *testing.T) {
 	api, c := newPolicyImportAPI(t, noPoliciesJSON)
-	plan, err := LoadPolicyImport(c, true)
+	plan, err := LoadPolicyImport(c, "policies", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -376,7 +376,7 @@ func TestApplyPolicyImportCreatesThenDeletes(t *testing.T) {
 
 func TestApplyPolicyImportDeletesNothingAfterAFailedCreate(t *testing.T) {
 	api, c := newPolicyImportAPI(t, noPoliciesJSON)
-	plan, err := LoadPolicyImport(c, true)
+	plan, err := LoadPolicyImport(c, "policies", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -403,7 +403,7 @@ func TestApplyPolicyImportDeletesNothingAfterAFailedCreate(t *testing.T) {
 
 func TestApplyPolicyImportStopsOnAnotherKey(t *testing.T) {
 	api, c := newPolicyImportAPI(t, noPoliciesJSON)
-	plan, err := LoadPolicyImport(c, true)
+	plan, err := LoadPolicyImport(c, "policies", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -420,7 +420,7 @@ func TestApplyPolicyImportStopsOnAnotherKey(t *testing.T) {
 
 func TestApplyPolicyImportWithoutDeleteKeepsKalkan(t *testing.T) {
 	api, c := newPolicyImportAPI(t, `{"data":[`+policyRowJSON("k1", "KPOL-01", 1, "Information security policy")+`]}`)
-	plan, err := LoadPolicyImport(c, false)
+	plan, err := LoadPolicyImport(c, "policies", false)
 	if err != nil {
 		t.Fatal(err)
 	}

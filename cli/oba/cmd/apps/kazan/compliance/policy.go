@@ -9,6 +9,7 @@ import (
 
 	"github.com/korurlabs/oba-cli/cmd/jsonresult"
 	"github.com/korurlabs/oba-cli/internal/apps/kazan/compliance"
+	"github.com/korurlabs/oba-cli/internal/dojo/client"
 	"github.com/korurlabs/oba-cli/internal/shrine/session"
 )
 
@@ -275,10 +276,11 @@ func newPolicyDeleteCmd() *cobra.Command {
 
 func newPolicyImportCmd() *cobra.Command {
 	var dryRun, yes, deleteKalkan bool
+	var from string
 	cmd := &cobra.Command{
-		Use:   "import",
+		Use:   "import --from <path>",
 		Short: "Create policies from the Kalkan policy pages",
-		Long: "Reads every Kalkan page directly below " + compliance.KalkanPoliciesPath + " whose slug is a POL key, " +
+		Long: "Reads every Kalkan page directly below the page at --from, such as isms/policies, whose slug is a POL key, " +
 			"such as POL-09, with its English title and text, and creates the policy KPOL-09 (with the organization's " +
 			"policy key prefix, which 'oba ulak settings' sets): the title without its POL key, the owner CISO and the English text as " +
 			"the body, with no controls. Policies are created like any other. A page without an English title and text refuses the whole run, before any write, " +
@@ -289,21 +291,25 @@ func newPolicyImportCmd() *cobra.Command {
 			"otherwise the plan shows the key the page will get, and a page whose key no policy has is found by its " +
 			"title. A create answered with another key than planned stops the run.\n\n" +
 			"The plan also lists every other Kalkan page whose text names a POL key, such as a link to " +
-			compliance.KalkanPoliciesPath + "/POL-09, with the Kazan key that replaces each one. With " +
+			"isms/policies/POL-09, with the Kazan key that replaces each one. With " +
 			"--delete-kalkan, and only after every create succeeded, each imported page moves to the Kalkan trash " +
 			"with the pages below it.\n\n" +
 			"The import prints the plan; --dry-run changes nothing. On a terminal it asks first, unless --yes is " +
 			"given; without a terminal, or with --json, it writes only with --yes. With --json it prints the counts, " +
 			"the plan and the referring pages.\n\n" +
-			"  oba kazan compliance policy import --dry-run\n" +
-			"  oba kazan compliance policy import --delete-kalkan --yes",
+			"  oba kazan compliance policy import --from isms/policies --dry-run\n" +
+			"  oba kazan compliance policy import --from isms/policies --delete-kalkan --yes",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			fromPath, err := client.NormalizeKalkanPagePath(from)
+			if err != nil {
+				return err
+			}
 			c, err := session.OrganizationClient()
 			if err != nil {
 				return err
 			}
-			plan, err := compliance.LoadPolicyImport(c, deleteKalkan)
+			plan, err := compliance.LoadPolicyImport(c, fromPath, deleteKalkan)
 			if err != nil {
 				return err
 			}
@@ -325,5 +331,7 @@ func newPolicyImportCmd() *cobra.Command {
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "apply without asking for confirmation")
 	cmd.Flags().BoolVar(&deleteKalkan, "delete-kalkan", false,
 		"after every create succeeded, move the imported Kalkan pages to the Kalkan trash")
+	cmd.Flags().StringVar(&from, "from", "", "the path of the Kalkan page the policy pages sit directly below (required)")
+	_ = cmd.MarkFlagRequired("from")
 	return cmd
 }
