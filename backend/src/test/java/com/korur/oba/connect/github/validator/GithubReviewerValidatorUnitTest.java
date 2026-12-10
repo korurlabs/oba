@@ -3,6 +3,7 @@ package com.korur.oba.connect.github.validator;
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -61,8 +62,8 @@ class GithubReviewerValidatorUnitTest {
     /** GitHub's success answers that name no review: one without a body and an empty object. */
     static List<Arguments> answersWithoutAReviewId() {
         return List.of(
-                Arguments.of("no body", null),
-                Arguments.of("an empty object", aReviewWithId(0)));
+                Arguments.of(Named.named("no body", null)),
+                Arguments.of(Named.named("an empty object", aReviewWithId(0))));
     }
 
     @Nested
@@ -139,7 +140,7 @@ class GithubReviewerValidatorUnitTest {
         @ParameterizedTest(name = "{0}")
         @MethodSource("com.korur.oba.connect.github.validator.GithubReviewerValidatorUnitTest#answersWithoutAReviewId")
         @DisplayName("A success answer without a review ID is an unknown outcome")
-        void answerWithoutId_isAnUnknownOutcome(String answer, GithubApiReview review) {
+        void answerWithoutId_isAnUnknownOutcome(GithubApiReview review) {
             // Act and Assert: the answer is refused as an unknown outcome.
             assertThrows(GithubOutcomeUnknownException.class,
                     () -> validator.ensureReviewAnswered(review, FULL_NAME, NUMBER, HEAD_SHA));
