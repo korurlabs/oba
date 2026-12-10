@@ -14,8 +14,9 @@ import (
 // MaxReviewBodyLength is the API's limit on a review's body, in UTF-16 code units.
 const MaxReviewBodyLength = 65_536
 
-// ReviewEvents are the reviews a reviewer agent can post, named as GitHub names them.
-var ReviewEvents = []string{"APPROVE", "REQUEST_CHANGES", "COMMENT"}
+// ReviewEvents are the verdicts a reviewer agent can post, named as GitHub names them. GitHub's
+// third event, COMMENT, gives no verdict, so the API refuses it and so does Check.
+var ReviewEvents = []string{"APPROVE", "REQUEST_CHANGES"}
 
 // headSHA is a full commit SHA as the API takes it: 40 lower-case hex characters.
 var headSHA = regexp.MustCompile(`^[0-9a-f]{40}$`)

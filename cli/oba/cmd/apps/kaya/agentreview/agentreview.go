@@ -24,8 +24,9 @@ import (
 const exitReviewStale = 4
 
 const postHelp = "Posts the review in --body-file, or on stdin with --body-file -, of pull request " +
-	"--number of --repository, written for its head commit --head-sha. --event is APPROVE, " +
-	"REQUEST_CHANGES or COMMENT. Kaya posts it on GitHub as the reviewer account and refuses it unless " +
+	"--number of --repository, written for its head commit --head-sha. --event is APPROVE or " +
+	"REQUEST_CHANGES: every review is a verdict, so COMMENT is refused, and a change the agent cannot " +
+	"judge gets no review. Kaya posts it on GitHub as the reviewer account and refuses it unless " +
 	"the caller is the reviewer agent, the repository is one it reviews, the pull request is open and its " +
 	"head is still --head-sha, and the pull request's author is a member of the agent's organization, " +
 	"whatever the event. The flags are checked before anything is sent, and the post is never retried, " +
@@ -36,7 +37,7 @@ const postHelp = "Posts the review in --body-file, or on stdin with --body-file 
 	"egress proxy adds the agent's machine token as the network secret for the Kaya host.\n\n" +
 	"Exit codes: 0 posted; 4 the pull request moved on from --head-sha or closed (KAY_AGW_...), so review " +
 	"its new head or stop; 2 not found; 3 refused; 1 any other error.\n\n" +
-	"  oba kaya agent-review post --repository org/repo --number 12 --head-sha <sha> --event COMMENT --body-file review.md"
+	"  oba kaya agent-review post --repository org/repo --number 12 --head-sha <sha> --event REQUEST_CHANGES --body-file review.md"
 
 // NewCmd builds the oba kaya agent-review command with its subcommands.
 func NewCmd() *cobra.Command {
@@ -60,7 +61,7 @@ func NewCmd() *cobra.Command {
 	postCmd.Flags().StringVar(&review.Repository, "repository", "", "the pull request's repository, as owner/name (required)")
 	postCmd.Flags().IntVar(&review.Number, "number", 0, "the pull request's number (required)")
 	postCmd.Flags().StringVar(&review.HeadSHA, "head-sha", "", "the full SHA of the head commit the review was written for (required)")
-	postCmd.Flags().StringVar(&review.Event, "event", "", "APPROVE, REQUEST_CHANGES or COMMENT (required)")
+	postCmd.Flags().StringVar(&review.Event, "event", "", "APPROVE or REQUEST_CHANGES (required)")
 	postCmd.Flags().StringVar(&bodyFile, "body-file", "", "the file that holds the review's text, or - for stdin (required)")
 
 	cmd.AddCommand(postCmd)

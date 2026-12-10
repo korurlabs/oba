@@ -79,7 +79,7 @@ func TestPostStopsWhenThePullRequestMovedOn(t *testing.T) {
 		`"message":"The pull request moved on.","errorValues":{"headSha":"`+headSHA+`","currentHeadSha":"abc"}}}`)
 
 	_, errOut, err := run(t, "Looks right.", "--repository", "korurlabs/sandbox", "--number", "12",
-		"--head-sha", headSHA, "--event", "COMMENT", "--body-file", "-")
+		"--head-sha", headSHA, "--event", "REQUEST_CHANGES", "--body-file", "-")
 	if code := exitCode(err); code != exitReviewStale {
 		t.Fatalf("exit %d (%v), want %d", code, err, exitReviewStale)
 	}
@@ -100,23 +100,25 @@ func TestPostTreatsARefusedCallerAsRefusedNotStale(t *testing.T) {
 		`"message":"Only the reviewer agent may post pull request reviews."}}`)
 
 	_, _, err := run(t, "Looks right.", "--repository", "korurlabs/sandbox", "--number", "12",
-		"--head-sha", headSHA, "--event", "COMMENT", "--body-file", "-")
+		"--head-sha", headSHA, "--event", "REQUEST_CHANGES", "--body-file", "-")
 	if code := exitCode(err); code != 3 {
 		t.Fatalf("exit %d (%v), want 3", code, err)
 	}
 }
 
-// TestPostRefusesBadFlagsBeforeAnyCall checks that a wrong event, head, number or an empty body is
-// refused before Kaya is called, so a malformed review never reaches GitHub.
+// TestPostRefusesBadFlagsBeforeAnyCall checks that a wrong event, COMMENT included since it gives
+// no verdict, a wrong head, number or an empty body is refused before Kaya is called, so a
+// malformed review never reaches GitHub.
 func TestPostRefusesBadFlagsBeforeAnyCall(t *testing.T) {
 	cases := map[string]struct {
 		number, sha, event, stdin, want string
 	}{
-		"event":          {"12", headSHA, "approve", "ok", "--event must be one of APPROVE, REQUEST_CHANGES, COMMENT"},
-		"upper-case sha": {"12", strings.ToUpper(headSHA), "COMMENT", "ok", "--head-sha must be"},
-		"short sha":      {"12", headSHA[:7], "COMMENT", "ok", "--head-sha must be"},
-		"number":         {"0", headSHA, "COMMENT", "ok", "--number must be"},
-		"empty body":     {"12", headSHA, "COMMENT", " \n", "--body-file: stdin is empty"},
+		"event":          {"12", headSHA, "approve", "ok", "--event must be one of APPROVE, REQUEST_CHANGES"},
+		"comment":        {"12", headSHA, "COMMENT", "ok", "--event must be one of APPROVE, REQUEST_CHANGES"},
+		"upper-case sha": {"12", strings.ToUpper(headSHA), "REQUEST_CHANGES", "ok", "--head-sha must be"},
+		"short sha":      {"12", headSHA[:7], "REQUEST_CHANGES", "ok", "--head-sha must be"},
+		"number":         {"0", headSHA, "REQUEST_CHANGES", "ok", "--number must be"},
+		"empty body":     {"12", headSHA, "REQUEST_CHANGES", " \n", "--body-file: stdin is empty"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
