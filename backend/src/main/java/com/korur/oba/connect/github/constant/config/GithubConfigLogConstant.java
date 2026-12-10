@@ -20,4 +20,10 @@ public final class GithubConfigLogConstant {
             "GitHub approvals App disabled: one of the oba.integrations.github-approvals keys is blank, so every "
                     + "pull request approval is refused and no head of an agent's pull request moves, because its "
                     + "files cannot be read";
+
+    public static final String REVIEWER_ENABLED = "GitHub reviewer account enabled: the reviewer agent can post "
+            + "pull request reviews";
+    public static final String REVIEWER_DISABLED =
+            "GitHub reviewer account disabled: the oba.integrations.github-reviewer.token key is blank, so every "
+                    + "agent review is refused";
 }

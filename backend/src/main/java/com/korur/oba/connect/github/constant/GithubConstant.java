@@ -27,6 +27,9 @@ public final class GithubConstant {
     // The approvals App, which only posts the human approval check run.
     public static final String APPROVALS_PROPERTIES_PREFIX = "oba.integrations.github-approvals";
 
+    // The reviewer account, a GitHub user whose token posts the reviews of the reviewer agent.
+    public static final String REVIEWER_PROPERTIES_PREFIX = "oba.integrations.github-reviewer";
+
     // ── Addresses ───────────────────────────────────────────────────────────
     public static final String API_BASE_URL = "https://api.github.com";
     // A shared pull request links here; the link is built from the repository name and number

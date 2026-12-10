@@ -20,10 +20,12 @@ import java.time.Clock;
 import com.korur.oba.connect.github.client.GithubAppTokenProvider;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
+import com.korur.oba.connect.github.client.GithubReviewerClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.mapper.GithubPayloadMapper;
 import com.korur.oba.connect.github.properties.GithubApprovalsProperties;
 import com.korur.oba.connect.github.properties.GithubProperties;
+import com.korur.oba.connect.github.properties.GithubReviewerProperties;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -43,6 +45,9 @@ import static com.korur.oba.connect.github.constant.config.GithubConfigLogConsta
  * agents work in, gets its own properties, token provider and client. Its token provider is not a bean, so
  * nothing but {@link GithubApprovalsClient} can ask it for a token, and the reading App's provider never
  * holds the approvals App's key.
+ *
+ * The reviewer account, a GitHub user whose approvals count toward the merge rule, gets its own properties and
+ * {@link GithubReviewerClient}, so its token reaches no other client.
  */
 @Configuration
 @RequiredArgsConstructor
@@ -137,6 +142,35 @@ public class GithubConfig {
     }
 
     /**
+     * Creates the reviewer account properties bean.
+     *
+     * @return the bound properties
+     */
+    @Bean
+    @ConfigurationProperties(prefix = GithubConstant.REVIEWER_PROPERTIES_PREFIX)
+    public GithubReviewerProperties githubReviewerProperties() {
+        return new GithubReviewerProperties();
+    }
+
+    /**
+     * Creates the client that posts pull request reviews as the reviewer account.
+     *
+     * @param restClientBuilder Spring Boot's REST client builder, a new instance per injection
+     * @param properties        the reviewer account's configuration
+     * @param payloadMapper     maps GitHub's payloads
+     * @return the client
+     */
+    @Bean
+    public GithubReviewerClient githubReviewerClient(RestClient.Builder restClientBuilder,
+                                                     GithubReviewerProperties properties,
+                                                     GithubPayloadMapper payloadMapper) {
+        // Say at startup whether agent reviews can be posted, so a missing token shows before the first refusal.
+        logReviewerState(properties);
+        return new GithubReviewerClient(githubRestClient(restClientBuilder.clone()), properties, payloadMapper,
+                loggingService);
+    }
+
+    /**
      * Builds the client that reads job logs. It follows no redirect, so the job log's download
      * address is read from GitHub's answer and fetched without the installation token instead of the
      * token travelling along, and it waits longer for a log than for an API answer.
@@ -149,6 +183,15 @@ public class GithubConfig {
                 .withConnectTimeout(GithubConstant.CONNECT_TIMEOUT)
                 .withReadTimeout(GithubConstant.JOB_LOG_READ_TIMEOUT)
                 .withRedirects(HttpRedirects.DONT_FOLLOW));
+    }
+
+    private void logReviewerState(GithubReviewerProperties properties) {
+        // Name the state either way, so the log of every start says whether agent reviews are on.
+        if (properties.isConfigured()) {
+            loggingService.info(LOG_PREFIX, LogLayer.CONFIG, REVIEWER_ENABLED);
+        } else {
+            loggingService.info(LOG_PREFIX, LogLayer.CONFIG, REVIEWER_DISABLED);
+        }
     }
 
     private RestClient githubRestClient(RestClient.Builder restClientBuilder) {
