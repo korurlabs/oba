@@ -9,6 +9,7 @@ import org.springframework.stereotype.Repository;
 // 2. Third-party
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -36,6 +37,23 @@ public interface CommentRepository extends SoftDeleteRepository<Comment, UUID> {
      * @return list of comments, oldest first
      */
     List<Comment> findByTicket_IdAndTicket_Board_IdOrderByCreatedAtAsc(UUID ticketId, UUID boardId);
+
+    /**
+     * Finds all comments on a ticket, oldest first.
+     *
+     * @param ticketId ID of the ticket
+     * @return list of comments, oldest first
+     */
+    List<Comment> findByTicket_IdOrderByCreatedAtAsc(UUID ticketId);
+
+    /**
+     * Counts the comments on a ticket that were written after the given moment.
+     *
+     * @param ticketId ID of the ticket
+     * @param since    the moment after which a comment counts
+     * @return number of comments written after the moment
+     */
+    long countByTicket_IdAndCreatedAtAfter(UUID ticketId, Instant since);
 
     /**
      * Finds a single comment by its ID, ticket ID, and board ID.

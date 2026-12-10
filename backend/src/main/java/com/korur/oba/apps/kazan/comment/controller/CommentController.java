@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 // 2. Third-party
@@ -32,6 +33,7 @@ import com.korur.oba.apps.kazan.comment.constant.controller.CommentControllerRes
 import com.korur.oba.apps.kazan.comment.dto.request.CommentCreateRequest;
 import com.korur.oba.apps.kazan.comment.dto.request.CommentUpdateRequest;
 import com.korur.oba.apps.kazan.comment.dto.response.CommentDetailResponse;
+import com.korur.oba.apps.kazan.comment.dto.response.CommentSummaryResponse;
 import com.korur.oba.apps.kazan.comment.service.CommentQueryService;
 import com.korur.oba.apps.kazan.comment.service.CommentService;
 import com.korur.oba.dojo.constant.CommonConstant;
@@ -140,6 +142,48 @@ public class CommentController {
 
         // Return a 200 OK response with list payload.
         return ResponseUtil.ok(CommentControllerResponseConstant.RESPONSE_COMMENT_LIST_RETRIEVED, response);
+    }
+
+    /**
+     * Returns a summary of the comments on a ticket: the total, the recent ones and the newest few.
+     */
+    @GetMapping("/summary")
+    @RequiredUserAccess(OrganizationMemberRole.GUEST)
+    @Operation(summary = "Get comment summary")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "Not a member of the organization, or membership or "
+                    + "organization disabled (ORG_SEC_001, ORG_SEC_002, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "404", description = "Board not found or of another organization, or "
+                    + "the caller is not a member of it, or ticket not found (KAZ_NOT_001, KAZ_NOT_002, "
+                    + "KAZ_NOT_004)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<CommentSummaryResponse>> getCommentSummary(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID boardId,
+            @PathVariable UUID ticketId,
+            @RequestParam(defaultValue = "7") int days) {
+        // Log the incoming summary request.
+        loggingService.observe(
+                LOG_PREFIX,
+                LogLayer.CONTROLLER,
+                CommentControllerLogConstant.COMMENT_SUMMARY_REQUEST);
+
+        // Build the summary for the ticket.
+        CommentSummaryResponse response = commentService.getCommentSummary(
+                user, organizationId, boardId, ticketId, days);
+
+        // Log the completed summary request.
+        loggingService.observe(
+                LOG_PREFIX,
+                LogLayer.CONTROLLER,
+                CommentControllerLogConstant.COMMENT_SUMMARY_COMPLETED);
+
+        // Return a 200 OK response with the summary.
+        return ResponseUtil.ok("Comment summary retrieved successfully", response);
     }
 
     /**

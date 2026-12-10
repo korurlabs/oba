@@ -11,6 +11,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.comment.dto.request.CommentCreateRequest;
 import com.korur.oba.apps.kazan.comment.dto.request.CommentUpdateRequest;
 import com.korur.oba.apps.kazan.comment.dto.response.CommentDetailResponse;
+import com.korur.oba.apps.kazan.comment.dto.response.CommentSummaryResponse;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.shrine.identity.entity.User;
 
@@ -79,4 +80,22 @@ public interface CommentService {
      * @param content the text
      */
     void createAgentComment(User agent, Ticket ticket, String content);
+
+    /**
+     * Builds a summary of the comments on a ticket: how many there are, how many were written
+     * in the last days, and the newest few.
+     *
+     * @param user           the authenticated user
+     * @param organizationId the organization of the request, already checked by the interceptor
+     * @param boardId        the board identifier
+     * @param ticketId       the ticket identifier
+     * @param days           how many days count as recent
+     * @return the comment summary
+     */
+    CommentSummaryResponse getCommentSummary(
+            User user,
+            UUID organizationId,
+            UUID boardId,
+            UUID ticketId,
+            int days);
 }

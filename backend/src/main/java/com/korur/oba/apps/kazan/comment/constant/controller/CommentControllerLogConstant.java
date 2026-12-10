@@ -21,6 +21,9 @@ public final class CommentControllerLogConstant {
     public static final String COMMENT_LIST_REQUEST = "Received request to list comments";
     public static final String COMMENT_LIST_COMPLETED = "List comments request completed";
 
+    public static final String COMMENT_SUMMARY_REQUEST = "Received request to get comment summary";
+    public static final String COMMENT_SUMMARY_COMPLETED = "Get comment summary request completed";
+
     public static final String COMMENT_UPDATE_REQUEST = "Received request to update comment";
     public static final String COMMENT_UPDATE_COMPLETED = "Update comment request completed";
 
