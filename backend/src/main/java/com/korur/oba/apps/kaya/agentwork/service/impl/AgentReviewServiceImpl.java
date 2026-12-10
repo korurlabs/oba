@@ -21,6 +21,7 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewAutoMerge;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewEvent;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
+import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentReviewService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
@@ -46,6 +47,7 @@ public class AgentReviewServiceImpl implements AgentReviewService {
     private final AgentReviewValidator agentReviewValidator;
     private final GithubReviewerClient githubReviewerClient;
     private final AgentPullRequestRepository agentPullRequestRepository;
+    private final AgentPullRequestService agentPullRequestService;
     private final AgentRunMapper agentRunMapper;
     private final LoggingService loggingService;
 
@@ -97,6 +99,8 @@ public class AgentReviewServiceImpl implements AgentReviewService {
      * merge queue would merge past them. An approval therefore hands the merge queue only a head that Kaya has read
      * and none of its guards flagged, and only a pull request into the default branch, the only merge that ships;
      * {@link AgentReviewValidator#isClearedForAutoMerge} decides that. Any other pull request waits for a person.
+     * A head Kaya has not checked yet is read on GitHub first through {@link AgentPullRequestService#reconcile},
+     * the pass the sweep runs, so an approval that comes before the sweep is not withheld for good.
      *
      * The review is already posted when this runs, so a failure, also of the lookup, never fails the post: it is
      * logged at error and answered as {@link AgentReviewAutoMerge#FAILED}, and a person merges as before.
@@ -111,6 +115,13 @@ public class AgentReviewServiceImpl implements AgentReviewService {
         try {
             Optional<AgentPullRequest> agentPullRequest = agentPullRequestRepository.findByRepositoryAndNumber(
                     organizationId, repository, request.number());
+            // The sweep may not have read the head the run finished on yet, so the approval reads it now through
+            // the same guards instead of waiting, and judges the row as that read left it.
+            if (agentPullRequest.isPresent() && agentPullRequest.get().getNotCheckedHeadSha() != null) {
+                agentPullRequestService.reconcile(agentPullRequest.get().getId());
+                agentPullRequest = agentPullRequestRepository.findByRepositoryAndNumber(organizationId, repository,
+                        request.number());
+            }
             // A pull request no agent run opened stays for a person to merge.
             if (agentPullRequest.isEmpty()) {
                 return AgentReviewAutoMerge.NOT_REQUESTED;

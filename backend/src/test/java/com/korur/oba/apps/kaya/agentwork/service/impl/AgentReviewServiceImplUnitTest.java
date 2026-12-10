@@ -36,6 +36,7 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewAutoMerge;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewEvent;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapperImpl;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
+import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
@@ -68,6 +69,8 @@ class AgentReviewServiceImplUnitTest {
     @Mock
     private AgentPullRequestRepository agentPullRequestRepository;
     @Mock
+    private AgentPullRequestService agentPullRequestService;
+    @Mock
     private LoggingService loggingService;
 
     private final UUID organizationId = UUID.randomUUID();
@@ -88,7 +91,7 @@ class AgentReviewServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new AgentReviewServiceImpl(agentReviewValidator, githubReviewerClient, agentPullRequestRepository,
-                new AgentRunMapperImpl(), loggingService);
+                agentPullRequestService, new AgentRunMapperImpl(), loggingService);
     }
 
     /** Every check passes, and GitHub stores the review with the event and in the state given. */
@@ -98,6 +101,13 @@ class AgentReviewServiceImplUnitTest {
         when(githubReviewerClient.createReview(LISTED_REPOSITORY, NUMBER, HEAD_SHA, event, BODY))
                 .thenReturn(new GithubReviewPayload(80L, "reviewer-agent-1", "User", state, BODY, HEAD_SHA,
                         REVIEW_URL, Instant.parse("2026-12-10T10:00:00Z")));
+    }
+
+    /** An agent run's pull request whose head Kaya has not checked yet, as a run links it before the sweep. */
+    private AgentPullRequest anAgentPullRequestNotCheckedYet() {
+        return AgentPullRequest.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                .repositoryFullName(LISTED_REPOSITORY).number(NUMBER).headSha(HEAD_SHA).notCheckedHeadSha(HEAD_SHA)
+                .build();
     }
 
     /** An agent run opened the pull request, and Kaya cleared its approved head for auto-merge. */
@@ -212,6 +222,53 @@ class AgentReviewServiceImplUnitTest {
 
             // Assert: the review is answered, and auto-merge was not asked for.
             assertThat(response.reviewId()).isEqualTo(80L);
+            assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.NOT_REQUESTED);
+            verify(githubReviewerClient, never()).enableAutoMerge(any(), anyInt(), any(), any());
+        }
+
+        /**
+         * A run links its pull request with the head not checked yet, and only the sweep checks it; an approval that
+         * comes first must not be withheld for good.
+         */
+        @Test
+        @DisplayName("An approval of an agent's pull request whose head Kaya has not checked yet reads it now and "
+                + "asks for auto-merge once the read clears it")
+        void approvalBeforeTheSweep_readsTheHeadAndEnablesAutoMerge() {
+            // Arrange: the row still waits for its head to be checked; the read clears it.
+            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+            AgentPullRequest notCheckedYet = anAgentPullRequestNotCheckedYet();
+            when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
+                    .thenReturn(Optional.of(notCheckedYet), Optional.of(agentPullRequest));
+            when(agentReviewValidator.isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA,
+                    LISTED_REPOSITORY)).thenReturn(true);
+
+            // Act: the agent posts its approval.
+            AgentReviewResponse response = service.post(agent, request);
+
+            // Assert: the head was read before the cleared row was judged, and auto-merge was asked for.
+            InOrder order = inOrder(agentPullRequestService, githubReviewerClient);
+            order.verify(agentPullRequestService).reconcile(notCheckedYet.getId());
+            order.verify(githubReviewerClient).enableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID, HEAD_SHA);
+            assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.ENABLED);
+        }
+
+        @Test
+        @DisplayName("An approval whose head is still not checked after the read does not ask for auto-merge")
+        void approvalWithTheHeadStillNotChecked_doesNotAskForAutoMerge() {
+            // Arrange: the row waits for its head to be checked, and GitHub could not be read again.
+            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+            AgentPullRequest notCheckedYet = anAgentPullRequestNotCheckedYet();
+            AgentPullRequest stillNotChecked = anAgentPullRequestNotCheckedYet();
+            when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
+                    .thenReturn(Optional.of(notCheckedYet), Optional.of(stillNotChecked));
+            when(agentReviewValidator.isClearedForAutoMerge(stillNotChecked, pullRequest, HEAD_SHA,
+                    LISTED_REPOSITORY)).thenReturn(false);
+
+            // Act: the agent posts its approval.
+            AgentReviewResponse response = service.post(agent, request);
+
+            // Assert: the head was read once, and auto-merge was not asked for.
+            verify(agentPullRequestService).reconcile(notCheckedYet.getId());
             assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.NOT_REQUESTED);
             verify(githubReviewerClient, never()).enableAutoMerge(any(), anyInt(), any(), any());
         }
