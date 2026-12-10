@@ -19,6 +19,9 @@ import lombok.Setter;
  * counts an approval toward the merge rule only from such a user. Its token is a classic personal access token
  * with scope public_repo: a fine-grained token cannot write to a repository where its user is an outside
  * collaborator. The token defaults to empty, and while it is blank every agent review is refused.
+ *
+ * The token is this class's only setting, which is why {@link #isTokenSet} is its only method besides the Lombok
+ * getter and setter.
  */
 @Getter
 @Setter
@@ -28,11 +31,15 @@ public class GithubReviewerProperties {
     private String token;
 
     /**
-     * Tells whether the token is set.
+     * Tells whether the reviewer account's token is set: the classic personal access token of the GitHub user that
+     * posts agent reviews, with scope public_repo. While it is blank (empty or only spaces), every agent review is
+     * refused with GHB_INT_001
+     * ({@link com.korur.oba.connect.github.exception.ExceptionDomainGithubError#INT_GITHUB_NOT_CONFIGURED}), so the
+     * feature stays off until the token is set.
      *
-     * @return true when the reviewer account can post reviews
+     * @return true when the token holds text and the reviewer account can post reviews
      */
-    public boolean isConfigured() {
+    public boolean isTokenSet() {
         return StringUtils.hasText(token);
     }
 }

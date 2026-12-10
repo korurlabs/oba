@@ -166,7 +166,7 @@ class AgentReviewValidatorUnitTest {
         @DisplayName("A configured token passes")
         void tokenConfigured_passes() {
             // Arrange: the token is set.
-            when(githubReviewerClient.isConfigured()).thenReturn(true);
+            when(githubReviewerClient.isTokenSet()).thenReturn(true);
 
             // Act and Assert: the check passes.
             assertThatCode(() -> validator.ensureReviewerTokenConfigured(REPOSITORY, NUMBER)).doesNotThrowAnyException();
@@ -177,7 +177,7 @@ class AgentReviewValidatorUnitTest {
         @DisplayName("A blank token is refused as GitHub not configured")
         void blankToken_isRefusedAsNotConfigured() {
             // Arrange: the token is blank.
-            when(githubReviewerClient.isConfigured()).thenReturn(false);
+            when(githubReviewerClient.isTokenSet()).thenReturn(false);
 
             // Act: the token is checked.
             InternalServerErrorException refusal = assertThrows(InternalServerErrorException.class,

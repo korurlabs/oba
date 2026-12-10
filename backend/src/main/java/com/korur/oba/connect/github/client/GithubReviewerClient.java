@@ -21,6 +21,7 @@ import com.korur.oba.connect.github.exception.GithubOutcomeUnknownException;
 import com.korur.oba.connect.github.helper.GithubErrorTranslator;
 import com.korur.oba.connect.github.mapper.GithubPayloadMapper;
 import com.korur.oba.connect.github.properties.GithubReviewerProperties;
+import com.korur.oba.connect.github.validator.GithubReviewerValidator;
 import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -36,7 +37,8 @@ import static com.korur.oba.connect.github.constant.client.GithubReviewerClientL
  * installation token like {@link GithubClient} and {@link GithubApprovalsClient}. The token is never logged and
  * never part of an exception or an answer.
  *
- * It decides no access: the caller has checked the agent, the repository and the pull request. A failure is
+ * It decides no access: the caller has checked the agent, the repository and the pull request. Its own checks,
+ * the token, the repository name and GitHub's answer, live in {@link GithubReviewerValidator}. A failure is
  * logged and thrown as a GHB error (see {@link GithubErrorTranslator}). Posting a review is not idempotent, so a
  * post is never repeated, and one without a definite answer throws {@link GithubOutcomeUnknownException}.
  */
@@ -47,32 +49,36 @@ public class GithubReviewerClient {
     private final RestClient restClient;
     private final GithubReviewerProperties properties;
     private final GithubPayloadMapper payloadMapper;
+    private final GithubReviewerValidator githubReviewerValidator;
     private final LoggingService loggingService;
 
     /**
      * Creates the client.
      *
-     * @param restClient     a client with the GitHub API base URL, its headers and timeouts
-     * @param properties     the reviewer account's configuration
-     * @param payloadMapper  maps GitHub's payloads
-     * @param loggingService the logging service
+     * @param restClient              a client with the GitHub API base URL, its headers and timeouts
+     * @param properties              the reviewer account's configuration
+     * @param payloadMapper           maps GitHub's payloads
+     * @param githubReviewerValidator checks the token, the repository name and GitHub's answer
+     * @param loggingService          the logging service
      */
     public GithubReviewerClient(RestClient restClient, GithubReviewerProperties properties,
-                                GithubPayloadMapper payloadMapper, LoggingService loggingService) {
+                                GithubPayloadMapper payloadMapper, GithubReviewerValidator githubReviewerValidator,
+                                LoggingService loggingService) {
         this.restClient = restClient;
         this.properties = properties;
         this.payloadMapper = payloadMapper;
+        this.githubReviewerValidator = githubReviewerValidator;
         this.loggingService = loggingService;
     }
 
     /**
-     * Tells whether the reviewer account's token is set. {@link #createReview} may be called only when this is
-     * true.
+     * Tells whether the reviewer account's token is set (see {@link GithubReviewerProperties#isTokenSet}).
+     * {@link #createReview} may be called only when this is true.
      *
      * @return true when reviews can be posted
      */
-    public boolean isConfigured() {
-        return properties.isConfigured();
+    public boolean isTokenSet() {
+        return properties.isTokenSet();
     }
 
     /**
@@ -88,20 +94,23 @@ public class GithubReviewerClient {
      * @param event    "APPROVE", "REQUEST_CHANGES" or "COMMENT"
      * @param body     the review text, Markdown
      * @return the posted review
-     * @throws InternalServerErrorException  INT_GITHUB_NOT_CONFIGURED when the token is blank, before anything is
-     *                                       sent
+     * @throws InternalServerErrorException  {@link ExceptionDomainGithubError#INT_GITHUB_NOT_CONFIGURED} when the
+     *                                       token is blank, {@link ExceptionInternalError#UNEXPECTED} when the
+     *                                       repository name is not "owner/name"; both before anything is sent
      * @throws GithubOutcomeUnknownException when GitHub timed out, the connection broke, it answered with a server
      *                                       error or its answer held no review ID
      */
     public GithubReviewPayload createReview(String fullName, int number, String headSha, String event, String body) {
         // Without the token nothing can be posted, so nothing is sent.
-        ensureConfigured(fullName, number);
+        githubReviewerValidator.ensureTokenSet(fullName, number);
+        // The review's address needs both the owner and the name.
+        githubReviewerValidator.ensureOwnerAndName(fullName);
         // The owner and the name are two path variables, because one variable would encode the "/" between them.
-        String[] repositoryName = splitFullName(fullName);
+        String[] repositoryName = fullName.split(GithubConstant.FULL_NAME_SEPARATOR, 2);
         // Post the review once, on the commit the reviewer read: a repeated post can leave two reviews.
         GithubApiReview review = postReview(repositoryName, number, new GithubApiReviewRequest(headSha, event, body));
         // An answer without the review's ID leaves open whether GitHub stored it.
-        ensureReviewAnswered(review, fullName, number, headSha);
+        githubReviewerValidator.ensureReviewAnswered(review, fullName, number, headSha);
         loggingService.info(LOG_PREFIX, LogLayer.CLIENT, REVIEW_CREATED, review.id(), event, headSha, number,
                 fullName);
         return payloadMapper.toReviewPayload(review);
@@ -133,43 +142,5 @@ public class GithubReviewerClient {
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_FAILED_IO, exception, fullName, number);
             throw new GithubOutcomeUnknownException();
         }
-    }
-
-    /**
-     * Refuses a call while the token is blank.
-     */
-    private void ensureConfigured(String fullName, int number) {
-        // A blank token is a server fault: the reviewer account was never set up for this environment.
-        if (!properties.isConfigured()) {
-            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_REFUSED_NOT_CONFIGURED, fullName, number);
-            throw new InternalServerErrorException(ExceptionDomainGithubError.INT_GITHUB_NOT_CONFIGURED);
-        }
-    }
-
-    /**
-     * Refuses a success answer that names no review, because GitHub may have stored one all the same.
-     */
-    private void ensureReviewAnswered(GithubApiReview review, String fullName, int number, String headSha) {
-        // The ID is a number that cannot be null, so an answer without one reads as 0.
-        if (review == null || review.id() == 0) {
-            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, REVIEW_RESPONSE_INCOMPLETE, fullName, number, headSha);
-            throw new GithubOutcomeUnknownException();
-        }
-    }
-
-    /**
-     * Splits "owner/name" into the two path variables.
-     */
-    private static String[] splitFullName(String fullName) {
-        // A missing name has no owner and no name to build the address from.
-        if (fullName == null) {
-            throw new InternalServerErrorException(ExceptionInternalError.UNEXPECTED);
-        }
-        String[] parts = fullName.split(GithubConstant.FULL_NAME_SEPARATOR, 2);
-        // Both an owner and a name are needed to build the address.
-        if (parts.length != 2 || parts[0].isBlank() || parts[1].isBlank()) {
-            throw new InternalServerErrorException(ExceptionInternalError.UNEXPECTED);
-        }
-        return parts;
     }
 }

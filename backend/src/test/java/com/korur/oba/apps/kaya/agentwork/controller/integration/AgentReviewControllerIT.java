@@ -78,7 +78,7 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
         agentReviewProperties.setAgentUserId(UUID.fromString(reviewerAgentId));
         agentReviewProperties.setRepositories(List.of(APPROVAL_REPOSITORY));
 
-        doReturn(true).when(githubReviewerClient).isConfigured();
+        doReturn(true).when(githubReviewerClient).isTokenSet();
         doReturn(true).when(githubClient).isEnabledFor(tenant.organization().getId());
         stubPullRequest(GithubPullRequestState.OPEN, memberLogin);
         doReturn(new GithubReviewPayload(80L, "reviewer-agent-1", "User", "APPROVED", "body", HEAD_SHA, REVIEW_URL,

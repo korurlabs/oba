@@ -86,7 +86,7 @@ public class AgentReviewValidator {
      *                                      token is blank
      */
     public void ensureReviewerTokenConfigured(String repository, int number) {
-        if (!githubReviewerClient.isConfigured()) {
+        if (!githubReviewerClient.isTokenSet()) {
             loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
                     AgentReviewExceptionLogConstant.REVIEWER_TOKEN_NOT_CONFIGURED, repository, number);
             throw new InternalServerErrorException(ExceptionDomainGithubError.INT_GITHUB_NOT_CONFIGURED);

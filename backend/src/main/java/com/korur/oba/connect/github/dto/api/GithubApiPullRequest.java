@@ -15,6 +15,12 @@ import java.time.Instant;
  * A pull request as GET /repos/{owner}/{repo}/pulls and GET /repos/{owner}/{repo}/pulls/{number}
  * return it. The list leaves out some detail fields; of the ones read here only mergeable.
  *
+ * It is not one of oba's request or response DTOs, so the DTO naming convention's names, such as
+ * {Entity}DetailResponse, do not fit it. Like every record in this package, it carries the GithubApi prefix
+ * because it mirrors GitHub's own JSON, with GitHub's field names, and it never leaves the connector:
+ * {@link com.korur.oba.connect.github.mapper.GithubPayloadMapper} turns it into a
+ * {@link com.korur.oba.connect.github.dto.GithubPullRequestPayload}, which the rest of oba reads.
+ *
  * @param number    the pull request number within its repository
  * @param title     the title
  * @param state     "open" or "closed"; a merged pull request is closed with mergedAt set

@@ -26,6 +26,7 @@ import com.korur.oba.connect.github.mapper.GithubPayloadMapper;
 import com.korur.oba.connect.github.properties.GithubApprovalsProperties;
 import com.korur.oba.connect.github.properties.GithubProperties;
 import com.korur.oba.connect.github.properties.GithubReviewerProperties;
+import com.korur.oba.connect.github.validator.GithubReviewerValidator;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -155,19 +156,21 @@ public class GithubConfig {
     /**
      * Creates the client that posts pull request reviews as the reviewer account.
      *
-     * @param restClientBuilder Spring Boot's REST client builder, a new instance per injection
-     * @param properties        the reviewer account's configuration
-     * @param payloadMapper     maps GitHub's payloads
+     * @param restClientBuilder       Spring Boot's REST client builder, a new instance per injection
+     * @param properties              the reviewer account's configuration
+     * @param payloadMapper           maps GitHub's payloads
+     * @param githubReviewerValidator checks the token, the repository name and GitHub's answer
      * @return the client
      */
     @Bean
     public GithubReviewerClient githubReviewerClient(RestClient.Builder restClientBuilder,
                                                      GithubReviewerProperties properties,
-                                                     GithubPayloadMapper payloadMapper) {
+                                                     GithubPayloadMapper payloadMapper,
+                                                     GithubReviewerValidator githubReviewerValidator) {
         // Say at startup whether agent reviews can be posted, so a missing token shows before the first refusal.
         logReviewerState(properties);
         return new GithubReviewerClient(reviewerRestClient(restClientBuilder.clone()), properties, payloadMapper,
-                loggingService);
+                githubReviewerValidator, loggingService);
     }
 
     /**
@@ -201,7 +204,7 @@ public class GithubConfig {
 
     private void logReviewerState(GithubReviewerProperties properties) {
         // Name the state either way, so the log of every start says whether agent reviews are on.
-        if (properties.isConfigured()) {
+        if (properties.isTokenSet()) {
             loggingService.info(LOG_PREFIX, LogLayer.CONFIG, REVIEWER_ENABLED);
         } else {
             loggingService.info(LOG_PREFIX, LogLayer.CONFIG, REVIEWER_DISABLED);

@@ -29,6 +29,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
 import com.korur.oba.connect.github.mapper.GithubPayloadMapperImpl;
 import com.korur.oba.connect.github.properties.GithubReviewerProperties;
+import com.korur.oba.connect.github.validator.GithubReviewerValidator;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
@@ -148,8 +149,8 @@ class GithubConfigUnitTest {
 
     /** Without the environment's token the reviewer client is built but posts nothing. */
     @Test
-    @DisplayName("A blank reviewer token builds a reviewer client that reports itself unconfigured")
-    void githubReviewerClient_blankToken_isNotConfigured() {
+    @DisplayName("A blank reviewer token builds a reviewer client that reports its token as not set")
+    void githubReviewerClient_blankToken_hasNoTokenSet() {
         // Arrange: the environment left the token empty, its default.
         GithubConfig config = new GithubConfig(loggingService);
         GithubReviewerProperties properties = config.githubReviewerProperties();
@@ -157,16 +158,16 @@ class GithubConfigUnitTest {
 
         // Act: the reviewer client is built.
         GithubReviewerClient client = config.githubReviewerClient(RestClient.builder(), properties,
-                new GithubPayloadMapperImpl());
+                new GithubPayloadMapperImpl(), new GithubReviewerValidator(properties, loggingService));
 
         // Assert: agent reviews stay off.
-        assertThat(client.isConfigured()).isFalse();
+        assertThat(client.isTokenSet()).isFalse();
     }
 
     /** The environment's token turns the reviewer client on. */
     @Test
-    @DisplayName("A set reviewer token builds a configured reviewer client")
-    void githubReviewerClient_tokenSet_isConfigured() {
+    @DisplayName("A set reviewer token builds a reviewer client that reports its token as set")
+    void githubReviewerClient_tokenSet_hasTokenSet() {
         // Arrange: the environment set the reviewer account's token.
         GithubConfig config = new GithubConfig(loggingService);
         GithubReviewerProperties properties = config.githubReviewerProperties();
@@ -174,9 +175,9 @@ class GithubConfigUnitTest {
 
         // Act: the reviewer client is built.
         GithubReviewerClient client = config.githubReviewerClient(RestClient.builder(), properties,
-                new GithubPayloadMapperImpl());
+                new GithubPayloadMapperImpl(), new GithubReviewerValidator(properties, loggingService));
 
         // Assert: agent reviews can be posted.
-        assertThat(client.isConfigured()).isTrue();
+        assertThat(client.isTokenSet()).isTrue();
     }
 }

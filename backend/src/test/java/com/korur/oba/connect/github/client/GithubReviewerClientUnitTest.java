@@ -38,6 +38,7 @@ import com.korur.oba.connect.github.exception.GithubOutcomeUnknownException;
 import com.korur.oba.connect.github.mapper.GithubPayloadMapperImpl;
 import com.korur.oba.connect.github.mock_data.GithubMocks;
 import com.korur.oba.connect.github.properties.GithubReviewerProperties;
+import com.korur.oba.connect.github.validator.GithubReviewerValidator;
 import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
@@ -67,7 +68,8 @@ class GithubReviewerClientUnitTest {
         properties.setToken(TOKEN);
         RestClient.Builder builder = GithubMocks.restClientBuilder();
         server = MockRestServiceServer.bindTo(builder).build();
-        client = new GithubReviewerClient(builder.build(), properties, new GithubPayloadMapperImpl(), loggingService);
+        client = new GithubReviewerClient(builder.build(), properties, new GithubPayloadMapperImpl(),
+                new GithubReviewerValidator(properties, loggingService), loggingService);
     }
 
     /** The body GitHub must receive for an approval of the head. */
@@ -83,26 +85,26 @@ class GithubReviewerClientUnitTest {
     }
 
     @Nested
-    @DisplayName("Telling whether the reviewer account is configured")
-    class IsConfigured {
+    @DisplayName("Telling whether the reviewer account's token is set")
+    class IsTokenSet {
 
         /** A set token turns agent reviews on. */
         @Test
-        @DisplayName("A set token makes the client configured")
+        @DisplayName("A set token is reported as set")
         void tokenSet_isTrue() {
             // Act and Assert: the token from the setup is set.
-            assertThat(client.isConfigured()).isTrue();
+            assertThat(client.isTokenSet()).isTrue();
         }
 
         /** A blank token keeps agent reviews off. */
         @Test
-        @DisplayName("A blank token leaves the client unconfigured")
+        @DisplayName("A token of only spaces is reported as not set")
         void blankToken_isFalse() {
             // Arrange: the environment set only spaces.
             properties.setToken(" ");
 
-            // Act and Assert: the client reports itself unconfigured.
-            assertThat(client.isConfigured()).isFalse();
+            // Act and Assert: the client reports the token as not set.
+            assertThat(client.isTokenSet()).isFalse();
         }
     }
 

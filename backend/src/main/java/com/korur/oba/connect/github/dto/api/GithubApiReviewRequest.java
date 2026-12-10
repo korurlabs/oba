@@ -10,8 +10,14 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 // 4. Internal
 
 /**
- * The body of POST /repos/{owner}/{repo}/pulls/{number}/reviews for a review that is submitted at once
- * (https://docs.github.com/en/rest/pulls/reviews#create-a-review-for-a-pull-request).
+ * The body {@link com.korur.oba.connect.github.client.GithubReviewerClient} sends to create a pull request
+ * review: POST /repos/{owner}/{repo}/pulls/{number}/reviews for a review that is submitted at once
+ * (https://docs.github.com/en/rest/pulls/reviews#create-a-review-for-a-pull-request). It is a create, never an
+ * update: with the event set, GitHub submits the review at once, and this call cannot change it afterwards.
+ *
+ * It is not one of oba's request or response DTOs, so the DTO naming convention's names, such as
+ * {Entity}CreateRequest, do not fit it. Like every record in this package, it carries the GithubApi prefix because
+ * it mirrors GitHub's own JSON, with GitHub's field names, and it never leaves the connector.
  *
  * @param commitId the commit the review was written on
  * @param event    "APPROVE", "REQUEST_CHANGES" or "COMMENT"
