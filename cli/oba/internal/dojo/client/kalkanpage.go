@@ -85,6 +85,15 @@ type KalkanPageUpsert struct {
 	Force        bool                     `json:"force"`
 }
 
+// KalkanPageMove puts a page under ParentID at Position among its live children; Version is the
+// page's version as read, so that a move over a concurrent edit is refused. A nil ParentID is sent
+// as null and reorders a root page among the roots.
+type KalkanPageMove struct {
+	ParentID *string `json:"parentId"`
+	Position int     `json:"position"`
+	Version  int64   `json:"version"`
+}
+
 // KalkanPageUpsertResult is what an upsert did, or would do on a dry run (then ID is empty and
 // Version 0 for a page it would create). Outcome is CREATED, UPDATED or UNCHANGED.
 type KalkanPageUpsertResult struct {
@@ -127,6 +136,15 @@ func (c *Client) UpsertKalkanPage(in KalkanPageUpsert, dryRun bool) (KalkanPageU
 func (c *Client) DeleteKalkanPage(pageID string) error {
 	_, err := c.Delete(kalkanPagePath(pageID))
 	return err
+}
+
+// MoveKalkanPage moves a page, with every page below it, and returns it as it is after the move.
+func (c *Client) MoveKalkanPage(pageID string, in KalkanPageMove) (KalkanPageDetail, error) {
+	body, err := c.Patch(kalkanPagePath(pageID)+"/position", in)
+	if err != nil {
+		return KalkanPageDetail{}, err
+	}
+	return parseData[KalkanPageDetail](body, "the move of Kalkan page "+pageID)
 }
 
 const kalkanPagesPath = "/kalkan/pages"

@@ -99,3 +99,37 @@ func TestDeleteKalkanPage(t *testing.T) {
 	}
 	onlyRequest(t, *reqs, recorded{"DELETE", "/kalkan/pages/p1", "org-1", ""})
 }
+
+func TestMoveKalkanPageUnderAParent(t *testing.T) {
+	srv, reqs := kalkanServer(t, http.StatusOK, `{"data":{"id":"p1","parentId":"r2","rootId":"r2","path":"isms/access","version":5,"level":"MANAGE"}}`)
+	parent := "r2"
+	page, err := NewWithToken(srv.URL, "org-1", "tok").MoveKalkanPage("p1", KalkanPageMove{ParentID: &parent, Position: 3, Version: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	onlyRequest(t, *reqs, recorded{"PATCH", "/kalkan/pages/p1/position", "org-1", `{"parentId":"r2","position":3,"version":4}`})
+	if page.Path != "isms/access" || page.Version != 5 || page.RootID != "r2" {
+		t.Errorf("page = %+v", page)
+	}
+}
+
+// A root reorder sends parentId as an explicit null: the page stays a root and only its position
+// among the roots changes.
+func TestMoveKalkanPageReorderSendsNullParent(t *testing.T) {
+	srv, reqs := kalkanServer(t, http.StatusOK, `{"data":{"id":"r1","path":"isms","version":2,"level":"MANAGE"}}`)
+	if _, err := NewWithToken(srv.URL, "org-1", "tok").MoveKalkanPage("r1", KalkanPageMove{Position: 0, Version: 1}); err != nil {
+		t.Fatal(err)
+	}
+	onlyRequest(t, *reqs, recorded{"PATCH", "/kalkan/pages/r1/position", "org-1", `{"parentId":null,"position":0,"version":1}`})
+}
+
+func TestMoveKalkanPageRefused(t *testing.T) {
+	srv, _ := kalkanServer(t, http.StatusUnprocessableEntity,
+		`{"error":{"code":"KLK_VAL_004","message":"page cannot move there","errorValues":{"reason":"OWN_SUBTREE"}}}`)
+	parent := "p2"
+	_, err := NewWithToken(srv.URL, "org-1", "tok").MoveKalkanPage("p1", KalkanPageMove{ParentID: &parent, Version: 1})
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || apiErr.Code != "KLK_VAL_004" || apiErr.Fields["reason"] != "OWN_SUBTREE" || ExitCode(err) != 1 {
+		t.Errorf("err = %v, exit %d", err, ExitCode(err))
+	}
+}

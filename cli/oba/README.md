@@ -501,6 +501,8 @@ oba kalkan page get isms/policies                      # every translation under
 oba kalkan page get isms/policies --lang tr > policies.tr.md   # one body, raw Markdown
 oba kalkan page put engineering/plans --lang en --title "Plans" --file plans.md
 cat notes.md | oba kalkan page put engineering/notes --title Notes --file - --compliance
+oba kalkan page move laws --to company/legal           # last under the new parent; a root brings its grants
+oba kalkan page move isms --position 0                 # reorder a root page
 oba kalkan page delete engineering/old-plans --yes
 ```
 
