@@ -103,9 +103,15 @@ public class DeliveryProposalServiceImpl implements DeliveryProposalService {
         Map<UUID, String> mounts = mountsOf(release);
         Map<UUID, Pack> mountedPacks = packQueryService.getEntitiesByIds(organizationId, mounts.keySet()).stream()
                 .collect(Collectors.toMap(Pack::getId, Function.identity()));
-        // A named pack takes every proposed path, so it must be one that may hold each of them.
-        deliveryValidator.ensureTargetPackHoldsPaths(organizationId, request.targetPackId(), release,
-                findPathOwners(request.files(), manifest, mounts, mountedPacks));
+        Map<String, UUID> packThatDeliveredEachFile = findPathOwners(request.files(), manifest, mounts, mountedPacks);
+        // The receiving pack must be delivered to this repository, inherit every file it would override,
+        // and take only files inside its own folder.
+        PackVersionEntry receivingPackInTheRelease = deliveryValidator.ensureReceivingPackIsDeliveredToThisRepository(
+                organizationId, request.targetPackId(), release, packThatDeliveredEachFile);
+        deliveryValidator.ensureReceivingPackInheritsEveryFileItWouldOverride(organizationId,
+                receivingPackInTheRelease, release, packThatDeliveredEachFile);
+        deliveryValidator.ensureNewFilesLieInsideTheReceivingPacksFolder(organizationId, receivingPackInTheRelease,
+                release, packThatDeliveredEachFile);
         Map<String, UUID> packThatReceivesEachFile = new LinkedHashMap<>();
         Map<String, DeliveredFile> delivered = new HashMap<>();
         Map<UUID, Map<String, RenderedFile>> storedByVersion = new HashMap<>();

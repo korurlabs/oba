@@ -34,10 +34,10 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Refuses a proposal from a checkout that cannot go to one pack: a file named twice, files of several
- * packs, a new file at the repository root with no single root pack, or a named pack the proposed
- * paths cannot go to. A member names the pack to override a file a parent pack delivers from a child
- * pack the repository composes, so the change stays in the child and never lands in an unrelated pack.
- * Each refusal is logged before it is thrown.
+ * packs, a new file at the repository root with no single root pack, or a receiving pack that may not
+ * take the files. A member names a receiving pack so that a child pack overrides a file its parent pack
+ * delivers, and the change stays in the child and never lands in an unrelated pack. Each refusal is
+ * logged before it is thrown.
  */
 @Component
 @RequiredArgsConstructor
@@ -70,57 +70,142 @@ public class DeliveryValidator {
     }
 
     /**
-     * Ensures that the pack a proposal names can hold every proposed path. Without a named pack
-     * every path goes to the pack that owns it, and there is nothing to check.
+     * Ensures that the receiving pack is delivered to the repository by the release the checkout was
+     * edited on, at the root or in a mounted folder. Without a receiving pack every file goes to the pack
+     * that delivered it, and there is nothing to check. A pack the organization does not have is not
+     * delivered either, so it is refused the same way and not as missing.
      *
-     * Steps:
-     * 1. Find the named pack among the packs the release composes, at the root or in a mount folder.
-     * 2. Find the packs it may override: the pack itself and every parent above it. A pack the release
-     *    does not compose overrides nothing, so an unknown pack is refused here as well, not as missing.
-     * 3. Refuse every path when the release does not compose the pack.
-     * 4. Refuse a delivered path whose delivering pack is not one the named pack may override.
-     * 5. Refuse a new path no mounted pack holds when the named pack is mounted, since such a path
-     *    belongs at the repository root.
-     * 6. Refuse, for a mounted pack, every path outside its namespace.
-     * 7. When a path is refused, log the refusal and throw 422 KAY_CFG_040 with the refused paths
-     *    by the pack that holds them now.
+     * Example: the release delivers korur and its child oba; kagi is named but not delivered, so every
+     * file is refused.
      *
-     * Example: the repository composes child pack oba, whose parent is korur.
-     * - oba is named for a rule korur delivered: the check passes, oba overrides the rule.
-     * - oba is named for a rule pack kagi delivered: refused, oba is not below kagi.
-     * - kagi is named, but the release does not compose it: every path is refused.
-     *
-     * @param organizationId the organization of the release
-     * @param targetPackId   the pack the proposal names; null when it names none
-     * @param release        the release the files were edited on
-     * @param pathOwners     each proposed path with the pack that holds it now: the delivering pack, the
-     *                       mounted pack whose namespace holds a new path, or null for a new path at the
-     *                       repository root
+     * @param organizationId            the organization of the release
+     * @param receivingPackId           the pack the proposal names; null when it names none
+     * @param release                   the release the checkout was edited on
+     * @param packThatDeliveredEachFile each proposed file with the pack that delivered it, the mounted
+     *                                  pack whose folder holds a new file, or null for a new file at the
+     *                                  repository root
+     * @return where the release delivers the receiving pack; null when the proposal names none
      * @throws ValidationException {@link ExceptionDomainKayaError#DELIVERY_PROPOSAL_TARGET_PACK_REFUSED}
+     *         with every file, by the pack that delivered it
      */
-    public void ensureTargetPackHoldsPaths(UUID organizationId, UUID targetPackId, Release release,
-                                           Map<String, UUID> pathOwners) {
-        // Without a named pack every path goes to the pack that owns it.
-        if (targetPackId == null) {
-            return;
+    public PackVersionEntry ensureReceivingPackIsDeliveredToThisRepository(UUID organizationId, UUID receivingPackId,
+                                                                          Release release,
+                                                                          Map<String, UUID> packThatDeliveredEachFile) {
+        // Without a receiving pack every file goes to the pack that delivered it.
+        if (receivingPackId == null) {
+            return null;
         }
-        // Where the release composes the named pack, or null when it does not compose it.
-        PackVersionEntry composed = findComposedPack(release, targetPackId);
-        // The packs whose files the named pack may override: itself and its parents; none when the
-        // release does not compose it, which also keeps an unknown pack from reading as missing.
-        Set<UUID> overridable = findOverridablePacks(organizationId, composed);
-        // The name that sets the namespace of a mounted pack; null for a pack at the root.
-        String mountedName = findMountedName(organizationId, composed);
-        // The paths the named pack cannot hold, by the pack that holds them now.
-        Map<String, List<String>> refused = selectRefusedPaths(pathOwners, composed, overridable, mountedName);
-        if (refused.isEmpty()) {
-            return;
+        // Where the release delivers the receiving pack, or nothing when it does not deliver it.
+        PackVersionEntry receivingPackInTheRelease = findReceivingPackInTheRelease(release, receivingPackId);
+        // A delivered receiving pack passes.
+        if (receivingPackInTheRelease != null) {
+            return receivingPackInTheRelease;
         }
-        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, DeliveryExceptionLogConstant.PROPOSAL_TARGET_PACK_REFUSED,
-                targetPackId, release.getId(), organizationId, refused.size());
+        // Every proposed file is refused, listed under the pack that delivered it.
+        Map<String, List<String>> refusedFilesByPack = buildRefusedFilesByThePackThatDeliveredThem(
+                new ArrayList<>(packThatDeliveredEachFile.keySet()), packThatDeliveredEachFile);
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, DeliveryExceptionLogConstant.PROPOSAL_RECEIVING_PACK_NOT_DELIVERED,
+                receivingPackId, release.getId(), organizationId);
         throw new ValidationException(ExceptionDomainKayaError.DELIVERY_PROPOSAL_TARGET_PACK_REFUSED,
-                Map.of(DeliveryConstant.FIELD_TARGET_PACK_ID, targetPackId.toString(),
-                        DeliveryConstant.FIELD_OWNERS, refused));
+                Map.of(DeliveryConstant.FIELD_TARGET_PACK_ID, receivingPackId.toString(),
+                        DeliveryConstant.FIELD_OWNERS, refusedFilesByPack));
+    }
+
+    /**
+     * Ensures that the receiving pack inherits every file it would override: each file a pack delivers,
+     * or a mounted pack's folder holds, comes from the receiving pack itself or one of its parent packs.
+     * A new file at the repository root is left to the folder check.
+     *
+     * Example: the release delivers korur and its child oba side by side with kagi.
+     * - oba receives a rule korur delivered: it passes, oba overrides the rule.
+     * - oba receives a rule kagi delivered: refused, oba does not inherit from kagi.
+     *
+     * @param organizationId            the organization of the release
+     * @param receivingPackInTheRelease where the release delivers the receiving pack; null when the
+     *                                  proposal names none
+     * @param release                   the release the checkout was edited on
+     * @param packThatDeliveredEachFile each proposed file with the pack that delivered it, or null for a
+     *                                  new file at the repository root
+     * @throws ValidationException {@link ExceptionDomainKayaError#DELIVERY_PROPOSAL_TARGET_PACK_REFUSED}
+     *         with the files it does not inherit, by the pack that delivered them
+     */
+    public void ensureReceivingPackInheritsEveryFileItWouldOverride(UUID organizationId,
+                                                                    PackVersionEntry receivingPackInTheRelease,
+                                                                    Release release,
+                                                                    Map<String, UUID> packThatDeliveredEachFile) {
+        // Without a receiving pack every file goes to the pack that delivered it.
+        if (receivingPackInTheRelease == null) {
+            return;
+        }
+        // The packs whose files the receiving pack inherits: the pack itself and every parent pack above it.
+        Set<UUID> receivingPackAndItsParentPacks = findReceivingPackAndItsParentPacks(organizationId,
+                receivingPackInTheRelease);
+        // The files another pack delivered that the receiving pack does not inherit.
+        List<String> filesItDoesNotInherit = selectFilesTheReceivingPackDoesNotInherit(packThatDeliveredEachFile,
+                receivingPackAndItsParentPacks);
+        // A pack that inherits every file passes.
+        if (filesItDoesNotInherit.isEmpty()) {
+            return;
+        }
+        // The refused files, listed under the pack that delivered them.
+        Map<String, List<String>> refusedFilesByPack = buildRefusedFilesByThePackThatDeliveredThem(
+                filesItDoesNotInherit, packThatDeliveredEachFile);
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                DeliveryExceptionLogConstant.PROPOSAL_RECEIVING_PACK_DOES_NOT_INHERIT_FILES,
+                receivingPackInTheRelease.packId(), release.getId(), organizationId, refusedFilesByPack.size());
+        throw new ValidationException(ExceptionDomainKayaError.DELIVERY_PROPOSAL_TARGET_PACK_REFUSED,
+                Map.of(DeliveryConstant.FIELD_TARGET_PACK_ID, receivingPackInTheRelease.packId().toString(),
+                        DeliveryConstant.FIELD_OWNERS, refusedFilesByPack));
+    }
+
+    /**
+     * Ensures that a mounted receiving pack takes only files inside its own folder, the part of the
+     * folder its name marks. A new file at the repository root belongs to a pack at the root, so a mounted
+     * receiving pack cannot take it. A receiving pack at the root takes files anywhere.
+     *
+     * Example: oba is mounted at projects/oba. A new rule .agents/rules/new.md lies at the repository
+     * root, outside oba's folder, so it is refused under root.
+     *
+     * @param organizationId            the organization of the release
+     * @param receivingPackInTheRelease where the release delivers the receiving pack; null when the
+     *                                  proposal names none
+     * @param release                   the release the checkout was edited on
+     * @param packThatDeliveredEachFile each proposed file with the pack that delivered it, or null for a
+     *                                  new file at the repository root
+     * @throws ValidationException {@link ExceptionDomainKayaError#DELIVERY_PROPOSAL_TARGET_PACK_REFUSED}
+     *         with the files outside the folder, by the pack that delivered them or root
+     */
+    public void ensureNewFilesLieInsideTheReceivingPacksFolder(UUID organizationId,
+                                                               PackVersionEntry receivingPackInTheRelease,
+                                                               Release release,
+                                                               Map<String, UUID> packThatDeliveredEachFile) {
+        // Without a receiving pack every file goes to the pack that delivered it.
+        if (receivingPackInTheRelease == null) {
+            return;
+        }
+        // A receiving pack at the repository root has no folder, so every file may go to it.
+        if (receivingPackInTheRelease.rootPath() == null) {
+            return;
+        }
+        // The name that marks the receiving pack's files inside its folder.
+        String folderNameOfTheReceivingPack = packQueryService.getEntityById(organizationId,
+                receivingPackInTheRelease.packId()).getName();
+        // The files outside that part of the folder, new files at the repository root included.
+        List<String> filesOutsideTheFolder = selectFilesOutsideTheReceivingPacksFolder(packThatDeliveredEachFile,
+                folderNameOfTheReceivingPack, receivingPackInTheRelease.rootPath());
+        // A proposal whose files all lie inside the folder passes.
+        if (filesOutsideTheFolder.isEmpty()) {
+            return;
+        }
+        // The refused files, listed under the pack that delivered them, or root.
+        Map<String, List<String>> refusedFilesByPack = buildRefusedFilesByThePackThatDeliveredThem(
+                filesOutsideTheFolder, packThatDeliveredEachFile);
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                DeliveryExceptionLogConstant.PROPOSAL_FILES_OUTSIDE_RECEIVING_PACK_FOLDER,
+                receivingPackInTheRelease.packId(), release.getId(), organizationId, refusedFilesByPack.size());
+        throw new ValidationException(ExceptionDomainKayaError.DELIVERY_PROPOSAL_TARGET_PACK_REFUSED,
+                Map.of(DeliveryConstant.FIELD_TARGET_PACK_ID, receivingPackInTheRelease.packId().toString(),
+                        DeliveryConstant.FIELD_OWNERS, refusedFilesByPack));
     }
 
     /**
@@ -194,74 +279,87 @@ public class DeliveryValidator {
         return filesProposedTwice;
     }
 
-    /** The release's entry of the pack, ancestors included; null when the release does not compose it. */
-    private static PackVersionEntry findComposedPack(Release release, UUID packId) {
+    /** The release's record of the receiving pack, parent packs included; null when it does not deliver it. */
+    private static PackVersionEntry findReceivingPackInTheRelease(Release release, UUID receivingPackId) {
+        // A release from before packs were recorded delivers no pack.
         if (release.getPackVersions() == null) {
             return null;
         }
-        for (PackVersionEntry entry : release.getPackVersions()) {
-            if (entry.packId().equals(packId)) {
-                return entry;
+        // Look for the receiving pack among the packs the release delivers.
+        for (PackVersionEntry deliveredPack : release.getPackVersions()) {
+            if (deliveredPack.packId().equals(receivingPackId)) {
+                return deliveredPack;
             }
         }
         return null;
     }
 
-    private Set<UUID> findOverridablePacks(UUID organizationId, PackVersionEntry composed) {
-        Set<UUID> overridable = new HashSet<>();
-        if (composed == null) {
-            return overridable;
+    /** The receiving pack and every parent pack above it, whose files it inherits. */
+    private Set<UUID> findReceivingPackAndItsParentPacks(UUID organizationId, PackVersionEntry receivingPackInTheRelease) {
+        Set<UUID> receivingPackAndItsParentPacks = new HashSet<>();
+        // Note every pack of the chain from the receiving pack up to its topmost parent pack.
+        for (Pack pack : packQueryService.getChain(organizationId, receivingPackInTheRelease.packId())) {
+            receivingPackAndItsParentPacks.add(pack.getId());
         }
-        for (Pack pack : packQueryService.getChain(organizationId, composed.packId())) {
-            overridable.add(pack.getId());
-        }
-        return overridable;
+        return receivingPackAndItsParentPacks;
     }
 
-    private String findMountedName(UUID organizationId, PackVersionEntry composed) {
-        if (composed == null || composed.rootPath() == null) {
-            return null;
+    /** The files another pack delivered or holds that the receiving pack does not inherit, in proposal order. */
+    private static List<String> selectFilesTheReceivingPackDoesNotInherit(Map<String, UUID> packThatDeliveredEachFile,
+                                                                          Set<UUID> receivingPackAndItsParentPacks) {
+        List<String> filesItDoesNotInherit = new ArrayList<>();
+        // Look at every proposed file; a new file at the repository root is left to the folder check.
+        for (Map.Entry<String, UUID> proposedFile : packThatDeliveredEachFile.entrySet()) {
+            UUID packThatDeliveredTheFile = proposedFile.getValue();
+            if (packThatDeliveredTheFile != null && !receivingPackAndItsParentPacks.contains(packThatDeliveredTheFile)) {
+                filesItDoesNotInherit.add(proposedFile.getKey());
+            }
         }
-        return packQueryService.getEntityById(organizationId, composed.packId()).getName();
+        return filesItDoesNotInherit;
+    }
+
+    /** The files outside the part of a mounted receiving pack's folder its name marks, in proposal order. */
+    private static List<String> selectFilesOutsideTheReceivingPacksFolder(Map<String, UUID> packThatDeliveredEachFile,
+                                                                          String folderNameOfTheReceivingPack,
+                                                                          String folderOfTheReceivingPack) {
+        List<String> filesOutsideTheFolder = new ArrayList<>();
+        // Look at every proposed file.
+        for (Map.Entry<String, UUID> proposedFile : packThatDeliveredEachFile.entrySet()) {
+            String path = proposedFile.getKey();
+            boolean isNewFileAtTheRepositoryRoot = proposedFile.getValue() == null;
+            // A new file at the repository root, or a file outside the pack's part of its folder, is refused.
+            if (isNewFileAtTheRepositoryRoot
+                    || !MountPaths.isInNamespace(path, folderNameOfTheReceivingPack, folderOfTheReceivingPack)) {
+                filesOutsideTheFolder.add(path);
+            }
+        }
+        return filesOutsideTheFolder;
     }
 
     /**
-     * The paths the named pack cannot hold, keyed by the id of the pack that holds each now, or by
-     * root for a new path that belongs at the repository root. Every path when the release does
-     * not compose the named pack.
+     * The refused files, keyed by the id of the pack that delivered each, or by root for a new file at
+     * the repository root, in proposal order.
      */
-    private static Map<String, List<String>> selectRefusedPaths(Map<String, UUID> pathOwners, PackVersionEntry composed,
-                                                                Set<UUID> overridable, String mountedName) {
-        Map<String, List<String>> refused = new LinkedHashMap<>();
-        for (Map.Entry<String, UUID> pathOwner : pathOwners.entrySet()) {
-            String path = pathOwner.getKey();
-            UUID owner = pathOwner.getValue();
-            boolean holdable;
-            if (composed == null) {
-                holdable = false;
-            } else if (owner == null) {
-                holdable = composed.rootPath() == null;
-            } else {
-                holdable = overridable.contains(owner);
+    private static Map<String, List<String>> buildRefusedFilesByThePackThatDeliveredThem(List<String> refusedFiles,
+                                                                                        Map<String, UUID> packThatDeliveredEachFile) {
+        Map<String, List<String>> refusedFilesByPack = new LinkedHashMap<>();
+        // List every refused file under its pack.
+        for (String refusedFile : refusedFiles) {
+            UUID packThatDeliveredTheFile = packThatDeliveredEachFile.get(refusedFile);
+            String packKey = DeliveryConstant.OWNER_ROOT;
+            // A file a pack delivered is listed under that pack; a new file at the root under root.
+            if (packThatDeliveredTheFile != null) {
+                packKey = packThatDeliveredTheFile.toString();
             }
-            if (holdable && mountedName != null) {
-                holdable = MountPaths.isInNamespace(path, mountedName, composed.rootPath());
+            List<String> filesOfThePack = refusedFilesByPack.get(packKey);
+            // The first refused file of a pack starts that pack's list.
+            if (filesOfThePack == null) {
+                filesOfThePack = new ArrayList<>();
+                refusedFilesByPack.put(packKey, filesOfThePack);
             }
-            if (holdable) {
-                continue;
-            }
-            String ownerKey = DeliveryConstant.OWNER_ROOT;
-            if (owner != null) {
-                ownerKey = owner.toString();
-            }
-            List<String> paths = refused.get(ownerKey);
-            if (paths == null) {
-                paths = new ArrayList<>();
-                refused.put(ownerKey, paths);
-            }
-            paths.add(path);
+            filesOfThePack.add(refusedFile);
         }
-        return refused;
+        return refusedFilesByPack;
     }
 
     /** The candidate root packs as the refusal names them. */

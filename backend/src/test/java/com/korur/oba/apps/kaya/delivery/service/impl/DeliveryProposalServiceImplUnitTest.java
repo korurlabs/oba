@@ -254,14 +254,14 @@ class DeliveryProposalServiceImplUnitTest {
     }
 
     @Nested
-    @DisplayName("Proposing into a named pack")
-    class ProposeIntoATargetPack {
+    @DisplayName("Proposing into a receiving pack")
+    class ProposeIntoAReceivingPack {
 
         @Test
-        @DisplayName("A parent's file proposed into a child goes to the child and is checked against no file there")
+        @DisplayName("A parent pack's file proposed into a child goes to the child and is compared with no file there")
         @SuppressWarnings("unchecked")
-        void parentFileIntoChild_goesToTheChildWithoutAParentBase() {
-            // Arrange: korur delivered the rule; the member names its child oba.
+        void parentPackFileIntoChild_goesToTheChildWithoutAnEarlierVersion() {
+            // Arrange: korur delivered the rule; the member names its child oba to receive it.
             UUID korur = UUID.randomUUID();
             UUID oba = UUID.randomUUID();
             releaseDelivering(entry(".agents/rules/backend.md", korur));
@@ -276,19 +276,19 @@ class DeliveryProposalServiceImplUnitTest {
             // Act: the member proposes the rule into oba.
             service.propose(principal, requestInto(oba, ".agents/rules/backend.md"));
 
-            // Assert: the validator saw korur as the rule's pack, the draft goes to oba, and oba's
-            // staleness base is no file, since oba stored none at the path in this release.
-            verify(deliveryValidator).ensureTargetPackHoldsPaths(eq(organizationId), eq(oba), any(),
+            // Assert: the validator saw korur as the pack that delivered the rule, and oba's earlier version
+            // is no file, since oba stored none at the path in this release.
+            verify(deliveryValidator).ensureReceivingPackIsDeliveredToThisRepository(eq(organizationId), eq(oba), any(),
                     eq(Map.of(".agents/rules/backend.md", korur)));
             assertTrue(delivered.getValue().isEmpty());
             verify(deliveryMapper, never()).toDeliveredFile(any(ReleaseEntry.class));
         }
 
         @Test
-        @DisplayName("Naming the delivering pack itself keeps the delivered file as the base")
+        @DisplayName("Naming the pack that delivered the file keeps the delivered file as the earlier version")
         @SuppressWarnings("unchecked")
-        void deliveringPackNamed_keepsTheDeliveredBase() {
-            // Arrange: korur delivered the rule and is named.
+        void packThatDeliveredTheFileNamed_keepsTheDeliveredFile() {
+            // Arrange: korur delivered the rule and is named to receive it.
             UUID korur = UUID.randomUUID();
             ReleaseEntry entry = entry(".agents/rules/backend.md", korur);
             releaseDelivering(entry);
@@ -305,7 +305,7 @@ class DeliveryProposalServiceImplUnitTest {
             // Act: the member proposes the rule into korur.
             service.propose(principal, requestInto(korur, ".agents/rules/backend.md"));
 
-            // Assert: the base is the delivered file, as without a named pack.
+            // Assert: the earlier version is the delivered file, as without a receiving pack.
             assertEquals(Map.of(".agents/rules/backend.md", manifestState), delivered.getValue());
         }
     }
