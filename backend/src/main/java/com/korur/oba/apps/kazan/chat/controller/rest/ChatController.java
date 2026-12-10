@@ -470,14 +470,17 @@ public class ChatController {
 
     /**
      * Lists the organization's active members for the mention list and the
-     * member popover.
+     * member popover. Only the mention list asks for the agents as well, so
+     * a person can call on an agent in its thread; every other list shows
+     * people only.
      */
     @GetMapping("/members")
     @RequiredUserAccess(OrganizationMemberRole.GUEST)
     @Operation(summary = "List chat members",
             description = "ACTIVE members with an ACTIVE account, online first, then by first name, last name and "
                     + "email; search matches the name or the email, case-insensitive. kazanAccess false marks a "
-                    + "member who may not open Kazan and cannot be mentioned (APP_VAL_002)")
+                    + "member who may not open Kazan and cannot be mentioned (APP_VAL_002). Agents are listed only with "
+                    + "includeAgents")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header"),
@@ -493,11 +496,13 @@ public class ChatController {
             @Parameter(description = "Channel whose readers are listed; none lists the organization")
             @RequestParam(required = false) UUID channelId,
             @Parameter(description = "True to list only the distinct authors of live messages in the channel")
-            @RequestParam(defaultValue = "false") boolean authorsOnly) {
+            @RequestParam(defaultValue = "false") boolean authorsOnly,
+            @Parameter(description = "True to list the organization's active agents as well, for the mention list")
+            @RequestParam(defaultValue = "false") boolean includeAgents) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_MEMBERS_LIST_REQUEST);
 
         List<ChatMemberResponse> response = chatMemberQueryService.listMembers(user, organizationId, search,
-                channelId, authorsOnly);
+                channelId, authorsOnly, includeAgents);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_MEMBERS_LIST_COMPLETED);
 

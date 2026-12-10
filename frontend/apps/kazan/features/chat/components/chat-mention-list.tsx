@@ -119,6 +119,7 @@ export function ChatMentionList({ query, onSelect, ref }: ChatMentionListProps) 
     enabled: channelKnown,
     // A private channel's and a direct conversation's readers are their member lists.
     channelId: direct || channel?.visibility === ChatChannelVisibility.PRIVATE ? (openChannelId ?? null) : null,
+    includeAgents: true,
   });
   const isError = membersError || channelsError;
   const isLoading = !isError && (membersLoading || !channelKnown);

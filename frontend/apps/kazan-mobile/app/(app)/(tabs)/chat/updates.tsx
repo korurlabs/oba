@@ -249,7 +249,7 @@ export default function UpdatesScreen() {
   );
   const filterCount: number = updateFilterCount(filter, today);
   const live: boolean = filterCount === 0;
-  const membersQuery = useChatChannelMembers(channel);
+  const membersQuery = useChatChannelMembers(channel, true);
   const members: ChatMemberResponse[] | undefined = membersQuery.data;
   const role: string | null = useOrganizationRole();
   const canWrite: boolean = chatCanWrite(role);

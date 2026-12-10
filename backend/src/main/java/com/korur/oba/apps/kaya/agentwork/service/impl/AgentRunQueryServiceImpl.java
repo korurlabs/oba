@@ -24,6 +24,7 @@ import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentWaitingTicket;
 import com.korur.oba.apps.kaya.agentwork.dto.projection.AgentRunOfPullRequestProjection;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPushAllowanceQueryRequest;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentChatInputRef;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionRef;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPushAllowanceResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunBriefResponse;
@@ -44,6 +45,7 @@ import com.korur.oba.apps.kaya.agentwork.properties.AgentRunProperties;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
+import com.korur.oba.apps.kaya.agentwork.service.AgentChatInputQueryService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
@@ -84,6 +86,7 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     private final GithubApprovalsClient githubApprovalsClient;
     private final GithubClient githubClient;
     private final LoggingService loggingService;
+    private final AgentChatInputQueryService agentChatInputQueryService;
 
     @Override
     public List<AgentRunOfPullRequestProjection> findRunsOfPullRequest(UUID organizationId,
@@ -133,6 +136,9 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
      * answers the requested changes and the line comments. Every other run serves the approved plan, its
      * repository and the run's branch.
      *
+     * Only a plan run is served what people asked of the agent about the ticket in Updates; a build or fix run
+     * gets none, so their words reach code only inside a plan a person approved.
+     *
      * Every run is served the path of its kind's workflow; its start checked that the repository's current
      * signed release delivers that file.
      */
@@ -149,6 +155,8 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
         List<AgentPlanVersionRef> earlierPlans = planRun
                 ? agentRunMapper.toPlanVersionRefs(agentPlanReader.listOfTicket(run.getTicketId()))
                 : List.of();
+        // A plan run reads what people asked of the agent about the ticket; every other run reads none.
+        List<AgentChatInputRef> chatInputs = findChatInputsForPlanRun(run);
 
         return new AgentRunBriefResponse(
                 run.getId(),
@@ -162,7 +170,21 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
                 approvedPlan == null ? null : approvedPlan.row().getRepositoryFullName(),
                 planRun ? null : branchOf(ticket),
                 approvedPlan == null ? null : agentRunMapper.toPlanVersionRef(approvedPlan),
-                earlierPlans);
+                earlierPlans,
+                chatInputs);
+    }
+
+    /**
+     * The newest 20 chat inputs of the run's ticket, oldest first, from
+     * {@link AgentChatInputQueryService#findNewestChatInputs}, for a plan run; none for a build or fix run, which
+     * follows its plan.
+     */
+    private List<AgentChatInputRef> findChatInputsForPlanRun(AgentRun run) {
+        // Only a plan, which a person approves before any build, may take up what people asked in Updates.
+        if (run.getKind() != AgentRunKind.PLAN) {
+            return List.of();
+        }
+        return agentChatInputQueryService.findNewestChatInputs(run.getOrganizationId(), run.getTicketId());
     }
 
     @Override

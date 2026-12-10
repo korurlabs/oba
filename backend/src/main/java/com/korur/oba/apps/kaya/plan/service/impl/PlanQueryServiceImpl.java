@@ -29,6 +29,8 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentChatInputRef;
+import com.korur.oba.apps.kaya.agentwork.service.AgentChatInputQueryService;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
 import com.korur.oba.dojo.dto.SortResolver;
@@ -108,6 +110,8 @@ public class PlanQueryServiceImpl implements PlanQueryService {
     private final SortResolver sortResolver;
     // Names the ticket of an agent plan, which lives in the ticket app.
     private final AgentTicketReader agentTicketReader;
+    // Reads what people asked of the agent about an agent plan's ticket, kept by agent work.
+    private final AgentChatInputQueryService agentChatInputQueryService;
 
     @Override
     public Page<PlanListResponse> listPlans(User user, UUID organizationId, PlanQueryRequest request) {
@@ -169,6 +173,8 @@ public class PlanQueryServiceImpl implements PlanQueryService {
         Map<UUID, String> userNames = kayaUserQueryService.getDisplayNames(organizationId, List.of(plan.getUserId()));
         // An agent plan names its ticket by key and board, so the page can link to the ticket's runs.
         AgentTicketView ticket = findAgentPlanTicket(organizationId, plan);
+        // An agent plan shows what people asked of its agent about the ticket, so its deciders see the real text.
+        List<AgentChatInputRef> chatInputs = findChatInputsForAgentPlan(organizationId, plan);
         return planMapper.toDetailResponse(plan,
                 planMapper.toReferenceResponse(plan.getRepositoryId(),
                         repositoryQueryService.getEntityById(organizationId, plan.getRepositoryId()).getName()),
@@ -183,7 +189,23 @@ public class PlanQueryServiceImpl implements PlanQueryService {
                 handoffs,
                 planningHandoffPath(plan, handoffs),
                 canApprove(user, organizationId, plan),
-                ticket);
+                ticket,
+                chatInputs);
+    }
+
+    /**
+     * Finds what people asked of the agent about an agent plan's ticket through
+     * {@link AgentChatInputQueryService#findNewestChatInputs}: the inputs the ticket's next plan run reads.
+     *
+     * @return the newest 20 inputs of active members, oldest first; empty for a plan of another kind, which has no
+     *         ticket
+     */
+    private List<AgentChatInputRef> findChatInputsForAgentPlan(UUID organizationId, Plan plan) {
+        // Only an agent plan has a ticket; the other kinds have no input.
+        if (plan.getTicketId() == null) {
+            return List.of();
+        }
+        return agentChatInputQueryService.findNewestChatInputs(organizationId, plan.getTicketId());
     }
 
     /**

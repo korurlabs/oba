@@ -99,6 +99,11 @@ public final class AgentRunConstant {
      */
     public static final int MAX_PULL_REQUEST_URL_LENGTH = 300;
 
+    /**
+     * The longest text a chat input stores, the length of a chat message.
+     */
+    public static final int MAX_CHAT_INPUT_LENGTH = 2000;
+
     // ── Validation messages ─────────────────────────────────────────────────
     // A message that names a limit reads it from the length above that its check uses, so the text a
     // client sees cannot drift from the limit it is held to.

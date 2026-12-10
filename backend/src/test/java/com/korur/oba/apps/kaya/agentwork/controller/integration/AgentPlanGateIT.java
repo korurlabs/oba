@@ -22,6 +22,7 @@ import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
 import com.korur.oba.apps.kaya.agentwork.support.AgentWorkflowFixture;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.dto.GithubRepositoryPayload;
+import com.korur.oba.shrine.agent.service.AgentChatInputWriter;
 
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
@@ -54,6 +55,9 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
 
     @Autowired
     private GithubClient githubClient;
+
+    @Autowired
+    private AgentChatInputWriter agentChatInputWriter;
 
     private String agentId;
     private String agentToken;
@@ -387,6 +391,23 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
         mockMvc.perform(in(tenant, get(PLANS + "/filters"), admin, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.users[*].id").value(hasItem(agentId)));
+    }
+
+    /**
+     * An ADMIN who decides the agent plan reads on its page what a person asked of the agent about the ticket, with
+     * the author's name, the text and the time, so the decision rests on the text the next plan run reads.
+     */
+    @Test
+    void readPlan_ticketWithChatInput_showsTheInputToTheAdmin() throws Exception {
+        agentChatInputWriter.keep(tenant.owner().getUser(), tenant.organization().getId(), UUID.fromString(ticketId),
+                UUID.randomUUID(), "Use the existing helper.");
+
+        mockMvc.perform(in(tenant, get(PLANS + "/" + planId), jwtOf(tenant.admin().getUser()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.chatInputs.length()").value(1))
+                .andExpect(jsonPath("$.data.chatInputs[0].text").value("Use the existing helper."))
+                .andExpect(jsonPath("$.data.chatInputs[0].authorName").isNotEmpty())
+                .andExpect(jsonPath("$.data.chatInputs[0].givenAt").isNotEmpty());
     }
 
     /**
