@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kaya.agentwork.controller.integration;
+package com.korur.oba.apps.kaya.plan.integration;
 
 // 1. Framework-level
 import org.junit.jupiter.api.AfterEach;
