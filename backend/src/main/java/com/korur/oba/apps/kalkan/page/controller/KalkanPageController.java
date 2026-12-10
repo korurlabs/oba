@@ -350,8 +350,7 @@ public class KalkanPageController {
     }
 
     /**
-     * Moves a page under a new parent, or reorders a root page. A root may move under a page; its
-     * grants join the target root.
+     * Moves a page under a new parent, or reorders a root page.
      */
     @PatchMapping("/{pageId}/position")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)

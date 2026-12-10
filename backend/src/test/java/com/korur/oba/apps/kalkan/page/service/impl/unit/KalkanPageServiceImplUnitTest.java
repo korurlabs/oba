@@ -20,6 +20,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kalkan.core.exception.enums.ExceptionDomainKalkanError;
 import com.korur.oba.apps.kalkan.mock_data.KalkanMocks;
 import com.korur.oba.apps.kalkan.page.dto.projection.KalkanPageStateProjection;
 import com.korur.oba.apps.kalkan.page.dto.request.KalkanPageMoveRequest;
@@ -41,7 +42,6 @@ import com.korur.oba.apps.kalkan.permission.enums.KalkanLevel;
 import com.korur.oba.apps.kalkan.permission.service.KalkanAccessQueryService;
 import com.korur.oba.apps.kalkan.permission.service.KalkanPermissionService;
 import com.korur.oba.connect.azure.service.BlobUrlRewriter;
-import com.korur.oba.apps.kalkan.core.exception.enums.ExceptionDomainKalkanError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;

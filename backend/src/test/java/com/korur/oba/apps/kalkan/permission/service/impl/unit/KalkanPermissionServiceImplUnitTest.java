@@ -242,6 +242,17 @@ class KalkanPermissionServiceImplUnitTest {
             assertEquals(targetRoot, saved.get(0).getPage());
         }
 
+        @Test
+        void formerRootWithoutGrants_writesNothing() {
+            grantsOn(root);
+            grantsOn(targetRoot, heldOn(targetRoot, KalkanMocks.user(), KalkanLevel.EDIT));
+
+            service.mergeIntoRoot(caller, root, targetRoot);
+
+            verify(kalkanPagePermissionRepository, never()).softDeleteByIds(anyList(), any(), any());
+            assertTrue(savedGrants().isEmpty());
+        }
+
     }
 
     @Nested

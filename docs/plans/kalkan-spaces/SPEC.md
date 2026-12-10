@@ -66,22 +66,13 @@ US-5 As an operator, I want `oba kalkan page move`, so that I can run the restru
 | `KalkanPagePermissionServiceLogConstant`, `KalkanPageServiceLogConstant.PAGE_MOVED` | existing | `.../permission/constant/service/...LogConstant.java:31`, `.../page/constant/service/KalkanPageServiceLogConstant.java:36` |
 | Live grant unique index `(page_id, user_id)`; `pages_root_ck` | existing | `backend/src/main/resources/db/migration/V1_2_98__Kalkan_Create_Schema.sql:117`, `:50` |
 | `KalkanPermissionService.mergeIntoRoot` | new | modelled on `grantCreator` and `replacePermissions` |
-| `client.MoveKalkanPage`, `KalkanPageMove` | new | `cli/oba/internal/dojo/client/kalkanpage.go:127` (`DeleteKalkanPage`); `Patch` at `client.go:202` |
-| `page.Move` | new `cli/oba/internal/apps/kalkan/page/move.go` | `cli/oba/internal/apps/kalkan/page/delete.go`, `find.go:9`, `get.go:9` |
-| `oba kalkan page move` | new `cli/oba/cmd/apps/kalkan/page/move.go`, `move_test.go` | `cmd/apps/kalkan/page/delete.go`; registered at `page.go:26` |
-| `KalkanPoliciesPath = "policies"` | existing | `cli/oba/internal/apps/kazan/compliance/policy_import.go:17`; help at `cmd/apps/kazan/compliance/policy.go:281` |
-| `kalkanKeyPattern` (item keys such as BM-07, no section slug) | existing, unchanged | `cli/oba/internal/apps/kazan/compliance/kalkan_key.go:14` |
+| `client.MoveKalkanPage`, `KalkanPageMove`; `page.Move`; `oba kalkan page move` | new: `cli/oba/internal/apps/kalkan/page/move.go`, `cli/oba/cmd/apps/kalkan/page/move.go`, `move_test.go` | `cli/oba/internal/dojo/client/kalkanpage.go:127` (`DeleteKalkanPage`); `Patch` at `client.go:202`; `cli/oba/internal/apps/kalkan/page/delete.go`, `find.go:9`, `get.go:9`; `cmd/apps/kalkan/page/delete.go`; registered at `page.go:26` |
+| `KalkanPoliciesPath = "policies"`; `kalkanKeyPattern` (item keys such as BM-07, no section slug) | existing; the key pattern unchanged | `cli/oba/internal/apps/kazan/compliance/policy_import.go:17`; help at `cmd/apps/kazan/compliance/policy.go:281`; `cli/oba/internal/apps/kazan/compliance/kalkan_key.go:14` |
 | `SECTION_GROUPS`, `SECTION_ROOT_TITLES`, `isSectionSlug` | existing, deleted | `frontend/apps/kalkan/lib/sections.ts:9`, `:40`, `:50`; test `lib/sections.test.ts` |
-| `SECTION_ICONS`, group loop | existing | `frontend/apps/kalkan/components/layout/kalkan-menu.tsx:44`, `:133` |
-| Section route 404 | existing | `frontend/apps/kalkan/app/[locale]/(dashboard)/[section]/page.tsx:11`, `:25` |
-| `SectionView`, set-up branch | existing | `frontend/apps/kalkan/features/sections/components/section-view.tsx:35`, `:93` |
-| `useSectionRoot`, `useSetUpSection` | existing | `frontend/apps/kalkan/features/pages/hooks/use-section-root.ts:25`, `:41` |
-| `setUpSection` rows | existing | `features/pages/components/page-tree-node.tsx:48`, `new-child-page-field.tsx:23`, `:59` |
-| `SectionCards`, `sectionCounts` | existing | `features/overview/components/section-cards.tsx:15`, `features/overview/lib/section-counts.ts:17` |
-| `sectionOfRootSlug` and its users | existing | `features/recent/lib/page-label.ts:8`, `features/recent/hooks/use-recent-columns.tsx:49`, `features/overview/components/recent-changes-card.tsx:57` |
-| Root crumb, after-delete href | existing | `features/pages/components/page-breadcrumbs.tsx:44`, `features/pages/components/page-view.tsx:165` |
-| `sectionHref(slug: SectionSlug)` | existing | `frontend/apps/kalkan/lib/routes.ts:4` |
-| `findSectionRoot`, `pageTitle`; new `spaceRoots(pages)` beside them | existing / new | `features/pages/lib/page-tree.ts:32`, `:16`; modelled on `childrenOf` at `:23` |
+| `SECTION_ICONS`, group loop; Section route 404; `SectionView`, set-up branch | existing | `frontend/apps/kalkan/components/layout/kalkan-menu.tsx:44`, `:133`; `frontend/apps/kalkan/app/[locale]/(dashboard)/[section]/page.tsx:11`, `:25`; `frontend/apps/kalkan/features/sections/components/section-view.tsx:35`, `:93` |
+| `useSectionRoot`, `useSetUpSection`; `setUpSection` rows | existing | `frontend/apps/kalkan/features/pages/hooks/use-section-root.ts:25`, `:41`; `features/pages/components/page-tree-node.tsx:48`, `new-child-page-field.tsx:23`, `:59` |
+| `SectionCards`, `sectionCounts`; `sectionOfRootSlug` and its users | existing | `features/overview/components/section-cards.tsx:15`, `features/overview/lib/section-counts.ts:17`; `features/recent/lib/page-label.ts:8`, `features/recent/hooks/use-recent-columns.tsx:49`, `features/overview/components/recent-changes-card.tsx:57` |
+| Root crumb, after-delete href; `sectionHref(slug: SectionSlug)`; `findSectionRoot`, `pageTitle`; new `spaceRoots(pages)` beside them | existing / new (`spaceRoots`) | `features/pages/components/page-breadcrumbs.tsx:44`, `features/pages/components/page-view.tsx:165`; `frontend/apps/kalkan/lib/routes.ts:4`; `features/pages/lib/page-tree.ts:32`, `:16`; modelled on `childrenOf` at `:23` |
 | `NotFoundView` | existing | `frontend/apps/kalkan/components/layout/not-found-view.tsx:16` |
 | Locales `sidebar.groups`, `sidebar.sections`, `sections.notSetUp`, `overview.notSetUp`, `pages.toast.sectionSetUp*` | existing, removed | `frontend/apps/kalkan/locales/{en,tr,nl}.json` (en: lines 8, 13, 66, 128, 100) |
 
