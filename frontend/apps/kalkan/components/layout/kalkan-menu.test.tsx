@@ -6,11 +6,11 @@ import { cleanup, renderLive, type Screen } from "@oba/shared/testing/live-rende
 import { SidebarProvider } from "@oba/ui/sky/sidebar";
 import en from "@/locales/en.json";
 import type { PageCreateRequest, PageListItem } from "@/features/pages/schemas";
-import { SECTION_SLUGS } from "@/lib/sections";
 
 // The page tree, the user's role in the organization, the create hook and the
-// router are stand-ins. The hook records each request in `calls`. The menu, the role checks, its tree nodes and field, the sidebar primitives and
-// the messages are real.
+// router are stand-ins. The hook records each request in `calls` and reports
+// success. The menu, the role checks, its tree nodes and field, the sidebar
+// primitives and the messages are real.
 type Role = "OWNER" | "ADMIN" | "MEMBER" | "GUEST";
 
 let tree: PageListItem[] | undefined;
@@ -93,12 +93,13 @@ function child(parent: PageListItem, slug: string, overrides: Partial<PageListIt
   });
 }
 
-/** Every section set up with one child page, so each can show a chevron. */
+/** Three spaces, out of root order, each with one child page so each can show a chevron. */
 function fullTree(): PageListItem[] {
-  return SECTION_SLUGS.flatMap((slug: string) => {
-    const section = root(slug);
-    return [section, child(section, "first")];
-  });
+  return [
+    root("company", { position: 2, titles: { EN: "Company", TR: "Şirket" } }),
+    root("isms", { position: 0, titles: { TR: "BGYS", EN: "ISMS" } }),
+    root("technology", { position: 1, titles: { EN: "Technology" } }),
+  ].flatMap((space) => [space, child(space, "first")]);
 }
 
 function markup(pathname = "/"): string {
@@ -125,7 +126,7 @@ const count = (html: string, needle: string) => html.split(needle).length - 1;
 const expandLabel = (name: string) => `aria-label="${en.sidebar.expand.replace("{name}", name)}"`;
 const addLabel = (name: string) => `aria-label="${en.sidebar.addChild.replace("{name}", name)}"`;
 
-/** Clicks the "+" of a section, types the name and presses Enter. */
+/** Clicks the "+" of a space, types the name and presses Enter. */
 async function addUnder(screen: Screen, section: string, name: string): Promise<void> {
   await screen
     .byAttribute("aria-label", en.sidebar.addChild.replace("{name}", section))[0]
@@ -133,6 +134,8 @@ async function addUnder(screen: Screen, section: string, name: string): Promise<
   await screen.byAttribute("aria-label", en.sidebar.newChildName)[0]?.change(name);
   await screen.byTag("form")[0]?.submit();
 }
+
+const nameField = (screen: Screen) => screen.byAttribute("aria-label", en.sidebar.newChildName)[0];
 
 beforeEach(() => {
   tree = fullTree();
@@ -144,37 +147,48 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("KalkanMenu", () => {
-  test("lists Overview and the three groups with their sections in order", () => {
+  test("lists Overview, then every space by its title in root order, without a group label", () => {
     const html = markup();
     expect(html).toContain(">Overview<");
-    for (const group of Object.values(en.sidebar.groups)) expect(html).toContain(`>${group}<`);
-    const positions = Object.values(en.sidebar.sections).map((label) =>
-      html.indexOf(`<span>${label}</span>`)
+    const positions = ["ISMS", "Technology", "Company"].map((title) =>
+      html.indexOf(`<span>${title}</span>`)
     );
     expect(positions.every((position) => position > -1)).toBe(true);
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+    expect(html).not.toContain('data-sidebar="group-label"');
+    for (const slug of ["isms", "technology", "company"]) expect(html).toContain(`href="/${slug}"`);
   });
 
-  test("gives every one of the eighteen sections the same chevron and plus", () => {
-    const html = markup();
-    for (const label of Object.values(en.sidebar.sections)) {
-      expect(html).toContain(expandLabel(label));
-      expect(html).toContain(addLabel(label));
-    }
-    expect(count(html, `aria-label="Show the pages of `)).toBe(18);
-    expect(count(html, `aria-label="Add a page under `)).toBe(18);
+  test("names a space by its title in the content locale of the interface", () => {
+    const html = renderToStaticMarkup(
+      <NextIntlClientProvider locale="tr" messages={en} timeZone="UTC">
+        <SidebarProvider>
+          <KalkanMenu pathname="/" link={Link} />
+        </SidebarProvider>
+      </NextIntlClientProvider>
+    );
+    expect(html).toContain("<span>BGYS</span>");
+    expect(html).toContain("<span>Şirket</span>");
+    expect(html).toContain("<span>Technology</span>");
   });
 
-  test("gives an ISMS, a Technology and a Legal section the same actions", () => {
+  test("gives every space the same icon, a chevron and a plus", () => {
     const html = markup();
-    for (const label of [
-      en.sidebar.sections.controls,
-      en.sidebar.sections.infrastructure,
-      en.sidebar.sections.laws,
-    ]) {
-      expect(html).toContain(expandLabel(label));
-      expect(html).toContain(addLabel(label));
+    expect(count(html, "lucide-folder")).toBe(3);
+    for (const title of ["ISMS", "Technology", "Company"]) {
+      expect(html).toContain(expandLabel(title));
+      expect(html).toContain(addLabel(title));
     }
+    expect(count(html, `aria-label="Show the pages of `)).toBe(3);
+    expect(count(html, `aria-label="Add a page under `)).toBe(3);
+  });
+
+  test("leaves out a root the tree does not hold, as the reader holds no level on it", () => {
+    tree = fullTree().filter((page) => page.slug !== "company" && page.parentId !== "root-company");
+    const html = markup();
+    expect(html).not.toContain("<span>Company</span>");
+    expect(html).not.toContain('href="/company"');
+    expect(html).toContain("<span>ISMS</span>");
   });
 
   test("gives Overview neither a chevron nor a plus and links it to the dashboard", () => {
@@ -190,17 +204,17 @@ describe("KalkanMenu", () => {
     expect(html).not.toContain("/pages/new");
   });
 
-  test("starts every section collapsed", () => {
+  test("starts every space collapsed", () => {
     const html = markup();
     expect(html).not.toContain("Page first");
-    expect(count(html, 'aria-expanded="false"')).toBeGreaterThanOrEqual(32);
+    expect(count(html, 'aria-expanded="false"')).toBe(6);
   });
 
   test("opens the ancestors of the page in view and no other branch", () => {
     const policies = root("policies");
     const access = child(policies, "access");
     const review = child(access, "review");
-    const controls = root("controls");
+    const controls = root("controls", { position: 1 });
     const other = child(controls, "other");
     tree = [policies, access, review, controls, other];
     const html = markup(`/pages/${review.id}`);
@@ -209,10 +223,10 @@ describe("KalkanMenu", () => {
     expect(html).not.toContain("Page other");
   });
 
-  test("leaves a section closed while its section page or root page is in view", () => {
-    expect(markup("/policies")).not.toContain("Page first");
-    expect(markup("/pages/root-policies")).not.toContain("Page first");
-    expect(markup("/pages/root-policies/edit")).not.toContain("Page first");
+  test("leaves a space closed while its space page or root page is in view", () => {
+    expect(markup("/isms")).not.toContain("Page first");
+    expect(markup("/pages/root-isms")).not.toContain("Page first");
+    expect(markup("/pages/root-isms/edit")).not.toContain("Page first");
   });
 
   test("opens the ancestors of a child page and keeps its own children closed", () => {
@@ -242,7 +256,7 @@ describe("KalkanMenu", () => {
     const access = child(policies, "access");
     tree = [policies, access];
     const screen = await renderLive(menu("/"));
-    const policyLabel = en.sidebar.expand.replace("{name}", en.sidebar.sections.policies);
+    const policyLabel = en.sidebar.expand.replace("{name}", "policies");
     await screen.byAttribute("aria-label", policyLabel)[0]?.click();
     expect(screen.text()).toContain("Page access");
 
@@ -268,52 +282,51 @@ describe("KalkanMenu", () => {
     expect(screen.text()).toContain("Page created");
   });
 
-  test("keeps a section folded on a page that is not in the tree", () => {
+  test("keeps a space folded on a page that is not in the tree", () => {
     const html = markup("/pages/unknown");
     expect(html).not.toContain("Page first");
   });
 
-  for (const reader of ["MEMBER", "OWNER"] as const) {
-    test(`shows an organization ${reader} a section whose root is missing as a plain link without actions`, () => {
-      role = reader;
-      tree = fullTree().filter((page) => page.slug !== "risks" && page.parentId !== "root-risks");
-      const html = markup();
-      expect(html).toContain("<span>Risk</span>");
-      expect(html).not.toContain(expandLabel("Risk"));
-      expect(html).not.toContain(addLabel("Risk"));
-      expect(html).toContain('href="/risks"');
-    });
-  }
-
-  test("shows plain links while the tree loads", () => {
+  test("shows only Overview while the tree loads", () => {
     tree = undefined;
     const html = markup();
-    expect(html).toContain("<span>Control</span>");
-    expect(count(html, "Show the pages of")).toBe(0);
-    expect(count(html, "Add a page under")).toBe(0);
+    expect(html).toContain(">Overview<");
+    expect(count(html, "<li")).toBe(1);
   });
+
+  for (const admin of ["MEMBER", "OWNER"] as const) {
+    test(`shows only Overview to an organization ${admin} who sees no space`, () => {
+      role = admin;
+      tree = [];
+      const html = markup();
+      expect(count(html, "<li")).toBe(1);
+      expect(count(html, "Add a page under")).toBe(0);
+    });
+  }
 
   test("hides every plus from a guest and keeps the chevrons", () => {
     role = "GUEST";
     const html = markup();
     expect(count(html, "Add a page under")).toBe(0);
-    expect(count(html, `aria-label="Show the pages of `)).toBe(18);
+    expect(count(html, `aria-label="Show the pages of `)).toBe(3);
   });
 
-  test("hides the plus of a section the reader may only view", () => {
+  test("hides the plus of a space the reader may only view, also from an admin", () => {
+    role = "ADMIN";
     tree = fullTree().map((page) =>
-      page.slug === "laws" && page.parentId === null ? { ...page, level: "VIEW" as const } : page
+      page.slug === "company" && page.parentId === null ? { ...page, level: "VIEW" as const } : page
     );
     const html = markup();
-    expect(html).not.toContain(addLabel("Law"));
-    expect(html).toContain(addLabel("Policy"));
-    expect(html).toContain(expandLabel("Law"));
+    expect(html).not.toContain(addLabel("Company"));
+    expect(html).toContain(addLabel("ISMS"));
+    expect(html).toContain(expandLabel("Company"));
   });
 
-  test("adds a page under a section's root and opens its editor", async () => {
+  test("adds a page under the space's root and opens its editor", async () => {
     const screen = await renderLive(menu("/"));
-    await addUnder(screen, en.sidebar.sections.policies, "Access");
-    expect(calls).toEqual(["create Access under root-policies"]);
+    await addUnder(screen, "Technology", "Alerting");
+    expect(calls).toEqual(["create Alerting under root-technology"]);
     expect(pushed).toEqual(["/pages/new-page/edit"]);
+    expect(nameField(screen)).toBeUndefined();
   });
 });

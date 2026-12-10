@@ -1,66 +1,21 @@
 "use client";
 
 import { useState, type ComponentType } from "react";
-import {
-  Activity,
-  BookOpen,
-  Boxes,
-  CalendarClock,
-  ClipboardCheck,
-  ClipboardList,
-  FileCheck,
-  HandCoins,
-  KeyRound,
-  Layers,
-  LayoutDashboard,
-  Lightbulb,
-  Scale,
-  ScrollText,
-  Server,
-  ShieldCheck,
-  ShieldHalf,
-  TriangleAlert,
-  Truck,
-} from "lucide-react";
-import { useTranslations } from "next-intl";
+import { Folder, LayoutDashboard } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
 import { SkyNavEntry, type SkyLinkProps, type SkyNavItem } from "@oba/ui/sky/app-shell";
-import {
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
-  SidebarMenu,
-} from "@oba/ui/sky/sidebar";
+import { SidebarGroup, SidebarGroupContent, SidebarMenu } from "@oba/ui/sky/sidebar";
 import { PageTreeNode } from "@/features/pages/components/page-tree-node";
 import { usePageTree } from "@/features/pages/hooks/use-pages";
-import { ancestorIds, findSectionRoot, pageIdFromPathname } from "@/features/pages/lib/page-tree";
+import {
+  ancestorIds,
+  pageIdFromPathname,
+  pageTitle,
+  spaceRoots,
+} from "@/features/pages/lib/page-tree";
 import { isLevelAtLeast, KalkanLevel } from "@/features/pages/schemas";
 import { useIsOrganizationMember } from "@/hooks/use-is-organization-admin";
 import { sectionHref } from "@/lib/routes";
-import { SECTION_GROUPS, type SectionSlug } from "@/lib/sections";
-
-type Icon = ComponentType<{ className?: string }>;
-
-/** The icon of each section in the menu. */
-const SECTION_ICONS: Record<SectionSlug, Icon> = {
-  isms: Layers,
-  suppliers: Truck,
-  assets: Boxes,
-  risks: TriangleAlert,
-  access: KeyRound,
-  expirations: CalendarClock,
-  controls: ShieldCheck,
-  policies: ScrollText,
-  evidence: FileCheck,
-  audits: ClipboardCheck,
-  "management-reviews": ClipboardList,
-  protection: ShieldHalf,
-  infrastructure: Server,
-  monitoring: Activity,
-  guides: BookOpen,
-  recommendations: Lightbulb,
-  laws: Scale,
-  incentives: HandCoins,
-};
 
 export type KalkanMenuProps = {
   /** The current path with the locale stripped, so it compares with the hrefs. */
@@ -70,15 +25,17 @@ export type KalkanMenuProps = {
 
 /**
  * Kalkan's menu inside the sky shell's floating panel: Overview, the
- * dashboard, as a plain link, then every section in its group as a page
- * tree. All trees read the one cached page tree query. They start folded:
- * on each navigation only the rows above the page in view open by
- * themselves, and a row the user opened stays open until closed. A section
- * whose root page does not exist, or is not visible to the reader, is a
- * plain link to the section. Labels are singular and routes plural.
+ * dashboard, as a plain link, then every space the reader can see as a page
+ * tree. A space is a root page, so the list is exactly the roots the cached
+ * page tree holds, in their root order, each named by its own title and
+ * drawn with the same icon: no space is known to the code. While the tree
+ * loads only Overview shows. The trees start folded: on each navigation only
+ * the rows above the page in view open by themselves, and a row the user
+ * opened stays open until closed.
  */
 export function KalkanMenu({ pathname, link }: KalkanMenuProps) {
   const t = useTranslations("sidebar");
+  const locale = useLocale();
   const isMember = useIsOrganizationMember();
   const pages = usePageTree().data?.data;
   // The rows the user opened, which stay open across navigation, and the rows
@@ -125,39 +82,31 @@ export function KalkanMenu({ pathname, link }: KalkanMenuProps) {
           </SidebarMenu>
         </SidebarGroupContent>
       </SidebarGroup>
-      {SECTION_GROUPS.map((group) => (
-        <SidebarGroup key={group.key} className="py-0">
-          <SidebarGroupLabel>{t(`groups.${group.key}`)}</SidebarGroupLabel>
+      {pages && (
+        <SidebarGroup className="py-0">
           <SidebarGroupContent>
             <SidebarMenu className="gap-0.5">
-              {group.slugs.map((slug: SectionSlug) => {
-                const item: SkyNavItem = {
-                  label: t(`sections.${slug}`),
-                  href: sectionHref(slug),
-                  icon: SECTION_ICONS[slug],
-                };
-                const root = pages ? findSectionRoot(pages, slug) : null;
-                if (!pages || !root) {
-                  return <SkyNavEntry key={slug} item={item} pathname={pathname} link={link} />;
-                }
-                return (
-                  <PageTreeNode
-                    key={slug}
-                    page={root}
-                    pages={pages}
-                    section={item}
-                    canEdit={isMember && isLevelAtLeast(root.level, KalkanLevel.EDIT)}
-                    openIds={openIds}
-                    onToggle={toggle}
-                    pathname={pathname}
-                    link={link}
-                  />
-                );
-              })}
+              {spaceRoots(pages).map((root) => (
+                <PageTreeNode
+                  key={root.id}
+                  page={root}
+                  pages={pages}
+                  section={{
+                    label: pageTitle(root, locale),
+                    href: sectionHref(root.slug),
+                    icon: Folder,
+                  }}
+                  canEdit={isMember && isLevelAtLeast(root.level, KalkanLevel.EDIT)}
+                  openIds={openIds}
+                  onToggle={toggle}
+                  pathname={pathname}
+                  link={link}
+                />
+              ))}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
-      ))}
+      )}
     </>
   );
 }

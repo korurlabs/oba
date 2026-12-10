@@ -5,31 +5,6 @@
   "sidebar": {
     "language": "Language",
     "overview": "Overview",
-    "groups": {
-      "isms": "ISMS",
-      "technology": "Technology",
-      "legal": "Legal"
-    },
-    "sections": {
-      "isms": "ISMS",
-      "suppliers": "Supplier",
-      "assets": "Asset",
-      "risks": "Risk",
-      "access": "Access",
-      "expirations": "Expiration",
-      "controls": "Control",
-      "policies": "Policy",
-      "evidence": "Evidence",
-      "audits": "Audit",
-      "management-reviews": "Management review",
-      "protection": "Protection",
-      "infrastructure": "Infrastructure",
-      "monitoring": "Monitoring",
-      "guides": "Guide",
-      "recommendations": "Recommendation",
-      "laws": "Law",
-      "incentives": "Incentive"
-    },
     "recent": "Recent",
     "trash": "Trash",
     "expand": "Show the pages of {name}",
@@ -61,13 +36,13 @@
     "action": "Open your account"
   },
   "sections": {
-    "loading": "Loading the section",
-    "loadError": "The section could not be loaded",
+    "loading": "Loading the space",
+    "loadError": "The space could not be loaded",
     "inTrash": {
-      "title": "This section is in the trash",
-      "description": "Its page was deleted {date} by {name}, with every page below it. Restore it to bring the section back.",
-      "descriptionUnknown": "Its page was deleted {date}, with every page below it. Restore it to bring the section back.",
-      "restore": "Restore section",
+      "title": "This space is in the trash",
+      "description": "Its page was deleted {date} by {name}, with every page below it. Restore it to bring the space back.",
+      "descriptionUnknown": "Its page was deleted {date}, with every page below it. Restore it to bring the space back.",
+      "restore": "Restore space",
       "loadError": "The trash could not be loaded"
     }
   },
@@ -112,11 +87,13 @@
   },
   "overview": {
     "title": "Overview",
-    "subtitle": "The sections of your compliance wiki and what changed last.",
-    "loading": "Loading the sections",
-    "loadError": "The sections could not be loaded",
-    "sectionsLabel": "Sections",
+    "subtitle": "The spaces of your compliance wiki and what changed last.",
+    "loading": "Loading the spaces",
+    "loadError": "The spaces could not be loaded",
+    "sectionsLabel": "Spaces",
     "pageCount": "{count, plural, =0 {No pages yet} one {# page} other {# pages}}",
+    "empty": "No space to show yet.",
+    "emptyHint": "Spaces you have access to show here.",
     "recentTitle": "Recent changes",
     "recentLoading": "Loading the recent changes",
     "recentLoadError": "The recent changes could not be loaded",

@@ -141,10 +141,10 @@ describe("section without a live root", () => {
   test("a root in the trash is offered for restore, under the root's title", () => {
     trashState = { data: [DELETED_ROOT] };
     const html = render();
-    expect(html).toContain("This section is in the trash");
+    expect(html).toContain("This space is in the trash");
     expect(html).toContain(">Policies<");
     expect(html).toContain("Ayla Demir");
-    expect(html).toContain("Restore section");
+    expect(html).toContain("Restore space");
     expect(html).not.toContain('href="/trash"');
     expect(html).not.toContain("Page not found");
   });
@@ -153,13 +153,13 @@ describe("section without a live root", () => {
     trashState = { data: [{ ...DELETED_ROOT, id: "other", path: "policies-old" }] };
     const html = render();
     expect(html).toContain("Page not found");
-    expect(html).not.toContain("This section is in the trash");
+    expect(html).not.toContain("This space is in the trash");
   });
 
   test("nothing is offered while the trash loads", () => {
     trashState = {};
     const html = render();
-    expect(html).toContain('aria-label="Loading the section"');
+    expect(html).toContain('aria-label="Loading the space"');
     expect(html).not.toContain("Page not found");
   });
 
