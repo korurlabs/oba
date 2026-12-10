@@ -1,0 +1,440 @@
+package com.korur.oba.apps.kaya.agentwork.validator;
+
+// 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+// 2. Third-party
+
+// 3. Java SDK
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewEvent;
+import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
+import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.connect.github.client.GithubClient;
+import com.korur.oba.connect.github.client.GithubReviewerClient;
+import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
+import com.korur.oba.connect.github.enums.GithubPullRequestState;
+import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
+import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.entity.embedded.UserAgentDetail;
+import com.korur.oba.shrine.identity.enums.UserKind;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
+
+@ExtendWith(MockitoExtension.class)
+class AgentReviewValidatorUnitTest {
+
+    private static final String REPOSITORY = "korurlabs/oba";
+    private static final int NUMBER = 42;
+    private static final String HEAD_SHA = "0123456789abcdef0123456789abcdef01234567";
+    private static final String OLDER_HEAD_SHA = "89abcdef0123456789abcdef0123456789abcdef";
+    private static final String AUTHOR_LOGIN = "octo-dev";
+
+    @Mock
+    private GithubClient githubClient;
+    @Mock
+    private GithubReviewerClient githubReviewerClient;
+    @Mock
+    private OrganizationMemberQueryService organizationMemberQueryService;
+    @Mock
+    private LoggingService loggingService;
+
+    private final UUID reviewerAgentId = UUID.randomUUID();
+    private final UUID organizationId = UUID.randomUUID();
+    private AgentReviewProperties properties;
+    private AgentReviewValidator validator;
+
+    @BeforeEach
+    void setUp() {
+        properties = new AgentReviewProperties();
+        properties.setAgentUserId(reviewerAgentId);
+        properties.setRepositories(List.of(" KorurLabs/Oba "));
+        validator = new AgentReviewValidator(githubClient, githubReviewerClient, organizationMemberQueryService,
+                properties, loggingService);
+    }
+
+    /** An agent of the organization with the given id. */
+    private User agent(UUID id) {
+        return User.builder().id(id).kind(UserKind.AGENT)
+                .agentDetail(UserAgentDetail.builder().organizationId(organizationId).build())
+                .build();
+    }
+
+    /** A pull request as GitHub reports it, opened by the given login. */
+    private static GithubPullRequestPayload pullRequest(GithubPullRequestState state, String authorLogin) {
+        return new GithubPullRequestPayload(NUMBER, "Build", state, authorLogin, Instant.parse("2026-12-10T08:00:00Z"),
+                "https://github.com/korurlabs/oba/pull/42", "feat/x", "main", HEAD_SHA, REPOSITORY, null, "main");
+    }
+
+    /** A membership holding the author's GitHub login. */
+    private static OrganizationMember member(OrganizationMemberRole role, OrganizationMemberStatus status) {
+        return OrganizationMember.builder().githubLogin(AUTHOR_LOGIN).role(role).status(status).build();
+    }
+
+    @Nested
+    @DisplayName("Allowing only the reviewer agent")
+    class EnsureReviewerAgent {
+
+        /** The configured agent may post. */
+        @Test
+        @DisplayName("The configured reviewer agent passes")
+        void configuredAgent_passes() {
+            // Act and Assert: the configured agent is accepted.
+            assertThatCode(() -> validator.ensureReviewerAgent(agent(reviewerAgentId))).doesNotThrowAnyException();
+        }
+
+        /** No other agent may speak for the reviewer account. */
+        @Test
+        @DisplayName("Another agent is refused with KAY_AGW_045 and no details")
+        void anotherAgent_isRefused() {
+            // Act: another agent of the organization asks.
+            ForbiddenException refusal = assertThrows(ForbiddenException.class,
+                    () -> validator.ensureReviewerAgent(agent(UUID.randomUUID())));
+
+            // Assert: the refusal names the reviewer rule and nothing else.
+            assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainKayaError.AGW_REVIEW_NOT_REVIEWER_AGENT.getCode());
+            assertThat(refusal.getErrorValues()).isNull();
+        }
+
+        /** A person is refused even when the configured id is theirs. */
+        @Test
+        @DisplayName("A person with the configured id is refused")
+        void personWithTheConfiguredId_isRefused() {
+            // Arrange: a person whose id was configured by mistake.
+            User person = User.builder().id(reviewerAgentId).kind(UserKind.HUMAN).build();
+
+            // Act and Assert: only an agent may post.
+            ForbiddenException refusal = assertThrows(ForbiddenException.class,
+                    () -> validator.ensureReviewerAgent(person));
+            assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainKayaError.AGW_REVIEW_NOT_REVIEWER_AGENT.getCode());
+        }
+
+        /** With no reviewer agent configured, every agent is refused. */
+        @Test
+        @DisplayName("Without a configured reviewer agent every agent is refused")
+        void noAgentConfigured_isRefused() {
+            // Arrange: the environment set no reviewer agent.
+            properties.setAgentUserId(null);
+
+            // Act and Assert: the agent is refused.
+            assertThrows(ForbiddenException.class, () -> validator.ensureReviewerAgent(agent(reviewerAgentId)));
+        }
+    }
+
+    @Nested
+    @DisplayName("Requiring the reviewer account's token")
+    class EnsureReviewerTokenConfigured {
+
+        /** A set token lets the review go on. */
+        @Test
+        @DisplayName("A configured token passes")
+        void tokenConfigured_passes() {
+            // Arrange: the token is set.
+            when(githubReviewerClient.isConfigured()).thenReturn(true);
+
+            // Act and Assert: the check passes.
+            assertThatCode(() -> validator.ensureReviewerTokenConfigured(REPOSITORY, NUMBER)).doesNotThrowAnyException();
+        }
+
+        /** A blank token is a server fault, refused as GitHub not configured. */
+        @Test
+        @DisplayName("A blank token is refused as GitHub not configured")
+        void blankToken_isRefusedAsNotConfigured() {
+            // Arrange: the token is blank.
+            when(githubReviewerClient.isConfigured()).thenReturn(false);
+
+            // Act: the token is checked.
+            InternalServerErrorException refusal = assertThrows(InternalServerErrorException.class,
+                    () -> validator.ensureReviewerTokenConfigured(REPOSITORY, NUMBER));
+
+            // Assert: the refusal names the missing configuration.
+            assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainGithubError.INT_GITHUB_NOT_CONFIGURED.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("Allowing only the repositories on the review list")
+    class EnsureRepositoryListed {
+
+        /** GitHub names are compared ignoring case, and the list's spelling is used from then on. */
+        @Test
+        @DisplayName("A listed repository in another case passes and comes back as the list spells it")
+        void listedInAnotherCase_returnsTheListSpelling() {
+            // Act: the repository is checked in lower case.
+            String repository = validator.ensureRepositoryListed(REPOSITORY);
+
+            // Assert: the list's spelling, trimmed, comes back.
+            assertThat(repository).isEqualTo("KorurLabs/Oba");
+        }
+
+        /** A repository off the list is refused with its name. */
+        @Test
+        @DisplayName("A repository off the list is refused with KAY_AGW_046 naming it")
+        void notListed_isRefusedNamingTheRepository() {
+            // Act: another repository is checked.
+            ValidationException refusal = assertThrows(ValidationException.class,
+                    () -> validator.ensureRepositoryListed("korurlabs/other"));
+
+            // Assert: the refusal names the repository.
+            assertThat(refusal.getErrorCode())
+                    .isEqualTo(ExceptionDomainKayaError.AGW_REVIEW_REPOSITORY_NOT_ALLOWED.getCode());
+            assertThat(refusal.getErrorValues()).isEqualTo(Map.of("repository", "korurlabs/other"));
+        }
+
+        /** An empty list refuses every repository. */
+        @Test
+        @DisplayName("An empty list refuses every repository")
+        void emptyList_refusesAll() {
+            // Arrange: the environment set no repositories.
+            properties.setRepositories(List.of());
+
+            // Act and Assert: the repository is refused.
+            assertThrows(ValidationException.class, () -> validator.ensureRepositoryListed(REPOSITORY));
+        }
+    }
+
+    @Nested
+    @DisplayName("Requiring the GitHub integration of the agent's organization")
+    class EnsureGithubEnabled {
+
+        /** The organization that owns the integration passes. */
+        @Test
+        @DisplayName("An organization with GitHub passes")
+        void enabled_passes() {
+            // Arrange: GitHub is connected for the organization.
+            when(githubClient.isEnabledFor(organizationId)).thenReturn(true);
+
+            // Act and Assert: the check passes.
+            assertThatCode(() -> validator.ensureGithubEnabled(organizationId)).doesNotThrowAnyException();
+        }
+
+        /** Any other organization is refused, so GitHub is never read for it. */
+        @Test
+        @DisplayName("An organization without GitHub is refused with KAY_AGW_040")
+        void notEnabled_isRefused() {
+            // Arrange: GitHub is not connected for the organization.
+            when(githubClient.isEnabledFor(organizationId)).thenReturn(false);
+
+            // Act: the organization is checked.
+            NotFoundException refusal = assertThrows(NotFoundException.class,
+                    () -> validator.ensureGithubEnabled(organizationId));
+
+            // Assert: the refusal names the missing connection.
+            assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainKayaError.AGW_GITHUB_NOT_CONFIGURED.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading the pull request from GitHub")
+    class EnsurePullRequestExists {
+
+        /** The pull request GitHub knows comes back as GitHub reported it. */
+        @Test
+        @DisplayName("A pull request GitHub knows is returned")
+        void found_returnsIt() {
+            // Arrange: GitHub knows the pull request.
+            GithubPullRequestPayload known = pullRequest(GithubPullRequestState.OPEN, AUTHOR_LOGIN);
+            when(githubClient.getPullRequest(REPOSITORY, NUMBER)).thenReturn(Optional.of(known));
+
+            // Act: the pull request is read.
+            GithubPullRequestPayload found = validator.ensurePullRequestExists(REPOSITORY, NUMBER);
+
+            // Assert: it is GitHub's.
+            assertThat(found).isEqualTo(known);
+        }
+
+        /** A pull request GitHub does not know is refused with the repository. */
+        @Test
+        @DisplayName("A pull request GitHub does not know is refused with KAY_AGW_042")
+        void missing_isRefused() {
+            // Arrange: GitHub has no such pull request.
+            when(githubClient.getPullRequest(REPOSITORY, NUMBER)).thenReturn(Optional.empty());
+
+            // Act: the pull request is read.
+            NotFoundException refusal = assertThrows(NotFoundException.class,
+                    () -> validator.ensurePullRequestExists(REPOSITORY, NUMBER));
+
+            // Assert: the refusal names the repository.
+            assertThat(refusal.getErrorCode())
+                    .isEqualTo(ExceptionDomainKayaError.AGW_GITHUB_PULL_REQUEST_NOT_FOUND.getCode());
+            assertThat(refusal.getErrorValues()).isEqualTo(Map.of("repository", REPOSITORY));
+        }
+    }
+
+    @Nested
+    @DisplayName("Requiring an open pull request")
+    class EnsurePullRequestOpen {
+
+        /** An open pull request, a draft included, may be reviewed. */
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = GithubPullRequestState.class, names = {"OPEN", "DRAFT"})
+        @DisplayName("An open or draft pull request passes")
+        void openOrDraft_passes(GithubPullRequestState state) {
+            // Act and Assert: the check passes.
+            assertThatCode(() -> validator.ensurePullRequestOpen(pullRequest(state, AUTHOR_LOGIN), REPOSITORY))
+                    .doesNotThrowAnyException();
+        }
+
+        /** A closed or merged pull request takes no review, and the refusal names its state. */
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = GithubPullRequestState.class, names = {"CLOSED", "MERGED"})
+        @DisplayName("A closed or merged pull request is refused with KAY_AGW_047 naming its state")
+        void closedOrMerged_isRefusedNamingTheState(GithubPullRequestState state) {
+            // Act: the pull request is checked.
+            ConflictException refusal = assertThrows(ConflictException.class,
+                    () -> validator.ensurePullRequestOpen(pullRequest(state, AUTHOR_LOGIN), REPOSITORY));
+
+            // Assert: the refusal names the state.
+            assertThat(refusal.getErrorCode())
+                    .isEqualTo(ExceptionDomainKayaError.AGW_REVIEW_PULL_REQUEST_NOT_OPEN.getCode());
+            assertThat(refusal.getErrorValues()).isEqualTo(Map.of("state", state.name()));
+        }
+    }
+
+    @Nested
+    @DisplayName("Approving only pull requests of active members")
+    class EnsureAuthorIsMemberForApproval {
+
+        /** A comment or a change request may go on any pull request, so no member is looked up. */
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = AgentReviewEvent.class, names = {"COMMENT", "REQUEST_CHANGES"})
+        @DisplayName("A comment or a change request passes for any author without a lookup")
+        void notAnApproval_passesWithoutLookup(AgentReviewEvent event) {
+            // Act and Assert: an outsider's pull request passes.
+            assertThatCode(() -> validator.ensureAuthorIsMemberForApproval(event,
+                    pullRequest(GithubPullRequestState.OPEN, "outsider"), organizationId, REPOSITORY))
+                    .doesNotThrowAnyException();
+            verifyNoInteractions(organizationMemberQueryService);
+        }
+
+        /** An active MEMBER's pull request may be approved. */
+        @Test
+        @DisplayName("An approval of an active member's pull request passes")
+        void approvalOfActiveMember_passes() {
+            // Arrange: the author's login is on an active membership.
+            when(organizationMemberQueryService.findMemberByGithubLogin(organizationId, AUTHOR_LOGIN))
+                    .thenReturn(Optional.of(member(OrganizationMemberRole.MEMBER, OrganizationMemberStatus.ACTIVE)));
+
+            // Act and Assert: the approval passes.
+            assertThatCode(() -> validator.ensureAuthorIsMemberForApproval(AgentReviewEvent.APPROVE,
+                    pullRequest(GithubPullRequestState.OPEN, AUTHOR_LOGIN), organizationId, REPOSITORY))
+                    .doesNotThrowAnyException();
+        }
+
+        /** An outsider's pull request gets no approval. */
+        @Test
+        @DisplayName("An approval of a pull request whose author is no member is refused with KAY_AGW_048")
+        void approvalOfOutsider_isRefused() {
+            // Arrange: no membership holds the login.
+            when(organizationMemberQueryService.findMemberByGithubLogin(organizationId, AUTHOR_LOGIN))
+                    .thenReturn(Optional.empty());
+
+            // Act: the approval is checked.
+            ForbiddenException refusal = assertThrows(ForbiddenException.class,
+                    () -> validator.ensureAuthorIsMemberForApproval(AgentReviewEvent.APPROVE,
+                            pullRequest(GithubPullRequestState.OPEN, AUTHOR_LOGIN), organizationId, REPOSITORY));
+
+            // Assert: the refusal names the author rule and nothing else.
+            assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainKayaError.AGW_REVIEW_AUTHOR_NOT_MEMBER.getCode());
+            assertThat(refusal.getErrorValues()).isNull();
+        }
+
+        /** A disabled membership no longer counts. */
+        @Test
+        @DisplayName("An approval of a disabled member's pull request is refused")
+        void approvalOfDisabledMember_isRefused() {
+            // Arrange: the login is on a disabled membership.
+            when(organizationMemberQueryService.findMemberByGithubLogin(organizationId, AUTHOR_LOGIN))
+                    .thenReturn(Optional.of(member(OrganizationMemberRole.ADMIN, OrganizationMemberStatus.DISABLED)));
+
+            // Act and Assert: the approval is refused.
+            assertThrows(ForbiddenException.class, () -> validator.ensureAuthorIsMemberForApproval(
+                    AgentReviewEvent.APPROVE, pullRequest(GithubPullRequestState.OPEN, AUTHOR_LOGIN), organizationId,
+                    REPOSITORY));
+        }
+
+        /** A guest is read-only in the organization, so a guest's pull request gets no approval. */
+        @Test
+        @DisplayName("An approval of a guest's pull request is refused")
+        void approvalOfGuest_isRefused() {
+            // Arrange: the login is on an active guest membership.
+            when(organizationMemberQueryService.findMemberByGithubLogin(organizationId, AUTHOR_LOGIN))
+                    .thenReturn(Optional.of(member(OrganizationMemberRole.GUEST, OrganizationMemberStatus.ACTIVE)));
+
+            // Act and Assert: the approval is refused.
+            assertThrows(ForbiddenException.class, () -> validator.ensureAuthorIsMemberForApproval(
+                    AgentReviewEvent.APPROVE, pullRequest(GithubPullRequestState.OPEN, AUTHOR_LOGIN), organizationId,
+                    REPOSITORY));
+        }
+
+        /** An author whose GitHub account is gone has no login and is no member. */
+        @Test
+        @DisplayName("An approval of a pull request without an author login is refused without a lookup")
+        void approvalWithoutAuthorLogin_isRefusedWithoutLookup() {
+            // Act: the approval is checked for a pull request of a deleted account.
+            assertThrows(ForbiddenException.class, () -> validator.ensureAuthorIsMemberForApproval(
+                    AgentReviewEvent.APPROVE, pullRequest(GithubPullRequestState.OPEN, null), organizationId,
+                    REPOSITORY));
+
+            // Assert: no member was looked up for a missing login.
+            verifyNoInteractions(organizationMemberQueryService);
+        }
+    }
+
+    @Nested
+    @DisplayName("Requiring the head the review was written on")
+    class EnsureHeadCurrent {
+
+        /** The head the agent read is still the head. */
+        @Test
+        @DisplayName("The current head passes")
+        void currentHead_passes() {
+            // Act and Assert: the check passes.
+            assertThatCode(() -> validator.ensureHeadCurrent(pullRequest(GithubPullRequestState.OPEN, AUTHOR_LOGIN),
+                    HEAD_SHA, REPOSITORY)).doesNotThrowAnyException();
+        }
+
+        /** A newer head was not reviewed, and the refusal names both commits. */
+        @Test
+        @DisplayName("A moved head is refused with KAY_AGW_049 naming both commits")
+        void movedHead_isRefusedNamingBothCommits() {
+            // Act: the review names an older head than GitHub reports.
+            ConflictException refusal = assertThrows(ConflictException.class,
+                    () -> validator.ensureHeadCurrent(pullRequest(GithubPullRequestState.OPEN, AUTHOR_LOGIN),
+                            OLDER_HEAD_SHA, REPOSITORY));
+
+            // Assert: the refusal names the review's head and the current head.
+            assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainKayaError.AGW_REVIEW_HEAD_MOVED.getCode());
+            assertThat(refusal.getErrorValues())
+                    .isEqualTo(Map.of("headSha", OLDER_HEAD_SHA, "currentHeadSha", HEAD_SHA));
+        }
+    }
+}

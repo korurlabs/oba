@@ -3,6 +3,7 @@ package com.korur.oba.connect.github.config;
 // 1. Framework-level
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -25,6 +26,9 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 // 4. Internal
+import com.korur.oba.connect.github.client.GithubReviewerClient;
+import com.korur.oba.connect.github.mapper.GithubPayloadMapperImpl;
+import com.korur.oba.connect.github.properties.GithubReviewerProperties;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
@@ -107,5 +111,39 @@ class GithubConfigUnitTest {
         assertThat(answer.getHeaders().getLocation()).isEqualTo(downloadLocation());
         assertThat(apiRequests).containsExactly("Bearer " + TOKEN);
         assertThat(downloadRequests).isEmpty();
+    }
+
+    /** Without the environment's token the reviewer client is built but posts nothing. */
+    @Test
+    @DisplayName("A blank reviewer token builds a reviewer client that reports itself unconfigured")
+    void githubReviewerClient_blankToken_isNotConfigured() {
+        // Arrange: the environment left the token empty, its default.
+        GithubConfig config = new GithubConfig(loggingService);
+        GithubReviewerProperties properties = config.githubReviewerProperties();
+        properties.setToken("");
+
+        // Act: the reviewer client is built.
+        GithubReviewerClient client = config.githubReviewerClient(RestClient.builder(), properties,
+                new GithubPayloadMapperImpl());
+
+        // Assert: agent reviews stay off.
+        assertThat(client.isConfigured()).isFalse();
+    }
+
+    /** The environment's token turns the reviewer client on. */
+    @Test
+    @DisplayName("A set reviewer token builds a configured reviewer client")
+    void githubReviewerClient_tokenSet_isConfigured() {
+        // Arrange: the environment set the reviewer account's token.
+        GithubConfig config = new GithubConfig(loggingService);
+        GithubReviewerProperties properties = config.githubReviewerProperties();
+        properties.setToken("ghp_reviewer0123456789");
+
+        // Act: the reviewer client is built.
+        GithubReviewerClient client = config.githubReviewerClient(RestClient.builder(), properties,
+                new GithubPayloadMapperImpl());
+
+        // Assert: agent reviews can be posted.
+        assertThat(client.isConfigured()).isTrue();
     }
 }
