@@ -25,10 +25,13 @@ public interface AgentReviewService {
      * organization, the pull request and that it is open, the author's membership, the head.
      * Nothing is posted unless every check passes.
      *
+     * After GitHub accepted an approval of a pull request an agent run opened, GitHub's auto-merge is turned on
+     * for the approved head. Its outcome is part of the answer and never fails the post.
+     *
      * @param user    the caller, the reviewer agent through its machine token
      * @param request the repository, the pull request number, the head the review was written on, the event and
      *                the text
-     * @return the review GitHub stored
+     * @return the review GitHub stored, with what became of auto-merge
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException
      *         AGW_REVIEW_NOT_REVIEWER_AGENT for any caller but the reviewer agent; AGW_REVIEW_AUTHOR_NOT_MEMBER for
      *         a pull request whose author is no active member of the agent's organization

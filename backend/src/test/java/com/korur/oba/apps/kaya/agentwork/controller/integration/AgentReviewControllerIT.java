@@ -117,9 +117,11 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.reviewId").value(80))
                 .andExpect(jsonPath("$.data.state").value("APPROVED"))
-                .andExpect(jsonPath("$.data.url").value(REVIEW_URL));
+                .andExpect(jsonPath("$.data.url").value(REVIEW_URL))
+                .andExpect(jsonPath("$.data.autoMerge").value("NOT_REQUESTED"));
 
-        // Assert: the review went to GitHub on the head, with the event and the text.
+        // Assert: the review went to GitHub on the head, with the event and the text; no agent run opened the pull
+        // request, so auto-merge was not asked for.
         verify(githubReviewerClient).createReview(APPROVAL_REPOSITORY, number, HEAD_SHA, "APPROVE",
                 "src/App.java:3 looks right");
     }

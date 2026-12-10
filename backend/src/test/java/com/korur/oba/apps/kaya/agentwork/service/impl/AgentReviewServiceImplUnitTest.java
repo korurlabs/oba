@@ -12,8 +12,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -21,20 +25,25 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentReviewPostRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentReviewResponse;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewAutoMerge;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewEvent;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapperImpl;
+import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.dto.GithubReviewPayload;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
+import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserAgentDetail;
@@ -49,11 +58,14 @@ class AgentReviewServiceImplUnitTest {
     private static final String HEAD_SHA = "0123456789abcdef0123456789abcdef01234567";
     private static final String BODY = "backend/src/Foo.java:12 the null check is missing";
     private static final String REVIEW_URL = "https://github.com/korurlabs/oba/pull/42#pullrequestreview-80";
+    private static final String NODE_ID = "PR_kwDOAbc42";
 
     @Mock
     private AgentReviewValidator agentReviewValidator;
     @Mock
     private GithubReviewerClient githubReviewerClient;
+    @Mock
+    private AgentPullRequestRepository agentPullRequestRepository;
     @Mock
     private LoggingService loggingService;
 
@@ -64,14 +76,24 @@ class AgentReviewServiceImplUnitTest {
             new AgentReviewPostRequest(REQUESTED_REPOSITORY, NUMBER, HEAD_SHA, AgentReviewEvent.APPROVE, BODY);
     private final GithubPullRequestPayload pullRequest = new GithubPullRequestPayload(NUMBER, "Build",
             GithubPullRequestState.OPEN, "octo-dev", "MEMBER", Instant.parse("2026-12-10T08:00:00Z"),
-            "https://github.com/korurlabs/oba/pull/42", "feat/x", "main", HEAD_SHA, LISTED_REPOSITORY, null, "main", null);
+            "https://github.com/korurlabs/oba/pull/42", "feat/x", "main", HEAD_SHA, LISTED_REPOSITORY, null, "main",
+            NODE_ID);
 
     private AgentReviewServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new AgentReviewServiceImpl(agentReviewValidator, githubReviewerClient, new AgentRunMapperImpl(),
-                loggingService);
+        service = new AgentReviewServiceImpl(agentReviewValidator, githubReviewerClient, agentPullRequestRepository,
+                new AgentRunMapperImpl(), loggingService);
+    }
+
+    /** Every check passes, and GitHub stores the review with the event and in the state given. */
+    private void everyCheckPassesAndGithubStoresTheReview(String event, String state) {
+        when(agentReviewValidator.ensureRepositoryListed(REQUESTED_REPOSITORY)).thenReturn(LISTED_REPOSITORY);
+        when(agentReviewValidator.ensurePullRequestExists(LISTED_REPOSITORY, NUMBER)).thenReturn(pullRequest);
+        when(githubReviewerClient.createReview(LISTED_REPOSITORY, NUMBER, HEAD_SHA, event, BODY))
+                .thenReturn(new GithubReviewPayload(80L, "reviewer-agent-1", "User", state, BODY, HEAD_SHA,
+                        REVIEW_URL, Instant.parse("2026-12-10T10:00:00Z")));
     }
 
     @Nested
@@ -83,16 +105,13 @@ class AgentReviewServiceImplUnitTest {
         @DisplayName("All checks pass in order, the review is posted once on the listed repository and returned")
         void allChecksPass_postsOnceAfterTheChecksAndReturnsTheReview() {
             // Arrange: every check passes and GitHub stores the approval.
-            when(agentReviewValidator.ensureRepositoryListed(REQUESTED_REPOSITORY)).thenReturn(LISTED_REPOSITORY);
-            when(agentReviewValidator.ensurePullRequestExists(LISTED_REPOSITORY, NUMBER)).thenReturn(pullRequest);
-            when(githubReviewerClient.createReview(LISTED_REPOSITORY, NUMBER, HEAD_SHA, "APPROVE", BODY))
-                    .thenReturn(new GithubReviewPayload(80L, "reviewer-agent-1", "User", "APPROVED", BODY, HEAD_SHA,
-                            REVIEW_URL, Instant.parse("2026-12-10T10:00:00Z")));
+            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
 
             // Act: the agent posts its approval.
             AgentReviewResponse response = service.post(agent, request);
 
-            // Assert: the checks ran in the documented order before the post, and the review came back.
+            // Assert: the checks ran in the documented order before the post, and the review came back; no agent run
+            // opened this pull request, so auto-merge was not asked for.
             InOrder order = inOrder(agentReviewValidator, githubReviewerClient);
             order.verify(agentReviewValidator).ensureReviewerAgent(agent);
             order.verify(agentReviewValidator).ensureReviewerTokenConfigured(REQUESTED_REPOSITORY, NUMBER);
@@ -103,7 +122,85 @@ class AgentReviewServiceImplUnitTest {
             order.verify(agentReviewValidator).ensureAuthorIsMember(pullRequest, organizationId, LISTED_REPOSITORY);
             order.verify(agentReviewValidator).ensureHeadCurrent(pullRequest, HEAD_SHA, LISTED_REPOSITORY);
             order.verify(githubReviewerClient).createReview(LISTED_REPOSITORY, NUMBER, HEAD_SHA, "APPROVE", BODY);
-            assertThat(response).isEqualTo(new AgentReviewResponse(80L, "APPROVED", REVIEW_URL));
+            assertThat(response).isEqualTo(new AgentReviewResponse(80L, "APPROVED", REVIEW_URL,
+                    AgentReviewAutoMerge.NOT_REQUESTED));
+        }
+
+        /** An approved pull request of an agent run is merged by GitHub once its rules pass. */
+        @Test
+        @DisplayName("An approval of a pull request an agent run opened turns on auto-merge for the approved head")
+        void approvalOfAgentPullRequest_enablesAutoMergeOnTheApprovedHead() {
+            // Arrange: GitHub stores the approval, and an agent run opened the pull request.
+            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+            when(agentPullRequestRepository.findIdOf(organizationId, LISTED_REPOSITORY, NUMBER))
+                    .thenReturn(Optional.of(UUID.randomUUID()));
+
+            // Act: the agent posts its approval.
+            AgentReviewResponse response = service.post(agent, request);
+
+            // Assert: auto-merge was turned on for the pull request's node at the approved head, after the review.
+            InOrder order = inOrder(githubReviewerClient);
+            order.verify(githubReviewerClient).createReview(LISTED_REPOSITORY, NUMBER, HEAD_SHA, "APPROVE", BODY);
+            order.verify(githubReviewerClient).enableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID, HEAD_SHA);
+            assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.ENABLED);
+        }
+
+        /** A request for changes asks for no merge, so agent pull requests are not even looked up. */
+        @Test
+        @DisplayName("A request for changes does not ask for auto-merge")
+        void requestForChanges_doesNotAskForAutoMerge() {
+            // Arrange: GitHub stores a request for changes.
+            everyCheckPassesAndGithubStoresTheReview("REQUEST_CHANGES", "CHANGES_REQUESTED");
+            AgentReviewPostRequest requestForChanges = new AgentReviewPostRequest(REQUESTED_REPOSITORY, NUMBER,
+                    HEAD_SHA, AgentReviewEvent.REQUEST_CHANGES, BODY);
+
+            // Act: the agent posts its request for changes.
+            AgentReviewResponse response = service.post(agent, requestForChanges);
+
+            // Assert: the review is answered, auto-merge was not asked for, and no agent pull request was looked up.
+            assertThat(response.reviewId()).isEqualTo(80L);
+            assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.NOT_REQUESTED);
+            verify(githubReviewerClient, never()).enableAutoMerge(any(), anyInt(), any(), any());
+            verifyNoInteractions(agentPullRequestRepository);
+        }
+
+        /** A person's own pull request stays theirs to merge, even with the reviewer agent's approval. */
+        @Test
+        @DisplayName("An approval of a pull request no agent run opened does not ask for auto-merge")
+        void approvalOfPullRequestNoAgentRunOpened_doesNotAskForAutoMerge() {
+            // Arrange: GitHub stores the approval, and no agent run opened the pull request.
+            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+            when(agentPullRequestRepository.findIdOf(organizationId, LISTED_REPOSITORY, NUMBER))
+                    .thenReturn(Optional.empty());
+
+            // Act: the agent posts its approval.
+            AgentReviewResponse response = service.post(agent, request);
+
+            // Assert: auto-merge was not asked for.
+            assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.NOT_REQUESTED);
+            verify(githubReviewerClient, never()).enableAutoMerge(any(), anyInt(), any(), any());
+        }
+
+        /**
+         * The client fails the same way for a GraphQL answer with errors and for a server error, so one failure
+         * stands for both; the review already posted must not be reported as failed.
+         */
+        @Test
+        @DisplayName("When GitHub does not turn on auto-merge, the review is still answered as posted, with FAILED")
+        void autoMergeRefused_answersThePostedReviewWithFailed() {
+            // Arrange: GitHub stores the approval of an agent's pull request, then refuses auto-merge.
+            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+            when(agentPullRequestRepository.findIdOf(organizationId, LISTED_REPOSITORY, NUMBER))
+                    .thenReturn(Optional.of(UUID.randomUUID()));
+            doThrow(new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE))
+                    .when(githubReviewerClient).enableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID, HEAD_SHA);
+
+            // Act: the agent posts its approval.
+            AgentReviewResponse response = service.post(agent, request);
+
+            // Assert: the posted review comes back, and auto-merge is reported as failed.
+            assertThat(response).isEqualTo(new AgentReviewResponse(80L, "APPROVED", REVIEW_URL,
+                    AgentReviewAutoMerge.FAILED));
         }
 
         /** A refused caller reaches neither GitHub nor the reviewer account. */
