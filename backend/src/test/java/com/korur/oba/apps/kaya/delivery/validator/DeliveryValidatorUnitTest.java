@@ -31,9 +31,6 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -75,6 +72,11 @@ class DeliveryValidatorUnitTest {
         return owners;
     }
 
+    /** Where the release delivers a pack: at the root, or in a mounted folder. */
+    private static PackVersionEntry deliveredAt(Pack pack, String folder) {
+        return new PackVersionEntry(pack.getId(), UUID.randomUUID(), folder);
+    }
+
     private static ProposalFileRequest proposedFile(String path) {
         return new ProposalFileRequest(path, FileMode.FILE, FileEncoding.UTF_8, "# Rule\n", null, null);
     }
@@ -106,98 +108,155 @@ class DeliveryValidatorUnitTest {
     }
 
     @Nested
-    @DisplayName("Refusing a proposal into a pack that cannot hold its paths")
-    class EnsureTargetPackHoldsPaths {
+    @DisplayName("Refusing a receiving pack the release does not deliver")
+    class EnsureReceivingPackIsDeliveredToThisRepository {
 
         @Test
-        @DisplayName("Without a named pack there is nothing to check")
-        void noTargetPack_passesWithoutReadingAPack() {
-            // Arrange: a release that composes korur, and a rule korur delivered.
+        @DisplayName("Without a receiving pack there is nothing to check")
+        void noReceivingPack_passesWithoutReadingAPack() {
+            // Arrange: a release that delivers korur, and a rule korur delivered.
             Release release = releaseComposing(korur.getId());
 
-            // Act and Assert: a proposal that names no pack passes without a lookup.
-            assertDoesNotThrow(() -> validator.ensureTargetPackHoldsPaths(organizationId, null, release,
-                    pathOwnedBy(RULE, korur.getId())));
+            // Act: a proposal that names no receiving pack.
+            PackVersionEntry receivingPackInTheRelease = validator.ensureReceivingPackIsDeliveredToThisRepository(
+                    organizationId, null, release, pathOwnedBy(RULE, korur.getId()));
+
+            // Assert: it passes with no receiving pack and without a lookup.
+            assertNull(receivingPackInTheRelease);
             verifyNoInteractions(packQueryService);
         }
 
         @Test
-        @DisplayName("A pack the release does not compose is refused for every path, an unknown pack too")
-        void targetNotComposed_isRefused() {
-            // Arrange: the release composes only korur; oba is a child of korur but not composed.
+        @DisplayName("A pack the release does not deliver is refused for every file, an unknown pack too")
+        void receivingPackNotDelivered_isRefused() {
+            // Arrange: the release delivers only korur; oba is a child of korur but not delivered.
             Release release = releaseComposing(korur.getId());
 
             // Act: a member proposes korur's rule into oba.
             ValidationException refusal = assertThrows(ValidationException.class,
-                    () -> validator.ensureTargetPackHoldsPaths(organizationId, oba.getId(), release,
-                            pathOwnedBy(RULE, korur.getId())));
+                    () -> validator.ensureReceivingPackIsDeliveredToThisRepository(organizationId, oba.getId(),
+                            release, pathOwnedBy(RULE, korur.getId())));
 
-            // Assert: the refusal names the target and the path under its delivering pack.
+            // Assert: the refusal names the receiving pack and the file under the pack that delivered it.
             assertEquals("KAY_CFG_040", refusal.getErrorCode());
             assertEquals(oba.getId().toString(), refusal.getErrorValues().get("targetPackId"));
             assertEquals(Map.of(korur.getId().toString(), List.of(RULE)), refusal.getErrorValues().get("owners"));
-            // Assert: the pack's chain is never read, so a pack the organization lacks is no 404.
-            verify(packQueryService, never()).getChain(any(), any());
+            // Assert: no pack is read, so a pack the organization lacks is no 404.
+            verifyNoInteractions(packQueryService);
         }
 
         @Test
-        @DisplayName("A pack that is not below the delivering pack cannot take its file")
-        void targetNotADescendant_isRefused() {
-            // Arrange: the release composes korur and kagi side by side; kagi delivered the rule.
+        @DisplayName("A delivered receiving pack passes with where the release delivers it")
+        void receivingPackDelivered_passesWithItsPlace() {
+            // Arrange: the release delivers korur and its child oba.
+            Release release = releaseComposing(korur.getId(), oba.getId());
+
+            // Act: a member proposes korur's rule into oba.
+            PackVersionEntry receivingPackInTheRelease = validator.ensureReceivingPackIsDeliveredToThisRepository(
+                    organizationId, oba.getId(), release, pathOwnedBy(RULE, korur.getId()));
+
+            // Assert: the answer is oba's place in the release.
+            assertEquals(oba.getId(), receivingPackInTheRelease.packId());
+        }
+    }
+
+    @Nested
+    @DisplayName("Refusing a receiving pack that does not inherit the files it would override")
+    class EnsureReceivingPackInheritsEveryFileItWouldOverride {
+
+        @Test
+        @DisplayName("Without a receiving pack there is nothing to check")
+        void noReceivingPack_passesWithoutReadingAPack() {
+            // Act and Assert: a proposal that names no receiving pack passes without a lookup.
+            assertDoesNotThrow(() -> validator.ensureReceivingPackInheritsEveryFileItWouldOverride(organizationId,
+                    null, releaseComposing(korur.getId()), pathOwnedBy(RULE, korur.getId())));
+            verifyNoInteractions(packQueryService);
+        }
+
+        @Test
+        @DisplayName("A pack that does not inherit from the pack that delivered the file cannot override it")
+        void receivingPackNotBelowThePackThatDelivered_isRefused() {
+            // Arrange: the release delivers korur and kagi side by side; kagi delivered the rule.
             Pack kagi = Pack.builder().id(UUID.randomUUID()).organizationId(organizationId).name("kagi").build();
             Release release = releaseComposing(korur.getId(), kagi.getId());
             when(packQueryService.getChain(organizationId, korur.getId())).thenReturn(List.of(korur));
 
             // Act: a member proposes kagi's rule into korur.
             ValidationException refusal = assertThrows(ValidationException.class,
-                    () -> validator.ensureTargetPackHoldsPaths(organizationId, korur.getId(), release,
-                            pathOwnedBy(RULE, kagi.getId())));
+                    () -> validator.ensureReceivingPackInheritsEveryFileItWouldOverride(organizationId,
+                            deliveredAt(korur, null), release, pathOwnedBy(RULE, kagi.getId())));
 
-            // Assert: the rule is refused under kagi, the pack that holds it.
+            // Assert: the rule is refused under kagi, the pack that delivered it.
             assertEquals("KAY_CFG_040", refusal.getErrorCode());
+            assertEquals(korur.getId().toString(), refusal.getErrorValues().get("targetPackId"));
             assertEquals(Map.of(kagi.getId().toString(), List.of(RULE)), refusal.getErrorValues().get("owners"));
         }
 
         @Test
-        @DisplayName("The delivering pack itself may be named")
-        void targetIsTheDeliveringPack_passes() {
-            // Arrange: the release composes korur, which delivered the rule.
-            Release release = releaseComposing(korur.getId());
+        @DisplayName("The pack that delivered the file may receive it")
+        void receivingPackDeliveredTheFile_passes() {
+            // Arrange: korur delivered the rule.
             when(packQueryService.getChain(organizationId, korur.getId())).thenReturn(List.of(korur));
 
             // Act and Assert: proposing the rule into korur passes.
-            assertDoesNotThrow(() -> validator.ensureTargetPackHoldsPaths(organizationId, korur.getId(), release,
-                    pathOwnedBy(RULE, korur.getId())));
+            assertDoesNotThrow(() -> validator.ensureReceivingPackInheritsEveryFileItWouldOverride(organizationId,
+                    deliveredAt(korur, null), releaseComposing(korur.getId()), pathOwnedBy(RULE, korur.getId())));
         }
 
         @Test
-        @DisplayName("A child of the delivering pack may override its file")
-        void targetIsAChildOfTheDeliveringPack_passes() {
-            // Arrange: the release composes korur and its child oba; korur delivered the rule.
-            Release release = releaseComposing(korur.getId(), oba.getId());
+        @DisplayName("A child of the pack that delivered the file may override it")
+        void receivingPackIsAChildOfThePackThatDelivered_passes() {
+            // Arrange: oba inherits from korur, which delivered the rule.
             when(packQueryService.getChain(organizationId, oba.getId())).thenReturn(List.of(oba, korur));
 
             // Act and Assert: proposing korur's rule into oba passes.
-            assertDoesNotThrow(() -> validator.ensureTargetPackHoldsPaths(organizationId, oba.getId(), release,
+            assertDoesNotThrow(() -> validator.ensureReceivingPackInheritsEveryFileItWouldOverride(organizationId,
+                    deliveredAt(oba, null), releaseComposing(korur.getId(), oba.getId()),
                     pathOwnedBy(RULE, korur.getId())));
+        }
+    }
+
+    @Nested
+    @DisplayName("Refusing files outside a mounted receiving pack's folder")
+    class EnsureNewFilesLieInsideTheReceivingPacksFolder {
+
+        @Test
+        @DisplayName("A receiving pack at the repository root takes a new file at the root")
+        void receivingPackAtTheRoot_takesANewFileAtTheRoot() {
+            // Act and Assert: a new rule at the root goes to korur at the root without a lookup.
+            assertDoesNotThrow(() -> validator.ensureNewFilesLieInsideTheReceivingPacksFolder(organizationId,
+                    deliveredAt(korur, null), releaseComposing(korur.getId()),
+                    pathOwnedBy(".agents/rules/new.md", null)));
+            verifyNoInteractions(packQueryService);
         }
 
         @Test
-        @DisplayName("A mounted pack cannot take a new path that belongs at the repository root")
-        void mountedTargetForANewRootPath_isRefused() {
-            // Arrange: oba is mounted at projects/oba; the new rule lies in no mounted namespace.
-            Release release = Release.builder().id(UUID.randomUUID()).manifest(List.of())
-                    .packVersions(List.of(new PackVersionEntry(oba.getId(), UUID.randomUUID(), "projects/oba"))).build();
-            when(packQueryService.getChain(organizationId, oba.getId())).thenReturn(List.of(oba));
+        @DisplayName("A mounted receiving pack cannot take a new file that belongs at the repository root")
+        void mountedReceivingPackForANewFileAtTheRoot_isRefused() {
+            // Arrange: oba is mounted at projects/oba; the new rule lies outside its folder.
             when(packQueryService.getEntityById(organizationId, oba.getId())).thenReturn(oba);
 
             // Act: a member proposes the new rule into the mounted pack.
             ValidationException refusal = assertThrows(ValidationException.class,
-                    () -> validator.ensureTargetPackHoldsPaths(organizationId, oba.getId(), release,
+                    () -> validator.ensureNewFilesLieInsideTheReceivingPacksFolder(organizationId,
+                            deliveredAt(oba, "projects/oba"), releaseComposing(oba.getId()),
                             pathOwnedBy(".agents/rules/new.md", null)));
 
-            // Assert: the path is refused as one that belongs at the root.
+            // Assert: the file is refused as one that belongs at the root.
+            assertEquals("KAY_CFG_040", refusal.getErrorCode());
             assertEquals(Map.of("root", List.of(".agents/rules/new.md")), refusal.getErrorValues().get("owners"));
+        }
+
+        @Test
+        @DisplayName("A mounted receiving pack takes a file inside its own folder")
+        void mountedReceivingPackForAFileInsideItsFolder_passes() {
+            // Arrange: oba is mounted at projects/oba and holds its folder's AGENTS.md.
+            when(packQueryService.getEntityById(organizationId, oba.getId())).thenReturn(oba);
+
+            // Act and Assert: proposing the folder's AGENTS.md into oba passes.
+            assertDoesNotThrow(() -> validator.ensureNewFilesLieInsideTheReceivingPacksFolder(organizationId,
+                    deliveredAt(oba, "projects/oba"), releaseComposing(oba.getId()),
+                    pathOwnedBy("projects/oba/AGENTS.md", oba.getId())));
         }
     }
 

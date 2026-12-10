@@ -31,21 +31,22 @@ public interface DeliveryProposalService {
      * deepest pack the repository composes at its root. A mounted pack's folder AGENTS.md is stored
      * as AGENTS.md.
      *
-     * A request that names a target pack sends every path to that pack instead, so a child pack
-     * overrides a file its parent pack delivers. The release must compose the target, at the root
-     * or in a mount folder; each delivered path must come from the target or a parent of it; a new
-     * path must be one the target could hold (a root pack, or the mounted pack whose namespace holds
-     * it); and a mounted target holds only paths of its namespace. A target the organization does not
-     * have is not composed either, so it is refused the same way. An overridden path is checked for
-     * staleness against no file in the target, and the draft records the delivering pack's version
-     * as the base the reviewer compares with.
+     * A request that names a receiving pack (the targetPackId field) sends every path to that pack
+     * instead, so a child pack overrides a file its parent pack delivers. Three checks hold, each refused
+     * with KAY_CFG_040: the release the checkout was edited on delivers the receiving pack, at the root
+     * or in a mounted folder (a pack the organization does not have is not delivered either, so it is
+     * refused the same way); the receiving pack inherits every file it would override, that is each
+     * file comes from the receiving pack or one of its parent packs; and a mounted receiving pack takes
+     * only files inside its own folder, never a new file at the repository root. An overridden path is
+     * checked for a meanwhile change against no file in the receiving pack, and the draft records the
+     * delivering pack's version as the base the reviewer compares with.
      *
      * The machine token chain has already refused a token whose user no longer acts in the
      * organization with the Kaya app, so the user of the token is the proposer. An agent is refused
      * before anything is looked up or written.
      *
      * @param principal the machine token's principal
-     * @param request   the remote, the release number, the reason, the files and the optional target pack
+     * @param request   the remote, the release number, the reason, the files and the optional receiving pack
      * @return the proposal in review with its review page
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 when the
      *         user of the token is an agent
@@ -53,7 +54,7 @@ public interface DeliveryProposalService {
      *         unknown repository or release number
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_CFG_019 when
      *         the paths come from several packs (errorValues owners), or a new path has no single
-     *         deepest root pack (errorValues candidates), KAY_CFG_040 when the target pack cannot hold
+     *         deepest root pack (errorValues candidates), KAY_CFG_040 when the receiving pack cannot take
      *         the paths (errorValues targetPackId and owners, the refused paths by the pack that holds
      *         them now or root), GEN_VAL_001 for a path named twice, and
      *         the refusals of {@link com.korur.oba.apps.kaya.version.service.VersionService#propose}

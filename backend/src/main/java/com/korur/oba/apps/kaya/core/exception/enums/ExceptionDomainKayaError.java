@@ -89,7 +89,7 @@ public enum ExceptionDomainKayaError implements ExceptionDomainError {
     SEED_PARENT_FIXED("KAY_CFG_033", "The pack exists with another parent.", ExceptionCategory.STA),
     // delivery
     DELIVERY_PROPOSAL_SPANS_OWNERS("KAY_CFG_019", "A proposal changes the paths of one pack only; these paths come from several.", ExceptionCategory.VAL),
-    DELIVERY_PROPOSAL_TARGET_PACK_REFUSED("KAY_CFG_040", "The chosen pack cannot hold these paths: it is not composed in the release, or it is neither the pack that delivers them nor a child of it.", ExceptionCategory.VAL),
+    DELIVERY_PROPOSAL_TARGET_PACK_REFUSED("KAY_CFG_040", "The receiving pack cannot take these files: the release does not deliver it, it does not inherit them from a parent pack, or they lie outside its folder.", ExceptionCategory.VAL),
     // render
     RENDER_INVALID_FILE("KAY_CFG_027", "The file cannot be read: its frontmatter, JSON or YAML is invalid, or a typed field is missing or of the wrong type.", ExceptionCategory.VAL),
     RENDER_NOT_DELIVERABLE("KAY_CFG_028", "No file kind accepts this path, so Kaya does not deliver it.", ExceptionCategory.VAL),
