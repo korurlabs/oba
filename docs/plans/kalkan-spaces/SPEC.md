@@ -39,7 +39,7 @@ US-4 As an OWNER or ADMIN, I want to move a root under a page of another space, 
 ```
 - [ ] `PATCH /kalkan/pages/{rootId}/position` with a `parentId` makes the root a child: its subtree follows, `root_id` of every descendant (deleted ones too) becomes the target's root.
 - [ ] Every live grant on the moved root is revoked; each of those users ends with the higher of their moved-root level and their target-root level as a live grant on the target root.
-- [ ] Caller below ADMIN: 403 KLK_SEC_001 (role ADMIN). Below MANAGE on the moved root or the target root: 403 KLK_SEC_001; hidden: 404 KLK_NOT_001.
+- [ ] MANAGE on the moved root is checked first, then the ADMIN role: a hidden root answers 404 KLK_NOT_001; a caller below MANAGE gets 403 KLK_SEC_001 (`level=MANAGE`), also when not ADMIN; a MANAGE holder below ADMIN gets 403 KLK_SEC_001 (`role=ADMIN`). Below MANAGE on the target root: 403 KLK_SEC_001; hidden: 404 KLK_NOT_001.
 - [ ] Target in the root's own subtree: 422 KLK_VAL_004 `OWN_SUBTREE`; deeper than 10: `TOO_DEEP`; slug taken under the target: 409 KLK_STA_001; stale version: 409 KLK_STA_002. Nothing changes on any refusal.
 - [ ] A page to the top (`PAGE_TO_TOP`) is still refused.
 
@@ -196,4 +196,4 @@ Risks: upload bundles still targeting old root paths (section 6). `kalkan_key.go
 
 ## Revisions
 
-None.
+- US-4 and 4.5: the access checks of a root move run MANAGE on the moved root first, then the ADMIN role, so a hidden root answers 404 and does not reveal that it exists; a non-admin below MANAGE gets `level=MANAGE`, not `role=ADMIN`.

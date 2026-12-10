@@ -176,6 +176,75 @@ class KalkanPermissionServiceImplUnitTest {
     }
 
     @Nested
+    class MergeIntoRoot {
+
+        private final KalkanPage targetRoot = KalkanMocks.root(organizationId, "company");
+
+        private KalkanPagePermission heldOn(KalkanPage page, User user, KalkanLevel level) {
+            KalkanPagePermission permission = live(user, level);
+            permission.setPage(page);
+            return permission;
+        }
+
+        private void grantsOn(KalkanPage page, KalkanPagePermission... grants) {
+            when(kalkanPagePermissionRepository.findByPage_IdOrderByCreatedAtAsc(page.getId()))
+                    .thenReturn(List.of(grants));
+        }
+
+        @Test
+        void targetHoldsHigherLevel_revokesFormerGrantAndKeepsTarget() {
+            User member = KalkanMocks.user();
+            KalkanPagePermission former = heldOn(root, member, KalkanLevel.VIEW);
+            grantsOn(root, former);
+            grantsOn(targetRoot, heldOn(targetRoot, member, KalkanLevel.EDIT));
+
+            service.mergeIntoRoot(caller, root, targetRoot);
+
+            verify(kalkanPagePermissionRepository).softDeleteByIds(eq(List.of(former.getId())), eq(caller.getId()),
+                    eq(NOW));
+            assertTrue(savedGrants().isEmpty());
+        }
+
+        @Test
+        void targetHoldsLowerLevel_revokesBothAndInsertsTheHigherOne() {
+            User member = KalkanMocks.user();
+            KalkanPagePermission former = heldOn(root, member, KalkanLevel.EDIT);
+            KalkanPagePermission held = heldOn(targetRoot, member, KalkanLevel.VIEW);
+            grantsOn(root, former);
+            grantsOn(targetRoot, held);
+
+            service.mergeIntoRoot(caller, root, targetRoot);
+
+            ArgumentCaptor<List<UUID>> revoked = ArgumentCaptor.forClass(List.class);
+            verify(kalkanPagePermissionRepository).softDeleteByIds(revoked.capture(), eq(caller.getId()), eq(NOW));
+            assertEquals(List.of(former.getId(), held.getId()), revoked.getValue());
+            List<KalkanPagePermission> saved = savedGrants();
+            assertEquals(1, saved.size());
+            assertEquals(targetRoot, saved.get(0).getPage());
+            assertEquals(member.getId(), saved.get(0).getUserId());
+            assertEquals(KalkanLevel.EDIT, saved.get(0).getLevel());
+        }
+
+        @Test
+        void targetHoldsNothing_revokesFormerGrantAndInsertsItOnTarget() {
+            User member = KalkanMocks.user();
+            KalkanPagePermission former = heldOn(root, member, KalkanLevel.VIEW);
+            grantsOn(root, former);
+            grantsOn(targetRoot);
+
+            service.mergeIntoRoot(caller, root, targetRoot);
+
+            verify(kalkanPagePermissionRepository).softDeleteByIds(eq(List.of(former.getId())), eq(caller.getId()),
+                    eq(NOW));
+            List<KalkanPagePermission> saved = savedGrants();
+            assertEquals(1, saved.size());
+            assertEquals(KalkanLevel.VIEW, saved.get(0).getLevel());
+            assertEquals(targetRoot, saved.get(0).getPage());
+        }
+
+    }
+
+    @Nested
     class Validation {
 
         private ValidationException refused(List<KalkanPagePermissionRequest> requests) {

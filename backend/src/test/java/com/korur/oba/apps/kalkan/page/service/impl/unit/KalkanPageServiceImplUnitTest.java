@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -40,7 +41,10 @@ import com.korur.oba.apps.kalkan.permission.enums.KalkanLevel;
 import com.korur.oba.apps.kalkan.permission.service.KalkanAccessQueryService;
 import com.korur.oba.apps.kalkan.permission.service.KalkanPermissionService;
 import com.korur.oba.connect.azure.service.BlobUrlRewriter;
+import com.korur.oba.apps.kalkan.core.exception.enums.ExceptionDomainKalkanError;
+import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
@@ -53,6 +57,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -435,6 +440,83 @@ class KalkanPageServiceImplUnitTest {
 
             assertEquals("KLK_STA_002", thrown.getErrorCode());
             verify(kalkanPageRepository, never()).saveAndFlush(any());
+        }
+    }
+
+    @Nested
+    class MoveRootUnderPage {
+
+        private final KalkanPage isms = KalkanMocks.root(organizationId, "isms");
+        private final KalkanPage target = KalkanMocks.child(isms, "target");
+        private final KalkanPage moved = KalkanMocks.root(organizationId, "laws");
+
+        private void bothFound() {
+            when(kalkanPageQueryService.getEntity(organizationId, moved.getId())).thenReturn(moved);
+            lenient().when(kalkanPageQueryService.getEntity(organizationId, target.getId())).thenReturn(target);
+        }
+
+        private void allowManage() {
+            when(kalkanAccessQueryService.verifyLevel(eq(organizationId), any(KalkanPage.class), eq(user),
+                    eq(KalkanLevel.MANAGE))).thenReturn(KalkanLevel.MANAGE);
+        }
+
+        private void moveUnder(UUID parentId) {
+            service.movePage(user, organizationId, moved.getId(), new KalkanPageMoveRequest(parentId, 2, 0L));
+        }
+
+        @Test
+        void rootUnderPage_setsParentAndRootAndMergesGrantsIntoTargetRoot() {
+            bothFound();
+            allowManage();
+            when(kalkanPageRepository.findSubtreeHeight(moved.getId())).thenReturn(1);
+
+            moveUnder(target.getId());
+
+            assertEquals(target, moved.getParent());
+            assertEquals(isms.getId(), moved.getRootId());
+            assertEquals(2, moved.getPosition());
+            verify(kalkanPageRepository).updateDescendantRoot(moved.getId(), isms.getId());
+            verify(kalkanPermissionService).mergeIntoRoot(user, moved, isms);
+        }
+
+        @Test
+        void callerBelowAdmin_isRefusedBeforeAnyWrite() {
+            bothFound();
+            when(kalkanAccessQueryService.verifyLevel(organizationId, moved, user, KalkanLevel.MANAGE))
+                    .thenReturn(KalkanLevel.MANAGE);
+            doThrow(new ForbiddenException(ExceptionDomainKalkanError.SEC_LEVEL_TOO_LOW, Map.of("role", "ADMIN")))
+                    .when(kalkanAccessQueryService).requireRootCreate(organizationId, user);
+
+            assertThrows(ForbiddenException.class, () -> moveUnder(target.getId()));
+
+            verify(kalkanPageRepository, never()).saveAndFlush(any());
+            verify(kalkanPermissionService, never()).mergeIntoRoot(any(), any(), any());
+        }
+
+        @Test
+        void movedRootHidden_isRefusedBeforeTheAdminCheck() {
+            bothFound();
+            when(kalkanAccessQueryService.verifyLevel(organizationId, moved, user, KalkanLevel.MANAGE))
+                    .thenThrow(new NotFoundException(ExceptionDomainKalkanError.NOT_PAGE_FOUND, Map.of()));
+
+            assertThrows(NotFoundException.class, () -> moveUnder(target.getId()));
+
+            verify(kalkanAccessQueryService, never()).requireRootCreate(any(), any());
+            verify(kalkanPageRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        void targetRootBelowManage_isRefusedBeforeAnyWrite() {
+            bothFound();
+            when(kalkanAccessQueryService.verifyLevel(organizationId, moved, user, KalkanLevel.MANAGE))
+                    .thenReturn(KalkanLevel.MANAGE);
+            when(kalkanAccessQueryService.verifyLevel(organizationId, target, user, KalkanLevel.MANAGE))
+                    .thenThrow(new ForbiddenException(ExceptionDomainKalkanError.SEC_LEVEL_TOO_LOW, Map.of()));
+
+            assertThrows(ForbiddenException.class, () -> moveUnder(target.getId()));
+
+            verify(kalkanPageRepository, never()).saveAndFlush(any());
+            verify(kalkanPermissionService, never()).mergeIntoRoot(any(), any(), any());
         }
     }
 

@@ -364,6 +364,55 @@ class KalkanPageControllerIT extends AbstractKalkanIT {
     }
 
     @Nested
+    class MoveRoot {
+
+        @Test
+        void movePage_rootUnderPage_mergesGrantsAndKeepsSubtreeReadable() throws Exception {
+            String targetRootId = createdId(admin, null, "company");
+            String targetId = createdId(admin, targetRootId, "legal");
+            String lawsId = createdId(admin, null, "laws");
+            String leafId = createdId(admin, lawsId, "act");
+            String deletedId = createdId(admin, lawsId, "old");
+            deletePage(admin, deletedId).andExpect(status().isOk());
+            User editor = newMember(organization, OrganizationMemberRole.MEMBER);
+            grant(lawsId, member, "VIEW");
+            grant(lawsId, editor, "EDIT");
+
+            movePage(admin, lawsId, targetId, 0, 0).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.rootId").value(targetRootId))
+                    .andExpect(jsonPath("$.data.path").value("company/legal/laws"));
+
+            getPage(member, leafId).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.level").value("VIEW"))
+                    .andExpect(jsonPath("$.data.path").value("company/legal/laws/act"));
+            assertEquals(0, rowCount("SELECT count(*) FROM kalkan.page_permissions WHERE page_id = ?::uuid "
+                    + "AND deleted = FALSE", lawsId));
+            assertEquals(1, rowCount("SELECT count(*) FROM kalkan.page_permissions WHERE page_id = ?::uuid "
+                    + "AND user_id = ?::uuid AND level::text = 'EDIT' AND deleted = FALSE", targetRootId,
+                    editor.getId()));
+            send(get(PAGES + "/{id}/permissions", lawsId), admin, null)
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KLK_VAL_006"));
+            restorePage(admin, deletedId).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.rootId").value(targetRootId));
+        }
+
+        @Test
+        void movePage_rootUnderPageAsManagerWhoIsNotAdmin_returns403RoleAdmin() throws Exception {
+            String targetRootId = createdId(admin, null, "company");
+            String lawsId = createdId(admin, null, "laws");
+            grant(lawsId, member, "MANAGE");
+            grant(targetRootId, member, "MANAGE");
+
+            movePage(member, lawsId, targetRootId, 0, 0)
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value("KLK_SEC_001"))
+                    .andExpect(jsonPath("$.error.errorValues.role").value("ADMIN"));
+        }
+
+    }
+
+    @Nested
     class DeleteAndRestore {
 
         @Test
