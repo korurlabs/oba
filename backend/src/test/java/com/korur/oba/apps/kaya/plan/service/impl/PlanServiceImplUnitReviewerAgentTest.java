@@ -26,6 +26,7 @@ import static org.mockito.Mockito.when;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -84,6 +85,8 @@ class PlanServiceImplUnitReviewerAgentTest {
     private PlanFeedbackRepository planFeedbackRepository;
     @Mock
     private ApplicationEventPublisher applicationEventPublisher;
+    @Mock
+    private PlanQueryService planQueryService;
 
     private PlanServiceImpl planService;
 
@@ -97,11 +100,12 @@ class PlanServiceImplUnitReviewerAgentTest {
         LoggingService loggingService = new LoggingService();
         AgentReviewProperties properties = new AgentReviewProperties();
         properties.setAgentUserId(reviewer.getId());
+        properties.setRepositories(List.of("korurlabs/oba"));
         AgentReviewValidator agentReviewValidator = new AgentReviewValidator(mock(GithubClient.class),
                 mock(GithubReviewerClient.class), mock(OrganizationMemberQueryService.class), properties,
                 loggingService);
         planService = new PlanServiceImpl(planRepository, planVersionRepository, planFeedbackRepository,
-                mock(PlanQueryService.class), mock(SessionQueryService.class), mock(KayaUserQueryService.class),
+                planQueryService, mock(SessionQueryService.class), mock(KayaUserQueryService.class),
                 mock(UserAccessHelper.class), mock(AgentValidator.class),
                 new PlanValidator(planVersionRepository, loggingService), agentReviewValidator,
                 Mappers.getMapper(PlanMapper.class), loggingService, applicationEventPublisher,
@@ -119,11 +123,16 @@ class PlanServiceImplUnitReviewerAgentTest {
                 .latestVersionNumber(latest).build();
     }
 
+    private void givenLockedPlanIn(Plan plan, String repository) {
+        when(planRepository.findByIdAndOrganizationIdForUpdate(plan.getId(), organizationId))
+                .thenReturn(Optional.of(plan));
+        when(planQueryService.findAgentPlanRepository(organizationId, plan.getId())).thenReturn(repository);
+    }
+
     private PlanVersion givenLockedPlanWithVersion(Plan plan, int number) {
         PlanVersion version = PlanVersion.builder().id(UUID.randomUUID()).planId(plan.getId()).number(number)
                 .lineCount(10).build();
-        when(planRepository.findByIdAndOrganizationIdForUpdate(plan.getId(), organizationId))
-                .thenReturn(Optional.of(plan));
+        givenLockedPlanIn(plan, "korurlabs/oba");
         when(planVersionRepository.findByIdAndPlanId(version.getId(), plan.getId())).thenReturn(Optional.of(version));
         return version;
     }
@@ -251,6 +260,26 @@ class PlanServiceImplUnitReviewerAgentTest {
         }
 
         @Test
+        @DisplayName("A verdict on a plan for a repository not on the review list is refused with KAY_AGW_046 before "
+                + "its version is read, so the plan stays open for an admin")
+        void repositoryNotListed_isRefusedBeforeTheVersionIsRead() {
+            // Arrange: an open agent plan in korurlabs/other, which the reviewer agent does not review.
+            Plan plan = plan(PlanKind.AGENT, PlanReviewState.OPEN, 1);
+            givenLockedPlanIn(plan, "korurlabs/other");
+            AgentPlanReviewDecisionRequest request = new AgentPlanReviewDecisionRequest(plan.getId(),
+                    UUID.randomUUID(), AgentPlanReviewDecision.APPROVE, null);
+
+            // Act: the reviewer agent gives its verdict.
+            ValidationException refusal = assertThrows(ValidationException.class,
+                    () -> planService.decideAsReviewerAgent(reviewer, request));
+
+            // Assert: the refusal names the review list, no version was read, and the plan stays open.
+            assertEquals(ExceptionDomainKayaError.AGW_REVIEW_REPOSITORY_NOT_ALLOWED.getCode(), refusal.getErrorCode());
+            assertEquals(PlanReviewState.OPEN, plan.getReviewState());
+            verifyNoInteractions(planVersionRepository, planFeedbackRepository, applicationEventPublisher);
+        }
+
+        @Test
         @DisplayName("A verdict on a version that is no longer the latest is refused with KAY_PLN_001")
         void olderVersion_isRefusedAsNotLatest() {
             // Arrange: a plan at version 3, and a verdict on version 2.
@@ -334,8 +363,7 @@ class PlanServiceImplUnitReviewerAgentTest {
             // Arrange: an open plan that has no version with the named id.
             Plan plan = plan(PlanKind.AGENT, PlanReviewState.OPEN, 1);
             UUID otherVersionId = UUID.randomUUID();
-            when(planRepository.findByIdAndOrganizationIdForUpdate(plan.getId(), organizationId))
-                    .thenReturn(Optional.of(plan));
+            givenLockedPlanIn(plan, "korurlabs/oba");
             when(planVersionRepository.findByIdAndPlanId(otherVersionId, plan.getId())).thenReturn(Optional.empty());
             AgentPlanReviewDecisionRequest request = new AgentPlanReviewDecisionRequest(plan.getId(), otherVersionId,
                     AgentPlanReviewDecision.APPROVE, null);

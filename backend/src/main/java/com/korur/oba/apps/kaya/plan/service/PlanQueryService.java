@@ -122,6 +122,8 @@ public interface PlanQueryService {
      *         configured reviewer agent
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the organization has
      *         no such plan, the plan is not an AGENT plan, or the plan has no such version
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_AGW_046 when the plan's
+     *         repository is not on the reviewer agent's review list
      */
     AgentPlanReviewResponse getAgentPlanReview(User reviewer, UUID planId, UUID versionId);
 
@@ -153,6 +155,17 @@ public interface PlanQueryService {
      * @return the plan, or empty while no run of the ticket submitted one
      */
     Optional<Plan> findAgentPlan(UUID organizationId, UUID ticketId);
+
+    /**
+     * Names the repository a plan changes as GitHub names it, "owner/name", the form of the reviewer agent's review
+     * list.
+     *
+     * @param organizationId the organization of the plan
+     * @param planId         the plan
+     * @return the repository as "owner/name", or null when the organization has no such plan, as after the plan
+     *         was removed with its repository
+     */
+    String findAgentPlanRepository(UUID organizationId, UUID planId);
 
     /**
      * Loads the versions of a plan, oldest first.

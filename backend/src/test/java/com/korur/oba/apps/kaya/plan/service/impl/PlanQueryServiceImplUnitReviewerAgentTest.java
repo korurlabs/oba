@@ -53,6 +53,7 @@ import com.korur.oba.connect.github.client.GithubReviewerClient;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
@@ -88,6 +89,7 @@ class PlanQueryServiceImplUnitReviewerAgentTest {
         LoggingService loggingService = new LoggingService();
         AgentReviewProperties properties = new AgentReviewProperties();
         properties.setAgentUserId(reviewer.getId());
+        properties.setRepositories(List.of("korurlabs/oba"));
         AgentReviewValidator agentReviewValidator = new AgentReviewValidator(mock(GithubClient.class),
                 mock(GithubReviewerClient.class), mock(OrganizationMemberQueryService.class), properties,
                 loggingService);
@@ -180,6 +182,24 @@ class PlanQueryServiceImplUnitReviewerAgentTest {
             // Assert: the refusal names the reviewer rule, and no plan was read.
             assertEquals(ExceptionDomainKayaError.AGW_REVIEW_NOT_REVIEWER_AGENT.getCode(), refusal.getErrorCode());
             verifyNoInteractions(planRepository, planVersionRepository);
+        }
+
+        @Test
+        @DisplayName("A plan for a repository not on the review list is refused with KAY_AGW_046 before its version "
+                + "or ticket is read, so it waits for an admin")
+        void repositoryNotListed_isRefusedBeforeTheVersionIsRead() {
+            // Arrange: an agent plan in github.com/korurlabs/other, which the reviewer agent does not review.
+            Plan plan = givenPlan(PlanKind.AGENT, 1);
+            when(repositoryQueryService.getEntityById(organizationId, plan.getRepositoryId()))
+                    .thenReturn(Repository.builder().remoteUrl("github.com/korurlabs/other").build());
+
+            // Act: the reviewer agent reads a version of it.
+            ValidationException refusal = assertThrows(ValidationException.class,
+                    () -> planQueryService.getAgentPlanReview(reviewer, plan.getId(), UUID.randomUUID()));
+
+            // Assert: the refusal names the review list, and neither the version nor the ticket was read.
+            assertEquals(ExceptionDomainKayaError.AGW_REVIEW_REPOSITORY_NOT_ALLOWED.getCode(), refusal.getErrorCode());
+            verifyNoInteractions(planVersionRepository, agentTicketReader);
         }
 
         @Test

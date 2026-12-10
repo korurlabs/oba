@@ -118,8 +118,8 @@ public class AgentReviewValidator {
 
     /**
      * Tells whether the repository is in the review list, compared as {@link #ensureRepositoryListed} compares it.
-     * A webhook delivery uses it to decide whether to ask the reviewer agent for a review at all, where a refusal
-     * would have nobody to answer.
+     * A webhook delivery and a new version of an agent's plan use it to decide whether to ask the reviewer agent at
+     * all, where a refusal would have nobody to answer.
      *
      * @param repository the repository as "owner/name"
      * @return true when the reviewer agent may review the repository

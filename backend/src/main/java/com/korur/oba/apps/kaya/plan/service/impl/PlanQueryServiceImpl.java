@@ -264,12 +264,15 @@ public class PlanQueryServiceImpl implements PlanQueryService {
         Plan plan = getEntity(organizationId, planId);
         // The reviewer agent reads agents' plans only; a person's plan answers as not found.
         planValidator.ensureAgentPlan(reviewer.getId(), plan);
+        // The repository the plan changes, as the reviewer names it on GitHub.
+        String repository = findOwnerAndName(organizationId, plan);
+        // The reviewer agent's authority over plans reaches no further than the repositories whose pull requests it
+        // reviews, so a plan for any other repository is refused before its version is read and waits for an admin.
+        agentReviewValidator.ensureRepositoryListed(repository);
         // The version the review fire named, which must be a version of this plan.
         PlanVersion version = planValidator.ensureVersionOfThePlan(reviewer.getId(), plan, versionId);
         // The plan is judged against the ticket it was written for; a ticket removed since names none.
         AgentTicketView ticket = findAgentPlanTicket(organizationId, plan);
-        // The repository the plan changes, as the reviewer names it on GitHub.
-        String repository = findOwnerAndName(organizationId, plan);
         // Show the version with whether it still takes a verdict.
         return planMapper.toAgentPlanReviewResponse(plan, version, isLatestVersion(plan, version), ticket,
                 repository);
@@ -282,9 +285,14 @@ public class PlanQueryServiceImpl implements PlanQueryService {
 
     /**
      * The repository the plan changes as "owner/name": its stored remote is "host/owner/name" in lower case, and
-     * GitHub names a repository without its host and in any case.
+     * GitHub names a repository without its host and in any case. Without a plan there is no repository, and the
+     * answer is null.
      */
     private String findOwnerAndName(UUID organizationId, Plan plan) {
+        // A plan removed since, together with its repository, names none.
+        if (plan == null) {
+            return null;
+        }
         String remoteUrl = repositoryQueryService.getEntityById(organizationId, plan.getRepositoryId()).getRemoteUrl();
         return remoteUrl.substring(remoteUrl.indexOf(RepositoryConstant.PATH_SEPARATOR) + 1);
     }
@@ -308,6 +316,14 @@ public class PlanQueryServiceImpl implements PlanQueryService {
     @Override
     public Optional<Plan> findAgentPlan(UUID organizationId, UUID ticketId) {
         return planRepository.findByOrganizationIdAndTicketIdAndKind(organizationId, ticketId, PlanKind.AGENT);
+    }
+
+    @Override
+    public String findAgentPlanRepository(UUID organizationId, UUID planId) {
+        // The plan, within the organization; one removed since is none.
+        Plan plan = planRepository.findByIdAndOrganizationId(planId, organizationId).orElse(null);
+        // The repository it changes, as GitHub names it.
+        return findOwnerAndName(organizationId, plan);
     }
 
     @Override

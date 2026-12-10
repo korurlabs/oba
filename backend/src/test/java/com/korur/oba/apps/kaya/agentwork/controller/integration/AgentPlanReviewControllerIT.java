@@ -19,6 +19,7 @@ import org.awaitility.Awaitility;
 
 // 3. Java SDK
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -40,6 +41,7 @@ class AgentPlanReviewControllerIT extends AbstractAgentRunIT {
     private AgentReviewProperties agentReviewProperties;
 
     private UUID configuredAgentUserId;
+    private List<String> configuredRepositories;
     private String reviewerAgentId;
     private String machineToken;
     private String planAgentId;
@@ -52,11 +54,15 @@ class AgentPlanReviewControllerIT extends AbstractAgentRunIT {
 
         configuredAgentUserId = agentReviewProperties.getAgentUserId();
         agentReviewProperties.setAgentUserId(UUID.fromString(reviewerAgentId));
+        // The reviewer agent decides plans only for the repositories on its review list.
+        configuredRepositories = agentReviewProperties.getRepositories();
+        agentReviewProperties.setRepositories(List.of(APPROVAL_REPOSITORY));
     }
 
     @AfterEach
     void restoreReviewer() {
         agentReviewProperties.setAgentUserId(configuredAgentUserId);
+        agentReviewProperties.setRepositories(configuredRepositories);
     }
 
     /**

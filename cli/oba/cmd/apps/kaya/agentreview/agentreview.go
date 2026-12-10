@@ -49,7 +49,8 @@ const machineHelp = "The call acts as the agent's machine and sends its machine 
 
 const planShowHelp = "Prints the version --version of the agent's plan --plan as indented JSON: the plan's review state, " +
 	"whether the version is the latest, the ticket, the repository and the version's full plan text. Kaya " +
-	"answers only the reviewer agent. The flags are checked before anything is sent.\n\n" +
+	"answers only the reviewer agent and only for a plan whose repository it reviews. The flags are checked " +
+	"before anything is sent.\n\n" +
 	machineHelp +
 	"Exit codes: 0 printed; 2 not found; 3 refused; 1 any other error.\n\n" +
 	"  oba kaya agent-review plan show --plan <uuid> --version <uuid>"
@@ -59,8 +60,9 @@ const planDecideHelp = "Decides the version --version of the agent's plan --plan
 	"comment: REQUEST_CHANGES needs one, and APPROVE takes an empty or missing file as no comment. Kaya " +
 	"records the decision as the plan's verdict and queues the agent's next run, and refuses it unless the " +
 	"caller is the reviewer agent, the plan is an agent's plan of its organization that the caller did not " +
-	"write, the version is the latest and the plan still waits for a decision. The flags are checked before " +
-	"anything is sent, and the decision is never retried. It prints the recorded decision; with --json the " +
+	"write, the plan's repository is on the reviewer's review list, the version is the latest and the plan " +
+	"still waits for a decision. The flags are checked before anything is sent, and the decision is never " +
+	"retried. It prints the recorded decision; with --json the " +
 	"decision as Kaya sent it.\n\n" +
 	machineHelp +
 	"Exit codes: 0 decided; 4 a newer version came or the plan was decided already (KAY_PLN_... or " +

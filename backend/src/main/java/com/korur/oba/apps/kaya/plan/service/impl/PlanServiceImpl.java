@@ -147,6 +147,11 @@ public class PlanServiceImpl implements PlanService {
         Plan plan = lockedPlan(organizationId, request.planId());
         // The reviewer agent decides agents' plans only; a person's plan answers as not found.
         planValidator.ensureAgentPlan(reviewer.getId(), plan);
+        // The repository the plan changes, as the reviewer names it on GitHub.
+        String repository = planQueryService.findAgentPlanRepository(organizationId, plan.getId());
+        // The reviewer agent's authority over plans reaches no further than the repositories whose pull requests it
+        // reviews, so a plan for any other repository is refused before anything is decided and waits for an admin.
+        agentReviewValidator.ensureRepositoryListed(repository);
         // The version the reviewer read, which must be a version of this plan.
         PlanVersion version = planValidator.ensureVersionOfThePlan(reviewer.getId(), plan, request.versionId());
         // The verdict is given as the feedback an admin gives, so the same checks and storage apply to it.

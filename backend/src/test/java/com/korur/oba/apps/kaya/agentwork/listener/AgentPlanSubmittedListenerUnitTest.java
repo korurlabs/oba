@@ -22,7 +22,9 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
+import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.kaya.plan.event.AgentPlanSubmittedEvent;
+import com.korur.oba.apps.kaya.plan.service.PlanQueryService;
 import com.korur.oba.connect.routine.core.dto.RoutineFireResult;
 import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -33,6 +35,10 @@ import com.korur.oba.shrine.agent.service.AgentTicketReader;
 @ExtendWith(MockitoExtension.class)
 class AgentPlanSubmittedListenerUnitTest {
 
+    @Mock
+    private AgentReviewValidator agentReviewValidator;
+    @Mock
+    private PlanQueryService planQueryService;
     @Mock
     private AgentTicketReader agentTicketReader;
     @Mock
@@ -49,8 +55,14 @@ class AgentPlanSubmittedListenerUnitTest {
 
     @BeforeEach
     void setUp() {
-        listener = new AgentPlanSubmittedListener(agentReviewProperties, agentTicketReader, agentRoutineService,
-                new LoggingService());
+        listener = new AgentPlanSubmittedListener(agentReviewProperties, agentReviewValidator, planQueryService,
+                agentTicketReader, agentRoutineService, new LoggingService());
+    }
+
+    /** The plan changes korurlabs/oba, which is on the review list. */
+    private void planOfAListedRepository() {
+        when(planQueryService.findAgentPlanRepository(organizationId, planId)).thenReturn("korurlabs/oba");
+        when(agentReviewValidator.isRepositoryListed("korurlabs/oba")).thenReturn(true);
     }
 
     private AgentTicketView ticket() {
@@ -68,6 +80,7 @@ class AgentPlanSubmittedListenerUnitTest {
         void reviewerConfigured_firesOnceWithThePlanReviewText() {
             // Arrange: a configured reviewer agent, a live ticket and a routine that accepts the fire.
             agentReviewProperties.setAgentUserId(reviewerAgentUserId);
+            planOfAListedRepository();
             when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.of(ticket()));
             String fireText = "{\"v\":1,\"kind\":\"PLAN_REVIEW\",\"planId\":\"" + planId + "\",\"versionId\":\""
                     + versionId + "\",\"ticket\":\"ACME-241\"}";
@@ -91,8 +104,38 @@ class AgentPlanSubmittedListenerUnitTest {
             // Act: the new version has committed.
             listener.onAgentPlanSubmitted(new AgentPlanSubmittedEvent(organizationId, ticketId, planId, versionId));
 
+            // Assert: no routine is fired, and neither the repository nor the ticket is read.
+            verifyNoInteractions(agentRoutineService, agentTicketReader, planQueryService);
+        }
+
+        @Test
+        @DisplayName("A plan for a repository not on the review list fires nothing and its ticket is not read, so "
+                + "the plan waits for an admin")
+        void repositoryNotListed_firesNothing() {
+            // Arrange: a configured reviewer agent, and a plan in korurlabs/other, which it does not review.
+            agentReviewProperties.setAgentUserId(reviewerAgentUserId);
+            when(planQueryService.findAgentPlanRepository(organizationId, planId)).thenReturn("korurlabs/other");
+            when(agentReviewValidator.isRepositoryListed("korurlabs/other")).thenReturn(false);
+
+            // Act: the new version has committed.
+            listener.onAgentPlanSubmitted(new AgentPlanSubmittedEvent(organizationId, ticketId, planId, versionId));
+
             // Assert: no routine is fired and no ticket is read.
             verifyNoInteractions(agentRoutineService, agentTicketReader);
+        }
+
+        @Test
+        @DisplayName("A plan that names no repository any more fires nothing and the review list is not checked")
+        void noRepository_firesNothing() {
+            // Arrange: a configured reviewer agent, and a plan removed since with its repository.
+            agentReviewProperties.setAgentUserId(reviewerAgentUserId);
+            when(planQueryService.findAgentPlanRepository(organizationId, planId)).thenReturn(null);
+
+            // Act: the new version has committed.
+            listener.onAgentPlanSubmitted(new AgentPlanSubmittedEvent(organizationId, ticketId, planId, versionId));
+
+            // Assert: the list is not checked, and no routine is fired and no ticket is read.
+            verifyNoInteractions(agentReviewValidator, agentRoutineService, agentTicketReader);
         }
 
         @Test
@@ -100,6 +143,7 @@ class AgentPlanSubmittedListenerUnitTest {
         void ticketDeletedSince_firesNothing() {
             // Arrange: a configured reviewer agent, and a ticket that is no longer live.
             agentReviewProperties.setAgentUserId(reviewerAgentUserId);
+            planOfAListedRepository();
             when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.empty());
 
             // Act: the new version has committed.

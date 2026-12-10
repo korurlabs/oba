@@ -67,8 +67,9 @@ public interface PlanService {
      *         configured reviewer agent; GEN_SEC_003 when the reviewer agent is the plan's own agent
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the organization has
      *         no such plan, the plan is not an AGENT plan, or the plan has no such version
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_PLN_002 for a REQUEST_CHANGES
-     *         without a comment
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_AGW_046 when the plan's
+     *         repository is not on the reviewer agent's review list; KAY_PLN_002 for a REQUEST_CHANGES without a
+     *         comment
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_PLN_001 when the version is not
      *         the latest; KAY_PLN_005 when the plan is already decided
      */
