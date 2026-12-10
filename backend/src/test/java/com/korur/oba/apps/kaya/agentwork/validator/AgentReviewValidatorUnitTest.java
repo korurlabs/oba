@@ -230,6 +230,27 @@ class AgentReviewValidatorUnitTest {
     }
 
     @Nested
+    @DisplayName("Telling whether a repository is on the review list")
+    class IsRepositoryListed {
+
+        /** A webhook delivery names the repository as GitHub spells it, which may differ in case from the list. */
+        @Test
+        @DisplayName("A listed repository in another case is listed")
+        void listedInAnotherCase_isTrue() {
+            // Act and Assert: the repository in lower case is found on the list.
+            assertThat(validator.isRepositoryListed(REPOSITORY)).isTrue();
+        }
+
+        /** A repository off the list is not listed, and nothing is refused, since a delivery has nobody to answer. */
+        @Test
+        @DisplayName("A repository off the list is not listed")
+        void notListed_isFalse() {
+            // Act and Assert: another repository is not on the list.
+            assertThat(validator.isRepositoryListed("korurlabs/other")).isFalse();
+        }
+    }
+
+    @Nested
     @DisplayName("Requiring the GitHub integration of the agent's organization")
     class EnsureGithubEnabled {
 
@@ -422,6 +443,46 @@ class AgentReviewValidatorUnitTest {
             // Act: the author is checked for a pull request whose association GitHub left out.
             assertThrows(ForbiddenException.class, () -> validator.ensureAuthorIsMember(
                     pullRequestOpenedBy(AUTHOR_LOGIN, null), organizationId, REPOSITORY));
+
+            // Assert: no member was looked up.
+            verifyNoInteractions(organizationMemberQueryService);
+        }
+    }
+
+    @Nested
+    @DisplayName("Telling whether a pull request's author is an active member")
+    class IsAuthorAnActiveMember {
+
+        /** The same rule as before a review is posted, answered as a yes or no for a webhook delivery. */
+        @Test
+        @DisplayName("An active member with a history in the repository is an active member")
+        void activeMemberWithHistory_isTrue() {
+            // Arrange: the author's login is on an active membership.
+            when(organizationMemberQueryService.findMemberByGithubLogin(organizationId, AUTHOR_LOGIN))
+                    .thenReturn(Optional.of(member(OrganizationMemberRole.MEMBER, OrganizationMemberStatus.ACTIVE)));
+
+            // Act and Assert: the author counts.
+            assertThat(validator.isAuthorAnActiveMember(AUTHOR_LOGIN, "MEMBER", organizationId)).isTrue();
+        }
+
+        /** An outsider is no member. */
+        @Test
+        @DisplayName("An author on no membership is not an active member")
+        void outsider_isFalse() {
+            // Arrange: no membership holds the login.
+            when(organizationMemberQueryService.findMemberByGithubLogin(organizationId, AUTHOR_LOGIN))
+                    .thenReturn(Optional.empty());
+
+            // Act and Assert: the author does not count.
+            assertThat(validator.isAuthorAnActiveMember(AUTHOR_LOGIN, "MEMBER", organizationId)).isFalse();
+        }
+
+        /** A delivery that names no association shows no history with the repository. */
+        @Test
+        @DisplayName("An author without an association is not an active member, without a lookup")
+        void withoutAssociation_isFalseWithoutLookup() {
+            // Act and Assert: the author does not count.
+            assertThat(validator.isAuthorAnActiveMember(AUTHOR_LOGIN, null, organizationId)).isFalse();
 
             // Assert: no member was looked up.
             verifyNoInteractions(organizationMemberQueryService);

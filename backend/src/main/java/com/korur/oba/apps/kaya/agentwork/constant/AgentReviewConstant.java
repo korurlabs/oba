@@ -11,7 +11,7 @@ import java.util.Set;
 
 /**
  * Constants of the reviews of the reviewer agent: the request limits of its pull request reviews, the configuration
- * prefix, the plan review fire text and the field names refusals carry.
+ * prefix, the fire texts that ask for a plan or a pull request review, and the field names refusals carry.
  *
  * Kept final with a private constructor to prevent instantiation or extension.
  */
@@ -70,6 +70,25 @@ public final class AgentReviewConstant {
      */
     public static final Set<String> ACCEPTED_AUTHOR_ASSOCIATIONS =
             Set.of("OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR");
+
+    // ── Asking for a review ─────────────────────────────────────────────────
+
+    /**
+     * The pull_request actions that bring a head the reviewer agent has not reviewed yet: a new pull request, a
+     * push, a reopened one and one that left draft. Every other action, such as closed or labeled, fires nothing.
+     */
+    public static final Set<String> PULL_REQUEST_REVIEW_ACTIONS =
+            Set.of("opened", "synchronize", "ready_for_review", "reopened");
+
+    /**
+     * Format version of {@link com.korur.oba.apps.kaya.agentwork.dto.AgentPullRequestReviewFireText}.
+     */
+    public static final int PULL_REQUEST_REVIEW_FIRE_TEXT_VERSION = 1;
+
+    /**
+     * The kind a fire text names when it asks for the review of a pull request.
+     */
+    public static final String PULL_REQUEST_REVIEW_FIRE_KIND = "PR_REVIEW";
 
     // ── Error field names ───────────────────────────────────────────────────
 

@@ -103,15 +103,27 @@ public class AgentReviewValidator {
      *                             repository
      */
     public String ensureRepositoryListed(String repository) {
-        for (String listed : agentReviewProperties.getRepositories()) {
-            if (listed.trim().equalsIgnoreCase(repository.trim())) {
-                return listed.trim();
-            }
+        String listed = findListedSpelling(repository);
+        // A listed repository goes on as the list spells it.
+        if (listed != null) {
+            return listed;
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.REPOSITORY_NOT_ALLOWED,
                 repository);
         throw new ValidationException(ExceptionDomainKayaError.AGW_REVIEW_REPOSITORY_NOT_ALLOWED,
                 Map.of(AgentReviewConstant.FIELD_REPOSITORY, repository));
+    }
+
+    /**
+     * Tells whether the repository is in the review list, compared as {@link #ensureRepositoryListed} compares it.
+     * A webhook delivery uses it to decide whether to ask the reviewer agent for a review at all, where a refusal
+     * would have nobody to answer.
+     *
+     * @param repository the repository as "owner/name"
+     * @return true when the reviewer agent may review the repository
+     */
+    public boolean isRepositoryListed(String repository) {
+        return findListedSpelling(repository) != null;
     }
 
     /**
@@ -180,7 +192,7 @@ public class AgentReviewValidator {
      */
     public void ensureAuthorIsMember(GithubPullRequestPayload pullRequest, UUID organizationId, String repository) {
         // An active member's pull request may be reviewed.
-        if (isAuthorAnActiveMember(pullRequest, organizationId)) {
+        if (isAuthorAnActiveMember(pullRequest.authorLogin(), pullRequest.authorAssociation(), organizationId)) {
             return;
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.AUTHOR_NOT_MEMBER,
@@ -218,19 +230,28 @@ public class AgentReviewValidator {
      * be OWNER, MEMBER, COLLABORATOR or CONTRIBUTOR, see {@link AgentReviewConstant#ACCEPTED_AUTHOR_ASSOCIATIONS}.
      * CONTRIBUTOR is accepted because every membership of the organization on GitHub is private, and a GitHub App
      * token may then not see MEMBER.
+     *
+     * {@link #ensureAuthorIsMember} uses it before a review is posted, and a webhook delivery before the reviewer
+     * agent is asked for one, so both apply the same rule.
+     *
+     * @param authorLogin       the GitHub login of the account that opened the pull request, null when GitHub
+     *                          named none
+     * @param authorAssociation GitHub's author association of that account, null when GitHub left it out
+     * @param organizationId    the organization whose members count
+     * @return true when the author is an active member, at least a MEMBER, with a history in the repository
      */
-    private boolean isAuthorAnActiveMember(GithubPullRequestPayload pullRequest, UUID organizationId) {
+    public boolean isAuthorAnActiveMember(String authorLogin, String authorAssociation, UUID organizationId) {
         // GitHub names no login for an author whose account was deleted, and such an author is no member; an
         // answer without the association shows no history with the repository.
-        if (pullRequest.authorLogin() == null || pullRequest.authorAssociation() == null) {
+        if (authorLogin == null || authorAssociation == null) {
             return false;
         }
         // A new account on a freed login has no history with the repository.
-        if (!AgentReviewConstant.ACCEPTED_AUTHOR_ASSOCIATIONS.contains(pullRequest.authorAssociation())) {
+        if (!AgentReviewConstant.ACCEPTED_AUTHOR_ASSOCIATIONS.contains(authorAssociation)) {
             return false;
         }
         Optional<OrganizationMember> author = organizationMemberQueryService.findMemberByGithubLogin(organizationId,
-                pullRequest.authorLogin());
+                authorLogin);
         // A login on no membership of the organization is an outsider.
         if (author.isEmpty()) {
             return false;
@@ -238,5 +259,20 @@ public class AgentReviewValidator {
         OrganizationMember member = author.get();
         return member.getStatus() == OrganizationMemberStatus.ACTIVE
                 && member.getRole().isAtLeast(OrganizationMemberRole.MEMBER);
+    }
+
+    /**
+     * Finds the review list's spelling of the repository. GitHub names are compared ignoring case, as GitHub does.
+     *
+     * @return the repository as the list spells it, or null when it is not listed
+     */
+    private String findListedSpelling(String repository) {
+        // Look at every listed repository until one matches.
+        for (String listed : agentReviewProperties.getRepositories()) {
+            if (listed.trim().equalsIgnoreCase(repository.trim())) {
+                return listed.trim();
+            }
+        }
+        return null;
     }
 }
