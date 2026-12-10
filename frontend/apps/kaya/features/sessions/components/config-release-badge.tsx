@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { FileCog } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { Badge } from "@oba/ui/sky/badge";
 
@@ -11,7 +12,8 @@ import { configReleaseView } from "./config-release";
  * delivered; the release links to the paths it delivered.
  */
 export function ConfigReleaseBadge({ detail }: { detail: SessionDetailResponse }) {
-  const view = configReleaseView(detail);
+  const t = useTranslations("sessions");
+  const view = configReleaseView(t, detail);
   const release = (
     <Badge variant="outline" className="font-normal">
       <FileCog aria-hidden />
@@ -19,11 +21,11 @@ export function ConfigReleaseBadge({ detail }: { detail: SessionDetailResponse }
     </Badge>
   );
   return (
-    <span className="inline-flex flex-wrap items-center gap-1.5" aria-label="Config release">
+    <span className="inline-flex flex-wrap items-center gap-1.5" aria-label={t("release.label")}>
       {view.href === null ? (
         release
       ) : (
-        <Link href={view.href} title="The paths this release delivered">
+        <Link href={view.href} title={t("release.pathsTitle")}>
           {release}
         </Link>
       )}

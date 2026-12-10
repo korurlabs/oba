@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 
 import { ListEmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
-import { CLEAR_FILTERS_LABEL } from "@/components/common/list-parts";
 import { NewFileButton } from "@/features/rules/components/rules-page";
 import { ScopePage, type ReadyScope } from "@/features/scope/components";
 import { ListToolbar } from "@/features/scope/components/list-toolbar";
@@ -24,16 +24,16 @@ import {
 } from "./guardrail-cards";
 import { guardrailDetailHref, guardrailNewHref, guardrailsSection } from "./guardrail-links";
 
-const GUARDRAILS_HELP =
-  "A guardrail is a permission or a hook that every provider Kaya delivers to enforces where it can.";
-
 /** The session wall's grid. */
 const GRID = "grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3";
 
 function GuardrailsView({ type, ready }: { type: GuardrailType; ready: ReadyScope }) {
+  const t = useTranslations("guardrails");
+  const tApi = useTranslations("apiErrors");
+  const tList = useTranslations("listParts");
   const current = useCurrentQuery();
   const [search, setSearch] = useState("");
-  const section = guardrailsSection(type);
+  const section = guardrailsSection(t, type);
   const files = section.files(ready.files);
   const versionIds = versionIdsOf(files);
   const tooMany = versionIds.length > GUARDRAIL_VERSIONS_MAX;
@@ -48,12 +48,11 @@ function GuardrailsView({ type, ready }: { type: GuardrailType; ready: ReadyScop
       <NewFileButton
         ready={ready}
         newHref={(next: URLSearchParams) => guardrailNewHref(type, next)}
-        label="New guardrail"
-        help={GUARDRAILS_HELP}
+        label={t("newGuardrail")}
+        help={t("help")}
       />
     ) : null;
   const loading = files.length > 0 && !tooMany && query.isPending;
-  const noun = section.title.toLowerCase();
 
   return (
     <div className="flex flex-col gap-4">
@@ -62,37 +61,36 @@ function GuardrailsView({ type, ready }: { type: GuardrailType; ready: ReadyScop
         search={{
           value: search,
           onChange: setSearch,
-          label: "Search guardrails",
-          placeholder: "Search by name, path, description or pattern",
+          label: t("search"),
+          placeholder: t("searchPlaceholder"),
         }}
         create={create}
       />
       {query.error !== null && (
         <LoadError
-          title="Could not load the guardrails"
-          message={describeError(query.error)}
+          title={t("loadFailed")}
+          message={describeError(tApi, query.error)}
           onRetry={() => void query.refetch()}
         />
       )}
       {tooMany && (
         <p className="text-muted-foreground text-sm">
-          These files come from more than {GUARDRAIL_VERSIONS_MAX} versions, more than Kaya
-          describes at once, so the cards show their paths only.
+          {t("tooManyVersions", { max: GUARDRAIL_VERSIONS_MAX })}
         </p>
       )}
       {loading ? (
-        <TableLoading label="Loading guardrails" />
+        <TableLoading label={t("loading")} />
       ) : visible.length === 0 ? (
         <ListEmptyState
           filtered={cards.length > 0}
           onClearFilters={() => setSearch("")}
           create={create}
           labels={{
-            emptyTitle: `No ${noun} yet`,
-            emptyDescription: `This scope delivers no ${noun}.`,
-            filteredTitle: `No ${noun} match`,
-            filteredDescription: `No ${noun} match the search.`,
-            clearFilters: CLEAR_FILTERS_LABEL,
+            emptyTitle: t(`types.${type}.emptyTitle`),
+            emptyDescription: t(`types.${type}.emptyDescription`),
+            filteredTitle: t(`types.${type}.filteredTitle`),
+            filteredDescription: t(`types.${type}.filteredDescription`),
+            clearFilters: tList("clearFilters"),
           }}
         />
       ) : (
@@ -118,7 +116,8 @@ function GuardrailsView({ type, ready }: { type: GuardrailType; ready: ReadyScop
  * is not known yet.
  */
 export function GuardrailsPage({ type }: { type: GuardrailType }) {
-  const section = guardrailsSection(type);
+  const t = useTranslations("guardrails");
+  const section = guardrailsSection(t, type);
   return (
     <ScopePage title={section.title} description={section.description}>
       {(ready: ReadyScope) => <GuardrailsView type={type} ready={ready} />}

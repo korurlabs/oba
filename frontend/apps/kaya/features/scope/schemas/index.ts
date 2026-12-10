@@ -32,34 +32,36 @@ export const PACK_LIMITS = {
 } as const;
 
 // ── Request Schemas ─────────────────────────────────────────────────
+/** The `scope` translator the pack, mount folder and pack list schemas word their refusals with. */
+type ScopeSchemaTranslator = (key: string, values?: Record<string, number>) => string;
+
 /**
  * A pack's plain-text description. The server refuses an empty string, so a
  * blank one becomes null, which means the pack has none.
  */
-export const packDescriptionSchema = z
-  .string()
-  .trim()
-  .max(
-    PACK_LIMITS.descriptionMax,
-    `A description has at most ${PACK_LIMITS.descriptionMax} characters.`
-  )
-  .transform((description: string) => (description === "" ? null : description));
+export const createPackDescriptionSchema = (t: ScopeSchemaTranslator) =>
+  z
+    .string()
+    .trim()
+    .max(
+      PACK_LIMITS.descriptionMax,
+      t("schema.descriptionTooLong", { max: PACK_LIMITS.descriptionMax })
+    )
+    .transform((description: string) => (description === "" ? null : description));
 
 /**
  * `POST /packs` (owners only): a name unique in the organization, and for a
  * child pack its parent, which cannot be changed later.
  */
-export const packCreateRequestSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .regex(
-      /^[a-z0-9-]{1,60}$/,
-      `A pack name is 1 to ${PACK_LIMITS.nameMax} lowercase letters, digits or hyphens.`
-    ),
-  description: packDescriptionSchema.nullish(),
-  parentPackId: z.string().min(1).optional(),
-});
+export const createPackCreateRequestSchema = (t: ScopeSchemaTranslator) =>
+  z.object({
+    name: z
+      .string()
+      .trim()
+      .regex(/^[a-z0-9-]{1,60}$/, t("schema.nameInvalid", { max: PACK_LIMITS.nameMax })),
+    description: createPackDescriptionSchema(t).nullish(),
+    parentPackId: z.string().min(1).optional(),
+  });
 
 /**
  * `PATCH /packs/{id}` (owners only): the pack's name and description, a full
@@ -67,12 +69,10 @@ export const packCreateRequestSchema = z.object({
  * once the pack is used, by a repository or by an approved version, since the
  * name keys what was delivered; the description may always change.
  */
-export const packUpdateRequestSchema = packCreateRequestSchema.pick({ name: true }).extend({
-  description: packDescriptionSchema.nullable(),
-});
-
-/** The `scope` translator the mount folder and pack list schemas word their refusals with. */
-type ScopeSchemaTranslator = (key: string, values?: Record<string, number>) => string;
+export const createPackUpdateRequestSchema = (t: ScopeSchemaTranslator) =>
+  createPackCreateRequestSchema(t)
+    .pick({ name: true })
+    .extend({ description: createPackDescriptionSchema(t).nullable() });
 
 /**
  * A pack's mount folder in a repository. The server also refuses a folder
@@ -190,8 +190,8 @@ export const effectiveItemResponseSchema = z.object({
 });
 
 // ── Inferred Types ──────────────────────────────────────────────────
-export type PackCreateRequest = z.output<typeof packCreateRequestSchema>;
-export type PackUpdateRequest = z.output<typeof packUpdateRequestSchema>;
+export type PackCreateRequest = z.output<ReturnType<typeof createPackCreateRequestSchema>>;
+export type PackUpdateRequest = z.output<ReturnType<typeof createPackUpdateRequestSchema>>;
 export type RepositoryPackItemRequest = z.output<
   ReturnType<typeof createRepositoryPackItemRequestSchema>
 >;

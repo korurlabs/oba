@@ -1,4 +1,4 @@
-import { ageText } from "@/lib/format-time";
+import { ageText, type TimeTranslator } from "@/lib/format-time";
 
 import type { MachineUsageResponse, MachineUsageWindow } from "../schemas";
 import type { MachinesTranslator } from "./machine-text";
@@ -140,6 +140,7 @@ export function windowView(
 /** The usage cell of one machine, from its `usage` answer and the current time. */
 export function usageView(
   t: MachinesTranslator,
+  tTime: TimeTranslator,
   usage: MachineUsageResponse | null | undefined,
   now: number,
   timeZone?: string
@@ -160,7 +161,9 @@ export function usageView(
       windowView(t, names.fiveHour, usage.fiveHour, now, timeZone),
       windowView(t, names.weekly, usage.sevenDay, now, timeZone),
     ],
-    ageText: usage.capturedAt ? t("usage.updated", { age: ageText(usage.capturedAt, now) }) : null,
+    ageText: usage.capturedAt
+      ? t("usage.updated", { age: ageText(tTime, usage.capturedAt, now) })
+      : null,
     sharedText:
       shared.length === 0
         ? null

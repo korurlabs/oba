@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator, type Messages } from "next-intl";
 
 import type { ScopeFile } from "@/features/scope/components/scope-files";
 import type { Owner } from "@/features/scope/schemas";
+import en from "@/locales/en.json";
 
 import {
   fileListLabel,
@@ -109,6 +111,7 @@ describe("skill rows", () => {
     expect(rows[0]).toMatchObject({ name: "x", description: null, error: "boom" });
   });
 
+  /** Search keeps a skill only when every word is in its name, description or origin. */
   test("search needs every word in name, description or origin", () => {
     const rows = serverSkillRows(
       [file(".agents/skills/kazan/SKILL.md"), file(".agents/skills/plan/SKILL.md", "p-1", "v-2")],
@@ -124,9 +127,7 @@ describe("skill rows", () => {
         },
       ]
     );
-    expect(filterSkillRows(rows, "ticket ORG").map((row: SkillRow) => row.name)).toEqual([
-      "kazan",
-    ]);
+    expect(filterSkillRows(rows, "ticket ORG").map((row: SkillRow) => row.name)).toEqual(["kazan"]);
     expect(filterSkillRows(rows, "")).toHaveLength(2);
   });
 
@@ -143,6 +144,11 @@ describe("skill rows", () => {
     expect(skillPaths({ paths: ["a/**"] }, content)).toEqual(["a/**"]);
   });
 });
+
+// The real English messages, typed as the app's provider types them, so each
+// label is checked as a reader sees it.
+const messages: Messages = en;
+const t = createTranslator({ locale: "en", messages, namespace: "skills" });
 
 describe("skill file list", () => {
   const SHADCN = ".agents/skills/shadcn";
@@ -209,9 +215,10 @@ describe("skill file list", () => {
     expect(filterSkillFileGroups(groups, "  ")).toEqual(groups);
   });
 
+  /** The file list button counts the skill's files on SKILL.md and names any other open file. */
   test("the list button counts the files on SKILL.md and names any other open file", () => {
-    expect(fileListLabel(SHADCN, own, at("SKILL.md"))).toBe("Files (13)");
-    expect(fileListLabel(SHADCN, own, null)).toBe("Files (13)");
-    expect(fileListLabel(SHADCN, own, at("rules/forms.md"))).toBe("rules/forms.md");
+    expect(fileListLabel(t, SHADCN, own, at("SKILL.md"))).toBe("Files (13)");
+    expect(fileListLabel(t, SHADCN, own, null)).toBe("Files (13)");
+    expect(fileListLabel(t, SHADCN, own, at("rules/forms.md"))).toBe("rules/forms.md");
   });
 });

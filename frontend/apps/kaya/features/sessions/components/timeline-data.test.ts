@@ -1,13 +1,19 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator, type Messages } from "next-intl";
 
 import { loadRun, loadSkills } from "@/fixtures/load";
 import { deriveActivity } from "@/lib/session-activity";
 import type { RunEvent } from "@/types/run";
 
 import { buildTimeline, commandKind, type TimelineItem } from "./timeline-data";
+import en from "@/locales/en.json";
+
+// The real English messages, as the app's provider gives them to the helpers.
+const messages: Messages = en;
+const t = createTranslator({ locale: "en", messages, namespace: "events" });
 
 function timelineOf(name: string): TimelineItem[] {
-  return buildTimeline(deriveActivity(loadRun(name).events, loadSkills()));
+  return buildTimeline(deriveActivity(t, loadRun(name).events, loadSkills()));
 }
 
 function flatten(items: readonly TimelineItem[]): TimelineItem[] {
@@ -46,6 +52,7 @@ describe("buildTimeline", () => {
     expect(kinds).toContain("kazan");
   });
 
+  /** A push a subagent makes is listed under that subagent, not the session. */
   test("a subagent's push sits under the subagent", () => {
     const events: RunEvent[] = [
       {
@@ -83,7 +90,7 @@ describe("buildTimeline", () => {
         ok: true,
       },
     ];
-    const items = buildTimeline(deriveActivity(events));
+    const items = buildTimeline(deriveActivity(t, events));
     expect(items).toHaveLength(1);
     const agent = items[0];
     if (agent?.kind !== "agent") throw new Error("Expected an agent");
@@ -93,6 +100,7 @@ describe("buildTimeline", () => {
     expect(push.run.ok).toBe(true);
   });
 
+  /** A subagent another subagent started is nested under the one that started it. */
   test("a subagent started by a subagent sits under its parent", () => {
     const events: RunEvent[] = [
       {
@@ -127,7 +135,7 @@ describe("buildTimeline", () => {
         agent_type: "Explore",
       },
     ];
-    const items = buildTimeline(deriveActivity(events));
+    const items = buildTimeline(deriveActivity(t, events));
     expect(items).toHaveLength(1);
     const outer = items[0];
     if (outer?.kind !== "agent") throw new Error("Expected an agent");
@@ -161,7 +169,7 @@ describe("refused tool calls", () => {
       },
       refused("2026-10-20T09:00:02Z", "a1"),
     ];
-    const items = buildTimeline(deriveActivity(events));
+    const items = buildTimeline(deriveActivity(t, events));
     expect(items.map((item) => item.kind)).toEqual(["refused", "agent"]);
     const top = items[0];
     if (top?.kind !== "refused") throw new Error("Expected the session's refused call");
@@ -178,7 +186,7 @@ describe("refused tool calls", () => {
   /** A refused call whose event has no reason still becomes a refused item, with a null reason. */
   test("a refused call without a recorded reason keeps a null reason", () => {
     const items = buildTimeline(
-      deriveActivity([{ ...refused("2026-10-20T09:00:00Z"), reason: undefined }])
+      deriveActivity(t, [{ ...refused("2026-10-20T09:00:00Z"), reason: undefined }])
     );
     const item = items[0];
     if (item?.kind !== "refused") throw new Error("Expected a refused call");

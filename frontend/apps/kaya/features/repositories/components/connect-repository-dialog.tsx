@@ -15,7 +15,7 @@ import {
 import { Field, Input } from "@oba/ui/sky/field";
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import type { PackResponse } from "@/features/scope/schemas";
-import { describeError } from "@/lib/api/error-text";
+import { describeError, type ApiErrorTranslator } from "@/lib/api/error-text";
 import { KayaApiError } from "@/lib/api/errors";
 import { firstIssue } from "@/lib/forms";
 
@@ -36,10 +36,14 @@ const NOTHING_APPROVED = "KAY_CFG_038";
 /** A refusal to show, and the pack row it points at, if any. */
 type Failure = { message: string; rowKey: string | null };
 
-function refusalText(t: RepositoriesTranslator, failure: unknown): string {
+function refusalText(
+  t: RepositoriesTranslator,
+  tApi: ApiErrorTranslator,
+  failure: unknown
+): string {
   return failure instanceof KayaApiError && failure.code === NOTHING_APPROVED
     ? t("connect.nothingApproved")
-    : describeError(failure);
+    : describeError(tApi, failure);
 }
 
 /** Lists the packs the organization marks required, which Kaya adds to every repository, such as "korur". */
@@ -84,6 +88,8 @@ export function ConnectRepositoryDialog({
 }) {
   const t = useTranslations("repositories");
   const tScope = useTranslations("scope");
+  const tForms = useTranslations("forms");
+  const tApi = useTranslations("apiErrors");
   const create = useCreateRepository();
   const packs = useOrganizationPacksForPicker(open);
   const [remoteUrl, setRemoteUrl] = useState("");
@@ -122,7 +128,7 @@ export function ConnectRepositoryDialog({
       packs: chosen.length > 0 ? chosen : undefined,
     });
     if (!parsed.success) {
-      setFailure({ message: firstIssue(parsed.error), rowKey: null });
+      setFailure({ message: firstIssue(tForms, parsed.error), rowKey: null });
       return;
     }
     setFailure(null);
@@ -139,7 +145,10 @@ export function ConnectRepositoryDialog({
         setConnected(data);
       },
       onError: (refusal: unknown) =>
-        setFailure({ message: refusalText(t, refusal), rowKey: refusedRowKey(refusal, rows) }),
+        setFailure({
+          message: refusalText(t, tApi, refusal),
+          rowKey: refusedRowKey(refusal, rows),
+        }),
     });
   };
 
@@ -185,7 +194,7 @@ export function ConnectRepositoryDialog({
                 value={remoteUrl}
                 maxLength={500}
                 autoFocus
-                placeholder="https://github.com/owner/name"
+                placeholder={t("connect.remotePlaceholder")}
                 className="font-mono"
                 onChange={(event) => setRemoteUrl(event.target.value)}
               />
@@ -202,7 +211,7 @@ export function ConnectRepositoryDialog({
               {packsFailed ? (
                 <LoadError
                   title={t("packs.loadFailed")}
-                  message={describeError(packs.error)}
+                  message={describeError(tApi, packs.error)}
                   onRetry={() => void packs.refetch()}
                 />
               ) : packData === undefined ? (

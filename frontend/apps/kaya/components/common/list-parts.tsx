@@ -1,23 +1,28 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+
 import type { FilterOption, FilterPopoverLabels } from "@oba/ui/sky/filter-popover";
 import { TablePagination } from "@oba/ui/sky/table-pagination";
 
-/** The texts of every Filter popover in Kaya, which is English only. */
-export const FILTER_LABELS: FilterPopoverLabels = {
-  trigger: "Filter",
-  chooseCategory: "Select a field",
-  searchOptions: "Search options",
-  noOptions: "No options",
-  loading: "Loading",
-  clear: "Clear all",
-};
+/**
+ * The translator of the `listParts` messages: the Filter popover, the clear
+ * button of a list search (`clearSearch`) and the button of a filtered empty
+ * list that clears the search and every filter (`clearFilters`).
+ */
+export type ListPartsTranslator = ReturnType<typeof useTranslations<"listParts">>;
 
-/** The name of the clear button of every list search. */
-export const CLEAR_SEARCH_LABEL = "Clear search";
-
-/** The button of a filtered empty list that clears the search and every filter. */
-export const CLEAR_FILTERS_LABEL = "Clear filters";
+/** The texts of every Filter popover in Kaya. */
+export function filterLabels(t: ListPartsTranslator): FilterPopoverLabels {
+  return {
+    trigger: t("filter.trigger"),
+    chooseCategory: t("filter.chooseCategory"),
+    searchOptions: t("filter.searchOptions"),
+    noOptions: t("filter.noOptions"),
+    loading: t("filter.loading"),
+    clear: t("filter.clear"),
+  };
+}
 
 /**
  * The options of a filter category, with the chosen value kept among them
@@ -53,16 +58,22 @@ export function ListPagination({
   noun: string;
   onPageChange: (page: number) => void;
 }) {
+  const t = useTranslations("listParts");
   if (!pagination || pagination.totalPages <= 1) return null;
   return (
     <TablePagination
       page={pagination.currentPage}
       totalPages={pagination.totalPages}
       onPageChange={onPageChange}
-      label="Pages"
-      previousLabel="Newer"
-      nextLabel="Older"
-      summary={`Page ${pagination.currentPage} of ${pagination.totalPages} · ${pagination.totalElements} ${noun}`}
+      label={t("pagination.label")}
+      previousLabel={t("pagination.newer")}
+      nextLabel={t("pagination.older")}
+      summary={t("pagination.summary", {
+        page: String(pagination.currentPage),
+        pages: String(pagination.totalPages),
+        total: String(pagination.totalElements),
+        noun,
+      })}
     />
   );
 }

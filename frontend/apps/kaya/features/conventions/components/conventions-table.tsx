@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type MouseEvent } from "react";
+import { useTranslations } from "next-intl";
 import { createParser, useQueryStates } from "nuqs";
 import { ChevronDown, ChevronRight, Plus } from "lucide-react";
 
@@ -16,6 +17,7 @@ import { useConfirmLeave, useGuardedLink } from "@/features/versions/components/
 import { OriginBadge } from "@/features/versions/components/file-viewer";
 import { ItemStatusBadges } from "@/features/versions/components/override-status";
 
+import type { ConventionsTranslator } from "../schemas";
 import type { ConventionGroup } from "./convention-files";
 import {
   folderRows,
@@ -50,11 +52,10 @@ const folderParams = { [OPEN_PARAM]: openFolders } as const;
  * a doc the pack inherits, in a repository scope every doc, since each one
  * comes from one of the repository's packs. Null for the pack's own docs.
  */
-function fromText(file: ScopeFile, ready: ReadyScope): string | null {
+function fromText(t: ConventionsTranslator, file: ScopeFile, ready: ReadyScope): string | null {
   if (ready.scope.kind === "PACK" && file.ownerId === ready.scope.packId) return null;
   const owner = ready.owners.find((entry: Owner) => entry.id === file.ownerId);
-  // "pack" in lower case, since it follows "from"; it still names the owner a pack.
-  return owner ? `from pack ${owner.name}` : null;
+  return owner ? t("table.fromPack", { name: owner.name }) : null;
 }
 
 export type ConventionsTableProps = {
@@ -83,6 +84,7 @@ export function ConventionsTable({
   starting = false,
   expanded = false,
 }: ConventionsTableProps) {
+  const t = useTranslations("conventions");
   const router = useRouter();
   const searchParams = useSearchParams();
   const guard = useGuardedLink();
@@ -93,12 +95,12 @@ export function ConventionsTable({
   const shownOpen = expanded ? rows.map((row) => row.key) : open;
 
   return (
-    <Table aria-label="Convention docs">
+    <Table aria-label={t("table.label")}>
       <TableHeader>
         <TableRow>
-          <TableHead>Path</TableHead>
-          <TableHead>Title</TableHead>
-          <TableHead>From</TableHead>
+          <TableHead>{t("table.path")}</TableHead>
+          <TableHead>{t("table.docTitle")}</TableHead>
+          <TableHead>{t("table.from")}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -132,17 +134,19 @@ export function ConventionsTable({
                       ) : (
                         <ChevronRight aria-hidden className="size-4 shrink-0" />
                       )}
-                      <span className="font-mono text-xs font-medium break-all">{row.label}</span>
+                      <span className="font-mono text-xs font-medium break-all">
+                        {row.label ?? t("table.oldArea")}
+                      </span>
                       <span className="text-muted-foreground text-xs tabular-nums">
                         {row.count}
-                        <span className="sr-only"> {row.count === 1 ? "file" : "files"}</span>
+                        <span className="sr-only"> {t("table.files", { count: row.count })}</span>
                       </span>
                     </button>
                     {onNew && !row.old && (
                       <Button
                         size="icon-sm"
                         variant="ghost"
-                        aria-label={`New file in ${row.folder}`}
+                        aria-label={t("table.newFileIn", { folder: row.folder })}
                         disabled={starting}
                         onClick={() => onNew(row.folder)}
                       >
@@ -190,7 +194,7 @@ export function ConventionsTable({
                 {titles.get(file.path) ?? null}
               </TableCell>
               <TableCell className="text-muted-foreground whitespace-nowrap">
-                {fromText(file, ready)}
+                {fromText(t, file, ready)}
               </TableCell>
             </TableRow>
           );

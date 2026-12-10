@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState, type FormEvent, type ReactNode } from "react";
 
 import { Button } from "@oba/ui/sky/button";
@@ -17,7 +18,7 @@ import { firstIssue } from "@/lib/forms";
 import { describeError } from "@/lib/api/error-text";
 
 import { useReviewVersion } from "../hooks/use-changes";
-import { CHANGE_LIMITS, reviewRequestSchema, type ReviewDecision } from "../schemas";
+import { CHANGE_LIMITS, createReviewRequestSchema, type ReviewDecision } from "../schemas";
 import type { ActionState } from "./change-data";
 
 /** A refused control stays visible but greyed out, with why next to it. */
@@ -50,6 +51,9 @@ function ReviewDialog({
   description,
   confirmLabel,
 }: ReviewDialogProps) {
+  const t = useTranslations("changes");
+  const tForms = useTranslations("forms");
+  const tApi = useTranslations("apiErrors");
   const review = useReviewVersion();
   const [open, setOpen] = useState(false);
   const [comment, setComment] = useState("");
@@ -57,9 +61,9 @@ function ReviewDialog({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const parsed = reviewRequestSchema.safeParse({ decision, comment });
+    const parsed = createReviewRequestSchema(t).safeParse({ decision, comment });
     if (!parsed.success) {
-      setError(firstIssue(parsed.error));
+      setError(firstIssue(tForms, parsed.error));
       return;
     }
     setError(null);
@@ -68,7 +72,7 @@ function ReviewDialog({
       setOpen(false);
       setComment("");
     } catch (failure: unknown) {
-      setError(describeError(failure));
+      setError(describeError(tApi, failure));
     }
   };
 
@@ -90,8 +94,8 @@ function ReviewDialog({
             </DialogDescription>
           </DialogHeader>
           <Field
-            label={decision === "APPROVE" ? "Comment (optional)" : "Why it is rejected"}
-            hint={`At most ${CHANGE_LIMITS.commentMax} characters; the proposer reads it.`}
+            label={decision === "APPROVE" ? t("review.optionalComment") : t("review.rejectReason")}
+            hint={t("review.dialogHint", { max: CHANGE_LIMITS.commentMax })}
           >
             <Textarea
               value={comment}
@@ -111,7 +115,7 @@ function ReviewDialog({
               onClick={() => setOpen(false)}
               disabled={review.isPending}
             >
-              Cancel
+              {t("review.cancel")}
             </Button>
             <Button
               type="submit"
@@ -142,45 +146,48 @@ export function ReviewButtons({
   reject,
   approveDescription,
 }: ReviewButtonsProps) {
+  const t = useTranslations("changes");
   return (
     <div className="flex flex-wrap items-start gap-3">
       {approve.kind === "enabled" && (
         <ReviewDialog
           versionId={versionId}
           decision="APPROVE"
-          trigger={<Button size="sm">Approve</Button>}
-          title="Approve this change"
+          trigger={<Button size="sm">{t("review.approve")}</Button>}
+          title={t("review.approveTitle")}
           description={<p>{approveDescription}</p>}
-          confirmLabel="Approve"
+          confirmLabel={t("review.approve")}
         />
       )}
-      {approve.kind === "disabled" && <DisabledAction label="Approve" reason={approve.reason} />}
+      {approve.kind === "disabled" && (
+        <DisabledAction label={t("review.approve")} reason={approve.reason} />
+      )}
       {reject.kind === "enabled" && (
         <ReviewDialog
           versionId={versionId}
           decision="REJECT"
           trigger={
             <Button size="sm" variant="outline">
-              Reject
+              {t("review.reject")}
             </Button>
           }
-          title="Reject this change"
-          description={
-            <p>
-              The change goes back to its proposer as a draft, with your comment. They can edit it
-              and submit it again.
-            </p>
-          }
-          confirmLabel="Reject"
+          title={t("review.rejectTitle")}
+          description={<p>{t("review.rejectDescription")}</p>}
+          confirmLabel={t("review.reject")}
         />
       )}
-      {reject.kind === "disabled" && <DisabledAction label="Reject" reason={reject.reason} />}
+      {reject.kind === "disabled" && (
+        <DisabledAction label={t("review.reject")} reason={reject.reason} />
+      )}
     </div>
   );
 }
 
 /** A comment on a change in review; the status does not change. */
 export function CommentForm({ versionId, state }: { versionId: string; state: ActionState }) {
+  const t = useTranslations("changes");
+  const tForms = useTranslations("forms");
+  const tApi = useTranslations("apiErrors");
   const review = useReviewVersion();
   const [comment, setComment] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -192,9 +199,9 @@ export function CommentForm({ versionId, state }: { versionId: string; state: Ac
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const parsed = reviewRequestSchema.safeParse({ decision: "COMMENT", comment });
+    const parsed = createReviewRequestSchema(t).safeParse({ decision: "COMMENT", comment });
     if (!parsed.success) {
-      setError(firstIssue(parsed.error));
+      setError(firstIssue(tForms, parsed.error));
       return;
     }
     setError(null);
@@ -202,13 +209,16 @@ export function CommentForm({ versionId, state }: { versionId: string; state: Ac
       await review.mutateAsync({ versionId, data: parsed.data });
       setComment("");
     } catch (failure: unknown) {
-      setError(describeError(failure));
+      setError(describeError(tApi, failure));
     }
   };
 
   return (
     <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-2">
-      <Field label="Add a comment" hint={`At most ${CHANGE_LIMITS.commentMax} characters.`}>
+      <Field
+        label={t("review.addComment")}
+        hint={t("review.commentHint", { max: CHANGE_LIMITS.commentMax })}
+      >
         <Textarea
           value={comment}
           maxLength={CHANGE_LIMITS.commentMax}
@@ -222,7 +232,7 @@ export function CommentForm({ versionId, state }: { versionId: string; state: Ac
       )}
       <div>
         <Button type="submit" size="sm" variant="outline" disabled={review.isPending}>
-          Comment
+          {t("review.comment")}
         </Button>
       </div>
     </form>

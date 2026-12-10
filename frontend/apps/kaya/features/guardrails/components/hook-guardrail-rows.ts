@@ -8,7 +8,7 @@
 
 import { filesForTab, type ScopeFile } from "@/features/scope/components/scope-files";
 
-import type { GuardrailListResponse } from "../schemas";
+import type { GuardrailListResponse, GuardrailsTranslator } from "../schemas";
 import { guardrailCards, guardrailRepositoryPath } from "./guardrail-cards";
 import { guardrailFiles } from "./guardrail-files";
 import { HOOK_EVENT_ORDER, hookProviders, hookSentence, hookTechnicalName } from "./hook-labels";
@@ -33,16 +33,16 @@ export type HookGuardrailRow = {
   order: number;
 };
 
-function rowOf(guardrail: GuardrailListResponse): HookGuardrailRow | null {
+function rowOf(t: GuardrailsTranslator, guardrail: GuardrailListResponse): HookGuardrailRow | null {
   if (guardrail.type !== "HOOK" || !guardrail.event) return null;
   const script = guardrail.script ?? "";
   return {
     path: guardrailRepositoryPath(guardrail),
     technicalName: hookTechnicalName(guardrail.event, guardrail.matcher),
-    sentence: hookSentence(guardrail.event, guardrail.matcher),
+    sentence: hookSentence(t, guardrail.event, guardrail.matcher),
     script,
     scriptPath: `${HOOK_SCRIPTS_FOLDER}${script}`,
-    providers: hookProviders(guardrail.providers),
+    providers: hookProviders(t, guardrail.providers),
     order: HOOK_EVENT_ORDER.indexOf(guardrail.event),
   };
 }
@@ -53,12 +53,13 @@ function rowOf(guardrail: GuardrailListResponse): HookGuardrailRow | null {
  * event and then by path.
  */
 export function hookGuardrailRows(
+  t: GuardrailsTranslator,
   files: readonly ScopeFile[],
   guardrails: readonly GuardrailListResponse[]
 ): HookGuardrailRow[] {
   const rows: HookGuardrailRow[] = [];
   for (const card of guardrailCards(guardrailFiles(files), guardrails)) {
-    const row = card.guardrail === null ? null : rowOf(card.guardrail);
+    const row = card.guardrail === null ? null : rowOf(t, card.guardrail);
     if (row !== null) rows.push(row);
   }
   return rows.sort(

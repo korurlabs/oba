@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator, type Messages } from "next-intl";
+
+import en from "@/locales/en.json";
 
 import {
   breadcrumbOf,
@@ -8,10 +11,15 @@ import {
   tabLabel,
 } from "./file-detail-data";
 
+// The real English messages, so each text is checked as a reader sees it.
+const messages: Messages = en;
+const t = createTranslator({ locale: "en", messages, namespace: "editor.preview" });
+
 describe("frontmatterSummary", () => {
+  /** frontmatterSummary counts the fields, in the singular for one. */
   test("names the number of fields, one in the singular", () => {
-    expect(frontmatterSummary(3)).toBe("Frontmatter, 3 fields");
-    expect(frontmatterSummary(1)).toBe("Frontmatter, 1 field");
+    expect(frontmatterSummary(t, 3)).toBe("Frontmatter, 3 fields");
+    expect(frontmatterSummary(t, 1)).toBe("Frontmatter, 1 field");
   });
 });
 

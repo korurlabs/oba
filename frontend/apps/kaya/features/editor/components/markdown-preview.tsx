@@ -1,3 +1,5 @@
+import { useTranslations } from "next-intl";
+
 import { Markdown } from "@/components/common/markdown";
 
 import { splitFrontmatter, type FrontmatterField } from "./frontmatter";
@@ -7,11 +9,12 @@ import { splitFrontmatter, type FrontmatterField } from "./frontmatter";
  * written, and its body rendered. Raw HTML in the file stays text.
  */
 export function MarkdownPreview({ text }: { text: string }) {
+  const t = useTranslations("editor.preview");
   const { fields, body } = splitFrontmatter(text);
   return (
-    <div className="flex min-w-0 flex-col gap-4 rounded-md border p-4" aria-label="Preview">
+    <div className="flex min-w-0 flex-col gap-4 rounded-md border p-4" aria-label={t("label")}>
       {fields !== null && fields.length > 0 && (
-        <table className="w-full text-sm" aria-label="Frontmatter">
+        <table className="w-full text-sm" aria-label={t("frontmatter")}>
           <tbody>
             {fields.map((field: FrontmatterField) => (
               <tr key={field.key} className="border-b last:border-0">
@@ -27,7 +30,7 @@ export function MarkdownPreview({ text }: { text: string }) {
         </table>
       )}
       {body.trim() === "" ? (
-        <p className="text-muted-foreground text-sm">The file has no body.</p>
+        <p className="text-muted-foreground text-sm">{t("noBody")}</p>
       ) : (
         <Markdown source={body} />
       )}

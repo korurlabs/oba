@@ -10,7 +10,7 @@ import type {
   SessionFilterUser,
   SessionFiltersResponse,
 } from "../schemas";
-import { subscriptionOptionLabel } from "./wall-data";
+import { subscriptionOptionLabel, type SessionsTranslator } from "./wall-data";
 
 /** Every filter of the wall cleared, the search included. */
 export const NO_SESSION_FILTERS: Partial<SessionFilterParams> = {
@@ -37,6 +37,7 @@ export function sessionsFiltered(filters: SessionFilterParams): boolean {
  * machines to that user's own.
  */
 export function sessionFilterCategories(
+  t: SessionsTranslator,
   filters: SessionFilterParams,
   onChange: (change: Partial<SessionFilterParams>) => void,
   options: SessionFiltersResponse | undefined,
@@ -48,7 +49,7 @@ export function sessionFilterCategories(
   return [
     {
       key: "repositoryId",
-      label: "Repository",
+      label: t("filters.repository"),
       mode: "single",
       searchable: true,
       options: withChosen(
@@ -63,7 +64,7 @@ export function sessionFilterCategories(
     },
     {
       key: "userId",
-      label: "User",
+      label: t("filters.user"),
       mode: "single",
       searchable: true,
       options: withChosen(
@@ -78,7 +79,7 @@ export function sessionFilterCategories(
     },
     {
       key: "machineId",
-      label: "Machine",
+      label: t("filters.machine"),
       mode: "single",
       searchable: true,
       options: withChosen(
@@ -93,7 +94,7 @@ export function sessionFilterCategories(
     },
     {
       key: "model",
-      label: "Model",
+      label: t("filters.model"),
       mode: "single",
       options: withChosen(
         (options?.models ?? []).map((model: string) => ({ value: model, label: model })),
@@ -104,7 +105,7 @@ export function sessionFilterCategories(
     },
     {
       key: "accountOrganizationUuid",
-      label: "Subscription",
+      label: t("filters.subscription"),
       mode: "single",
       options: withChosen(
         (options?.subscriptions ?? []).map((subscription: SessionFilterSubscription) => ({
@@ -118,11 +119,11 @@ export function sessionFilterCategories(
     },
     {
       key: "ended",
-      label: "Session",
+      label: t("filters.session"),
       mode: "single",
       options: [
-        { value: "false", label: "Open" },
-        { value: "true", label: "Ended" },
+        { value: "false", label: t("filters.open") },
+        { value: "true", label: t("filters.ended") },
       ],
       value: filters.ended === null ? null : String(filters.ended),
       onChange: (value: string | null) =>

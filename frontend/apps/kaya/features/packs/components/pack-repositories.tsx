@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { Plus } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { Button } from "@oba/ui/sky/button";
 import {
@@ -25,9 +26,6 @@ import { attachableRepositories } from "./pack-data";
 
 const NO_VALUE = "-";
 
-const REPOSITORIES_HELP =
-  "The repositories whose pack list names this pack. Each receives the pack with its parent packs, at its root or in the mounted folder. A required pack is composed by every active repository. A repository's pack list is edited in its Packs dialog.";
-
 /** The repository whose packs dialog is open, and the pack it adds, if any. */
 type PacksTarget = { id: string; name: string; addPackId?: string };
 
@@ -45,6 +43,7 @@ function AddToRepositoryDialog({
   repositories: readonly RepositoryResponse[];
   onChosen: (repository: RepositoryResponse) => void;
 }) {
+  const t = useTranslations("packs.repositories");
   const [open, setOpen] = useState(false);
   const [repositoryId, setRepositoryId] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -54,7 +53,7 @@ function AddToRepositoryDialog({
     event.preventDefault();
     const chosen = choices.find((repository: RepositoryResponse) => repository.id === repositoryId);
     if (chosen === undefined) {
-      setError("Choose a repository.");
+      setError(t("chooseError"));
       return;
     }
     setOpen(false);
@@ -73,23 +72,21 @@ function AddToRepositoryDialog({
       <DialogTrigger asChild>
         <Button size="sm" variant="outline" disabled={choices.length === 0}>
           <Plus aria-hidden />
-          Add to repository
+          {t("add")}
         </Button>
       </DialogTrigger>
       <DialogContent>
         <form onSubmit={submit} className="flex flex-col gap-4">
           <DialogHeader>
-            <DialogTitle>Add {pack.name} to a repository</DialogTitle>
-            <DialogDescription>
-              The repository&apos;s packs open next, with {pack.name} added at the repository root.
-            </DialogDescription>
+            <DialogTitle>{t("addTitle", { name: pack.name })}</DialogTitle>
+            <DialogDescription>{t("addDescription", { name: pack.name })}</DialogDescription>
           </DialogHeader>
-          <Field label="Repository">
+          <Field label={t("repository")}>
             <NativeSelect
               value={repositoryId}
               onChange={(event) => setRepositoryId(event.target.value)}
             >
-              <option value="">Choose a repository</option>
+              <option value="">{t("choose")}</option>
               {choices.map((repository: RepositoryResponse) => (
                 <option key={repository.id} value={repository.id}>
                   {repository.name}
@@ -104,9 +101,9 @@ function AddToRepositoryDialog({
           )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>
-              Cancel
+              {t("cancel")}
             </Button>
-            <Button type="submit">Continue</Button>
+            <Button type="submit">{t("continue")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -128,6 +125,7 @@ export function PackRepositories({
   /** Every repository of the organization, offered to add the pack to. */
   repositories: readonly RepositoryResponse[];
 }) {
+  const t = useTranslations("packs.repositories");
   const { can } = useIdentity();
   const owner = can("OWNER");
   const [target, setTarget] = useState<PacksTarget | null>(null);
@@ -141,8 +139,8 @@ export function PackRepositories({
     <section className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          <h3 className="text-base font-semibold">Repositories</h3>
-          <InfoTip label="Which repositories are listed?">{REPOSITORIES_HELP}</InfoTip>
+          <h3 className="text-base font-semibold">{t("title")}</h3>
+          <InfoTip label={t("helpLabel")}>{t("help")}</InfoTip>
         </div>
         {owner && !pack.required && (
           <AddToRepositoryDialog
@@ -155,15 +153,15 @@ export function PackRepositories({
         )}
       </div>
       {pack.repositories.length === 0 ? (
-        <p className="text-muted-foreground text-sm">No repository uses this pack yet.</p>
+        <p className="text-muted-foreground text-sm">{t("none")}</p>
       ) : (
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead>Remote</TableHead>
-              <TableHead>Mounted folder</TableHead>
-              <TableHead>Latest release</TableHead>
+              <TableHead>{t("name")}</TableHead>
+              <TableHead>{t("remote")}</TableHead>
+              <TableHead>{t("mountedFolder")}</TableHead>
+              <TableHead>{t("latestRelease")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -174,7 +172,7 @@ export function PackRepositories({
                     <Button
                       variant="link"
                       className="h-auto p-0 font-medium"
-                      aria-label={`Packs of ${repository.name}`}
+                      aria-label={t("packsOf", { name: repository.name })}
                       onClick={() => openPacks({ id: repository.id, name: repository.name })}
                     >
                       {repository.name}
@@ -186,7 +184,7 @@ export function PackRepositories({
                 <TableCell className="font-mono text-xs">{repository.remoteUrl}</TableCell>
                 <TableCell className="font-mono text-xs">
                   {repository.rootPath ?? (
-                    <span className="text-muted-foreground font-sans">Repository root</span>
+                    <span className="text-muted-foreground font-sans">{t("root")}</span>
                   )}
                 </TableCell>
                 <TableCell>{repository.latestReleaseNumber ?? NO_VALUE}</TableCell>

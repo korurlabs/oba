@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { History } from "lucide-react";
 
 import { Badge } from "@oba/ui/sky/badge";
@@ -12,7 +13,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@oba/ui/sky/dropdown-menu";
-import { SOURCE_LABELS } from "@/features/changes/components/change-data";
 import { useMembers } from "@/features/members/hooks/use-members";
 import { useFileHistory } from "@/features/changes/hooks/use-changes";
 import type { FileHistoryResponse } from "@/features/changes/schemas";
@@ -36,35 +36,41 @@ export type VersionMenuProps = {
  * it, newest first, with the viewer's own drafts; choosing one opens it.
  */
 export function VersionMenu({ versionId, path, at, onChoose }: VersionMenuProps) {
+  const t = useTranslations("editor.history");
+  const tc = useTranslations("changes");
+  const tApi = useTranslations("apiErrors");
+  const tMember = useTranslations("memberName");
+  const tTime = useTranslations("time");
   const history = useFileHistory(versionId, path);
   const members = useMembers();
   const names = new Map(
     (members.data?.data ?? []).map((member) => [member.userId, member.displayName])
   );
   const entries = historyEntriesOf(history.data?.pages ?? []);
-  const empty = history.data === undefined ? null : historyEmptyText(entries, !history.hasNextPage);
+  const empty =
+    history.data === undefined ? null : historyEmptyText(t, entries, !history.hasNextPage);
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button size="sm" variant="outline">
           <History aria-hidden />
-          Versions
+          {t("versions")}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-80">
-        <DropdownMenuLabel>Versions of this file</DropdownMenuLabel>
+        <DropdownMenuLabel>{t("menuLabel")}</DropdownMenuLabel>
         <DropdownMenuSeparator />
         {history.error !== null && history.data === undefined ? (
           <div className="flex flex-col gap-2 px-2 py-1.5 text-sm">
-            <span className="text-error">{describeError(history.error)}</span>
+            <span className="text-error">{describeError(tApi, history.error)}</span>
             <Button size="sm" variant="outline" onClick={() => void history.refetch()}>
-              Retry
+              {t("retry")}
             </Button>
           </div>
         ) : history.data === undefined ? (
           <div className="text-muted-foreground px-2 py-1.5 text-sm" aria-busy="true">
-            Loading the versions
+            {t("loading")}
           </div>
         ) : (
           <>
@@ -76,12 +82,15 @@ export function VersionMenu({ versionId, path, at, onChoose }: VersionMenuProps)
                 aria-current={entry.versionId === at}
               >
                 <span className="flex items-center gap-2 text-sm">
-                  {historyEntryTitle(entry)}
-                  {entry.current && <Badge variant="success">Current</Badge>}
+                  {historyEntryTitle(t, entry)}
+                  {entry.current && <Badge variant="success">{t("current")}</Badge>}
                 </span>
                 <span className="text-muted-foreground text-xs">
-                  {SOURCE_LABELS[entry.source]}, {memberName(entry.proposedBy, names)},{" "}
-                  {dateTimeText(entry.decidedAt ?? entry.submittedAt)}
+                  {t("entryMeta", {
+                    source: tc(`source.${entry.source}`),
+                    name: memberName(tMember, entry.proposedBy, names),
+                    date: dateTimeText(tTime, entry.decidedAt ?? entry.submittedAt),
+                  })}
                 </span>
               </DropdownMenuItem>
             ))}
@@ -95,11 +104,13 @@ export function VersionMenu({ versionId, path, at, onChoose }: VersionMenuProps)
                 }}
                 aria-busy={history.isFetchingNextPage}
               >
-                {history.isFetchingNextPage ? "Loading older versions" : "Older versions"}
+                {history.isFetchingNextPage ? t("loadingOlder") : t("older")}
               </DropdownMenuItem>
             )}
             {history.isFetchNextPageError && (
-              <div className="text-error px-2 py-1.5 text-sm">{describeError(history.error)}</div>
+              <div className="text-error px-2 py-1.5 text-sm">
+                {describeError(tApi, history.error)}
+              </div>
             )}
             {empty !== null && (
               <div className="text-muted-foreground px-2 py-1.5 text-sm">{empty}</div>

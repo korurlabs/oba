@@ -42,6 +42,7 @@ export function machineOwnerOptions(
 /** The user select an admin gets; "Me" is the signed-in user. */
 function UserSelect({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const t = useTranslations("machines");
+  const tApi = useTranslations("apiErrors");
   const { me } = useIdentity();
   const members = useMembers();
   const options = machineOwnerOptions(members.data?.data ?? [], me.id);
@@ -51,7 +52,7 @@ function UserSelect({ value, onChange }: { value: string; onChange: (value: stri
       error={
         members.error === null
           ? null
-          : t("newMachine.membersFailed", { reason: describeError(members.error) })
+          : t("newMachine.membersFailed", { reason: describeError(tApi, members.error) })
       }
       hint={t("newMachine.userHint")}
     >
@@ -78,6 +79,8 @@ export type NewMachineDialogProps = {
  */
 export function NewMachineDialog({ onCreated }: NewMachineDialogProps) {
   const t = useTranslations("machines");
+  const tForms = useTranslations("forms");
+  const tApi = useTranslations("apiErrors");
   const { can, me } = useIdentity();
   const create = useCreateMachine();
   const [open, setOpen] = useState(false);
@@ -97,7 +100,7 @@ export function NewMachineDialog({ onCreated }: NewMachineDialogProps) {
       userId: forOther ? user : undefined,
     });
     if (!parsed.success) {
-      setError(firstIssue(parsed.error));
+      setError(firstIssue(tForms, parsed.error));
       return;
     }
     setError(null);
@@ -114,7 +117,7 @@ export function NewMachineDialog({ onCreated }: NewMachineDialogProps) {
       // The page holds the only copy of the token from here on.
       create.reset();
     } catch (failure: unknown) {
-      setError(describeError(failure));
+      setError(describeError(tApi, failure));
     }
   };
 

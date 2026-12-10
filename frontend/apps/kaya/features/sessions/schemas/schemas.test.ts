@@ -1,11 +1,14 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator, type Messages } from "next-intl";
+
+import en from "@/locales/en.json";
 
 import {
+  createSessionLinkCreateRequestSchema,
   sessionDetailResponseSchema,
   sessionFiltersResponseSchema,
   sessionHandoffResponseSchema,
   sessionHandoffSummaryResponseSchema,
-  sessionLinkCreateRequestSchema,
   sessionListResponseSchema,
   sessionQueryRequestSchema,
   repositoryResponseSchema,
@@ -155,6 +158,12 @@ describe("handoff responses", () => {
     ).toBe(false);
   });
 });
+
+// The schema as the link form builds it, with the real English refusals.
+const messages: Messages = en;
+const sessionLinkCreateRequestSchema = createSessionLinkCreateRequestSchema(
+  createTranslator({ locale: "en", messages, namespace: "sessions.links.validation" })
+);
 
 describe("sessionLinkCreateRequestSchema", () => {
   const link = (kind: string, reference: string) =>

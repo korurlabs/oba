@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 
 import { ListEmptyState, LoadError } from "@oba/ui/sky/page-states";
-import { CLEAR_FILTERS_LABEL } from "@/components/common/list-parts";
 import { ScopePage, type ReadyScope } from "@/features/scope/components";
 import { ListToolbar, NewButton } from "@/features/scope/components/list-toolbar";
 import type { ScopeFile } from "@/features/scope/components/scope-files";
@@ -21,9 +21,6 @@ import {
 } from "./convention-files";
 import { conventionNewHref } from "./convention-links";
 import { ConventionsTable } from "./conventions-table";
-
-export const CONVENTIONS_DESCRIPTION =
-  "Each folder below is a skill. Inside it are the references that skill uses: these are our conventions. In your checkout they are in .agents/skills/<skill>/references/.";
 
 /**
  * Opens the new-doc page, in a folder when one is named. Nothing is written
@@ -53,6 +50,9 @@ function filterDocs(
 }
 
 function ConventionsView({ ready }: { ready: ReadyScope }) {
+  const t = useTranslations("conventions");
+  const tApi = useTranslations("apiErrors");
+  const tList = useTranslations("listParts");
   const docs = conventionFiles(ready.files);
   const versionIds = conventionVersionIds(docs);
   const conventions = useConventions(versionIds);
@@ -71,7 +71,7 @@ function ConventionsView({ ready }: { ready: ReadyScope }) {
   const create =
     target === null ? null : (
       <NewButton
-        label="New convention"
+        label={t("newConvention")}
         lockedBy={source?.kind === "locked" ? source.openPackName : null}
         disabled={!mayCreate}
         onClick={() => onNew(null)}
@@ -85,22 +85,21 @@ function ConventionsView({ ready }: { ready: ReadyScope }) {
         search={{
           value: search,
           onChange: setSearch,
-          label: "Search convention docs",
-          placeholder: "Search by path or title",
+          label: t("searchLabel"),
+          placeholder: t("searchPlaceholder"),
         }}
         create={create}
       />
       {conventions.error !== null && !rows && (
         <LoadError
-          title="Could not load the convention docs"
-          message={describeError(conventions.error)}
+          title={t("loadError")}
+          message={describeError(tApi, conventions.error)}
           onRetry={() => void conventions.refetch()}
         />
       )}
       {versionIds.length > CONVENTION_VERSIONS_MAX && (
         <p className="text-muted-foreground text-sm">
-          The docs in the old location come from more than {CONVENTION_VERSIONS_MAX} versions, more
-          than Kaya describes at once, so they show titles from their file names.
+          {t("tooManyVersions", { max: CONVENTION_VERSIONS_MAX })}
         </p>
       )}
       {visible.length === 0 ? (
@@ -109,11 +108,11 @@ function ConventionsView({ ready }: { ready: ReadyScope }) {
           onClearFilters={() => setSearch("")}
           create={create}
           labels={{
-            emptyTitle: "No convention docs yet",
-            emptyDescription: "This scope delivers no convention docs.",
-            filteredTitle: "No convention doc matches",
-            filteredDescription: "No convention docs match the search.",
-            clearFilters: CLEAR_FILTERS_LABEL,
+            emptyTitle: t("emptyTitle"),
+            emptyDescription: t("emptyDescription"),
+            filteredTitle: t("filteredTitle"),
+            filteredDescription: t("filteredDescription"),
+            clearFilters: tList("clearFilters"),
           }}
         />
       ) : (
@@ -135,8 +134,9 @@ function ConventionsView({ ready }: { ready: ReadyScope }) {
  * delivers it.
  */
 export function ConventionsPage() {
+  const t = useTranslations("conventions");
   return (
-    <ScopePage title="Conventions" description={CONVENTIONS_DESCRIPTION}>
+    <ScopePage title={t("title")} description={t("description")}>
       {(ready: ReadyScope) => <ConventionsView ready={ready} />}
     </ScopePage>
   );

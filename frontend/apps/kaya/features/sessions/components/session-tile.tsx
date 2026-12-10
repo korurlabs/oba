@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AlertTriangle, Cpu, GitPullRequest, Ticket, User } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { StateBadge } from "@/components/common";
 import { Badge } from "@oba/ui/sky/badge";
@@ -28,6 +29,7 @@ function LinkBadge({ link }: { link: SessionLinkResponse }) {
 
 /** One session as a card on the wall; the whole card links to the session. */
 export function SessionTile({ session, now }: SessionTileProps) {
+  const t = useTranslations("sessions");
   const subscription = subscriptionLabel(session);
   const lastEventAt = session.lastEventAt ?? session.createdAt;
 
@@ -45,7 +47,7 @@ export function SessionTile({ session, now }: SessionTileProps) {
             ))}
           </div>
           <CardTitle className="line-clamp-3 text-lg leading-snug font-semibold break-words">
-            {sessionTitle(session)}
+            {sessionTitle(t, session)}
           </CardTitle>
           {session.branch && (
             <p className="text-muted-foreground truncate font-mono text-xs">{session.branch}</p>
@@ -56,7 +58,7 @@ export function SessionTile({ session, now }: SessionTileProps) {
           {session.identityConflictUserDisplayName && (
             <p className="text-warning-text flex items-start gap-1.5 text-xs" role="status">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-              <span>Identity of {session.identityConflictUserDisplayName}</span>
+              <span>{t("identityOf", { user: session.identityConflictUserDisplayName })}</span>
             </p>
           )}
           <div className="flex flex-wrap items-center gap-2">
@@ -64,15 +66,15 @@ export function SessionTile({ session, now }: SessionTileProps) {
           </div>
           <dl className="text-muted-foreground grid gap-1 text-xs">
             <div className="flex items-center gap-1.5">
-              <dt className="sr-only">User</dt>
+              <dt className="sr-only">{t("tile.user")}</dt>
               <User className="size-3.5 shrink-0" aria-hidden />
-              <dd className="truncate">{session.userDisplayName ?? "Unknown user"}</dd>
+              <dd className="truncate">{session.userDisplayName ?? t("tile.unknownUser")}</dd>
             </div>
             <div className="flex items-center gap-1.5">
-              <dt className="sr-only">Machine</dt>
+              <dt className="sr-only">{t("tile.machine")}</dt>
               <Cpu className="size-3.5 shrink-0" aria-hidden />
               <dd className="truncate">
-                {[session.machineName ?? "Unknown machine", session.model]
+                {[session.machineName ?? t("tile.unknownMachine"), session.model]
                   .filter(Boolean)
                   .join(" · ")}
               </dd>
@@ -81,9 +83,9 @@ export function SessionTile({ session, now }: SessionTileProps) {
         </CardContent>
 
         <CardFooter className="text-muted-foreground justify-between gap-2 border-t px-5 pt-4 text-xs [.border-t]:pt-4">
-          <span className="truncate">{subscription ?? "Subscription unknown"}</span>
+          <span className="truncate">{subscription ?? t("tile.subscriptionUnknown")}</span>
           <time dateTime={lastEventAt} title={lastEventAt} className="shrink-0">
-            {relativeTime(lastEventAt, now)}
+            {relativeTime(t, lastEventAt, now)}
           </time>
         </CardFooter>
       </Card>

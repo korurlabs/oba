@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 
 import { Badge } from "@oba/ui/sky/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@oba/ui/sky/card";
@@ -11,11 +12,8 @@ import { useGuardedLink } from "@/features/versions/components/draft-context";
 import { OriginBadge } from "@/features/versions/components/file-viewer";
 import { ItemStatusBadges } from "@/features/versions/components/override-status";
 
-import type { GuardrailDecision, GuardrailListResponse } from "../schemas";
+import type { GuardrailDecision, GuardrailListResponse, GuardrailsTranslator } from "../schemas";
 import {
-  DECISION_LABELS,
-  GUARD_TYPE_LABELS,
-  GUARDRAIL_TYPE_LABELS,
   HOOK_EVENT_LABELS,
   cardPatterns,
   cardTitle,
@@ -33,18 +31,23 @@ const DECISION_VARIANTS: Readonly<Record<GuardrailDecision, "success" | "warning
  * an inherited guardrail, in a repository scope every one. Null for the
  * pack's own.
  */
-function fromText(card: GuardrailCardData, ready: ReadyScope): string | null {
+function fromText(
+  t: GuardrailsTranslator,
+  card: GuardrailCardData,
+  ready: ReadyScope
+): string | null {
   const { file } = card;
   if (ready.scope.kind === "PACK" && file.ownerId === ready.scope.packId) return null;
   const owner = ready.owners.find((entry: Owner) => entry.id === file.ownerId);
-  return owner ? `from pack ${owner.name}` : null;
+  return owner ? t("card.fromPack", { name: owner.name }) : null;
 }
 
 /** A PERMISSION's patterns exactly as written, as chips; at most a few, then the count left. */
 function PatternChips({ patterns }: { patterns: readonly string[] }) {
+  const t = useTranslations("guardrails.card");
   const { shown, more } = cardPatterns(patterns);
   return (
-    <ul className="flex flex-wrap items-center gap-1.5" aria-label="Patterns">
+    <ul className="flex flex-wrap items-center gap-1.5" aria-label={t("patterns")}>
       {shown.map((pattern: string) => (
         <li key={pattern}>
           <code className="bg-muted rounded px-1.5 py-0.5 font-mono text-xs break-all">
@@ -52,35 +55,37 @@ function PatternChips({ patterns }: { patterns: readonly string[] }) {
           </code>
         </li>
       ))}
-      {more > 0 && <li className="text-muted-foreground text-xs">+{more} more</li>}
+      {more > 0 && <li className="text-muted-foreground text-xs">{t("morePatterns", { more })}</li>}
     </ul>
   );
 }
 
 /** A HOOK's event, the tools it runs for and its script. */
 function HookFields({ guardrail }: { guardrail: GuardrailListResponse }) {
+  const t = useTranslations("guardrails.card");
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-      <dt className="text-muted-foreground">Event</dt>
+      <dt className="text-muted-foreground">{t("event")}</dt>
       <dd className="font-mono">{guardrail.event ? HOOK_EVENT_LABELS[guardrail.event] : null}</dd>
-      <dt className="text-muted-foreground">Matcher</dt>
-      <dd className="font-mono break-all">{guardrail.matcher || "every tool"}</dd>
-      <dt className="text-muted-foreground">Script</dt>
+      <dt className="text-muted-foreground">{t("matcher")}</dt>
+      <dd className="font-mono break-all">{guardrail.matcher || t("everyTool")}</dd>
+      <dt className="text-muted-foreground">{t("script")}</dt>
       <dd className="font-mono break-all">{guardrail.script}</dd>
     </dl>
   );
 }
 
 function TypeBadges({ guardrail }: { guardrail: GuardrailListResponse }) {
+  const t = useTranslations("guardrails.card");
   return (
     <>
-      <Badge variant="secondary">{GUARDRAIL_TYPE_LABELS[guardrail.type]}</Badge>
+      <Badge variant="secondary">{t(`type.${guardrail.type}`)}</Badge>
       {guardrail.guardType && (
-        <Badge variant="outline">{GUARD_TYPE_LABELS[guardrail.guardType]}</Badge>
+        <Badge variant="outline">{t(`guardType.${guardrail.guardType}`)}</Badge>
       )}
       {guardrail.decision && (
         <Badge variant={DECISION_VARIANTS[guardrail.decision]}>
-          {DECISION_LABELS[guardrail.decision]}
+          {t(`decision.${guardrail.decision}`)}
         </Badge>
       )}
     </>
@@ -95,10 +100,11 @@ export type GuardrailCardProps = {
 
 /** One guardrail as a card on the list; the whole card opens its page. */
 export function GuardrailCard({ card, ready, href }: GuardrailCardProps) {
+  const t = useTranslations("guardrails");
   const guard = useGuardedLink();
   const { file, guardrail } = card;
   const origin = ready.origins.get(file.path);
-  const from = fromText(card, ready);
+  const from = fromText(t, card, ready);
 
   return (
     <Link

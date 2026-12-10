@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
-import { NextIntlClientProvider } from "next-intl";
+import { NextIntlClientProvider, createTranslator, type Messages } from "next-intl";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -134,6 +134,11 @@ const { agentDecisionNote, feedbackDecisions, mayWithdraw, planRefusalText } =
 
 const messages = { ...sharedMessages, ...appMessages };
 
+// The real English messages, so each refusal and note is checked as a reader sees it.
+const planMessages: Messages = appMessages;
+const t = createTranslator({ locale: "en", messages: planMessages, namespace: "plans" });
+const tApi = createTranslator({ locale: "en", messages: planMessages, namespace: "apiErrors" });
+
 /** A static render inside the app's real English messages, as its provider gives them. */
 function markup(node: ReactElement): string {
   return renderToStaticMarkup(
@@ -173,7 +178,7 @@ describe("Approve and canApprove", () => {
       "COMMENT",
       "APPROVE",
     ]);
-    const html = renderToStaticMarkup(
+    const html = markup(
       <PlanFeedbackForm
         planId="p-1"
         kind="SESSION"
@@ -223,14 +228,13 @@ describe("PlanDetail", () => {
     expect(html).not.toContain("<b>not markup</b>");
   });
 
+  /** Characters that hide or reorder text cannot disguise a plan: the detail page and the document show each one as a visible marker. */
   test("bidi, tag, zero-width and control characters in the plan show as markers", () => {
     content = "**Goal**: Show\u202E plans\u{E0041}\u200B now\u001B.\n**Steps**:\n1. Edit it.\n";
     try {
       const markers = "Show⟨U+202E⟩ plans⟨U+E0041⟩⟨U+200B⟩ now⟨U+001B⟩.";
       expect(render(PLAN)).toContain(markers);
-      const document = renderToStaticMarkup(
-        <PlanDocument content={content} renderForm={() => null} />
-      );
+      const document = markup(<PlanDocument content={content} renderForm={() => null} />);
       expect(document).toContain(`>Goal</strong>: ${markers}`);
     } finally {
       content = CONTENT;
@@ -270,18 +274,18 @@ describe("planRefusalText", () => {
    */
   test("the plan codes read in plain words", () => {
     const stale = new KayaApiError("conflict", 409, "KAY_PLN_001");
-    expect(planRefusalText(stale, "feedback", "SESSION")).toContain(
+    expect(planRefusalText(t, tApi, stale, "feedback", "SESSION")).toContain(
       "A newer version of this plan exists."
     );
     const delivered = new KayaApiError("conflict", 409, "KAY_PLN_003");
-    expect(planRefusalText(delivered, "withdraw", "SESSION")).toContain(
+    expect(planRefusalText(t, tApi, delivered, "withdraw", "SESSION")).toContain(
       "already reached a session"
     );
     const role = new KayaApiError("forbidden", 403, "GEN_SEC_003");
-    expect(planRefusalText(role, "feedback", "SESSION")).toBe(
+    expect(planRefusalText(t, tApi, role, "feedback", "SESSION")).toBe(
       "Only the user who wrote the plan, an admin or an owner can approve it."
     );
-    expect(planRefusalText(role, "withdraw", "SESSION")).toBe(
+    expect(planRefusalText(t, tApi, role, "withdraw", "SESSION")).toBe(
       "You can withdraw only your own feedback."
     );
   });
@@ -290,9 +294,9 @@ describe("planRefusalText", () => {
    * A refusal with an unknown code shows the server's own message.
    */
   test("an unknown refusal keeps the server's message", () => {
-    expect(planRefusalText(new KayaApiError("Boom", 500, null), "feedback", "SESSION")).toBe(
-      "Boom"
-    );
+    expect(
+      planRefusalText(t, tApi, new KayaApiError("Boom", 500, null), "feedback", "SESSION")
+    ).toBe("Boom");
   });
 });
 
@@ -331,12 +335,12 @@ describe("agent plans", () => {
    * The agent plan note says why no decision is offered to a reader who may not approve, says the run is queued once approved, and is empty for an approver and for other plan kinds.
    */
   test("says why no decision is offered, and nothing on other kinds or to an approver", () => {
-    expect(agentDecisionNote(AGENT_PLAN)).toContain("Only an admin or owner");
-    expect(agentDecisionNote({ ...AGENT_PLAN, reviewState: "APPROVED" })).toContain(
+    expect(agentDecisionNote(t, AGENT_PLAN)).toContain("Only an admin or owner");
+    expect(agentDecisionNote(t, { ...AGENT_PLAN, reviewState: "APPROVED" })).toContain(
       "its agent run is queued"
     );
-    expect(agentDecisionNote({ ...AGENT_PLAN, canApprove: true })).toBeNull();
-    expect(agentDecisionNote(PLAN)).toBeNull();
+    expect(agentDecisionNote(t, { ...AGENT_PLAN, canApprove: true })).toBeNull();
+    expect(agentDecisionNote(t, PLAN)).toBeNull();
   });
 
   /**
@@ -366,12 +370,14 @@ describe("agent plans", () => {
    */
   test("the agent plan codes and the role refusal read in plain words", () => {
     const decided = new KayaApiError("conflict", 409, "KAY_PLN_005");
-    expect(planRefusalText(decided, "feedback", "AGENT")).toContain(
+    expect(planRefusalText(t, tApi, decided, "feedback", "AGENT")).toContain(
       "already approved or sent back"
     );
     const queued = new KayaApiError("conflict", 409, "KAY_PLN_006");
-    expect(planRefusalText(queued, "withdraw", "AGENT")).toContain("queued an agent run");
+    expect(planRefusalText(t, tApi, queued, "withdraw", "AGENT")).toContain("queued an agent run");
     const role = new KayaApiError("forbidden", 403, "GEN_SEC_003");
-    expect(planRefusalText(role, "feedback", "AGENT")).toContain("other than the plan's agent");
+    expect(planRefusalText(t, tApi, role, "feedback", "AGENT")).toContain(
+      "other than the plan's agent"
+    );
   });
 });

@@ -30,6 +30,7 @@ const NO_AGENT = "";
 /** The agent select: the organization's active agents, or why there is none to choose. */
 function AgentSelect({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const t = useTranslations("machines");
+  const tApi = useTranslations("apiErrors");
   const agents = useAgents();
   const options = cloudKeyAgentOptions(agents.data?.data ?? []);
   const loaded = agents.data !== undefined;
@@ -39,7 +40,7 @@ function AgentSelect({ value, onChange }: { value: string; onChange: (value: str
       error={
         agents.error === null
           ? null
-          : t("newCloudKey.agentsFailed", { reason: describeError(agents.error) })
+          : t("newCloudKey.agentsFailed", { reason: describeError(tApi, agents.error) })
       }
       hint={t(loaded && options.length === 0 ? "newCloudKey.noAgent" : "newCloudKey.agentHint")}
     >
@@ -74,6 +75,8 @@ export type NewCloudKeyDialogProps = {
  */
 export function NewCloudKeyDialog({ onCreated }: NewCloudKeyDialogProps) {
   const t = useTranslations("machines");
+  const tForms = useTranslations("forms");
+  const tApi = useTranslations("apiErrors");
   const { can } = useIdentity();
   const create = useCreateMachine();
   const [open, setOpen] = useState(false);
@@ -90,7 +93,7 @@ export function NewCloudKeyDialog({ onCreated }: NewCloudKeyDialogProps) {
     event.preventDefault();
     const parsed = createCloudKeyCreateRequestSchema(t).safeParse({ machineName, userId: agentId });
     if (!parsed.success) {
-      setError(firstIssue(parsed.error));
+      setError(firstIssue(tForms, parsed.error));
       return;
     }
     setError(null);
@@ -113,7 +116,7 @@ export function NewCloudKeyDialog({ onCreated }: NewCloudKeyDialogProps) {
       // The page holds the only copy of the key from here on.
       create.reset();
     } catch (failure: unknown) {
-      setError(describeError(failure));
+      setError(describeError(tApi, failure));
     }
   };
 

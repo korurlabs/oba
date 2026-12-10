@@ -9,6 +9,7 @@ import { newerRelease, scopeSourceLabel, scopeSourceText, type SourceScope } fro
 // source line is checked as a reader sees it.
 const messages: Messages = en;
 const t = createTranslator({ locale: "en", messages, namespace: "scope" });
+const tTime = createTranslator({ locale: "en", messages, namespace: "time" });
 
 const PACK: SourceScope = {
   scope: { kind: "PACK", packId: "k-1" },
@@ -27,21 +28,21 @@ const REPOSITORY: SourceScope = {
 describe("scopeSourceText", () => {
   /** A pack's source line names its version, the version's status and its file count. */
   test("names a pack's version, its status and its file count", () => {
-    expect(scopeSourceText(t, PACK, "village")).toBe(
+    expect(scopeSourceText(t, tTime, PACK, "village")).toBe(
       "Pack village: version 1 (approved), 0 files."
     );
   });
 
   /** A pack with no approved version says its first change starts from an empty draft. */
   test("a pack without a version starts its first draft empty", () => {
-    expect(scopeSourceText(t, { ...PACK, version: null }, "village")).toBe(
+    expect(scopeSourceText(t, tTime, { ...PACK, version: null }, "village")).toBe(
       "Pack village: no approved version yet. Its first change starts empty."
     );
   });
 
   /** A repository's source line names its release and says its files are edited in their packs. */
   test("a repository shows its release, read only", () => {
-    const text = scopeSourceText(t, REPOSITORY, "kagi");
+    const text = scopeSourceText(t, tTime, REPOSITORY, "kagi");
     expect(text).toStartWith("kagi: config release 3 of ");
     expect(text).toEndWith("12 delivered paths. Read only: each file is edited in its pack.");
   });

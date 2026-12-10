@@ -10,8 +10,12 @@ import {
   type ReactNode,
 } from "react";
 
-import { KayaApiError } from "@/lib/api/errors";
+import { NextIntlClientProvider } from "next-intl";
+
+import sharedMessages from "@oba/shared/locales/en";
 import { cleanup, renderLive } from "@oba/shared/testing/live-render";
+import { KayaApiError } from "@/lib/api/errors";
+import appMessages from "@/locales/en.json";
 
 // The dialog shell is fixed: a Radix portal needs a browser, so its parts render
 // in place and the content shows only while the dialog is open. The confirm
@@ -55,6 +59,18 @@ afterAll(() => {
 afterEach(cleanup);
 
 const { ConfirmDialog } = await import("./confirm-dialog");
+
+// The app's English messages, so the refusal is checked in the words a person reads.
+const messages = { ...sharedMessages, ...appMessages };
+
+/** Renders `node` live inside the English messages, as the app's layout provides them. */
+function renderIntl(node: ReactElement) {
+  return renderLive(
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
 
 const TITLE = "Retire ada-laptop";
 const RETIRED = "The machine is retired. Register it again to get a new token.";
@@ -116,9 +132,10 @@ describe("ConfirmDialog opened from its trigger", () => {
     );
   }
 
+  /** The trigger opens the dialog, which stays busy while the action runs and closes once it succeeds. */
   test("is busy while the action runs and closes once it succeeds", async () => {
     const action = pendingAction();
-    const screen = await renderLive(dialog(action.run));
+    const screen = await renderIntl(dialog(action.run));
     expect(screen.byText(TITLE)).toBeNull();
 
     await screen.byText("Retire machine")?.click();
@@ -130,9 +147,10 @@ describe("ConfirmDialog opened from its trigger", () => {
     expect(screen.byText(TITLE)).toBeNull();
   });
 
+  /** A refusal keeps the dialog open with Kaya's words for it, and cancelling clears them. */
   test("stays open with the refusal in Kaya's words, and drops it once cancelled", async () => {
     const action = pendingAction();
-    const screen = await renderLive(dialog(action.run));
+    const screen = await renderIntl(dialog(action.run));
     await screen.byText("Retire machine")?.click();
     await screen.byText("Retire")?.click();
     await screen.act(() => action.reject(refusal()));
@@ -149,9 +167,10 @@ describe("ConfirmDialog opened from its trigger", () => {
 });
 
 describe("ConfirmDialog opened through open", () => {
+  /** A dialog opened by its caller has no trigger of its own and asks the caller to close it. */
   test("renders no trigger, is busy while the action runs and asks the caller to close", async () => {
     const action = pendingAction();
-    const screen = await renderLive(<MenuCaller onConfirm={action.run} />);
+    const screen = await renderIntl(<MenuCaller onConfirm={action.run} />);
     expect(screen.byText(TITLE)).toBeNull();
 
     await screen.byText("Open from the menu")?.click();
@@ -171,9 +190,10 @@ describe("ConfirmDialog opened through open", () => {
     expect(screen.byText(TITLE)).toBeNull();
   });
 
+  /** A refusal keeps a caller-held dialog open, and Cancel asks the caller to close it. */
   test("stays open with the refusal shown, and Cancel asks the caller to close", async () => {
     const action = pendingAction();
-    const screen = await renderLive(<MenuCaller onConfirm={action.run} />);
+    const screen = await renderIntl(<MenuCaller onConfirm={action.run} />);
     await screen.byText("Open from the menu")?.click();
     await screen.byText("Retire")?.click();
     await screen.act(() => action.reject(refusal()));
@@ -190,8 +210,9 @@ describe("ConfirmDialog opened through open", () => {
     expect(screen.byAttribute("role", "alert")).toEqual([]);
   });
 
+  /** A dialog the caller holds closed stays closed when its trigger is pressed. */
   test("stays closed while the caller holds it closed, even when its trigger is pressed", async () => {
-    const screen = await renderLive(
+    const screen = await renderIntl(
       <ConfirmDialog
         open={false}
         onOpenChange={(next: boolean) => changes.push(next)}

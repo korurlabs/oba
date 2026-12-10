@@ -16,7 +16,7 @@ import {
   parseFrontmatter,
 } from "@/features/versions/components/file-parsers";
 
-import type { SkillListResponse } from "../schemas";
+import type { SkillListResponse, SkillsTranslator } from "../schemas";
 
 export type SkillRow = {
   name: string;
@@ -137,11 +137,14 @@ export function filterSkillRows(rows: readonly SkillRow[], search: string): Skil
 }
 
 /** The origin badge of a skill: the pack that delivers it. */
-export function skillOrigin(row: Pick<SkillRow, "originName">): {
+export function skillOrigin(
+  t: SkillsTranslator,
+  row: Pick<SkillRow, "originName">
+): {
   text: string;
   variant: "info";
 } {
-  return { text: `Pack ${row.originName}`, variant: "info" };
+  return { text: t("origin", { name: row.originName }), variant: "info" };
 }
 
 /** The first sentence of a description, for the table cell. */
@@ -233,11 +236,12 @@ export function filterSkillFileGroups(
  * skill's `SKILL.md` is open, else the open file's path within the skill.
  */
 export function fileListLabel(
+  t: SkillsTranslator,
   directory: string,
   own: readonly ScopeFile[],
   selected: ScopeFile | null
 ): string {
   return selected === null || selected.path === own[0]?.path
-    ? `Files (${own.length})`
+    ? t("detail.fileList", { count: own.length })
     : skillFileLabel(directory, selected.path);
 }

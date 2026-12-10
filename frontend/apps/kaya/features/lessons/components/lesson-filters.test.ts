@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator, type Messages } from "next-intl";
+
+import en from "@/locales/en.json";
 
 import { ORGANIZATION_WIDE, type LessonFilterParams } from "../hooks/use-lesson-filter-params";
 import { lessonFilterCategories } from "./lesson-filters";
@@ -13,12 +16,16 @@ const DEFAULTS: LessonFilterParams = {
 const OPTIONS = {
   repositories: [{ id: "r1", name: "oba" }],
   users: [],
-} as unknown as Parameters<typeof lessonFilterCategories>[2];
+} as unknown as Parameters<typeof lessonFilterCategories>[3];
+// The real English messages, so the labels are checked as a reader sees them.
+const messages: Messages = en;
+const t = createTranslator({ locale: "en", messages, namespace: "lessons" });
 
 describe("the lesson list's filter categories", () => {
+  /** The status filter comes first, calls proposed lessons To approve and reports each choice. */
   test("Status comes first and offers To approve for the proposed lessons", () => {
     const changes: unknown[] = [];
-    const [status] = lessonFilterCategories(DEFAULTS, (change) => changes.push(change), OPTIONS);
+    const [status] = lessonFilterCategories(t, DEFAULTS, (change) => changes.push(change), OPTIONS);
     expect(status?.key).toBe("status");
     expect(status?.options).toEqual([
       { value: "PROPOSED", label: "To approve" },
@@ -32,8 +39,10 @@ describe("the lesson list's filter categories", () => {
     expect(changes).toEqual([{ status: "PROPOSED" }, { status: null }]);
   });
 
+  /** Repository offers Organization-wide first and keeps a chosen value it no longer lists. */
   test("Repository offers Organization-wide first and keeps a chosen value it no longer lists", () => {
     const repository = lessonFilterCategories(
+      t,
       { ...DEFAULTS, repositoryId: "gone" },
       () => {},
       OPTIONS

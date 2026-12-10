@@ -1,6 +1,10 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
+import { createTranslator, NextIntlClientProvider, type Messages } from "next-intl";
+import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
 import type { OrganizationRole } from "@/lib/identity/schemas";
 import { hasRole } from "@/lib/identity/schemas";
 
@@ -174,6 +178,18 @@ afterAll(() => {
 
 const { ChangeDetail, overrideBaseMoves } = await import("./change-detail");
 
+const messages: Messages = { ...sharedMessages, ...appMessages };
+const t = createTranslator({ locale: "en", messages, namespace: "changes" });
+
+/** A static render inside the app's real English messages, as its provider gives them. */
+function markup(node: ReactElement): string {
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
+
 function render(
   as: OrganizationRole,
   value: ChangeDetailResponse,
@@ -184,7 +200,7 @@ function render(
   role = as;
   me = viewer;
   change = value;
-  return renderToStaticMarkup(<ChangeDetail versionId={value.version.id} />);
+  return markup(<ChangeDetail versionId={value.version.id} />);
 }
 
 // The class list holds Tailwind's `disabled:` variants, so only the attribute counts.
@@ -445,28 +461,36 @@ function overrideItem(baseVersionId: string | null, baseItemVersion: number | nu
 }
 
 describe("overrideBaseMoves", () => {
+  /** overrideBaseMoves reports an own override whose base moved, with the parent pack's name. */
   test("lists an own override whose base moved, with the parent pack's name", () => {
     expect(
-      overrideBaseMoves([overrideItem("v-root-5", 5)], [overrideItem("v-root-3", 4)], [ROOT])
+      overrideBaseMoves(t, [overrideItem("v-root-5", 5)], [overrideItem("v-root-3", 4)], [ROOT])
     ).toEqual([{ path: ".agents/rules/style.md", packName: "org", from: 4, to: 5 }]);
   });
 
+  /** overrideBaseMoves reports no move for an unchanged, new, unknown or inherited base. */
   test("skips an unchanged base, a new override, an unknown base and an inherited item", () => {
     expect(
-      overrideBaseMoves([overrideItem("v-root-3", 4)], [overrideItem("v-root-3", 4)], [ROOT])
+      overrideBaseMoves(t, [overrideItem("v-root-3", 4)], [overrideItem("v-root-3", 4)], [ROOT])
     ).toEqual([]);
-    expect(overrideBaseMoves([overrideItem("v-root-5", 5)], [], [ROOT])).toEqual([]);
+    expect(overrideBaseMoves(t, [overrideItem("v-root-5", 5)], [], [ROOT])).toEqual([]);
     expect(
-      overrideBaseMoves([overrideItem("v-root-5", 5)], [overrideItem(null, null)], [ROOT])
+      overrideBaseMoves(t, [overrideItem("v-root-5", 5)], [overrideItem(null, null)], [ROOT])
     ).toEqual([]);
     expect(
-      overrideBaseMoves([overrideItem("v-root-5", 5, false)], [overrideItem("v-root-3", 4)], [ROOT])
+      overrideBaseMoves(
+        t,
+        [overrideItem("v-root-5", 5, false)],
+        [overrideItem("v-root-3", 4)],
+        [ROOT]
+      )
     ).toEqual([]);
   });
 
+  /** overrideBaseMoves names a parent pack missing from the list in general words. */
   test("names an unknown pack plainly", () => {
     expect(
-      overrideBaseMoves([overrideItem("v-root-5", 5)], [overrideItem("v-root-3", 4)], [])[0]
+      overrideBaseMoves(t, [overrideItem("v-root-5", 5)], [overrideItem("v-root-3", 4)], [])[0]
         ?.packName
     ).toBe("a parent pack");
   });

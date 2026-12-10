@@ -2,18 +2,15 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { AlertTriangle } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { FilterPopover } from "@oba/ui/sky/filter-popover";
 import { ListToolbar } from "@oba/ui/sky/list-toolbar";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { ListEmptyState, LoadError } from "@oba/ui/sky/page-states";
 import { SearchInput } from "@oba/ui/sky/search-input";
-import {
-  CLEAR_FILTERS_LABEL,
-  CLEAR_SEARCH_LABEL,
-  FILTER_LABELS,
-  ListPagination,
-} from "@/components/common/list-parts";
+import { errorMessage } from "@/lib/api/error-text";
+import { filterLabels, ListPagination } from "@/components/common/list-parts";
 
 import {
   useSessionFilterParams,
@@ -51,6 +48,9 @@ export function toQuery(filters: SessionFilterParams): SessionQueryRequest {
  * and can be shared.
  */
 export function SessionWall() {
+  const t = useTranslations("sessions");
+  const tList = useTranslations("listParts");
+  const tApi = useTranslations("apiErrors");
   const [filters, setFilters] = useSessionFilterParams();
   const query = useMemo(() => toQuery(filters), [filters]);
   const sessions = useSessions(query);
@@ -70,20 +70,17 @@ export function SessionWall() {
   const optionErrors = [
     options.error === null
       ? null
-      : `The user, machine, model and subscription lists could not be loaded: ${options.error.message}`,
+      : t("wall.optionsFailed", { reason: errorMessage(tApi, options.error) }),
     repositories.error === null
       ? null
-      : `The repository list could not be loaded: ${repositories.error.message}`,
+      : t("wall.repositoriesFailed", { reason: errorMessage(tApi, repositories.error) }),
   ].filter((text): text is string => text !== null);
 
   const filtered = sessionsFiltered(filters);
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeading
-        title="Sessions"
-        description="Every Claude Code session recorded in your organization, newest activity first."
-      />
+      <PageHeading title={t("wall.title")} description={t("wall.description")} />
 
       <ListToolbar
         search={
@@ -93,21 +90,22 @@ export function SessionWall() {
               // The API takes a search of at most this length.
               onChange({ search: search?.slice(0, SESSION_LIMITS.searchMax) ?? null })
             }
-            label="Search sessions"
-            placeholder="Title, branch or ticket key"
-            clearLabel={CLEAR_SEARCH_LABEL}
+            label={t("wall.searchLabel")}
+            placeholder={t("wall.searchPlaceholder")}
+            clearLabel={tList("clearSearch")}
           />
         }
         filters={
           <FilterPopover
             categories={sessionFilterCategories(
+              t,
               filters,
               onChange,
               options.data?.data ?? undefined,
               repositories.data?.data ?? undefined
             )}
             onClear={() => onChange({ ...NO_SESSION_FILTERS, search: filters.search })}
-            labels={FILTER_LABELS}
+            labels={filterLabels(tList)}
           />
         }
       />
@@ -125,8 +123,8 @@ export function SessionWall() {
 
       {sessions.error !== null && sessions.data === undefined ? (
         <LoadError
-          title="Could not load the sessions"
-          message={sessions.error.message}
+          title={t("wall.loadFailed")}
+          message={errorMessage(tApi, sessions.error)}
           onRetry={() => void sessions.refetch()}
         />
       ) : sessions.data === undefined ? (
@@ -136,12 +134,11 @@ export function SessionWall() {
           filtered={filtered || filters.page > 1}
           onClearFilters={() => onChange(NO_SESSION_FILTERS)}
           labels={{
-            emptyTitle: "No sessions yet",
-            emptyDescription:
-              "Sessions appear here once a machine of your organization records one.",
-            filteredTitle: "No session matches",
-            filteredDescription: "No session of your organization matches the search and filters.",
-            clearFilters: CLEAR_FILTERS_LABEL,
+            emptyTitle: t("wall.emptyTitle"),
+            emptyDescription: t("wall.emptyDescription"),
+            filteredTitle: t("wall.filteredTitle"),
+            filteredDescription: t("wall.filteredDescription"),
+            clearFilters: tList("clearFilters"),
           }}
         />
       ) : (
@@ -149,7 +146,7 @@ export function SessionWall() {
           {sessions.error !== null && (
             <p className="text-warning-text flex items-start gap-2 text-sm" role="status">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-              The latest reload failed, showing the previous sessions: {sessions.error.message}
+              {t("wall.reloadFailed", { reason: errorMessage(tApi, sessions.error) })}
             </p>
           )}
           <div className={GRID} aria-busy={sessions.isFetching}>
@@ -159,7 +156,7 @@ export function SessionWall() {
           </div>
           <ListPagination
             pagination={pagination}
-            noun="sessions"
+            noun={t("wall.pageNoun")}
             onPageChange={(page: number) => void setFilters({ page })}
           />
         </>
@@ -170,8 +167,9 @@ export function SessionWall() {
 
 /** The wall's outline while the first page loads. */
 export function WallLoading() {
+  const t = useTranslations("sessions.wall");
   return (
-    <div className={GRID} aria-busy="true" aria-label="Loading sessions">
+    <div className={GRID} aria-busy="true" aria-label={t("loading")}>
       {Array.from({ length: 6 }, (_, index: number) => (
         <div key={index} className="bg-muted h-64 animate-pulse rounded-xl border" />
       ))}

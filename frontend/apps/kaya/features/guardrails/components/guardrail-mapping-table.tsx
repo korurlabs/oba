@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 
 import { EmptyState, LoadError } from "@oba/ui/sky/page-states";
@@ -19,26 +20,25 @@ const TITLE_ID = "guardrail-mapping-title";
 
 /** Where a provider's entries go, such as `.claude/settings.json` `permissions.deny`. */
 function Location({ spelling }: { spelling: GuardrailProviderSpelling }) {
+  const t = useTranslations("guardrails.mapping");
   if (!spelling.file) return null;
+  const code = (chunks: ReactNode) => <code className="font-mono break-all">{chunks}</code>;
   return (
     <p className="text-muted-foreground text-xs">
-      in <code className="font-mono break-all">{spelling.file}</code>
-      {spelling.section && (
-        <>
-          {" "}
-          <code className="font-mono break-all">{spelling.section}</code>
-        </>
-      )}
+      {spelling.section
+        ? t.rich("inSection", { file: spelling.file, section: spelling.section, code })
+        : t.rich("inFile", { file: spelling.file, code })}
     </p>
   );
 }
 
 /** One provider's cell: its exact spelling and where it goes, or "Not mapped" and why. */
 function ProviderCell({ spelling }: { spelling: GuardrailProviderSpelling }) {
+  const t = useTranslations("guardrails.mapping");
   if (spelling.entries.length === 0) {
     return (
       <div className="flex flex-col gap-1">
-        <span className="font-medium">Not mapped</span>
+        <span className="font-medium">{t("notMapped")}</span>
         {spelling.reason && <p className="text-muted-foreground text-xs">{spelling.reason}</p>}
       </div>
     );
@@ -59,19 +59,15 @@ function ProviderCell({ spelling }: { spelling: GuardrailProviderSpelling }) {
 
 /** The rows, read left to right: the pattern as written, then what Claude Code and Codex get. */
 export function MappingRows({ mappings }: { mappings: readonly GuardrailPatternMapping[] }) {
+  const t = useTranslations("guardrails.mapping");
   if (mappings.length === 0) {
-    return (
-      <EmptyState
-        title="No provider mappings yet"
-        description="Kaya has not worked out what Claude Code and Codex get for this guardrail's patterns."
-      />
-    );
+    return <EmptyState title={t("emptyTitle")} description={t("emptyDescription")} />;
   }
   return (
     <Table aria-labelledby={TITLE_ID}>
       <TableHeader>
         <TableRow>
-          <TableHead>Pattern</TableHead>
+          <TableHead>{t("pattern")}</TableHead>
           <TableHead>Claude Code</TableHead>
           <TableHead>Codex</TableHead>
         </TableRow>
@@ -96,19 +92,26 @@ export function MappingRows({ mappings }: { mappings: readonly GuardrailPatternM
 }
 
 function Loading() {
+  const t = useTranslations("guardrails.mapping");
   return (
-    <div className="bg-muted h-24 animate-pulse rounded-md" aria-busy="true" aria-label="Loading" />
+    <div
+      className="bg-muted h-24 animate-pulse rounded-md"
+      aria-busy="true"
+      aria-label={t("loading")}
+    />
   );
 }
 
 /** The mappings of a parsed guardrail, read from its detail. */
 function GuardrailMappings({ id }: { id: string }) {
+  const t = useTranslations("guardrails.mapping");
+  const tApi = useTranslations("apiErrors");
   const detail = useGuardrail(id);
   if (detail.error !== null) {
     return (
       <LoadError
-        title="Could not load what each provider gets"
-        message={describeError(detail.error)}
+        title={t("loadFailed")}
+        message={describeError(tApi, detail.error)}
         onRetry={() => void detail.refetch()}
       />
     );
@@ -125,13 +128,15 @@ function GuardrailMappings({ id }: { id: string }) {
  * new one in a draft, has none.
  */
 export function GuardrailMappingTable({ file }: { file: ScopeFile }) {
+  const t = useTranslations("guardrails.mapping");
+  const tApi = useTranslations("apiErrors");
   const list = useGuardrails([file.versionId]);
   let body: ReactNode;
   if (list.error !== null) {
     body = (
       <LoadError
-        title="Could not load what each provider gets"
-        message={describeError(list.error)}
+        title={t("loadFailed")}
+        message={describeError(tApi, list.error)}
         onRetry={() => void list.refetch()}
       />
     );
@@ -144,9 +149,7 @@ export function GuardrailMappingTable({ file }: { file: ScopeFile }) {
     );
     body =
       guardrail === undefined ? (
-        <p className="text-muted-foreground text-sm">
-          Save the guardrail to see what each provider gets.
-        </p>
+        <p className="text-muted-foreground text-sm">{t("notSaved")}</p>
       ) : (
         <GuardrailMappings id={guardrail.id} />
       );
@@ -154,7 +157,7 @@ export function GuardrailMappingTable({ file }: { file: ScopeFile }) {
   return (
     <section className="flex min-w-0 flex-col gap-2" aria-labelledby={TITLE_ID}>
       <h2 id={TITLE_ID} className="text-base font-semibold">
-        What each provider gets
+        {t("title")}
       </h2>
       {body}
     </section>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Pencil } from "lucide-react";
 
@@ -7,7 +8,6 @@ import { Alert, AlertDescription, AlertTitle } from "@oba/ui/sky/alert";
 import { Button } from "@oba/ui/sky/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { LoadError } from "@oba/ui/sky/page-states";
-import { STATUS_BADGES } from "@/features/changes/components/change-data";
 import { useChange, useFileHistory } from "@/features/changes/hooks/use-changes";
 import type { ReadyScope } from "@/features/scope/components";
 import type { ScopeFile } from "@/features/scope/components/scope-files";
@@ -84,21 +84,24 @@ export function OlderVersion({
   /** The pack of the member's open change when it is another pack's, which disables Restore. */
   lockedBy?: string | null;
 }) {
+  const t = useTranslations("editor.older");
+  const tApi = useTranslations("apiErrors");
   const version = useVersion(at);
   const content = useVersionFile(at, file.path);
   const restore = useRestoreVersion();
   const detail = version.data?.data;
   const data = content.data?.data;
-  const name = detail
-    ? `Version ${detail.number}, ${STATUS_BADGES[detail.status].label.toLowerCase()}`
-    : "An older version";
+  const name = detail ? t("name", { number: detail.number, status: detail.status }) : t("unnamed");
+  const contentLabel = detail
+    ? t("contentLabel", { path: file.path, number: detail.number, status: detail.status })
+    : t("contentLabelUnnamed", { path: file.path });
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <Alert>
         <AlertTitle>{name}</AlertTitle>
         <AlertDescription>
-          <p>You are reading an older version of this file; it cannot be edited.</p>
+          <p>{t("readOnly")}</p>
           <div className="mt-2 flex flex-wrap gap-2">
             {currentId !== null && currentId !== at && (
               <Button
@@ -106,7 +109,7 @@ export function OlderVersion({
                 variant={compare === currentId ? "default" : "outline"}
                 onClick={() => onCompare(compare === currentId ? null : currentId)}
               >
-                Compare with current
+                {t("compareCurrent")}
               </Button>
             )}
             {draftId !== null && (
@@ -115,13 +118,13 @@ export function OlderVersion({
                 variant={compare === draftId ? "default" : "outline"}
                 onClick={() => onCompare(compare === draftId ? null : draftId)}
               >
-                Compare with my change
+                {t("compareChange")}
               </Button>
             )}
             {detail && detail.status !== "DRAFT" && lockedBy !== null && (
               <span className="flex items-center gap-1">
                 <Button size="sm" variant="outline" disabled>
-                  Restore this version
+                  {t("restore")}
                 </Button>
                 <ChangeLockTip packName={lockedBy} />
               </span>
@@ -130,28 +133,22 @@ export function OlderVersion({
               <ConfirmDialog
                 trigger={
                   <Button size="sm" variant="outline">
-                    Restore this version
+                    {t("restore")}
                   </Button>
                 }
-                title={`Restore version ${detail.number}`}
-                description={
-                  <p>
-                    A new change with the files of version {detail.number}, based on the current
-                    version. Nothing changes until that change is approved.
-                  </p>
-                }
-                confirmLabel="Restore"
+                title={t("restoreTitle", { number: detail.number })}
+                description={<p>{t("restoreDescription", { number: detail.number })}</p>}
+                confirmLabel={t("restoreConfirm")}
                 onConfirm={async () => {
                   const created = await restore.mutateAsync(at);
                   const id = created.data?.id;
-                  if (!id)
-                    throw new Error("Kaya restored the version but did not name the change.");
+                  if (!id) throw new Error(t("restoreUnnamed"));
                   onRestored(id);
                 }}
               />
             )}
             <Button size="sm" variant="ghost" onClick={onBack}>
-              Back to the file
+              {t("back")}
             </Button>
           </div>
         </AlertDescription>
@@ -161,25 +158,20 @@ export function OlderVersion({
           versionId={compare}
           against={at}
           path={file.path}
-          label={compare === draftId ? "your change" : "the current version"}
+          side={compare === draftId ? "change" : "current"}
         />
       ) : content.error !== null && data === undefined ? (
         <LoadError
-          title="Could not load this version of the file"
-          message={describeError(content.error)}
+          title={t("loadError")}
+          message={describeError(tApi, content.error)}
           onRetry={() => void content.refetch()}
         />
       ) : !data ? (
         <div className="bg-muted h-64 animate-pulse rounded-md" aria-busy="true" />
       ) : data.encoding === "BASE64" || typeof data.content !== "string" ? (
-        <p className="text-muted-foreground text-sm">This version of the file is not text.</p>
+        <p className="text-muted-foreground text-sm">{t("notText")}</p>
       ) : (
-        <DocumentBody
-          path={file.path}
-          text={data.content}
-          view={view}
-          label={`Content of ${file.path} in ${name.toLowerCase()}`}
-        />
+        <DocumentBody path={file.path} text={data.content} view={view} label={contentLabel} />
       )}
     </div>
   );
@@ -216,6 +208,7 @@ export function chooseHistoryEntry(
  * and once that is submitted the editor closes and the page says so.
  */
 export function EntityDocument({ file, ready, onSaved, onDeleted }: EntityDocumentProps) {
+  const t = useTranslations("editor.document");
   const [{ at, view, compare }, setEditor] = useEditorParams();
   const session = useDraftSession(ready.scope, ready.owners);
   const source = useEditSource(ready);
@@ -290,7 +283,7 @@ export function EntityDocument({ file, ready, onSaved, onDeleted }: EntityDocume
             />
           </div>
         </header>
-        <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Document">
+        <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label={t("toolbar")}>
           <VersionMenu versionId={file.versionId} path={file.path} at={at} onChoose={choose} />
           {isMarkdownPath(file.path) && (
             <ViewToggle
@@ -306,7 +299,7 @@ export function EntityDocument({ file, ready, onSaved, onDeleted }: EntityDocume
                 disabled={source === null || source.kind === "locked"}
               >
                 <Pencil aria-hidden />
-                Edit
+                {t("edit")}
               </Button>
               {lockedBy !== null && <ChangeLockTip packName={lockedBy} />}
             </span>

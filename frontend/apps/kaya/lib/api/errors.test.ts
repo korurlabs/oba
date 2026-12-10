@@ -1,7 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { AxiosError, type AxiosResponse } from "axios";
+import { createTranslator, type Messages } from "next-intl";
 
+import en from "@/locales/en.json";
+
+import { errorMessage } from "./error-text";
 import { ERROR_CODES, KayaApiError, toKayaApiError } from "./errors";
+
+// The real English messages, so each failure is checked in the words a person reads.
+const messages: Messages = en;
+const t = createTranslator({ locale: "en", messages, namespace: "apiErrors" });
 
 function refused(status: number, body: unknown): AxiosError {
   const response = { status, data: body } as AxiosResponse;
@@ -40,7 +48,11 @@ describe("toKayaApiError", () => {
     const error = toKayaApiError(
       refused(409, {
         success: false,
-        error: { code: "KAY_VAL_008", message: "Refused", errorValues: { email: "ada@example.com" } },
+        error: {
+          code: "KAY_VAL_008",
+          message: "Refused",
+          errorValues: { email: "ada@example.com" },
+        },
       })
     );
     expect(error.status).toBe(409);
@@ -49,23 +61,29 @@ describe("toKayaApiError", () => {
     expect(error.errorValues).toEqual({ email: "ada@example.com" });
   });
 
+  /** An envelope without a message is marked as such, and reads with its status and code. */
   test("names the code when the envelope has no message", () => {
     const error = toKayaApiError(refused(404, { success: false, error: { code: "KAY_NF_001" } }));
-    expect(error.message).toBe("Kaya answered 404 (KAY_NF_001)");
+    expect(error.failure).toBe("noMessage");
+    expect(errorMessage(t, error)).toBe("Kaya answered 404 (KAY_NF_001)");
     expect(error.errorValues).toEqual({});
   });
 
+  /** A body that is no envelope leaves only the status, which the words name. */
   test("falls back to the status when the body is no envelope", () => {
     const error = toKayaApiError(refused(502, "<html>bad gateway</html>"));
     expect(error.status).toBe(502);
     expect(error.code).toBeNull();
-    expect(error.message).toBe("Kaya answered 502");
+    expect(error.failure).toBe("noMessage");
+    expect(errorMessage(t, error)).toBe("Kaya answered 502");
   });
 
+  /** A call without an answer is marked unreachable and reads with the network's reason. */
   test("reports a call that never got an answer", () => {
     const error = toKayaApiError(new AxiosError("timeout of 10000ms exceeded", "ECONNABORTED"));
     expect(error.status).toBeNull();
-    expect(error.message).toBe("Kaya could not be reached: timeout of 10000ms exceeded");
+    expect(error.failure).toBe("unreachable");
+    expect(errorMessage(t, error)).toBe("Kaya could not be reached: timeout of 10000ms exceeded");
   });
 
   test("returns a KayaApiError unchanged and wraps anything else", () => {

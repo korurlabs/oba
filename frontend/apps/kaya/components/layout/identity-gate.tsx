@@ -11,6 +11,7 @@ import { Button } from "@oba/ui/sky/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@oba/ui/sky/card";
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
 import { accessLoss, accessLossOf, subscribeToAccessLoss, type AccessLoss } from "@/lib/api/access";
+import { errorMessage } from "@/lib/api/error-text";
 import { submitLogout } from "@/lib/auth/logout-client";
 import { SESSION_REJECTED, signInUrl } from "@/lib/auth/reauth";
 import { syncMe } from "@/lib/identity/api";
@@ -44,6 +45,7 @@ export const IDENTITY_KEYS = {
  * the same way.
  */
 export function IdentityGate({ children }: { children: ReactNode }) {
+  const tApi = useTranslations("apiErrors");
   const { data: session, status } = useSession();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -55,7 +57,7 @@ export function IdentityGate({ children }: { children: ReactNode }) {
 
   const me = useQuery({
     queryKey: IDENTITY_KEYS.me,
-    queryFn: syncMe,
+    queryFn: () => syncMe(tApi),
     enabled: signedIn,
     staleTime: Infinity,
   });
@@ -98,7 +100,9 @@ export function IdentityGate({ children }: { children: ReactNode }) {
     return <NotMember />;
   }
   if (me.error !== null && !redirecting) {
-    return <IdentityError message={me.error.message} onRetry={() => void me.refetch()} />;
+    return (
+      <IdentityError message={errorMessage(tApi, me.error)} onRetry={() => void me.refetch()} />
+    );
   }
   if (me.data === undefined || redirecting) {
     return <Splash />;
@@ -222,7 +226,12 @@ function SignInFailed({ reason }: { reason: string }) {
       <CardHeader className="justify-items-center">
         <AlertTriangle className="text-error size-8" aria-hidden />
         <CardTitle className="text-lg">{t("signInFailed.title")}</CardTitle>
-        <CardDescription>{t("signInFailed.description", { reason })}</CardDescription>
+        <CardDescription>
+          {t.rich("signInFailed.description", {
+            reason,
+            code: (chunks) => <code className="font-mono">{chunks}</code>,
+          })}
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <Button asChild>

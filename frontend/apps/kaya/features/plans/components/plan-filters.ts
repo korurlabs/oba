@@ -15,7 +15,7 @@ import {
   type PlanReferenceResponse,
   type PlanReviewState,
 } from "../schemas";
-import { KIND_LABELS, REVIEW_BADGES, REVIEW_FILTERS, referenceName } from "./plan-data";
+import { REVIEW_FILTERS, referenceName, type PlansTranslator } from "./plan-data";
 
 /** The review state the list opens on: the plans that wait for review. */
 export const DEFAULT_REVIEW_STATE = planFilterParams.reviewState.defaultValue;
@@ -53,6 +53,7 @@ function reviewState(value: string | null): PlanReviewState | typeof ALL_REVIEW_
  * always holds a state: it starts on "Open" and offers "All".
  */
 export function planFilterCategories(
+  t: PlansTranslator,
   filters: PlanFilterParams,
   onChange: (change: Partial<PlanFilterParams>) => void,
   options: PlanFiltersResponse | undefined
@@ -60,14 +61,14 @@ export function planFilterCategories(
   return [
     {
       key: "reviewState",
-      label: "Review",
+      label: t("fields.review"),
       mode: "single",
       options: [
         ...REVIEW_FILTERS.map((state: PlanReviewState) => ({
           value: state,
-          label: REVIEW_BADGES[state].label,
+          label: t(`reviewState.${state}`),
         })),
-        { value: ALL_REVIEW_STATES, label: "All" },
+        { value: ALL_REVIEW_STATES, label: t("list.allReviewStates") },
       ],
       value: filters.reviewState,
       defaultValue: DEFAULT_REVIEW_STATE,
@@ -75,11 +76,11 @@ export function planFilterCategories(
     },
     {
       key: "kind",
-      label: "Kind",
+      label: t("fields.kind"),
       mode: "single",
       options: PlanKindSchema.options.map((kind: PlanKind) => ({
         value: kind,
-        label: KIND_LABELS[kind],
+        label: t(`kind.${kind}`),
       })),
       value: filters.kind,
       onChange: (value: string | null) =>
@@ -87,7 +88,7 @@ export function planFilterCategories(
     },
     {
       key: "repositoryId",
-      label: "Repository",
+      label: t("fields.repository"),
       mode: "single",
       searchable: true,
       options: withChosen(referenceOptions(options?.repositories), filters.repositoryId),
@@ -96,7 +97,7 @@ export function planFilterCategories(
     },
     {
       key: "packId",
-      label: "Pack",
+      label: t("fields.pack"),
       mode: "single",
       searchable: true,
       options: withChosen(referenceOptions(options?.packs), filters.packId),
@@ -105,7 +106,7 @@ export function planFilterCategories(
     },
     {
       key: "userId",
-      label: "User",
+      label: t("fields.user"),
       mode: "single",
       searchable: true,
       options: withChosen(referenceOptions(options?.users), filters.userId),

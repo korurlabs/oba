@@ -83,11 +83,12 @@ const EMPTY_TEXTS: Readonly<
  */
 function ScopeSource({ ready, compact = false }: { ready: ReadyScope; compact?: boolean }) {
   const t = useTranslations("scope");
+  const tTime = useTranslations("time");
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const guard = useGuardedLink();
   const name = scopeLabel(ready.scope, ready.options);
-  const text = scopeSourceText(t, ready, name);
+  const text = scopeSourceText(t, tTime, ready, name);
   const newest = newerRelease(ready);
   const newestParams = new URLSearchParams(searchParams.toString());
   newestParams.delete("release");
@@ -140,6 +141,7 @@ function ScopeSource({ ready, compact = false }: { ready: ReadyScope; compact?: 
 export function ScopePage({ title, description, children, variant = "list" }: ScopePageProps) {
   const t = useTranslations("scope.page");
   const tScope = useTranslations("scope");
+  const tApi = useTranslations("apiErrors");
   const list = variant === "list";
   const scopeState = useScope();
   const owners = scopeState.loading || scopeState.error !== null ? undefined : scopeState.owners;
@@ -172,7 +174,7 @@ export function ScopePage({ title, description, children, variant = "list" }: Sc
     body = (
       <LoadError
         title={t("scopeLoadFailed")}
-        message={describeError(scopeState.error)}
+        message={describeError(tApi, scopeState.error)}
         onRetry={scopeState.retry}
       />
     );
@@ -184,7 +186,7 @@ export function ScopePage({ title, description, children, variant = "list" }: Sc
     body = (
       <LoadError
         title={t("loadFailed", { what: title.toLowerCase() })}
-        message={describeError(content.error)}
+        message={describeError(tApi, content.error)}
         onRetry={content.retry}
       />
     );
@@ -242,7 +244,7 @@ export function ScopePage({ title, description, children, variant = "list" }: Sc
         {readFailure && (
           <LoadError
             title={t("inheritedLoadFailed")}
-            message={describeError(readFailure.error)}
+            message={describeError(tApi, readFailure.error)}
             onRetry={() => void readFailure.refetch()}
           />
         )}

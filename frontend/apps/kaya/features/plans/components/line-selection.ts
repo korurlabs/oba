@@ -16,6 +16,7 @@ import {
 } from "@/components/common/markdown-blocks";
 
 import { PLAN_LIMITS } from "../schemas";
+import type { PlansTranslator } from "./plan-data";
 
 export type RowSelection = { anchor: number; focus: number };
 
@@ -124,8 +125,10 @@ export function quoteOf(lines: readonly string[], range: LineRange): string {
 }
 
 /** "Line 4" or "Lines 4 to 9". */
-export function rangeText(range: LineRange): string {
-  return range.start === range.end ? `Line ${range.start}` : `Lines ${range.start} to ${range.end}`;
+export function rangeText(t: PlansTranslator, range: LineRange): string {
+  return range.start === range.end
+    ? t("document.line", { start: range.start })
+    : t("document.lines", { start: range.start, end: range.end });
 }
 
 /** The lines of a version as the document numbers them. */

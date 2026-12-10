@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import { parseAsString, useQueryState } from "nuqs";
 
 import { InfoTip } from "@oba/ui/sky/info-tip";
@@ -25,12 +26,6 @@ import { PackName } from "./pack-name";
 import { PackRepositories } from "./pack-repositories";
 import { PackVersions } from "./pack-versions";
 
-const PACKS_HELP =
-  "A pack holds agent configuration: rules, skills, conventions and settings. A child pack inherits every item of its parent packs. A repository receives the packs its pack list names, each with its parent packs.";
-
-const PARENT_HELP =
-  "A child pack inherits every item of its parent. The parent is fixed at creation.";
-
 function PackDetail({
   packId,
   owners,
@@ -42,27 +37,24 @@ function PackDetail({
   repositories: readonly RepositoryResponse[];
   onSelect: (packId: string) => void;
 }) {
+  const t = useTranslations("packs.detail");
+  const tApi = useTranslations("apiErrors");
   const detail = usePackDetail(packId);
   const pack = detail.data?.data ?? undefined;
 
   if (detail.error !== null && detail.data === undefined) {
     if (detail.error instanceof KayaApiError && detail.error.status === 404) {
-      return (
-        <EmptyState
-          title="Pack not found"
-          description="This pack no longer exists in the organization. Choose another one."
-        />
-      );
+      return <EmptyState title={t("notFoundTitle")} description={t("notFoundDescription")} />;
     }
     return (
       <LoadError
-        title="Could not load the pack"
-        message={describeError(detail.error)}
+        title={t("loadError")}
+        message={describeError(tApi, detail.error)}
         onRetry={() => void detail.refetch()}
       />
     );
   }
-  if (pack === undefined) return <TableLoading label="Loading the pack" />;
+  if (pack === undefined) return <TableLoading label={t("loading")} />;
 
   const parentId = pack.parentPackId ?? null;
   const parent = parentId ? ownerById(owners, parentId) : undefined;
@@ -71,9 +63,9 @@ function PackDetail({
       <div className="flex flex-col gap-2">
         <PackName key={`${pack.id}-${pack.name}`} pack={pack} />
         <div className="flex items-center gap-1.5 text-sm">
-          <span className="text-muted-foreground">Parent pack</span>
+          <span className="text-muted-foreground">{t("parent")}</span>
           {parentId === null ? (
-            <span>None</span>
+            <span>{t("noParent")}</span>
           ) : parent ? (
             <button
               type="button"
@@ -85,7 +77,7 @@ function PackDetail({
           ) : (
             <span className="font-mono">{parentId}</span>
           )}
-          <InfoTip label="What is a parent pack?">{PARENT_HELP}</InfoTip>
+          <InfoTip label={t("parentHelpLabel")}>{t("parentHelp")}</InfoTip>
         </div>
       </div>
       <PackRepositories pack={pack} repositories={repositories} />
@@ -101,6 +93,8 @@ function PackDetail({
  * of the selected pack.
  */
 export function PacksPage() {
+  const t = useTranslations("packs");
+  const tApi = useTranslations("apiErrors");
   const { can } = useIdentity();
   const [requested, setRequested] = useQueryState("pack", parseAsString);
   const { owners, repositories, error, retry } = useOwners();
@@ -136,20 +130,16 @@ export function PacksPage() {
   let body;
   if (error !== null) {
     body = (
-      <LoadError title="Could not load the packs" message={describeError(error)} onRetry={retry} />
+      <LoadError title={t("loadError")} message={describeError(tApi, error)} onRetry={retry} />
     );
   } else if (owners === undefined) {
-    body = <TableLoading label="Loading packs" />;
+    body = <TableLoading label={t("loading")} />;
   } else if (packId === null) {
     body = (
       <EmptyState
-        title="No packs yet"
-        description={
-          can("OWNER")
-            ? "A pack holds the rules, skills and conventions your repositories share."
-            : "An owner creates packs."
-        }
-        action={can("OWNER") ? newPack(<NewButton label="New pack" />) : undefined}
+        title={t("emptyTitle")}
+        description={can("OWNER") ? t("emptyOwner") : t("emptyMember")}
+        action={can("OWNER") ? newPack(<NewButton label={t("newPack")} />) : undefined}
       />
     );
   } else {
@@ -167,11 +157,11 @@ export function PacksPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
-        title="Packs"
+        title={t("title")}
         description={
           <div className="text-muted-foreground flex items-center gap-2">
-            <p>The packs your repositories compose, how they nest, and their versions.</p>
-            <InfoTip label="What is a pack?">{PACKS_HELP}</InfoTip>
+            <p>{t("description")}</p>
+            <InfoTip label={t("helpLabel")}>{t("help")}</InfoTip>
           </div>
         }
       />
@@ -181,7 +171,7 @@ export function PacksPage() {
         </aside>
         <div className="flex min-w-0 flex-col gap-6">
           {owners !== undefined && error === null && can("OWNER") && (
-            <ListToolbar create={newPack(<NewButton label="New pack" />)} />
+            <ListToolbar create={newPack(<NewButton label={t("newPack")} />)} />
           )}
           {body}
         </div>

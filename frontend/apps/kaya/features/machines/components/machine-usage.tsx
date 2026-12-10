@@ -53,7 +53,8 @@ export type MachineUsageProps = {
  */
 export function MachineUsage({ usage, now, className }: MachineUsageProps) {
   const t = useTranslations("machines");
-  const view = usageView(t, usage, now);
+  const tTime = useTranslations("time");
+  const view = usageView(t, tTime, usage, now);
   if (view.kind === "unknown") {
     return <span className={cn("text-muted-foreground text-xs", className)}>{view.text}</span>;
   }
@@ -115,7 +116,8 @@ function CompactRow({ view }: { view: UsageWindowView }) {
  */
 export function MachineUsageCompact({ usage, now, className }: MachineUsageProps) {
   const t = useTranslations("machines");
-  const view = usageView(t, usage, now);
+  const tTime = useTranslations("time");
+  const view = usageView(t, tTime, usage, now);
   const lines = view.kind === "unknown" ? [view.text] : usageDetailLines(t, view);
   return (
     <TooltipProvider delayDuration={300}>

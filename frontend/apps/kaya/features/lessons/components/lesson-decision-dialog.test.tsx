@@ -1,6 +1,10 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
-import type { ReactNode } from "react";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+
+import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
 
 // The dialog's content sits in a portal that a static render leaves out, so the
 // dialog shows it in place; the decision hook is replaced. The form body is real.
@@ -29,9 +33,21 @@ afterAll(() => {
 
 const { LessonDecisionButtons } = await import("./lesson-decision-dialog");
 
+const messages = { ...sharedMessages, ...appMessages };
+
+/** A static render inside the app's real English messages, as its provider gives them. */
+function markup(node: ReactElement): string {
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
+
 describe("LessonDecisionButtons", () => {
+  /** A proposed lesson is approved with an optional reason or rejected with a required one. */
   test("a proposed lesson: Approve with an optional reason, Reject with a required one", () => {
-    const html = renderToStaticMarkup(<LessonDecisionButtons lessonId="l-1" status="PROPOSED" />);
+    const html = markup(<LessonDecisionButtons lessonId="l-1" status="PROPOSED" />);
     expect(html).toContain("<h2>Approve this lesson</h2>");
     expect(html).toContain("Reason (optional)");
     expect(html).toContain("<h2>Reject this lesson</h2>");
@@ -39,8 +55,9 @@ describe("LessonDecisionButtons", () => {
     expect(html).not.toContain("Retire");
   });
 
+  /** Approving an approved lesson again says its count restarts; retiring it asks why. */
   test("an approved lesson: Approve again restarts the count, Retire asks why", () => {
-    const html = renderToStaticMarkup(<LessonDecisionButtons lessonId="l-1" status="APPROVED" />);
+    const html = markup(<LessonDecisionButtons lessonId="l-1" status="APPROVED" />);
     expect(html).toContain("<h2>Approve this lesson again</h2>");
     expect(html).toContain("recurrence count starts again from zero");
     expect(html).toContain("<h2>Retire this lesson</h2>");
@@ -48,17 +65,15 @@ describe("LessonDecisionButtons", () => {
     expect(html).not.toContain("Reject");
   });
 
+  /** Both reason fields stop at the 500 characters the server accepts. */
   test("the reason carries the server's length limit", () => {
-    const html = renderToStaticMarkup(<LessonDecisionButtons lessonId="l-1" status="PROPOSED" />);
+    const html = markup(<LessonDecisionButtons lessonId="l-1" status="PROPOSED" />);
     expect(html.match(/maxLength="500"/g)).toHaveLength(2);
   });
 
+  /** A rejected or retired lesson is final, so it offers no decision. */
   test("a rejected or retired lesson offers nothing", () => {
-    expect(renderToStaticMarkup(<LessonDecisionButtons lessonId="l-1" status="REJECTED" />)).toBe(
-      ""
-    );
-    expect(renderToStaticMarkup(<LessonDecisionButtons lessonId="l-1" status="RETIRED" />)).toBe(
-      ""
-    );
+    expect(markup(<LessonDecisionButtons lessonId="l-1" status="REJECTED" />)).toBe("");
+    expect(markup(<LessonDecisionButtons lessonId="l-1" status="RETIRED" />)).toBe("");
   });
 });

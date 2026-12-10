@@ -9,7 +9,7 @@ import { FilterPopover, type FilterCategory } from "@oba/ui/sky/filter-popover";
 import { ListToolbar } from "@oba/ui/sky/list-toolbar";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { ListEmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
-import { CLEAR_FILTERS_LABEL, FILTER_LABELS } from "@/components/common/list-parts";
+import { filterLabels } from "@/components/common/list-parts";
 import { useNow } from "@/lib/use-now";
 
 import { useAgents, useMachines } from "../hooks/use-machines";
@@ -40,6 +40,8 @@ function CreateButtons({ onCreated }: { onCreated: (issued: IssuedToken) => void
  */
 export function MachinesPage() {
   const t = useTranslations("machines");
+  const tList = useTranslations("listParts");
+  const tApi = useTranslations("apiErrors");
   const [status, setStatus] = useQueryState(
     "status",
     parseAsStringEnum(MachineStatusSchema.options).withDefault(DEFAULT_STATUS)
@@ -81,20 +83,20 @@ export function MachinesPage() {
           <FilterPopover
             categories={[statusCategory]}
             onClear={() => void setStatus(null)}
-            labels={FILTER_LABELS}
+            labels={filterLabels(tList)}
           />
         }
         create={<CreateButtons onCreated={setIssued} />}
       />
       {fallback && agents.error !== null && (
         <p className="text-warning-text text-sm" role="status">
-          {t("page.agentsFailed", { reason: describeError(agents.error) })}
+          {t("page.agentsFailed", { reason: describeError(tApi, agents.error) })}
         </p>
       )}
       {machines.error !== null && machines.data === undefined ? (
         <LoadError
           title={t("page.loadFailed")}
-          message={describeError(machines.error)}
+          message={describeError(tApi, machines.error)}
           onRetry={() => void machines.refetch()}
         />
       ) : machines.data === undefined ? (
@@ -109,14 +111,14 @@ export function MachinesPage() {
             emptyDescription: t("page.emptyDescription"),
             filteredTitle: t("page.filteredTitle"),
             filteredDescription: t("page.filteredDescription"),
-            clearFilters: CLEAR_FILTERS_LABEL,
+            clearFilters: tList("clearFilters"),
           }}
         />
       ) : (
         <>
           {machines.error !== null && (
             <p className="text-warning-text text-sm" role="status">
-              {t("page.reloadFailed", { reason: describeError(machines.error) })}
+              {t("page.reloadFailed", { reason: describeError(tApi, machines.error) })}
             </p>
           )}
           <MachinesTable machines={rows} now={now} agents={agentsById} />

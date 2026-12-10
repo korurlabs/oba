@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator, type Messages } from "next-intl";
 
 import type { Owner, PackRepositoryResponse } from "@/features/scope/schemas";
 import type { RepositoryResponse } from "@/features/sessions/schemas";
 import type { VersionResponse } from "@/features/versions/schemas";
 import { KayaApiError } from "@/lib/api/errors";
+import en from "@/locales/en.json";
 
 import { attachableRepositories, renameFailure, shownPackId, versionRows } from "./pack-data";
 
@@ -74,7 +76,8 @@ describe("repositories offered to add the pack to", () => {
 });
 
 describe("version rows", () => {
-  test("keep the server order, label the status and name the proposer when known", () => {
+  /** versionRows keeps the server order, carries each status with its colour and names the proposer. */
+  test("keep the server order, give the status and name the proposer when known", () => {
     const rows = versionRows(
       [version("v-3", 3, "DRAFT", "u-1"), version("v-2", 2, "APPROVED", "u-gone")],
       new Map([["u-1", "Ada"]])
@@ -83,7 +86,7 @@ describe("version rows", () => {
       {
         id: "v-3",
         number: 3,
-        statusLabel: "Open",
+        status: "DRAFT",
         statusVariant: "muted",
         createdAt: "2026-10-23T10:00:00Z",
         by: "Ada",
@@ -91,7 +94,7 @@ describe("version rows", () => {
       {
         id: "v-2",
         number: 2,
-        statusLabel: "Approved",
+        status: "APPROVED",
         statusVariant: "success",
         createdAt: "2026-10-22T10:00:00Z",
         by: "u-gone",
@@ -99,6 +102,7 @@ describe("version rows", () => {
     ]);
   });
 
+  /** Every status a row carries has its words in the changes messages. */
   test("every status has a label", () => {
     const labels = versionRows(
       [
@@ -107,42 +111,53 @@ describe("version rows", () => {
         version("c", 3, "REJECTED", "u"),
       ],
       new Map()
-    ).map((row) => row.statusLabel);
+    ).map((row) => tChanges(`status.${row.status}`));
     expect(labels).toEqual(["In review", "Superseded", "Rejected"]);
   });
 });
 
+// The real English messages, typed as the app's provider types them, so each
+// refusal is checked as a reader sees it.
+const messages: Messages = en;
+const t = createTranslator({ locale: "en", messages, namespace: "packs" });
+const tChanges = createTranslator({ locale: "en", messages, namespace: "changes" });
+const tApi = createTranslator({ locale: "en", messages, namespace: "apiErrors" });
+
 describe("renameFailure", () => {
+  /** A rename refused because the pack is in use says so in plain words and shows the tip. */
   test("a pack in use reads as plain words and carries the tip", () => {
     const error = new KayaApiError("server text", 409, "KAY_CFG_035", {
       packId: "p1",
       condition: "COMPOSED",
     });
-    expect(renameFailure(error)).toEqual({
+    expect(renameFailure(t, tApi, error)).toEqual({
       message: "This pack is already used, so its name can no longer change.",
       fixed: true,
     });
   });
 
+  /** A rename refused for a taken name says so, without the in-use tip. */
   test("a taken name says so without the tip", () => {
-    expect(renameFailure(new KayaApiError("server text", 409, "KAY_CFG_008"))).toEqual({
+    expect(renameFailure(t, tApi, new KayaApiError("server text", 409, "KAY_CFG_008"))).toEqual({
       message: "That name is already taken.",
       fixed: false,
     });
   });
 
+  /** Any other conflict on a rename shows the server's own text, without the tip. */
   test("another 409 keeps its own text and gets no tip", () => {
-    expect(renameFailure(new KayaApiError("Something else", 409, "KAY_CFG_999"))).toEqual({
+    expect(renameFailure(t, tApi, new KayaApiError("Something else", 409, "KAY_CFG_999"))).toEqual({
       message: "Something else",
       fixed: false,
     });
   });
 
+  /** Every other rename failure reads as describeError words it, without the tip. */
   test("other refusals go through describeError", () => {
-    expect(renameFailure(new KayaApiError("server text", 404, "KAY_NF_001"))).toEqual({
+    expect(renameFailure(t, tApi, new KayaApiError("server text", 404, "KAY_NF_001"))).toEqual({
       message: "It no longer exists in this organization.",
       fixed: false,
     });
-    expect(renameFailure(new Error("boom"))).toEqual({ message: "boom", fixed: false });
+    expect(renameFailure(t, tApi, new Error("boom"))).toEqual({ message: "boom", fixed: false });
   });
 });
