@@ -36,6 +36,7 @@ import com.korur.oba.apps.kaya.delivery.dto.response.DeliveryProposalResponse;
 import com.korur.oba.apps.kaya.delivery.mapper.DeliveryMapper;
 import com.korur.oba.apps.kaya.delivery.service.DeliveryProposalService;
 import com.korur.oba.apps.kaya.delivery.service.DeliveryQueryService;
+import com.korur.oba.apps.kaya.delivery.validator.DeliveryValidator;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.kaya.pack.entity.Pack;
@@ -82,6 +83,7 @@ public class DeliveryProposalServiceImpl implements DeliveryProposalService {
     private final DeliveryProposalProperties deliveryProposalProperties;
     private final KayaUserQueryService kayaUserQueryService;
     private final AgentValidator agentValidator;
+    private final DeliveryValidator deliveryValidator;
     private final LoggingService loggingService;
 
     @Override
@@ -107,18 +109,29 @@ public class DeliveryProposalServiceImpl implements DeliveryProposalService {
         Map<UUID, String> mounts = mountsOf(release);
         Map<UUID, Pack> mountedPacks = packQueryService.getEntitiesByIds(organizationId, mounts.keySet()).stream()
                 .collect(Collectors.toMap(Pack::getId, Function.identity()));
+        // A named pack takes every proposed path, so it must be one that may hold each of them.
+        deliveryValidator.ensureTargetPackHoldsPaths(organizationId, request.targetPackId(), release,
+                findPathOwners(request.files(), manifest, mounts, mountedPacks));
         Map<UUID, List<String>> pathsByOwner = new LinkedHashMap<>();
         Map<String, DeliveredFile> delivered = new HashMap<>();
         Map<UUID, Map<String, RenderedFile>> storedByVersion = new HashMap<>();
         List<ProposalFileRequest> stored = new ArrayList<>();
         for (ProposalFileRequest file : request.files()) {
             ReleaseEntry entry = manifest.get(file.path());
-            UUID ownerId = entry != null
-                    ? entry.ownerId()
-                    : mountedOwnerOf(file.path(), mounts, mountedPacks)
+            UUID ownerId = request.targetPackId();
+            if (ownerId == null) {
+                if (entry != null) {
+                    ownerId = entry.ownerId();
+                } else {
+                    ownerId = mountedOwnerOf(file.path(), mounts, mountedPacks)
                             .orElseGet(() -> deepestRootPack(organizationId, repository.id(), release));
+                }
+            }
             String storedPath = storedPathOf(file.path(), mounts.get(ownerId));
-            if (entry != null) {
+            // A child pack that overrides a parent's file stored nothing at the path in this release,
+            // so its draft is checked for staleness against no file. The reviewer still sees the change
+            // against the parent's file: the draft records the parent's version as the item's base.
+            if (entry != null && entry.ownerId().equals(ownerId)) {
                 DeliveredFile base = baseOf(organizationId, entry, storedPath, storedByVersion);
                 if (base != null) {
                     delivered.put(storedPath, base);
@@ -215,6 +228,25 @@ public class DeliveryProposalServiceImpl implements DeliveryProposalService {
             throw new ValidationException(ExceptionValidationError.VALIDATION,
                     Map.of(DeliveryConstant.FIELD_PATHS, List.copyOf(twice)));
         }
+    }
+
+    /**
+     * The pack that holds each proposed path now: the pack the release delivered it from, else the
+     * mounted pack whose namespace holds the new path, else null for a new path at the repository
+     * root.
+     */
+    private static Map<String, UUID> findPathOwners(List<ProposalFileRequest> files, Map<String, ReleaseEntry> manifest,
+                                                    Map<UUID, String> mounts, Map<UUID, Pack> mountedPacks) {
+        Map<String, UUID> owners = new LinkedHashMap<>();
+        for (ProposalFileRequest file : files) {
+            ReleaseEntry entry = manifest.get(file.path());
+            if (entry != null) {
+                owners.put(file.path(), entry.ownerId());
+            } else {
+                owners.put(file.path(), mountedOwnerOf(file.path(), mounts, mountedPacks).orElse(null));
+            }
+        }
+        return owners;
     }
 
     /** The mount folder of each pack the release mounts, by pack id. */

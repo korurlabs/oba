@@ -16,6 +16,7 @@ import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.kaya.delivery.dto.request.DeliveryProposalRequest;
 import com.korur.oba.apps.kaya.delivery.mapper.DeliveryMapper;
 import com.korur.oba.apps.kaya.delivery.service.DeliveryQueryService;
+import com.korur.oba.apps.kaya.delivery.validator.DeliveryValidator;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.kaya.pack.entity.Pack;
@@ -89,7 +90,8 @@ class DeliveryProposalServiceImplUnitAgentTest {
         service = new DeliveryProposalServiceImpl(deliveryQueryService, releaseQueryService, packQueryService,
                 versionService, versionQueryService, validationQueryService, deliveryMapper,
                 new DeliveryProposalProperties("https://kaya.test/"), kayaUserQueryService,
-                new AgentValidator(mock(UserQueryService.class), loggingService), loggingService);
+                new AgentValidator(mock(UserQueryService.class), loggingService), mock(DeliveryValidator.class),
+                loggingService);
         principal = new MachinePrincipal(organizationId, userId, UUID.randomUUID(), UUID.randomUUID(), "runner");
     }
 
@@ -142,6 +144,6 @@ class DeliveryProposalServiceImplUnitAgentTest {
 
     private static DeliveryProposalRequest request() {
         return new DeliveryProposalRequest(REMOTE_URL, RELEASE_NUMBER, REASON,
-                List.of(new ProposalFileRequest(PATH, FileMode.FILE, FileEncoding.UTF_8, "{}\n", null, null)));
+                List.of(new ProposalFileRequest(PATH, FileMode.FILE, FileEncoding.UTF_8, "{}\n", null, null)), null);
     }
 }

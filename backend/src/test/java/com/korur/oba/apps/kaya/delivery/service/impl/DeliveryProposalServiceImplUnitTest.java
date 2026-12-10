@@ -2,6 +2,7 @@ package com.korur.oba.apps.kaya.delivery.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -22,6 +23,7 @@ import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.kaya.delivery.dto.request.DeliveryProposalRequest;
 import com.korur.oba.apps.kaya.delivery.mapper.DeliveryMapper;
 import com.korur.oba.apps.kaya.delivery.service.DeliveryQueryService;
+import com.korur.oba.apps.kaya.delivery.validator.DeliveryValidator;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.pack.entity.Pack;
 import com.korur.oba.apps.kaya.pack.service.PackQueryService;
@@ -45,6 +47,7 @@ import com.korur.oba.shrine.agent.validator.AgentValidator;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
@@ -82,6 +85,8 @@ class DeliveryProposalServiceImplUnitTest {
     @Mock
     private AgentValidator agentValidator;
     @Mock
+    private DeliveryValidator deliveryValidator;
+    @Mock
     private LoggingService loggingService;
 
     private DeliveryProposalServiceImpl service;
@@ -95,7 +100,7 @@ class DeliveryProposalServiceImplUnitTest {
         service = new DeliveryProposalServiceImpl(deliveryQueryService, releaseQueryService, packQueryService,
                 versionService, versionQueryService, validationQueryService, deliveryMapper,
                 new DeliveryProposalProperties("https://kaya.test/"), kayaUserQueryService, agentValidator,
-                loggingService);
+                deliveryValidator, loggingService);
         organizationId = UUID.randomUUID();
         userId = UUID.randomUUID();
         repositoryId = UUID.randomUUID();
@@ -131,7 +136,12 @@ class DeliveryProposalServiceImplUnitTest {
 
     private static DeliveryProposalRequest request(String... paths) {
         return new DeliveryProposalRequest(REMOTE_URL, RELEASE_NUMBER, REASON,
-                List.of(paths).stream().map(DeliveryProposalServiceImplUnitTest::file).toList());
+                List.of(paths).stream().map(DeliveryProposalServiceImplUnitTest::file).toList(), null);
+    }
+
+    /** A proposal of one path into a named pack. */
+    private static DeliveryProposalRequest requestInto(UUID targetPackId, String path) {
+        return new DeliveryProposalRequest(REMOTE_URL, RELEASE_NUMBER, REASON, List.of(file(path)), targetPackId);
     }
 
     private VersionResponse version() {
@@ -204,6 +214,61 @@ class DeliveryProposalServiceImplUnitTest {
 
             assertEquals("KAY_CFG_019", exception.getErrorCode());
             verify(versionService, never()).propose(any(), any(), any(), anyMap(), anyList(), any());
+        }
+    }
+
+    @Nested
+    @DisplayName("Proposing into a named pack")
+    class ProposeIntoATargetPack {
+
+        @Test
+        @DisplayName("A parent's file proposed into a child goes to the child and is checked against no file there")
+        @SuppressWarnings("unchecked")
+        void parentFileIntoChild_goesToTheChildWithoutAParentBase() {
+            // Arrange: korur delivered the rule; the member names its child oba.
+            UUID korur = UUID.randomUUID();
+            UUID oba = UUID.randomUUID();
+            releaseDelivering(entry(".agents/rules/backend.md", korur));
+            when(packQueryService.getEntityById(organizationId, oba)).thenReturn(
+                    Pack.builder().id(oba).organizationId(organizationId).name("oba").build());
+            VersionResponse version = version();
+            ArgumentCaptor<Map<String, DeliveredFile>> delivered = ArgumentCaptor.forClass(Map.class);
+            when(versionService.propose(eq(userId), eq(organizationId), eq(oba), delivered.capture(), anyList(),
+                    eq(REASON))).thenReturn(version);
+
+            // Act: the member proposes the rule into oba.
+            service.propose(principal, requestInto(oba, ".agents/rules/backend.md"));
+
+            // Assert: the validator saw korur as the rule's pack, the draft goes to oba, and oba's
+            // staleness base is no file, since oba stored none at the path in this release.
+            verify(deliveryValidator).ensureTargetPackHoldsPaths(eq(organizationId), eq(oba), any(),
+                    eq(Map.of(".agents/rules/backend.md", korur)));
+            assertTrue(delivered.getValue().isEmpty());
+            verify(deliveryMapper, never()).toDeliveredFile(any(ReleaseEntry.class));
+        }
+
+        @Test
+        @DisplayName("Naming the delivering pack itself keeps the delivered file as the base")
+        @SuppressWarnings("unchecked")
+        void deliveringPackNamed_keepsTheDeliveredBase() {
+            // Arrange: korur delivered the rule and is named.
+            UUID korur = UUID.randomUUID();
+            ReleaseEntry entry = entry(".agents/rules/backend.md", korur);
+            releaseDelivering(entry);
+            when(packQueryService.getEntityById(organizationId, korur)).thenReturn(
+                    Pack.builder().id(korur).organizationId(organizationId).name("korur").build());
+            DeliveredFile manifestState = new DeliveredFile("a".repeat(64), FileMode.FILE, null);
+            when(deliveryMapper.toDeliveredFile(entry)).thenReturn(manifestState);
+            VersionResponse version = version();
+            ArgumentCaptor<Map<String, DeliveredFile>> delivered = ArgumentCaptor.forClass(Map.class);
+            when(versionService.propose(eq(userId), eq(organizationId), eq(korur), delivered.capture(), anyList(),
+                    eq(REASON))).thenReturn(version);
+
+            // Act: the member proposes the rule into korur.
+            service.propose(principal, requestInto(korur, ".agents/rules/backend.md"));
+
+            // Assert: the base is the delivered file, as without a named pack.
+            assertEquals(Map.of(".agents/rules/backend.md", manifestState), delivered.getValue());
         }
     }
 
