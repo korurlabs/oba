@@ -132,7 +132,7 @@ func TestPlanDecideStopsWhenThePlanMovedOn(t *testing.T) {
 func TestPlanDecideTreatsARefusedCallerAsRefused(t *testing.T) {
 	api := newAPI(t)
 	api.Respond(planDecideRoute, http.StatusForbidden, `{"success":false,"error":{"code":"KAY_AGW_045",`+
-		`"message":"Only the reviewer agent may decide agent plans."}}`)
+		`"message":"Only the reviewer agent may review plans and pull requests."}}`)
 
 	_, _, err := runAgentReview(t, "", "plan", "decide", "--plan", planID, "--version", versionID, "--event", "APPROVE")
 	if code := exitCode(err); code != 3 {

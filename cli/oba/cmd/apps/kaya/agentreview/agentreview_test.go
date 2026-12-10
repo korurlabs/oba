@@ -115,7 +115,7 @@ func TestPostStopsWhenThePullRequestMovedOn(t *testing.T) {
 func TestPostTreatsARefusedCallerAsRefusedNotStale(t *testing.T) {
 	api := newAPI(t)
 	api.Respond(reviewsRoute, http.StatusForbidden, `{"success":false,"error":{"code":"KAY_AGW_045",`+
-		`"message":"Only the reviewer agent may post pull request reviews."}}`)
+		`"message":"Only the reviewer agent may review plans and pull requests."}}`)
 
 	_, _, err := run(t, "Looks right.", "--repository", "korurlabs/sandbox", "--number", "12",
 		"--head-sha", headSHA, "--event", "REQUEST_CHANGES", "--body-file", "-")
