@@ -477,5 +477,5 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID>, JpaSp
               AND NOT EXISTS (SELECT n.id FROM AgentRun n WHERE n.ticketId = r.ticketId AND n.createdAt > r.createdAt)
             ORDER BY r.createdAt ASC, r.id ASC
             """)
-    List<AgentRun> findNewestInStates(@Param("states") Collection<AgentRunState> states);
+    List<AgentRun> findNewestRunOfEachTicketInStates(@Param("states") Collection<AgentRunState> states);
 }

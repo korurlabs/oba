@@ -1,8 +1,16 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { AxiosAdapter, InternalAxiosRequestConfig } from "axios";
+import { createTranslator, type Messages } from "next-intl";
+
+import en from "@/locales/en.json";
 
 import { api } from "./client";
+import { errorMessage } from "./error-text";
 import { KayaApiError } from "./errors";
+
+// The real English messages, so the refusal is checked in the words a person reads.
+const messages: Messages = en;
+const t = createTranslator({ locale: "en", messages, namespace: "apiErrors" });
 
 const realFetch = globalThis.fetch;
 const realApiBaseUrl = process.env.API_BASE_URL;
@@ -55,6 +63,7 @@ describe("api client", () => {
     expect(sent[0]?.headers.has("Authorization")).toBe(false);
   });
 
+  /** A session that cannot be read stops the call, and the refusal says so in plain words. */
   test("a failed session read fails the call instead of sending it without a token", async () => {
     sessionAnswers(new TypeError("Failed to fetch"));
     const sent: InternalAxiosRequestConfig[] = [];
@@ -63,10 +72,11 @@ describe("api client", () => {
       withoutOrganization: true,
     });
     await expect(call).rejects.toBeInstanceOf(KayaApiError);
-    await expect(call).rejects.toMatchObject({
-      status: null,
-      message: "Kaya could not read your session. Check your connection and try again.",
-    });
+    await expect(call).rejects.toMatchObject({ status: null, failure: "session" });
+    const failure: unknown = await call.catch((error: unknown) => error);
+    expect(errorMessage(t, failure)).toBe(
+      "Kaya could not read your session. Check your connection and try again."
+    );
     expect(sent).toHaveLength(0);
   });
 

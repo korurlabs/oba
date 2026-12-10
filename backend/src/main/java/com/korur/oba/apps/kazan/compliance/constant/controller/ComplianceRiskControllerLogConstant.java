@@ -56,6 +56,12 @@ public final class ComplianceRiskControllerLogConstant {
     // Logged when a risk update request completes.
     public static final String RISK_UPDATE_COMPLETED = "Update risk request completed";
 
+    // Logged when a risk review request arrives.
+    public static final String RISK_REVIEW_REQUEST = "Received request to review risk";
+
+    // Logged when a risk review request completes.
+    public static final String RISK_REVIEW_COMPLETED = "Review risk request completed";
+
     // Logged when a risk delete request arrives.
     public static final String RISK_DELETE_REQUEST = "Received request to delete risk";
 

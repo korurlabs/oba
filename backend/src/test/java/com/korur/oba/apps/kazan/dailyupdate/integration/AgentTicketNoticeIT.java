@@ -107,13 +107,16 @@ class AgentTicketNoticeIT extends AbstractAgentIT {
                         NOTICE_LABEL, recipientIds)));
     }
 
-    /** The ids of the live root messages of the Updates channel, those that sit in no thread. */
-    private List<UUID> rootMessageIds() {
+    /**
+     * The ids of the live messages of the Updates channel that sit in no thread, such as each agent's message of the
+     * day.
+     */
+    private List<UUID> messageIdsOutsideThreads() {
         return jdbcTemplate.queryForList("SELECT id FROM kazan.chat_messages WHERE channel_id = ? "
                 + "AND thread_id IS NULL AND deleted = false", UUID.class, updatesChannelId);
     }
 
-    /** How many replies sit under the thread of the root, newest last. */
+    /** The ids of the replies in the given thread, newest last. */
     private List<UUID> replyIds(UUID threadId) {
         return jdbcTemplate.queryForList("SELECT id FROM kazan.chat_messages WHERE thread_id = ? "
                 + "AND deleted = false ORDER BY created_at, id", UUID.class, threadId);
@@ -167,13 +170,13 @@ class AgentTicketNoticeIT extends AbstractAgentIT {
     class PostNotices {
 
         /**
-         * Two notices of one agent on one business day share one root message, the entry of the agent's card of
-         * the day, one thread on it and two replies. Each reply starts with the label line, then holds the ticket's
+         * Two notices of one agent on one business day share one message of the day, the entry of the agent's card
+         * of the day, one thread on it and two replies. Each reply starts with the label line, then holds the ticket's
          * key on the next line, and carries a mention row for each recipient.
          */
         @Test
         @DisplayName("Two notices of one agent on one day make one card entry, one thread and two replies, each led by the label, mentioning the recipients, then the ticket's key")
-        void twoNoticesOnOneDay_giveOneRootOneThreadAndTwoRepliesWithMentions() {
+        void twoNoticesOnOneDay_giveOneCardEntryOneThreadAndTwoRepliesWithMentions() {
             // Arrange: the owner and the admin are the recipients; the Updates channel and the ticket exist.
             User owner = tenant.owner().getUser();
             User admin = tenant.admin().getUser();
@@ -185,18 +188,20 @@ class AgentTicketNoticeIT extends AbstractAgentIT {
                             + "AND thread_id IS NOT NULL", updatesChannelId)));
             publishNotice("The run ended", owner, admin);
 
-            // Assert: one root, one thread, two replies that lead with the label, mention both recipients and
-            // then name the ticket by its key.
+            // Assert: one message of the day, one thread, two replies that lead with the label, mention both
+            // recipients and then name the ticket by its key.
             Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
-                List<UUID> roots = rootMessageIds();
-                assertEquals(1, roots.size());
+                List<UUID> messagesOutsideThreads = messageIdsOutsideThreads();
+                assertEquals(1, messagesOutsideThreads.size());
                 List<UUID> cards = agentCardIds();
                 assertEquals(1, cards.size());
-                UUID rootDailyUpdateId = jdbcTemplate.queryForObject(
-                        "SELECT daily_update_id FROM kazan.chat_messages WHERE id = ?", UUID.class, roots.get(0));
-                assertEquals(cards.get(0), rootDailyUpdateId);
+                UUID cardOfTheDayMessage = jdbcTemplate.queryForObject(
+                        "SELECT daily_update_id FROM kazan.chat_messages WHERE id = ?", UUID.class,
+                        messagesOutsideThreads.get(0));
+                assertEquals(cards.get(0), cardOfTheDayMessage);
                 List<UUID> threads = jdbcTemplate.queryForList(
-                        "SELECT id FROM kazan.chat_threads WHERE root_message_id = ?", UUID.class, roots.get(0));
+                        "SELECT id FROM kazan.chat_threads WHERE root_message_id = ?", UUID.class,
+                        messagesOutsideThreads.get(0));
                 assertEquals(1, threads.size());
                 List<UUID> replies = replyIds(threads.get(0));
                 assertEquals(2, replies.size());

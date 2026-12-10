@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import type { MouseEvent, ReactNode } from "react";
 
 import { ListEmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
-import { CLEAR_FILTERS_LABEL } from "@/components/common/list-parts";
 import { useCurrentQuery } from "@/features/rules/components/file-detail";
 import { ruleDetailHref } from "@/features/rules/components/rule-links";
 import type { ReadyScope } from "@/features/scope/components";
@@ -39,6 +39,7 @@ export type HookGuardrailsTableProps = {
  * scope holds it.
  */
 export function HookGuardrailsTable({ rows, files }: HookGuardrailsTableProps) {
+  const t = useTranslations("guardrails.hooks");
   const router = useRouter();
   const current = useCurrentQuery();
   const guard = useGuardedLink();
@@ -46,13 +47,13 @@ export function HookGuardrailsTable({ rows, files }: HookGuardrailsTableProps) {
   const held = new Set(files.map((file: ScopeFile) => file.path));
 
   return (
-    <Table aria-label="Hook guardrails">
+    <Table aria-label={t("label")}>
       <TableHeader>
         <TableRow>
-          <TableHead>Technical name</TableHead>
-          <TableHead>When this happens</TableHead>
-          <TableHead>Kaya runs</TableHead>
-          <TableHead>Provider</TableHead>
+          <TableHead>{t("technicalName")}</TableHead>
+          <TableHead>{t("when")}</TableHead>
+          <TableHead>{t("kayaRuns")}</TableHead>
+          <TableHead>{t("provider")}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -149,10 +150,13 @@ export function HookGuardrailsTab({
   onClearSearch,
   create,
 }: HookGuardrailsTabProps) {
+  const t = useTranslations("guardrails");
+  const tApi = useTranslations("apiErrors");
+  const tList = useTranslations("listParts");
   const versionIds = versionIdsOf(guardrailFiles(ready.files));
   const tooMany = versionIds.length > GUARDRAIL_VERSIONS_MAX;
   const query = useGuardrails(versionIds);
-  const rows = hookGuardrailRows(ready.files, query.data?.data ?? []);
+  const rows = hookGuardrailRows(t, ready.files, query.data?.data ?? []);
   const visible = filterHookGuardrailRows(rows, search);
   const loading = versionIds.length > 0 && !tooMany && query.isPending;
 
@@ -160,23 +164,22 @@ export function HookGuardrailsTab({
     return (
       <div className="flex flex-col gap-4">
         <p className="text-muted-foreground text-sm">
-          These files come from more than {GUARDRAIL_VERSIONS_MAX} versions, more than Kaya
-          describes at once, so the list shows their paths only.
+          {t("hooks.tooManyVersions", { max: GUARDRAIL_VERSIONS_MAX })}
         </p>
-        <ScriptList label="Hook scripts:" scripts={scriptsNoHookRuns(ready.files, [])} />
+        <ScriptList label={t("hooks.scripts")} scripts={scriptsNoHookRuns(ready.files, [])} />
       </div>
     );
   }
   if (query.error !== null) {
     return (
       <LoadError
-        title="Could not load the hook guardrails"
-        message={describeError(query.error)}
+        title={t("hooks.loadFailed")}
+        message={describeError(tApi, query.error)}
         onRetry={() => void query.refetch()}
       />
     );
   }
-  if (loading) return <TableLoading label="Loading hook guardrails" />;
+  if (loading) return <TableLoading label={t("hooks.loading")} />;
   return (
     <div className="flex flex-col gap-4">
       {visible.length === 0 ? (
@@ -185,20 +188,17 @@ export function HookGuardrailsTab({
           onClearFilters={onClearSearch}
           create={create}
           labels={{
-            emptyTitle: "No hooks yet",
-            emptyDescription: "No hook guardrail of this scope runs a script.",
-            filteredTitle: "No hooks match",
-            filteredDescription: "No hooks match the search.",
-            clearFilters: CLEAR_FILTERS_LABEL,
+            emptyTitle: t("hooks.emptyTitle"),
+            emptyDescription: t("hooks.emptyDescription"),
+            filteredTitle: t("hooks.filteredTitle"),
+            filteredDescription: t("hooks.filteredDescription"),
+            clearFilters: tList("clearFilters"),
           }}
         />
       ) : (
         <HookGuardrailsTable rows={visible} files={ready.files} />
       )}
-      <ScriptList
-        label="Scripts no hook guardrail runs:"
-        scripts={scriptsNoHookRuns(ready.files, rows)}
-      />
+      <ScriptList label={t("hooks.unusedScripts")} scripts={scriptsNoHookRuns(ready.files, rows)} />
     </div>
   );
 }

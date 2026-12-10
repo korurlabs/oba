@@ -1,3 +1,4 @@
+import type { useTranslations } from "next-intl";
 import { z } from "zod";
 
 // ── Enum Schemas ───────────────────────────────────────────────────
@@ -56,47 +57,55 @@ export const lessonQueryRequestSchema = z.object({
   status: LessonStatusSchema.optional(),
 });
 
+/** The translator of the `lessons` messages, which word the lesson pages and their forms' refusals. */
+export type LessonsTranslator = ReturnType<typeof useTranslations<"lessons">>;
+
 /**
  * A lesson as a member writes it. An update replaces every field, so the
  * repository is always stated: null applies the lesson to the whole organization.
  */
-export const lessonRequestSchema = z.object({
-  title: z
-    .string()
-    .trim()
-    .min(1, "Enter a title.")
-    .max(LESSON_LIMITS.titleMax, `A title has at most ${LESSON_LIMITS.titleMax} characters.`),
-  body: z
-    .string()
-    .trim()
-    .min(1, "Enter the text.")
-    .max(LESSON_LIMITS.bodyMax, `The text has at most ${LESSON_LIMITS.bodyMax} characters.`),
-  repositoryId: z.string().nullable(),
-});
-
-/** `POST /lessons/{lessonId}/decision`: REJECT and RETIRE need the decider's reason. */
-export const lessonDecisionRequestSchema = z
-  .object({
-    decision: LessonDecisionSchema,
-    reason: z
+export const createLessonRequestSchema = (t: LessonsTranslator) =>
+  z.object({
+    title: z
       .string()
       .trim()
-      .max(LESSON_LIMITS.reasonMax, `A reason has at most ${LESSON_LIMITS.reasonMax} characters.`)
-      .transform((reason) => (reason === "" ? undefined : reason))
-      .optional(),
-  })
-  .superRefine((request, context) => {
-    if (request.decision !== "APPROVE" && request.reason === undefined) {
-      context.addIssue({
-        code: "custom",
-        path: ["reason"],
-        message:
-          request.decision === "REJECT"
-            ? "Say why the lesson is rejected."
-            : "Say why the lesson is retired.",
-      });
-    }
+      .min(1, t("validation.titleRequired"))
+      .max(LESSON_LIMITS.titleMax, t("validation.titleTooLong", { max: LESSON_LIMITS.titleMax })),
+    body: z
+      .string()
+      .trim()
+      .min(1, t("validation.textRequired"))
+      .max(LESSON_LIMITS.bodyMax, t("validation.textTooLong", { max: LESSON_LIMITS.bodyMax })),
+    repositoryId: z.string().nullable(),
   });
+
+/** `POST /lessons/{lessonId}/decision`: REJECT and RETIRE need the decider's reason. */
+export const createLessonDecisionRequestSchema = (t: LessonsTranslator) =>
+  z
+    .object({
+      decision: LessonDecisionSchema,
+      reason: z
+        .string()
+        .trim()
+        .max(
+          LESSON_LIMITS.reasonMax,
+          t("validation.reasonTooLong", { max: LESSON_LIMITS.reasonMax })
+        )
+        .transform((reason) => (reason === "" ? undefined : reason))
+        .optional(),
+    })
+    .superRefine((request, context) => {
+      if (request.decision !== "APPROVE" && request.reason === undefined) {
+        context.addIssue({
+          code: "custom",
+          path: ["reason"],
+          message:
+            request.decision === "REJECT"
+              ? t("validation.rejectReasonRequired")
+              : t("validation.retireReasonRequired"),
+        });
+      }
+    });
 
 // ── Response Schemas ────────────────────────────────────────────────
 /** A repository or user; `name` is null for a user who left the organization. */
@@ -168,8 +177,8 @@ export const lessonDetailResponseSchema = lessonListResponseSchema.extend({
 
 // ── Inferred Types ──────────────────────────────────────────────────
 export type LessonQueryRequest = z.infer<typeof lessonQueryRequestSchema>;
-export type LessonRequest = z.output<typeof lessonRequestSchema>;
-export type LessonDecisionRequest = z.output<typeof lessonDecisionRequestSchema>;
+export type LessonRequest = z.output<ReturnType<typeof createLessonRequestSchema>>;
+export type LessonDecisionRequest = z.output<ReturnType<typeof createLessonDecisionRequestSchema>>;
 export type LessonReferenceResponse = z.infer<typeof lessonReferenceResponseSchema>;
 export type LessonListResponse = z.infer<typeof lessonListResponseSchema>;
 export type LessonFiltersResponse = z.infer<typeof lessonFiltersResponseSchema>;

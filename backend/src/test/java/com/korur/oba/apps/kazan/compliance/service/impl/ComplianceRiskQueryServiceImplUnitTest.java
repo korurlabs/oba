@@ -26,6 +26,9 @@ import static org.mockito.Mockito.when;
 // 3. Java SDK
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -51,17 +54,21 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskLevel;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetCriticalityCalculator;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkGrouper;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceRiskLevelCalculator;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceRiskReviewOverdueRule;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceUserLookup;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
+import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskReviewRepository;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskValidator;
 import com.korur.oba.apps.kazan.vulnerability.enums.VulnerabilitySeverity;
 import com.korur.oba.apps.kazan.vulnerability.enums.VulnerabilityStatus;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.time.BusinessCalendar;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
@@ -82,6 +89,9 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
 @DisplayName("Reading compliance risks")
 class ComplianceRiskQueryServiceImplUnitTest {
 
+    // The business day of the fixed clock: 22:30 UTC on 2026-12-06 is already 01:30 on 2026-12-07 in Istanbul.
+    private static final LocalDate BUSINESS_TODAY = LocalDate.of(2026, 12, 7);
+
     // The organization whose risks every test reads.
     private final UUID organizationId = UUID.randomUUID();
 
@@ -100,10 +110,18 @@ class ComplianceRiskQueryServiceImplUnitTest {
     @Mock
     private LoggingService loggingService;
 
+    // Answers the review history of a risk; empty unless a test says otherwise.
+    @Mock
+    private ComplianceRiskReviewRepository reviewRepository;
+
+    // Answers the reviewer memberships, which no read asks for.
+    @Mock
+    private OrganizationMemberQueryService organizationMemberQueryService;
+
     /**
      * Purpose:
-     * Builds the service with mocked repositories and the real mappers, calculators, link grouper, sort resolver and
-     * risk validator.
+     * Builds the service with mocked repositories and the real mappers, calculators, link grouper, sort resolver,
+     * overdue rule and risk validator, on a business calendar fixed between the UTC and the Istanbul midnight.
      *
      * Bigger picture:
      * Only the database is mocked, so the test pins the grouping and the derived levels the client actually gets, and
@@ -116,13 +134,16 @@ class ComplianceRiskQueryServiceImplUnitTest {
      */
     @BeforeEach
     void setUp() {
+        Clock clock = Clock.fixed(Instant.parse("2026-12-06T22:30:00Z"), ZoneOffset.UTC);
+        BusinessCalendar businessCalendar = new BusinessCalendar(clock);
         service = new ComplianceRiskQueryServiceImpl(riskRepository,
                 Mappers.getMapper(ComplianceRiskMapper.class), Mappers.getMapper(ComplianceAssetMapper.class),
                 new ComplianceRiskLevelCalculator(loggingService), new ComplianceAssetCriticalityCalculator(),
                 new ComplianceLinkGrouper(), new ComplianceUserLookup(userQueryService),
                 new SortResolver(new LoggingService()),
-                new ComplianceRiskValidator(riskRepository, Clock.systemUTC(), loggingService),
-                loggingService);
+                new ComplianceRiskValidator(riskRepository, businessCalendar, organizationMemberQueryService,
+                        loggingService),
+                loggingService, reviewRepository, businessCalendar, new ComplianceRiskReviewOverdueRule());
     }
 
     /**
@@ -377,6 +398,42 @@ class ComplianceRiskQueryServiceImplUnitTest {
          * @since 2026-12-06
          * @updated 2026-12-07
          */
+        /**
+         * Purpose:
+         * Pins the reviewOverdue flag of each row on the Istanbul day: a risk never reviewed and one due on the UTC
+         * day, which is yesterday in Istanbul, are overdue; one due on the Istanbul day is not.
+         *
+         * Bigger picture:
+         * The register shows the server's overdue answer, so it must use the same business day as the overdue filter.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @SuppressWarnings("unchecked")
+        @Test
+        @DisplayName("Each row is overdue when never reviewed or due before the Istanbul day, not when due on it")
+        void nextReviewAroundTheBusinessDay_flagsOverdueOnTheIstanbulDay() {
+            // Arrange: one risk never reviewed, one due on the UTC day of the clock, one due on the Istanbul day.
+            ComplianceRisk neverReviewed = ComplianceRisk.builder().id(UUID.randomUUID()).key("KRSK-01").score(4)
+                    .build();
+            ComplianceRisk dueOnTheUtcDay = ComplianceRisk.builder().id(UUID.randomUUID()).key("KRSK-02").score(4)
+                    .nextReviewOn(BUSINESS_TODAY.minusDays(1)).build();
+            ComplianceRisk dueToday = ComplianceRisk.builder().id(UUID.randomUUID()).key("KRSK-03").score(4)
+                    .nextReviewOn(BUSINESS_TODAY).build();
+            when(riskRepository.findAll(any(Specification.class), any(Sort.class)))
+                    .thenReturn(List.of(neverReviewed, dueOnTheUtcDay, dueToday));
+
+            // Act: the reader opens the risk register.
+            List<ComplianceRiskListResponse> riskRows =
+                    service.listRisks(organizationId, new ComplianceRiskQueryRequest());
+
+            // Assert: the first two are overdue, the risk due on the Istanbul day is not.
+            assertThat(riskRows).extracting(ComplianceRiskListResponse::key, ComplianceRiskListResponse::reviewOverdue)
+                    .containsExactly(tuple("KRSK-01", true), tuple("KRSK-02", true), tuple("KRSK-03", false));
+        }
+
         @SuppressWarnings("unchecked")
         @Test
         @DisplayName("An empty register answers empty without reading any links")
@@ -639,6 +696,37 @@ class ComplianceRiskQueryServiceImplUnitTest {
             assertThat(riskDetail.controls()).isNotNull().isEmpty();
             assertThat(riskDetail.requirements()).isNotNull().isEmpty();
             assertThat(riskDetail.controlIds()).isNotNull().isEmpty();
+        }
+
+        /**
+         * Purpose:
+         * Pins the reviewOverdue flag of the detail on the Istanbul day: due today is not overdue, due the day before
+         * is.
+         *
+         * Bigger picture:
+         * The detail answers every write too, so the flag a client shows after a review follows the business day.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @Test
+        @DisplayName("A risk due on the Istanbul day is not overdue, one due the day before is")
+        void nextReviewOnTheBusinessDay_isNotOverdue() {
+            // Arrange: a risk due on the Istanbul day and one due the day before, the UTC day of the clock.
+            ComplianceRisk dueToday = ComplianceRisk.builder().id(UUID.randomUUID()).score(4)
+                    .nextReviewOn(BUSINESS_TODAY).build();
+            ComplianceRisk dueYesterday = ComplianceRisk.builder().id(UUID.randomUUID()).score(4)
+                    .nextReviewOn(BUSINESS_TODAY.minusDays(1)).build();
+
+            // Act: the detail of each risk is built.
+            ComplianceRiskDetailResponse dueTodayDetail = service.toDetailResponse(organizationId, dueToday);
+            ComplianceRiskDetailResponse dueYesterdayDetail = service.toDetailResponse(organizationId, dueYesterday);
+
+            // Assert: only the risk due before the Istanbul day is overdue.
+            assertThat(dueTodayDetail.reviewOverdue()).isFalse();
+            assertThat(dueYesterdayDetail.reviewOverdue()).isTrue();
         }
 
         /**

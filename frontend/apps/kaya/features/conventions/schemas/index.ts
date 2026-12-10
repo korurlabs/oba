@@ -1,3 +1,4 @@
+import type { useTranslations } from "next-intl";
 import { z } from "zod";
 
 // ── Request Schemas ─────────────────────────────────────────────────
@@ -20,6 +21,9 @@ export const conventionListResponseSchema = z.object({
   overridesPath: z.string().nullish(),
   sizeBytes: z.number(),
 });
+
+/** The translator of the `conventions` messages, which word the convention pages. */
+export type ConventionsTranslator = ReturnType<typeof useTranslations<"conventions">>;
 
 // ── Inferred Types ──────────────────────────────────────────────────
 export type ConventionQueryRequest = z.infer<typeof conventionQueryRequestSchema>;

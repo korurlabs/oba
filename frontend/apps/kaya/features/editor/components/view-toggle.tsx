@@ -1,14 +1,10 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+
 import { ToggleGroup, ToggleGroupItem } from "@oba/ui/sky/toggle-group";
 
 import { EDITOR_VIEWS, type EditorView } from "../hooks/use-editor-params";
-
-const VIEW_LABELS: Readonly<Record<EditorView, string>> = {
-  edit: "Edit",
-  preview: "Preview",
-  split: "Split",
-};
 
 /** Text, rendered Markdown, or both side by side; only Markdown documents offer it. */
 export function ViewToggle({
@@ -18,6 +14,7 @@ export function ViewToggle({
   view: EditorView;
   onChange: (view: EditorView) => void;
 }) {
+  const t = useTranslations("editor.view");
   return (
     <ToggleGroup
       type="single"
@@ -28,11 +25,11 @@ export function ViewToggle({
         const next = EDITOR_VIEWS.find((entry: EditorView) => entry === value);
         if (next) onChange(next);
       }}
-      aria-label="View"
+      aria-label={t("label")}
     >
       {EDITOR_VIEWS.map((entry: EditorView) => (
-        <ToggleGroupItem key={entry} value={entry} aria-label={VIEW_LABELS[entry]}>
-          {VIEW_LABELS[entry]}
+        <ToggleGroupItem key={entry} value={entry} aria-label={t(entry)}>
+          {t(entry)}
         </ToggleGroupItem>
       ))}
     </ToggleGroup>

@@ -12,8 +12,9 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -86,38 +87,47 @@ class AgentReminderListenerUnitTest {
         }
 
         /**
-         * An agent that may no longer write in Kazan, such as one that lost Kazan, posts nothing, and the refusal
-         * does not reach the scheduler.
+         * An agent that may no longer write in Kazan, such as one that lost Kazan, posts nothing, and the
+         * validator's refusal reaches the scheduler unchanged, which logs it at error and reminds the other agents.
          */
         @Test
-        @DisplayName("An agent that may no longer write in Kazan posts nothing, and the listener does not fail")
-        void agentMayNotPost_postsNothing() {
+        @DisplayName("An agent that may no longer write in Kazan posts nothing, and the refusal reaches the scheduler")
+        void agentMayNotPost_throwsTheRefusalAndPostsNothing() {
             // Arrange: the check of the agent refuses it.
-            when(dailyUpdateValidator.ensureAgentMayPost(organizationId, agentId))
-                    .thenThrow(new ForbiddenException(ExceptionSecurityError.FORBIDDEN));
+            ForbiddenException refusal = new ForbiddenException(ExceptionSecurityError.FORBIDDEN);
+            when(dailyUpdateValidator.ensureAgentMayPost(organizationId, agentId)).thenThrow(refusal);
 
-            // Act and Assert: the reminder is delivered without an error.
-            assertThatCode(() -> listener.onAgentReminderRequested(reminder)).doesNotThrowAnyException();
+            // Act: the reminder is delivered.
+            ForbiddenException escaped = assertThrows(ForbiddenException.class,
+                    () -> listener.onAgentReminderRequested(reminder));
 
-            // Assert: nothing is posted.
+            // Assert
+            // The refusal leaves the listener as the validator threw it.
+            assertThat(escaped).isSameAs(refusal);
+            // Nothing is posted.
             verifyNoInteractions(dailyUpdateService);
         }
 
         /**
          * An agent that left the organization since the scheduler read its tickets has nobody to post in the name
-         * of, so nothing is posted and the listener does not fail.
+         * of: nothing is posted, and the missing agent reaches the scheduler unchanged, which logs it at error and
+         * reminds the other agents.
          */
         @Test
-        @DisplayName("An agent that is gone posts nothing, and the listener does not fail")
-        void agentGone_postsNothing() {
+        @DisplayName("An agent that is gone posts nothing, and the missing agent reaches the scheduler")
+        void agentGone_throwsNotFoundAndPostsNothing() {
             // Arrange: the agent is no agent of the organization any more.
-            when(dailyUpdateValidator.ensureAgentMayPost(organizationId, agentId))
-                    .thenThrow(new NotFoundException(ExceptionDomainAgentError.NOT_AGENT_FOUND));
+            NotFoundException agentGone = new NotFoundException(ExceptionDomainAgentError.NOT_AGENT_FOUND);
+            when(dailyUpdateValidator.ensureAgentMayPost(organizationId, agentId)).thenThrow(agentGone);
 
-            // Act and Assert: the reminder is delivered without an error.
-            assertThatCode(() -> listener.onAgentReminderRequested(reminder)).doesNotThrowAnyException();
+            // Act: the reminder is delivered.
+            NotFoundException escaped = assertThrows(NotFoundException.class,
+                    () -> listener.onAgentReminderRequested(reminder));
 
-            // Assert: nothing is posted.
+            // Assert
+            // The missing agent leaves the listener as the validator threw it.
+            assertThat(escaped).isSameAs(agentGone);
+            // Nothing is posted.
             verifyNoInteractions(dailyUpdateService);
         }
 

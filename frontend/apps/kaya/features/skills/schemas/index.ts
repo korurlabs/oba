@@ -1,3 +1,4 @@
+import type { useTranslations } from "next-intl";
 import { z } from "zod";
 
 // ── Request Schemas ─────────────────────────────────────────────────
@@ -20,6 +21,9 @@ export const skillListResponseSchema = z.object({
   /** The size of `SKILL.md`. */
   sizeBytes: z.number(),
 });
+
+/** The translator of the `skills` messages, which word the skill pages. */
+export type SkillsTranslator = ReturnType<typeof useTranslations<"skills">>;
 
 // ── Inferred Types ──────────────────────────────────────────────────
 export type SkillQueryRequest = z.infer<typeof skillQueryRequestSchema>;

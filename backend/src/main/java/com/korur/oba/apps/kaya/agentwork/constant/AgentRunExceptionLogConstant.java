@@ -14,7 +14,7 @@ public final class AgentRunExceptionLogConstant {
             "Agent run refused, the ticket has an open run: ticketId={}, agentUserId={}";
     public static final String RUN_OPENED_IN_PARALLEL =
             "Agent run refused, another run of the ticket was queued in parallel: ticketId={}, agentUserId={}";
-    public static final String PLAN_RUN_CAP_REACHED =
+    public static final String PLAN_RUN_LIMIT_REACHED =
             "Agent run refused, the ticket used its plan runs of the day: ticketId={}, agentUserId={}, planRuns={}";
     public static final String RUN_NOT_FOUND =
             "Agent run not found: runId={}, organizationId={}";

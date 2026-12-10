@@ -1,9 +1,16 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator, type Messages } from "next-intl";
 import { createSerializer } from "nuqs";
+
+import en from "@/locales/en.json";
 
 import { sessionFilterParams, type SessionFilterParams } from "../hooks/use-session-filter-params";
 import { sessionFilterCategories, sessionsFiltered } from "./session-filters";
 import { toQuery } from "./session-wall";
+
+// The real English messages, so each filter reads as on screen.
+const messages: Messages = en;
+const t = createTranslator({ locale: "en", messages, namespace: "sessions" });
 
 const NONE: SessionFilterParams = {
   search: null,
@@ -43,7 +50,7 @@ describe("the wall's filter categories", () => {
     ],
     models: ["opus"],
     subscriptions: [],
-  } as unknown as Parameters<typeof sessionFilterCategories>[2];
+  } as unknown as Parameters<typeof sessionFilterCategories>[3];
 
   test("count the search and every filter, but not the page", () => {
     expect(sessionsFiltered(NONE)).toBe(false);
@@ -52,9 +59,11 @@ describe("the wall's filter categories", () => {
     expect(sessionsFiltered({ ...NONE, ended: false })).toBe(true);
   });
 
+  /** Choosing a user narrows the machine choices and clears a machine of another user. */
   test("a user narrows the machines and choosing one clears the machine", () => {
     const changes: Partial<SessionFilterParams>[] = [];
     const categories = sessionFilterCategories(
+      t,
       { ...NONE, userId: "u1", machineId: "m9" },
       (change) => changes.push(change),
       options,
@@ -69,9 +78,11 @@ describe("the wall's filter categories", () => {
     expect(changes).toEqual([{ userId: null, machineId: null }]);
   });
 
+  /** The Session filter sends the ended flag the API expects. */
   test("the session category maps to the ended boolean", () => {
     const changes: Partial<SessionFilterParams>[] = [];
     const ended = sessionFilterCategories(
+      t,
       { ...NONE, ended: true },
       (c) => changes.push(c),
       options,

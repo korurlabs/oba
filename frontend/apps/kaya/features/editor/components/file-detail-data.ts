@@ -1,8 +1,13 @@
+import type { useTranslations } from "next-intl";
+
 import type { DependencyResponse } from "@/features/links/schemas";
 
+/** The translator of the `editor.preview` messages, the words of {@link frontmatterSummary}. */
+export type PreviewTranslator = ReturnType<typeof useTranslations<"editor.preview">>;
+
 /** "Frontmatter, 3 fields": the closed line of a file's frontmatter. */
-export function frontmatterSummary(fields: number): string {
-  return `Frontmatter, ${fields} ${fields === 1 ? "field" : "fields"}`;
+export function frontmatterSummary(t: PreviewTranslator, fields: number): string {
+  return t("frontmatterSummary", { count: fields });
 }
 
 /** A tab's label with its count after it, or the label alone while the count is unknown. */

@@ -1,10 +1,12 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@oba/ui/sky/tabs";
 import type { FileHistoryResponse } from "@/features/changes/schemas";
 import type { ScopeFile } from "@/features/scope/components/scope-files";
 
-import { useEditorParams } from "../hooks/use-editor-params";
+import { useEditorParams, type EditorPanel } from "../hooks/use-editor-params";
 import { ChecksPanel } from "./checks-panel";
 import { DependencyPanel } from "./dependency-panel";
 import { DEFAULT_PANEL, PANELS, panelOf } from "./document-panels-data";
@@ -31,10 +33,11 @@ export function DocumentPanels({
   memberNames,
   onChoose,
 }: DocumentPanelsProps) {
+  const t = useTranslations("editor.panels");
   const [{ panel }, setEditor] = useEditorParams();
   const open = panel ?? DEFAULT_PANEL;
   return (
-    <aside className="flex min-w-0 flex-col" aria-label="Document panels">
+    <aside className="flex min-w-0 flex-col" aria-label={t("label")}>
       <Tabs
         value={open}
         onValueChange={(value: string) => {
@@ -43,9 +46,9 @@ export function DocumentPanels({
         }}
       >
         <TabsList>
-          {PANELS.map((entry) => (
-            <TabsTrigger key={entry.id} value={entry.id}>
-              {entry.label}
+          {PANELS.map((entry: EditorPanel) => (
+            <TabsTrigger key={entry} value={entry}>
+              {t(entry)}
             </TabsTrigger>
           ))}
         </TabsList>

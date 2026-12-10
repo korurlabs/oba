@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+
 import { LoadError } from "@oba/ui/sky/page-states";
 import { Violations } from "@/features/changes/components/violations";
 import { useChange } from "@/features/changes/hooks/use-changes";
@@ -18,20 +20,18 @@ export type ChecksPanelProps = {
  * reloads the change, so the list follows each save.
  */
 export function ChecksPanel({ draftId }: ChecksPanelProps) {
+  const t = useTranslations("editor.checks");
+  const tApi = useTranslations("apiErrors");
   const change = useChange(draftId ?? "");
   if (draftId === null) {
-    return (
-      <p className="text-muted-foreground text-sm">
-        Checks run on your own draft. Edit this file to start one.
-      </p>
-    );
+    return <p className="text-muted-foreground text-sm">{t("ownDraftOnly")}</p>;
   }
   const detail = change.data?.data ?? undefined;
   if (change.error !== null && detail === undefined) {
     return (
       <LoadError
-        title="Could not load the checks"
-        message={describeError(change.error)}
+        title={t("loadError")}
+        message={describeError(tApi, change.error)}
         onRetry={() => void change.refetch()}
       />
     );
@@ -41,7 +41,7 @@ export function ChecksPanel({ draftId }: ChecksPanelProps) {
   }
   const violations = detail.violations ?? [];
   if (violations.length === 0) {
-    return <p className="text-muted-foreground text-sm">{checksText(detail.violations)}</p>;
+    return <p className="text-muted-foreground text-sm">{checksText(t, detail.violations)}</p>;
   }
-  return <Violations violations={violations} title={checksText(violations)} />;
+  return <Violations violations={violations} title={checksText(t, violations)} />;
 }

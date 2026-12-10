@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { Button } from "@oba/ui/sky/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -19,7 +20,6 @@ import { describeError } from "@/lib/api/error-text";
 import { useVersionFile, useVersion } from "../hooks/use-versions";
 import { useOwners } from "@/features/scope/hooks/use-owners";
 import type { VersionDetailResponse, VersionFileResponse } from "../schemas";
-import { ownerLabel } from "@/features/scope/components/owner-labels";
 import type { Owner } from "@/features/scope/schemas";
 import { formatBytes, type ScopeFile } from "@/features/scope/components/scope-files";
 import { useGuardedLink, useLiveEdit, type EditOrigin, type LiveEdit } from "./draft-context";
@@ -186,12 +186,13 @@ function useDraftLimits(
   mount: MountRef | null;
   lockOf: (path: string) => string | null;
 } {
+  const tScope = useTranslations("scope");
   const { owners } = useOwners();
   const effective = usePackEffective(packId, versionId);
   const items = effectiveByItem(effective.data?.data ?? []);
   return {
     mount: mountRefOf(owners?.find((owner: Owner) => owner.id === packId)),
-    lockOf: (path: string) => lockRefusal(path, items, owners ?? []),
+    lockOf: (path: string) => lockRefusal(tScope, path, items, owners ?? []),
   };
 }
 
@@ -226,6 +227,10 @@ export function FileEditor({
   onSubmitted,
   onCancel,
 }: FileEditorProps) {
+  const t = useTranslations("versions.editor");
+  const tScope = useTranslations("scope");
+  const tr = useTranslations("versions.rules");
+  const tApi = useTranslations("apiErrors");
   const isNew = file === null;
   const start = startVersion(source);
   const single = source.kind === "single";
@@ -297,8 +302,8 @@ export function FileEditor({
   if (!isNew && loaded.error !== null && data === undefined) {
     return (
       <LoadError
-        title="Could not load the file"
-        message={describeError(loaded.error)}
+        title={t("loadError")}
+        message={describeError(tApi, loaded.error)}
         onRetry={() => void loaded.refetch()}
       />
     );
@@ -318,18 +323,16 @@ export function FileEditor({
       ? [
           {
             rule: "PATH_TAKEN",
-            message: single
-              ? "The pack has a file at this path; open that file instead."
-              : "The change has a file at this path; open that file instead.",
+            message: single ? t("pathTakenPack") : t("pathTakenChange"),
           },
         ]
       : []),
     ...(binary
-      ? checkFile({ path: trimmedPath, mode, content: "" }, base, mount).filter(
+      ? checkFile(tr, { path: trimmedPath, mode, content: "" }, base, mount).filter(
           (issue) =>
             issue.rule === "PATH_NOT_ALLOWED" || issue.rule === "MOUNT_PATH_OUTSIDE_NAMESPACE"
         )
-      : checkFile({ path: trimmedPath, mode, content: current ?? "" }, base, mount)),
+      : checkFile(tr, { path: trimmedPath, mode, content: current ?? "" }, base, mount)),
   ];
   const busy = save.isPending || remove.isPending || changeWrite.isPending;
   const blocked = locked || busy || !dirty || issues.length > 0;
@@ -363,7 +366,7 @@ export function FileEditor({
       setText((now: string | null) => textAfterSave(now, sent));
       onSaved?.(trimmedPath);
     } catch (failure: unknown) {
-      setError(describeError(failure));
+      setError(describeError(tApi, failure));
     }
   };
 
@@ -392,13 +395,11 @@ export function FileEditor({
     >
       {overridesPath !== null && (
         <p className="text-muted-foreground text-sm">
-          This file overrides <code className="font-mono break-all">{overridesPath}</code> in the
-          folders this pack is mounted at. Once approved, files under those folders follow this
-          version only.
+          {t.rich("overrides", { path: overridesPath, code: CODE })}
         </p>
       )}
       <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_auto]">
-        <Field label="Path" hint={isNew ? undefined : "A new path renames the file."}>
+        <Field label={t("path")} hint={isNew ? undefined : t("pathHint")}>
           <Input
             value={path}
             onChange={(event) => setPath(event.target.value)}
@@ -413,14 +414,15 @@ export function FileEditor({
               onChange={(event) => setExecutable(event.target.checked)}
               disabled={binary}
             />
-            Executable
+            {t("executable")}
           </label>
         )}
       </div>
       {binary ? (
         <p className="text-muted-foreground text-sm">
-          A binary file{data?.size != null ? ` of ${formatBytes(data.size)}` : ""}; it can be
-          renamed or deleted here, not edited.
+          {data?.size != null
+            ? t("binarySized", { size: formatBytes(tScope, data.size) })
+            : t("binary")}
         </p>
       ) : (
         <div className="flex flex-col gap-1">
@@ -430,25 +432,23 @@ export function FileEditor({
             view={view}
             onChange={(next: string) => setText(next)}
             onSave={() => void submit()}
-            label={`Content of ${trimmedPath || "the new file"}`}
+            label={trimmedPath ? t("contentLabel", { path: trimmedPath }) : t("contentLabelNew")}
           />
           <span className="text-muted-foreground text-xs">
-            {formatBytes(textBytes(current ?? ""))}, {lineCount(current ?? "")} lines.
-            {locked ? "" : single ? " Ctrl+S submits." : " Ctrl+S saves."}
+            {t("stats", {
+              size: formatBytes(tScope, textBytes(current ?? "")),
+              lines: lineCount(current ?? ""),
+              shortcut: locked ? "none" : single ? "submit" : "save",
+            })}
           </span>
         </div>
       )}
-      {executableSent && (
-        <p className="text-warning-text text-xs">
-          An executable file runs on developers&apos; machines; a change to it needs an owner&apos;s
-          approval.
-        </p>
-      )}
+      {executableSent && <p className="text-warning-text text-xs">{t("executableWarning")}</p>}
       {issues.length > 0 && (
         <ul
           className="text-error flex flex-col gap-1 text-sm"
           role="alert"
-          aria-label="Rule checks"
+          aria-label={t("ruleChecks")}
         >
           {issues.map((issue: FileIssue) => (
             <li key={`${issue.rule}:${issue.message}`}>{issue.message}</li>
@@ -462,34 +462,31 @@ export function FileEditor({
       )}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" size="sm" disabled={blocked}>
-          {single || locked ? "Submit" : "Save to change"}
+          {single || locked ? t("submit") : t("saveToChange")}
         </Button>
         {source.kind === "locked" && <ChangeLockTip packName={source.openPackName} />}
         {!isNew && dirty && (
           <Button type="button" size="sm" variant="ghost" onClick={discard} disabled={busy}>
-            Discard
+            {t("discard")}
           </Button>
         )}
         {onCancel && (
           <Button type="button" size="sm" variant="ghost" onClick={onCancel} disabled={busy}>
-            Cancel
+            {t("cancel")}
           </Button>
         )}
         {!isNew && source.kind === "change" && (
           <ConfirmDialog
             trigger={
               <Button type="button" size="sm" variant="outline" disabled={busy}>
-                Delete file
+                {t("deleteFile")}
               </Button>
             }
-            title="Delete this file from the change"
+            title={t("deleteFromChangeTitle")}
             description={
-              <p>
-                <code className="font-mono break-all">{file.path}</code> is removed from your
-                change. The released version keeps it until the change is approved.
-              </p>
+              <p>{t.rich("deleteFromChangeDescription", { path: file.path, code: CODE })}</p>
             }
-            confirmLabel="Delete"
+            confirmLabel={t("delete")}
             destructive
             onConfirm={async () => {
               await changeWrite.run((draftId: string) =>
@@ -503,17 +500,12 @@ export function FileEditor({
           <ReasonDialog
             trigger={
               <Button type="button" size="sm" variant="outline" disabled={busy}>
-                Delete file
+                {t("deleteFile")}
               </Button>
             }
-            title="Delete this file"
-            description={
-              <p>
-                A change that deletes <code className="font-mono break-all">{file.path}</code> goes
-                to review. The released version keeps the file until the change is approved.
-              </p>
-            }
-            confirmLabel="Submit"
+            title={t("deleteTitle")}
+            description={<p>{t.rich("deleteDescription", { path: file.path, code: CODE })}</p>}
+            confirmLabel={t("submit")}
             onConfirm={async (reason: string) => {
               const submitted = await changeWrite.run(
                 (draftId: string) => remove.mutateAsync({ draftId, path: file.path }),
@@ -525,23 +517,18 @@ export function FileEditor({
         )}
         {!isNew && locked && (
           <Button type="button" size="sm" variant="outline" disabled>
-            Delete file
+            {t("deleteFile")}
           </Button>
         )}
-        {!isNew && dirty && <span className="text-muted-foreground text-xs">Unsaved changes.</span>}
+        {!isNew && dirty && <span className="text-muted-foreground text-xs">{t("unsaved")}</span>}
       </div>
       {single && (
         <ReasonDialog
           open={reasonOpen}
           onOpenChange={setReasonOpen}
-          title="Submit this change for review"
-          description={
-            <p>
-              <code className="font-mono break-all">{trimmedPath}</code> goes to review as a change
-              of its own. Nothing reaches a repository until the change is approved.
-            </p>
-          }
-          confirmLabel="Submit"
+          title={t("submitTitle")}
+          description={<p>{t.rich("submitDescription", { path: trimmedPath, code: CODE })}</p>}
+          confirmLabel={t("submit")}
           destructive={false}
           onConfirm={submitWithReason}
         />
@@ -550,31 +537,29 @@ export function FileEditor({
   );
 }
 
-/** "pack agents", for the middle of a sentence. */
-function ownerText(owner: Owner): string {
-  return ownerLabel(owner).replace(/^\w+/, (word: string) => word.toLowerCase());
-}
+/** A path inside a sentence, set in the code font as the rest of the editor shows paths. */
+const CODE = (chunks: ReactNode) => <code className="font-mono break-all">{chunks}</code>;
 
 /**
  * Says which pack a file comes from, with a link to edit it there: in a
  * repository scope, which is read only, and while another pack is edited.
  */
 export function OtherOwnerNote({ file, owners }: { file: ScopeFile; owners: readonly Owner[] }) {
+  const t = useTranslations("versions.editor");
   const pathname = usePathname();
   const guard = useGuardedLink();
   const owner = owners.find((entry: Owner) => entry.id === file.ownerId);
   const scope = owner ? scopeOfOwner(owner) : null;
   return (
     <p className="text-muted-foreground text-sm">
-      {owner ? `This file comes from ${ownerText(owner)}` : "This file comes from another pack"}, so
-      it is edited there.{" "}
+      {owner ? t("otherOwner", { name: owner.name }) : t("otherOwnerUnknown")}{" "}
       {scope && (
         <Link
           href={`${pathname}?scope=${encodeURIComponent(scopeValue(scope))}`}
           onClick={guard}
           className="text-foreground underline underline-offset-2"
         >
-          Edit it there
+          {t("editThere")}
         </Link>
       )}
     </p>

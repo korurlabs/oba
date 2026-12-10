@@ -37,7 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * ticket and check for an open run, so they reach the store before anything is committed. Which of them
  * stores first is left to the database.
  */
-class AgentRunEnqueueIT extends AbstractAgentRunIT {
+class AgentRunQueueIT extends AbstractAgentRunIT {
 
     private String agentId;
     private String ticketId;

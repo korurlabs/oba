@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState, type FormEvent } from "react";
 
 import { Button } from "@oba/ui/sky/button";
@@ -14,45 +15,52 @@ import {
 import { Field, Input } from "@oba/ui/sky/field";
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import type { PackResponse } from "@/features/scope/schemas";
-import { describeError } from "@/lib/api/error-text";
+import { describeError, type ApiErrorTranslator } from "@/lib/api/error-text";
 import { KayaApiError } from "@/lib/api/errors";
 import { firstIssue } from "@/lib/forms";
 
 import { useCreateRepository } from "../hooks/use-repositories";
 import { useOrganizationPacksForPicker } from "../hooks/use-repository-packs";
-import { repositoryCreateRequestSchema, type RepositoryCreateResponse } from "../schemas";
+import { createRepositoryCreateRequestSchema, type RepositoryCreateResponse } from "../schemas";
 import { PackRowsEditor } from "./pack-rows-editor";
-import { checkRows, refusedRowKey, type PackRow } from "./repository-pack-rows";
+import {
+  checkRows,
+  refusedRowKey,
+  type PackRow,
+  type RepositoriesTranslator,
+} from "./repository-pack-rows";
 
 /** The refusal when no pack the repository would compose has an approved version, so there is nothing to release. */
 const NOTHING_APPROVED = "KAY_CFG_038";
 
-const NOTHING_APPROVED_TEXT =
-  "No pack the repository would receive has an approved version yet, so it would get no release. Choose a pack with an approved version, or approve a version first.";
-
-const DESCRIPTION_TEXT =
-  "Kaya delivers the organization's required packs and the packs you choose.";
-
 /** A refusal to show, and the pack row it points at, if any. */
 type Failure = { message: string; rowKey: string | null };
 
-function refusalText(failure: unknown): string {
+function refusalText(
+  t: RepositoriesTranslator,
+  tApi: ApiErrorTranslator,
+  failure: unknown
+): string {
   return failure instanceof KayaApiError && failure.code === NOTHING_APPROVED
-    ? NOTHING_APPROVED_TEXT
-    : describeError(failure);
+    ? t("connect.nothingApproved")
+    : describeError(tApi, failure);
 }
 
 /** Lists the packs the organization marks required, which Kaya adds to every repository, such as "korur". */
 function RequiredPacksEveryRepositoryGets({ packs }: { packs: readonly PackResponse[] }) {
+  const t = useTranslations("repositories.connect");
   const names = packs
     .filter((pack: PackResponse) => pack.required)
     .map((pack: PackResponse) => pack.name);
   if (names.length === 0) {
-    return <p className="text-muted-foreground text-sm">No pack is required.</p>;
+    return <p className="text-muted-foreground text-sm">{t("noRequired")}</p>;
   }
   return (
     <p className="text-sm">
-      Every repository receives: <span className="font-mono">{names.join(", ")}</span>.
+      {t.rich("required", {
+        names: names.join(", "),
+        mono: (chunks) => <span className="font-mono">{chunks}</span>,
+      })}
     </p>
   );
 }
@@ -78,6 +86,10 @@ export function ConnectRepositoryDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const t = useTranslations("repositories");
+  const tScope = useTranslations("scope");
+  const tForms = useTranslations("forms");
+  const tApi = useTranslations("apiErrors");
   const create = useCreateRepository();
   const packs = useOrganizationPacksForPicker(open);
   const [remoteUrl, setRemoteUrl] = useState("");
@@ -104,19 +116,19 @@ export function ConnectRepositoryDialog({
    */
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const checked = checkRows(rows);
+    const checked = checkRows(t, tScope, rows);
     if (!checked.ok) {
       setFailure({ message: checked.message, rowKey: checked.rowKey });
       return;
     }
     const chosen = checked.data.packs;
-    const parsed = repositoryCreateRequestSchema.safeParse({
+    const parsed = createRepositoryCreateRequestSchema(t, tScope).safeParse({
       remoteUrl,
       name,
       packs: chosen.length > 0 ? chosen : undefined,
     });
     if (!parsed.success) {
-      setFailure({ message: firstIssue(parsed.error), rowKey: null });
+      setFailure({ message: firstIssue(tForms, parsed.error), rowKey: null });
       return;
     }
     setFailure(null);
@@ -125,7 +137,7 @@ export function ConnectRepositoryDialog({
         const data = response.data;
         if (data === null || data === undefined) {
           setFailure({
-            message: "Kaya connected the repository but sent no release. Reload the page.",
+            message: t("connect.noRelease"),
             rowKey: null,
           });
           return;
@@ -133,7 +145,10 @@ export function ConnectRepositoryDialog({
         setConnected(data);
       },
       onError: (refusal: unknown) =>
-        setFailure({ message: refusalText(refusal), rowKey: refusedRowKey(refusal, rows) }),
+        setFailure({
+          message: refusalText(t, tApi, refusal),
+          rowKey: refusedRowKey(refusal, rows),
+        }),
     });
   };
 
@@ -143,46 +158,48 @@ export function ConnectRepositoryDialog({
         {connected !== null ? (
           <div className="flex flex-col gap-4">
             <DialogHeader>
-              <DialogTitle>Connect a repository</DialogTitle>
-              <DialogDescription>{DESCRIPTION_TEXT}</DialogDescription>
+              <DialogTitle>{t("connect.title")}</DialogTitle>
+              <DialogDescription>{t("connect.description")}</DialogDescription>
             </DialogHeader>
             <div className="flex flex-col gap-2 text-sm" role="status">
               <p>
-                Connected {connected.repository.name}. Release {connected.release.number} delivers{" "}
-                {connected.release.fileCount} files.
+                {t("connect.connected", {
+                  name: connected.repository.name,
+                  number: connected.release.number,
+                  files: connected.release.fileCount,
+                })}
               </p>
               <p>
-                Run <code className="font-mono">oba kaya sync</code> in a checkout of{" "}
-                <span className="font-mono break-all">{connected.repository.remoteUrl}</span> to
-                deliver it.
+                {t.rich("connect.sync", {
+                  remote: connected.repository.remoteUrl,
+                  code: (chunks) => <code className="font-mono">{chunks}</code>,
+                  mono: (chunks) => <span className="font-mono break-all">{chunks}</span>,
+                })}
               </p>
             </div>
             <DialogFooter>
               <Button type="button" onClick={() => onOpenChange(false)}>
-                Close
+                {t("connect.close")}
               </Button>
             </DialogFooter>
           </div>
         ) : (
           <form onSubmit={submit} className="flex flex-col gap-4">
             <DialogHeader>
-              <DialogTitle>Connect a repository</DialogTitle>
-              <DialogDescription>{DESCRIPTION_TEXT}</DialogDescription>
+              <DialogTitle>{t("connect.title")}</DialogTitle>
+              <DialogDescription>{t("connect.description")}</DialogDescription>
             </DialogHeader>
-            <Field
-              label="Remote"
-              hint="An HTTPS or SSH git remote, such as git@github.com:owner/name.git."
-            >
+            <Field label={t("fields.remote")} hint={t("connect.remoteHint")}>
               <Input
                 value={remoteUrl}
                 maxLength={500}
                 autoFocus
-                placeholder="https://github.com/owner/name"
+                placeholder={t("connect.remotePlaceholder")}
                 className="font-mono"
                 onChange={(event) => setRemoteUrl(event.target.value)}
               />
             </Field>
-            <Field label="Name" hint="Leave empty to use the last part of the remote.">
+            <Field label={t("fields.name")} hint={t("connect.nameHint")}>
               <Input
                 value={name}
                 maxLength={100}
@@ -190,15 +207,15 @@ export function ConnectRepositoryDialog({
               />
             </Field>
             <fieldset className="flex flex-col gap-3">
-              <legend className="mb-2 text-sm font-medium">Packs</legend>
+              <legend className="mb-2 text-sm font-medium">{t("connect.packs")}</legend>
               {packsFailed ? (
                 <LoadError
-                  title="Could not load the packs"
-                  message={describeError(packs.error)}
+                  title={t("packs.loadFailed")}
+                  message={describeError(tApi, packs.error)}
                   onRetry={() => void packs.refetch()}
                 />
               ) : packData === undefined ? (
-                <TableLoading label="Loading the packs" />
+                <TableLoading label={t("packs.loading")} />
               ) : (
                 <>
                   <RequiredPacksEveryRepositoryGets packs={packData} />
@@ -224,10 +241,10 @@ export function ConnectRepositoryDialog({
                 onClick={() => onOpenChange(false)}
                 disabled={create.isPending}
               >
-                Cancel
+                {t("connect.cancel")}
               </Button>
               <Button type="submit" disabled={create.isPending || packData === undefined}>
-                Connect
+                {t("connect.submit")}
               </Button>
             </DialogFooter>
           </form>

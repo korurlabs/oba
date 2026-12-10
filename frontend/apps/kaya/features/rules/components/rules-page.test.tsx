@@ -1,8 +1,10 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
-import type { ReactNode } from "react";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement, ReactNode } from "react";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { LOCALE, messages } from "@/lib/i18n/messages";
 import type { GuardrailListResponse } from "@/features/guardrails/schemas";
 import type { ReadyScope } from "@/features/scope/components";
 import type { ScopeFile } from "@/features/scope/components/scope-files";
@@ -143,9 +145,18 @@ afterAll(() => {
 
 const { RulesPage } = await import("./rules-page");
 
+/** A static render inside the app's real English messages, as its provider gives them. */
+function markup(node: ReactElement): string {
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale={LOCALE} messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
+
 function render(search = url): string {
   url = search;
-  return renderToStaticMarkup(
+  return markup(
     <NuqsTestingAdapter searchParams={search}>
       <RulesPage />
     </NuqsTestingAdapter>
@@ -163,8 +174,9 @@ function reset() {
 }
 
 describe("RulesPage", () => {
+  /** Each row opens its file's detail page and keeps the scope and the inherited setting. */
   test("each row links to its file's detail page, keeping the scope and inherited setting", () => {
-    const html = renderToStaticMarkup(
+    const html = markup(
       <NuqsTestingAdapter>
         <RulesPage />
       </NuqsTestingAdapter>
@@ -174,8 +186,9 @@ describe("RulesPage", () => {
     );
   });
 
+  /** The inherited view names each file's pack, whether it overrides one, and its lock. */
   test("the inherited view names each file's pack, its override status and its lock", () => {
-    const html = renderToStaticMarkup(
+    const html = markup(
       <NuqsTestingAdapter>
         <RulesPage />
       </NuqsTestingAdapter>

@@ -43,6 +43,9 @@ public final class DeliveryConstant {
     public static final String FIELD_PATHS = "paths";
     public static final String FIELD_OWNERS = "owners";
     public static final String FIELD_CANDIDATES = "candidates";
+    public static final String FIELD_TARGET_PACK_ID = "targetPackId";
+    /** The owners key of new paths that no mounted pack holds: they belong at the repository root. */
+    public static final String OWNER_ROOT = "root";
 
     // --- Review link of a proposal ---
     public static final String WEB_URL_DEFAULT = "https://kaya.korur.com";

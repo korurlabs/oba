@@ -5,11 +5,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 // 2. Third-party
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -66,9 +66,6 @@ public class RunbookServiceImpl implements RunbookService {
     // Saves and deletes the organization's runbooks.
     private final RunbookRepository runbookRepository;
 
-    // Raises the version of a runbook on every update, also when only its steps change.
-    private final EntityManager entityManager;
-
     // Copies the request fields onto a new or existing runbook.
     private final RunbookMapper runbookMapper;
 
@@ -98,6 +95,9 @@ public class RunbookServiceImpl implements RunbookService {
 
     // Records each write for the audit trail of the logs.
     private final LoggingService loggingService;
+
+    // UTC clock that stamps the last change of every edit, so the row is always written and its version raised once.
+    private final Clock clock;
 
     @Override
     @Transactional
@@ -129,20 +129,19 @@ public class RunbookServiceImpl implements RunbookService {
                                                RunbookUpdateRequest request) {
         // Record who starts to edit which runbook.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RUNBOOK_UPDATING, runbookId, user.getId(), organizationId);
-        // Load the runbook of this organization, so another organization's runbook reads as missing.
-        Runbook runbook = runbookValidator.ensureRunbookExists(organizationId, runbookId);
+        // Lock the runbook of this organization, so another organization's runbook reads as missing and a second edit
+        // based on the same version waits for this one.
+        Runbook runbook = runbookValidator.ensureRunbookExistsForUpdate(organizationId, runbookId);
         // Refuse the edit when someone saved the runbook after this client read it.
         runbookValidator.ensureVersion(organizationId, runbook, request.version());
-        // The steps are child rows, so a change to them alone leaves the runbook row clean and its version as it
-        // was. Raise the version now, guarded by the version just checked, so every update hands out a new one and a
-        // client holding the old version is refused.
-        entityManager.lock(runbook, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
         // Copy the new title and description.
         runbookMapper.updateEntity(runbook, request);
         // Replace the steps as a whole; the steps that leave the list are deleted.
         runbookMapperHelper.setUpdateRelations(request, runbook);
-        // Store the editor of this save.
+        // Store the editor and the time of this save; the new time always writes the runbook row, so the version is
+        // raised exactly once, also when only the steps changed.
         runbook.setUpdatedById(user.getId());
+        runbook.setUpdatedAt(Instant.now(clock));
         runbook = runbookRepository.saveAndFlush(runbook);
         // Record how many steps the runbook keeps.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RUNBOOK_UPDATED, runbookId, organizationId,

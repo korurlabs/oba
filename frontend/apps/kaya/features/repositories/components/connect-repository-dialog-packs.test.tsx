@@ -1,8 +1,12 @@
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
-import type { ReactNode } from "react";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement, ReactNode } from "react";
+
+import sharedMessages from "@oba/shared/locales/en";
 
 import { KayaApiError } from "@/lib/api/errors";
 import { cleanup, renderLive, type Screen } from "@oba/shared/testing/live-render";
+import appMessages from "@/locales/en.json";
 
 // The packs are chosen and the form submitted on a live render. The dialog parts are
 // plain wrappers (Radix portals out of the tree), the pack list is fixed, and the
@@ -64,7 +68,19 @@ afterAll(() => {
 
 const { ConnectRepositoryDialog } = await import("./connect-repository-dialog");
 
-const open = () => renderLive(<ConnectRepositoryDialog open onOpenChange={() => undefined} />);
+const messages = { ...sharedMessages, ...appMessages };
+
+/** The node inside the app's real English messages, as its provider gives them. */
+function intl(node: ReactElement): ReactElement {
+  return (
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
+
+const open = () =>
+  renderLive(intl(<ConnectRepositoryDialog open onOpenChange={() => undefined} />));
 
 async function fillRemote(screen: Screen): Promise<void> {
   await screen

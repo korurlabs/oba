@@ -1,6 +1,11 @@
+import type { useTranslations } from "next-intl";
+
 import type { BadgeState } from "@/components/common";
 
 import type { SessionFilterSubscription, SessionListResponse } from "../schemas";
+
+/** The translator of the session texts, for code outside a component. */
+export type SessionsTranslator = ReturnType<typeof useTranslations<"sessions">>;
 
 /** The state a whole session shows on its tile. */
 export type SessionState = Extract<BadgeState, "running" | "done">;
@@ -11,8 +16,8 @@ export function sessionState(session: Pick<SessionListResponse, "ended">): Sessi
 }
 
 /** The title to show: the session's own, else a fixed text. */
-export function sessionTitle(session: { title?: string | null }): string {
-  return session.title?.trim() || "Untitled session";
+export function sessionTitle(t: SessionsTranslator, session: { title?: string | null }): string {
+  return session.title?.trim() || t("untitled");
 }
 
 /** "Max 20x" style text of the Claude subscription a session ran on, or null when unknown. */
@@ -33,14 +38,14 @@ export function subscriptionOptionLabel(subscription: SessionFilterSubscription)
 }
 
 /** "just now", "5 min ago", "3 h ago" or "2 d ago". */
-export function relativeTime(iso: string, now: number): string {
+export function relativeTime(t: SessionsTranslator, iso: string, now: number): string {
   const then = Date.parse(iso);
   if (Number.isNaN(then)) return iso;
   const seconds = Math.max(0, Math.round((now - then) / 1000));
-  if (seconds < 60) return "just now";
+  if (seconds < 60) return t("relative.justNow");
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 60) return t("relative.minutes", { minutes });
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} h ago`;
-  return `${Math.floor(hours / 24)} d ago`;
+  if (hours < 24) return t("relative.hours", { hours });
+  return t("relative.days", { days: Math.floor(hours / 24) });
 }

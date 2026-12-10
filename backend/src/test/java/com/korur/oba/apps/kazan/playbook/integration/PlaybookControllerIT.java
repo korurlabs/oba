@@ -70,6 +70,11 @@ class PlaybookControllerIT extends AbstractTenantIT {
                 .andExpect(status().isCreated()).andReturn();
     }
 
+    private long storedVersion(String playbookId) {
+        return jdbcTemplate.queryForObject("SELECT version FROM kazan.playbooks WHERE id = ?", Long.class,
+                UUID.fromString(playbookId));
+    }
+
     private List<String> storedRunbooks(String playbookId) {
         return jdbcTemplate.queryForList(
                 "SELECT runbook_id::text FROM kazan.playbook_runbooks WHERE playbook_id = ?",
@@ -141,7 +146,7 @@ class PlaybookControllerIT extends AbstractTenantIT {
 
     @Test
     @DisplayName("An update that keeps one runbook, drops one and adds one commits the new set and raises the "
-            + "version, so the old version is refused after it")
+            + "version by exactly one, so the old version is refused after it")
     void update_keepsDropsAndAddsRunbooks() throws Exception {
         String restore = createRunbook(tenant, "Restore");
         String failover = createRunbook(tenant, "Fail over");
@@ -159,11 +164,15 @@ class PlaybookControllerIT extends AbstractTenantIT {
                 .andReturn();
 
         assertThat(storedRunbooks(playbookId)).containsExactlyInAnyOrder(notify, restore);
-        assertThat(Long.parseLong(read(updated, "$.data.version"))).isGreaterThan(createdVersion);
+        // Only the runbook set changed, and the version still moves by exactly one.
+        long updatedVersion = Long.parseLong(read(updated, "$.data.version"));
+        assertThat(updatedVersion).isEqualTo(createdVersion + 1);
+        assertThat(storedVersion(playbookId)).isEqualTo(updatedVersion);
         mockMvc.perform(in(tenant, put("/kazan/playbooks/" + playbookId), owner,
                         body(List.of(entry(restore)), createdVersion)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("KAZ_STA_041"));
+        assertThat(storedVersion(playbookId)).isEqualTo(updatedVersion);
     }
 
     @Test

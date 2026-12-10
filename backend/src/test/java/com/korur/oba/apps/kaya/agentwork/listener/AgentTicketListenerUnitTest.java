@@ -47,20 +47,20 @@ class AgentTicketListenerUnitTest {
 
     /**
      * An assignment made by a person passes the assigned user, the HUMAN actor kind and the person who made the
-     * assignment to the enqueue of the PLAN run.
+     * assignment on, to queue the PLAN run.
      */
     @Test
-    void onAgentTicketAssigned_passesTheAssigneeAndTheActorKindToEnqueue() {
+    void onAgentTicketAssigned_passesTheAssigneeAndTheActorKindToQueuePlanRun() {
         UUID agentId = UUID.randomUUID();
 
         listener.onAgentTicketAssigned(assigned(agentId, UserKind.HUMAN));
 
-        verify(agentRunService).enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN, actorId);
+        verify(agentRunService).queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN, actorId);
     }
 
     /**
-     * An assignment made by an agent passes the AGENT actor kind to the enqueue of the PLAN run, which queues nothing
-     * for a change an agent made.
+     * An assignment made by an agent passes the AGENT actor kind on, to queue the PLAN run, which queues nothing for a
+     * change an agent made.
      */
     @Test
     void onAgentTicketAssigned_assignmentByAnAgent_passesTheAgentKindSoNothingIsQueued() {
@@ -68,7 +68,7 @@ class AgentTicketListenerUnitTest {
 
         listener.onAgentTicketAssigned(assigned(agentId, UserKind.AGENT));
 
-        verify(agentRunService).enqueuePlan(organizationId, ticketId, agentId, UserKind.AGENT, actorId);
+        verify(agentRunService).queuePlanRun(organizationId, ticketId, agentId, UserKind.AGENT, actorId);
     }
 
     // A refused run must refuse the ticket change, so the refusal reaches the ticket service unchanged.
@@ -81,7 +81,8 @@ class AgentTicketListenerUnitTest {
         UUID agentId = UUID.randomUUID();
         ConflictException refusal = new ConflictException(ExceptionDomainKayaError.AGW_RUN_OPEN,
                 Map.of(AgentRunConstant.FIELD_TICKET_ID, ticketId.toString()));
-        when(agentRunService.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN, actorId)).thenThrow(refusal);
+        when(agentRunService.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN, actorId))
+                .thenThrow(refusal);
 
         assertThatThrownBy(() -> listener.onAgentTicketAssigned(assigned(agentId, UserKind.HUMAN)))
                 .isSameAs(refusal);

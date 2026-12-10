@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { Pencil } from "lucide-react";
+import { ClipboardCheck, Pencil } from "lucide-react";
 import { formatDateOnly } from "@oba/shared/lib/date-only";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,9 @@ import type {
   VulnerabilitySeverity,
   VulnerabilityStatus,
 } from "@/features/vulnerabilities/schemas";
-import { useRiskByKey } from "../../hooks/use-risks";
+import { useRiskByKey, useRiskDetail } from "../../hooks/use-risks";
+import { reviewerName } from "../../lib/risk-review";
+import { RiskApproval, type RiskReview } from "../../schemas";
 import {
   COMPLIANCE_ROUTES,
   assetHref,
@@ -23,8 +25,9 @@ import {
 } from "../../lib/compliance-routes";
 import { ControlOutcomeChip } from "../control-outcome-chip";
 import { DetailRow } from "../detail-row";
-import { CriticalityChip, RiskLevelChip } from "../register-chips";
+import { CriticalityChip, NextReviewValue, RiskLevelChip } from "../register-chips";
 import { RiskDialog } from "../risk-dialog";
+import { RiskReviewDialog } from "../risk-review-dialog";
 import {
   ComplianceDetailLayout,
   DetailLoadError,
@@ -34,6 +37,7 @@ import {
   DetailSection,
   LinkedItemList,
   LinkedItemRow,
+  LinkedQuerySection,
   type DetailRegister,
 } from "./compliance-detail-layout";
 import { ItemKeyLink } from "./item-link";
@@ -57,13 +61,37 @@ function VulnerabilityStateChips({
   );
 }
 
+/** One review of the history: when, what it decided, who took part, its note and next date. */
+function ReviewItem({ review }: { review: RiskReview }) {
+  const t = useTranslations("compliance.risks.review");
+  const locale = useLocale();
+  return (
+    <li className="flex flex-col gap-1 py-3">
+      <span className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="font-medium">{formatDateOnly(review.reviewedOn, locale)}</span>
+        <span className="kazan-grid-chip">{t(`outcomes.${review.outcome}`)}</span>
+        <span className="text-muted-foreground text-xs">
+          {t("history.nextReview", { date: formatDateOnly(review.nextReviewOn, locale) })}
+        </span>
+      </span>
+      <span className="text-muted-foreground text-xs">
+        {t("history.reviewers", {
+          names: review.reviewers.map((reviewer) => reviewerName(reviewer)).join(", "),
+        })}
+      </span>
+      <p className="text-foreground text-sm whitespace-pre-wrap">{review.note}</p>
+    </li>
+  );
+}
+
 /**
  * A risk's page: its assessment in the properties column, its description,
  * treatment plan and acceptance justification as Markdown, and its links,
  * each to the linked item's page: the assets it is on, the controls chosen
  * to treat it, the requirements those controls meet (derived, read-only) and
- * the vulnerabilities that make it more likely. The risk is found by its key;
- * organization admins edit it.
+ * the vulnerabilities that make it more likely, and its review history,
+ * which only the risk read by id carries. The risk is found by its key;
+ * organization admins edit and review it.
  */
 export function RiskDetailView({ riskKey }: { riskKey: string }) {
   const t = useTranslations("compliance.risks");
@@ -72,9 +100,20 @@ export function RiskDetailView({ riskKey }: { riskKey: string }) {
   const me = meResponse?.data;
   const canManage = isOrganizationAdmin(me, me?.defaultOrganizationId);
   const [isEditOpen, setIsEditOpen] = useState(false);
+  const [isReviewOpen, setIsReviewOpen] = useState(false);
 
   const query = useRiskByKey(riskKey);
   const risk = query.data?.data?.[0];
+  const detailQuery = useRiskDetail(risk?.id);
+  // The section reads the reviews as a list query of their own: placeholders
+  // while the detail loads, the error with a retry when it fails.
+  const reviewsQuery = {
+    data: { data: detailQuery.data?.data?.reviews },
+    isPending: detailQuery.isPending,
+    isError: detailQuery.isError,
+    isFetching: detailQuery.isFetching,
+    refetch: detailQuery.refetch,
+  };
   const register: DetailRegister = { href: COMPLIANCE_ROUTES.risks, label: t("title") };
 
   if (query.isError) {
@@ -97,15 +136,26 @@ export function RiskDetailView({ riskKey }: { riskKey: string }) {
       subtitle={risk.category ?? t("noCategory")}
       actions={
         canManage && (
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-1.5"
-            onClick={() => setIsEditOpen(true)}
-          >
-            <Pencil className="size-4" aria-hidden />
-            {t("edit")}
-          </Button>
+          <span className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              onClick={() => setIsReviewOpen(true)}
+            >
+              <ClipboardCheck className="size-4" aria-hidden />
+              {t("review.open")}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              onClick={() => setIsEditOpen(true)}
+            >
+              <Pencil className="size-4" aria-hidden />
+              {t("edit")}
+            </Button>
+          </span>
         )
       }
       properties={
@@ -134,11 +184,20 @@ export function RiskDetailView({ riskKey }: { riskKey: string }) {
           <DetailRow label={t("columns.status")}>{t(`statuses.${risk.status}`)}</DetailRow>
           <DetailRow label={t("fields.approval")}>
             {risk.approvedOn && risk.approvedBy
-              ? t("approvedOnBy", {
+              ? t(risk.approval === RiskApproval.IN_REVIEW ? "inReviewSince" : "approvedOnBy", {
                   date: formatDateOnly(risk.approvedOn, locale),
                   by: risk.approvedBy,
                 })
               : t(`approvals.${risk.approval}`)}
+          </DetailRow>
+          <DetailRow label={t("columns.lastReview")}>
+            {risk.lastReviewedOn ? formatDateOnly(risk.lastReviewedOn, locale) : t("review.never")}
+          </DetailRow>
+          <DetailRow label={t("columns.nextReview")}>
+            <NextReviewValue
+              overdue={risk.reviewOverdue}
+              formatted={risk.nextReviewOn ? formatDateOnly(risk.nextReviewOn, locale) : null}
+            />
           </DetailRow>
         </>
       }
@@ -232,7 +291,19 @@ export function RiskDetailView({ riskKey }: { riskKey: string }) {
         </LinkedItemList>
       </DetailSection>
 
-      {canManage && <RiskDialog risk={risk} open={isEditOpen} onOpenChange={setIsEditOpen} />}
+      <LinkedQuerySection<RiskReview>
+        title={t("review.history.title")}
+        empty={t("review.history.empty")}
+        query={reviewsQuery}
+        renderItem={(review) => <ReviewItem key={review.id} review={review} />}
+      />
+
+      {canManage && (
+        <>
+          <RiskDialog risk={risk} open={isEditOpen} onOpenChange={setIsEditOpen} />
+          <RiskReviewDialog risk={risk} open={isReviewOpen} onOpenChange={setIsReviewOpen} />
+        </>
+      )}
     </ComplianceDetailLayout>
   );
 }

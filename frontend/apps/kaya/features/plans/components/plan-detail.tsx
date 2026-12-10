@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@oba/ui/sky/button";
@@ -29,14 +30,8 @@ import type {
   PlanKind,
   PlanVersionSummaryResponse,
 } from "../schemas";
-import { KIND_LABELS, REVIEW_BADGES, referenceName } from "./plan-data";
-import {
-  DECISION_LABELS,
-  agentDecisionNote,
-  mayWithdraw,
-  planRefusalText,
-  versionLabel,
-} from "./plan-detail-data";
+import { REVIEW_VARIANTS, referenceName } from "./plan-data";
+import { agentDecisionNote, mayWithdraw, planRefusalText, versionLabel } from "./plan-detail-data";
 import { PlanDocument } from "./plan-document";
 import { PlanFeedbackForm } from "./plan-feedback-form";
 import { PlanPack } from "./plan-pack";
@@ -69,25 +64,23 @@ function SessionLink({ sessionId }: { sessionId: string }) {
  * in Kaya, so no session receives either.
  */
 function DeliveryState({ feedback, kind }: { feedback: PlanFeedbackResponse; kind: PlanKind }) {
+  const t = useTranslations("plans.feedbackList");
+  const tTime = useTranslations("time");
   if (kind === "AGENT") {
     return feedback.decision === "COMMENT" ? null : (
-      <span className="text-muted-foreground text-xs">
-        Sent to the agent with the run it queued
-      </span>
+      <span className="text-muted-foreground text-xs">{t("sentToAgent")}</span>
     );
   }
   if (feedback.deliveredAt == null) {
-    return <span className="text-muted-foreground text-xs">Waiting for the session</span>;
+    return <span className="text-muted-foreground text-xs">{t("waitingForSession")}</span>;
   }
+  const time = dateTimeText(tTime, feedback.deliveredAt);
+  const sessionId = feedback.deliveredSessionId;
   return (
     <span className="text-muted-foreground text-xs">
-      Delivered to{" "}
-      {feedback.deliveredSessionId ? (
-        <SessionLink sessionId={feedback.deliveredSessionId} />
-      ) : (
-        "a session"
-      )}{" "}
-      at {dateTimeText(feedback.deliveredAt)}
+      {sessionId
+        ? t.rich("deliveredTo", { time, session: () => <SessionLink sessionId={sessionId} /> })
+        : t("deliveredToSession", { time })}
     </span>
   );
 }
@@ -101,29 +94,27 @@ function WithdrawButton({
   kind: PlanKind;
   feedback: PlanFeedbackResponse;
 }) {
+  const t = useTranslations("plans");
+  const tApi = useTranslations("apiErrors");
   const withdraw = useWithdrawFeedback();
   return (
     <ConfirmDialog
       trigger={
         <Button size="xs" variant="ghost">
-          Withdraw
+          {t("feedbackList.withdraw")}
         </Button>
       }
-      title="Withdraw this feedback"
+      title={t("feedbackList.withdrawTitle")}
       description={
-        <p>
-          {kind === "AGENT"
-            ? "It is removed from the plan."
-            : "No session has received it yet. It is removed and Claude never reads it."}
-        </p>
+        <p>{t(kind === "AGENT" ? "feedbackList.withdrawAgent" : "feedbackList.withdrawSession")}</p>
       }
-      confirmLabel="Withdraw"
+      confirmLabel={t("feedbackList.withdraw")}
       destructive
       onConfirm={async () => {
         try {
           await withdraw.mutateAsync({ planId, feedbackId: feedback.id });
         } catch (failure: unknown) {
-          throw new Error(planRefusalText(failure, "withdraw", kind));
+          throw new Error(planRefusalText(t, tApi, failure, "withdraw", kind));
         }
       }}
     />
@@ -147,8 +138,10 @@ export function PlanFeedbackList({
   shownVersion,
   userId,
 }: PlanFeedbackListProps) {
+  const t = useTranslations("plans");
+  const tTime = useTranslations("time");
   if (feedback.length === 0) {
-    return <p className="text-muted-foreground text-sm">No feedback yet.</p>;
+    return <p className="text-muted-foreground text-sm">{t("feedbackList.empty")}</p>;
   }
   return (
     <ol className="flex flex-col gap-3">
@@ -156,18 +149,22 @@ export function PlanFeedbackList({
         <li key={item.id} className="flex flex-col gap-1.5 rounded-md border p-3">
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="font-medium">{referenceName(item.reviewer)}</span>
-            <span>{DECISION_LABELS[item.decision]}</span>
+            <span>{t(`feedbackList.decision.${item.decision}`)}</span>
             {item.versionNumber !== shownVersion && (
-              <Badge variant="muted">on version {item.versionNumber}</Badge>
+              <Badge variant="muted">
+                {t("feedbackList.onVersion", { version: item.versionNumber })}
+              </Badge>
             )}
-            <span className="text-muted-foreground text-xs">{dateTimeText(item.createdAt)}</span>
+            <span className="text-muted-foreground text-xs">
+              {dateTimeText(tTime, item.createdAt)}
+            </span>
             {mayWithdraw(item, userId, kind) && (
               <WithdrawButton planId={planId} kind={kind} feedback={item} />
             )}
           </div>
           {item.lineStart != null && item.lineEnd != null && (
             <p className="text-muted-foreground text-xs">
-              {rangeText({ start: item.lineStart, end: item.lineEnd })}
+              {rangeText(t, { start: item.lineStart, end: item.lineEnd })}
             </p>
           )}
           {item.quote && (
@@ -187,33 +184,34 @@ export function PlanFeedbackList({
 
 /** The planning handoff that names this spec: its status, open items and next step. */
 export function PlanningHandoffPanel({ handoff }: { handoff: PlanHandoffResponse }) {
+  const t = useTranslations("plans.handoff");
   const parsed = parseHandoff(handoff.content);
   const open = handoffSection(parsed, "Open questions and items");
   const next = handoffSection(parsed, "Next step");
   return (
-    <Card className="gap-3" aria-label="Planning handoff">
+    <Card className="gap-3" aria-label={t("title")}>
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2 text-base">
-          Planning handoff
+          {t("title")}
           <HandoffStatusBadge status={handoff.status ?? parsed.status} />
         </CardTitle>
         <code className="text-muted-foreground font-mono text-xs break-all">{handoff.path}</code>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <section className="flex flex-col gap-1.5">
-          <h3 className="text-sm font-semibold">Open questions and items</h3>
+          <h3 className="text-sm font-semibold">{t("openItems")}</h3>
           {open ? (
             <Markdown source={open} />
           ) : (
-            <p className="text-muted-foreground text-sm">None</p>
+            <p className="text-muted-foreground text-sm">{t("none")}</p>
           )}
         </section>
         <section className="flex flex-col gap-1.5">
-          <h3 className="text-sm font-semibold">Next step</h3>
+          <h3 className="text-sm font-semibold">{t("nextStep")}</h3>
           {next ? (
             <Markdown source={next} />
           ) : (
-            <p className="text-muted-foreground text-sm">None</p>
+            <p className="text-muted-foreground text-sm">{t("none")}</p>
           )}
         </section>
       </CardContent>
@@ -232,6 +230,8 @@ export function planningHandoff(plan: PlanDetailResponse): PlanHandoffResponse |
 }
 
 function VersionTabs({ plan, version }: { plan: PlanDetailResponse; version: number }) {
+  const t = useTranslations("plans.detail");
+  const tApi = useTranslations("apiErrors");
   const [tab, setTab] = useState("outline");
   const content = usePlanVersion(plan.id, version);
   const diff = usePlanDiff(plan.id, tab === "changes" ? version : undefined);
@@ -247,39 +247,39 @@ function VersionTabs({ plan, version }: { plan: PlanDetailResponse; version: num
     if (content.error !== null && text === undefined) {
       return (
         <LoadError
-          title="Could not load this version"
-          message={describeError(content.error)}
+          title={t("versionLoadFailed")}
+          message={describeError(tApi, content.error)}
           onRetry={() => void content.refetch()}
         />
       );
     }
-    if (text === undefined) return <TableLoading label="Loading the version" />;
+    if (text === undefined) return <TableLoading label={t("versionLoading")} />;
     return render(text);
   };
 
   const changes = () => {
     if (version === 1) {
       return (
-        <EmptyState
-          title="The first version"
-          description="Version 1 has no version before it to compare with."
-        />
+        <EmptyState title={t("firstVersionTitle")} description={t("firstVersionDescription")} />
       );
     }
     const unifiedDiff = diff.data?.data?.diff;
     if (diff.error !== null && unifiedDiff === undefined) {
       return (
         <LoadError
-          title="Could not load the changes"
-          message={describeError(diff.error)}
+          title={t("changesLoadFailed")}
+          message={describeError(tApi, diff.error)}
           onRetry={() => void diff.refetch()}
         />
       );
     }
-    if (unifiedDiff === undefined) return <TableLoading label="Loading the changes" />;
+    if (unifiedDiff === undefined) return <TableLoading label={t("changesLoading")} />;
     if (unifiedDiff === "") {
       return (
-        <EmptyState title="No change" description={`Version ${version} equals the one before.`} />
+        <EmptyState
+          title={t("noChangeTitle")}
+          description={t("noChangeDescription", { version })}
+        />
       );
     }
     return (
@@ -297,9 +297,9 @@ function VersionTabs({ plan, version }: { plan: PlanDetailResponse; version: num
   return (
     <Tabs value={tab} onValueChange={setTab}>
       <TabsList>
-        <TabsTrigger value="outline">Outline</TabsTrigger>
-        <TabsTrigger value="document">Document</TabsTrigger>
-        <TabsTrigger value="changes">Changes</TabsTrigger>
+        <TabsTrigger value="outline">{t("tabOutline")}</TabsTrigger>
+        <TabsTrigger value="document">{t("tabDocument")}</TabsTrigger>
+        <TabsTrigger value="changes">{t("tabChanges")}</TabsTrigger>
       </TabsList>
       <TabsContent value="outline">
         {body((source: string) => (
@@ -307,10 +307,7 @@ function VersionTabs({ plan, version }: { plan: PlanDetailResponse; version: num
         ))}
       </TabsContent>
       <TabsContent value="document" className="flex flex-col gap-2">
-        <p className="text-muted-foreground text-sm">
-          Click the number beside a block to select it and comment on it; Shift-click, or Shift and
-          the arrow keys, select several blocks.
-        </p>
+        <p className="text-muted-foreground text-sm">{t("documentHint")}</p>
         {body((source: string) => (
           <PlanDocument
             key={version}
@@ -339,11 +336,12 @@ function VersionTabs({ plan, version }: { plan: PlanDetailResponse; version: num
 }
 
 function PlanView({ plan }: { plan: PlanDetailResponse }) {
+  const t = useTranslations("plans");
+  const tTime = useTranslations("time");
   const identity = useIdentity();
   // Null follows the latest version, so a new capture shows without choosing it.
   const [chosen, setChosen] = useState<number | null>(null);
   const version = chosen ?? plan.latestVersionNumber;
-  const review = REVIEW_BADGES[plan.reviewState];
   const planning = planningHandoff(plan);
   const session = plan.latestSession;
 
@@ -351,24 +349,26 @@ function PlanView({ plan }: { plan: PlanDetailResponse }) {
     <div className="flex flex-col gap-6">
       <PageHeading
         title={plan.title}
-        back={{ href: "/plans", label: "All plans" }}
+        back={{ href: "/plans", label: t("detail.allPlans") }}
         description={
           <div className="mt-2 flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="secondary">{KIND_LABELS[plan.kind]}</Badge>
-              <Badge variant={review.variant}>{review.label}</Badge>
+              <Badge variant="secondary">{t(`kind.${plan.kind}`)}</Badge>
+              <Badge variant={REVIEW_VARIANTS[plan.reviewState]}>
+                {t(`reviewState.${plan.reviewState}`)}
+              </Badge>
             </div>
             {plan.path && (
               <code className="text-muted-foreground font-mono text-sm break-all">{plan.path}</code>
             )}
             <dl className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3 lg:grid-cols-6">
-              <Meta label="Repository">{referenceName(plan.repository)}</Meta>
-              <Meta label="Pack">
+              <Meta label={t("fields.repository")}>{referenceName(plan.repository)}</Meta>
+              <Meta label={t("fields.pack")}>
                 <PlanPack pack={plan.pack} spec={plan.kind === "SPEC"} />
               </Meta>
-              <Meta label="User">{referenceName(plan.user)}</Meta>
+              <Meta label={t("fields.user")}>{referenceName(plan.user)}</Meta>
               {plan.kind === "AGENT" ? (
-                <Meta label="Ticket">
+                <Meta label={t("fields.ticket")}>
                   <TicketCell
                     run={{
                       ticketKey: plan.ticketKey,
@@ -379,20 +379,22 @@ function PlanView({ plan }: { plan: PlanDetailResponse }) {
                 </Meta>
               ) : (
                 <>
-                  <Meta label="Latest session">
+                  <Meta label={t("fields.latestSession")}>
                     {session ? (
                       <>
-                        <SessionLink sessionId={session.sessionId} />
-                        {session.ended ? " (ended)" : " (running)"}
+                        <SessionLink sessionId={session.sessionId} />{" "}
+                        {t(session.ended ? "detail.sessionEnded" : "detail.sessionRunning")}
                       </>
                     ) : (
-                      "Deleted"
+                      t("detail.sessionDeleted")
                     )}
                   </Meta>
-                  <Meta label="Branch">{session?.branch ?? "Unknown"}</Meta>
+                  <Meta label={t("fields.branch")}>
+                    {session?.branch ?? t("detail.branchUnknown")}
+                  </Meta>
                 </>
               )}
-              <Meta label="Updated">{dateTimeText(plan.lastChangedAt)}</Meta>
+              <Meta label={t("fields.updated")}>{dateTimeText(tTime, plan.lastChangedAt)}</Meta>
             </dl>
           </div>
         }
@@ -401,7 +403,7 @@ function PlanView({ plan }: { plan: PlanDetailResponse }) {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="flex min-w-0 flex-col gap-4">
           <label className="flex max-w-xl flex-col gap-1.5 text-sm">
-            <span className="font-medium">Version</span>
+            <span className="font-medium">{t("detail.version")}</span>
             <NativeSelect
               value={version}
               onChange={(event) => {
@@ -411,8 +413,8 @@ function PlanView({ plan }: { plan: PlanDetailResponse }) {
             >
               {[...plan.versions].reverse().map((entry: PlanVersionSummaryResponse) => (
                 <option key={entry.number} value={entry.number}>
-                  {versionLabel(entry)}
-                  {entry.number === plan.latestVersionNumber ? " (latest)" : ""}
+                  {versionLabel(t, tTime, entry)}
+                  {entry.number === plan.latestVersionNumber ? ` ${t("detail.latest")}` : ""}
                 </option>
               ))}
             </NativeSelect>
@@ -427,9 +429,9 @@ function PlanView({ plan }: { plan: PlanDetailResponse }) {
       </div>
 
       <section className="flex flex-col gap-3" aria-labelledby="feedback-title">
-        <h2 id="feedback-title">Feedback</h2>
-        {agentDecisionNote(plan) !== null && (
-          <p className="text-muted-foreground text-sm">{agentDecisionNote(plan)}</p>
+        <h2 id="feedback-title">{t("detail.feedbackTitle")}</h2>
+        {agentDecisionNote(t, plan) !== null && (
+          <p className="text-muted-foreground text-sm">{agentDecisionNote(t, plan)}</p>
         )}
         <PlanFeedbackForm
           planId={plan.id}
@@ -458,6 +460,8 @@ function PlanView({ plan }: { plan: PlanDetailResponse }) {
  * viewer may do; Approve shows only with `canApprove`.
  */
 export function PlanDetail({ planId }: { planId: string }) {
+  const t = useTranslations("plans.detail");
+  const tApi = useTranslations("apiErrors");
   const plan = usePlan(planId);
   const detail = plan.data?.data;
   if (plan.error !== null && detail === undefined) {
@@ -466,25 +470,26 @@ export function PlanDetail({ planId }: { planId: string }) {
       <div className="flex flex-col gap-4">
         <BackLink />
         <LoadError
-          title={gone ? "This plan does not exist" : "Could not load the plan"}
-          message={describeError(plan.error)}
+          title={t(gone ? "notFound" : "loadFailed")}
+          message={describeError(tApi, plan.error)}
           onRetry={() => void plan.refetch()}
         />
       </div>
     );
   }
-  if (!detail) return <TableLoading label="Loading the plan" />;
+  if (!detail) return <TableLoading label={t("loading")} />;
   return <PlanView plan={detail} />;
 }
 
 function BackLink() {
+  const t = useTranslations("plans.detail");
   return (
     <Link
       href="/plans"
       className="text-muted-foreground hover:text-foreground flex w-fit items-center gap-1 text-sm"
     >
       <ArrowLeft className="size-4" aria-hidden />
-      All plans
+      {t("allPlans")}
     </Link>
   );
 }

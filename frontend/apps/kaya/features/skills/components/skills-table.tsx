@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { MouseEvent } from "react";
+import { useTranslations } from "next-intl";
 import { AlertTriangle } from "lucide-react";
 
 import { Badge } from "@oba/ui/sky/badge";
@@ -31,6 +32,7 @@ export type SkillsTableProps = {
 };
 
 function DescriptionCell({ row }: { row: SkillRow }) {
+  const t = useTranslations("skills.table");
   if (row.error !== null) {
     return (
       <span className="text-error flex items-start gap-1.5">
@@ -44,7 +46,7 @@ function DescriptionCell({ row }: { row: SkillRow }) {
   }
   return (
     <span className={row.description ? "line-clamp-2" : "text-muted-foreground"}>
-      {row.description ? firstSentence(row.description) : "No description."}
+      {row.description ? firstSentence(row.description) : t("noDescription")}
     </span>
   );
 }
@@ -54,17 +56,18 @@ function DescriptionCell({ row }: { row: SkillRow }) {
  * file count; a row opens the skill's own page.
  */
 export function SkillsTable({ rows, hrefOf, effective, owners = [] }: SkillsTableProps) {
+  const t = useTranslations("skills");
   const router = useRouter();
   const guard = useGuardedLink();
   const confirmLeave = useConfirmLeave();
   return (
-    <Table aria-label="Skills">
+    <Table aria-label={t("table.label")}>
       <TableHeader>
         <TableRow>
-          <TableHead>Name</TableHead>
-          <TableHead>Description</TableHead>
-          <TableHead>Origin</TableHead>
-          <TableHead className="text-right">Files</TableHead>
+          <TableHead>{t("table.name")}</TableHead>
+          <TableHead>{t("table.description")}</TableHead>
+          <TableHead>{t("table.origin")}</TableHead>
+          <TableHead className="text-right">{t("table.files")}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -90,7 +93,7 @@ export function SkillsTable({ rows, hrefOf, effective, owners = [] }: SkillsTabl
               </TableCell>
               <TableCell>
                 <span className="flex flex-wrap items-center gap-1.5">
-                  <Badge variant={skillOrigin(row).variant}>{skillOrigin(row).text}</Badge>
+                  <Badge variant={skillOrigin(t, row).variant}>{skillOrigin(t, row).text}</Badge>
                   <ItemStatusBadges item={effective?.get(`${row.directory}/`)} owners={owners} />
                 </span>
               </TableCell>

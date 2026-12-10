@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { dateOnlySchema, instantSchema } from "@oba/shared/lib/date-schemas";
-import { todayDateOnly } from "@oba/shared/lib/date-only";
+import { addMonthsToDateOnly, todayDateOnly } from "@oba/shared/lib/date-only";
 import type {
   VulnerabilitySeverity,
   VulnerabilityStatus,
@@ -124,6 +124,12 @@ export const RISK_ERROR_CODES = {
   assetNotInInventory: "KAZ_VAL_080",
   /** A linked control is not a control of the organization (422). */
   controlNotFound: "KAZ_VAL_076",
+  /** A review dated after today on the business calendar (422). */
+  reviewDateInFuture: "KAZ_VAL_097",
+  /** A next review not after the review day, or more than 24 months after it (422). */
+  nextReviewOutOfRange: "KAZ_VAL_098",
+  /** A reviewer is not an active member of the organization (422). */
+  reviewerNotMember: "KAZ_VAL_099",
   /** Someone changed the risk after this copy was read (409); nothing was written. */
   stale: "KAZ_STA_033",
   /** The member is not an organization admin (403). */
@@ -1021,6 +1027,13 @@ export const RISK_APPROVED_BY_MAX_LENGTH = 255;
 export const RISK_JUSTIFICATION_MAX_LENGTH = 2000;
 /** Most ids one link list of a risk may hold: assets, controls or vulnerabilities. */
 export const RISK_LINKS_MAX = 200;
+export const RISK_REVIEW_NOTE_MAX_LENGTH = 2000;
+/** Most reviewers one review may name; none means the member who records it. */
+export const RISK_REVIEW_REVIEWERS_MAX = 10;
+/** The next review lies after the review and at most this many months later. */
+export const RISK_REVIEW_INTERVAL_MAX_MONTHS = 24;
+/** The next review the dialog proposes: twice a year, unless the meeting decides otherwise. */
+export const RISK_REVIEW_INTERVAL_DEFAULT_MONTHS = 6;
 
 /** Likelihood and impact are each rated 1 to 5; their product is the score. */
 export const RISK_RATING_MIN = 1;
@@ -1045,10 +1058,30 @@ export type RiskStatus = z.infer<typeof RiskStatusSchema>;
 export const RiskStatus = RiskStatusSchema.enum;
 export const RISK_STATUSES: readonly RiskStatus[] = RiskStatusSchema.options;
 
-export const RiskApprovalSchema = z.enum(["DRAFT", "APPROVED"]);
+/**
+ * `IN_REVIEW` keeps the last approval's date and approvers, or has none, so
+ * the approval in force stays visible while the risk is reassessed.
+ */
+export const RiskApprovalSchema = z.enum(["DRAFT", "IN_REVIEW", "APPROVED"]);
 export type RiskApproval = z.infer<typeof RiskApprovalSchema>;
 export const RiskApproval = RiskApprovalSchema.enum;
 export const RISK_APPROVALS: readonly RiskApproval[] = RiskApprovalSchema.options;
+
+/**
+ * What a review decided. `APPROVED` and `RESIDUAL_ACCEPTED` approve the risk
+ * on the review's date in the reviewers' names; `CHANGED` and `NO_CHANGE`
+ * leave its approval as it is, and a change of the risk's fields goes through
+ * its edit.
+ */
+export const RiskReviewOutcomeSchema = z.enum([
+  "APPROVED",
+  "RESIDUAL_ACCEPTED",
+  "CHANGED",
+  "NO_CHANGE",
+]);
+export type RiskReviewOutcome = z.infer<typeof RiskReviewOutcomeSchema>;
+export const RiskReviewOutcome = RiskReviewOutcomeSchema.enum;
+export const RISK_REVIEW_OUTCOMES: readonly RiskReviewOutcome[] = RiskReviewOutcomeSchema.options;
 
 /** Server sort keys of the risk list; `key` sorts by the number behind it. */
 export const RiskSortBySchema = z.enum([
@@ -1060,6 +1093,7 @@ export const RiskSortBySchema = z.enum([
   "status",
   "treatment",
   "updatedAt",
+  "nextReviewOn",
 ]);
 export type RiskSortBy = z.infer<typeof RiskSortBySchema>;
 export const RiskSortBy = RiskSortBySchema.enum;
@@ -1081,6 +1115,11 @@ export const riskListParamsSchema = z.object({
   /** Keeps the risks with a linked control that meets this requirement. */
   requirementId: z.string().optional(),
   vulnerabilityId: z.string().optional(),
+  /**
+   * True keeps the risks whose next review is unset or before today on the
+   * business calendar, false the others.
+   */
+  reviewOverdue: z.boolean().optional(),
   sortBy: RiskSortBySchema,
   sortDirection: SortDirectionSchema,
 });
@@ -1121,6 +1160,19 @@ export const riskUpdateRequestSchema = riskCreateRequestSchema.extend({
   version: registerVersionSchema,
 });
 
+/**
+ * Body of a review, based on the version of the risk it was recorded on. No
+ * reviewers means the member who records it.
+ */
+export const riskReviewCreateRequestSchema = z.object({
+  reviewedOn: dateOnlySchema,
+  outcome: RiskReviewOutcomeSchema,
+  note: z.string().min(1).max(RISK_REVIEW_NOTE_MAX_LENGTH),
+  reviewerIds: z.array(z.guid()).max(RISK_REVIEW_REVIEWERS_MAX),
+  nextReviewOn: dateOnlySchema,
+  version: registerVersionSchema,
+});
+
 // ── Form Schema ─────────────────────────────────────────────────────
 
 /** A 1-to-5 rating; the select holds it as text. */
@@ -1134,8 +1186,9 @@ const ratingField = (message: string) =>
 /**
  * The risk form with translated messages; `t` is the `compliance`
  * translator. At least one asset is required. Approval date and approvers are
- * required only when approved, and the date may not lie in the future; a
- * justification is required only for acceptance.
+ * required when approved; under review they are the last approval's, so both
+ * or neither; a given date may not lie in the future. A justification is
+ * required only for acceptance.
  */
 export const createRiskFormSchema = (t: (key: string) => string, today: string = todayDateOnly()) =>
   z
@@ -1173,6 +1226,29 @@ export const createRiskFormSchema = (t: (key: string) => string, today: string =
       vulnerabilityIds: z.array(z.string()).max(RISK_LINKS_MAX, t("risks.errors.tooManyLinks")),
     })
     .superRefine((values, ctx) => {
+      if (values.approval === RiskApproval.IN_REVIEW) {
+        const hasDate = values.approvedOn.length > 0;
+        const hasApprovers = values.approvedBy.length > 0;
+        if (hasDate !== hasApprovers) {
+          ctx.addIssue({
+            code: "custom",
+            path: [hasDate ? "approvedBy" : "approvedOn"],
+            message: t("risks.errors.approvalPairIncomplete"),
+          });
+        } else if (hasDate && !dateOnlySchema.safeParse(values.approvedOn).success) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["approvedOn"],
+            message: t("risks.errors.approvedOnRequired"),
+          });
+        } else if (hasDate && values.approvedOn > today) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["approvedOn"],
+            message: t("risks.errors.approvedOnFuture"),
+          });
+        }
+      }
       if (values.approval === RiskApproval.APPROVED) {
         if (!dateOnlySchema.safeParse(values.approvedOn).success) {
           ctx.addIssue({
@@ -1203,6 +1279,76 @@ export const createRiskFormSchema = (t: (key: string) => string, today: string =
           code: "custom",
           path: ["acceptanceJustification"],
           message: t("risks.errors.justificationRequired"),
+        });
+      }
+    });
+
+/**
+ * The review form with translated messages; `t` is the `compliance`
+ * translator. It mirrors the server: the review day is not after the
+ * viewer's today, a quick check the server repeats on its own calendar; the
+ * next review lies after it and at most two years later; the note is required. The outcome select
+ * starts empty, so an approval is always a choice.
+ */
+export const createRiskReviewFormSchema = (
+  t: (key: string) => string,
+  today: string = todayDateOnly()
+) =>
+  z
+    .object({
+      reviewedOn: z.string().trim(),
+      outcome: z
+        .string()
+        .min(1, t("risks.review.errors.outcomeRequired"))
+        .pipe(RiskReviewOutcomeSchema),
+      note: z
+        .string()
+        .trim()
+        .min(1, t("risks.review.errors.noteRequired"))
+        .max(RISK_REVIEW_NOTE_MAX_LENGTH, t("risks.errors.tooLong")),
+      reviewerIds: z
+        .array(z.string())
+        .max(RISK_REVIEW_REVIEWERS_MAX, t("risks.review.errors.tooManyReviewers")),
+      nextReviewOn: z.string().trim(),
+    })
+    .superRefine((values, ctx) => {
+      const reviewedOnValid = dateOnlySchema.safeParse(values.reviewedOn).success;
+      if (!reviewedOnValid) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["reviewedOn"],
+          message: t("risks.review.errors.reviewedOnRequired"),
+        });
+      } else if (values.reviewedOn > today) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["reviewedOn"],
+          message: t("risks.review.errors.reviewedOnFuture"),
+        });
+      }
+      if (!dateOnlySchema.safeParse(values.nextReviewOn).success) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["nextReviewOn"],
+          message: t("risks.review.errors.nextReviewRequired"),
+        });
+        return;
+      }
+      if (!reviewedOnValid) return;
+      if (values.nextReviewOn <= values.reviewedOn) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["nextReviewOn"],
+          message: t("risks.review.errors.nextReviewNotAfter"),
+        });
+      } else if (
+        values.nextReviewOn >
+        addMonthsToDateOnly(values.reviewedOn, RISK_REVIEW_INTERVAL_MAX_MONTHS)
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["nextReviewOn"],
+          message: t("risks.review.errors.nextReviewTooLate"),
         });
       }
     });
@@ -1266,7 +1412,35 @@ export const riskListResponseSchema = z.object({
   requirements: z.array(riskRequirementSchema),
   controls: z.array(riskControlSchema),
   vulnerabilities: z.array(riskVulnerabilitySchema),
+  /** The day of the latest review; null until the first. */
+  lastReviewedOn: dateOnlySchema.nullable(),
+  /** The day the next review is due; null until the first review sets it. */
+  nextReviewOn: dateOnlySchema.nullable(),
+  /**
+   * True when the next review day has passed or was never set. The server
+   * decides it on the business calendar, the same rule as its overdue filter.
+   */
+  reviewOverdue: z.boolean(),
   ...registerAuditFields,
+});
+
+/** A member who took part in a review. */
+export const riskReviewerSchema = z.object({
+  id: z.string(),
+  firstName: z.string().nullable(),
+  lastName: z.string().nullable(),
+});
+
+/** One recorded review. Reviews are never changed; a correction is a new review. */
+export const riskReviewSchema = z.object({
+  id: z.string(),
+  reviewedOn: dateOnlySchema,
+  outcome: RiskReviewOutcomeSchema,
+  note: z.string(),
+  nextReviewOn: dateOnlySchema,
+  reviewers: z.array(riskReviewerSchema),
+  createdById: z.string(),
+  createdAt: instantSchema,
 });
 
 /**
@@ -1278,6 +1452,8 @@ export const riskDetailResponseSchema = riskListResponseSchema.extend({
   assetIds: z.array(z.string()),
   controlIds: z.array(z.string()),
   vulnerabilityIds: z.array(z.string()),
+  /** The review history, newest review day first, then the newest recorded. */
+  reviews: z.array(riskReviewSchema),
   /** The version to send with the next write of the risk. */
   version: z.number().int(),
 });
@@ -1295,6 +1471,11 @@ export type RiskControl = z.infer<typeof riskControlSchema>;
 export type RiskVulnerability = z.infer<typeof riskVulnerabilitySchema>;
 export type RiskListResponse = z.infer<typeof riskListResponseSchema>;
 export type RiskDetailResponse = z.infer<typeof riskDetailResponseSchema>;
+export type RiskReviewCreateRequest = z.infer<typeof riskReviewCreateRequestSchema>;
+export type RiskReviewFormInput = z.input<ReturnType<typeof createRiskReviewFormSchema>>;
+export type RiskReviewFormValues = z.output<ReturnType<typeof createRiskReviewFormSchema>>;
+export type RiskReviewer = z.infer<typeof riskReviewerSchema>;
+export type RiskReview = z.infer<typeof riskReviewSchema>;
 
 // ══ Policies ═══════════════════════════════════════════════════════
 

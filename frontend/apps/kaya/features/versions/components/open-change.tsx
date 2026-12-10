@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import {
   createContext,
   useCallback,
@@ -142,9 +143,12 @@ export function ChangeModeFrame() {
   );
 }
 
-/** Why an edit of another pack is disabled while a change is open. */
-export function changeLockText(packName: string): string {
-  return `Submit or close your change of ${packName} first.`;
+/** The translator of the `versions.lock` messages, the words of {@link changeLockText}. */
+export type LockTranslator = ReturnType<typeof useTranslations<"versions.lock">>;
+
+/** Why an edit of another pack is disabled while a change is open; null names no pack. */
+export function changeLockText(t: LockTranslator, packName: string | null): string {
+  return packName === null ? t("textOther") : t("text", { pack: packName });
 }
 
 /**
@@ -152,5 +156,6 @@ export function changeLockText(packName: string): string {
  * tip is its own button, so it stays reachable while the action is disabled.
  */
 export function ChangeLockTip({ packName }: { packName: string }) {
-  return <InfoTip label="Why is this disabled?">{changeLockText(packName)}</InfoTip>;
+  const t = useTranslations("versions.lock");
+  return <InfoTip label={t("why")}>{changeLockText(t, packName)}</InfoTip>;
 }

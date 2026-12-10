@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Folder, FolderGit2 } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { Badge } from "@oba/ui/sky/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@oba/ui/sky/tooltip";
@@ -14,22 +15,32 @@ import type { ScopeState } from "../hooks/use-scope";
 import { useNewestReleases, usePackVersions, type TreeMark } from "../hooks/use-tree-versions";
 import { packTree, type PackNode } from "./owners";
 import { scopeValue, type Scope, type ScopeOption } from "./scope-data";
-import { packVersionMark, packVersionTip, releaseMark, releaseTip } from "./scope-source";
+import {
+  packVersionMark,
+  packVersionTip,
+  releaseMark,
+  releaseTip,
+  type ScopeTranslator,
+} from "./scope-source";
 
 /** A row's grey version mark, and its tooltip with the file count and status. */
 type RowMark = { mark: string | null; tip: string };
 
+/** The tooltips of a row whose version or release is still loading or could not be loaded. */
+type PendingTips = { loading: string; failed: string };
+
 function markOf<T>(
+  t: ScopeTranslator,
   state: TreeMark<T> | undefined,
-  what: string,
-  mark: (value: T | null) => string | null,
-  tip: (value: T | null) => string
+  pending: PendingTips,
+  mark: (t: ScopeTranslator, value: T | null) => string | null,
+  tip: (t: ScopeTranslator, value: T | null) => string
 ): RowMark {
   if (state === undefined || state.status === "loading") {
-    return { mark: null, tip: `Loading its ${what}.` };
+    return { mark: null, tip: pending.loading };
   }
-  if (state.status === "error") return { mark: null, tip: `Could not load its ${what}.` };
-  return { mark: mark(state.value), tip: tip(state.value) };
+  if (state.status === "error") return { mark: null, tip: pending.failed };
+  return { mark: mark(t, state.value), tip: tip(t, state.value) };
 }
 
 /** A tree row's select button with its version details in a tooltip. */
@@ -70,16 +81,26 @@ function PackLevel({
   onSelect,
   versions,
 }: LevelProps) {
+  const t = useTranslations("scope");
   const indent = { paddingLeft: `${0.5 + depth * 1}rem` };
   return (
-    <ul role={depth === 0 ? "tree" : "group"} aria-label={depth === 0 ? "Packs" : undefined}>
+    <ul
+      role={depth === 0 ? "tree" : "group"}
+      aria-label={depth === 0 ? t("tree.packs") : undefined}
+    >
       {nodes.map((node: PackNode) => {
         const { owner } = node;
         const current = owner.id === selectedPackId;
         const hasChildren = node.children.length > 0;
         const open = !collapsed.has(owner.id);
         const Chevron = open ? ChevronDown : ChevronRight;
-        const row = markOf(versions.get(owner.id), "version", packVersionMark, packVersionTip);
+        const row = markOf(
+          t,
+          versions.get(owner.id),
+          { loading: t("tree.versionLoading"), failed: t("tree.versionFailed") },
+          packVersionMark,
+          packVersionTip
+        );
         return (
           <li
             key={owner.id}
@@ -98,7 +119,7 @@ function PackLevel({
                 <button
                   type="button"
                   onClick={() => onToggle(owner.id)}
-                  aria-label={`${open ? "Collapse" : "Expand"} ${owner.name}`}
+                  aria-label={t(open ? "tree.collapse" : "tree.expand", { name: owner.name })}
                   className="hover:bg-muted rounded p-1"
                 >
                   <Chevron className="text-muted-foreground size-4 shrink-0" aria-hidden />
@@ -124,7 +145,7 @@ function PackLevel({
                     {owner.name}
                   </span>
                   <Mark mark={row.mark} />
-                  {owner.required && <Badge variant="secondary">Required</Badge>}
+                  {owner.required && <Badge variant="secondary">{t("tree.required")}</Badge>}
                 </button>
               </RowTip>
             </div>
@@ -155,6 +176,8 @@ function PackLevel({
  * asks first while an edit is unsaved.
  */
 export function PackTree({ state }: { state: ScopeState }) {
+  const t = useTranslations("scope");
+  const tTime = useTranslations("time");
   const { scope, options, owners, setScope } = state;
   const confirmLeave = useConfirmLeave();
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
@@ -180,11 +203,11 @@ export function PackTree({ state }: { state: ScopeState }) {
     });
 
   return (
-    <nav aria-label="Scope" className="flex flex-col gap-4">
+    <nav aria-label={t("tree.scope")} className="flex flex-col gap-4">
       <section className="flex flex-col gap-2">
-        <h2 className="text-muted-foreground text-xs font-medium uppercase">Packs</h2>
+        <h2 className="text-muted-foreground text-xs font-medium uppercase">{t("tree.packs")}</h2>
         {tree.length === 0 ? (
-          <p className="text-muted-foreground text-sm">No pack yet.</p>
+          <p className="text-muted-foreground text-sm">{t("tree.noPack")}</p>
         ) : (
           <PackLevel
             nodes={tree}
@@ -199,17 +222,21 @@ export function PackTree({ state }: { state: ScopeState }) {
       </section>
       {options.repositories.length > 0 && (
         <section className="flex flex-col gap-2">
-          <h2 className="text-muted-foreground text-xs font-medium uppercase">Repositories</h2>
-          <ul aria-label="Repositories">
+          <h2 className="text-muted-foreground text-xs font-medium uppercase">
+            {t("tree.repositories")}
+          </h2>
+          <ul aria-label={t("tree.repositories")}>
             {options.repositories.map((option: ScopeOption) => {
               const current = option.value === selectedValue;
               const row = markOf<ReleaseResponse>(
+                t,
                 option.scope.kind === "REPOSITORY"
                   ? releases.get(option.scope.repositoryId)
                   : undefined,
-                "release",
+                { loading: t("tree.releaseLoading"), failed: t("tree.releaseFailed") },
                 releaseMark,
-                releaseTip
+                (tScope: ScopeTranslator, release: ReleaseResponse | null) =>
+                  releaseTip(tScope, tTime, release)
               );
               return (
                 <li key={option.value}>

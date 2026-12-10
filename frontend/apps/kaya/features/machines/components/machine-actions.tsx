@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { Ban, KeyRound, MoreVertical, RotateCw, type LucideIcon } from "lucide-react";
 
@@ -20,7 +21,7 @@ import {
   useRotateMachineToken,
 } from "../hooks/use-machines";
 import type { MachineResponse } from "../schemas";
-import { machinePermissions, type CloudKeyAgent } from "./machine-text";
+import { machinePermissions, type CloudKeyAgent, type MachinesTranslator } from "./machine-text";
 import { TokenReveal } from "./token-reveal";
 
 type MachineActionKind = "rotate" | "revoke" | "retire";
@@ -54,41 +55,46 @@ export type MachineActionsProps = {
  * sends with; an agent's cloud key is that token, kept by an admin for the
  * agent's runs.
  */
-function actionTexts(machine: MachineResponse, agent: CloudKeyAgent | null) {
+function actionTexts(t: MachinesTranslator, machine: MachineResponse, agent: CloudKeyAgent | null) {
   const name = machine.machineName;
   const prefix = machine.token?.tokenPrefix ?? "";
   if (agent !== null) {
+    const values = { agent: agent.name, name, prefix };
     return {
-      rotateLabel: machine.token ? "Rotate key" : "New key",
-      rotateTitle: `New cloud key for ${agent.name}`,
-      rotateDescription: machine.token
-        ? `The current key (${prefix}…) stops working at once. The runs of ${agent.name} record nothing until you store the new key where they read it.`
-        : `The cloud key of ${agent.name} has no live key. A new one lets its runs record again.`,
-      rotateConfirm: machine.token ? "Rotate" : "Create key",
-      revokeLabel: "Revoke key",
-      revokeTitle: `Revoke the cloud key of ${agent.name}`,
-      revokeDescription: `The key ${prefix}… stops working at once and the runs of ${agent.name} record nothing until an admin rotates it. The cloud key stays active.`,
-      retireTitle: `Retire the cloud key of ${agent.name}`,
-      retireDescription: `The cloud key ${name} is retired and its key revoked. Its sessions stay. Registering a cloud key named ${name} for ${agent.name} again brings it back with a new key.`,
+      rotateLabel: t(machine.token ? "actions.rotateKey" : "actions.newKey"),
+      rotateTitle: t("actions.rotateKeyTitle", values),
+      rotateDescription: t(
+        machine.token ? "actions.rotateKeyDescription" : "actions.newKeyDescription",
+        values
+      ),
+      rotateConfirm: t(machine.token ? "actions.rotate" : "actions.createKey"),
+      revokeLabel: t("actions.revokeKey"),
+      revokeTitle: t("actions.revokeKeyTitle", values),
+      revokeDescription: t("actions.revokeKeyDescription", values),
+      retireTitle: t("actions.retireKeyTitle", values),
+      retireDescription: t("actions.retireKeyDescription", values),
     };
   }
+  const values = { name, prefix };
   return {
-    rotateLabel: machine.token ? "Rotate token" : "New token",
-    rotateTitle: `New token for ${name}`,
-    rotateDescription: machine.token
-      ? `The current token (${prefix}…) stops working at once. The recorder on ${name} sends nothing until you store the new token there.`
-      : `${name} has no live token. A new one lets its recorder send again.`,
-    rotateConfirm: machine.token ? "Rotate" : "Create token",
-    revokeLabel: "Revoke token",
-    revokeTitle: `Revoke the token of ${name}`,
-    revokeDescription: `The token ${prefix}… stops working at once and ${name} records nothing more until its user creates a new one. The machine stays active.`,
-    retireTitle: `Retire ${name}`,
-    retireDescription: `${name} is retired and its token revoked. Its sessions stay. Registering the same machine name again brings it back with a new token.`,
+    rotateLabel: t(machine.token ? "actions.rotateToken" : "actions.newToken"),
+    rotateTitle: t("actions.rotateTokenTitle", values),
+    rotateDescription: t(
+      machine.token ? "actions.rotateTokenDescription" : "actions.newTokenDescription",
+      values
+    ),
+    rotateConfirm: t(machine.token ? "actions.rotate" : "actions.createToken"),
+    revokeLabel: t("actions.revokeToken"),
+    revokeTitle: t("actions.revokeTokenTitle", values),
+    revokeDescription: t("actions.revokeTokenDescription", values),
+    retireTitle: t("actions.retireTokenTitle", values),
+    retireDescription: t("actions.retireTokenDescription", values),
   };
 }
 
 /** The machine's token and retirement actions, each offered only to who may use it. */
 export function MachineActions({ machine, agent = null, layout = "buttons" }: MachineActionsProps) {
+  const t = useTranslations("machines");
   const { me, can } = useIdentity();
   const rotate = useRotateMachineToken();
   const revoke = useRevokeMachineToken();
@@ -97,7 +103,7 @@ export function MachineActions({ machine, agent = null, layout = "buttons" }: Ma
   const [confirming, setConfirming] = useState<MachineActionKind | null>(null);
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const allowed = machinePermissions(machine, me.id, can("ADMIN"), agent !== null);
-  const texts = actionTexts(machine, agent);
+  const texts = actionTexts(t, machine, agent);
 
   const actions: MachineAction[] = [];
   if (allowed.rotate) {
@@ -113,7 +119,7 @@ export function MachineActions({ machine, agent = null, layout = "buttons" }: Ma
         const response = await rotate.mutateAsync(machine.id);
         const plaintext = response.data?.token;
         if (plaintext === undefined) {
-          throw new Error("Kaya issued the token but sent no value. Rotate again.");
+          throw new Error(t("actions.noTokenValue"));
         }
         setToken(plaintext);
         // The reveal holds the only copy of the token from here on.
@@ -129,19 +135,19 @@ export function MachineActions({ machine, agent = null, layout = "buttons" }: Ma
       destructive: true,
       title: texts.revokeTitle,
       description: texts.revokeDescription,
-      confirmLabel: "Revoke",
+      confirmLabel: t("actions.revoke"),
       onConfirm: () => revoke.mutateAsync(machine.id),
     });
   }
   if (allowed.retire) {
     actions.push({
       kind: "retire",
-      label: "Retire",
+      label: t("actions.retire"),
       icon: Ban,
       destructive: true,
       title: texts.retireTitle,
       description: texts.retireDescription,
-      confirmLabel: "Retire",
+      confirmLabel: t("actions.retire"),
       onConfirm: () => retire.mutateAsync(machine.id),
     });
   }
@@ -209,7 +215,7 @@ export function MachineActions({ machine, agent = null, layout = "buttons" }: Ma
         <DropdownMenuTrigger asChild>
           <Button ref={menuTrigger} variant="ghost" size="icon-sm">
             <MoreVertical aria-hidden />
-            <span className="sr-only">Actions for {machine.machineName}</span>
+            <span className="sr-only">{t("actions.menu", { name: machine.machineName })}</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">

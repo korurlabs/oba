@@ -348,45 +348,45 @@ class DailyUpdateValidatorUnitTest {
 
     @Nested
     @DisplayName("Deciding whether an agent's notice has a channel and somebody to tell")
-    class IsAgentNoticePostable {
+    class IsAgentNoticeAllowed {
 
         private final UUID organizationId = UUID.randomUUID();
         private final UUID agentUserId = UUID.randomUUID();
 
-        /** A notice with an Updates channel and at least one recipient who can read it is postable. */
+        /** A notice with an Updates channel and at least one recipient who can read it is allowed. */
         @Test
-        @DisplayName("A channel and a reader make the notice postable")
-        void channelAndReader_isPostable() {
+        @DisplayName("A channel and a reader allow the notice")
+        void channelAndReader_isAllowed() {
             // Act: a notice with an Updates channel and one reader is weighed.
-            boolean postable = validator.isAgentNoticePostable(organizationId, agentUserId, "KZN-7",
+            boolean noticeToPost = validator.isAgentNoticeAllowed(organizationId, agentUserId, "KZN-7",
                     UUID.randomUUID(), List.of(UUID.randomUUID()));
 
-            // Assert: the notice is postable.
-            assertThat(postable).isTrue();
+            // Assert: the notice is allowed.
+            assertThat(noticeToPost).isTrue();
         }
 
-        /** Without an Updates channel there is nowhere to post, so the notice is not postable. */
+        /** Without an Updates channel there is nowhere to post, so the notice is not allowed. */
         @Test
-        @DisplayName("Without an Updates channel the notice is not postable")
-        void noChannel_isNotPostable() {
+        @DisplayName("Without an Updates channel the notice is not allowed")
+        void noChannel_isNotAllowed() {
             // Act: a notice without an Updates channel is weighed.
-            boolean postable = validator.isAgentNoticePostable(organizationId, agentUserId, "KZN-7", null,
+            boolean noticeToPost = validator.isAgentNoticeAllowed(organizationId, agentUserId, "KZN-7", null,
                     List.of());
 
-            // Assert: the notice is not postable.
-            assertThat(postable).isFalse();
+            // Assert: the notice is not allowed.
+            assertThat(noticeToPost).isFalse();
         }
 
         /** With an Updates channel that none of the recipients can read, the notice tells nobody. */
         @Test
-        @DisplayName("Without a recipient who can read the channel the notice is not postable")
-        void noReader_isNotPostable() {
+        @DisplayName("Without a recipient who can read the channel the notice is not allowed")
+        void noReader_isNotAllowed() {
             // Act: a notice with an Updates channel and no reader is weighed.
-            boolean postable = validator.isAgentNoticePostable(organizationId, agentUserId, "KZN-7",
+            boolean noticeToPost = validator.isAgentNoticeAllowed(organizationId, agentUserId, "KZN-7",
                     UUID.randomUUID(), List.of());
 
-            // Assert: the notice is not postable.
-            assertThat(postable).isFalse();
+            // Assert: the notice is not allowed.
+            assertThat(noticeToPost).isFalse();
         }
     }
 }

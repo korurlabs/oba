@@ -834,7 +834,7 @@ class DailyUpdateServiceImplUnitTest {
     }
 
     @Nested
-    @DisplayName("Posting an agent's notice under its root message of the day in the Updates channel")
+    @DisplayName("Posting an agent's notice under its message of the day in the Updates channel")
     class PostAgentNotice {
 
         private static final String TICKET_KEY = "KZN-7";
@@ -845,11 +845,11 @@ class DailyUpdateServiceImplUnitTest {
 
         private final UUID updatesChannelId = UUID.randomUUID();
         private final UUID reviewerId = UUID.randomUUID();
-        private final UUID rootId = UUID.randomUUID();
+        private final UUID dayMessageId = UUID.randomUUID();
 
         /**
          * A ticket of the agent's work with the given key. The agent is no member of its board, so the ticket
-         * gets no line on a card and the notice goes under the agent's plain root of the day.
+         * gets no line on a card and the notice goes under the agent's plain message of the day.
          */
         private Ticket aTicket(String key) {
             return DailyUpdateMocks.ticket(board, key, "Agent work", 0);
@@ -864,19 +864,22 @@ class DailyUpdateServiceImplUnitTest {
                     .thenReturn(Optional.of(updatesChannelId));
         }
 
-        /** The chat stores every root post as the same message, as a repeated send with the same nonce does. */
-        private void givenRootStored() {
-            ChatMessageResponse storedRoot = mock(ChatMessageResponse.class);
-            when(storedRoot.id()).thenReturn(rootId);
+        /**
+         * The chat stores every send of the plain message of the day as the same message, as a repeated send with
+         * the same nonce does.
+         */
+        private void givenDayMessageStored() {
+            ChatMessageResponse storedDayMessage = mock(ChatMessageResponse.class);
+            when(storedDayMessage.id()).thenReturn(dayMessageId);
             when(chatMessageService.postMessage(eq(user), eq(organizationId), any(ChatMessageCreateRequest.class),
-                    eq(List.of()))).thenReturn(storedRoot);
+                    eq(List.of()))).thenReturn(storedDayMessage);
         }
 
-        /** The chat stores every reply under the root. */
+        /** The chat stores every reply under the message of the day. */
         private void givenReplyStored() {
             ChatMessageResponse storedReply = mock(ChatMessageResponse.class);
             when(storedReply.id()).thenReturn(UUID.randomUUID());
-            when(chatThreadService.replyInThread(eq(user), eq(organizationId), eq(rootId), any(), any()))
+            when(chatThreadService.replyInThread(eq(user), eq(organizationId), eq(dayMessageId), any(), any()))
                     .thenReturn(storedReply);
         }
 
@@ -893,42 +896,43 @@ class DailyUpdateServiceImplUnitTest {
         }
 
         /**
-         * The root of the day says whose updates of which day it is and carries a nonce of the agent and the
-         * business day. The reply leads with the label and a mention of each recipient, so nothing in the text can
+         * The plain message of the day says whose updates of which day it is and carries a nonce of the agent and
+         * the business day. The reply leads with the label and a mention of each recipient, so nothing in the text can
          * hide the mentions, and below them holds the ticket's key and the text, under a nonce of its own.
          */
         @Test
-        @DisplayName("The root names the day under the agent's nonce of the day; the reply leads with the label and the reviewer's mention, then the key and the text")
-        void readableRecipient_rootAndReplyHaveTheirShape() {
+        @DisplayName("The plain message names the day under the agent's nonce of the day; the reply leads with the label and the reviewer's mention, then the key and the text")
+        void readableRecipient_dayMessageAndReplyHaveTheirShape() {
             // Arrange
             // The channel exists, and the reviewer can read it and may open Kazan.
             givenUpdatesChannel();
             givenTheReviewerCanReadTheChannelWithKazan();
-            // The chat stores the root and the reply.
-            givenRootStored();
+            // The chat stores the message of the day and the reply.
+            givenDayMessageStored();
             givenReplyStored();
 
             // Act: the agent posts the notice.
             service.postAgentNotice(user, organizationId, aTicket(TICKET_KEY), PHASE, NOTICE, LABEL, List.of(reviewerId));
 
             // Assert
-            // The root names the day in the Updates channel under the agent's nonce of the day.
-            ArgumentCaptor<ChatMessageCreateRequest> sentRoot =
+            // The plain message names the day in the Updates channel under the agent's nonce of the day.
+            ArgumentCaptor<ChatMessageCreateRequest> sentDayMessage =
                     ArgumentCaptor.forClass(ChatMessageCreateRequest.class);
-            verify(chatMessageService).postMessage(eq(user), eq(organizationId), sentRoot.capture(), eq(List.of()));
-            ChatMessageCreateRequest root = sentRoot.getValue();
-            assertThat(root.content()).isEqualTo("Updates of " + TODAY);
-            assertThat(root.channelId()).isEqualTo(updatesChannelId);
-            assertThat(root.threadId()).isNull();
-            assertThat(root.clientNonce()).isEqualTo(user.getId() + ":" + TODAY);
-            // The reply goes under the root: the label and the mention first, then the key and the text.
+            verify(chatMessageService).postMessage(eq(user), eq(organizationId), sentDayMessage.capture(),
+                    eq(List.of()));
+            ChatMessageCreateRequest dayMessage = sentDayMessage.getValue();
+            assertThat(dayMessage.content()).isEqualTo("Updates of " + TODAY);
+            assertThat(dayMessage.channelId()).isEqualTo(updatesChannelId);
+            assertThat(dayMessage.threadId()).isNull();
+            assertThat(dayMessage.clientNonce()).isEqualTo(user.getId() + ":" + TODAY);
+            // The reply goes under the message of the day: the label and the mention first, then the key and the text.
             ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
             ArgumentCaptor<String> nonce = ArgumentCaptor.forClass(String.class);
-            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(rootId), content.capture(),
+            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(dayMessageId), content.capture(),
                     nonce.capture());
             assertThat(content.getValue())
                     .isEqualTo(LABEL + ": <@" + reviewerId + ">\n" + TICKET_KEY + ": " + NOTICE);
-            assertThat(nonce.getValue()).isNotEqualTo(root.clientNonce());
+            assertThat(nonce.getValue()).isNotEqualTo(dayMessage.clientNonce());
             assertThat(UUID.fromString(nonce.getValue())).isNotNull();
         }
 
@@ -945,8 +949,8 @@ class DailyUpdateServiceImplUnitTest {
             // The channel exists, and the reviewer can read it and may open Kazan.
             givenUpdatesChannel();
             givenTheReviewerCanReadTheChannelWithKazan();
-            // The chat stores the root and the reply.
-            givenRootStored();
+            // The chat stores the message of the day and the reply.
+            givenDayMessageStored();
             givenReplyStored();
             // A text that mentions another member and everyone, and refers to a ticket.
             UUID otherMemberId = UUID.randomUUID();
@@ -959,7 +963,7 @@ class DailyUpdateServiceImplUnitTest {
 
             // Assert: each token of the text starts with the look-alike, and the reviewer is the only mention.
             ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
-            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(rootId), content.capture(),
+            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(dayMessageId), content.capture(),
                     any());
             assertThat(content.getValue()).isEqualTo(LABEL + ": <@" + reviewerId + ">\n" + TICKET_KEY
                     + ": Session: https://claude.ai/‹@" + otherMemberId + "> ‹@everyone> ‹#" + ticketId + ">");
@@ -977,8 +981,8 @@ class DailyUpdateServiceImplUnitTest {
             // The channel exists, and the reviewer can read it and may open Kazan.
             givenUpdatesChannel();
             givenTheReviewerCanReadTheChannelWithKazan();
-            // The chat stores the root and the reply.
-            givenRootStored();
+            // The chat stores the message of the day and the reply.
+            givenDayMessageStored();
             givenReplyStored();
             // A session link that wraps the everyone and here tokens in a second pair of brackets.
             String textWithDoubledBrackets = "Session: https://s/<<@everyone>> https://s/<<@here>>";
@@ -989,7 +993,7 @@ class DailyUpdateServiceImplUnitTest {
 
             // Assert: the chat reads the reviewer's mention and nothing else in the reply.
             ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
-            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(rootId), content.capture(),
+            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(dayMessageId), content.capture(),
                     any());
             assertThat(chatParser.parse(content.getValue()))
                     .isEqualTo(new ChatTokenParser.ChatTokens(List.of(reviewerId), false, false, List.of()));
@@ -1007,8 +1011,8 @@ class DailyUpdateServiceImplUnitTest {
             // The channel exists, and the reviewer can read it and may open Kazan.
             givenUpdatesChannel();
             givenTheReviewerCanReadTheChannelWithKazan();
-            // The chat stores the root and the reply.
-            givenRootStored();
+            // The chat stores the message of the day and the reply.
+            givenDayMessageStored();
             givenReplyStored();
             // A code span with a member's, the everyone and a ticket token that closes only after the chat's limit.
             String textWithALongCodeSpan = "`<@" + UUID.randomUUID() + "> <@everyone> <#" + UUID.randomUUID() + "> "
@@ -1020,7 +1024,7 @@ class DailyUpdateServiceImplUnitTest {
 
             // Assert
             ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
-            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(rootId), content.capture(),
+            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(dayMessageId), content.capture(),
                     any());
             // The text was cut before the closing backtick, so the code span is open.
             assertThat(content.getValue()).endsWith("x…");
@@ -1040,8 +1044,8 @@ class DailyUpdateServiceImplUnitTest {
             // The channel exists, and the reviewer can read it and may open Kazan.
             givenUpdatesChannel();
             givenTheReviewerCanReadTheChannelWithKazan();
-            // The chat stores the root and the reply.
-            givenRootStored();
+            // The chat stores the message of the day and the reply.
+            givenDayMessageStored();
             givenReplyStored();
             // A ticket on a board whose prefix is the here token.
             String keyWithTheHereToken = "<@here>-7";
@@ -1051,7 +1055,7 @@ class DailyUpdateServiceImplUnitTest {
 
             // Assert
             ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
-            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(rootId), content.capture(),
+            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(dayMessageId), content.capture(),
                     any());
             // The key keeps its shape for the reader.
             assertThat(content.getValue()).contains("\n‹@here>-7: " + NOTICE);
@@ -1071,8 +1075,8 @@ class DailyUpdateServiceImplUnitTest {
             // The channel exists, and the reviewer can read it and may open Kazan.
             givenUpdatesChannel();
             givenTheReviewerCanReadTheChannelWithKazan();
-            // The chat stores the root and the reply.
-            givenRootStored();
+            // The chat stores the message of the day and the reply.
+            givenDayMessageStored();
             givenReplyStored();
             // A text as long as a whole chat message.
             String longText = "x".repeat(2000);
@@ -1082,7 +1086,7 @@ class DailyUpdateServiceImplUnitTest {
 
             // Assert: the reply fills the chat's 2000 characters: the mention, the key, the cut text and the ellipsis.
             ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
-            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(rootId), content.capture(),
+            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(dayMessageId), content.capture(),
                     any());
             String replyBeforeTheText = LABEL + ": <@" + reviewerId + ">\n" + TICKET_KEY + ": ";
             assertThat(content.getValue()).isEqualTo(
@@ -1115,8 +1119,8 @@ class DailyUpdateServiceImplUnitTest {
             givenTheReviewerCanReadTheChannelWithKazan();
             // The other recipient cannot read the channel.
             when(chatChannelQueryService.canRead(organizationId, outsiderId, updatesChannelId)).thenReturn(false);
-            // The chat stores the root and the reply.
-            givenRootStored();
+            // The chat stores the message of the day and the reply.
+            givenDayMessageStored();
             givenReplyStored();
 
             // Act: the agent posts the notice for both.
@@ -1124,7 +1128,7 @@ class DailyUpdateServiceImplUnitTest {
 
             // Assert: only the reviewer is mentioned.
             ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
-            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(rootId), content.capture(),
+            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(dayMessageId), content.capture(),
                     any());
             assertThat(content.getValue()).startsWith(LABEL + ": <@" + reviewerId + ">\n");
             assertThat(content.getValue()).doesNotContain(outsiderId.toString());
@@ -1151,8 +1155,8 @@ class DailyUpdateServiceImplUnitTest {
             // Only the reviewer may open Kazan.
             when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN,
                     List.of(reviewerId, adminWithoutKazanId))).thenReturn(Set.of(reviewerId));
-            // The chat stores the root and the reply.
-            givenRootStored();
+            // The chat stores the message of the day and the reply.
+            givenDayMessageStored();
             givenReplyStored();
 
             // Act: the agent posts the notice for both.
@@ -1161,7 +1165,7 @@ class DailyUpdateServiceImplUnitTest {
 
             // Assert: only the reviewer is mentioned.
             ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
-            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(rootId), content.capture(),
+            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(dayMessageId), content.capture(),
                     any());
             assertThat(content.getValue()).startsWith(LABEL + ": <@" + reviewerId + ">\n");
             assertThat(content.getValue()).doesNotContain(adminWithoutKazanId.toString());
@@ -1186,41 +1190,41 @@ class DailyUpdateServiceImplUnitTest {
         }
 
         /**
-         * Two notices of the same agent on the same day send the root under the same nonce, so the chat returns
-         * the stored root the second time, and both replies go under that one root.
+         * Two notices of the same agent on the same day send the plain message of the day under the same nonce, so
+         * the chat returns the stored message the second time, and both replies go under that one message.
          */
         @Test
-        @DisplayName("Two notices on the same day reuse the root of the day")
-        void sameDay_reusesTheRoot() {
+        @DisplayName("Two notices on the same day reuse the message of the day")
+        void sameDay_reusesTheDayMessage() {
             // Arrange
             // The channel exists, and the reviewer can read it and may open Kazan.
             givenUpdatesChannel();
             givenTheReviewerCanReadTheChannelWithKazan();
-            // The chat answers both root sends with the same root, and stores each reply.
-            givenRootStored();
+            // The chat answers both sends of the message of the day with the same message, and stores each reply.
+            givenDayMessageStored();
             givenReplyStored();
 
             // Act: two notices on the same day.
             service.postAgentNotice(user, organizationId, aTicket(TICKET_KEY), PHASE, NOTICE, LABEL, List.of(reviewerId));
             service.postAgentNotice(user, organizationId, aTicket("KZN-8"), PHASE, NOTICE, LABEL, List.of(reviewerId));
 
-            // Assert: both root sends carry the same nonce, and both replies go under the same root.
-            ArgumentCaptor<ChatMessageCreateRequest> sentRoots =
+            // Assert: both sends of the message of the day carry the same nonce, and both replies go under it.
+            ArgumentCaptor<ChatMessageCreateRequest> sentDayMessages =
                     ArgumentCaptor.forClass(ChatMessageCreateRequest.class);
-            verify(chatMessageService, times(2)).postMessage(eq(user), eq(organizationId), sentRoots.capture(),
+            verify(chatMessageService, times(2)).postMessage(eq(user), eq(organizationId), sentDayMessages.capture(),
                     eq(List.of()));
-            List<ChatMessageCreateRequest> roots = sentRoots.getAllValues();
-            assertThat(roots.get(1).clientNonce()).isEqualTo(roots.get(0).clientNonce());
+            List<ChatMessageCreateRequest> dayMessages = sentDayMessages.getAllValues();
+            assertThat(dayMessages.get(1).clientNonce()).isEqualTo(dayMessages.get(0).clientNonce());
             verify(chatThreadService, times(2)).replyInThread(eq(user), eq(organizationId),
-                    eq(rootId), any(), any());
+                    eq(dayMessageId), any(), any());
         }
 
         /**
          * When the agent has a card of today, the notice replies under the card's entry in the Updates channel, so
-         * the day's notices and the card read as one entry, and no plain root is posted.
+         * the day's notices and the card read as one entry, and no plain message of the day is posted.
          */
         @Test
-        @DisplayName("With a card of today the notice replies under the card's entry and posts no root")
+        @DisplayName("With a card of today the notice replies under the card's entry and posts no plain message of the day")
         void cardOfToday_noticeGoesUnderTheCardsEntry() {
             // Arrange
             // The channel exists, and the reviewer can read it and may open Kazan.
@@ -1252,7 +1256,7 @@ class DailyUpdateServiceImplUnitTest {
                     any());
             assertThat(content.getValue())
                     .isEqualTo(LABEL + ": <@" + reviewerId + ">\n" + TICKET_KEY + ": " + NOTICE);
-            // No plain root is posted.
+            // No plain message of the day is posted.
             verify(chatMessageService, never()).postMessage(any(), any(), any(), anyList());
         }
     }
@@ -1452,22 +1456,22 @@ class DailyUpdateServiceImplUnitTest {
         private static final String HEADER = "Still waiting for people this morning:";
 
         private final UUID updatesChannelId = UUID.randomUUID();
-        private final UUID rootId = UUID.randomUUID();
+        private final UUID dayMessageId = UUID.randomUUID();
         private final UUID deciderId = UUID.randomUUID();
         private final UUID ownerId = UUID.randomUUID();
 
         /** The chat's own parser, which reads the tokens of a stored message. */
         private final ChatTokenParser chatParser = new ChatTokenParser();
 
-        /** The chat stores the plain root of the day and every reply under it. */
-        private void givenRootAndReplyStored() {
-            ChatMessageResponse storedRoot = mock(ChatMessageResponse.class);
-            when(storedRoot.id()).thenReturn(rootId);
+        /** The chat stores the plain message of the day and every reply under it. */
+        private void givenDayMessageAndReplyStored() {
+            ChatMessageResponse storedDayMessage = mock(ChatMessageResponse.class);
+            when(storedDayMessage.id()).thenReturn(dayMessageId);
             when(chatMessageService.postMessage(eq(user), eq(organizationId), any(ChatMessageCreateRequest.class),
-                    eq(List.of()))).thenReturn(storedRoot);
+                    eq(List.of()))).thenReturn(storedDayMessage);
             ChatMessageResponse storedReply = mock(ChatMessageResponse.class);
             when(storedReply.id()).thenReturn(UUID.randomUUID());
-            when(chatThreadService.replyInThread(eq(user), eq(organizationId), eq(rootId), any(), any()))
+            when(chatThreadService.replyInThread(eq(user), eq(organizationId), eq(dayMessageId), any(), any()))
                     .thenReturn(storedReply);
         }
 
@@ -1500,11 +1504,12 @@ class DailyUpdateServiceImplUnitTest {
         @DisplayName("Two waiting tickets give one reply with a block each, under the reminder nonce of the day")
         void twoWaitingTickets_giveOneReplyWithABlockEach() {
             // Arrange
-            // The channel exists, the decider and the owner can read it, and the chat stores the root and reply.
+            // The channel exists, the decider and the owner can read it, and the chat stores the message of the day
+            // and reply.
             when(chatChannelQueryService.findDailyUpdateChannelId(organizationId))
                     .thenReturn(Optional.of(updatesChannelId));
             givenReadersWithKazan(List.of(deciderId, ownerId));
-            givenRootAndReplyStored();
+            givenDayMessageAndReplyStored();
             // One plan waits for the decider, one build for the owner.
             AgentWaitingItem waitingPlan = aWaitingTicket("KZN-7", "Decider", "Decide the plan", deciderId);
             AgentWaitingItem waitingBuild = aWaitingTicket("KZN-8", "Owner", "Approve the build", ownerId);
@@ -1522,7 +1527,7 @@ class DailyUpdateServiceImplUnitTest {
             // One reply with the header and a block per ticket, under the nonce of the agent and the day.
             ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
             ArgumentCaptor<String> nonce = ArgumentCaptor.forClass(String.class);
-            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(rootId), content.capture(),
+            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(dayMessageId), content.capture(),
                     nonce.capture());
             assertThat(content.getValue()).isEqualTo(HEADER
                     + "\n\nDecider: <@" + deciderId + ">\nKZN-7: Decide the plan"
@@ -1535,13 +1540,13 @@ class DailyUpdateServiceImplUnitTest {
         @DisplayName("A ticket whose people cannot read the Updates channel gets no block")
         void ticketWhosePeopleCannotRead_getsNoBlock() {
             // Arrange
-            // The channel exists, only the decider can read it, and the chat stores the root and reply.
+            // The channel exists, only the decider can read it, and the chat stores the message of the day and reply.
             UUID outsiderId = UUID.randomUUID();
             when(chatChannelQueryService.findDailyUpdateChannelId(organizationId))
                     .thenReturn(Optional.of(updatesChannelId));
             givenReadersWithKazan(List.of(deciderId));
             when(chatChannelQueryService.canRead(organizationId, outsiderId, updatesChannelId)).thenReturn(false);
-            givenRootAndReplyStored();
+            givenDayMessageAndReplyStored();
 
             // Act: the agent reminds the decider and the outsider of a ticket each.
             service.postAgentReminder(user, organizationId, List.of(
@@ -1550,7 +1555,7 @@ class DailyUpdateServiceImplUnitTest {
 
             // Assert: only the decider's block is written, with no last line.
             ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
-            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(rootId), content.capture(),
+            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(dayMessageId), content.capture(),
                     any());
             assertThat(content.getValue()).isEqualTo(HEADER
                     + "\n\nDecider: <@" + deciderId + ">\nKZN-7: Decide the plan");
@@ -1564,11 +1569,11 @@ class DailyUpdateServiceImplUnitTest {
         @DisplayName("Blocks beyond one chat message are counted in the last line")
         void blocksBeyondOneMessage_areCountedInTheLastLine() {
             // Arrange
-            // The channel exists, the decider can read it, and the chat stores the root and reply.
+            // The channel exists, the decider can read it, and the chat stores the message of the day and reply.
             when(chatChannelQueryService.findDailyUpdateChannelId(organizationId))
                     .thenReturn(Optional.of(updatesChannelId));
             givenReadersWithKazan(List.of(deciderId));
-            givenRootAndReplyStored();
+            givenDayMessageAndReplyStored();
             // Three plans wait for the decider, each with a long text.
             String longText = "x".repeat(1200);
 
@@ -1580,7 +1585,7 @@ class DailyUpdateServiceImplUnitTest {
 
             // Assert: two blocks, the second cut, then the last line, within the chat's limit.
             ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
-            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(rootId), content.capture(),
+            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(dayMessageId), content.capture(),
                     any());
             String reply = content.getValue();
             assertThat(reply).hasSizeLessThanOrEqualTo(2000);
@@ -1611,14 +1616,14 @@ class DailyUpdateServiceImplUnitTest {
             when(chatChannelQueryService.findDailyUpdateChannelId(organizationId))
                     .thenReturn(Optional.of(updatesChannelId));
             givenReadersWithKazan(people);
-            givenRootAndReplyStored();
+            givenDayMessageAndReplyStored();
 
             // Act: the agent reminds all 21 people.
             service.postAgentReminder(user, organizationId, waitingTickets);
 
             // Assert: the reply mentions the first 20 people and counts the 21st ticket in the last line.
             ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
-            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(rootId), content.capture(),
+            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(dayMessageId), content.capture(),
                     any());
             String reply = content.getValue();
             assertThat(chatParser.parse(reply).userIds()).containsExactlyElementsOf(people.subList(0, 20));
@@ -1643,10 +1648,10 @@ class DailyUpdateServiceImplUnitTest {
             // Only the decider's account is active; the owner's is disabled.
             when(organizationMemberQueryService.listActiveMemberSummaries(eq(organizationId), any(Instant.class)))
                     .thenReturn(List.of(DailyUpdateMocks.anActiveMember(deciderId)));
-            // The decider may open Kazan, and the chat stores the root and reply.
+            // The decider may open Kazan, and the chat stores the message of the day and reply.
             when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN, List.of(deciderId)))
                     .thenReturn(Set.of(deciderId));
-            givenRootAndReplyStored();
+            givenDayMessageAndReplyStored();
 
             // Act: the agent reminds the decider of a plan and the owner of a build.
             service.postAgentReminder(user, organizationId, List.of(
@@ -1655,7 +1660,7 @@ class DailyUpdateServiceImplUnitTest {
 
             // Assert: only the decider's block is written, and the owner is not mentioned.
             ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
-            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(rootId), content.capture(),
+            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(dayMessageId), content.capture(),
                     any());
             assertThat(content.getValue()).isEqualTo(HEADER
                     + "\n\nDecider: <@" + deciderId + ">\nKZN-7: Decide the plan");
@@ -1679,9 +1684,12 @@ class DailyUpdateServiceImplUnitTest {
             verifyNoInteractions(appAccessQueryService, chatMessageService, chatThreadService);
         }
 
-        /** When the agent has a card of today, the reminder replies under the card's entry and posts no root. */
+        /**
+         * When the agent has a card of today, the reminder replies under the card's entry and posts no plain message of
+         * the day.
+         */
         @Test
-        @DisplayName("With a card of today the reminder replies under the card's entry and posts no root")
+        @DisplayName("With a card of today the reminder replies under the card's entry and posts no plain message of the day")
         void cardOfToday_reminderGoesUnderTheCardsEntry() {
             // Arrange
             // The channel exists, and the decider can read it.
@@ -1706,7 +1714,7 @@ class DailyUpdateServiceImplUnitTest {
             service.postAgentReminder(user, organizationId,
                     List.of(aWaitingTicket("KZN-7", "Decider", "Decide the plan", deciderId)));
 
-            // Assert: the reply goes under the card's entry, and no plain root is posted.
+            // Assert: the reply goes under the card's entry, and no plain message of the day is posted.
             verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(cardEntryId), any(),
                     eq(user.getId() + ":2026-12-08:reminder"));
             verify(chatMessageService, never()).postMessage(any(), any(), any(), anyList());

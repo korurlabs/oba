@@ -130,6 +130,44 @@ class PlaybookValidatorUnitTest {
     }
 
     @Nested
+    @DisplayName("Locking a playbook of the organization for an edit")
+    class EnsurePlaybookExistsForUpdate {
+
+        @Test
+        @DisplayName("A live playbook of the organization is returned from the locked lookup")
+        void livePlaybook_isReturnedLocked() {
+            // Arrange: the organization has the playbook, answered by the locked lookup.
+            Playbook storedPlaybook = storedPlaybookAtVersion(0);
+            when(playbookRepository.findByIdAndOrganizationIdForUpdate(playbookId, organizationId))
+                    .thenReturn(Optional.of(storedPlaybook));
+
+            // Act: an edit locks the playbook.
+            Playbook found = validator.ensurePlaybookExistsForUpdate(organizationId, playbookId);
+
+            // Assert: the stored playbook comes back.
+            assertThat(found).isSameAs(storedPlaybook);
+        }
+
+        @Test
+        @DisplayName("A playbook the organization does not have is answered with 404 under the lock too")
+        void missingPlaybook_isNotFound() {
+            // Arrange: the organization has no live playbook with the ID.
+            when(playbookRepository.findByIdAndOrganizationIdForUpdate(playbookId, organizationId))
+                    .thenReturn(Optional.empty());
+
+            // Act and Assert: the lookup is refused with KAZ_NOT_033 naming the playbook.
+            assertThatThrownBy(() -> validator.ensurePlaybookExistsForUpdate(organizationId, playbookId))
+                    .isInstanceOf(NotFoundException.class)
+                    .satisfies(exception -> {
+                        assertThat(asApplicationException(exception).getErrorCode())
+                                .isEqualTo(ExceptionDomainKazanError.NOT_PLAYBOOK_FOUND.getCode());
+                        assertThat(asApplicationException(exception).getErrorValues())
+                                .containsEntry("playbookId", playbookId);
+                    });
+        }
+    }
+
+    @Nested
     @DisplayName("Checking the version an update is based on")
     class EnsureVersion {
 

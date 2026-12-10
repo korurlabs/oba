@@ -1,8 +1,10 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+
 import { FilterPopover, type FilterCategory } from "@oba/ui/sky/filter-popover";
 import { Toggle } from "@oba/ui/sky/toggle";
-import { FILTER_LABELS } from "@/components/common/list-parts";
+import { filterLabels } from "@/components/common/list-parts";
 
 import type { PathMappingFilterParams } from "../hooks/use-path-mapping-filter-params";
 import {
@@ -14,7 +16,10 @@ import {
   type ProviderDeliveryMethod,
 } from "../schemas";
 import { canCompare } from "./provider-comparison";
-import { DELIVERY_LABELS, SOURCE_KIND_LABELS, PROVIDER_LABELS } from "./provider-labels";
+import { PROVIDER_LABELS } from "./provider-labels";
+
+/** The translator of the `pathMappings` messages, for the panel's categories built outside a component. */
+export type PathMappingsTranslator = ReturnType<typeof useTranslations<"pathMappings">>;
 
 /**
  * The values of the panel's three categories cleared; the search and "Only
@@ -44,13 +49,14 @@ function known<T extends string>(options: readonly T[], values: readonly string[
  * in a chosen way.
  */
 export function pathMappingFilterCategories(
+  t: PathMappingsTranslator,
   filters: PathMappingFilterParams,
   onChange: (change: Partial<PathMappingFilterParams>) => void
 ): FilterCategory[] {
   return [
     {
       key: "providers",
-      label: "Provider",
+      label: t("filters.provider"),
       mode: "multi",
       options: AgentProviderSchema.options.map((provider: AgentProvider) => ({
         value: provider,
@@ -62,23 +68,23 @@ export function pathMappingFilterCategories(
     },
     {
       key: "kinds",
-      label: "Kind of source",
+      label: t("filters.kind"),
       mode: "multi",
       options: SourceKindSchema.options.map((kind: SourceKind) => ({
         value: kind,
-        label: SOURCE_KIND_LABELS[kind],
+        label: t(`sourceKinds.${kind}`),
       })),
       value: filters.kinds,
       onChange: (value: string[]) => onChange({ kinds: known(SourceKindSchema.options, value) }),
     },
     {
       key: "delivery",
-      label: "How delivered",
+      label: t("filters.delivery"),
       mode: "multi",
       options: ProviderDeliveryMethodSchema.options.map((delivery: ProviderDeliveryMethod) => ({
         value: delivery,
-        label: DELIVERY_LABELS[delivery].label,
-        hint: DELIVERY_LABELS[delivery].description,
+        label: t(`delivery.${delivery}.label`),
+        hint: t(`delivery.${delivery}.description`),
       })),
       value: filters.delivery,
       onChange: (value: string[]) =>
@@ -94,11 +100,13 @@ export type PathMappingFilterProps = {
 
 /** The shared filter button and panel of every Kaya list, with the page's three categories. */
 export function PathMappingFilterPanel({ filters, onChange }: PathMappingFilterProps) {
+  const t = useTranslations("pathMappings");
+  const tList = useTranslations("listParts");
   return (
     <FilterPopover
-      categories={pathMappingFilterCategories(filters, onChange)}
+      categories={pathMappingFilterCategories(t, filters, onChange)}
       onClear={() => onChange(NO_PANEL_FILTERS)}
-      labels={FILTER_LABELS}
+      labels={filterLabels(tList)}
     />
   );
 }
@@ -112,6 +120,7 @@ export function OnlyDifferencesToggle({
   onChange,
   providers,
 }: PathMappingFilterProps & { providers: readonly AgentProvider[] }) {
+  const t = useTranslations("pathMappings.filters");
   return (
     <Toggle
       variant="outline"
@@ -119,7 +128,7 @@ export function OnlyDifferencesToggle({
       onPressedChange={(pressed: boolean) => onChange({ diff: pressed })}
       disabled={!canCompare(providers)}
     >
-      Only differences
+      {t("onlyDifferences")}
     </Toggle>
   );
 }

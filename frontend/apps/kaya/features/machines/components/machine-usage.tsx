@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+
 import { Progress } from "@oba/ui/sky/progress";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@oba/ui/sky/tooltip";
 import { cn } from "@/lib/utils";
@@ -18,6 +20,7 @@ function tone(percentage: number): string {
 }
 
 function WindowBar({ view }: { view: UsageWindowView }) {
+  const t = useTranslations("machines");
   return (
     <div className="flex min-w-44 flex-col gap-1">
       <div className="flex items-baseline justify-between gap-2 text-xs">
@@ -26,11 +29,11 @@ function WindowBar({ view }: { view: UsageWindowView }) {
       </div>
       <Progress
         value={view.kind === "used" ? view.percentage : 0}
-        aria-label={`${view.label} usage`}
+        aria-label={t("usage.barLabel", { label: view.label })}
         indicatorClassName={view.kind === "used" ? tone(view.percentage) : undefined}
       />
       <span className="text-muted-foreground text-xs">
-        {view.kind === "missing" ? "Not reported" : view.resetText}
+        {view.kind === "missing" ? t("notReported") : view.resetText}
       </span>
     </div>
   );
@@ -49,7 +52,9 @@ export type MachineUsageProps = {
  * machines on one account show the same values and name each other.
  */
 export function MachineUsage({ usage, now, className }: MachineUsageProps) {
-  const view = usageView(usage, now);
+  const t = useTranslations("machines");
+  const tTime = useTranslations("time");
+  const view = usageView(t, tTime, usage, now);
   if (view.kind === "unknown") {
     return <span className={cn("text-muted-foreground text-xs", className)}>{view.text}</span>;
   }
@@ -80,17 +85,18 @@ function Dash({ label }: { label: string }) {
 
 /** One window in a single short row: its short label, a thin bar of fixed width and the percentage. */
 function CompactRow({ view }: { view: UsageWindowView }) {
-  const value = windowValueText(view);
+  const t = useTranslations("machines");
+  const value = windowValueText(t, view);
   return (
     <div className="flex items-center gap-2 text-xs">
       <span className="text-muted-foreground w-9 shrink-0">{view.shortLabel}</span>
       {value === null ? (
-        <Dash label={`${view.label} not reported`} />
+        <Dash label={t("usage.missingLabel", { label: view.label })} />
       ) : (
         <>
           <Progress
             value={view.kind === "used" ? view.percentage : 0}
-            aria-label={`${view.label} usage`}
+            aria-label={t("usage.barLabel", { label: view.label })}
             className="h-1.5 w-16 shrink-0"
             indicatorClassName={view.kind === "used" ? tone(view.percentage) : undefined}
           />
@@ -109,8 +115,10 @@ function CompactRow({ view }: { view: UsageWindowView }) {
  * the account show in a tooltip, which keyboard users open by focusing the cell.
  */
 export function MachineUsageCompact({ usage, now, className }: MachineUsageProps) {
-  const view = usageView(usage, now);
-  const lines = view.kind === "unknown" ? [view.text] : usageDetailLines(view);
+  const t = useTranslations("machines");
+  const tTime = useTranslations("time");
+  const view = usageView(t, tTime, usage, now);
+  const lines = view.kind === "unknown" ? [view.text] : usageDetailLines(t, view);
   return (
     <TooltipProvider delayDuration={300}>
       <Tooltip>

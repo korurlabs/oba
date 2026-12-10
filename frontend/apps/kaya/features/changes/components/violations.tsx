@@ -1,3 +1,5 @@
+import { useTranslations } from "next-intl";
+
 import { Card, CardContent, CardHeader, CardTitle } from "@oba/ui/sky/card";
 
 import type { Violation } from "../schemas";
@@ -10,11 +12,12 @@ export type ViolationsProps = {
 
 /** The rules a change breaks as a submit or an approval would check them now. */
 export function Violations({ violations, title }: ViolationsProps) {
+  const t = useTranslations("changes");
   return (
     <Card role="alert" className="border-error/40 bg-error-light gap-3">
       <CardHeader>
         <CardTitle className="text-base">
-          {title ?? `The change breaks ${violations.length === 1 ? "a rule" : "rules"}`}
+          {title ?? t("violationsTitle", { count: violations.length })}
         </CardTitle>
       </CardHeader>
       <CardContent>

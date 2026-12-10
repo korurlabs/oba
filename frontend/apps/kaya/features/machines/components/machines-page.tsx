@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { parseAsStringEnum, useQueryState } from "nuqs";
 import { useState } from "react";
 
@@ -8,7 +9,7 @@ import { FilterPopover, type FilterCategory } from "@oba/ui/sky/filter-popover";
 import { ListToolbar } from "@oba/ui/sky/list-toolbar";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { ListEmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
-import { CLEAR_FILTERS_LABEL, FILTER_LABELS } from "@/components/common/list-parts";
+import { filterLabels } from "@/components/common/list-parts";
 import { useNow } from "@/lib/use-now";
 
 import { useAgents, useMachines } from "../hooks/use-machines";
@@ -38,6 +39,9 @@ function CreateButtons({ onCreated }: { onCreated: (issued: IssuedToken) => void
  * minute, with each agent's machine shown as that agent's cloud key.
  */
 export function MachinesPage() {
+  const t = useTranslations("machines");
+  const tList = useTranslations("listParts");
+  const tApi = useTranslations("apiErrors");
   const [status, setStatus] = useQueryState(
     "status",
     parseAsStringEnum(MachineStatusSchema.options).withDefault(DEFAULT_STATUS)
@@ -56,11 +60,11 @@ export function MachinesPage() {
 
   const statusCategory: FilterCategory = {
     key: "status",
-    label: "Status",
+    label: t("page.status"),
     mode: "single",
     options: [
-      { value: "ACTIVE", label: "Active" },
-      { value: "RETIRED", label: "Retired" },
+      { value: "ACTIVE", label: t("active") },
+      { value: "RETIRED", label: t("retired") },
     ],
     value: status,
     defaultValue: DEFAULT_STATUS,
@@ -73,52 +77,48 @@ export function MachinesPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeading
-        title="Machines"
-        description="Each Claude Code installation that records into your organization, and each agent's cloud key, with how much of its subscription's limits is used."
-      />
+      <PageHeading title={t("page.title")} description={t("page.description")} />
       <ListToolbar
         filters={
           <FilterPopover
             categories={[statusCategory]}
             onClear={() => void setStatus(null)}
-            labels={FILTER_LABELS}
+            labels={filterLabels(tList)}
           />
         }
         create={<CreateButtons onCreated={setIssued} />}
       />
       {fallback && agents.error !== null && (
         <p className="text-warning-text text-sm" role="status">
-          The agents could not be loaded, so their cloud keys show as machines:{" "}
-          {describeError(agents.error)}
+          {t("page.agentsFailed", { reason: describeError(tApi, agents.error) })}
         </p>
       )}
       {machines.error !== null && machines.data === undefined ? (
         <LoadError
-          title="Could not load the machines"
-          message={describeError(machines.error)}
+          title={t("page.loadFailed")}
+          message={describeError(tApi, machines.error)}
           onRetry={() => void machines.refetch()}
         />
       ) : machines.data === undefined ? (
-        <TableLoading label="Loading machines" />
+        <TableLoading label={t("page.loading")} />
       ) : rows.length === 0 ? (
         <ListEmptyState
           filtered={status !== DEFAULT_STATUS}
           onClearFilters={() => void setStatus(null)}
           create={<CreateButtons onCreated={setIssued} />}
           labels={{
-            emptyTitle: "No machines yet",
-            emptyDescription: "Register a machine, then store its token where the recorder runs.",
-            filteredTitle: "No retired machines",
-            filteredDescription: "Machines show here once they are retired.",
-            clearFilters: CLEAR_FILTERS_LABEL,
+            emptyTitle: t("page.emptyTitle"),
+            emptyDescription: t("page.emptyDescription"),
+            filteredTitle: t("page.filteredTitle"),
+            filteredDescription: t("page.filteredDescription"),
+            clearFilters: tList("clearFilters"),
           }}
         />
       ) : (
         <>
           {machines.error !== null && (
             <p className="text-warning-text text-sm" role="status">
-              The latest reload failed, showing the previous list: {describeError(machines.error)}
+              {t("page.reloadFailed", { reason: describeError(tApi, machines.error) })}
             </p>
           )}
           <MachinesTable machines={rows} now={now} agents={agentsById} />

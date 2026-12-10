@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 
 import { Alert, AlertDescription, AlertTitle } from "@oba/ui/sky/alert";
 import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@oba/ui/sky/button";
-import { REVIEW_BADGES } from "@/features/plans/components/plan-data";
+import { REVIEW_VARIANTS } from "@/features/plans/components/plan-data";
 import { PlanFeedbackList } from "@/features/plans/components/plan-detail";
 import { usePlan } from "@/features/plans/hooks/use-plans";
 import type { PlanFeedbackResponse } from "@/features/plans/schemas";
@@ -15,7 +16,7 @@ import { useIdentity } from "@/lib/identity/identity-context";
 
 import { kayaPlanId, plansNewestFirst, waitingPlan } from "../lib/agent-run-state";
 import type { AgentPlanResponse } from "../schemas";
-import { AGENT_PLANS_HREF, EARLIER_PLAN_BADGE } from "./agent-run-data";
+import { AGENT_PLANS_HREF } from "./agent-run-data";
 
 /** Where a person approves the ticket's plan or requests changes. */
 export function planReviewHref(plans: readonly AgentPlanResponse[]): string {
@@ -30,6 +31,8 @@ export function planReviewHref(plans: readonly AgentPlanResponse[]): string {
  * page links there.
  */
 export function AgentPlanVersions({ plans }: { plans: readonly AgentPlanResponse[] }) {
+  const t = useTranslations("agentRuns.plans");
+  const tApi = useTranslations("apiErrors");
   const planId = kayaPlanId(plans);
   const detail = usePlan(planId ?? "");
   const { me } = useIdentity();
@@ -39,17 +42,16 @@ export function AgentPlanVersions({ plans }: { plans: readonly AgentPlanResponse
   return (
     <section className="flex flex-col gap-3" aria-labelledby="agent-plans-title">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 id="agent-plans-title">Plans</h2>
+        <h2 id="agent-plans-title">{t("title")}</h2>
         <Button asChild size="sm" variant={waiting ? "default" : "outline"} className="ml-auto">
           <Link href={planReviewHref(plans)}>
-            {waiting ? `Review plan v${waiting.versionNumber}` : "Open in Plans"}
+            {waiting ? t("review", { version: waiting.versionNumber }) : t("openInPlans")}
           </Link>
         </Button>
       </div>
       {detail.error !== null && feedback === undefined && (
         <p className="text-warning-text text-sm" role="status">
-          The feedback could not be loaded, so each version shows only its decision:{" "}
-          {describeError(detail.error)}
+          {t("feedbackFailed", { reason: describeError(tApi, detail.error) })}
         </p>
       )}
       {plansNewestFirst(plans).map((plan: AgentPlanResponse) => (
@@ -83,35 +85,43 @@ export function PlanVersionView({
   feedback: readonly PlanFeedbackResponse[] | undefined;
   userId: string;
 }) {
-  const state = plan.reviewState ? REVIEW_BADGES[plan.reviewState] : EARLIER_PLAN_BADGE;
+  const t = useTranslations("agentRuns");
+  const tPlans = useTranslations("plans");
+  const tTime = useTranslations("time");
+  // Only the newest version carries the plan's review state, which reads as it reads in Plans.
+  const state = plan.reviewState
+    ? {
+        label: tPlans(`reviewState.${plan.reviewState}`),
+        variant: REVIEW_VARIANTS[plan.reviewState],
+      }
+    : { label: t("superseded"), variant: "muted" as const };
   const decider = [plan.decidedByFirstName, plan.decidedByLastName].filter(Boolean).join(" ");
   return (
     <article className="flex flex-col gap-3 rounded-md border p-3">
       <header className="flex flex-wrap items-center gap-2">
-        <h3 className="text-sm font-semibold">Plan v{plan.versionNumber}</h3>
+        <h3 className="text-sm font-semibold">
+          {t("plans.version", { version: plan.versionNumber })}
+        </h3>
         <Badge variant={state.variant}>{state.label}</Badge>
         <span className="text-muted-foreground font-mono text-xs break-all">
           {plan.repositoryFullName}
         </span>
-        <span className="text-muted-foreground text-xs">{dateTimeText(plan.createdAt)}</span>
+        <span className="text-muted-foreground text-xs">{dateTimeText(tTime, plan.createdAt)}</span>
       </header>
       {plan.ticketChanged && (
         <Alert>
-          <AlertTitle>The ticket changed after this plan</AlertTitle>
+          <AlertTitle>{t("plans.ticketChangedTitle")}</AlertTitle>
           <AlertDescription>
-            <p>
-              The agent planned from the title and description below. Check that the plan still fits
-              the ticket before you decide.
-            </p>
+            <p>{t("plans.ticketChanged")}</p>
             {plan.servedTitle && (
               <p>
-                <span className="font-medium">Title the plan used: </span>
+                <span className="font-medium">{t("plans.servedTitle")} </span>
                 {plan.servedTitle}
               </p>
             )}
             {plan.servedDescription && (
               <div>
-                <p className="font-medium">Description the plan used:</p>
+                <p className="font-medium">{t("plans.servedDescription")}</p>
                 <p className="break-words whitespace-pre-wrap">{plan.servedDescription}</p>
               </div>
             )}
@@ -119,11 +129,11 @@ export function PlanVersionView({
         </Alert>
       )}
       <div className="flex flex-col gap-1">
-        <p className="text-muted-foreground text-xs font-medium">Files it will change</p>
+        <p className="text-muted-foreground text-xs font-medium">{t("plans.files")}</p>
         {plan.fileScope.length === 0 ? (
-          <p className="text-muted-foreground text-xs">No files named.</p>
+          <p className="text-muted-foreground text-xs">{t("plans.noFiles")}</p>
         ) : (
-          <ul aria-label="Files it will change" className="flex flex-col gap-0.5 font-mono text-xs">
+          <ul aria-label={t("plans.files")} className="flex flex-col gap-0.5 font-mono text-xs">
             {plan.fileScope.map((path: string) => (
               <li key={path} className="break-all">
                 {path}
@@ -135,7 +145,7 @@ export function PlanVersionView({
       {feedback !== undefined && plan.planId
         ? feedback.length > 0 && (
             <div className="flex flex-col gap-1">
-              <p className="text-muted-foreground text-xs font-medium">Feedback</p>
+              <p className="text-muted-foreground text-xs font-medium">{t("plans.feedback")}</p>
               <PlanFeedbackList
                 planId={plan.planId}
                 kind="AGENT"
@@ -149,12 +159,12 @@ export function PlanVersionView({
             <div className="flex flex-col gap-1 text-xs">
               <p className="text-muted-foreground">
                 {decider
-                  ? `Decided by ${decider} on ${dateTimeText(plan.decidedAt)}`
-                  : `Decided on ${dateTimeText(plan.decidedAt)}`}
+                  ? t("plans.decidedBy", { decider, time: dateTimeText(tTime, plan.decidedAt) })
+                  : t("plans.decided", { time: dateTimeText(tTime, plan.decidedAt) })}
               </p>
               {plan.decisionComment && (
                 <p className="break-words whitespace-pre-wrap">
-                  <span className="text-muted-foreground font-medium">Comment: </span>
+                  <span className="text-muted-foreground font-medium">{t("plans.comment")} </span>
                   {plan.decisionComment}
                 </p>
               )}

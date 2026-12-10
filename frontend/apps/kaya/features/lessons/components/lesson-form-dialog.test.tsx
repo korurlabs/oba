@@ -1,7 +1,10 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
-import type { ReactNode } from "react";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
 import type { LessonDetailResponse } from "../schemas";
 
 // The dialog's content sits in a portal that a static render leaves out, so the
@@ -48,6 +51,17 @@ afterAll(() => {
 
 const { LessonFormDialog } = await import("./lesson-form-dialog");
 
+const messages = { ...sharedMessages, ...appMessages };
+
+/** A static render inside the app's real English messages, as its provider gives them. */
+function markup(node: ReactElement): string {
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
+
 const LESSON: LessonDetailResponse = {
   id: "l-1",
   title: "Run Flyway first",
@@ -71,16 +85,18 @@ const options = (html: string): string[] =>
   Array.from(html.matchAll(/<option[^>]*>([^<]*)<\/option>/g), (match) => match[1] ?? "");
 
 describe("LessonFormDialog", () => {
+  /** Without a lesson the dialog creates one: empty fields, Organization-wide chosen. */
   test("without a lesson it creates: empty fields, Create, organization-wide chosen", () => {
-    const html = renderToStaticMarkup(<LessonFormDialog trigger={trigger} />);
+    const html = markup(<LessonFormDialog trigger={trigger} />);
     expect(html).toContain("<h2>New lesson</h2>");
     expect(html).toMatch(/<button[^>]*type="submit"[^>]*>Create<\/button>/);
     expect(html).toContain('placeholder="Markdown"');
     expect(options(html)).toEqual(["Organization-wide", "alpha", "beta"]);
   });
 
+  /** With a lesson the dialog edits it, prefilled with its text and its repository. */
   test("with a lesson it edits: prefilled title and text, Save, its repository selected", () => {
-    const html = renderToStaticMarkup(<LessonFormDialog lesson={LESSON} trigger={trigger} />);
+    const html = markup(<LessonFormDialog lesson={LESSON} trigger={trigger} />);
     expect(html).toContain("<h2>Edit lesson</h2>");
     expect(html).toContain('value="Run Flyway first"');
     expect(html).toContain("Apply the migration.");
@@ -90,8 +106,9 @@ describe("LessonFormDialog", () => {
     );
   });
 
+  /** The title and text inputs stop at the lengths the server accepts. */
   test("the inputs carry the server's length limits", () => {
-    const html = renderToStaticMarkup(<LessonFormDialog trigger={trigger} />);
+    const html = markup(<LessonFormDialog trigger={trigger} />);
     expect(html).toContain('maxLength="300"');
     expect(html).toContain('maxLength="4000"');
   });

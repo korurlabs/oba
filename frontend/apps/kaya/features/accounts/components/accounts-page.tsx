@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { parseAsString, useQueryState } from "nuqs";
 
 import { Badge } from "@oba/ui/sky/badge";
@@ -11,12 +12,7 @@ import { PageHeading } from "@oba/ui/sky/page-heading";
 import { ListEmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { SearchInput } from "@oba/ui/sky/search-input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
-import {
-  CLEAR_FILTERS_LABEL,
-  CLEAR_SEARCH_LABEL,
-  FILTER_LABELS,
-  withChosen,
-} from "@/components/common/list-parts";
+import { filterLabels, withChosen } from "@/components/common/list-parts";
 import { USAGE_TICK_MS } from "@/features/machines/components/usage-data";
 import { useMembers } from "@/features/members/hooks/use-members";
 import type { MemberResponse } from "@/features/members/schemas";
@@ -31,12 +27,13 @@ import {
   type AccountListResponse,
   type AccountQueryRequest,
 } from "../schemas";
-import { organizationText, tierText } from "./account-text";
+import { organizationText, tierText, type AccountsTranslator } from "./account-text";
 import { AccountUsage } from "./account-usage";
 
 /** The users of one account as links, or "No user". */
 export function AccountUsers({ users }: { users: readonly AccountUser[] }) {
-  if (users.length === 0) return <span className="text-muted-foreground">No user</span>;
+  const t = useTranslations("accounts");
+  if (users.length === 0) return <span className="text-muted-foreground">{t("noUser")}</span>;
   return (
     <ul className="flex flex-col gap-0.5">
       {users.map((user: AccountUser) => (
@@ -64,6 +61,7 @@ export function MachineCount({ account }: { account: AccountListResponse }) {
  * every account of the organization, so it is searched in the browser.
  */
 export function searchAccounts(
+  t: AccountsTranslator,
   accounts: readonly AccountListResponse[],
   search: string
 ): AccountListResponse[] {
@@ -72,7 +70,7 @@ export function searchAccounts(
   return accounts.filter((account: AccountListResponse) => {
     const texts = [
       account.accountEmail,
-      organizationText(account),
+      organizationText(t, account),
       ...account.users.map((user: AccountUser) => user.displayName),
     ];
     return texts.some((text: string) => text.toLowerCase().includes(needle));
@@ -85,16 +83,20 @@ export function searchAccounts(
  * which the User filter shows and clears.
  */
 export function AccountsPage() {
+  const t = useTranslations("accounts");
+  const tList = useTranslations("listParts");
+  const tApi = useTranslations("apiErrors");
+  const tTime = useTranslations("time");
   const [userId, setUserId] = useQueryState("userId", parseAsString);
   const [search, setSearch] = useState("");
   const params: AccountQueryRequest = userId ? { userId } : {};
   const accounts = useAccounts(params);
   const members = useMembers();
   const now = useNow(USAGE_TICK_MS);
-  const rows = searchAccounts(accounts.data?.data ?? [], search);
+  const rows = searchAccounts(t, accounts.data?.data ?? [], search);
   const userCategory: FilterCategory = {
     key: "userId",
-    label: "User",
+    label: t("page.user"),
     mode: "single",
     searchable: true,
     options: withChosen(
@@ -110,41 +112,38 @@ export function AccountsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeading
-        title="Accounts"
-        description="The AI provider accounts your users work on, with how much of each limit is used."
-      />
+      <PageHeading title={t("page.title")} description={t("page.description")} />
       <ListToolbar
         search={
           <SearchInput
             value={search}
             onSearchChange={(next: string | undefined) => setSearch(next ?? "")}
-            label="Search accounts"
-            placeholder="E-mail, organization or user"
-            clearLabel={CLEAR_SEARCH_LABEL}
+            label={t("page.search")}
+            placeholder={t("page.searchPlaceholder")}
+            clearLabel={tList("clearSearch")}
           />
         }
         filters={
           <FilterPopover
             categories={[userCategory]}
             onClear={() => void setUserId(null)}
-            labels={FILTER_LABELS}
+            labels={filterLabels(tList)}
           />
         }
       />
       {members.error !== null && (
         <p className="text-warning-text text-sm" role="status">
-          The user list could not be loaded: {describeError(members.error)}
+          {t("page.membersFailed", { reason: describeError(tApi, members.error) })}
         </p>
       )}
       {accounts.error !== null && accounts.data === undefined ? (
         <LoadError
-          title="Could not load the accounts"
-          message={describeError(accounts.error)}
+          title={t("page.loadFailed")}
+          message={describeError(tApi, accounts.error)}
           onRetry={() => void accounts.refetch()}
         />
       ) : accounts.data === undefined ? (
-        <TableLoading label="Loading accounts" />
+        <TableLoading label={t("page.loading")} />
       ) : rows.length === 0 ? (
         <ListEmptyState
           filtered={userId !== null || search !== ""}
@@ -153,31 +152,31 @@ export function AccountsPage() {
             void setUserId(null);
           }}
           labels={{
-            emptyTitle: "No account reported yet",
-            emptyDescription: "An account shows here once a user's recorder reports it.",
-            filteredTitle: "No account matches",
-            filteredDescription: "No account matches the search and filters.",
-            clearFilters: CLEAR_FILTERS_LABEL,
+            emptyTitle: t("page.emptyTitle"),
+            emptyDescription: t("page.emptyDescription"),
+            filteredTitle: t("page.filteredTitle"),
+            filteredDescription: t("page.filteredDescription"),
+            clearFilters: tList("clearFilters"),
           }}
         />
       ) : (
         <>
           {accounts.error !== null && (
             <p className="text-warning-text text-sm" role="status">
-              The latest reload failed, showing the previous list: {describeError(accounts.error)}
+              {t("page.reloadFailed", { reason: describeError(tApi, accounts.error) })}
             </p>
           )}
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Account</TableHead>
-                <TableHead>Provider</TableHead>
-                <TableHead>Organization</TableHead>
-                <TableHead>Tier</TableHead>
-                <TableHead>Users</TableHead>
-                <TableHead className="text-right">Machines</TableHead>
-                <TableHead>Usage</TableHead>
-                <TableHead>Last seen</TableHead>
+                <TableHead>{t("account")}</TableHead>
+                <TableHead>{t("provider")}</TableHead>
+                <TableHead>{t("organization")}</TableHead>
+                <TableHead>{t("tier")}</TableHead>
+                <TableHead>{t("users")}</TableHead>
+                <TableHead className="text-right">{t("page.machines")}</TableHead>
+                <TableHead>{t("page.usage")}</TableHead>
+                <TableHead>{t("lastSeen")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -191,8 +190,8 @@ export function AccountsPage() {
                   <TableCell>
                     <Badge variant="outline">{PROVIDER_LABELS[account.provider]}</Badge>
                   </TableCell>
-                  <TableCell>{organizationText(account)}</TableCell>
-                  <TableCell>{tierText(account)}</TableCell>
+                  <TableCell>{organizationText(t, account)}</TableCell>
+                  <TableCell>{tierText(t, account)}</TableCell>
                   <TableCell className="whitespace-normal">
                     <AccountUsers users={account.users} />
                   </TableCell>
@@ -203,7 +202,7 @@ export function AccountsPage() {
                     <AccountUsage account={account} now={now} className="w-56" />
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
-                    {ageText(account.lastSeenAt, now)}
+                    {ageText(tTime, account.lastSeenAt, now)}
                   </TableCell>
                 </TableRow>
               ))}

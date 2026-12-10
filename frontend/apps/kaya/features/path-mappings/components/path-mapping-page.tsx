@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 
 import { ListToolbar } from "@oba/ui/sky/list-toolbar";
@@ -11,7 +12,6 @@ import { useScopeContent, type ScopeContent } from "@/features/scope/hooks/use-s
 import { scopeValue } from "@/features/scope/components/scope-data";
 import type { ScopeFile } from "@/features/scope/components/scope-files";
 import { PackTree } from "@/features/scope/components/pack-tree";
-import { CLEAR_FILTERS_LABEL, CLEAR_SEARCH_LABEL } from "@/components/common/list-parts";
 import { describeError } from "@/lib/api/error-text";
 
 import {
@@ -90,37 +90,44 @@ export function PathMappingBody({
   filters,
   onClearFilters,
 }: PathMappingBodyProps) {
+  const t = useTranslations("pathMappings");
+  const tApi = useTranslations("apiErrors");
+  const tList = useTranslations("listParts");
   const failed = error !== null && error !== undefined;
   if (failed && !rows) {
     return (
       <LoadError
-        title="Could not load the path mapping"
-        message={describeError(error)}
+        title={t("page.loadFailed")}
+        message={describeError(tApi, error)}
         onRetry={onRetry}
       />
     );
   }
-  if (loading || !rows) return <TableLoading label="Loading the path mapping" />;
+  if (loading || !rows) return <TableLoading label={t("page.loading")} />;
   const providers = shownProviders(filters.providers);
   const shown = filterComparisonRows(rows, filters);
   return (
     <div className="flex flex-col gap-3">
       {failed && (
         <p className="text-warning-text text-sm" role="status">
-          The latest reload failed, showing the previous table: {describeError(error)}
+          {t("page.reloadFailed", { reason: describeError(tApi, error) })}
         </p>
       )}
-      <ScopeCountNotes scope={scope} versionCount={versionCount} withScope="count its files" />
+      <ScopeCountNotes
+        scope={scope}
+        versionCount={versionCount}
+        chooseScope={t("notes.chooseScope")}
+      />
       {shown.length === 0 ? (
         <ListEmptyState
           filtered={hasActiveFilter(filters)}
           onClearFilters={onClearFilters}
           labels={{
-            emptyTitle: "No sources",
-            emptyDescription: "The server sent no source to compare.",
-            filteredTitle: "No source matches",
-            filteredDescription: "No source matches the search and filters.",
-            clearFilters: CLEAR_FILTERS_LABEL,
+            emptyTitle: t("page.emptyTitle"),
+            emptyDescription: t("page.emptyDescription"),
+            filteredTitle: t("page.filteredTitle"),
+            filteredDescription: t("page.filteredDescription"),
+            clearFilters: tList("clearFilters"),
           }}
         />
       ) : (
@@ -140,6 +147,9 @@ export function PathMappingBody({
  * The page only reads, so it has no draft bar.
  */
 export function PathMappingPage() {
+  const t = useTranslations("pathMappings.page");
+  const tList = useTranslations("listParts");
+  const tApi = useTranslations("apiErrors");
   const scopeState = useScope();
   const [filters, setFilters] = usePathMappingFilterParams();
   const content = useScopeContent(scopeState.scope, scopeState.owners, scopeState.release);
@@ -162,9 +172,9 @@ export function PathMappingPage() {
         <SearchInput
           value={filters.search}
           onSearchChange={(next: string | undefined) => onChange({ search: next ?? "" })}
-          label="Search the path mapping"
-          placeholder="Source or path"
-          clearLabel={CLEAR_SEARCH_LABEL}
+          label={t("search")}
+          placeholder={t("searchPlaceholder")}
+          clearLabel={tList("clearSearch")}
         />
       }
       actions={
@@ -182,8 +192,8 @@ export function PathMappingPage() {
   if (scopeState.error !== null) {
     body = (
       <LoadError
-        title="Could not load the repositories and packs"
-        message={describeError(scopeState.error)}
+        title={t("scopeLoadFailed")}
+        message={describeError(tApi, scopeState.error)}
         onRetry={scopeState.retry}
       />
     );
@@ -192,8 +202,8 @@ export function PathMappingPage() {
       <>
         {toolbar}
         <LoadError
-          title="Could not load the scope's files"
-          message={describeError(counted.error)}
+          title={t("filesLoadFailed")}
+          message={describeError(tApi, counted.error)}
           onRetry={counted.retry}
         />
       </>
@@ -218,10 +228,7 @@ export function PathMappingPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeading
-        title="Path mapping"
-        description="How each source in .agents/ reaches every provider: by a shortcut, as a generated file, read by the provider itself, or not read."
-      />
+      <PageHeading title={t("title")} description={t("description")} />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
         <aside className="lg:border-r lg:pr-4">
           {!scopeState.loading && scopeState.error === null && <PackTree state={scopeState} />}

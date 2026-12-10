@@ -1,14 +1,20 @@
 import { describe, expect, test } from "bun:test";
+import { NextIntlClientProvider } from "next-intl";
 import { renderToStaticMarkup } from "react-dom/server";
+
+import appMessages from "@/locales/en.json";
 
 import type { PlanHandoffResponse, PlanKind } from "../schemas";
 import { PlanOutlineView } from "./plan-outline-view";
 
 const section = (title: string) => `aria-label="${title}"`;
 
+/** A static render inside the app's real English messages, as its provider gives them. */
 function render(kind: PlanKind, content: string, handoffs: PlanHandoffResponse[] = []): string {
   return renderToStaticMarkup(
-    <PlanOutlineView kind={kind} content={content} handoffs={handoffs} />
+    <NextIntlClientProvider locale="en" messages={appMessages} timeZone="UTC">
+      <PlanOutlineView kind={kind} content={content} handoffs={handoffs} />
+    </NextIntlClientProvider>
   );
 }
 

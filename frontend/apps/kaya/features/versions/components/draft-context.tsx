@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import {
   createContext,
   useCallback,
@@ -52,24 +53,19 @@ export type EditOrigin = {
   isNew: boolean;
 };
 
-/**
- * Why a change cannot be submitted or started while an editor holds unsaved
- * text: a submit would leave the text out, and a start would move the editor
- * onto another change.
- */
-export const UNSAVED_EDIT_BLOCKER = "Save or discard your open edit first.";
-
-export const DISCARD_EDIT_QUESTION = "Your open edit is not saved. Discard it?";
+/** The translator of the `versions` messages, for the question asked before an unsaved edit is dropped. */
+export type DiscardTranslator = ReturnType<typeof useTranslations<"versions">>;
 
 /**
  * Whether the member may leave the open editor: always when it holds nothing
  * unsaved, else only when they agree to discard the edit.
  */
 export function mayLeaveEdit(
+  t: DiscardTranslator,
   live: LiveEdit | null,
   confirm: (question: string) => boolean
 ): boolean {
-  return !live?.dirty || confirm(DISCARD_EDIT_QUESTION);
+  return !live?.dirty || confirm(t("discardEditQuestion"));
 }
 
 /** Asks the browser to confirm a reload or a closed tab, as long as an edit is unsaved. */
@@ -133,8 +129,11 @@ export function useHasUnsavedEdit(): boolean {
  * Whether the member may leave the page from outside its editor: always when
  * no edit is unsaved, else only when they agree to discard it.
  */
-export function mayLeavePage(confirm: (question: string) => boolean): boolean {
-  return unsavedEdits.size === 0 || confirm(DISCARD_EDIT_QUESTION);
+export function mayLeavePage(
+  t: DiscardTranslator,
+  confirm: (question: string) => boolean
+): boolean {
+  return unsavedEdits.size === 0 || confirm(t("discardEditQuestion"));
 }
 
 type LiveEditState = {
@@ -179,10 +178,11 @@ export function useLiveEdit(): LiveEditState {
  * agreed to drop the edit.
  */
 export function useConfirmLeave(): () => boolean {
+  const t = useTranslations("versions");
   const { live } = useLiveEdit();
   return useCallback(
-    () => mayLeaveEdit(live, (question: string) => window.confirm(question)),
-    [live]
+    () => mayLeaveEdit(t, live, (question: string) => window.confirm(question)),
+    [t, live]
   );
 }
 

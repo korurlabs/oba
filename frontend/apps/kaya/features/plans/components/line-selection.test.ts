@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator, type Messages } from "next-intl";
+
+import en from "@/locales/en.json";
 
 import {
   documentLines,
@@ -186,9 +189,12 @@ describe("quote and labels", () => {
     expect(quoteOf(lines, { start: 3, end: 4 })).toHaveLength(500);
   });
 
+  /** A range reads in the real English words as one line or as a span of lines. */
   test("a range reads as one line or a span", () => {
-    expect(rangeText({ start: 4, end: 4 })).toBe("Line 4");
-    expect(rangeText({ start: 40, end: 44 })).toBe("Lines 40 to 44");
+    const messages: Messages = en;
+    const t = createTranslator({ locale: "en", messages, namespace: "plans" });
+    expect(rangeText(t, { start: 4, end: 4 })).toBe("Line 4");
+    expect(rangeText(t, { start: 40, end: 44 })).toBe("Lines 40 to 44");
   });
 
   test("a final newline adds no empty line", () => {

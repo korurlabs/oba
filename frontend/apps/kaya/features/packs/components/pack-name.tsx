@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { Pencil } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@oba/ui/sky/button";
@@ -9,7 +10,7 @@ import { Input, Textarea } from "@oba/ui/sky/field";
 import { InfoTip } from "@oba/ui/sky/info-tip";
 import {
   PACK_LIMITS,
-  packUpdateRequestSchema,
+  createPackUpdateRequestSchema,
   type PackDetailResponse,
 } from "@/features/scope/schemas";
 import { useIdentity } from "@/lib/identity/identity-context";
@@ -25,6 +26,10 @@ import { renameFailure, type RenameFailure } from "./pack-data";
  * description it shows.
  */
 export function PackName({ pack }: { pack: PackDetailResponse }) {
+  const t = useTranslations("packs");
+  const tScope = useTranslations("scope");
+  const tRoot = useTranslations();
+  const tApi = useTranslations("apiErrors");
   const { can } = useIdentity();
   const update = useUpdatePack();
   const [editing, setEditing] = useState(false);
@@ -41,10 +46,10 @@ export function PackName({ pack }: { pack: PackDetailResponse }) {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const parsed = packUpdateRequestSchema.safeParse({ name, description });
+    const parsed = createPackUpdateRequestSchema(tScope).safeParse({ name, description });
     if (!parsed.success) {
       setFailure({
-        message: parsed.error.issues[0]?.message ?? "Check the values entered.",
+        message: parsed.error.issues[0]?.message ?? t("name.checkValues"),
         fixed: false,
       });
       return;
@@ -58,7 +63,7 @@ export function PackName({ pack }: { pack: PackDetailResponse }) {
       { packId: pack.id, data: parsed.data },
       {
         onSuccess: () => setEditing(false),
-        onError: (error: unknown) => setFailure(renameFailure(error)),
+        onError: (error: unknown) => setFailure(renameFailure(t, tApi, error)),
       }
     );
   };
@@ -68,7 +73,7 @@ export function PackName({ pack }: { pack: PackDetailResponse }) {
       {editing ? (
         <form onSubmit={submit} className="flex max-w-2xl flex-col gap-2">
           <Input
-            aria-label="Pack name"
+            aria-label={t("name.nameLabel")}
             value={name}
             maxLength={PACK_LIMITS.nameMax}
             autoFocus
@@ -78,8 +83,8 @@ export function PackName({ pack }: { pack: PackDetailResponse }) {
             onChange={(event) => setName(event.target.value)}
           />
           <Textarea
-            aria-label="Pack description"
-            placeholder="Description"
+            aria-label={t("name.descriptionLabel")}
+            placeholder={t("name.descriptionPlaceholder")}
             value={description}
             maxLength={PACK_LIMITS.descriptionMax}
             rows={3}
@@ -88,7 +93,7 @@ export function PackName({ pack }: { pack: PackDetailResponse }) {
           />
           <div className="flex items-center gap-2">
             <Button type="submit" size="sm" disabled={update.isPending}>
-              Save
+              {tRoot("save")}
             </Button>
             <Button
               type="button"
@@ -100,7 +105,7 @@ export function PackName({ pack }: { pack: PackDetailResponse }) {
                 setFailure(null);
               }}
             >
-              Cancel
+              {t("name.cancel")}
             </Button>
           </div>
         </form>
@@ -108,13 +113,13 @@ export function PackName({ pack }: { pack: PackDetailResponse }) {
         <>
           <div className="flex items-center gap-2">
             <h2 className="font-mono text-xl font-semibold">{pack.name}</h2>
-            {pack.required && <Badge variant="secondary">Required</Badge>}
+            {pack.required && <Badge variant="secondary">{t("name.required")}</Badge>}
             {can("OWNER") && (
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label={`Edit ${pack.name}`}
-                title="Edit"
+                aria-label={t("name.editLabel", { name: pack.name })}
+                title={t("name.edit")}
                 onClick={start}
               >
                 <Pencil aria-hidden />
@@ -134,9 +139,7 @@ export function PackName({ pack }: { pack: PackDetailResponse }) {
             {failure.message}
           </p>
           {failure.fixed && (
-            <InfoTip label="Why can the name not change?">
-              A pack&apos;s name is fixed once it is used.
-            </InfoTip>
+            <InfoTip label={t("name.fixedHelpLabel")}>{t("name.fixedHelp")}</InfoTip>
           )}
         </div>
       )}
