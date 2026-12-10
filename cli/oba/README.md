@@ -595,11 +595,11 @@ Grants sit on root pages only and reach every page below them: `view` reads, `ed
 
 ## Kaya
 
-`oba kaya` keeps the agent config of Claude Code with Kaya: it seeds an organization's agent config from its repositories (`seed`), makes every repository of the organization compose a pack (`pack required`), connects a repository that has no agent config yet (`repository add`), delivers that config to Claude Code sessions as signed releases (`install`, `launch`, `sync`, `refresh`, `status`, `watch`, `hook`), checks that delivery on the machine and in a checkout (`doctor`), proposes changes of that config for review (`propose`), shares lessons between sessions and repositories (`lessons`), and records Claude Code sessions for Kaya (`hook record`, `sender`, `statusline`).
+`oba kaya` keeps the agent config of Claude Code with Kaya: it seeds an organization's agent config from its repositories (`seed`), creates packs and makes every repository of the organization compose one (`pack create`, `pack required`), connects a repository that has no agent config yet (`repository add`), delivers that config to Claude Code sessions as signed releases (`install`, `launch`, `sync`, `refresh`, `status`, `watch`, `hook`), checks that delivery on the machine and in a checkout (`doctor`), proposes changes of that config for review (`propose`), shares lessons between sessions and repositories (`lessons`), and records Claude Code sessions for Kaya (`hook record`, `sender`, `statusline`).
 
 Kaya works in the checkouts of the repositories on the organization's repository list. It recognises a checkout by its git remotes, so no file in the repository names Kaya. Its Claude Code hooks and status line come from a managed settings drop-in, and two entries in your global git config run its git hooks in every repository (see Kaya config delivery).
 
-`seed`, `pack required`, `repository add`, `signing-keys` and the signing key check of `doctor` act as you, with the sign-in of `oba login` (or `OBA_TOKEN`) in the current organization. Everything that runs inside sessions, in git hooks or in the background sends the machine token instead (see Kaya config delivery).
+`seed`, `pack`, `repository add`, `signing-keys` and the signing key check of `doctor` act as you, with the sign-in of `oba login` (or `OBA_TOKEN`) in the current organization. Everything that runs inside sessions, in git hooks or in the background sends the machine token instead (see Kaya config delivery).
 
 ## Kaya seed
 
@@ -623,7 +623,11 @@ Exit status: 0 when the run is PASSED and every release equals its repository; 2
 oba kaya pack required base          # every repository of the organization composes the pack base
 oba kaya pack required base --off    # only the repositories that list base compose it again
 oba kaya pack required base --json   # Kaya's answer: packId, required and releaseCount
+oba kaya pack create web-java --parent web --description "Java rules"   # a child pack of web, without versions
+oba kaya pack create web-java --json  # Kaya's answer: the new pack
 ```
+
+`pack create` makes a pack without versions; its name is lowercase letters, digits and hyphens, at most 60. `--parent` names its parent pack by id, exact name or name with case ignored; an unknown parent exits 2 and an ambiguous one is refused with the ids, before anything is sent. A name the organization already has is refused with 409 `KAY_CFG_008`.
 
 Only an OWNER marks a pack required or not required, signed in with `oba login` (or `OBA_TOKEN`) in the organization `--org` names, else the chosen one. A required pack is composed into every repository of the organization, ahead of the repository's own packs. The command finds the pack by its name in the organization's pack list; an unknown name fails and lists the names there are. Kaya then checks every active repository whose composition changes and releases each one, all in one transaction. When the change breaks a rule, such as a pack below a required one overriding one of its items, nothing changes and the error lists every violation. A pack marked the state it already has gets no release. The command prints the pack, its new state and the number of releases created. A 403 means that you are not an OWNER of the organization.
 
