@@ -32,6 +32,7 @@ import com.korur.oba.apps.kaya.agentwork.dto.internal.FileScopeOverlapInternal;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentRunFireClaim;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentRunFireText;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPlanSubmitRequest;
+import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPushAllowanceQueryRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFailRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFinishRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionResponse;
@@ -677,15 +678,14 @@ public class AgentRunServiceImpl implements AgentRunService {
 
     @Override
     @Transactional
-    public AgentPushAllowanceResponse allowPush(User agent, String repository, String branch, String sessionId) {
-        AgentPushAllowanceResponse answer = agentRunQueryService.findPushAllowance(agent, repository, branch,
-                sessionId);
+    public AgentPushAllowanceResponse allowPush(User agent, AgentPushAllowanceQueryRequest request) {
+        AgentPushAllowanceResponse answer = agentRunQueryService.findPushAllowance(agent, request);
         // A push allowed onto the agent's own open pull request is stamped on that pull request, so the head
         // move the push brings finds an allowance given since the move before it. The other answers stamp
         // nothing: they refuse the push, or no agent pull request is open on the branch yet.
         if (answer.reason() == AgentPushAllowanceReason.OWN_PULL_REQUEST) {
-            agentPullRequestRepository.recordPushAllowance(agent.getAgentDetail().getOrganizationId(), repository,
-                    branch, AgentPullRequestState.OPEN, Instant.now(clock));
+            agentPullRequestRepository.recordPushAllowance(agent.getAgentDetail().getOrganizationId(),
+                    request.getRepository(), request.getBranch(), AgentPullRequestState.OPEN, Instant.now(clock));
         }
         return answer;
     }

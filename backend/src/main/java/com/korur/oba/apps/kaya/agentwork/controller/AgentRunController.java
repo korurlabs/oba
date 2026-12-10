@@ -1,13 +1,14 @@
 package com.korur.oba.apps.kaya.agentwork.controller;
 
 // 1. Framework-level
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 // 2. Third-party
@@ -17,8 +18,6 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
@@ -26,10 +25,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.controller.AgentRunControllerLogConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.controller.AgentRunControllerResponseConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPlanSubmitRequest;
+import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPushAllowanceQueryRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFailRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFinishRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunStartRequest;
@@ -167,38 +166,22 @@ public class AgentRunController {
                     + "recorded on it, so a later push without one is noticed")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "Repository or branch missing"),
             @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token missing, unknown, revoked or "
                     + "expired, or machine retired"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no longer "
                     + "acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no "
                     + "Kaya access"),
-            @ApiResponse(responseCode = "422", description = "GEN_VAL_001: repository blank or longer than 200 "
-                    + "characters, branch blank or longer than 255 characters, or session id longer than 200 "
-                    + "characters"),
+            @ApiResponse(responseCode = "422", description = "GEN_VAL_001: repository missing, blank or longer "
+                    + "than 200 characters, branch missing, blank or longer than 255 characters, or session id "
+                    + "longer than 200 characters"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<AgentPushAllowanceResponse>> getPushAllowance(
             @Parameter(hidden = true) @GetUser User user,
-            @Parameter(description = "Repository the push goes to, as owner/name in any case",
-                    example = "korurlabs/sandbox")
-            @RequestParam
-            @NotBlank(message = AgentRunConstant.REPOSITORY_REQUIRED_MESSAGE)
-            @Size(max = AgentRunConstant.MAX_REPOSITORY_LENGTH, message = AgentRunConstant.REPOSITORY_SIZE_MESSAGE)
-            String repository,
-            @Parameter(description = "Branch the push goes to", example = "claude/ops-12")
-            @RequestParam
-            @NotBlank(message = AgentRunConstant.BRANCH_REQUIRED_MESSAGE)
-            @Size(max = AgentRunConstant.MAX_HEAD_BRANCH_LENGTH, message = AgentRunConstant.BRANCH_SIZE_MESSAGE)
-            String branch,
-            @Parameter(description = "ID of the session that pushes, from CLAUDE_CODE_REMOTE_SESSION_ID; an older "
-                    + "oba sends none", example = "session_01AbCdEfGhIjKlMnOpQrStUv")
-            @RequestParam(required = false)
-            @Size(max = AgentRunConstant.MAX_SESSION_ID_LENGTH, message = AgentRunConstant.SESSION_ID_SIZE_MESSAGE)
-            String sessionId) {
+            @Valid @ModelAttribute @ParameterObject AgentPushAllowanceQueryRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.PUSH_ALLOWANCE_REQUEST);
 
-        AgentPushAllowanceResponse response = agentRunService.allowPush(user, repository, branch, sessionId);
+        AgentPushAllowanceResponse response = agentRunService.allowPush(user, request);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.PUSH_ALLOWANCE_COMPLETED);
 

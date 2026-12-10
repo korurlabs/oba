@@ -61,6 +61,7 @@ import com.korur.oba.apps.kaya.agentwork.dto.internal.FileScopeOverlapInternal;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentRunFireClaim;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentRunFireText;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPlanSubmitRequest;
+import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPushAllowanceQueryRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFailRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFinishRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPushAllowanceResponse;
@@ -3434,13 +3435,12 @@ class AgentRunServiceImplUnitTest {
         @Test
         void ownPullRequestAnswer_stampsTheAllowanceOnThePullRequest() {
             User caller = agent();
+            AgentPushAllowanceQueryRequest request = pushQuery();
             AgentPushAllowanceResponse answer =
                     new AgentPushAllowanceResponse(true, 2, 10, AgentPushAllowanceReason.OWN_PULL_REQUEST);
-            when(agentRunQueryService.findPushAllowance(caller, "korurlabs/sandbox", "claude/OPS-12", "session-1"))
-                    .thenReturn(answer);
+            when(agentRunQueryService.findPushAllowance(caller, request)).thenReturn(answer);
 
-            AgentPushAllowanceResponse result = service.allowPush(caller, "korurlabs/sandbox", "claude/OPS-12",
-                    "session-1");
+            AgentPushAllowanceResponse result = service.allowPush(caller, request);
 
             assertThat(result).isSameAs(answer);
             verify(agentPullRequestRepository).recordPushAllowance(organizationId, "korurlabs/sandbox",
@@ -3454,22 +3454,29 @@ class AgentRunServiceImplUnitTest {
         @Test
         void anyOtherAnswer_stampsNothing() {
             User caller = agent();
+            AgentPushAllowanceQueryRequest request = pushQuery();
             for (AgentPushAllowanceReason reason : AgentPushAllowanceReason.values()) {
                 if (reason == AgentPushAllowanceReason.OWN_PULL_REQUEST) {
                     continue;
                 }
                 AgentPushAllowanceResponse answer =
                         new AgentPushAllowanceResponse(reason == AgentPushAllowanceReason.OWN_RUN, 0, 10, reason);
-                when(agentRunQueryService.findPushAllowance(caller, "korurlabs/sandbox", "claude/OPS-12",
-                        "session-1"))
-                        .thenReturn(answer);
+                when(agentRunQueryService.findPushAllowance(caller, request)).thenReturn(answer);
 
-                AgentPushAllowanceResponse result = service.allowPush(caller, "korurlabs/sandbox", "claude/OPS-12",
-                        "session-1");
+                AgentPushAllowanceResponse result = service.allowPush(caller, request);
 
                 assertThat(result).isSameAs(answer);
             }
             verify(agentPullRequestRepository, never()).recordPushAllowance(any(), any(), any(), any(), any());
+        }
+
+        /** The query of a push by session-1 to claude/OPS-12 of korurlabs/sandbox. */
+        private AgentPushAllowanceQueryRequest pushQuery() {
+            AgentPushAllowanceQueryRequest request = new AgentPushAllowanceQueryRequest();
+            request.setRepository("korurlabs/sandbox");
+            request.setBranch("claude/OPS-12");
+            request.setSessionId("session-1");
+            return request;
         }
     }
 

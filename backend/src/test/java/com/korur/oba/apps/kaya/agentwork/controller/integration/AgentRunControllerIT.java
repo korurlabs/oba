@@ -734,11 +734,11 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
     }
 
     /**
-     * A blank repository or branch, or one longer than its stored column, and a session id longer than its
-     * column, is refused with 422 GEN_VAL_001 before any pull request is read, and a missing one with 400.
+     * A missing or blank repository or branch, one longer than its stored column, and a session id longer than
+     * its column, is refused with 422 GEN_VAL_001 before any pull request is read.
      */
     @Test
-    void getPushAllowance_blankOrOverlongParameters_answer422AndAMissingOne400() throws Exception {
+    void getPushAllowance_missingBlankOrOverlongParameters_answer422() throws Exception {
         askPushAllowance(machineToken, "a/" + "b".repeat(AgentRunConstant.MAX_REPOSITORY_LENGTH - 1), BRANCH)
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value(INVALID_VALUE));
@@ -753,7 +753,8 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value(INVALID_VALUE));
         mockMvc.perform(asAgent(machineToken, get(PUSH_ALLOWANCE).param("repository", APPROVAL_REPOSITORY), null))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value(INVALID_VALUE));
     }
 
     /**

@@ -12,6 +12,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.dto.AgentWaitingTicket;
 import com.korur.oba.apps.kaya.agentwork.dto.projection.AgentRunOfPullRequestProjection;
+import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPushAllowanceQueryRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPushAllowanceResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunBriefResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
@@ -104,14 +105,13 @@ public interface AgentRunQueryService {
      * Pull requests and runs are read in the agent's own
      * organization only, and a caller that is not an agent is never refused. Each refusal is logged.
      *
-     * @param agent      the calling agent
-     * @param repository repository as "owner/name", in any case
-     * @param branch     the branch the session pushes
-     * @param sessionId  the id of the session that pushes; null when an older oba sent none
+     * @param agent   the calling agent
+     * @param request the repository as "owner/name" in any case, the branch the session pushes, and the id of the
+     *                session that pushes, null when an older oba sent none
      * @return whether the push is allowed and why, the pushes the caller's pull request used and the most it
      *         may get
      */
-    AgentPushAllowanceResponse findPushAllowance(User agent, String repository, String branch, String sessionId);
+    AgentPushAllowanceResponse findPushAllowance(User agent, AgentPushAllowanceQueryRequest request);
 
     /**
      * Lists every ticket, across organizations, on which an agent's work waits for people, for the morning

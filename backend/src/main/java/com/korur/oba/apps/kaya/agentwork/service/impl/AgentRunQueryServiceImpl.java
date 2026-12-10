@@ -23,6 +23,7 @@ import com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunQueryServiceLo
 import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentWaitingTicket;
 import com.korur.oba.apps.kaya.agentwork.dto.projection.AgentRunOfPullRequestProjection;
+import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPushAllowanceQueryRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionRef;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPushAllowanceResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunBriefResponse;
@@ -165,10 +166,12 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     }
 
     @Override
-    public AgentPushAllowanceResponse findPushAllowance(User agent, String repository, String branch,
-                                                        String sessionId) {
+    public AgentPushAllowanceResponse findPushAllowance(User agent, AgentPushAllowanceQueryRequest request) {
+        String repository = request.getRepository();
+        String branch = request.getBranch();
         UUID organizationId = organizationOf(agent);
-        AgentPushAllowanceResponse answer = decidePush(agent, organizationId, repository, branch, sessionId);
+        AgentPushAllowanceResponse answer = decidePush(agent, organizationId, repository, branch,
+                request.getSessionId());
         // Every refusal is kept at info level, so an agent that tries branches that are not its own leaves a
         // trace in Kaya; an allowance is the normal case before each push and shows at debug level only.
         if (answer.allowed()) {

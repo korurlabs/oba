@@ -12,6 +12,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.dto.AgentRunFireClaim;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPlanSubmitRequest;
+import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPushAllowanceQueryRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFailRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFinishRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionResponse;
@@ -325,11 +326,10 @@ public interface AgentRunService {
      * stamps the time of an allowance onto the agent's own open pull request on the branch. A head move of
      * that pull request with no allowance since the move before it is then known to have skipped this check.
      *
-     * @param agent      the calling agent
-     * @param repository repository as "owner/name", in any case
-     * @param branch     the branch the session pushes
-     * @param sessionId  the id of the session that pushes; null when an older oba sent none
+     * @param agent   the calling agent
+     * @param request the repository as "owner/name" in any case, the branch the session pushes, and the id of the
+     *                session that pushes, null when an older oba sent none
      * @return the answer of the query
      */
-    AgentPushAllowanceResponse allowPush(User agent, String repository, String branch, String sessionId);
+    AgentPushAllowanceResponse allowPush(User agent, AgentPushAllowanceQueryRequest request);
 }
