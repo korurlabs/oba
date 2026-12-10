@@ -38,7 +38,7 @@ class GithubPayloadMapperUnitTest {
     private GithubApiPullRequest apiPullRequest(String state, Boolean draft, Instant mergedAt) {
         GithubApiRepository repository = new GithubApiRepository(1L, FULL_NAME, false, false, null, null, "main");
         return new GithubApiPullRequest(379, "Mobile menu", state, draft, mergedAt, UPDATED_AT,
-                new GithubApiUser("ada-dev", "User"),
+                new GithubApiUser("ada-dev", "User"), "MEMBER",
                 new GithubApiBranchRef("feature/ACME-241-mobile-menu", "head-sha", repository),
                 new GithubApiBranchRef("main", "base-sha", repository), false);
     }
@@ -120,7 +120,7 @@ class GithubPayloadMapperUnitTest {
         void fullPullRequest_becomesAPickerRowWithTheSameFacts() {
             // Arrange
             GithubPullRequestPayload pullRequest = new GithubPullRequestPayload(379, "Mobile menu",
-                    GithubPullRequestState.CLOSED, "ada-dev", UPDATED_AT,
+                    GithubPullRequestState.CLOSED, "ada-dev", "MEMBER", UPDATED_AT,
                     "https://github.com/senseylabs/fabrikam/pull/379", "feature/x", "main",
                     "0123456789abcdef0123456789abcdef01234567", FULL_NAME, null, "main");
 
@@ -181,7 +181,7 @@ class GithubPayloadMapperUnitTest {
             // Arrange: a merged pull request whose base branch names no repository.
             GithubApiPullRequest full = apiPullRequest("closed", false, MERGED_AT);
             GithubApiPullRequest pullRequest = new GithubApiPullRequest(full.number(), full.title(), full.state(),
-                    full.draft(), full.mergedAt(), full.updatedAt(), full.user(), full.head(),
+                    full.draft(), full.mergedAt(), full.updatedAt(), full.user(), full.authorAssociation(), full.head(),
                     new GithubApiBranchRef("main", "base-sha", null), full.mergeable());
 
             // Act: map its detail.

@@ -26,6 +26,7 @@ import com.korur.oba.apps.kaya.settings.service.SettingsService;
 import com.korur.oba.apps.kaya.signing.helper.SigningKeyProvider;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
+import com.korur.oba.connect.github.client.GithubReviewerClient;
 import com.korur.oba.connect.github.mock_data.GithubWebhookMocks;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserStatus;
@@ -63,9 +64,9 @@ import com.korur.oba.shrine.organization.repository.OrganizationRepository;
  * - a GitHub webhook secret generated for the run, with an installation and an organization, so the
  *   webhook chain is tested end to end. The App's id and key stay unset, so pull request sharing and
  *   every call to GitHub stay off.
- * - {@link GithubClient} and {@link GithubApprovalsClient} spies, which delegate to the real beans, and
- *   so call no GitHub, until a test stubs them, and are reset after every test; the pull request
- *   approval tests stub them to stand in for GitHub;
+ * - {@link GithubClient}, {@link GithubApprovalsClient} and {@link GithubReviewerClient} spies, which
+ *   delegate to the real beans, and so call no GitHub, until a test stubs them, and are reset after every
+ *   test; the pull request approval and agent review tests stub them to stand in for GitHub;
  * - an approval list of one repository, {@link #APPROVAL_REPOSITORY}, for those tests.
  * Only a class that needs a setting the others cannot live with (a short stream timeout) declares
  * its own {@code @SpringBootTest} and so starts a second context.
@@ -78,7 +79,8 @@ import com.korur.oba.shrine.organization.repository.OrganizationRepository;
         properties = {"kaya.session.stream.heartbeat=PT1S", "oba.kaya.agent-pull-requests.sweep-enabled=false"})
 @AutoConfigureMockMvc
 @Import(TestJwtDecoderConfiguration.class)
-@MockitoSpyBean(types = {SettingsService.class, GithubClient.class, GithubApprovalsClient.class})
+@MockitoSpyBean(types = {SettingsService.class, GithubClient.class, GithubApprovalsClient.class,
+        GithubReviewerClient.class})
 public abstract class ObaIntegrationTest {
 
     protected static final String SIGNING_KEY_ID = "test-current";
