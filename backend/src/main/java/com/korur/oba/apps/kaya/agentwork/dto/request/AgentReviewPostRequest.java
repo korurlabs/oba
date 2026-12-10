@@ -15,7 +15,6 @@ import jakarta.validation.constraints.Size;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentReviewConstant;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewEvent;
-import com.korur.oba.apps.kazan.pullrequestapproval.constant.PullRequestApprovalConstant;
 
 /**
  * Request payload the reviewer agent sends to post its review of a pull request. The pull request's state, head
@@ -42,7 +41,7 @@ public record AgentReviewPostRequest(
         @Schema(description = "Full SHA of the head commit the review was written on",
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "0123456789abcdef0123456789abcdef01234567")
         @NotBlank(message = "Head SHA is required")
-        @Pattern(regexp = PullRequestApprovalConstant.HEAD_SHA_REGEX,
+        @Pattern(regexp = AgentReviewConstant.HEAD_SHA_REGEX,
                 message = "Head SHA must be 40 lower-case hexadecimal characters")
         String headSha,
 

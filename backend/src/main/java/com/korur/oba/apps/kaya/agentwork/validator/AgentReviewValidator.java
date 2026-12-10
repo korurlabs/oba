@@ -47,8 +47,8 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * organization sets.
  *
  * Every refusal here answers a request the agent may not make, an expected 4xx and no server fault, so it is
- * logged at warn. A blank token of the reviewer account is a server fault and is logged at error, as the
- * approvals App's missing key is by {@link com.korur.oba.apps.kazan.pullrequestapproval.validator.PullRequestApprovalValidator}.
+ * logged at warn. A blank token of the reviewer account is a server fault and is logged at error, the same way
+ * the pull request approvals log a missing key of their GitHub App.
  */
 @Component
 @RequiredArgsConstructor

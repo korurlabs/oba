@@ -75,7 +75,7 @@ func TestPostReadsTheBodyFromStdin(t *testing.T) {
 // Kaya's code and both heads on stderr, and that the post is sent once, never retried.
 func TestPostStopsWhenThePullRequestMovedOn(t *testing.T) {
 	api := newAPI(t)
-	api.Respond(reviewsRoute, http.StatusConflict, `{"success":false,"error":{"code":"KAY_AGW_045",`+
+	api.Respond(reviewsRoute, http.StatusConflict, `{"success":false,"error":{"code":"KAY_AGW_049",`+
 		`"message":"The pull request moved on.","errorValues":{"headSha":"`+headSHA+`","currentHeadSha":"abc"}}}`)
 
 	_, errOut, err := run(t, "Looks right.", "--repository", "korurlabs/sandbox", "--number", "12",
@@ -83,11 +83,26 @@ func TestPostStopsWhenThePullRequestMovedOn(t *testing.T) {
 	if code := exitCode(err); code != exitReviewStale {
 		t.Fatalf("exit %d (%v), want %d", code, err, exitReviewStale)
 	}
-	if want := "Error: KAY_AGW_045: The pull request moved on.\n  currentHeadSha: abc\n  headSha: " + headSHA + "\n"; errOut != want {
+	if want := "Error: KAY_AGW_049: The pull request moved on.\n  currentHeadSha: abc\n  headSha: " + headSHA + "\n"; errOut != want {
 		t.Errorf("stderr = %q, want %q", errOut, want)
 	}
 	if calls := api.Calls(); len(calls) != 1 {
 		t.Errorf("calls = %v, want one post", calls)
+	}
+}
+
+// TestPostTreatsARefusedCallerAsRefusedNotStale checks that a 403 with an agent work code, a
+// caller that is not the reviewer agent, exits 3 like any refusal and not 4, so a session does not
+// read it as a pull request that moved on.
+func TestPostTreatsARefusedCallerAsRefusedNotStale(t *testing.T) {
+	api := newAPI(t)
+	api.Respond(reviewsRoute, http.StatusForbidden, `{"success":false,"error":{"code":"KAY_AGW_045",`+
+		`"message":"Only the reviewer agent may post pull request reviews."}}`)
+
+	_, _, err := run(t, "Looks right.", "--repository", "korurlabs/sandbox", "--number", "12",
+		"--head-sha", headSHA, "--event", "COMMENT", "--body-file", "-")
+	if code := exitCode(err); code != 3 {
+		t.Fatalf("exit %d (%v), want 3", code, err)
 	}
 }
 

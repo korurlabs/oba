@@ -23,6 +23,11 @@ public final class AgentReviewConstant {
      */
     public static final int MAX_BODY_LENGTH = 65_536;
 
+    /**
+     * A full commit SHA as GitHub writes it: 40 lower-case hexadecimal characters.
+     */
+    public static final String HEAD_SHA_REGEX = "^[0-9a-f]{40}$";
+
     public static final String REPOSITORY_SIZE_MESSAGE =
             "Repository must be at most " + MAX_REPOSITORY_LENGTH + " characters";
     public static final String BODY_SIZE_MESSAGE = "Body must be at most " + MAX_BODY_LENGTH + " characters";
