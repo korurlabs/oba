@@ -9,6 +9,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+// 2. Third-party
+import org.mapstruct.factory.Mappers;
+
 // 3. Java SDK
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -17,13 +20,20 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.delivery.mapper.DeliveryMapper;
 import com.korur.oba.apps.kaya.pack.entity.Pack;
 import com.korur.oba.apps.kaya.pack.service.PackQueryService;
 import com.korur.oba.apps.kaya.release.dto.embedded.PackVersionEntry;
+import com.korur.oba.apps.kaya.release.dto.embedded.ReleaseEntry;
 import com.korur.oba.apps.kaya.release.entity.Release;
 import com.korur.oba.apps.kaya.render.enums.FileEncoding;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
+import com.korur.oba.apps.kaya.version.dto.embedded.ItemSource;
+import com.korur.oba.apps.kaya.version.dto.embedded.RebaseConflict;
 import com.korur.oba.apps.kaya.version.dto.request.ProposalFileRequest;
+import com.korur.oba.apps.kaya.version.enums.FileChange;
+import com.korur.oba.apps.kaya.version.service.ItemOverrideQueryService;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
@@ -42,6 +52,8 @@ class DeliveryValidatorUnitTest {
     @Mock
     private PackQueryService packQueryService;
     @Mock
+    private ItemOverrideQueryService itemOverrideQueryService;
+    @Mock
     private LoggingService loggingService;
 
     private DeliveryValidator validator;
@@ -51,7 +63,8 @@ class DeliveryValidatorUnitTest {
 
     @BeforeEach
     void setUp() {
-        validator = new DeliveryValidator(packQueryService, loggingService);
+        validator = new DeliveryValidator(packQueryService, itemOverrideQueryService,
+                Mappers.getMapper(DeliveryMapper.class), loggingService);
         organizationId = UUID.randomUUID();
         korur = Pack.builder().id(UUID.randomUUID()).organizationId(organizationId).name("korur").build();
         oba = Pack.builder().id(UUID.randomUUID()).organizationId(organizationId).name("oba").build();
@@ -64,6 +77,15 @@ class DeliveryValidatorUnitTest {
             packVersions.add(new PackVersionEntry(packId, UUID.randomUUID(), null));
         }
         return Release.builder().id(UUID.randomUUID()).manifest(List.of()).packVersions(packVersions).build();
+    }
+
+    private static ReleaseEntry deliveredBy(UUID ownerId, UUID versionId) {
+        return new ReleaseEntry(RULE, "a".repeat(64), FileMode.FILE, null, 10, true, ownerId, versionId, null,
+                null, null);
+    }
+
+    private static List<ProposalFileRequest> proposedRule() {
+        return List.of(new ProposalFileRequest(RULE, FileMode.FILE, FileEncoding.UTF_8, "# Style\n", null, null));
     }
 
     private static Map<String, UUID> pathOwnedBy(String path, UUID owner) {
@@ -338,6 +360,78 @@ class DeliveryValidatorUnitTest {
             assertEquals("KAY_CFG_019", refusal.getErrorCode());
             assertEquals(Map.of(korur.getId().toString(), List.of(RULE), oba.getId().toString(),
                     List.of(".agents/rules/other.md")), refusal.getErrorValues().get("owners"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Refusing an override of a file the parent pack changed since the release")
+    class EnsureParentPackHasNotChangedTheOverriddenFilesSinceTheRelease {
+
+        @Test
+        @DisplayName("A file that stays with the pack that delivered it is not compared with a parent pack")
+        void noOverriddenFile_passesWithoutReadingAParentPack() {
+            // Arrange: korur is named for its own rule, so no path is overridden.
+            Map<String, ReleaseEntry> overridden = Map.of();
+
+            // Act and Assert: the check passes without reading korur's ancestors.
+            assertDoesNotThrow(() -> validator.ensureParentPackHasNotChangedTheOverriddenFilesSinceTheRelease(organizationId, korur.getId(),
+                    overridden, proposedRule()));
+            verifyNoInteractions(itemOverrideQueryService);
+        }
+
+        @Test
+        @DisplayName("An override of a parent pack file unchanged since the release passes")
+        void parentPackFileUnchanged_passes() {
+            // Arrange: release 4 delivered korur's rule at version v4; korur is now at v5 with the same rule.
+            UUID releasedVersionId = UUID.randomUUID();
+            UUID currentVersionId = UUID.randomUUID();
+            when(itemOverrideQueryService.getInheritedSources(organizationId, oba.getId()))
+                    .thenReturn(Map.of(RULE, new ItemSource(korur.getId(), currentVersionId)));
+            when(itemOverrideQueryService.isItemUnchanged(organizationId, releasedVersionId, currentVersionId, RULE))
+                    .thenReturn(true);
+
+            // Act and Assert: oba's override of the rule passes.
+            assertDoesNotThrow(() -> validator.ensureParentPackHasNotChangedTheOverriddenFilesSinceTheRelease(organizationId, oba.getId(),
+                    Map.of(RULE, deliveredBy(korur.getId(), releasedVersionId)), proposedRule()));
+        }
+
+        @Test
+        @DisplayName("An override of a parent pack file changed since the release is refused as changed meanwhile")
+        void parentPackChangedTheFile_isRefusedAsChangedMeanwhile() {
+            // Arrange: korur approved a new rule after the release delivered v4.
+            UUID releasedVersionId = UUID.randomUUID();
+            UUID currentVersionId = UUID.randomUUID();
+            when(itemOverrideQueryService.getInheritedSources(organizationId, oba.getId()))
+                    .thenReturn(Map.of(RULE, new ItemSource(korur.getId(), currentVersionId)));
+            when(itemOverrideQueryService.isItemUnchanged(organizationId, releasedVersionId, currentVersionId, RULE))
+                    .thenReturn(false);
+
+            // Act: oba overrides the rule from the old release.
+            ConflictException refusal = assertThrows(ConflictException.class,
+                    () -> validator.ensureParentPackHasNotChangedTheOverriddenFilesSinceTheRelease(organizationId, oba.getId(),
+                            Map.of(RULE, deliveredBy(korur.getId(), releasedVersionId)), proposedRule()));
+
+            // Assert: the refusal is the stale refusal, with the rule as a conflict both sides modified.
+            assertEquals("KAY_CFG_002", refusal.getErrorCode());
+            assertNull(refusal.getErrorValues().get("currentVersionId"));
+            assertEquals(List.of(new RebaseConflict(RULE, FileChange.MODIFIED, FileChange.MODIFIED)),
+                    refusal.getErrorValues().get("conflicts"));
+        }
+
+        @Test
+        @DisplayName("An override of a file no parent pack delivers any more is refused as changed meanwhile")
+        void parentPackRemovedTheFile_isRefusedAsChangedMeanwhile() {
+            // Arrange: korur removed the rule after the release, so no ancestor delivers it.
+            when(itemOverrideQueryService.getInheritedSources(organizationId, oba.getId())).thenReturn(Map.of());
+
+            // Act: oba overrides the rule from the old release.
+            ConflictException refusal = assertThrows(ConflictException.class,
+                    () -> validator.ensureParentPackHasNotChangedTheOverriddenFilesSinceTheRelease(organizationId, oba.getId(),
+                            Map.of(RULE, deliveredBy(korur.getId(), UUID.randomUUID())), proposedRule()));
+
+            // Assert: the conflict says the parent deleted the rule.
+            assertEquals(List.of(new RebaseConflict(RULE, FileChange.MODIFIED, FileChange.DELETED)),
+                    refusal.getErrorValues().get("conflicts"));
         }
     }
 }

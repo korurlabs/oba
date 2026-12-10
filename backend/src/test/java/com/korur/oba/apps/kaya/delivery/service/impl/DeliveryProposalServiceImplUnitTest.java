@@ -286,7 +286,8 @@ class DeliveryProposalServiceImplUnitTest {
             // Arrange: korur delivered the rule; the member names its child oba to receive it.
             UUID korur = UUID.randomUUID();
             UUID oba = UUID.randomUUID();
-            releaseDelivering(entry(".agents/rules/backend.md", korur));
+            ReleaseEntry entry = entry(".agents/rules/backend.md", korur);
+            releaseDelivering(entry);
             aProposalThatChangesOnly(oba);
             when(packQueryService.getEntityById(organizationId, oba)).thenReturn(
                     Pack.builder().id(oba).organizationId(organizationId).name("oba").build());
@@ -304,6 +305,9 @@ class DeliveryProposalServiceImplUnitTest {
                     eq(Map.of(".agents/rules/backend.md", korur)));
             assertTrue(delivered.getValue().isEmpty());
             verify(deliveryMapper, never()).toDeliveredFile(any(ReleaseEntry.class));
+            // Assert: the validator checks korur's delivered rule for a newer korur change.
+            verify(deliveryValidator).ensureParentPackHasNotChangedTheOverriddenFilesSinceTheRelease(eq(organizationId), eq(oba),
+                    eq(Map.of(".agents/rules/backend.md", entry)), anyList());
         }
 
         @Test
@@ -327,8 +331,11 @@ class DeliveryProposalServiceImplUnitTest {
             // Act: the member proposes the rule into korur.
             service.propose(principal, requestInto(korur, ".agents/rules/backend.md"));
 
-            // Assert: the earlier version is the delivered file, as without a receiving pack.
+            // Assert: the earlier version is the delivered file, as without a receiving pack, and no parent
+            // pack is checked.
             assertEquals(Map.of(".agents/rules/backend.md", manifestState), delivered.getValue());
+            verify(deliveryValidator).ensureParentPackHasNotChangedTheOverriddenFilesSinceTheRelease(eq(organizationId), eq(korur), eq(Map.of()),
+                    anyList());
         }
     }
 

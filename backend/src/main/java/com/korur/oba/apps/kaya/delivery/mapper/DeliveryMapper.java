@@ -24,8 +24,10 @@ import com.korur.oba.apps.kaya.release.entity.Release;
 import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.apps.kaya.version.dto.embedded.DeliveredFile;
+import com.korur.oba.apps.kaya.version.dto.embedded.RebaseConflict;
 import com.korur.oba.apps.kaya.version.dto.request.ProposalFileRequest;
 import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
+import com.korur.oba.apps.kaya.version.enums.FileChange;
 
 /**
  * Maps releases and blobs to what the CLI receives. The release may be null in the current
@@ -81,4 +83,7 @@ public interface DeliveryMapper {
      */
     @Mapping(target = "path", source = "storedPath")
     ProposalFileRequest toStoredFile(ProposalFileRequest file, String storedPath);
+
+    /** A proposed path a parent of the named pack changed since the release the checkout holds. */
+    RebaseConflict toConflict(String path, FileChange draftChange, FileChange currentChange);
 }

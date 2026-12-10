@@ -413,6 +413,31 @@ class DeliveryProposalIT extends AbstractVersionIT {
     }
 
     @Test
+    void propose_overrideOfAParentFileTheParentChangedSinceTheRelease_answers409AndCreatesNothing() throws Exception {
+        UUID child = releaseWithAChildPack();
+        UUID parentV2 = approvedVersion(pack, 2);
+        insertFile(tenant.organization(), parentV2, ".agents/rules/style.md", STYLE + "Parent change\n");
+
+        proposeInto(child, 2, file(".agents/rules/style.md", "---\npaths: \"src/**\"\n---\nChild style\n"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("KAY_CFG_002"))
+                .andExpect(jsonPath("$.error.errorValues.conflicts[0].path").value(".agents/rules/style.md"))
+                .andExpect(jsonPath("$.error.errorValues.conflicts[0].currentChange").value("MODIFIED"));
+        assertEquals(1, count(VERSIONS_OF_ROOT_PACK, child));
+    }
+
+    @Test
+    void propose_overrideOfAParentFileTheParentKeptAtANewVersion_isAccepted() throws Exception {
+        UUID child = releaseWithAChildPack();
+        UUID parentV1 = currentVersion(pack);
+        copyFiles(parentV1, approvedVersion(pack, 2));
+
+        proposeInto(child, 2, file(".agents/rules/style.md", "---\npaths: \"src/**\"\n---\nChild style\n"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.packId").value(child.toString()));
+    }
+
+    @Test
     void propose_settingsChangedInKayaSinceAReleaseWithAGuardrail_answers409WithTheConflict() throws Exception {
         UUID v2 = releaseWithAGuardrail();
         UUID v3 = approvedVersion(rootPack, 3);
