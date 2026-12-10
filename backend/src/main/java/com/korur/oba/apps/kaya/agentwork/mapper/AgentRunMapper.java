@@ -23,6 +23,7 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionRef;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPullRequestResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRef;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentReviewResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunListResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunQueueResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
@@ -30,6 +31,7 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentTicketRef;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentChatInput;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
+import com.korur.oba.connect.github.dto.GithubReviewPayload;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.identity.constant.UserConstant;
 import com.korur.oba.shrine.identity.entity.User;
@@ -142,6 +144,16 @@ public interface AgentRunMapper {
     @Mapping(target = "sha256", source = "contentSha256")
     @Mapping(target = "reviewState", source = "reviewState")
     AgentPlanVersionResponse toPlanVersionResponse(AgentPlanVersionView plan);
+
+    /**
+     * Maps the review GitHub stored for the reviewer agent to the answer of its post.
+     *
+     * @param review the review as {@link com.korur.oba.connect.github.client.GithubReviewerClient} returned it
+     */
+    @Mapping(target = "reviewId", source = "id")
+    @Mapping(target = "state", source = "state")
+    @Mapping(target = "url", source = "htmlUrl")
+    AgentReviewResponse toReviewResponse(GithubReviewPayload review);
 
     // -------------Ticket runs-----------//
 
