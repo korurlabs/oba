@@ -31,11 +31,14 @@ type ReviewRequest struct {
 	Body       string `json:"body"`
 }
 
-// Review is the review GitHub stored, as Kaya answers a post (AgentReviewResponse).
+// Review is the review GitHub stored, as Kaya answers a post (AgentReviewResponse). AutoMerge says
+// whether Kaya turned on auto-merge after an approval: ENABLED, NOT_REQUESTED or FAILED. An
+// older Kaya does not send it, and then it is empty.
 type Review struct {
-	ReviewID int64  `json:"reviewId"`
-	State    string `json:"state"`
-	URL      string `json:"url"`
+	ReviewID  int64  `json:"reviewId"`
+	State     string `json:"state"`
+	URL       string `json:"url"`
+	AutoMerge string `json:"autoMerge"`
 }
 
 // Check refuses a review the API would refuse for its repository, number, head or event, so a

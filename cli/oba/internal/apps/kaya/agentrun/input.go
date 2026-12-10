@@ -3,6 +3,7 @@ package agentrun
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -18,6 +19,10 @@ const (
 	MaxScopeEntries     = 200
 	MaxScopeEntryLength = 500
 )
+
+// ErrBlankText is wrapped by the refusal of a text that is empty or only white space, for a
+// command whose API field may be left empty.
+var ErrBlankText = errors.New("empty")
 
 // ReadText reads the UTF-8 text file path for a field the API limits to maxLength UTF-16 code units.
 // flag names the file in the errors.
@@ -50,7 +55,7 @@ func checkText(flag, path string, raw []byte, maxLength int) (string, error) {
 	}
 	text := string(raw)
 	if strings.TrimSpace(text) == "" {
-		return "", fmt.Errorf("%s: %s is empty", flag, path)
+		return "", fmt.Errorf("%s: %s is %w", flag, path, ErrBlankText)
 	}
 	if n := length(text); n > maxLength {
 		return "", fmt.Errorf("%s: %s has %d UTF-16 code units; the API takes at most %d", flag, path, n, maxLength)
