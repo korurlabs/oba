@@ -14,6 +14,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentReviewConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentReviewExceptionLogConstant;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.connect.github.client.GithubClient;
@@ -46,8 +47,9 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * organization, which only an administrator of that organization sets, and on GitHub's author association.
  *
  * Every refusal here answers a request the agent may not make, an expected 4xx and no server fault, so it is
- * logged at warn. A blank token of the reviewer account is a server fault and is logged at error, the same way
- * the pull request approvals log a missing key of their GitHub App.
+ * logged at warn. An auto-merge withheld after a posted approval is no refusal and is logged at info. A blank
+ * token of the reviewer account is a server fault and is logged at error, the same way the pull request approvals
+ * log a missing key of their GitHub App.
  */
 @Component
 @RequiredArgsConstructor
@@ -259,6 +261,55 @@ public class AgentReviewValidator {
         OrganizationMember member = author.get();
         return member.getStatus() == OrganizationMemberStatus.ACTIVE
                 && member.getRole().isAtLeast(OrganizationMemberRole.MEMBER);
+    }
+
+    /**
+     * Tells whether an approved pull request an agent run opened may be handed to GitHub's auto-merge, so the merge
+     * queue merges it without a person.
+     *
+     * Kaya's agent configuration and push guards only post check runs that the branch rules do not require, so the
+     * merge queue would merge past them. An approval must therefore never hand the merge queue a head that Kaya
+     * flagged, or a head Kaya has not read yet: such a pull request waits for a person. Only a merge into the
+     * default branch ships, so a pull request into any other branch waits for a person too.
+     *
+     * The review is already posted when this is asked, so a withheld auto-merge is no refusal and is logged at info
+     * with its reason.
+     *
+     * @param agentPullRequest the row Kaya keeps for the pull request, with the head it last read and its guard
+     *                         findings
+     * @param pullRequest      the pull request as read from GitHub before the review was posted
+     * @param approvedHeadSha  the head commit the approval was given on
+     * @param repository       the repository as the review list spells it
+     * @return true when Kaya read the approved head, none of its guards flagged the pull request, and it merges
+     *         into the default branch
+     */
+    public boolean isClearedForAutoMerge(AgentPullRequest agentPullRequest, GithubPullRequestPayload pullRequest,
+                                         String approvedHeadSha, String repository) {
+        // Kaya checks each head it reads from GitHub's deliveries; a head it has not recorded yet is one its guards
+        // have not checked.
+        if (!approvedHeadSha.equalsIgnoreCase(agentPullRequest.getHeadSha())) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    AgentReviewExceptionLogConstant.AUTO_MERGE_HEAD_NOT_READ, repository, pullRequest.number(),
+                    approvedHeadSha, agentPullRequest.getHeadSha());
+            return false;
+        }
+        // A pull request that changed agent configuration, got a push Kaya did not allow, or has a head Kaya could
+        // not check fails a check run the branch rules do not require, so only a person may merge it.
+        if (agentPullRequest.getAgentConfigHeadSha() != null || agentPullRequest.getUncheckedPushHeadSha() != null
+                || agentPullRequest.getNotCheckedHeadSha() != null) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.AUTO_MERGE_HEAD_FLAGGED,
+                    repository, pullRequest.number(), agentPullRequest.getAgentConfigHeadSha(),
+                    agentPullRequest.getUncheckedPushHeadSha(), agentPullRequest.getNotCheckedHeadSha());
+            return false;
+        }
+        // Only a merge into the default branch ships; a branch GitHub did not name counts as another branch.
+        if (pullRequest.defaultBranch() == null || !pullRequest.defaultBranch().equals(pullRequest.baseRef())) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    AgentReviewExceptionLogConstant.AUTO_MERGE_BASE_NOT_DEFAULT_BRANCH, repository,
+                    pullRequest.number(), pullRequest.baseRef(), pullRequest.defaultBranch());
+            return false;
+        }
+        return true;
     }
 
     /**

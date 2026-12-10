@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -28,6 +29,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.connect.github.client.GithubClient;
@@ -100,6 +102,19 @@ class AgentReviewValidatorUnitTest {
         return new GithubPullRequestPayload(NUMBER, "Build", GithubPullRequestState.OPEN, authorLogin,
                 authorAssociation, Instant.parse("2026-12-10T08:00:00Z"), "https://github.com/korurlabs/oba/pull/42",
                 "feat/x", "main", HEAD_SHA, REPOSITORY, null, "main", null);
+    }
+
+    /** An open pull request at the head, merging into the base branch of a repository with that default branch. */
+    private static GithubPullRequestPayload pullRequestInto(String baseRef, String defaultBranch) {
+        return new GithubPullRequestPayload(NUMBER, "Build", GithubPullRequestState.OPEN, AUTHOR_LOGIN, "MEMBER",
+                Instant.parse("2026-12-10T08:00:00Z"), "https://github.com/korurlabs/oba/pull/42", "feat/x", baseRef,
+                HEAD_SHA, REPOSITORY, null, defaultBranch, null);
+    }
+
+    /** The row Kaya keeps for an agent run's pull request, with the head it last read and no guard finding. */
+    private static AgentPullRequest anAgentPullRequestAt(String recordedHeadSha) {
+        return AgentPullRequest.builder().repositoryFullName(REPOSITORY).number(NUMBER).headSha(recordedHeadSha)
+                .build();
     }
 
     /** A membership holding the author's GitHub login. */
@@ -486,6 +501,88 @@ class AgentReviewValidatorUnitTest {
 
             // Assert: no member was looked up.
             verifyNoInteractions(organizationMemberQueryService);
+        }
+    }
+
+    @Nested
+    @DisplayName("Telling whether an approved agent pull request may go to auto-merge")
+    class IsClearedForAutoMerge {
+
+        /** A head Kaya read and none of its guards flagged, into the default branch, may merge without a person. */
+        @Test
+        @DisplayName("A pull request into the default branch whose approved head Kaya read and did not flag is cleared")
+        void readAndUnflaggedHeadIntoTheDefaultBranch_isCleared() {
+            // Arrange: Kaya recorded the approved head, in upper case, and flagged nothing.
+            AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA.toUpperCase());
+
+            // Act and Assert: the pull request into main, the default branch, is cleared.
+            assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestInto("main", "main"), HEAD_SHA,
+                    REPOSITORY)).isTrue();
+        }
+
+        /** A head Kaya has not read yet is one its guards have not checked. */
+        @Test
+        @DisplayName("A pull request whose approved head Kaya has not read yet is not cleared")
+        void headKayaHasNotRead_isNotCleared() {
+            // Arrange: Kaya last recorded an older head.
+            AgentPullRequest agentPullRequest = anAgentPullRequestAt(OLDER_HEAD_SHA);
+
+            // Act and Assert: the approved head is not cleared.
+            assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestInto("main", "main"), HEAD_SHA,
+                    REPOSITORY)).isFalse();
+        }
+
+        /** A change of agent configuration fails a check run the branch rules do not require. */
+        @Test
+        @DisplayName("A pull request Kaya found changing agent configuration is not cleared")
+        void agentConfigurationChanged_isNotCleared() {
+            // Arrange: Kaya read the approved head, but an earlier head changed agent configuration.
+            AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
+            agentPullRequest.setAgentConfigHeadSha(OLDER_HEAD_SHA);
+
+            // Act and Assert: the pull request is not cleared.
+            assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestInto("main", "main"), HEAD_SHA,
+                    REPOSITORY)).isFalse();
+        }
+
+        /** A push Kaya did not allow fails a check run the branch rules do not require. */
+        @Test
+        @DisplayName("A pull request that got a push Kaya did not allow is not cleared")
+        void pushNotAllowed_isNotCleared() {
+            // Arrange: Kaya read the approved head, but a head came without an allowance.
+            AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
+            agentPullRequest.setUncheckedPushHeadSha(HEAD_SHA);
+
+            // Act and Assert: the pull request is not cleared.
+            assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestInto("main", "main"), HEAD_SHA,
+                    REPOSITORY)).isFalse();
+        }
+
+        /** A head Kaya could not check may hide what its guards look for. */
+        @Test
+        @DisplayName("A pull request with a head Kaya could not check is not cleared")
+        void headNotChecked_isNotCleared() {
+            // Arrange: Kaya read the approved head, but could not read its changed files.
+            AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
+            agentPullRequest.setNotCheckedHeadSha(HEAD_SHA);
+
+            // Act and Assert: the pull request is not cleared.
+            assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestInto("main", "main"), HEAD_SHA,
+                    REPOSITORY)).isFalse();
+        }
+
+        /** Only a merge into the default branch ships; a branch GitHub did not name counts as another branch. */
+        @ParameterizedTest(name = "default branch {0}")
+        @NullSource
+        @ValueSource(strings = {"develop"})
+        @DisplayName("A pull request that does not merge into the default branch is not cleared")
+        void baseNotTheDefaultBranch_isNotCleared(String defaultBranch) {
+            // Arrange: Kaya read the approved head and flagged nothing.
+            AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
+
+            // Act and Assert: a pull request into main, which is not the default branch, is not cleared.
+            assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestInto("main", defaultBranch),
+                    HEAD_SHA, REPOSITORY)).isFalse();
         }
     }
 

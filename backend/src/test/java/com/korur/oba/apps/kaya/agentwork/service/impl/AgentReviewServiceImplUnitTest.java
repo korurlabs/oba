@@ -31,6 +31,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentReviewPostRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentReviewResponse;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewAutoMerge;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewEvent;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapperImpl;
@@ -79,6 +80,9 @@ class AgentReviewServiceImplUnitTest {
             "https://github.com/korurlabs/oba/pull/42", "feat/x", "main", HEAD_SHA, LISTED_REPOSITORY, null, "main",
             NODE_ID);
 
+    private final AgentPullRequest agentPullRequest = AgentPullRequest.builder().organizationId(organizationId)
+            .repositoryFullName(LISTED_REPOSITORY).number(NUMBER).headSha(HEAD_SHA).build();
+
     private AgentReviewServiceImpl service;
 
     @BeforeEach
@@ -94,6 +98,14 @@ class AgentReviewServiceImplUnitTest {
         when(githubReviewerClient.createReview(LISTED_REPOSITORY, NUMBER, HEAD_SHA, event, BODY))
                 .thenReturn(new GithubReviewPayload(80L, "reviewer-agent-1", "User", state, BODY, HEAD_SHA,
                         REVIEW_URL, Instant.parse("2026-12-10T10:00:00Z")));
+    }
+
+    /** An agent run opened the pull request, and Kaya cleared its approved head for auto-merge. */
+    private void anAgentPullRequestKayaHasCleared() {
+        when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
+                .thenReturn(Optional.of(agentPullRequest));
+        when(agentReviewValidator.isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA, LISTED_REPOSITORY))
+                .thenReturn(true);
     }
 
     @Nested
@@ -126,14 +138,14 @@ class AgentReviewServiceImplUnitTest {
                     AgentReviewAutoMerge.NOT_REQUESTED));
         }
 
-        /** An approved pull request of an agent run is merged by GitHub once its rules pass. */
+        /** An approved pull request of an agent run that Kaya cleared is merged by GitHub once its rules pass. */
         @Test
-        @DisplayName("An approval of a pull request an agent run opened turns on auto-merge for the approved head")
-        void approvalOfAgentPullRequest_enablesAutoMergeOnTheApprovedHead() {
-            // Arrange: GitHub stores the approval, and an agent run opened the pull request.
+        @DisplayName("An approval of a pull request an agent run opened and Kaya cleared turns on auto-merge for the "
+                + "approved head")
+        void approvalOfClearedAgentPullRequest_enablesAutoMergeOnTheApprovedHead() {
+            // Arrange: GitHub stores the approval, an agent run opened the pull request, and Kaya cleared it.
             everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
-            when(agentPullRequestRepository.findIdOf(organizationId, LISTED_REPOSITORY, NUMBER))
-                    .thenReturn(Optional.of(UUID.randomUUID()));
+            anAgentPullRequestKayaHasCleared();
 
             // Act: the agent posts its approval.
             AgentReviewResponse response = service.post(agent, request);
@@ -170,7 +182,7 @@ class AgentReviewServiceImplUnitTest {
         void approvalOfPullRequestNoAgentRunOpened_doesNotAskForAutoMerge() {
             // Arrange: GitHub stores the approval, and no agent run opened the pull request.
             everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
-            when(agentPullRequestRepository.findIdOf(organizationId, LISTED_REPOSITORY, NUMBER))
+            when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
                     .thenReturn(Optional.empty());
 
             // Act: the agent posts its approval.
@@ -182,16 +194,38 @@ class AgentReviewServiceImplUnitTest {
         }
 
         /**
+         * Kaya's guards post check runs the branch rules do not require, so a head they flagged or have not read yet
+         * must not reach the merge queue on the reviewer agent's approval alone.
+         */
+        @Test
+        @DisplayName("An approval of an agent's pull request Kaya has not cleared does not ask for auto-merge")
+        void approvalOfAgentPullRequestNotCleared_doesNotAskForAutoMerge() {
+            // Arrange: GitHub stores the approval of an agent's pull request, but Kaya has not cleared it.
+            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+            when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
+                    .thenReturn(Optional.of(agentPullRequest));
+            when(agentReviewValidator.isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA,
+                    LISTED_REPOSITORY)).thenReturn(false);
+
+            // Act: the agent posts its approval.
+            AgentReviewResponse response = service.post(agent, request);
+
+            // Assert: the review is answered, and auto-merge was not asked for.
+            assertThat(response.reviewId()).isEqualTo(80L);
+            assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.NOT_REQUESTED);
+            verify(githubReviewerClient, never()).enableAutoMerge(any(), anyInt(), any(), any());
+        }
+
+        /**
          * The client fails the same way for a GraphQL answer with errors and for a server error, so one failure
          * stands for both; the review already posted must not be reported as failed.
          */
         @Test
         @DisplayName("When GitHub does not turn on auto-merge, the review is still answered as posted, with FAILED")
         void autoMergeRefused_answersThePostedReviewWithFailed() {
-            // Arrange: GitHub stores the approval of an agent's pull request, then refuses auto-merge.
+            // Arrange: GitHub stores the approval of an agent's pull request Kaya cleared, then refuses auto-merge.
             everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
-            when(agentPullRequestRepository.findIdOf(organizationId, LISTED_REPOSITORY, NUMBER))
-                    .thenReturn(Optional.of(UUID.randomUUID()));
+            anAgentPullRequestKayaHasCleared();
             doThrow(new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE))
                     .when(githubReviewerClient).enableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID, HEAD_SHA);
 

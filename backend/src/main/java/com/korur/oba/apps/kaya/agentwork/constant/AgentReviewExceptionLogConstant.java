@@ -1,8 +1,8 @@
 package com.korur.oba.apps.kaya.agentwork.constant;
 
 /**
- * Log messages written just before an agent review is refused. They carry ids, names and states only, never the
- * review text or a token.
+ * Log messages written just before an agent review is refused, or before auto-merge of an approved agent pull
+ * request is withheld. They carry ids, names and states only, never the review text or a token.
  * Kept final with a private constructor to prevent instantiation or extension.
  */
 public final class AgentReviewExceptionLogConstant {
@@ -27,4 +27,14 @@ public final class AgentReviewExceptionLogConstant {
                     + "repository={}, number={}, authorLogin={}, authorAssociation={}, organizationId={}";
     public static final String HEAD_MOVED =
             "Agent review refused, the head moved: repository={}, number={}, headSha={}, currentHeadSha={}";
+    public static final String AUTO_MERGE_HEAD_NOT_READ =
+            "Auto-merge not requested, Kaya has not read the approved head of the agent pull request yet: "
+                    + "repository={}, number={}, approvedHeadSha={}, recordedHeadSha={}";
+    public static final String AUTO_MERGE_HEAD_FLAGGED =
+            "Auto-merge not requested, Kaya flagged a head of the agent pull request or could not check it: "
+                    + "repository={}, number={}, agentConfigHeadSha={}, uncheckedPushHeadSha={}, "
+                    + "notCheckedHeadSha={}";
+    public static final String AUTO_MERGE_BASE_NOT_DEFAULT_BRANCH =
+            "Auto-merge not requested, the agent pull request does not merge into the default branch: "
+                    + "repository={}, number={}, baseRef={}, defaultBranch={}";
 }
