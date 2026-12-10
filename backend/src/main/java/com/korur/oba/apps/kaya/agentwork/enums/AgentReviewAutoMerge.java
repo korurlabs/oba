@@ -9,7 +9,9 @@ public enum AgentReviewAutoMerge {
     // GitHub turned on auto-merge for the approved head, so it merges the pull request once its rules pass.
     ENABLED,
 
-    // Auto-merge was not asked for: the review asked for changes, or no agent run opened the pull request.
+    // Auto-merge was not asked for: the review asked for changes, no agent run opened the pull request, or Kaya has
+    // not cleared the pull request (its head is not the approved one, a guard flagged it, or it does not merge into
+    // the default branch).
     NOT_REQUESTED,
 
     // GitHub did not turn on auto-merge; the review stays posted and a person merges the pull request.

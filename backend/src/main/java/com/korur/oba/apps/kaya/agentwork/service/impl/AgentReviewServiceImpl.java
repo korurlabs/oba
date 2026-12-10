@@ -35,8 +35,9 @@ import com.korur.oba.shrine.identity.entity.User;
 /**
  * Posts the reviewer agent's reviews through {@link GithubReviewerClient} after
  * {@link AgentReviewValidator} passed every check, and turns on GitHub's auto-merge after an approval of a pull
- * request an agent run opened and Kaya cleared. It runs outside a transaction, because it stores nothing and only
- * calls GitHub.
+ * request an agent run opened and Kaya cleared. It runs outside a transaction, so that none is held while GitHub
+ * answers; the only thing it stores, the head check {@link AgentPullRequestService#reconcile} records before an
+ * auto-merge, is written in that method's own short transactions.
  */
 @Service
 @RequiredArgsConstructor
