@@ -132,6 +132,15 @@ public class SecurityConstant {
     // pull request shared in the organization. No agent flow needs them: the server itself shares the pull
     // request an agent's BUILD run links.
     public static final String AGENT_TOKEN_REFUSED_KAZAN_PULL_REQUEST_SHARES_PATH = "/kazan/pull-request-shares/**";
+    // Kazan chat is refused to an agent token as well. A run's session reads ticket text and other text people
+    // write, and could be steered into posting the ticket, earlier plan feedback or repository code in a channel
+    // or thread every member reads. No agent flow calls it: the server posts the agent's notices, its daily
+    // update card and its replies through the chat services, not this API.
+    public static final String AGENT_TOKEN_REFUSED_KAZAN_CHAT_PATH = "/kazan/chat/**";
+    // Kazan's daily updates are refused for the same reason: an update is shown to every member of the
+    // organization, so a steered run could post private text there. No agent flow calls them: the server
+    // writes the agent's daily update card itself.
+    public static final String AGENT_TOKEN_REFUSED_KAZAN_UPDATES_PATH = "/kazan/updates/**";
     // Requests one agent token may send per minute, as many as a machine token may send batches. A run
     // calls the API from the steps of its hosted session, each of which waits on the model, so two a
     // second leaves room for a burst of reads, while a run stuck in a loop or steered into flooding the

@@ -67,6 +67,9 @@ import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
  * each other unseen. A change of a link set bumps it too, since the risk owns the join
  * rows.
  *
+ * The reviews of a risk are rows of {@link ComplianceRiskReview}, which name the risk by its id; the risk keeps
+ * only the dates of its last and next review, so the register can sort and filter by them.
+ *
  * The members who created and last saved the risk are plain user ids, not relations,
  * as in {@link com.korur.oba.apps.kalkan.page.entity.KalkanPage}: the risk domain never
  * walks into the user domain, and a response that shows a name loads the users of a
@@ -114,9 +117,11 @@ public class ComplianceRisk extends SoftDeleteBaseEntity {
     @Column(name = "description", length = ComplianceRiskConstant.TEXT_MAX_LENGTH, nullable = true)
     private String description;
 
-    // A role, never a person.
-    @Column(name = "owner_role", length = ComplianceRiskConstant.OWNER_ROLE_MAX_LENGTH, nullable = false)
-    private String ownerRole;
+    // Member who owns the risk, as a plain user id: the person who approves its treatment plan and accepts its
+    // residual risk. The validator checks that a new owner is an active member of the organization; the name and
+    // the position the register shows come from the identity and organization domains' query services.
+    @Column(name = "owner_id", nullable = false)
+    private UUID ownerId;
 
     // From 1 to 5; the database checks the range.
     @Column(name = "likelihood", nullable = false)
@@ -148,6 +153,14 @@ public class ComplianceRisk extends SoftDeleteBaseEntity {
     // Set exactly when the risk is approved; the database checks it.
     @Column(name = "approved_on", nullable = true)
     private LocalDate approvedOn;
+
+    // Day of the last review by the risk owners; null until the first review.
+    @Column(name = "last_reviewed_on", nullable = true)
+    private LocalDate lastReviewedOn;
+
+    // Day the owners planned the next review for; null until the first review, which the register lists as overdue.
+    @Column(name = "next_review_on", nullable = true)
+    private LocalDate nextReviewOn;
 
     // Member who created the risk, as a plain user id; null once that user is deleted, which the foreign key's
     // ON DELETE SET NULL does. The name for a response comes from the user domain's query service.
@@ -185,7 +198,7 @@ public class ComplianceRisk extends SoftDeleteBaseEntity {
     @Column(name = "status", nullable = false)
     private ComplianceRiskStatus status;
 
-    // Draft or approved; an approval change is never automatic.
+    // Draft, under review or approved; changed by a client write or by a review that approves the risk.
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "approval", nullable = false)

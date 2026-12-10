@@ -99,7 +99,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_COMPLIANCE_REQUIREMENT_NOT_FOUND("KAZ_VAL_068", "One or more requirements do not exist.", ExceptionCategory.VAL),
 
     // An approval state must match its date and approvers, so the register never shows an approval nobody gave.
-    VAL_COMPLIANCE_RISK_APPROVAL_INCONSISTENT("KAZ_VAL_069", "An approved risk needs the approval date, not in the future, and the approvers; a draft has neither.", ExceptionCategory.VAL),
+    VAL_COMPLIANCE_RISK_APPROVAL_INCONSISTENT("KAZ_VAL_069", "An approved risk needs the approval date, not in the future, and the approvers; a draft has neither; a risk in review has both or neither.", ExceptionCategory.VAL),
 
     // Accepting a risk is a management decision that must be justified.
     VAL_COMPLIANCE_RISK_ACCEPTANCE_JUSTIFICATION_REQUIRED("KAZ_VAL_070", "A risk treated by acceptance needs an acceptance justification.", ExceptionCategory.VAL),
@@ -164,6 +164,27 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
 
     // Only an incident is worked by a playbook; a drill names its playbook in its drill details.
     VAL_TICKET_PLAYBOOK_NOT_ALLOWED("KAZ_VAL_096", "Only an Incident ticket has a playbook. A response exercise names its playbook in its drill details.", ExceptionCategory.VAL),
+
+    // A review records a meeting that took place, so its day cannot lie in the future; errorValues reviewedOn names the day.
+    VAL_COMPLIANCE_RISK_REVIEW_DATE_IN_FUTURE("KAZ_VAL_097", "The review date must not be in the future.", ExceptionCategory.VAL),
+
+    // Risks are reassessed at planned intervals, so the next review lies after the review and at most 24 months after it; errorValues nextReviewOn names the day.
+    VAL_COMPLIANCE_RISK_NEXT_REVIEW_OUT_OF_RANGE("KAZ_VAL_098", "The next review must be after the review date and at most 24 months after it.", ExceptionCategory.VAL),
+
+    // Only people who are members of the organization review its risks, never an agent; errorValues reviewerIds lists the users who are not.
+    VAL_COMPLIANCE_RISK_REVIEWER_NOT_MEMBER("KAZ_VAL_099", "Every reviewer must be a person who is an active member of this organization.", ExceptionCategory.VAL),
+
+    // The owner of a risk approves its treatment and accepts its residual risk, so it is a person who is a member of the organization, never an agent; errorValues ownerId names the user.
+    VAL_COMPLIANCE_RISK_OWNER_NOT_MEMBER("KAZ_VAL_100", "The risk owner must be a person who is an active member of this organization.", ExceptionCategory.VAL),
+
+    // ISO/IEC 27001 6.1.3 f: the risk owner approves the treatment plan and accepts the residual risk, so a review that approves or accepts names the owner; errorValues reviewerIds lists the reviewers it named.
+    VAL_COMPLIANCE_RISK_REVIEW_OWNER_MISSING("KAZ_VAL_101", "A review that approves the risk or accepts its residual risk must include the risk owner among its reviewers.", ExceptionCategory.VAL),
+
+    // ISO/IEC 27001 9.2: internal auditors are objective and impartial, so a member who holds INTERNAL_AUDITOR does not own a risk the audit covers; errorValues ownerId names the user.
+    VAL_COMPLIANCE_RISK_OWNER_INTERNAL_AUDITOR("KAZ_VAL_102", "An internal auditor cannot own a risk.", ExceptionCategory.VAL),
+
+    // ISO/IEC 27001 9.2: internal auditors are objective and impartial, so no member who holds INTERNAL_AUDITOR approves a treatment or accepts a residual risk; errorValues reviewerIds lists those reviewers.
+    VAL_COMPLIANCE_RISK_REVIEW_INTERNAL_AUDITOR("KAZ_VAL_103", "An internal auditor cannot take part in a review that approves the risk or accepts its residual risk.", ExceptionCategory.VAL),
 
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),

@@ -28,10 +28,12 @@ import {
 
 const t = (key: string) => key;
 const TODAY = "2026-12-06";
+const OWNER_ID = "0b6d2f4e-1c3a-4e5b-8f9a-1d2c3b4a5e6f";
 
 function riskForm(overrides: Partial<RiskFormInput> = {}): RiskFormInput {
   return {
     ...riskFormDefaults(),
+    ownerId: OWNER_ID,
     assetIds: ["asset-1"],
     title: "Leaked deploy key",
     ...overrides,
@@ -109,6 +111,20 @@ describe("risk form", () => {
       schema.parse(riskForm({ treatment: "REDUCTION", acceptanceJustification: "Board call" }))
     );
     expect(reduced.acceptanceJustification).toBe("Board call");
+  });
+
+  test("a new risk starts without an owner, and the owner is required", () => {
+    expect(riskFormDefaults().ownerId).toBe("");
+    expect(issuesOf(schema.safeParse(riskForm({ ownerId: "" })))).toContain(
+      "ownerId:risks.errors.ownerRequired"
+    );
+  });
+
+  test("the body names the owner by user id, which the request requires", () => {
+    const request = riskFormToRequest(schema.parse(riskForm()));
+    expect(request.ownerId).toBe(OWNER_ID);
+    expect(Object.keys(request)).not.toContain("ownerRole");
+    expect(riskCreateRequestSchema.safeParse({ ...request, ownerId: "CISO" }).success).toBe(false);
   });
 
   test("the body carries the assets; control and vulnerability links go in the update", () => {

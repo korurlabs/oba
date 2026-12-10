@@ -132,7 +132,7 @@ describe("register API", () => {
       title: "Leaked deploy key",
       category: null,
       description: null,
-      ownerRole: "CISO",
+      ownerId: "0b6d2f4e-1c3a-4e5b-8f9a-1d2c3b4a5e6f",
       likelihood: 1,
       impact: 1,
       treatment: "REDUCTION" as const,

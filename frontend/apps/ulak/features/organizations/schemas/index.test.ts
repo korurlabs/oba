@@ -5,6 +5,8 @@ import {
   legalEntityFormSchema,
   legalEntityListItemSchema,
   memberGithubLoginFormSchema,
+  memberPositionsFormSchema,
+  organizationMemberUpdateRequestSchema,
   organizationMemberRowSchema,
 } from "./index";
 
@@ -143,6 +145,7 @@ describe("organizationMemberRowSchema", () => {
     agentRole: null,
     agentFlow: null,
     agentProvider: null,
+    positions: [],
   };
 
   test("reads a person with and without a GitHub login", () => {
@@ -150,5 +153,41 @@ describe("organizationMemberRowSchema", () => {
       true
     );
     expect(organizationMemberRowSchema.safeParse({ ...row, githubLogin: null }).success).toBe(true);
+  });
+
+  test("reads a person with and without positions", () => {
+    const person = { ...row, githubLogin: null };
+    expect(
+      organizationMemberRowSchema.safeParse({ ...person, positions: ["CTO", "CISO"] }).success
+    ).toBe(true);
+    expect(organizationMemberRowSchema.safeParse({ ...person, positions: [] }).success).toBe(true);
+  });
+
+  test("refuses a position outside the fixed list", () => {
+    const person = { ...row, githubLogin: null };
+    expect(organizationMemberRowSchema.safeParse({ ...person, positions: ["CHIEF"] }).success).toBe(
+      false
+    );
+  });
+});
+
+describe("memberPositionsFormSchema", () => {
+  test("accepts any of the fixed positions, or none", () => {
+    expect(memberPositionsFormSchema.safeParse({ positions: ["DPO"] }).success).toBe(true);
+    expect(memberPositionsFormSchema.safeParse({ positions: [] }).success).toBe(true);
+  });
+
+  test("refuses a free-text position", () => {
+    expect(memberPositionsFormSchema.safeParse({ positions: ["Chief"] }).success).toBe(false);
+  });
+
+  test("the request holds at most every position once", () => {
+    expect(organizationMemberUpdateRequestSchema.safeParse({ positions: [] }).success).toBe(true);
+    expect(
+      organizationMemberUpdateRequestSchema.safeParse({ positions: ["CEO", "CFO"] }).success
+    ).toBe(true);
+    expect(
+      organizationMemberUpdateRequestSchema.safeParse({ positions: Array(18).fill("CEO") }).success
+    ).toBe(false);
   });
 });

@@ -151,6 +151,7 @@ function member(overrides: Partial<OrganizationMemberRow>): OrganizationMemberRo
     agentFlow: null,
     agentProvider: null,
     githubLogin: null,
+    positions: [],
     ...overrides,
   };
 }

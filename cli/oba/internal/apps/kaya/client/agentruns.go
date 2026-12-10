@@ -59,13 +59,21 @@ const (
 	PushReasonOtherAgent = "OTHER_AGENT"
 	// PushReasonNotOwnBranch: any other branch.
 	PushReasonNotOwnBranch = "NOT_OWN_BRANCH"
+	// PushReasonNotTheRunSession: the branch is this agent's, but the push comes from another session
+	// than the one of the run that owns it, such as a plan run's.
+	PushReasonNotTheRunSession = "NOT_THE_RUN_SESSION"
 )
 
 // PushAllowance asks Kaya whether the machine token's agent may push to branch of repository
 // (owner/name). Kaya allows a push only to a branch of the agent's own running run or open pull
 // request with pushes left, and always for a person's machine; the answer's Reason says which.
-func (c *Client) PushAllowance(ctx context.Context, repository, branch string) (PushAllowance, error) {
+// sessionID, sent only when not empty, lets Kaya allow the push to the session of the run that owns
+// the branch alone, since every session of an agent sends the same token.
+func (c *Client) PushAllowance(ctx context.Context, repository, branch, sessionID string) (PushAllowance, error) {
 	query := url.Values{"repository": {repository}, "branch": {branch}}
+	if sessionID != "" {
+		query.Set("sessionId", sessionID)
+	}
 	var allowance PushAllowance
 	return allowance, c.doJSON(ctx, http.MethodGet, agentRunsPath+"/push-allowance?"+query.Encode(), nil, &allowance)
 }

@@ -47,7 +47,7 @@ class RoutineServiceImplUnitTest {
     @Test
     void fire_clientAnswers_returnsTheClientResult() {
         // Arrange
-        RoutineFireResult answer = new RoutineFireResult(RoutineFireStatus.FIRED, 200, "https://claude.ai/s/1");
+        RoutineFireResult answer = new RoutineFireResult(RoutineFireStatus.FIRED, 200, null, "https://claude.ai/s/1");
         when(routineClient.fire(ROUTINE_ID, "secret", "KAZ-1")).thenReturn(answer);
 
         // Act

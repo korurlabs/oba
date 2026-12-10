@@ -54,7 +54,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
  * @param title the risk title
  * @param category the category, free text; optional
  * @param description the description in Markdown; optional
- * @param ownerRole the role that owns the risk, a role rather than a person
+ * @param ownerId the user id of the member who owns the risk; an active member of the organization (KAZ_VAL_100)
  * @param likelihood the likelihood, 1 to 5, before the organization's own controls
  * @param impact the impact, 1 to 5, before the organization's own controls
  * @param treatment the treatment option
@@ -62,8 +62,10 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
  * @param residualLevel the level left after treatment; null until assessed
  * @param status the lifecycle status
  * @param approval whether the risk owners approved the risk
- * @param approvedOn the approval date, not in the future; required when APPROVED, refused when DRAFT
- * @param approvedBy the approvers with their roles; required when APPROVED, refused when DRAFT
+ * @param approvedOn the approval date, not in the future; required when APPROVED, refused when DRAFT, both or
+ *        neither when IN_REVIEW
+ * @param approvedBy the approvers with their roles; required when APPROVED, refused when DRAFT, both or
+ *        neither when IN_REVIEW
  * @param acceptanceJustification why the risk is accepted; required when the treatment is ACCEPTANCE
  * @param assetIds the IDs of the assets the risk is about; at least one, a full replace
  * @param controlIds the IDs of the organization's controls that treat the risk; a full replace,
@@ -93,13 +95,12 @@ public record ComplianceRiskUpdateRequest(
         @Size(max = ComplianceRiskConstant.TEXT_MAX_LENGTH, message = ComplianceRiskConstant.DESCRIPTION_SIZE_MESSAGE)
         String description,
 
-        // A role, never a person, so the register stays valid when someone changes role.
-        @Schema(description = "Owner, a role rather than a person", requiredMode = Schema.RequiredMode.REQUIRED,
-                example = "CISO")
-        @NotBlank(message = ComplianceRiskConstant.OWNER_ROLE_REQUIRED_MESSAGE)
-        @Size(max = ComplianceRiskConstant.OWNER_ROLE_MAX_LENGTH,
-                message = ComplianceRiskConstant.OWNER_ROLE_SIZE_MESSAGE)
-        String ownerRole,
+        // The member who approves the treatment plan and accepts the residual risk; an active member.
+        @Schema(description = "User id of the owner, an active member of the organization (KAZ_VAL_100); the "
+                + "position shown next to the owner comes from the owner's membership",
+                requiredMode = Schema.RequiredMode.REQUIRED, example = "0e1f2a3b-4c5d-4e6f-9a7b-8c9d0e1f2a3b")
+        @NotNull(message = ComplianceRiskConstant.OWNER_ID_REQUIRED_MESSAGE)
+        UUID ownerId,
 
         // From 1 to 5, before the own controls; a primitive, so a missing or null value is refused with 422,
         // never read as 0.
@@ -137,18 +138,20 @@ public record ComplianceRiskUpdateRequest(
         @NotNull(message = ComplianceRiskConstant.STATUS_REQUIRED_MESSAGE)
         ComplianceRiskStatus status,
 
-        // Draft or approved by the risk owners.
+        // Draft, under review or approved by the risk owners.
         @Schema(description = "Approval", requiredMode = Schema.RequiredMode.REQUIRED, example = "APPROVED")
         @NotNull(message = ComplianceRiskConstant.APPROVAL_REQUIRED_MESSAGE)
         ComplianceRiskApproval approval,
 
-        // Approval date; required when APPROVED, refused when DRAFT.
-        @Schema(description = "Approval date, not in the future; required when APPROVED, refused when DRAFT",
+        // Approval date; required when APPROVED, refused when DRAFT, both or neither when IN_REVIEW.
+        @Schema(description = "Approval date, not in the future; required when APPROVED, refused when DRAFT, "
+                + "both or neither when IN_REVIEW",
                 nullable = true, example = "2026-11-18")
         LocalDate approvedOn,
 
-        // Approvers with their roles; required when APPROVED, refused when DRAFT.
-        @Schema(description = "Approvers with their roles; required when APPROVED, refused when DRAFT",
+        // Approvers with their roles; required when APPROVED, refused when DRAFT, both or neither when IN_REVIEW.
+        @Schema(description = "Approvers with their roles; required when APPROVED, refused when DRAFT, "
+                + "both or neither when IN_REVIEW",
                 nullable = true, example = "Ada Lovelace (CISO) and Grace Hopper (CEO)")
         @Size(max = ComplianceRiskConstant.APPROVED_BY_MAX_LENGTH,
                 message = ComplianceRiskConstant.APPROVED_BY_SIZE_MESSAGE)

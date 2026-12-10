@@ -55,8 +55,9 @@ import com.korur.oba.shrine.identity.enums.UserKind;
  * a run of another agent, a start on a run that is not QUEUED or whose ticket is closed or whose agent
  * is busy, a session call on a run that is not RUNNING, a plan or a pull request report the run may
  * not make, and a retry with nothing to retry. Each refusal is logged before it is thrown. It also decides,
- * without throwing, whether the merge of an agent's pull request moves its ticket to DONE, and whether an
- * assignment of an agent starts a plan run, and logs a merge or an assignment that does not.
+ * without throwing, whether the merge of an agent's pull request moves its ticket to DONE, whether an
+ * assignment of an agent starts a plan run, and whether a push comes from the session of the run that owns its
+ * branch, and logs a merge or an assignment that does not and a push request without a session id.
  */
 @Component
 @RequiredArgsConstructor
@@ -905,6 +906,38 @@ public class AgentRunValidator {
     }
 
     /**
+     * Whether a push to an agent's own branch comes from the session of the run that owns the branch: the run
+     * that opened the pull request on it, whose session keeps watching that pull request after the run ended,
+     * or else the running build run that was served the branch. Every session of an agent sends the same
+     * machine token, so the session id is the only thing that keeps another session of the agent, such as a
+     * plan run's, from pushing there. Not refused with an exception, because the push allowance answers with a
+     * reason instead.
+     *
+     * A request without a session id comes from an oba older than the one that sends it. It is decided as
+     * before while {@link com.korur.oba.apps.kaya.agentwork.properties.AgentRunProperties#isRequireRunSession}
+     * is false, and refused once it is true; it is logged either way, so the switch can wait until the warnings
+     * stop.
+     *
+     * @param sessionId         the session id the push allowance request carried; null when it carried none
+     * @param run               the run that owns the branch, whose {@link AgentRun#getSessionId} the session
+     *                          recorded at its start
+     * @param sessionIdRequired whether a request without a session id is refused
+     * @param repository        the repository of the push, named in the log
+     * @param branch            the branch of the push, named in the log
+     * @return true when the session id is the run's, or is missing while not required; false otherwise
+     */
+    public boolean isPushFromRunSession(String sessionId, AgentRun run, boolean sessionIdRequired, String repository,
+                                        String branch) {
+        // A session that sends its id may push only when it is the session the run recorded at its start.
+        if (sessionId != null) {
+            return sessionId.equals(run.getSessionId());
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.PUSH_WITHOUT_SESSION_ID,
+                run.getOrganizationId(), run.getAgentUserId(), repository, branch, sessionIdRequired);
+        return !sessionIdRequired;
+    }
+
+    /**
      * Whether an assignment of an agent was made by a person: only a person's assignment starts an agent, so
      * agents cannot keep each other busy. An agent's assignment is not refused with an exception, because the
      * ticket change itself stands and only starts nothing; the skip is logged.
@@ -1159,5 +1192,68 @@ public class AgentRunValidator {
         throw new ConflictException(ExceptionDomainKayaError.AGW_RUN_WAITING,
                 Map.of(AgentRunConstant.FIELD_RUN_ID, run.getId().toString(),
                         AgentRunConstant.FIELD_WAITING_FOR_TICKET_ID, run.getWaitingForTicketId().toString()));
+    }
+
+    /**
+     * Refuses the start of a run from another session than the one its fire started, while the check is
+     * required. Every session of an agent calls Kaya with the same machine token, so without this a session
+     * steered by text it read, such as a plan run's, could start the agent's queued build run as itself and then
+     * push as that run, which {@link #isPushFromRunSession} would allow.
+     *
+     * The session reports its id as CLAUDE_CODE_REMOTE_SESSION_ID gives it ({@code cse_<id>}), while the fire
+     * stored it as the routine API answered ({@code session_<id>}), so the two are compared in the fire's form.
+     * That match rests on the Claude Code docs, so a start from another session is allowed and logged while
+     * {@link com.korur.oba.apps.kaya.agentwork.properties.AgentRunProperties#isRequireRunSession} is false; the
+     * warning then shows whether the match holds on real fires before the setting is turned on.
+     *
+     * Every run of a ROUTINE agent is fired through its routine before a session may start it, so a run no fire
+     * named a session for, such as one before its fire's answer is stored or one whose fire was rate limited,
+     * failed or answered without a body, is refused like another session while the check is required; its own
+     * warning shows whether fires store session ids at all. Its real session, if any, waits for the sweep's
+     * refire. Oba runs an {@link AgentFlow#API} agent itself, without a routine, so no fire names a session for
+     * its runs and none is refused. The logs name the run and the agent, never a session id.
+     *
+     * @param agent              the agent that asks, the run's own
+     * @param run                the QUEUED run to start, with {@link AgentRun#getFiredSessionId()}
+     * @param sessionId          the id the starting session reported
+     * @param runSessionRequired whether a start from another session than the fired one is refused
+     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_NOT_FIRED_SESSION} naming the run, when
+     *         another session asks, or no fire named one, while the check is required
+     */
+    public void ensureStartedByFiredSession(User agent, AgentRun run, String sessionId, boolean runSessionRequired) {
+        // No fire names a session for the runs of an agent that Oba runs itself.
+        if (agent.getAgentDetail().getFlow() == AgentFlow.API) {
+            return;
+        }
+        // The session the run's fire started may start it.
+        if (run.getFiredSessionId() != null && run.getFiredSessionId().equals(buildFiredSessionId(sessionId))) {
+            return;
+        }
+        // A run no fire named a session for is logged apart from another session, so the logs show both.
+        if (run.getFiredSessionId() == null) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_WITHOUT_FIRED_SESSION,
+                    run.getId(), run.getAgentUserId(), runSessionRequired);
+        } else {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_NOT_FIRED_SESSION,
+                    run.getId(), run.getAgentUserId(), runSessionRequired);
+        }
+        // While the check is not required, the start goes ahead and the warning above is all that remains.
+        if (!runSessionRequired) {
+            return;
+        }
+        throw new ConflictException(ExceptionDomainKayaError.AGW_RUN_NOT_FIRED_SESSION,
+                Map.of(AgentRunConstant.FIELD_RUN_ID, run.getId().toString()));
+    }
+
+    /**
+     * The session id in the form the routine API names it: {@code cse_<id>} becomes {@code session_<id>}, the
+     * conversion the Claude Code docs give for the session's link. Any other id is returned as it is.
+     */
+    private static String buildFiredSessionId(String sessionId) {
+        if (!sessionId.startsWith(AgentRunConstant.CLOUD_SESSION_ID_PREFIX)) {
+            return sessionId;
+        }
+        return AgentRunConstant.FIRED_SESSION_ID_PREFIX
+                + sessionId.substring(AgentRunConstant.CLOUD_SESSION_ID_PREFIX.length());
     }
 }

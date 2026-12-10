@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { instantSchema } from "@oba/shared/lib/date-schemas";
-import { organizationMemberSchema } from "@oba/shared/features/organizations/schemas";
+import {
+  MemberPositionSchema,
+  organizationMemberSchema,
+} from "@oba/shared/features/organizations/schemas";
 import { userKindFieldsSchema } from "@oba/shared/features/users/schema";
 
 /**
@@ -81,6 +84,16 @@ export const memberGithubLoginRequestSchema = z.object({
   githubLogin: z.string().nullable(),
 });
 
+/**
+ * Body of PUT /organizations/{organizationId}/members/{userId}.
+ * The positions, such as CISO, are stored on that membership only and
+ * replace the ones it held; an empty list removes them all. Each position
+ * is sent once.
+ */
+export const organizationMemberUpdateRequestSchema = z.object({
+  positions: z.array(MemberPositionSchema).max(MemberPositionSchema.options.length),
+});
+
 // ── Form Schemas ────────────────────────────────────────────────────
 
 const optionalText = (max: number, message: string) => z.string().trim().max(max, message);
@@ -144,17 +157,28 @@ export const memberGithubLoginFormSchema = (t: (key: string) => string) =>
       ),
   });
 
+/**
+ * Positions form of a member: any of the fixed positions, none to remove
+ * them all. The picker offers only known positions, so there is nothing
+ * else to check.
+ */
+export const memberPositionsFormSchema = z.object({
+  positions: z.array(MemberPositionSchema),
+});
+
 // ── Response Schemas ────────────────────────────────────────────────
 
 /**
  * A row of GET /organizations/{organizationId}/members as Ulak reads it: the
  * shared member with the kind fields, so a picker of people can leave agents
- * out whatever the list holds, and the person's GitHub login in this
- * organization, null while none is set.
+ * out whatever the list holds, the person's GitHub login in this
+ * organization (null while none is set) and the positions they hold there
+ * (empty while none is set).
  */
 export const organizationMemberRowSchema = organizationMemberSchema.extend({
   ...userKindFieldsSchema.shape,
   githubLogin: z.string().nullable(),
+  positions: z.array(MemberPositionSchema),
 });
 
 /** A row of GET /legal-entities, sorted by short name with case ignored. */
@@ -192,3 +216,5 @@ export type LegalEntityDetail = z.infer<typeof legalEntityDetailSchema>;
 export type OrganizationMemberRow = z.infer<typeof organizationMemberRowSchema>;
 export type MemberGithubLoginRequest = z.infer<typeof memberGithubLoginRequestSchema>;
 export type MemberGithubLoginFormValues = z.infer<ReturnType<typeof memberGithubLoginFormSchema>>;
+export type OrganizationMemberUpdateRequest = z.infer<typeof organizationMemberUpdateRequestSchema>;
+export type MemberPositionsFormValues = z.infer<typeof memberPositionsFormSchema>;

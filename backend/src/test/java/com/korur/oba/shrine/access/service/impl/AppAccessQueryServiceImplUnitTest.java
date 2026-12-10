@@ -400,7 +400,7 @@ class AppAccessQueryServiceImplUnitTest {
         private OrganizationMemberResponse response(UUID userId, String firstName, OrganizationMemberRole role,
                                                     OrganizationMemberStatus status) {
             return new OrganizationMemberResponse(UUID.randomUUID(), userId, firstName + "@example.com", firstName,
-                    "Doe", role, status, UserKind.HUMAN, null, null, null, null);
+                    "Doe", role, status, UserKind.HUMAN, null, null, null, null, null);
         }
 
         @Test

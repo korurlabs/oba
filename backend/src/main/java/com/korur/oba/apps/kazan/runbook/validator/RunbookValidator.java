@@ -84,6 +84,37 @@ public class RunbookValidator {
 
     /**
      * Purpose:
+     * Returns the live runbook of the organization with this ID, locked until the transaction ends, or refuses with
+     * 404.
+     *
+     * Bigger picture:
+     * An edit locks the row before {@link #ensureVersion}, so a second edit based on the same version waits, then
+     * sees the raised version and is refused with 409. Another organization's or a deleted runbook reads as missing, so
+     * its existence does not leak.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @param organizationId the organization of the request
+     * @param runbookId      the runbook ID
+     * @return the locked runbook
+     * @throws NotFoundException if the organization has no live runbook with this ID
+     */
+    public Runbook ensureRunbookExistsForUpdate(UUID organizationId, UUID runbookId) {
+        Optional<Runbook> runbook = runbookRepository.findByIdAndOrganizationIdForUpdate(runbookId, organizationId);
+        // Another organization's runbook reads as missing, so its existence does not leak.
+        if (runbook.isEmpty()) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
+                    RunbookExceptionLogConstant.RUNBOOK_NOT_FOUND, runbookId, organizationId);
+            throw new NotFoundException(ExceptionDomainKazanError.NOT_RUNBOOK_FOUND,
+                    Map.of(RunbookConstant.FIELD_RUNBOOK_ID, runbookId));
+        }
+        return runbook.get();
+    }
+
+    /**
+     * Purpose:
      * Refuses an update based on another version than the stored one, with 409 and the stored version.
      *
      * Bigger picture:

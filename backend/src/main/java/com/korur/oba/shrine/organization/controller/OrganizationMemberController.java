@@ -6,6 +6,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -39,6 +40,7 @@ import com.korur.oba.shrine.organization.constant.controller.OrganizationMemberC
 import com.korur.oba.shrine.organization.constant.controller.OrganizationMemberControllerResponseConstant;
 import com.korur.oba.shrine.organization.dto.request.OrganizationMemberGithubLoginUpdateRequest;
 import com.korur.oba.shrine.organization.dto.request.OrganizationMemberRoleUpdateRequest;
+import com.korur.oba.shrine.organization.dto.request.OrganizationMemberUpdateRequest;
 import com.korur.oba.shrine.organization.dto.response.OrganizationMemberResponse;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
@@ -146,6 +148,51 @@ public class OrganizationMemberController {
 
         // Return a 200 OK response indicating completion.
         return ResponseUtil.ok(OrganizationMemberControllerResponseConstant.RESPONSE_ORGANIZATION_MEMBER_REMOVED);
+    }
+
+    /**
+     * Updates a person's membership of an organization as a full update: the positions the person holds, such as
+     * CISO, are replaced by the given ones, and an empty list clears them. Kazan shows them next to the owner of a
+     * compliance risk and refuses an INTERNAL_AUDITOR as owner or approver, so only a person with ADMIN or OWNER
+     * of this organization updates a membership, it counts in this organization only, and an agent's membership is
+     * never updated this way.
+     *
+     * The handler admits a MEMBER, the role every agent holds, so the service refuses an agent caller as an
+     * agent before it checks for ADMIN.
+     */
+    @PutMapping("/{userId}")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Update organization member")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Malformed request body or a value outside the position list"),
+            @ApiResponse(responseCode = "403", description = "The caller is an agent (AGT_SEC_002), a GUEST (ORG_SEC_003) or a MEMBER (GEN_SEC_003), or not an active member of an active organization"),
+            @ApiResponse(responseCode = "404", description = "Member not found in the organization"),
+            @ApiResponse(responseCode = "422", description = "Missing positions, a null or repeated value, or more than 17 values (GEN_VAL_001), or the member is an agent (AGT_VAL_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<OrganizationMemberResponse>> updateMember(
+            @Parameter(hidden = true) @GetUser User user,
+            @PathVariable UUID organizationId,
+            @PathVariable UUID userId,
+            @RequestBody @Valid OrganizationMemberUpdateRequest request) {
+        // Log the incoming member update request.
+        loggingService.observe(
+                LOG_PREFIX,
+                LogLayer.CONTROLLER,
+                OrganizationMemberControllerLogConstant.ORG_MEMBER_UPDATE_REQUEST);
+
+        // Delegate the member update to the service layer.
+        OrganizationMemberResponse response = organizationMemberService.updateMember(user, organizationId, userId, request);
+
+        // Log the completed member update operation.
+        loggingService.observe(
+                LOG_PREFIX,
+                LogLayer.CONTROLLER,
+                OrganizationMemberControllerLogConstant.ORG_MEMBER_UPDATE_REQUEST_COMPLETED);
+
+        // Return a 200 OK response with the updated member payload.
+        return ResponseUtil.ok(OrganizationMemberControllerResponseConstant.RESPONSE_ORGANIZATION_MEMBER_UPDATED, response);
     }
 
     /**

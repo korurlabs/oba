@@ -16,15 +16,16 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementCon
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskVulnerabilityResponse;
 import com.korur.oba.apps.kazan.compliance.service.impl.ComplianceRiskQueryServiceImpl;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
 
 /**
  * Purpose:
- * Holds the links and last editors of a set of risks, grouped by risk ID.
+ * Holds the links, last editors and owners of a set of risks, grouped by risk ID.
  *
  * Bigger picture:
  * Read once by {@link ComplianceRiskQueryServiceImpl} for a list or a detail, so a row
  * and a detail always show the same assets, controls, requirements, vulnerabilities and
- * editor. The controls are the risk's own links; the requirements are derived from them.
+ * editor and owner. The controls are the risk's own links; the requirements are derived from them.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -35,7 +36,9 @@ import com.korur.oba.shrine.identity.entity.User;
  * @param requirements    the distinct requirements met by each risk's controls, per risk ID, in framework and
  *                        document order
  * @param vulnerabilities the vulnerability summaries per risk ID, by vulnerability number
- * @param users           the last editors by user ID
+ * @param users           the last editors and the owners by user ID
+ * @param ownerPositions  the positions the owners hold in the organization by user ID, each in the order of the
+ *                        position list; an owner without one is absent
  */
 public record ComplianceRiskLinksInternal(
 
@@ -51,7 +54,10 @@ public record ComplianceRiskLinksInternal(
         // The vulnerabilities each risk cites, per risk ID, by vulnerability number.
         Map<UUID, List<ComplianceRiskVulnerabilityResponse>> vulnerabilities,
 
-        // The last editors of the risks, by user ID.
-        Map<UUID, User> users
+        // The last editors and the owners of the risks, by user ID.
+        Map<UUID, User> users,
+
+        // The positions the owners hold in the organization, by user ID; an owner without a position is absent.
+        Map<UUID, List<OrganizationMemberPosition>> ownerPositions
 ) {
 }

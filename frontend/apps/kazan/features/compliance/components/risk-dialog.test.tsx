@@ -13,6 +13,7 @@ const actualDialog = { ...(await import("@/components/ui/dialog")) };
 const actualRisks = { ...(await import("../hooks/use-risks")) };
 const actualAssetPicker = { ...(await import("../hooks/use-asset-picker")) };
 const actualControls = { ...(await import("../hooks/use-controls")) };
+const actualMembers = { ...(await import("@/features/users/hooks/use-organization-members")) };
 const actualVulnerabilities = {
   ...(await import("@/features/vulnerabilities/hooks/use-vulnerabilities")),
 };
@@ -73,11 +74,22 @@ mock.module("@/features/vulnerabilities/hooks/use-vulnerabilities", () => ({
   ...actualVulnerabilities,
   useVulnerabilities: emptyQuery,
 }));
+// The organization's members the owner picker offers; a failure shows the picker's error.
+let membersFail = false;
+mock.module("@/features/users/hooks/use-organization-members", () => ({
+  ...actualMembers,
+  useOrganizationMembers: () => ({
+    ...emptyQuery(),
+    isError: membersFail,
+    data: membersFail ? undefined : { success: true, message: "ok", data: [] },
+  }),
+}));
 afterAll(() => {
   mock.module("@/components/ui/dialog", () => actualDialog);
   mock.module("../hooks/use-risks", () => actualRisks);
   mock.module("../hooks/use-asset-picker", () => actualAssetPicker);
   mock.module("../hooks/use-controls", () => actualControls);
+  mock.module("@/features/users/hooks/use-organization-members", () => actualMembers);
   mock.module("@/features/vulnerabilities/hooks/use-vulnerabilities", () => actualVulnerabilities);
 });
 
@@ -93,7 +105,8 @@ function makeRisk(overrides: Partial<RiskDetailResponse> = {}): RiskDetailRespon
     title: "Leaked deploy key",
     category: "Access",
     description: null,
-    ownerRole: "CISO",
+    owner: { id: "0b6d2f4e-1c3a-4e5b-8f9a-1d2c3b4a5e6f", firstName: "Grace", lastName: "Hopper" },
+    ownerPositions: ["CISO"],
     likelihood: 3,
     impact: 4,
     score: 12,
@@ -113,6 +126,10 @@ function makeRisk(overrides: Partial<RiskDetailResponse> = {}): RiskDetailRespon
     assetIds: ["asset-1"],
     controlIds: [],
     vulnerabilityIds: [],
+    lastReviewedOn: null,
+    nextReviewOn: null,
+    reviewOverdue: true,
+    reviews: [],
     updatedById: null,
     updatedByFirstName: null,
     updatedByLastName: null,
@@ -170,6 +187,32 @@ describe("RiskDialog approval fields", () => {
     expect(html).toContain(fields.approvedByHint);
     expect(html).toContain("2026-12-01");
     expect(html).toContain("CISO and CEO");
+    expect(requiredMarkBefore(html, fields.approvedOn)).toBe(true);
+  });
+});
+
+/** True when the field labelled `label` carries the required mark. */
+function requiredMarkBefore(html: string, label: string): boolean {
+  const labelAt = html.indexOf(label);
+  return html.slice(labelAt, html.indexOf("<input", labelAt)).includes("text-destructive");
+}
+
+describe("RiskDialog approval fields in review", () => {
+  test("a risk in review shows the last approval, without requiring it", () => {
+    const html = render(
+      makeRisk({ approval: "IN_REVIEW", approvedOn: "2026-12-01", approvedBy: "CISO and CEO" })
+    );
+    expect(html).toContain(fields.approvedOn);
+    expect(html).toContain(fields.approvedByHint);
+    expect(html).toContain("2026-12-01");
+    expect(html).toContain("CISO and CEO");
+    expect(requiredMarkBefore(html, fields.approvedOn)).toBe(false);
+  });
+
+  test("a risk in review without an approval shows both fields empty", () => {
+    const html = render(makeRisk({ approval: "IN_REVIEW" }));
+    expect(html).toContain(fields.approvedOn);
+    expect(html).toContain(fields.approvedByHint);
   });
 });
 
@@ -224,5 +267,27 @@ describe("RiskDialog derived requirements", () => {
 
   test("a risk without derived requirements shows no such section", () => {
     expect(render(makeRisk())).not.toContain(fields.derivedRequirements);
+  });
+});
+
+describe("RiskDialog owner", () => {
+  test("a new risk picks its owner from the members, required", () => {
+    const html = render();
+    expect(html).toContain(fields.owner);
+    expect(html).toContain(fields.ownerHint);
+    expect(html).not.toContain("ownerRole");
+  });
+
+  test("an edit shows the saved owner by name while the members have not loaded", () => {
+    expect(render(makeRisk())).toContain("Grace Hopper");
+  });
+
+  test("members that cannot be loaded show the picker's error with a retry", () => {
+    membersFail = true;
+    try {
+      expect(render()).toContain(en.compliance.register.pickerError);
+    } finally {
+      membersFail = false;
+    }
   });
 });

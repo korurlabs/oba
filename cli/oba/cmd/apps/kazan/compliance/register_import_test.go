@@ -109,7 +109,7 @@ func TestImportWithoutATerminalOrYesWritesNothing(t *testing.T) {
 	assetsPath := writeFile(t, "assets.csv", "key,name,category,owner_role,confidentiality,integrity,availability\n"+
 		"BM-04,Cloud environment,Third-party service,CISO,High,High,High\n")
 	risksPath := writeFile(t, "risks.csv", riskCSVHeader+
-		"R-01,Single source,Configuration,CISO,4,4,16,REDUCTION,CONTROLLED,MEDIUM,DRAFT,,,,BM-03,KCTL-01,,\n")
+		"R-01,Single source,Configuration,"+idOwner+",4,4,16,REDUCTION,CONTROLLED,MEDIUM,DRAFT,,,,BM-03,KCTL-01,,\n")
 	for _, args := range [][]string{
 		{"kazan", "compliance", "asset", "import", assetsPath},
 		{"kazan", "compliance", "risk", "import", risksPath},
@@ -178,7 +178,7 @@ func TestAssetImportRefusesAnAssetWithoutTheNote(t *testing.T) {
 	assertOnlyReads(t, api.Calls())
 }
 
-const riskCSVHeader = "kalkan_id,title,category,owner_role,likelihood,impact,score,treatment,status,residual_level,approval," +
+const riskCSVHeader = "kalkan_id,title,category,owner,likelihood,impact,score,treatment,status,residual_level,approval," +
 	"approved_on,approved_by,acceptance_justification,assets,controls,description,treatment_plan\n"
 
 // riskImportAPI serves the assets imported from BM-03 and BM-04, the risk imported from R-01 and
@@ -189,9 +189,10 @@ func riskImportAPI(t *testing.T) (*clitest.MockAPI, string) {
 	api.Respond("GET "+risksURL, http.StatusOK, data(noted(krsk01JSON, "R-01")))
 	api.Respond("GET "+assetsURL, http.StatusOK, data(noted(aksJSON, "BM-03"), noted(cloudJSON, "BM-04")))
 	api.Respond("GET "+controlsURL, http.StatusOK, controlsJSON)
+	api.Respond("GET "+membersURL, http.StatusOK, membersJSON)
 	path := writeFile(t, "risks.csv", riskCSVHeader+
-		"R-01,Single source,Configuration,CISO,4,4,16,REDUCTION,CONTROLLED,MEDIUM,DRAFT,,,,BM-03,KCTL-01,,\n"+
-		"R-02,Backups untested,Operations,CISO,3,5,15,REDUCTION,OPEN,,DRAFT,,,,BM-04;BM-03,KCTL-02,,\n")
+		"R-01,Single source,Configuration,ciso@example.com,4,4,16,REDUCTION,CONTROLLED,MEDIUM,DRAFT,,,,BM-03,KCTL-01,,\n"+
+		"R-02,Backups untested,Operations,ciso@example.com,3,5,15,REDUCTION,OPEN,,DRAFT,,,,BM-04;BM-03,KCTL-02,,\n")
 	return api, path
 }
 
@@ -219,8 +220,12 @@ func TestRiskImportMapsAssetLinksAndCreatesInOrder(t *testing.T) {
 	}
 	post := api.Request("POST " + risksURL).Body
 	if !strings.Contains(post, `"assetIds":["`+idCloud+`","`+idAKS+`"]`) || !strings.Contains(post, `"likelihood":3`) ||
-		!strings.Contains(post, `"description":"Kalkan: R-02"`) {
+		!strings.Contains(post, `"description":"Kalkan: R-02"`) || !strings.Contains(post, `"ownerId":"`+idOwner+`"`) {
 		t.Errorf("POST body = %s", post)
+	}
+	// Both rows name the same owner, so the members are read once.
+	if n := strings.Count(strings.Join(api.Calls(), "\n"), "GET "+membersURL); n != 1 {
+		t.Errorf("%d member reads, want 1: %v", n, api.Calls())
 	}
 	put := api.Request("PUT " + risksURL + "/k5").Body
 	for _, s := range []string{`"title":"Backups untested"`, `"assetIds":["` + idCloud + `","` + idAKS + `"]`,
@@ -247,7 +252,7 @@ func TestRiskImportDryRunWritesNothing(t *testing.T) {
 func TestRiskImportRerunChangesNothing(t *testing.T) {
 	api, path := riskImportAPI(t)
 	krsk05 := `{"id":"k5","key":"KRSK-05","number":5,"title":"Backups untested","category":"Operations",` +
-		`"description":"Kalkan: R-02","ownerRole":"CISO","likelihood":3,"impact":5,"score":15,"level":"HIGH",` +
+		`"description":"Kalkan: R-02",` + riskOwnerJSON + `"likelihood":3,"impact":5,"score":15,"level":"HIGH",` +
 		`"treatment":"REDUCTION","residualLevel":null,"status":"OPEN","approval":"DRAFT","approvedOn":null,"approvedBy":null,` +
 		`"assets":[{"id":"` + idAKS + `","key":"KAST-03"},{"id":"` + idCloud + `","key":"KAST-04"}],` +
 		`"requirements":[{"id":"` + idA813 + `","code":"A.8.13"}],` +
@@ -272,9 +277,9 @@ func TestRiskImportRerunChangesNothing(t *testing.T) {
 func TestRiskImportUnknownAssetKeyFailsTheDryRun(t *testing.T) {
 	api, _ := riskImportAPI(t)
 	path := writeFile(t, "risks.csv", riskCSVHeader+
-		"R-01,No asset,Configuration,CISO,4,4,16,REDUCTION,OPEN,,DRAFT,,,,,KCTL-01,,\n"+
-		"R-03,Unknown asset,Configuration,CISO,4,4,16,REDUCTION,OPEN,,DRAFT,,,,BM-03;BM-99,KCTL-01,,\n"+
-		"R-04,Partial key,Configuration,CISO,4,4,16,REDUCTION,OPEN,,DRAFT,,,,BM-03,KCTL-1,,\n")
+		"R-01,No asset,Configuration,ciso@example.com,4,4,16,REDUCTION,OPEN,,DRAFT,,,,,KCTL-01,,\n"+
+		"R-03,Unknown asset,Configuration,ciso@example.com,4,4,16,REDUCTION,OPEN,,DRAFT,,,,BM-03;BM-99,KCTL-01,,\n"+
+		"R-04,Partial key,Configuration,ciso@example.com,4,4,16,REDUCTION,OPEN,,DRAFT,,,,BM-03,KCTL-1,,\n")
 	_, _, err := runCLI(t, "", "kazan", "compliance", "risk", "import", path, "--dry-run")
 	if err == nil || !strings.Contains(err.Error(), "line 2: R-01: a risk needs at least one asset") ||
 		!strings.Contains(err.Error(), `line 3: R-03: asset BM-99 is not imported: no asset has the note "Kalkan: BM-99"`) ||

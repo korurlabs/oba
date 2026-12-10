@@ -44,7 +44,8 @@ class AgentRoutineFireRecorderUnitTest {
         when(agentRoutineRepository.findById(routine.getId())).thenReturn(Optional.of(routine));
 
         agentRoutineFireRecorder.record(routine.getId(),
-                new RoutineFireResult(RoutineFireStatus.FIRED, 200, "https://claude.ai/code/session_01"), FIRED_AT);
+                new RoutineFireResult(RoutineFireStatus.FIRED, 200, "session_01", "https://claude.ai/code/session_01"),
+                FIRED_AT);
 
         assertEquals(FIRED_AT, routine.getLastFiredAt());
         assertEquals(RoutineFireStatus.FIRED, routine.getLastFireStatus());

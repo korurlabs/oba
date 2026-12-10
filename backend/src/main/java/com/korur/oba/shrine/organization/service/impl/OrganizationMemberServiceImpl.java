@@ -10,8 +10,10 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -38,8 +40,10 @@ import com.korur.oba.shrine.identity.repository.UserRepository;
 import com.korur.oba.shrine.organization.constant.service.OrganizationMemberServiceLogConstant;
 import com.korur.oba.shrine.organization.dto.request.OrganizationMemberGithubLoginUpdateRequest;
 import com.korur.oba.shrine.organization.dto.request.OrganizationMemberRoleUpdateRequest;
+import com.korur.oba.shrine.organization.dto.request.OrganizationMemberUpdateRequest;
 import com.korur.oba.shrine.organization.dto.response.OrganizationMemberResponse;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 import com.korur.oba.shrine.organization.event.AccessRevokedEvent;
@@ -315,6 +319,59 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
         auditGithubLoginChange(actor, organizationId, saved.getId(), oldLogin, githubLogin);
 
         return organizationMemberMapper.toResponse(saved);
+    }
+
+    @Override
+    @Transactional
+    public OrganizationMemberResponse updateMember(User actor, UUID organizationId, UUID userId,
+            OrganizationMemberUpdateRequest request) {
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                OrganizationMemberServiceLogConstant.ORG_MEMBER_UPDATING,
+                organizationId, userId, actor.getId());
+
+        // Refuse an agent caller before the role check, so it is refused as an agent whatever role it holds.
+        agentValidator.ensureCallerIsNotAgent(actor, AgentConstant.ACTION_MEMBER_UPDATE);
+        // Only an administrator updates a membership.
+        organizationValidator.ensureMemberRoleAtLeast(organizationId, actor.getId(), OrganizationMemberRole.ADMIN);
+        // The person must be a member of this organization.
+        OrganizationMember member = organizationValidator.ensureMemberExists(organizationId, userId);
+        // Only a person holds a position, since only a person owns a risk.
+        agentValidator.ensureTargetIsNotAgent(member.getUser(), AgentConstant.ACTION_MEMBER_UPDATE);
+
+        // Keep the old positions for the audit entry, in the order of the position list.
+        List<OrganizationMemberPosition> oldPositions = organizationMemberMapper.toPositionsInOrder(member.getPositions());
+        // Apply the full update: the request names every position the person holds, and an empty list clears them.
+        organizationMemberMapper.updateEntity(member, request);
+        OrganizationMember saved = organizationMemberRepository.save(member);
+        // The new positions in the order of the position list, for the audit entry.
+        List<OrganizationMemberPosition> newPositions = organizationMemberMapper.toPositionsInOrder(saved.getPositions());
+
+        // Audit the change, so every position shown next to a risk owner names who set it.
+        auditService.log(auditLogMapper.toRequest(organizationId, actor.getId(),
+                OrganizationMemberServiceLogConstant.AUDIT_ACTION_MEMBER_UPDATED,
+                OrganizationMemberServiceLogConstant.AUDIT_ENTITY_TYPE, saved.getId(),
+                positionValues(oldPositions), positionValues(newPositions)));
+        // Log the outcome.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                OrganizationMemberServiceLogConstant.ORG_MEMBER_UPDATED,
+                organizationId, saved.getId(), newPositions.size());
+
+        return organizationMemberMapper.toResponse(saved);
+    }
+
+    /**
+     * The audit values of a member's positions: the positions by name, an empty list when none is held, so the entry
+     * shows cleared positions as well as set ones.
+     */
+    private static Map<String, Object> positionValues(List<OrganizationMemberPosition> positions) {
+        List<String> positionNames = new ArrayList<>();
+        // Store each position by its name, the value the position list and the API use.
+        for (OrganizationMemberPosition position : positions) {
+            positionNames.add(position.name());
+        }
+        Map<String, Object> values = new HashMap<>();
+        values.put(OrganizationMemberServiceLogConstant.AUDIT_FIELD_POSITIONS, positionNames);
+        return values;
     }
 
     /**

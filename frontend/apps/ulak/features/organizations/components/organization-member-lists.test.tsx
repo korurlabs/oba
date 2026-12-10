@@ -22,6 +22,7 @@ const actualInvitationColumns = { ...(await import("../hooks/use-invitation-colu
 const actualTable = { ...(await import("@/components/data-table")) };
 const actualDialog = { ...(await import("./create-organization-invitation-dialog")) };
 const actualLoginDialog = { ...(await import("./member-github-login-dialog")) };
+const actualPositionDialog = { ...(await import("./member-positions-dialog")) };
 
 const mutation = { isPending: false, mutate: () => undefined };
 
@@ -40,6 +41,7 @@ mock.module("../hooks/use-organization-members", () => ({
   useUpdateMemberStatus: () => mutation,
   useRemoveMember: () => mutation,
   useUpdateMemberGithubLogin: () => mutation,
+  useUpdateMember: () => mutation,
 }));
 mock.module("../hooks/use-invitations", () => ({
   ...actualInvitations,
@@ -74,6 +76,10 @@ mock.module("./member-github-login-dialog", () => ({
   ...actualLoginDialog,
   MemberGithubLoginDialog: () => <p>github-login-dialog</p>,
 }));
+mock.module("./member-positions-dialog", () => ({
+  ...actualPositionDialog,
+  MemberPositionsDialog: () => <p>positions-dialog</p>,
+}));
 
 afterAll(() => {
   mock.module("next-intl", () => actualIntl);
@@ -85,6 +91,7 @@ afterAll(() => {
   mock.module("@/components/data-table", () => actualTable);
   mock.module("./create-organization-invitation-dialog", () => actualDialog);
   mock.module("./member-github-login-dialog", () => actualLoginDialog);
+  mock.module("./member-positions-dialog", () => actualPositionDialog);
 });
 
 const { MembersTab } = await import("./organization-members-tab");
@@ -136,6 +143,8 @@ describe("MembersTab", () => {
   test("only an OWNER or ADMIN gets the GitHub login dialog", () => {
     expect(renderMembers(true)).toContain("github-login-dialog");
     expect(renderMembers(false)).not.toContain("github-login-dialog");
+    expect(renderMembers(true)).toContain("positions-dialog");
+    expect(renderMembers(false)).not.toContain("positions-dialog");
   });
 
   test("an OWNER or ADMIN gets the search, the filter and the invite button", () => {

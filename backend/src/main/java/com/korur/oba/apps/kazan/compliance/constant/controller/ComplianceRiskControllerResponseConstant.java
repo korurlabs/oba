@@ -44,6 +44,9 @@ public final class ComplianceRiskControllerResponseConstant {
     // Returned after a risk is updated.
     public static final String RESPONSE_RISK_UPDATED = "Risk updated successfully";
 
+    // Returned after a review of a risk is recorded.
+    public static final String RESPONSE_RISK_REVIEWED = "Risk review recorded successfully";
+
     // Returned after a risk is deleted.
     public static final String RESPONSE_RISK_DELETED = "Risk deleted successfully";
 }

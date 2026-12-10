@@ -20,6 +20,7 @@ import type {
   RiskListResponse,
   RiskListParams,
   RiskCreateRequest,
+  RiskReviewCreateRequest,
   RiskUpdateRequest,
   PolicyDetailResponse,
   PolicyListResponse,
@@ -254,6 +255,18 @@ export async function createRisk(data: RiskCreateRequest) {
 export async function updateRisk(riskId: string, data: RiskUpdateRequest) {
   const res = await api.put<ApiResponse<RiskDetailResponse>>(
     API_ROUTES.compliance.riskDetail(riskId),
+    data
+  );
+  return res.data;
+}
+
+/**
+ * Records a review of the risk, based on the version it was recorded on, and
+ * answers the risk with its new approval, review dates and history.
+ */
+export async function reviewRisk(riskId: string, data: RiskReviewCreateRequest) {
+  const res = await api.post<ApiResponse<RiskDetailResponse>>(
+    API_ROUTES.compliance.riskReviews(riskId),
     data
   );
   return res.data;

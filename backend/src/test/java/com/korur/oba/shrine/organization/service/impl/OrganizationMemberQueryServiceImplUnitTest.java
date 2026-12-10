@@ -1,6 +1,7 @@
 package com.korur.oba.shrine.organization.service.impl;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -15,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -26,6 +28,7 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -33,9 +36,11 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
+import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberPositionProjection;
 import com.korur.oba.shrine.organization.dto.response.OrganizationMemberResponse;
 import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 import com.korur.oba.shrine.organization.mapper.OrganizationMemberMapper;
@@ -83,7 +88,7 @@ class OrganizationMemberQueryServiceImplUnitTest {
             member.setId(memberId);
 
             OrganizationMemberResponse expectedResponse = new OrganizationMemberResponse(
-                    memberId, userId, "user@example.com", null, null, OrganizationMemberRole.MEMBER, OrganizationMemberStatus.ACTIVE, UserKind.HUMAN, null, null, null, null);
+                    memberId, userId, "user@example.com", null, null, OrganizationMemberRole.MEMBER, OrganizationMemberStatus.ACTIVE, UserKind.HUMAN, null, null, null, null, null);
 
             when(organizationMemberRepository.findByOrganization_Id(organizationId)).thenReturn(List.of(member));
             when(organizationMemberMapper.toResponse(member)).thenReturn(expectedResponse);
@@ -113,10 +118,10 @@ class OrganizationMemberQueryServiceImplUnitTest {
             agentMember.setId(UUID.fromString("00000000-0000-0000-0000-000000000000"));
             OrganizationMemberResponse earlierResponse = new OrganizationMemberResponse(earlier.getId(),
                     person.getId(), "a@example.com", null, null, OrganizationMemberRole.MEMBER,
-                    OrganizationMemberStatus.ACTIVE, UserKind.HUMAN, null, null, null, null);
+                    OrganizationMemberStatus.ACTIVE, UserKind.HUMAN, null, null, null, null, null);
             OrganizationMemberResponse laterResponse = new OrganizationMemberResponse(later.getId(),
                     person.getId(), "b@example.com", null, null, OrganizationMemberRole.MEMBER,
-                    OrganizationMemberStatus.ACTIVE, UserKind.HUMAN, null, null, null, null);
+                    OrganizationMemberStatus.ACTIVE, UserKind.HUMAN, null, null, null, null, null);
             when(organizationMemberRepository.findByOrganization_Id(organizationId))
                     .thenReturn(List.of(later, agentMember, earlier));
             when(organizationMemberMapper.toResponse(earlier)).thenReturn(earlierResponse);
@@ -308,6 +313,59 @@ class OrganizationMemberQueryServiceImplUnitTest {
 
             assertTrue(organizationMemberQueryServiceImpl.findMemberByGithubLogin(organizationId, "octocat")
                     .isEmpty());
+        }
+    }
+
+    @Nested
+    @DisplayName("findPositionsByUserIds: reads the positions of several users in one query")
+    class FindPositionsByUserIds {
+
+        private OrganizationMemberPositionProjection row(UUID userId, OrganizationMemberPosition position) {
+            OrganizationMemberPositionProjection row = mock(OrganizationMemberPositionProjection.class);
+            when(row.getUserId()).thenReturn(userId);
+            when(row.getPosition()).thenReturn(position);
+            return row;
+        }
+
+        @Test
+        @DisplayName("Each user is read once and each user's positions follow the order of the position list")
+        void ownersNamedTwice_readsEachOnceAndListsTheirPositionsInOrder() {
+            // Arrange: the database returns the DPO row of the first user before the CISO row.
+            UUID organizationId = UUID.randomUUID();
+            UUID cisoId = UUID.randomUUID();
+            UUID ctoId = UUID.randomUUID();
+            List<OrganizationMemberPositionProjection> rows = List.of(
+                    row(cisoId, OrganizationMemberPosition.DPO),
+                    row(ctoId, OrganizationMemberPosition.CTO),
+                    row(cisoId, OrganizationMemberPosition.CISO));
+            when(organizationMemberRepository.findPositionsByUserIds(eq(organizationId), anyCollection()))
+                    .thenReturn(rows);
+
+            // Act
+            Map<UUID, List<OrganizationMemberPosition>> positions =
+                    organizationMemberQueryServiceImpl.findPositionsByUserIds(organizationId,
+                            List.of(cisoId, ctoId, cisoId));
+
+            // Assert
+            assertEquals(Map.of(
+                    cisoId, List.of(OrganizationMemberPosition.CISO, OrganizationMemberPosition.DPO),
+                    ctoId, List.of(OrganizationMemberPosition.CTO)), positions);
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<Collection<UUID>> userIds = ArgumentCaptor.forClass(Collection.class);
+            verify(organizationMemberRepository).findPositionsByUserIds(eq(organizationId), userIds.capture());
+            assertEquals(2, userIds.getValue().size());
+        }
+
+        @Test
+        @DisplayName("No users means no positions and no query")
+        void noUsers_readsNothingWithoutAQuery() {
+            // Act
+            Map<UUID, List<OrganizationMemberPosition>> positions =
+                    organizationMemberQueryServiceImpl.findPositionsByUserIds(UUID.randomUUID(), List.of());
+
+            // Assert
+            assertTrue(positions.isEmpty());
+            verifyNoInteractions(organizationMemberRepository);
         }
     }
 }

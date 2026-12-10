@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -116,7 +118,62 @@ func TestRepositoryCreated_unmarshalRejectsAMalformedAnswer(t *testing.T) {
 }
 
 func TestRepositoryCodes_matchKaya(t *testing.T) {
-	if CodeRepositoryExists != "KAY_VAL_019" || CodeNothingApproved != "KAY_CFG_038" {
+	if CodeRepositoryExists != "KAY_VAL_019" || CodeNothingApproved != "KAY_CFG_038" || CodeNotFound != "KAY_NF_001" ||
+		CodePackNameTaken != "KAY_CFG_008" || CodeCompositionInvalid != "KAY_CFG_001" || CodePathConflict != "KAY_CFG_003" {
 		t.Fatalf("codes = %q, %q", CodeRepositoryExists, CodeNothingApproved)
+	}
+}
+
+func TestRepositoryPacks_readsThePackListOfTheRepository(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/kaya/repositories/r1/packs" || r.Header.Get(HeaderOrganizationID) != "org-1" {
+			t.Errorf("%s %s headers %v", r.Method, r.URL.Path, r.Header)
+		}
+		_, _ = w.Write([]byte(`{"success":true,"data":{"repositoryId":"r1","release":null,"packs":[
+			{"id":"p1","name":"base","required":true,"rootPath":null},{"id":"p2","name":"kagi","required":false,"rootPath":"projects/kagi"}]}}`))
+	}))
+	defer server.Close()
+
+	got, err := New(server.URL, "org-1", tokenFunc).RepositoryPacks(context.Background(), "r1")
+
+	want := RepositoryPacks{RepositoryID: "r1", Packs: []RepositoryPackEntry{
+		{ID: "p1", Name: "base", Required: true}, {ID: "p2", Name: "kagi", RootPath: "projects/kagi"}}}
+	if err != nil || !strings.Contains(string(got.Answer), `"projects/kagi"`) {
+		t.Fatalf("packs = %+v, err = %v", got, err)
+	}
+	if got.Answer = nil; !reflect.DeepEqual(got, want) {
+		t.Fatalf("packs = %+v, want %+v", got, want)
+	}
+}
+
+func TestReplaceRepositoryPacks_putsTheItemsInOrderAndAnEmptyListForNil(t *testing.T) {
+	folder := "apps/web"
+	cases := []struct {
+		items []RepositoryPackItem
+		want  string
+	}{
+		{[]RepositoryPackItem{{PackID: "p2"}, {PackID: "p1", RootPath: &folder}},
+			`{"packs":[{"packId":"p2","rootPath":null},{"packId":"p1","rootPath":"apps/web"}]}`},
+		{nil, `{"packs":[]}`},
+	}
+	for _, tc := range cases {
+		var sent []byte
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodPut || r.URL.Path != "/kaya/repositories/r1/packs" {
+				t.Errorf("%s %s", r.Method, r.URL.Path)
+			}
+			sent, _ = io.ReadAll(r.Body)
+			_, _ = w.Write([]byte(`{"success":true,"data":{"repositoryId":"r1","packs":[],"release":{"number":4}}}`))
+		}))
+
+		got, err := New(server.URL, "org-1", tokenFunc).ReplaceRepositoryPacks(context.Background(), "r1", tc.items)
+
+		server.Close()
+		if err != nil || got.Release == nil || got.Release.Number != 4 {
+			t.Fatalf("answer = %+v, err = %v", got, err)
+		}
+		if string(sent) != tc.want {
+			t.Errorf("body = %s, want %s", sent, tc.want)
+		}
 	}
 }

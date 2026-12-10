@@ -4,6 +4,7 @@ package com.korur.oba.shrine.organization.service.impl;
 import org.springframework.context.ApplicationEventPublisher;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -20,8 +21,10 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -35,6 +38,7 @@ import static org.mockito.Mockito.when;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -64,9 +68,11 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
 import com.korur.oba.shrine.organization.constant.service.OrganizationMemberServiceLogConstant;
 import com.korur.oba.shrine.organization.dto.request.OrganizationMemberGithubLoginUpdateRequest;
 import com.korur.oba.shrine.organization.dto.request.OrganizationMemberRoleUpdateRequest;
+import com.korur.oba.shrine.organization.dto.request.OrganizationMemberUpdateRequest;
 import com.korur.oba.shrine.organization.dto.response.OrganizationMemberResponse;
 import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 import com.korur.oba.shrine.organization.event.AccessRevokedEvent;
@@ -209,7 +215,7 @@ class OrganizationMemberServiceImplUnitTest {
             OrganizationMemberRoleUpdateRequest request = new OrganizationMemberRoleUpdateRequest(OrganizationMemberRole.ADMIN);
 
             OrganizationMemberResponse expectedResponse = new OrganizationMemberResponse(
-                    memberId, targetUserId, "target@example.com", null, null, OrganizationMemberRole.ADMIN, OrganizationMemberStatus.ACTIVE, UserKind.HUMAN, null, null, null, null);
+                    memberId, targetUserId, "target@example.com", null, null, OrganizationMemberRole.ADMIN, OrganizationMemberStatus.ACTIVE, UserKind.HUMAN, null, null, null, null, null);
 
             when(organizationValidator.ensureMemberExists(organizationId, targetUserId))
                     .thenReturn(targetMember);
@@ -1172,7 +1178,7 @@ class OrganizationMemberServiceImplUnitTest {
             when(organizationMemberRepository.saveAndFlush(personMember)).thenReturn(personMember);
             OrganizationMemberResponse expected = new OrganizationMemberResponse(personMember.getId(), person.getId(),
                     "person@example.com", null, null, OrganizationMemberRole.MEMBER, OrganizationMemberStatus.ACTIVE,
-                    UserKind.HUMAN, null, null, null, "octocat");
+                    UserKind.HUMAN, null, null, null, "octocat", null);
             when(organizationMemberMapper.toResponse(personMember)).thenReturn(expected);
 
             OrganizationMemberResponse result = organizationMemberServiceImpl.updateMemberGithubLogin(admin,
@@ -1284,6 +1290,131 @@ class OrganizationMemberServiceImplUnitTest {
             verify(organizationValidator)
                     .ensureNoGithubLoginConflict(violation, organizationId, "octocat", personMember.getId());
             verifyNoInteractions(auditService);
+        }
+    }
+
+    @Nested
+    @DisplayName("updateMember: an administrator updates a person's membership")
+    class UpdateMember {
+
+        private final UUID organizationId = UUID.randomUUID();
+
+        private User admin;
+
+        private User person;
+
+        private OrganizationMember personMember;
+
+        @BeforeEach
+        void setUpPerson() {
+            admin = User.builder().id(UUID.randomUUID()).kind(UserKind.HUMAN).build();
+            person = User.builder().id(UUID.randomUUID()).kind(UserKind.HUMAN).build();
+            personMember = OrganizationMember.builder()
+                    .user(person)
+                    .role(OrganizationMemberRole.MEMBER)
+                    .status(OrganizationMemberStatus.ACTIVE)
+                    .build();
+            personMember.setId(UUID.randomUUID());
+        }
+
+        /** Lets the mocked mapper apply the request's positions the way the full update does. */
+        private void applyPositionsOnUpdate(OrganizationMemberUpdateRequest request) {
+            doAnswer(invocation -> {
+                personMember.getPositions().clear();
+                personMember.getPositions().addAll(request.positions());
+                return null;
+            }).when(organizationMemberMapper).updateEntity(personMember, request);
+        }
+
+        @Test
+        @DisplayName("The mapper applies the request as a full update, the audit lists the old and the new positions "
+                + "in the order of the position list, and the member is returned")
+        void newPositions_appliedThroughTheMapperAuditsAndReturnsTheMember() {
+            // Arrange: a person who is the CTO becomes DPO and CISO.
+            personMember.getPositions().add(OrganizationMemberPosition.CTO);
+            OrganizationMemberUpdateRequest request = new OrganizationMemberUpdateRequest(
+                    List.of(OrganizationMemberPosition.DPO, OrganizationMemberPosition.CISO));
+            when(organizationValidator.ensureMemberExists(organizationId, person.getId())).thenReturn(personMember);
+            when(organizationMemberMapper.toPositionsInOrder(any())).thenCallRealMethod();
+            applyPositionsOnUpdate(request);
+            stubAuditLogMapper();
+            when(organizationMemberRepository.save(personMember)).thenReturn(personMember);
+            OrganizationMemberResponse expected = new OrganizationMemberResponse(personMember.getId(), person.getId(),
+                    "person@example.com", null, null, OrganizationMemberRole.MEMBER, OrganizationMemberStatus.ACTIVE,
+                    UserKind.HUMAN, null, null, null, null,
+                    List.of(OrganizationMemberPosition.CISO, OrganizationMemberPosition.DPO));
+            when(organizationMemberMapper.toResponse(personMember)).thenReturn(expected);
+
+            // Act
+            OrganizationMemberResponse result = organizationMemberServiceImpl.updateMember(admin,
+                    organizationId, person.getId(), request);
+
+            // Assert: the mapper applied the request, and the audit names the old and the new positions.
+            assertEquals(expected, result);
+            verify(organizationMemberMapper).updateEntity(personMember, request);
+            verify(organizationValidator).ensureMemberRoleAtLeast(organizationId, admin.getId(),
+                    OrganizationMemberRole.ADMIN);
+            verify(auditLogMapper).toRequest(eq(organizationId), eq(admin.getId()), eq("MEMBER_UPDATED"),
+                    eq("OrganizationMember"), eq(personMember.getId()), eq(Map.of("positions", List.of("CTO"))),
+                    eq(Map.of("positions", List.of("CISO", "DPO"))));
+            verify(auditService).log(any());
+        }
+
+        @Test
+        @DisplayName("An empty list clears every position and the audit records the cleared ones")
+        void emptyList_clearsThePositionsAndAuditsTheOldOnes() {
+            // Arrange: a person who is the CTO.
+            personMember.getPositions().add(OrganizationMemberPosition.CTO);
+            OrganizationMemberUpdateRequest request = new OrganizationMemberUpdateRequest(List.of());
+            when(organizationValidator.ensureMemberExists(organizationId, person.getId())).thenReturn(personMember);
+            when(organizationMemberMapper.toPositionsInOrder(any())).thenCallRealMethod();
+            applyPositionsOnUpdate(request);
+            stubAuditLogMapper();
+            when(organizationMemberRepository.save(personMember)).thenReturn(personMember);
+
+            // Act
+            organizationMemberServiceImpl.updateMember(admin, organizationId, person.getId(), request);
+
+            // Assert
+            assertTrue(personMember.getPositions().isEmpty());
+            verify(auditLogMapper).toRequest(eq(organizationId), eq(admin.getId()), eq("MEMBER_UPDATED"),
+                    eq("OrganizationMember"), eq(personMember.getId()), eq(Map.of("positions", List.of("CTO"))),
+                    eq(Map.of("positions", List.of())));
+        }
+
+        @Test
+        @DisplayName("Only an ADMIN or OWNER updates a membership, so a lower role is refused before any member is read")
+        void actorBelowAdmin_throwsForbiddenAndLooksUpNoMember() {
+            // Arrange
+            doThrow(new ForbiddenException(ExceptionSecurityError.INCORRECT_ROLE))
+                    .when(organizationValidator)
+                    .ensureMemberRoleAtLeast(organizationId, admin.getId(), OrganizationMemberRole.ADMIN);
+
+            // Act
+            ForbiddenException exception = assertThrows(ForbiddenException.class,
+                    () -> organizationMemberServiceImpl.updateMember(admin, organizationId,
+                            person.getId(), new OrganizationMemberUpdateRequest(
+                                    List.of(OrganizationMemberPosition.CISO))));
+
+            // Assert
+            assertEquals("GEN_SEC_003", exception.getErrorCode());
+            verify(organizationValidator, never()).ensureMemberExists(any(), any());
+            verifyNoInteractions(organizationMemberRepository, organizationMemberMapper, auditService);
+        }
+
+        @Test
+        @DisplayName("A person outside the organization is not found and nothing is saved")
+        void personOutsideTheOrganization_throwsNotFoundAndSavesNothing() {
+            // Arrange
+            when(organizationValidator.ensureMemberExists(organizationId, person.getId()))
+                    .thenThrow(new NotFoundException(ExceptionDomainOrganizationError.NOT_ORGANIZATION_MEMBER_FOUND));
+
+            // Act and Assert
+            assertThrows(NotFoundException.class,
+                    () -> organizationMemberServiceImpl.updateMember(admin, organizationId,
+                            person.getId(), new OrganizationMemberUpdateRequest(
+                                    List.of(OrganizationMemberPosition.CISO))));
+            verifyNoInteractions(organizationMemberRepository, auditService);
         }
     }
 
@@ -1402,6 +1533,33 @@ class OrganizationMemberServiceImplUnitTest {
 
             assertEquals("AGT_VAL_001", exception.getErrorCode());
             verify(organizationMemberRepository, never()).saveAndFlush(any());
+            verifyNoInteractions(auditService);
+        }
+
+        @Test
+        void updateMemberPositions_agentCaller_throwsForbiddenBeforeTheRoleCheckAndSetsNothing() {
+            UUID personId = UUID.randomUUID();
+
+            ForbiddenException exception = assertThrows(ForbiddenException.class,
+                    () -> organizationMemberServiceImpl.updateMember(agent, organizationId, personId,
+                            new OrganizationMemberUpdateRequest(List.of(OrganizationMemberPosition.CISO))));
+
+            assertEquals("AGT_SEC_002", exception.getErrorCode());
+            assertEquals("MEMBER_UPDATE", exception.getErrorValues().get("action"));
+            verifyNoInteractions(organizationValidator, organizationMemberRepository, auditService);
+        }
+
+        @Test
+        void updateMemberPositions_agentTarget_throwsAgentTargetRefusedAndSetsNothing() {
+            when(organizationValidator.ensureMemberExists(organizationId, agent.getId())).thenReturn(agentMember);
+
+            ValidationException exception = assertThrows(ValidationException.class,
+                    () -> organizationMemberServiceImpl.updateMember(admin, organizationId, agent.getId(),
+                            new OrganizationMemberUpdateRequest(List.of(OrganizationMemberPosition.CISO))));
+
+            assertEquals("AGT_VAL_001", exception.getErrorCode());
+            assertTrue(agentMember.getPositions().isEmpty());
+            verify(organizationMemberRepository, never()).save(any(OrganizationMember.class));
             verifyNoInteractions(auditService);
         }
 

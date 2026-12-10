@@ -33,7 +33,7 @@ type recordUpdate struct {
 
 // check takes the read-only keys out of given and refuses, before any call, a key the update
 // request does not know, a missing version and a link set that is not a list of ids. withLinks is
-// set when a flag adds a link set, so that the version alone is not "nothing to update". It returns
+// set when a flag adds a link set or another field, such as a risk's --owner, so that the version alone is not "nothing to update". It returns
 // the keys to send and the id and key given, for sameRecord.
 func (u recordUpdate) check(given map[string]json.RawMessage, fields []apidocs.Field, withLinks bool) (map[string]json.RawMessage, map[string]json.RawMessage, error) {
 	given, refs := splitReadOnly(given, fields)

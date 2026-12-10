@@ -373,3 +373,42 @@ describe("query hooks: enabled guards", () => {
     ).toEqual(APP_ACCESS_KEYS.members(ORG) as unknown as Key);
   });
 });
+
+describe("member hooks: positions", () => {
+  const twice = new ApiError("Position listed twice", { status: 422, code: "GEN_VAL_001" });
+
+  test("saved positions refresh only the member list and says so", async () => {
+    await succeed(build(() => members.useUpdateMember(ORG)) as unknown as MutationOptions);
+
+    expect(invalidated).toEqual([MEMBER_KEYS.list(ORG)]);
+    expect(toasts).toEqual([{ kind: "success", message: "members.positionsSuccess" }]);
+  });
+
+  test("shows no toast for a code the dialog handles", () => {
+    const options = build(() =>
+      members.useUpdateMember(ORG, { formErrorCodes: ["GEN_VAL_001"] })
+    ) as unknown as MutationOptions;
+
+    options.onError(twice);
+
+    expect(toasts).toEqual([]);
+  });
+
+  test("toasts the API message for a code the dialog does not handle", () => {
+    const options = build(() =>
+      members.useUpdateMember(ORG, { formErrorCodes: ["GEN_VAL_001"] })
+    ) as unknown as MutationOptions;
+
+    options.onError(new ApiError("Member not found", { status: 404, code: "ORG_NOT_002" }));
+
+    expect(toasts).toEqual([{ kind: "error", message: "Member not found" }]);
+  });
+
+  test("an error without a message falls back to the translation key", () => {
+    const options = build(() => members.useUpdateMember(ORG)) as unknown as MutationOptions;
+
+    options.onError(new Error(""));
+
+    expect(toasts).toEqual([{ kind: "error", message: "members.positionsError" }]);
+  });
+});

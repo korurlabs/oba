@@ -55,7 +55,13 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * the same GitHub read, and the list and get show every pull request shared in the organization, so an agent
  * token can neither read, create, edit nor delete a share. The server itself shares the pull request of an
  * agent's BUILD run, in {@link com.korur.oba.apps.kazan.pullrequest.listener.AgentPullRequestShareListener}.
- * Each of the three refusals names its own action, so the caller and the log tell which area was refused.
+ * Kazan chat ({@link SecurityConstant#AGENT_TOKEN_REFUSED_KAZAN_CHAT_PATH}) and daily updates
+ * ({@link SecurityConstant#AGENT_TOKEN_REFUSED_KAZAN_UPDATES_PATH}) are refused too: a run steered by text it
+ * read could post the ticket, plan feedback or repository code where every member reads it. The server posts
+ * the agent's notices, replies and daily update card through
+ * {@link com.korur.oba.apps.kazan.chat.service.ChatMessageService} and
+ * {@link com.korur.oba.apps.kazan.chat.service.ChatThreadService}, not through these paths.
+ * Each of the five refusals names its own action, so the caller and the log tell which area was refused.
  * The only unannotated handler it may call is reading
  * its own user ({@link SecurityConstant#AGENT_TOKEN_EXEMPT_ENDPOINTS}), which skips that check, so the
  * principal is built only after this handler has found the user to be an ACTIVE agent of the token's
@@ -81,7 +87,13 @@ public class AgentTokenKindHandler implements ApiTokenKindHandler {
                     Map.of(AgentConstant.FIELD_ACTION, AgentConstant.ACTION_KAZAN_GITHUB_ACCESS)),
             new ApiTokenRefusedPaths(List.of(SecurityConstant.AGENT_TOKEN_REFUSED_KAZAN_PULL_REQUEST_SHARES_PATH),
                     ExceptionDomainAgentError.SEC_AGENT_ACTION_REFUSED,
-                    Map.of(AgentConstant.FIELD_ACTION, AgentConstant.ACTION_KAZAN_PULL_REQUEST_SHARE_ACCESS)));
+                    Map.of(AgentConstant.FIELD_ACTION, AgentConstant.ACTION_KAZAN_PULL_REQUEST_SHARE_ACCESS)),
+            new ApiTokenRefusedPaths(List.of(SecurityConstant.AGENT_TOKEN_REFUSED_KAZAN_CHAT_PATH),
+                    ExceptionDomainAgentError.SEC_AGENT_ACTION_REFUSED,
+                    Map.of(AgentConstant.FIELD_ACTION, AgentConstant.ACTION_KAZAN_CHAT_ACCESS)),
+            new ApiTokenRefusedPaths(List.of(SecurityConstant.AGENT_TOKEN_REFUSED_KAZAN_UPDATES_PATH),
+                    ExceptionDomainAgentError.SEC_AGENT_ACTION_REFUSED,
+                    Map.of(AgentConstant.FIELD_ACTION, AgentConstant.ACTION_KAZAN_UPDATES_ACCESS)));
 
     private static final ApiTokenRateLimit RATE_LIMIT = new ApiTokenRateLimit(
             SecurityConstant.AGENT_TOKEN_REQUESTS_PER_MINUTE, ExceptionDomainAgentError.SEC_RATE_LIMITED);

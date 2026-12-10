@@ -26,7 +26,7 @@ const (
 		`"criticality":"MEDIUM","description":"Was the old cloud","status":"RETIRED","retirementReason":"Moved off it",` +
 		`"risks":[],"controls":[],"version":2,"updatedAt":"2026-12-05T10:00:00Z"}`
 	krsk07JSON = `{"id":"` + idKRSK07 + `","key":"KRSK-07","number":7,"title":"Single source","category":"Configuration",` +
-		`"description":null,"ownerRole":"CISO","likelihood":4,"impact":4,"score":16,"level":"CRITICAL","treatment":"REDUCTION",` +
+		`"description":null,` + riskOwnerJSON + `"likelihood":4,"impact":4,"score":16,"level":"CRITICAL","treatment":"REDUCTION",` +
 		`"treatmentPlan":null,"residualLevel":"MEDIUM","status":"CONTROLLED","approval":"APPROVED","approvedOn":"2026-11-18",` +
 		`"approvedBy":"CISO and CEO","acceptanceJustification":null,` +
 		`"assets":[{"id":"` + idKAST03 + `","key":"KAST-03","name":"AKS production cluster","criticality":"HIGH"}],` +
@@ -122,14 +122,14 @@ func TestRiskCreateResolvesAssetFlagsIntoAssetIDs(t *testing.T) {
 	api.Respond("GET "+assetsURL+"?key=KAST-03", http.StatusOK, data(kast03JSON))
 	api.Respond("GET "+assetsURL+"?key=KAST-04", http.StatusOK, data(kast04JSON))
 	api.Respond("POST "+risksURL, http.StatusCreated, one(krsk07JSON))
-	in := `{"title": "Single source", "ownerRole": "CISO", "likelihood": 4, "impact": 4, "treatment": "REDUCTION",
+	in := `{"title": "Single source", "ownerId": "` + idOwner + `", "likelihood": 4, "impact": 4, "treatment": "REDUCTION",
 	  "status": "OPEN", "approval": "DRAFT", "assetIds": ["` + idKAST03 + `"]}`
 	out, _, err := runCLI(t, in, "kazan", "compliance", "risk", "create", "--asset", "kast-03,KAST-04")
 	if err != nil || out != `Created risk KRSK-07 "Single source" (`+idKRSK07+"), score 16 (CRITICAL)\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
 	want := `{"approval":"DRAFT","assetIds":["` + idKAST03 + `","` + idKAST04 + `"],"impact":4,"likelihood":4,` +
-		`"ownerRole":"CISO","status":"OPEN","title":"Single source","treatment":"REDUCTION"}`
+		`"ownerId":"` + idOwner + `","status":"OPEN","title":"Single source","treatment":"REDUCTION"}`
 	if body := api.Request("POST " + risksURL).Body; body != want {
 		t.Errorf("body = %s", body)
 	}
@@ -138,7 +138,7 @@ func TestRiskCreateResolvesAssetFlagsIntoAssetIDs(t *testing.T) {
 func TestRiskCreateWithAssetIDsSendsStdinUnchanged(t *testing.T) {
 	api := newWriteAPI(t)
 	api.Respond("POST "+risksURL, http.StatusCreated, one(krsk07JSON))
-	in := `{"title":"Single source","ownerRole":"CISO","likelihood":4,"impact":4,"treatment":"REDUCTION",` +
+	in := `{"title":"Single source","ownerId":"` + idOwner + `","likelihood":4,"impact":4,"treatment":"REDUCTION",` +
 		`"status":"OPEN","approval":"DRAFT","assetIds":["` + idKAST03 + `"]}`
 	if _, _, err := runCLI(t, in, "kazan", "compliance", "risk", "create"); err != nil {
 		t.Fatal(err)
@@ -153,8 +153,9 @@ func TestRiskCreateWithAssetIDsSendsStdinUnchanged(t *testing.T) {
 
 func TestRiskCreateRefusals(t *testing.T) {
 	args := []string{"kazan", "compliance", "risk", "create"}
-	assertWriteRefused(t, `{"title": "Single source", "ownerRole": "CISO"}`, "a risk needs at least one asset", args...)
-	assertWriteRefused(t, `{"title": "Single source", "owner": "CISO"}`, `unknown field "owner"`, args...)
+	assertWriteRefused(t, `{"title": "Single source", "ownerId": "`+idOwner+`"}`, "a risk needs at least one asset", args...)
+	assertWriteRefused(t, `{"title": "Single source", "assetIds": ["`+idKAST03+`"]}`, "a risk needs an owner", args...)
+	assertWriteRefused(t, `{"title": "Single source", "ownerRole": "CISO"}`, `unknown field "ownerRole"`, args...)
 	assertWriteRefused(t, `"Single source"`, "stdin must hold one JSON object, not a string", args...)
 	assertWriteRefused(t, `{}`, "unknown flag: --likelihood", append(args, "--likelihood", "4")...)
 }
@@ -169,7 +170,7 @@ func TestRiskUpdatePartialKeepsAssetsAndApproval(t *testing.T) {
 	}
 	want := `{"acceptanceJustification":null,"approval":"APPROVED","approvedBy":"CISO and CEO","approvedOn":"2026-11-18",` +
 		`"assetIds":["` + idKAST03 + `"],"category":"Configuration","controlIds":[],"description":null,"impact":4,` +
-		`"likelihood":2,"ownerRole":"CISO","residualLevel":"MEDIUM","status":"CONTROLLED","title":"Single source",` +
+		`"likelihood":2,"ownerId":"` + idOwner + `","residualLevel":"MEDIUM","status":"CONTROLLED","title":"Single source",` +
 		`"treatment":"REDUCTION","treatmentPlan":null,"version":4,"vulnerabilityIds":[]}`
 	if body := api.Request("PUT " + risksURL + "/" + idKRSK07).Body; body != want {
 		t.Errorf("body = %s", body)

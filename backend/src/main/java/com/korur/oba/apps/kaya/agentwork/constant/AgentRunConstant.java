@@ -180,6 +180,17 @@ public final class AgentRunConstant {
      */
     public static final int FIRE_TEXT_VERSION = 1;
 
+    /**
+     * Prefix of a session id as a cloud session reads it from CLAUDE_CODE_REMOTE_SESSION_ID, and as its start
+     * reports it.
+     */
+    public static final String CLOUD_SESSION_ID_PREFIX = "cse_";
+
+    /**
+     * Prefix of the same session id as the routine API names it in a fire's answer and in the session's link.
+     */
+    public static final String FIRED_SESSION_ID_PREFIX = "session_";
+
     // ── Paths ───────────────────────────────────────────────────────────────
 
     /**

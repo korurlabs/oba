@@ -74,7 +74,7 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
         mockMvc.perform(in(tenant, put("/organizations/" + tenant.id() + "/agents/" + agentId + "/routine"),
                         ownerJwt(tenant), "{\"routineId\":\"" + ROUTINE_ID + "\",\"routineSecret\":\"" + SECRET + "\"}"))
                 .andExpect(status().isOk());
-        doReturn(new RoutineFireResult(RoutineFireStatus.FIRED, 200, SESSION_URL))
+        doReturn(new RoutineFireResult(RoutineFireStatus.FIRED, 200, null, SESSION_URL))
                 .when(anthropicRoutineClient).fire(eq(ROUTINE_ID), eq(SECRET), anyString());
         publishAgentWorkflows(tenant);
     }

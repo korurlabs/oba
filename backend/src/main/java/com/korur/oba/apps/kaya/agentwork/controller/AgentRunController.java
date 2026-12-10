@@ -1,13 +1,14 @@
 package com.korur.oba.apps.kaya.agentwork.controller;
 
 // 1. Framework-level
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 // 2. Third-party
@@ -17,8 +18,6 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
@@ -26,10 +25,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.controller.AgentRunControllerLogConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.controller.AgentRunControllerResponseConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPlanSubmitRequest;
+import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPushAllowanceQueryRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFailRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFinishRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunStartRequest;
@@ -103,8 +102,9 @@ public class AgentRunController {
      * A session that a fire started does not need this call: its fire text
      * ({@link com.korur.oba.apps.kaya.agentwork.dto.AgentRunFireText}) names the run, and the session calls
      * {@link #startRun} with that id at once. This call serves a session started without a run id, as the
-     * daily schedule does: it asks which run waits, starts that one, or ends on 204. The query is
-     * {@link AgentRunQueryService#findNext}.
+     * daily schedule does: it asks which run waits, starts that one, or ends on 204. A run a fire started
+     * a session for starts only from that session, so the answer leaves out the session link, which holds
+     * that session's id. The query is {@link AgentRunQueryService#findNext}.
      */
     @GetMapping("/next")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -145,8 +145,9 @@ public class AgentRunController {
      * was served in its brief, and once the pull request is open, that pull request's head while it has pushes
      * left. It may never push the default branch, a colleague's branch or another agent's pull request. Its own
      * pull request is refused once a push changed agent configuration, which a person must review, or while
-     * Kaya cannot check and count its heads on GitHub yet. Each answer carries its reason as a
-     * {@link com.korur.oba.apps.kaya.agentwork.enums.AgentPushAllowanceReason}.
+     * Kaya cannot check and count its heads on GitHub yet. The hook sends its session id, so only the session
+     * of the run that owns the branch may push it, not a plan run's session of the same agent. Each answer
+     * carries its reason as a {@link com.korur.oba.apps.kaya.agentwork.enums.AgentPushAllowanceReason}.
      *
      * {@link AgentRunQueryService#findPushAllowance} decides; {@link AgentRunService#allowPush} also stamps an
      * allowance onto the agent's own open pull request, so a later push that skipped this check is noticed.
@@ -156,7 +157,8 @@ public class AgentRunController {
     @Operation(summary = "Get push allowance",
             description = "Tells the calling agent whether it may push to a branch, and why: allowed on the head of "
                     + "the agent's own open pull request while it has pushes left, and on the branch of a running run "
-                    + "of the agent before its pull request is open; refused once the agent's pull request changed "
+                    + "of the agent before its pull request is open, each only from the session of the run that owns "
+                    + "the branch; refused once the agent's pull request changed "
                     + "agent configuration on any head, while a head of it could not be checked on GitHub yet, no "
                     + "approvals App is configured or the main GitHub App is not set up for the organization, on "
                     + "another agent's pull request and on any other branch. A "
@@ -164,32 +166,22 @@ public class AgentRunController {
                     + "recorded on it, so a later push without one is noticed")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "Repository or branch missing"),
             @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token missing, unknown, revoked or "
                     + "expired, or machine retired"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no longer "
                     + "acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no "
                     + "Kaya access"),
-            @ApiResponse(responseCode = "422", description = "GEN_VAL_001: repository blank or longer than 200 "
-                    + "characters, or branch blank or longer than 255 characters"),
+            @ApiResponse(responseCode = "422", description = "GEN_VAL_001: repository missing, blank or longer "
+                    + "than 200 characters, branch missing, blank or longer than 255 characters, or session id "
+                    + "longer than 200 characters"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<AgentPushAllowanceResponse>> getPushAllowance(
             @Parameter(hidden = true) @GetUser User user,
-            @Parameter(description = "Repository the push goes to, as owner/name in any case",
-                    example = "korurlabs/sandbox")
-            @RequestParam
-            @NotBlank(message = AgentRunConstant.REPOSITORY_REQUIRED_MESSAGE)
-            @Size(max = AgentRunConstant.MAX_REPOSITORY_LENGTH, message = AgentRunConstant.REPOSITORY_SIZE_MESSAGE)
-            String repository,
-            @Parameter(description = "Branch the push goes to", example = "claude/ops-12")
-            @RequestParam
-            @NotBlank(message = AgentRunConstant.BRANCH_REQUIRED_MESSAGE)
-            @Size(max = AgentRunConstant.MAX_HEAD_BRANCH_LENGTH, message = AgentRunConstant.BRANCH_SIZE_MESSAGE)
-            String branch) {
+            @Valid @ModelAttribute @ParameterObject AgentPushAllowanceQueryRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.PUSH_ALLOWANCE_REQUEST);
 
-        AgentPushAllowanceResponse response = agentRunService.allowPush(user, repository, branch);
+        AgentPushAllowanceResponse response = agentRunService.allowPush(user, request);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.PUSH_ALLOWANCE_COMPLETED);
 
@@ -241,8 +233,9 @@ public class AgentRunController {
             @ApiResponse(responseCode = "409", description = "The run is not QUEUED (KAY_AGW_017), its ticket is "
                     + "closed and the run was cancelled (KAY_AGW_018), the agent runs as many runs as it may "
                     + "(KAY_AGW_020), the current release of the run's repository does not deliver its workflow "
-                    + "and the run failed (KAY_AGW_026), or the run waits for the build of another ticket that "
-                    + "changes the same files (KAY_AGW_034)"),
+                    + "and the run failed (KAY_AGW_026), the run waits for the build of another ticket that "
+                    + "changes the same files (KAY_AGW_034), or the session is not the one the run's fire "
+                    + "started, or no fire named one, while Kaya requires it (KAY_AGW_044)"),
             @ApiResponse(responseCode = "422", description = "Missing session id, or a session URL that is not "
                     + "an HTTPS URL, or a release number below 1 (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -317,7 +310,7 @@ public class AgentRunController {
                     + "or an incident with a playbook) may report none: its steps change no code, and the finish moves the ticket to IN_REVIEW for a person to close. That pull request is read from GitHub and linked to the ticket "
                     + "when its repository is the GitHub organization's and its head branch is the run's, in that "
                     + "repository and not in a fork. The body may be left out for a run that reports no pull "
-                    + "request")
+                    + "request. The answer leaves out the run's session link")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Malformed body"),
@@ -366,7 +359,8 @@ public class AgentRunController {
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Fail agent run",
             description = "Ends the caller's RUNNING run as FAILED, moves the ticket back to TODO and comments the "
-                    + "kind, the reason and the session URL in the agent's name")
+                    + "kind, the reason and the session URL in the agent's name. The answer leaves out the run's "
+                    + "session link")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Malformed body"),
