@@ -63,6 +63,9 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
  * @param updatedByLastName the last name of the last editor, or null
  * @param createdAt when the risk was created
  * @param updatedAt when the risk was last changed
+ * @param lastReviewedOn the day of the last review, or null before the first
+ * @param nextReviewOn the day planned for the next review, or null before the first review
+ * @param reviewOverdue true when the next review was never planned or lies before today on the business calendar
  */
 @Schema(description = "Risk list response")
 public record ComplianceRiskListResponse(
@@ -191,6 +194,21 @@ public record ComplianceRiskListResponse(
 
         // When the risk was last changed.
         @Schema(description = "Last update time (UTC)", example = "2026-12-06T09:02:00Z")
-        Instant updatedAt
+        Instant updatedAt,
+
+        // The day of the last review by the risk owners, or null before the first.
+        @Schema(description = "Day of the last review; null before the first", nullable = true, example = "2026-12-09")
+        LocalDate lastReviewedOn,
+
+        // The day planned for the next review, or null before the first review.
+        @Schema(description = "Day of the next review; null before the first review, which counts as overdue",
+                nullable = true, example = "2027-06-09")
+        LocalDate nextReviewOn,
+
+        // Whether the review is overdue: the next review was never planned or lies before today on the business
+        // calendar. Decided on the server by the rule of the reviewOverdue filter, so clients compute no day.
+        @Schema(description = "True when nextReviewOn is null or before today (Istanbul business day), the rule of "
+                + "the reviewOverdue filter", example = "false")
+        boolean reviewOverdue
 ) {
 }

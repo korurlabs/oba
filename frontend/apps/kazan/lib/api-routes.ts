@@ -105,6 +105,7 @@ export const API_ROUTES = {
     discoverySync: "/kazan/compliance/discovery/sync",
     risks: "/kazan/compliance/risks",
     riskDetail: (riskId: string) => `/kazan/compliance/risks/${riskId}`,
+    riskReviews: (riskId: string) => `/kazan/compliance/risks/${riskId}/reviews`,
     policies: "/kazan/compliance/policies",
     policyDetail: (policyId: string) => `/kazan/compliance/policies/${policyId}`,
     evidence: "/kazan/compliance/evidence",
@@ -193,6 +194,9 @@ export const API_ROUTES = {
   },
   users: {
     list: "/users",
+  },
+  organizationMembers: {
+    list: (organizationId: string) => `/organizations/${organizationId}/members`,
   },
   realtime: {
     tickets: "/realtime/tickets",

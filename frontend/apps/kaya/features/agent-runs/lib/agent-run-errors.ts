@@ -1,6 +1,6 @@
 import type { useTranslations } from "next-intl";
 
-import { describeError } from "@/lib/api/error-text";
+import { describeError, type ApiErrorTranslator } from "@/lib/api/error-text";
 import { KayaApiError } from "@/lib/api/errors";
 
 import { AGENT_RUN_ERROR_CODES, type AgentRunErrorName } from "../schemas";
@@ -21,10 +21,14 @@ const CODE_NAMES: ReadonlyMap<string, AgentRunErrorName> = new Map(
  * open run and for a ticket outside TODO. A code this page does not know
  * reads as every other refusal in Kaya reads.
  */
-export function agentRunErrorText(t: AgentRunErrorTranslator, error: unknown): string {
+export function agentRunErrorText(
+  t: AgentRunErrorTranslator,
+  tApi: ApiErrorTranslator,
+  error: unknown
+): string {
   if (error instanceof KayaApiError && error.code !== null) {
     const name = CODE_NAMES.get(error.code);
     if (name !== undefined) return t(name);
   }
-  return describeError(error);
+  return describeError(tApi, error);
 }

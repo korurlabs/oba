@@ -17,7 +17,7 @@ import { Field, Input, NativeSelect, Textarea } from "@oba/ui/sky/field";
 import { describeError } from "@/lib/api/error-text";
 
 import { useCreatePack } from "../hooks/use-owners";
-import { PACK_LIMITS, packCreateRequestSchema, type Owner } from "../schemas";
+import { PACK_LIMITS, createPackCreateRequestSchema, type Owner } from "../schemas";
 import { ownerById } from "./owners";
 import type { Scope } from "./scope-data";
 
@@ -48,6 +48,8 @@ export function NewPackDialog({
   onCreated: (scope: Scope) => void;
 }) {
   const t = useTranslations("scope.newPack");
+  const tScope = useTranslations("scope");
+  const tApi = useTranslations("apiErrors");
   const create = useCreatePack();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -67,7 +69,7 @@ export function NewPackDialog({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const parsed = packCreateRequestSchema.safeParse(
+    const parsed = createPackCreateRequestSchema(tScope).safeParse(
       parent ? { name, description, parentPackId: parent.id } : { name, description }
     );
     if (!parsed.success) {
@@ -82,7 +84,7 @@ export function NewPackDialog({
         const pack = response.data;
         if (pack) onCreated({ kind: "PACK", packId: pack.id });
       },
-      onError: (failure: unknown) => setError(describeError(failure)),
+      onError: (failure: unknown) => setError(describeError(tApi, failure)),
     });
   };
 

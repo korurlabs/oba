@@ -1,5 +1,10 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+
+import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
 
 import type { ChangeDetailResponse, Violation } from "@/features/changes/schemas";
 import type { DependencyResponse } from "@/features/links/schemas";
@@ -59,6 +64,17 @@ const { ChecksPanel } = await import("./checks-panel");
 const { DependencyPanel } = await import("./dependency-panel");
 const { CompareView } = await import("./compare-view");
 
+const messages = { ...sharedMessages, ...appMessages };
+
+/** A static render inside the app's real English messages, as its provider gives them. */
+function markup(node: ReactElement): string {
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
+
 function file(path: string): ScopeFile {
   return {
     path,
@@ -73,24 +89,27 @@ function file(path: string): ScopeFile {
 }
 
 describe("ChecksPanel", () => {
+  /** ChecksPanel without a draft says that checks run on the viewer's own draft. */
   test("without a draft it says checks run on the viewer's own draft", () => {
-    const html = renderToStaticMarkup(<ChecksPanel draftId={null} />);
+    const html = markup(<ChecksPanel draftId={null} />);
     expect(html).toContain("Checks run on your own draft");
   });
 
+  /** ChecksPanel says a draft without violations may be submitted and raises no alert. */
   test("a draft with no violations may be submitted", () => {
     violations = [];
-    const html = renderToStaticMarkup(<ChecksPanel draftId="d-1" />);
+    const html = markup(<ChecksPanel draftId="d-1" />);
     expect(html).toContain("may be submitted");
     expect(html).not.toContain('role="alert"');
   });
 
+  /** ChecksPanel lists each violation as an alert with its path and message, as plain text. */
   test("violations are listed with their path and message", () => {
     violations = [
       { path: ".agents/rules/x.md", rule: "PATH", message: "Name the <path> clearly" },
       { rule: "NAME" },
     ];
-    const html = renderToStaticMarkup(<ChecksPanel draftId="d-1" />);
+    const html = markup(<ChecksPanel draftId="d-1" />);
     expect(html).toContain('role="alert"');
     expect(html).toContain(".agents/rules/x.md");
     expect(html).toContain("Name the &lt;path&gt; clearly");
@@ -102,12 +121,14 @@ describe("DependencyPanel", () => {
   const CONVENTION = "docs/private/conventions/general/a.md";
   const files = [file(CONVENTION), file("docs/b.md")];
 
+  /** DependencyPanel says so when the file links to nothing and nothing uses it. */
   test("an empty answer says it links to nothing and nothing uses it", () => {
     dependencies = { path: "docs/a.md", kind: "CONVENTION", linksTo: [], usedBy: [] };
-    const html = renderToStaticMarkup(<DependencyPanel file={files[0]!} files={files} />);
+    const html = markup(<DependencyPanel file={files[0]!} files={files} />);
     expect(html).toContain("It links to nothing, and nothing uses it.");
   });
 
+  /** DependencyPanel lists links both ways with relation and status; only a found file links. */
   test("lists what the file links to and what uses it, with the relation and the status", () => {
     dependencies = {
       path: ".agents/rules/r.md",
@@ -138,7 +159,7 @@ describe("DependencyPanel", () => {
         },
       ],
     };
-    const html = renderToStaticMarkup(<DependencyPanel file={files[1]!} files={files} />);
+    const html = markup(<DependencyPanel file={files[1]!} files={files} />);
     expect(html).toContain("Links to");
     expect(html).toContain("Used by");
     expect(html).toContain("Convention the rule cites");
@@ -154,24 +175,25 @@ describe("DependencyPanel", () => {
 });
 
 describe("CompareView", () => {
+  /** CompareView asks for the diff of its one path between the two versions. */
   test("reads the diff of one path between the two versions", () => {
     diffCalls.length = 0;
     diff = [];
-    renderToStaticMarkup(
-      <CompareView versionId="v-9" against="v-3" path="AGENTS.md" label="your draft" />
-    );
+    markup(<CompareView versionId="v-9" against="v-3" path="AGENTS.md" side="change" />);
     expect(diffCalls).toEqual([["v-9", "v-3", "AGENTS.md"]]);
   });
 
+  /** CompareView says there is no difference and names the side it compares with. */
   test("an empty diff says there is no difference", () => {
     diff = [];
-    const html = renderToStaticMarkup(
-      <CompareView versionId="v-9" against="v-3" path="AGENTS.md" label="the current version" />
+    const html = markup(
+      <CompareView versionId="v-9" against="v-3" path="AGENTS.md" side="current" />
     );
     expect(html).toContain("No difference");
     expect(html).toContain("the current version");
   });
 
+  /** CompareView shows the diff of its path and says which two versions it compares. */
   test("a diff is shown for its path", () => {
     diff = [
       {
@@ -181,10 +203,10 @@ describe("CompareView", () => {
         unifiedDiff: "--- a/AGENTS.md\n+++ b/AGENTS.md\n@@ -1 +1 @@\n-old\n+new\n",
       },
     ];
-    const html = renderToStaticMarkup(
-      <CompareView versionId="v-9" against="v-3" path="AGENTS.md" label="your draft" />
+    const html = markup(
+      <CompareView versionId="v-9" against="v-3" path="AGENTS.md" side="change" />
     );
-    expect(html).toContain("From the version you opened to your draft.");
+    expect(html).toContain("From the version you opened to your change.");
     expect(html).toContain("AGENTS.md");
     expect(html).toContain("new");
   });

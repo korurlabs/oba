@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator } from "next-intl";
+
+import { LOCALE, messages } from "@/lib/i18n/messages";
 
 import {
   RULE_TAB_IDS,
-  RULE_TABS,
   filesForTab,
   formatBytes,
   skillDirectoryOf,
@@ -12,6 +14,9 @@ import {
 } from "./scope-files";
 import { parseFrontmatter } from "@/features/versions/components/file-parsers";
 import { parseScope, scopeValue } from "./scope-data";
+
+const tRules = createTranslator({ locale: LOCALE, messages, namespace: "rules" });
+const tScope = createTranslator({ locale: LOCALE, messages, namespace: "scope" });
 
 function file(path: string): ScopeFile {
   return {
@@ -63,6 +68,7 @@ describe("rule tab assignment", () => {
     expect(filesForTab([file("projects/kagi/AGENTS.md")], "agents-md")).toHaveLength(1);
   });
 
+  /** The Rules tabs keep their order, and each has its own label in the rules messages. */
   test("the tab list has the seven ids in display order, each once", () => {
     expect(RULE_TAB_IDS).toEqual([
       "rules",
@@ -73,7 +79,7 @@ describe("rule tab assignment", () => {
       "templates",
       "hooks",
     ]);
-    expect(new Set(RULE_TABS.map((tab) => tab.label)).size).toBe(7);
+    expect(new Set(RULE_TAB_IDS.map((tab) => tRules(`tabs.${tab}.label`))).size).toBe(7);
   });
 
   test("tab files keep the scope's path order", () => {
@@ -112,9 +118,10 @@ describe("skill detection", () => {
 });
 
 describe("byte formatting", () => {
+  /** formatBytes groups the digits of a size as the scope messages word it. */
   test("bytes are written with thousands separators", () => {
-    expect(formatBytes(27000)).toBe("27,000 bytes");
-    expect(formatBytes(0)).toBe("0 bytes");
+    expect(formatBytes(tScope, 27000)).toBe("27,000 bytes");
+    expect(formatBytes(tScope, 0)).toBe("0 bytes");
   });
 });
 

@@ -1,11 +1,18 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator, type Messages } from "next-intl";
 
 import { readFixture } from "@/fixtures/load";
 import { parseEventRecords, parseEvents, stripHarness } from "@/lib/runs";
+import en from "@/locales/en.json";
+
+// The real English messages, as the app's provider gives them to the helpers.
+const messages: Messages = en;
+const t = createTranslator({ locale: "en", messages, namespace: "events" });
 
 describe("parseEvents", () => {
+  /** Each malformed line is reported with its number and reason while the good lines are kept. */
   test("reports every malformed line with its number and keeps the good ones", () => {
-    const parsed = parseEvents(readFixture("malformed-events.jsonl"));
+    const parsed = parseEvents(t, readFixture("malformed-events.jsonl"));
     expect(parsed.events.map((event) => event.event)).toEqual(["UserPromptSubmit", "Stop"]);
     expect(parsed.problems.map((problem) => problem.line)).toEqual([2, 4, 5, 6]);
     expect(parsed.problems[0]?.reason).toStartWith("not JSON");
@@ -14,8 +21,10 @@ describe("parseEvents", () => {
     expect(parsed.problems[3]?.reason).toBe('unknown event "Notification"');
   });
 
+  /** The recorder's own fields are read, the end of a failed call included. */
   test("reads the recorder's own fields, including the end of a failed call", () => {
     const parsed = parseEvents(
+      t,
       [
         '{"at":"2026-10-22T15:41:55Z","event":"PostToolUse","cwd":"/r","tool_name":"Agent","tool_use_id":"t1","ok":true,"spawned_agent_id":"a1"}',
         '{"at":"2026-10-22T15:41:56Z","event":"PostToolUseFailure","cwd":"/r","tool_name":"Bash","tool_use_id":"t2","command":"kazan ticket get KAI-42 --json","ok":false}',
@@ -40,8 +49,10 @@ describe("harness blocks", () => {
     expect(stripHarness("<other>kept</other> text")).toBe("<other>kept</other> text");
   });
 
+  /** Harness blocks are stripped from prompts, and a prompt of nothing else is dropped. */
   test("parseEvents strips prompts and drops a prompt of harness blocks only", () => {
     const parsed = parseEvents(
+      t,
       [
         '{"at":"2026-10-22T15:41:55Z","event":"UserPromptSubmit","cwd":"/r","prompt":"<task-notification>done</task-notification>"}',
         '{"at":"2026-10-22T15:41:56Z","event":"UserPromptSubmit","cwd":"/r","prompt":"<ide_selection>x</ide_selection> KAI-9 please"}',
@@ -53,8 +64,9 @@ describe("harness blocks", () => {
 });
 
 describe("parseEventRecords", () => {
+  /** Recorded entries keep their order, and one that is not an event is reported by its position. */
   test("keeps the events in order and reports an entry that is not one by its position", () => {
-    const parsed = parseEventRecords([
+    const parsed = parseEventRecords(t, [
       { at: "2026-10-22T15:41:55Z", event: "SessionStart", cwd: "/r" },
       "not an event",
       { at: "2026-10-22T15:41:56Z", event: "Stop" },
@@ -68,7 +80,7 @@ describe("parseEventRecords", () => {
 
   /** A PermissionDenied record is parsed as an event, keeps its reason, and is not reported as a problem. */
   test("reads a refused tool call as an event, not as a problem", () => {
-    const parsed = parseEventRecords([
+    const parsed = parseEventRecords(t, [
       {
         at: "2026-10-22T15:41:57Z",
         event: "PermissionDenied",

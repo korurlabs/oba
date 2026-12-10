@@ -1,6 +1,7 @@
+import type { useTranslations } from "next-intl";
 import { z } from "zod";
 
-import { reasonSchema } from "@/lib/forms";
+import { createReasonSchema, type FormsTranslator } from "@/lib/forms";
 import { releaseResponseSchema } from "@/features/releases/schemas";
 import {
   FileChangeSchema,
@@ -32,34 +33,41 @@ export const changeQueryRequestSchema = z.object({
 });
 
 /** `POST /changes/{versionId}/submit`: the proposer's reason, which the reviewer reads. */
-export const changeSubmitRequestSchema = z.object({
-  reason: reasonSchema,
-});
+export const createChangeSubmitRequestSchema = (t: FormsTranslator) =>
+  z.object({
+    reason: createReasonSchema(t),
+  });
+
+/** The translator of the `changes` messages, which hold the words of the change screens. */
+export type ChangeTranslator = ReturnType<typeof useTranslations<"changes">>;
 
 /** A decision on a version in review; REJECT and COMMENT need the reviewer's words. */
-export const reviewRequestSchema = z
-  .object({
-    decision: ReviewDecisionSchema,
-    comment: z
-      .string()
-      .trim()
-      .max(
-        CHANGE_LIMITS.commentMax,
-        `A comment has at most ${CHANGE_LIMITS.commentMax} characters.`
-      )
-      .transform((comment) => (comment === "" ? undefined : comment))
-      .optional(),
-  })
-  .superRefine((review, context) => {
-    if (review.decision !== "APPROVE" && review.comment === undefined) {
-      context.addIssue({
-        code: "custom",
-        path: ["comment"],
-        message:
-          review.decision === "REJECT" ? "Say why the change is rejected." : "Enter a comment.",
-      });
-    }
-  });
+export const createReviewRequestSchema = (t: ChangeTranslator) =>
+  z
+    .object({
+      decision: ReviewDecisionSchema,
+      comment: z
+        .string()
+        .trim()
+        .max(
+          CHANGE_LIMITS.commentMax,
+          t("review.commentTooLong", { max: CHANGE_LIMITS.commentMax })
+        )
+        .transform((comment) => (comment === "" ? undefined : comment))
+        .optional(),
+    })
+    .superRefine((review, context) => {
+      if (review.decision !== "APPROVE" && review.comment === undefined) {
+        context.addIssue({
+          code: "custom",
+          path: ["comment"],
+          message:
+            review.decision === "REJECT"
+              ? t("review.rejectReasonRequired")
+              : t("review.commentRequired"),
+        });
+      }
+    });
 
 /** `GET /changes/history`: the versions of a pack that changed one path. */
 export const fileHistoryQueryRequestSchema = z.object({
@@ -138,8 +146,8 @@ export const reviewResultResponseSchema = z.object({
 export type ChangeQueryRequest = z.infer<typeof changeQueryRequestSchema>;
 export type FileHistoryQueryRequest = z.infer<typeof fileHistoryQueryRequestSchema>;
 export type FileHistoryResponse = z.infer<typeof fileHistoryResponseSchema>;
-export type ChangeSubmitRequest = z.infer<typeof changeSubmitRequestSchema>;
-export type ReviewRequest = z.output<typeof reviewRequestSchema>;
+export type ChangeSubmitRequest = z.infer<ReturnType<typeof createChangeSubmitRequestSchema>>;
+export type ReviewRequest = z.output<ReturnType<typeof createReviewRequestSchema>>;
 export type ReviewResponse = z.infer<typeof reviewResponseSchema>;
 export type Violation = z.infer<typeof violationSchema>;
 export type ChangeResponse = z.infer<typeof changeResponseSchema>;

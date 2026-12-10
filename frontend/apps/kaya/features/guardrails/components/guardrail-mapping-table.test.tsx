@@ -1,6 +1,9 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { LOCALE, messages } from "@/lib/i18n/messages";
 import type { ScopeFile } from "@/features/scope/components/scope-files";
 
 import type { GuardrailListResponse, GuardrailPatternMapping } from "../schemas";
@@ -85,7 +88,16 @@ afterAll(() => {
 
 const { GuardrailMappingTable } = await import("./guardrail-mapping-table");
 
-const render = () => renderToStaticMarkup(<GuardrailMappingTable file={FILE} />);
+/** A static render inside the app's real English messages, as its provider gives them. */
+function markup(node: ReactElement): string {
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale={LOCALE} messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
+
+const render = () => markup(<GuardrailMappingTable file={FILE} />);
 
 function reset() {
   list = { data: { data: [PARSED] }, error: null };

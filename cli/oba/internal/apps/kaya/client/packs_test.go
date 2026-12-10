@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -110,5 +111,42 @@ func TestWithViolations_wrapsARefusalWithViolationsAndKeepsTheRest(t *testing.T)
 	plain := errors.New("plain")
 	if err := WithViolations(plain); err != plain {
 		t.Fatalf("a plain error was wrapped: %v", err)
+	}
+}
+
+func TestCreatePack_sendsNullForAnEmptyDescriptionAndParent(t *testing.T) {
+	cases := []struct {
+		description, parent string
+		want                map[string]any
+	}{
+		{"", "", map[string]any{"name": "web", "description": nil, "parentPackId": nil}},
+		{"Web rules", "p1", map[string]any{"name": "web", "description": "Web rules", "parentPackId": "p1"}},
+	}
+	for _, tc := range cases {
+		var sent map[string]any
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodPost || r.URL.Path != "/kaya/packs" || r.Header.Get(HeaderOrganizationID) != "org-1" {
+				t.Errorf("%s %s headers %v", r.Method, r.URL.Path, r.Header)
+			}
+			if err := json.NewDecoder(r.Body).Decode(&sent); err != nil {
+				t.Error(err)
+			}
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"success":true,"data":{"id":"p2","name":"web","parentPackId":"p1","required":false}}`))
+		}))
+		api := New(server.URL, "org-1", tokenFunc)
+
+		created, err := api.CreatePack(context.Background(), "web", tc.description, tc.parent)
+
+		server.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(sent, tc.want) {
+			t.Errorf("body = %v, want %v", sent, tc.want)
+		}
+		if created.Pack.ID != "p2" || created.Pack.ParentPackID != "p1" || !strings.Contains(string(created.Answer), `"required":false`) {
+			t.Errorf("created = %+v", created)
+		}
 	}
 }

@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 
 import { Button } from "@oba/ui/sky/button";
 import {
@@ -15,7 +16,6 @@ import {
 } from "@oba/ui/sky/dialog";
 import { Field, Input } from "@oba/ui/sky/field";
 import { ListEmptyState } from "@oba/ui/sky/page-states";
-import { CLEAR_FILTERS_LABEL } from "@/components/common/list-parts";
 import { useCurrentQuery } from "@/features/rules/components/file-detail";
 import { ScopePage, type ReadyScope } from "@/features/scope/components";
 import { ListToolbar, NewButton } from "@/features/scope/components/list-toolbar";
@@ -36,10 +36,6 @@ import { filterSkillRows, type SkillRow } from "./skill-rows";
 import { SkillsSource } from "./skills-source";
 import { SkillsTable } from "./skills-table";
 
-export const SKILLS_TITLE = "Skills";
-export const SKILLS_DESCRIPTION =
-  "The skills a repository's release or a pack delivers, where each comes from, and their files.";
-
 /**
  * Creates a skill's folder with a `SKILL.md` to fill in. A new skill is
  * followed by more edits of its files, so it goes into the member's open
@@ -57,6 +53,9 @@ function NewSkillDialog({
   rows: readonly SkillRow[];
   onCreated: (directory: string) => void;
 }) {
+  const t = useTranslations("skills");
+  const tRules = useTranslations("versions.rules");
+  const tApi = useTranslations("apiErrors");
   const save = useSaveDraftFile();
   const writer = useChangeWrite(source);
   const [open, setOpen] = useState(false);
@@ -65,11 +64,11 @@ function NewSkillDialog({
   const taken = rows.map((row: SkillRow) => row.directory.split("/").pop() ?? row.directory);
   // A mounted pack's skills share the root's skills folder, so their names carry the pack's prefix.
   const mountedName = mountRefOf(target)?.name ?? null;
-  const issue = name === "" ? null : skillNameIssue(name, taken, mountedName);
+  const issue = name === "" ? null : skillNameIssue(tRules, name, taken, mountedName);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const refusal = skillNameIssue(name, taken, mountedName);
+    const refusal = skillNameIssue(tRules, name, taken, mountedName);
     if (refusal !== null) {
       setError(refusal);
       return;
@@ -91,34 +90,34 @@ function NewSkillDialog({
       setName("");
       onCreated(directory);
     } catch (failure: unknown) {
-      setError(describeError(failure));
+      setError(describeError(tApi, failure));
     }
   };
 
   if (source.kind === "locked") {
-    return <NewButton label="New skill" lockedBy={source.openPackName} />;
+    return <NewButton label={t("list.newSkill")} lockedBy={source.openPackName} />;
   }
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <NewButton label="New skill" />
+        <NewButton label={t("list.newSkill")} />
       </DialogTrigger>
       <DialogContent>
         <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
           <DialogHeader>
-            <DialogTitle>New skill</DialogTitle>
+            <DialogTitle>{t("list.newSkill")}</DialogTitle>
             <DialogDescription>
-              Your change of {target.name} gets <code>.agents/skills/&lt;name&gt;/SKILL.md</code>{" "}
-              with a frontmatter to fill in; a change is started when none is open.
+              {t.rich("newDialog.description", {
+                pack: target.name,
+                code: (chunks) => <code>{chunks}</code>,
+              })}
             </DialogDescription>
           </DialogHeader>
           <Field
-            label="Name"
+            label={t("newDialog.name")}
             hint={
-              mountedName === null
-                ? undefined
-                : `A skill of pack ${mountedName}, which is mounted in a folder, is named ${mountedName}-<name>.`
+              mountedName === null ? undefined : t("newDialog.mountedHint", { pack: mountedName })
             }
             error={issue ?? error}
           >
@@ -130,13 +129,13 @@ function NewSkillDialog({
           </Field>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>
-              Cancel
+              {t("newDialog.cancel")}
             </Button>
             <Button
               type="submit"
               disabled={save.isPending || writer.isPending || issue !== null || name.trim() === ""}
             >
-              Create
+              {t("newDialog.create")}
             </Button>
           </DialogFooter>
         </form>
@@ -147,6 +146,8 @@ function NewSkillDialog({
 
 /** The toolbar and the table; a row opens the skill's own page. */
 function SkillsView({ rows, ready }: { rows: readonly SkillRow[]; ready: ReadyScope }) {
+  const t = useTranslations("skills.list");
+  const tList = useTranslations("listParts");
   const router = useRouter();
   const current = useCurrentQuery();
   const [search, setSearch] = useState("");
@@ -173,8 +174,8 @@ function SkillsView({ rows, ready }: { rows: readonly SkillRow[]; ready: ReadySc
             : {
                 value: search,
                 onChange: setSearch,
-                label: "Search skills",
-                placeholder: "Search skills by name, description or origin",
+                label: t("searchLabel"),
+                placeholder: t("searchPlaceholder"),
               }
         }
         create={create}
@@ -185,12 +186,11 @@ function SkillsView({ rows, ready }: { rows: readonly SkillRow[]; ready: ReadySc
           onClearFilters={() => setSearch("")}
           create={create}
           labels={{
-            emptyTitle: "No skills in this scope",
-            emptyDescription:
-              "No SKILL.md under .agents/skills/ or .claude/skills/ is delivered here.",
-            filteredTitle: "No skill matches",
-            filteredDescription: "No skill matches the search.",
-            clearFilters: CLEAR_FILTERS_LABEL,
+            emptyTitle: t("emptyTitle"),
+            emptyDescription: t("emptyDescription"),
+            filteredTitle: t("filteredTitle"),
+            filteredDescription: t("filteredDescription"),
+            clearFilters: tList("clearFilters"),
           }}
         />
       ) : (
@@ -207,8 +207,9 @@ function SkillsView({ rows, ready }: { rows: readonly SkillRow[]; ready: ReadySc
 
 /** Every skill the chosen repository or pack delivers, with its `SKILL.md` and supporting files. */
 export function SkillsPage() {
+  const t = useTranslations("skills");
   return (
-    <ScopePage title={SKILLS_TITLE} description={SKILLS_DESCRIPTION}>
+    <ScopePage title={t("title")} description={t("description")}>
       {(ready: ReadyScope) => (
         <SkillsSource ready={ready}>
           {(rows: readonly SkillRow[]) => <SkillsView rows={rows} ready={ready} />}

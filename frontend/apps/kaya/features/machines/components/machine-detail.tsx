@@ -50,6 +50,8 @@ function orMissing(value: string | null | undefined): ReactNode {
  */
 export function MachineDetail({ machineId }: { machineId: string }) {
   const t = useTranslations("machines");
+  const tApi = useTranslations("apiErrors");
+  const tTime = useTranslations("time");
   const machine = useMachine(machineId);
   const data = machine.data?.data ?? null;
   const fallback = data !== null && needsAgentList([data]);
@@ -72,7 +74,7 @@ export function MachineDetail({ machineId }: { machineId: string }) {
     return (
       <LoadError
         title={t("detail.loadFailed")}
-        message={describeError(machine.error)}
+        message={describeError(tApi, machine.error)}
         onRetry={() => void machine.refetch()}
       />
     );
@@ -122,7 +124,7 @@ export function MachineDetail({ machineId }: { machineId: string }) {
       />
       {fallback && agents.error !== null && (
         <p className="text-warning-text text-sm" role="status">
-          {t("detail.agentsFailed", { reason: describeError(agents.error) })}
+          {t("detail.agentsFailed", { reason: describeError(tApi, agents.error) })}
         </p>
       )}
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
@@ -137,7 +139,7 @@ export function MachineDetail({ machineId }: { machineId: string }) {
               <Row label={t("detail.subscription")}>{orMissing(subscription)}</Row>
               <Row label={t("table.lastSeen")}>
                 {data.lastSeenAt
-                  ? `${ageText(data.lastSeenAt, now)} (${dateTimeText(data.lastSeenAt)})`
+                  ? `${ageText(tTime, data.lastSeenAt, now)} (${dateTimeText(tTime, data.lastSeenAt)})`
                   : t("detail.never")}
               </Row>
               <Row label={t(agent === null ? "detail.token" : "detail.key")}>
@@ -145,8 +147,8 @@ export function MachineDetail({ machineId }: { machineId: string }) {
                   <span>
                     {t.rich("detail.tokenState", {
                       prefix: data.token.tokenPrefix,
-                      lastUsed: ageText(data.token.lastUsedAt, now).toLowerCase(),
-                      expires: dateTimeText(data.token.expiresAt),
+                      lastUsed: ageText(tTime, data.token.lastUsedAt, now).toLowerCase(),
+                      expires: dateTimeText(tTime, data.token.expiresAt),
                       code: (chunks) => <code className="font-mono">{chunks}</code>,
                     })}
                   </span>
@@ -156,7 +158,7 @@ export function MachineDetail({ machineId }: { machineId: string }) {
                   </span>
                 )}
               </Row>
-              <Row label={t("detail.registered")}>{dateTimeText(data.createdAt)}</Row>
+              <Row label={t("detail.registered")}>{dateTimeText(tTime, data.createdAt)}</Row>
             </dl>
           </CardContent>
         </Card>

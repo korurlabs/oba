@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { ArrowLeft, ExternalLink, Pencil, Trash2 } from "lucide-react";
 
@@ -17,12 +18,7 @@ import { dateTimeText } from "@/lib/format-time";
 
 import { useDeleteLesson, useLesson } from "../hooks/use-lessons";
 import type { LessonDetailResponse, LessonEvidenceResponse } from "../schemas";
-import {
-  EVIDENCE_KIND_LABELS,
-  EVIDENCE_SOURCE_LABELS,
-  referenceName,
-  repositoryText,
-} from "./lesson-data";
+import { referenceName, repositoryText } from "./lesson-data";
 import { LessonDecisionButtons } from "./lesson-decision-dialog";
 import { LessonFormDialog } from "./lesson-form-dialog";
 import { LessonSessionLink, LessonStatusBadge, ReloadWarning } from "./lesson-parts";
@@ -37,19 +33,21 @@ function Meta({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function BackLink() {
+  const t = useTranslations("lessons");
   return (
     <Link
       href="/lessons"
       className="text-muted-foreground hover:text-foreground flex w-fit items-center gap-1 text-sm"
     >
       <ArrowLeft className="size-4" aria-hidden />
-      All lessons
+      {t("detail.allLessons")}
     </Link>
   );
 }
 
 /** Deletes the lesson for good, then leaves its page, which would otherwise read a 404. */
 function DeleteLesson({ lessonId }: { lessonId: string }) {
+  const t = useTranslations("lessons");
   const router = useRouter();
   const remove = useDeleteLesson();
   return (
@@ -57,12 +55,12 @@ function DeleteLesson({ lessonId }: { lessonId: string }) {
       trigger={
         <Button variant="outline" size="sm">
           <Trash2 aria-hidden />
-          Delete
+          {t("detail.delete")}
         </Button>
       }
-      title="Delete this lesson"
-      description="It is deleted for everyone in the organization and agents no longer see it. This cannot be undone."
-      confirmLabel="Delete"
+      title={t("detail.deleteTitle")}
+      description={t("detail.deleteDescription")}
+      confirmLabel={t("detail.delete")}
       destructive
       onConfirm={async () => {
         await remove.mutateAsync(lessonId);
@@ -78,8 +76,10 @@ function DeleteLesson({ lessonId }: { lessonId: string }) {
  * becomes a link.
  */
 function Evidence({ evidence }: { evidence: readonly LessonEvidenceResponse[] }) {
+  const t = useTranslations("lessons");
+  const tTime = useTranslations("time");
   if (evidence.length === 0) {
-    return <p className="text-muted-foreground text-sm">No evidence recorded.</p>;
+    return <p className="text-muted-foreground text-sm">{t("detail.noEvidence")}</p>;
   }
   return (
     <ol className="flex flex-col gap-3">
@@ -88,10 +88,12 @@ function Evidence({ evidence }: { evidence: readonly LessonEvidenceResponse[] })
         return (
           <li key={item.id} className="flex flex-col gap-1 rounded-md border p-3">
             <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="font-medium">{EVIDENCE_KIND_LABELS[item.kind]}</span>
-              <span>{EVIDENCE_SOURCE_LABELS[item.source]}</span>
+              <span className="font-medium">{t(`evidenceKind.${item.kind}`)}</span>
+              <span>{t(`evidenceSource.${item.source}`)}</span>
               <span className="text-muted-foreground">{referenceName(item.user)}</span>
-              <span className="text-muted-foreground text-xs">{dateTimeText(item.createdAt)}</span>
+              <span className="text-muted-foreground text-xs">
+                {dateTimeText(tTime, item.createdAt)}
+              </span>
             </div>
             {url !== null ? (
               <a
@@ -117,11 +119,13 @@ function Evidence({ evidence }: { evidence: readonly LessonEvidenceResponse[] })
 }
 
 function LessonView({ lesson }: { lesson: LessonDetailResponse }) {
+  const t = useTranslations("lessons");
+  const tTime = useTranslations("time");
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
         title={lesson.title}
-        back={{ href: "/lessons", label: "All lessons" }}
+        back={{ href: "/lessons", label: t("detail.allLessons") }}
         actions={
           (lesson.canDecide || lesson.canEdit) && (
             <>
@@ -135,7 +139,7 @@ function LessonView({ lesson }: { lesson: LessonDetailResponse }) {
                     trigger={
                       <Button variant="outline" size="sm">
                         <Pencil aria-hidden />
-                        Edit
+                        {t("detail.edit")}
                       </Button>
                     }
                   />
@@ -147,31 +151,31 @@ function LessonView({ lesson }: { lesson: LessonDetailResponse }) {
         }
         description={
           <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3 lg:grid-cols-5">
-            <Meta label="Status">
+            <Meta label={t("fields.status")}>
               <LessonStatusBadge status={lesson.status} />
             </Meta>
-            <Meta label="Repository">{repositoryText(lesson.repository)}</Meta>
+            <Meta label={t("fields.repository")}>{repositoryText(t, lesson.repository)}</Meta>
             {lesson.session && (
-              <Meta label="Session">
+              <Meta label={t("fields.session")}>
                 <LessonSessionLink session={lesson.session} />
               </Meta>
             )}
-            <Meta label="User">{referenceName(lesson.user)}</Meta>
-            <Meta label="Created">{dateTimeText(lesson.createdAt)}</Meta>
-            <Meta label="Updated">{dateTimeText(lesson.updatedAt)}</Meta>
+            <Meta label={t("fields.user")}>{referenceName(lesson.user)}</Meta>
+            <Meta label={t("fields.created")}>{dateTimeText(tTime, lesson.createdAt)}</Meta>
+            <Meta label={t("fields.updated")}>{dateTimeText(tTime, lesson.updatedAt)}</Meta>
             {lesson.decidedAt && (
-              <Meta label="Decided">
+              <Meta label={t("fields.decided")}>
                 {lesson.decidedBy ? `${referenceName(lesson.decidedBy)}, ` : ""}
-                {dateTimeText(lesson.decidedAt)}
+                {dateTimeText(tTime, lesson.decidedAt)}
               </Meta>
             )}
-            <Meta label="Recurrences">{lesson.recurrences}</Meta>
+            <Meta label={t("fields.recurrences")}>{lesson.recurrences}</Meta>
           </dl>
         }
       />
       {lesson.decisionReason && (
         <section className="flex flex-col gap-1" aria-labelledby="decision-reason-title">
-          <h2 id="decision-reason-title">Reason for the decision</h2>
+          <h2 id="decision-reason-title">{t("detail.decisionReason")}</h2>
           <p className="text-sm break-words whitespace-pre-wrap">{lesson.decisionReason}</p>
         </section>
       )}
@@ -181,7 +185,7 @@ function LessonView({ lesson }: { lesson: LessonDetailResponse }) {
         {showHiddenCharacters(lesson.body)}
       </pre>
       <section className="flex flex-col gap-3" aria-labelledby="evidence-title">
-        <h2 id="evidence-title">Evidence</h2>
+        <h2 id="evidence-title">{t("detail.evidence")}</h2>
         <Evidence evidence={lesson.evidence} />
       </section>
     </div>
@@ -194,6 +198,8 @@ function LessonView({ lesson }: { lesson: LessonDetailResponse }) {
  * decisions only with `canDecide`; the server still refuses anyone else.
  */
 export function LessonDetail({ lessonId }: { lessonId: string }) {
+  const t = useTranslations("lessons");
+  const tApi = useTranslations("apiErrors");
   const lesson = useLesson(lessonId);
   const detail = lesson.data?.data;
   if (lesson.error !== null && detail === undefined) {
@@ -203,14 +209,14 @@ export function LessonDetail({ lessonId }: { lessonId: string }) {
       <div className="flex flex-col gap-4">
         <BackLink />
         <LoadError
-          title={gone ? "This lesson does not exist" : "Could not load the lesson"}
-          message={describeError(lesson.error)}
+          title={gone ? t("detail.notFound") : t("detail.loadError")}
+          message={describeError(tApi, lesson.error)}
           onRetry={() => void lesson.refetch()}
         />
       </div>
     );
   }
-  if (!detail) return <TableLoading label="Loading the lesson" />;
+  if (!detail) return <TableLoading label={t("detail.loading")} />;
   return (
     <div className="flex flex-col gap-3">
       {lesson.error !== null && <ReloadWarning error={lesson.error} />}

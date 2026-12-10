@@ -8,34 +8,11 @@
 
 import type { ScopeFile } from "@/features/scope/components/scope-files";
 
-import type {
-  GuardrailDecision,
-  GuardrailHookEvent,
-  GuardrailListResponse,
-  GuardrailType,
-  PermissionGuardType,
-} from "../schemas";
+import type { GuardrailHookEvent, GuardrailListResponse, GuardrailType } from "../schemas";
 import { GUARDRAILS_FOLDER } from "./guardrail-files";
 
 /** A card lists at most this many patterns, then says how many more there are. */
 export const CARD_PATTERNS_MAX = 5;
-
-export const GUARDRAIL_TYPE_LABELS: Readonly<Record<GuardrailType, string>> = {
-  PERMISSION: "Permission",
-  HOOK: "Hook",
-};
-
-export const GUARD_TYPE_LABELS: Readonly<Record<PermissionGuardType, string>> = {
-  COMMAND: "Command",
-  FILE: "File",
-  DOMAIN: "Domain",
-};
-
-export const DECISION_LABELS: Readonly<Record<GuardrailDecision, string>> = {
-  ALLOW: "Allow",
-  ASK: "Ask",
-  DENY: "Deny",
-};
 
 /** The event names as Claude Code and Codex spell them in their hook settings. */
 export const HOOK_EVENT_LABELS: Readonly<Record<GuardrailHookEvent, string>> = {

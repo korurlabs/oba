@@ -1,9 +1,8 @@
 import type { useTranslations } from "next-intl";
 
-import { STATUS_BADGES } from "@/features/changes/components/change-data";
 import type { ReleaseDetailResponse } from "@/features/releases/schemas";
 import type { VersionDetailResponse } from "@/features/versions/schemas";
-import { dateTimeText } from "@/lib/format-time";
+import { dateTimeText, type TimeTranslator } from "@/lib/format-time";
 
 import type { Scope } from "./scope-data";
 
@@ -19,12 +18,17 @@ export type SourceScope = {
 };
 
 /** Which release or version the page shows, in one sentence; `name` is the scope's label. */
-export function scopeSourceText(t: ScopeTranslator, source: SourceScope, name: string): string {
+export function scopeSourceText(
+  t: ScopeTranslator,
+  tTime: TimeTranslator,
+  source: SourceScope,
+  name: string
+): string {
   if (source.release) {
     return t("source.release", {
       name,
       number: source.release.number,
-      date: dateTimeText(source.release.createdAt),
+      date: dateTimeText(tTime, source.release.createdAt),
       paths: source.release.fileCount,
     });
   }
@@ -32,7 +36,7 @@ export function scopeSourceText(t: ScopeTranslator, source: SourceScope, name: s
     return t("source.version", {
       name,
       number: source.version.number,
-      status: STATUS_BADGES[source.version.status].label.toLowerCase(),
+      status: source.version.status,
       files: source.version.files.length,
     });
   }
@@ -82,7 +86,7 @@ export function packVersionTip(
   if (version === null) return t("tree.noVersion");
   return t("tree.versionTip", {
     number: version.number,
-    status: STATUS_BADGES[version.status].label.toLowerCase(),
+    status: version.status,
     files: version.files.length,
   });
 }
@@ -90,12 +94,13 @@ export function packVersionTip(
 /** The tooltip of a repository's row in the tree: its newest release, date and delivered paths. */
 export function releaseTip(
   t: ScopeTranslator,
+  tTime: TimeTranslator,
   release: Pick<ReleaseDetailResponse, "number" | "createdAt" | "fileCount"> | null
 ): string {
   if (release === null) return t("tree.noRelease");
   return t("tree.releaseTip", {
     number: release.number,
-    date: dateTimeText(release.createdAt),
+    date: dateTimeText(tTime, release.createdAt),
     paths: release.fileCount,
   });
 }

@@ -34,6 +34,114 @@
       },
       "fired": "{count, plural, one {Fired once so far; the next fire is pending.} other {Fired # times so far; the next fire is pending.}}",
       "notFired": "Not fired yet: its agent may be at its limit of open runs or fires."
+    },
+    "kind": {
+      "PLAN": "Plan",
+      "BUILD": "Build"
+    },
+    "state": {
+      "QUEUED": "Queued",
+      "RUNNING": "Running",
+      "SUCCEEDED": "Succeeded",
+      "FAILED": "Failed",
+      "TIMED_OUT": "Timed out",
+      "CANCELLED": "Cancelled"
+    },
+    "superseded": "Superseded",
+    "pullRequestState": {
+      "OPEN": "Open",
+      "MERGED": "Merged",
+      "CLOSED": "Closed"
+    },
+    "ci": {
+      "PENDING": "CI running",
+      "GREEN": "CI passed",
+      "RED": "CI failed",
+      "NONE": "No CI"
+    },
+    "agentName": "Agent {id}",
+    "openSession": "Open session",
+    "list": {
+      "title": "Runs",
+      "description": "The plan and build runs agents make for Kazan tickets. Open a run's ticket to start, cancel or retry it.",
+      "agent": "Agent",
+      "state": "State",
+      "kind": "Kind",
+      "agentsFailed": "The agents could not be loaded: {reason}",
+      "cannotShow": "The runs cannot be shown",
+      "loadFailed": "Could not load the runs",
+      "loading": "Loading the runs",
+      "emptyTitle": "No runs yet",
+      "emptyDescription": "Runs appear when an agent assigned to a Kazan ticket plans or builds it.",
+      "filteredTitle": "No run matches",
+      "filteredDescription": "No run matches these filters.",
+      "pageNoun": "runs"
+    },
+    "columns": {
+      "ticket": "Ticket",
+      "kind": "Kind",
+      "state": "State",
+      "agent": "Agent",
+      "session": "Session",
+      "pullRequest": "Pull request",
+      "created": "Created",
+      "started": "Started",
+      "finished": "Finished"
+    },
+    "ticket": {
+      "title": "Agent runs of a ticket",
+      "back": "Runs",
+      "cannotShow": "This ticket's runs cannot be shown",
+      "loadFailed": "Could not load the agent runs",
+      "loading": "Loading the agent runs"
+    },
+    "start": {
+      "capReached": "Not started: an agent makes at most {cap} plans for a ticket in {hours} hours. Try again later.",
+      "title": "Start a plan run",
+      "noAgents": "No agent assigned to this ticket is one you may start. Only an admin or owner of the organization, or the agent's owner, may start an agent.",
+      "agent": "Agent",
+      "submit": "Start",
+      "note": "Only an agent assigned to the ticket starts, on a ticket in TODO; Kaya refuses any other.",
+      "failed": "The run was not started."
+    },
+    "history": {
+      "title": "Runs",
+      "empty": "No agent runs yet.",
+      "retry": "Retry",
+      "cancel": "Cancel run",
+      "created": "Created: {time}",
+      "started": "Started: {time}",
+      "finished": "Finished: {time}",
+      "deadline": "Deadline: {time}",
+      "workflow": "Workflow: <code>{path}</code>",
+      "release": "Release {number}",
+      "releaseNotReported": "Release not reported",
+      "reason": "Reason:",
+      "cancelFailed": "The run was not cancelled.",
+      "retryFailed": "The run was not started again."
+    },
+    "plans": {
+      "title": "Plans",
+      "review": "Review plan v{version}",
+      "openInPlans": "Open in Plans",
+      "feedbackFailed": "The feedback could not be loaded, so each version shows only its decision: {reason}",
+      "version": "Plan v{version}",
+      "ticketChangedTitle": "The ticket changed after this plan",
+      "ticketChanged": "The agent planned from the title and description below. Check that the plan still fits the ticket before you decide.",
+      "servedTitle": "Title the plan used:",
+      "servedDescription": "Description the plan used:",
+      "files": "Files it will change",
+      "noFiles": "No files named.",
+      "feedback": "Feedback",
+      "decidedBy": "Decided by {decider} on {time}",
+      "decided": "Decided on {time}",
+      "comment": "Comment:"
+    },
+    "pullRequest": {
+      "title": "Pull request",
+      "openOnGitHub": "Open on GitHub",
+      "branch": "Branch <code>{branch}</code>.",
+      "reviewOnGitHub": "Review it on GitHub: the agent's session watches the pull request and acts on new review comments and failed checks."
     }
   },
   "pages": {
@@ -128,7 +236,7 @@
     },
     "signInFailed": {
       "title": "Signing in failed",
-      "description": "Keycloak reported {reason}."
+      "description": "Keycloak reported <code>{reason}</code>."
     },
     "tryAgain": "Try again",
     "sessionRejected": {
@@ -460,6 +568,7 @@
     "edit": {
       "title": "Edit {name}",
       "templateHint": "An https URL with '{key}' where the ticket key goes; empty for no ticket links.",
+      "templatePlaceholder": "https://tickets.example.com/browse/'{key}'",
       "statusHint": "Kaya refuses new sessions of an archived repository; its old sessions stay.",
       "cancel": "Cancel"
     },
@@ -467,6 +576,7 @@
       "title": "Connect a repository",
       "description": "Kaya delivers the organization's required packs and the packs you choose.",
       "remoteHint": "An HTTPS or SSH git remote, such as git@github.com:owner/name.git.",
+      "remotePlaceholder": "https://github.com/owner/name",
       "nameHint": "Leave empty to use the last part of the remote.",
       "packs": "Packs",
       "noRequired": "No pack is required.",
@@ -530,7 +640,7 @@
     },
     "source": {
       "release": "{name}: config release {number} of {date}, {paths} delivered paths. Read only: each file is edited in its pack.",
-      "version": "Pack {name}: version {number} ({status}), {files} files.",
+      "version": "Pack {name}: version {number} ({status, select, DRAFT {open} IN_REVIEW {in review} APPROVED {approved} REJECTED {rejected} SUPERSEDED {superseded} other {{status}}}), {files} files.",
       "noVersion": "Pack {name}: no approved version yet. Its first change starts empty.",
       "packLabel": "Pack {name}",
       "olderRelease": "An older release; the newest is {newest}.",
@@ -548,7 +658,7 @@
       "versionLoading": "Loading its version.",
       "versionFailed": "Could not load its version.",
       "noVersion": "No approved version yet.",
-      "versionTip": "Version {number} ({status}), {files} files.",
+      "versionTip": "Version {number} ({status, select, DRAFT {open} IN_REVIEW {in review} APPROVED {approved} REJECTED {rejected} SUPERSEDED {superseded} other {{status}}}), {files} files.",
       "repositories": "Repositories",
       "releaseMark": "r{number}",
       "releaseLoading": "Loading its release.",
@@ -579,12 +689,1418 @@
       "narrowedFor": "Narrowed for {name}",
       "narrowedForUnknown": "Narrowed for a mounted pack"
     },
+    "effective": {
+      "anotherPack": "another pack",
+      "requiredBy": "Required by {name}",
+      "guardrailBy": "Guardrail, set by {name}",
+      "lockedRequired": "The item {path} is locked: pack {name} is required, so no descendant can override it",
+      "lockedGuardrail": "The item {path} is locked: it is a guardrail of pack {name}, so no descendant can override it",
+      "overrides": "Overrides {name}",
+      "parentRemoved": "{name} no longer gives this item. Your pack keeps it as its own item until you decide.",
+      "parentUpdated": "{name} updated to v{parent}, you override v{base}.",
+      "parentAt": "{name} is at v{parent}; the version your override is based on is not known.",
+      "parentChanged": "{name} changed this item since your override."
+    },
+    "bytes": "{bytes, number} bytes",
     "schema": {
+      "nameInvalid": "A pack name is 1 to {max} lowercase letters, digits or hyphens.",
+      "descriptionTooLong": "A description has at most {max} characters.",
       "folderRequired": "Enter the folder.",
       "folderTooLong": "A folder has at most {max} characters.",
       "folderInvalid": "The folder must be 1 to 4 repository-relative segments of letters, digits, '.', '_' or '-', none starting with '.' or '-'.",
       "folderReserved": "The folder cannot start with .agents, .claude or docs, the folders of the delivered config.",
       "packsTooMany": "A repository uses at most {max} packs."
     }
+  },
+  "plans": {
+    "kind": {
+      "SPEC": "Spec",
+      "SESSION": "Session plan",
+      "AGENT": "Agent plan"
+    },
+    "reviewState": {
+      "OPEN": "Open",
+      "APPROVED": "Approved",
+      "CHANGES_REQUESTED": "Changes requested",
+      "CLOSED": "Closed"
+    },
+    "fields": {
+      "title": "Title",
+      "kind": "Kind",
+      "repository": "Repository",
+      "pack": "Pack",
+      "user": "User",
+      "ticket": "Ticket",
+      "latestSession": "Latest session",
+      "branch": "Branch",
+      "review": "Review",
+      "versions": "Versions",
+      "openFeedback": "Open feedback",
+      "updated": "Updated"
+    },
+    "list": {
+      "title": "Plans",
+      "description": "Specs and plan-mode plans written by sessions. Approve them, request changes or comment, and Kaya passes your feedback to the session.",
+      "searchLabel": "Search plans",
+      "searchPlaceholder": "Title or path",
+      "allReviewStates": "All",
+      "filterOptionsFailed": "The filter options could not be loaded: {reason}",
+      "loadFailed": "Could not load the plans",
+      "loading": "Loading the plans",
+      "emptyTitle": "Nothing to review",
+      "emptyTitleNoPlans": "No plans yet",
+      "filteredTitle": "No plan matches",
+      "noPlans": "No plans recorded yet. Plans appear when a session writes a spec or leaves plan mode, or when an agent plans a ticket.",
+      "noneWaiting": "No plan waits for review.",
+      "noneMatches": "No plan matches these filters.",
+      "pageNoun": "plans"
+    },
+    "pack": {
+      "none": "None",
+      "noPackTitle": "No pack the repository uses, nor a parent of one, is named after the folder of this spec."
+    },
+    "sessionPanel": {
+      "loadFailed": "The plans of this session could not be loaded: {reason}",
+      "empty": "This session wrote no spec and left no plan mode plan.",
+      "versions": "{count, plural, one {# version} other {# versions}}",
+      "versionsWithFeedback": "{count, plural, one {# version} other {# versions}}, {feedback} open feedback"
+    },
+    "detail": {
+      "notFound": "This plan does not exist",
+      "loadFailed": "Could not load the plan",
+      "loading": "Loading the plan",
+      "allPlans": "All plans",
+      "sessionEnded": "(ended)",
+      "sessionRunning": "(running)",
+      "sessionDeleted": "Deleted",
+      "branchUnknown": "Unknown",
+      "version": "Version",
+      "versionNumber": "Version {number}",
+      "source": {
+        "FILE": "File",
+        "PLAN_MODE": "Plan mode",
+        "MESSAGE": "Message",
+        "AGENT_RUN": "Agent run"
+      },
+      "versionSession": "session {id}",
+      "versionNoSession": "no session",
+      "versionSessionDeleted": "session deleted",
+      "latest": "(latest)",
+      "tabOutline": "Outline",
+      "tabDocument": "Document",
+      "tabChanges": "Changes",
+      "versionLoadFailed": "Could not load this version",
+      "versionLoading": "Loading the version",
+      "documentHint": "Click the number beside a block to select it and comment on it; Shift-click, or Shift and the arrow keys, select several blocks.",
+      "firstVersionTitle": "The first version",
+      "firstVersionDescription": "Version 1 has no version before it to compare with.",
+      "changesLoadFailed": "Could not load the changes",
+      "changesLoading": "Loading the changes",
+      "noChangeTitle": "No change",
+      "noChangeDescription": "Version {version} equals the one before.",
+      "feedbackTitle": "Feedback",
+      "agentDecided": "The latest version is decided and its agent run is queued. A new version opens for review when the agent plans again.",
+      "agentApproverOnly": "Only an admin or owner of the organization, other than the plan's agent, approves an agent plan or requests changes. You can comment."
+    },
+    "handoff": {
+      "title": "Planning handoff",
+      "openItems": "Open questions and items",
+      "nextStep": "Next step",
+      "none": "None"
+    },
+    "outline": {
+      "specNotFormatted": "This spec does not follow the spec format, so it is shown in full.",
+      "planNotFormatted": "This plan does not follow the plan format, so it is shown in full.",
+      "goal": "Goal",
+      "steps": "Steps",
+      "files": "Files",
+      "verification": "Verification",
+      "risks": "Risks",
+      "summary": "Summary",
+      "userStories": "User stories",
+      "met": "Met",
+      "notCheckedYet": "Not checked yet",
+      "implementationUnits": "Implementation units",
+      "status": "Status",
+      "noHandoffYet": "No handoff yet",
+      "noStatusLine": "No status line",
+      "featureHandoffs": "Handoffs of the feature",
+      "unit": "unit {number}",
+      "assumptions": "Assumptions to confirm",
+      "toConfirm": "To confirm"
+    },
+    "document": {
+      "empty": "This version is empty.",
+      "label": "Plan document; select a block's number to comment on it",
+      "line": "Line {start}",
+      "lines": "Lines {start} to {end}",
+      "hasFeedback": "{range}, has feedback"
+    },
+    "feedbackForm": {
+      "onPlan": "Feedback on the plan",
+      "onRange": "Feedback on {range}",
+      "rangeOfVersion": "{range} of version {version}",
+      "onLines": "Comment on these lines",
+      "hintAgent": "At most {max} characters. The agent reads the comment of Approve or Request changes in the run it queues; a plain comment stays in Kaya.",
+      "hint": "At most {max} characters; Claude reads it with your name. Approve needs no comment.",
+      "olderVersion": "This is not the latest version, so you can only comment on it.",
+      "checkInput": "Check the feedback entered.",
+      "decision": {
+        "REQUEST_CHANGES": "Request changes",
+        "COMMENT": "Comment",
+        "APPROVE": "Approve"
+      },
+      "cancel": "Cancel"
+    },
+    "feedbackList": {
+      "empty": "No feedback yet.",
+      "decision": {
+        "APPROVE": "Approved",
+        "REQUEST_CHANGES": "Requested changes",
+        "COMMENT": "Commented"
+      },
+      "onVersion": "on version {version}",
+      "withdraw": "Withdraw",
+      "withdrawTitle": "Withdraw this feedback",
+      "withdrawAgent": "It is removed from the plan.",
+      "withdrawSession": "No session has received it yet. It is removed and Claude never reads it.",
+      "sentToAgent": "Sent to the agent with the run it queued",
+      "waitingForSession": "Waiting for the session",
+      "deliveredTo": "Delivered to <session></session> at {time}",
+      "deliveredToSession": "Delivered to a session at {time}"
+    },
+    "validation": {
+      "commentMax": "A comment has at most {max} characters.",
+      "quoteMax": "A quote has at most {max} characters.",
+      "sayWhatChanges": "Say what should change.",
+      "comment": "Enter a comment.",
+      "lineStart": "Lines start at 1.",
+      "rangeBounds": "A line range needs its first and its last line.",
+      "rangeOrder": "The last line comes at or after the first."
+    },
+    "refusal": {
+      "staleVersion": "A newer version of this plan exists. On an older version you can only comment; open the latest version to approve or request changes.",
+      "badCommentOrRange": "Kaya refused the comment or the line range: a decision other than Approve needs a comment, and the lines must lie within this version.",
+      "alreadyDelivered": "This feedback has already reached a session, so it can no longer be withdrawn.",
+      "agentDecided": "This agent plan is already approved or sent back, and its run is queued. A new version opens for review when the agent plans again.",
+      "decisionQueuedRun": "This decision queued an agent run, so it can no longer be withdrawn.",
+      "withdrawOwnOnly": "You can withdraw only your own feedback.",
+      "agentApproverOnly": "Only an admin or owner of the organization, other than the plan's agent, can approve an agent plan or request changes.",
+      "approverOnly": "Only the user who wrote the plan, an admin or an owner can approve it."
+    }
+  },
+  "sessions": {
+    "untitled": "Untitled session",
+    "identityOf": "Identity of {user}",
+    "relative": {
+      "justNow": "just now",
+      "minutes": "{minutes} min ago",
+      "hours": "{hours} h ago",
+      "days": "{days} d ago"
+    },
+    "duration": {
+      "seconds": "{seconds} s",
+      "minutes": "{minutes} min {seconds} s",
+      "hours": "{hours} h {minutes} min"
+    },
+    "liveUpdatesPaused": "Live updates paused. Sessions reload every 10 seconds until the connection to Kaya is back.",
+    "wall": {
+      "title": "Sessions",
+      "description": "Every Claude Code session recorded in your organization, newest activity first.",
+      "searchLabel": "Search sessions",
+      "searchPlaceholder": "Title, branch or ticket key",
+      "optionsFailed": "The user, machine, model and subscription lists could not be loaded: {reason}",
+      "repositoriesFailed": "The repository list could not be loaded: {reason}",
+      "loadFailed": "Could not load the sessions",
+      "emptyTitle": "No sessions yet",
+      "emptyDescription": "Sessions appear here once a machine of your organization records one.",
+      "filteredTitle": "No session matches",
+      "filteredDescription": "No session of your organization matches the search and filters.",
+      "reloadFailed": "The latest reload failed, showing the previous sessions: {reason}",
+      "pageNoun": "sessions",
+      "loading": "Loading sessions"
+    },
+    "filters": {
+      "repository": "Repository",
+      "user": "User",
+      "machine": "Machine",
+      "model": "Model",
+      "subscription": "Subscription",
+      "session": "Session",
+      "open": "Open",
+      "ended": "Ended"
+    },
+    "tile": {
+      "user": "User",
+      "unknownUser": "Unknown user",
+      "machine": "Machine",
+      "unknownMachine": "Unknown machine",
+      "subscriptionUnknown": "Subscription unknown"
+    },
+    "release": {
+      "label": "Config release",
+      "pathsTitle": "The paths this release delivered",
+      "number": "Config release {number}",
+      "none": "No config release",
+      "unknown": "Unknown config release",
+      "notReported": "No config release reported",
+      "state": {
+        "FRESH": "Fresh",
+        "CACHED": "Cached",
+        "STALE": "Stale",
+        "NONE": "None",
+        "UNVERIFIED": "Unverified"
+      },
+      "stateDescription": {
+        "FRESH": "The session started on the newest release, fetched from Kaya.",
+        "CACHED": "The session started on the release cached on the machine, because Kaya could not be reached.",
+        "STALE": "A newer release was waiting for a restart of the session.",
+        "NONE": "The session started without a config release.",
+        "UNVERIFIED": "The manifest hash the session reported matches no release of this repository, so Kaya cannot say what configuration it ran with."
+      },
+      "deliveredBy": {
+        "LAUNCHER": "Delivered by the launcher",
+        "HOOK": "Delivered by the SessionStart hook"
+      }
+    },
+    "view": {
+      "back": "Sessions",
+      "reloadFailed": "The latest reload failed, showing the previous data: {reason}",
+      "eventsFailed": "The latest events could not be reloaded: {reason}",
+      "handoffsFailed": "The handoffs could not be loaded: {reason}",
+      "unreadable": "{count, plural, one {# unreadable event was} other {# unreadable events were}} left out (first: number {line}, {reason}).",
+      "facts": {
+        "user": "User",
+        "machine": "Machine",
+        "claudeCode": "Claude Code",
+        "model": "Model",
+        "subscription": "Subscription",
+        "unknown": "Unknown"
+      },
+      "subagents": "{count, plural, one {# subagent} other {# subagents}}",
+      "lastActivity": "last activity {time}",
+      "ended": "session ended",
+      "plansTitle": "Plans",
+      "plansDescription": "Specs and plan mode plans this session wrote.",
+      "handoffsTitle": "Handoffs",
+      "handoffsDescription": "The latest snapshot of every handoff it wrote.",
+      "handoffsEmpty": "This session wrote no handoff.",
+      "lessonsTitle": "Lessons",
+      "timelineTitle": "Timeline",
+      "loading": "Loading the session",
+      "deletedTitle": "Session deleted",
+      "deletedDescription": "Its events, links and handoffs are gone.",
+      "notFoundTitle": "Session not found",
+      "notFoundNoId": "The link names no session.",
+      "notFound": "Your organization has no session with the id <code>{id}</code>.",
+      "errorTitle": "Could not load this session",
+      "retry": "Try again",
+      "backToSessions": "Back to the sessions"
+    },
+    "links": {
+      "label": "Links",
+      "empty": "No pull request or ticket linked yet.",
+      "remove": "Remove {link}",
+      "removeConfirm": "Remove",
+      "removal": {
+        "RECORDER": "The session no longer shows this link. The recorder found it, so it comes back when a later batch names it again.",
+        "MANUAL": "The session no longer shows this link.",
+        "AGENT_RUN": "The session no longer shows this link. Kaya added it for the agent run this session records, so it comes back with the next batch while the run is running."
+      },
+      "kindLabel": "Link kind",
+      "kind": {
+        "KAZAN_TICKET": "Kazan ticket",
+        "PULL_REQUEST": "Pull request"
+      },
+      "addLabel": "Add a link",
+      "add": "Add",
+      "checkInput": "Check the link entered.",
+      "validation": {
+        "reference": "Enter a ticket key or a pull request URL.",
+        "referenceMax": "A link has at most 500 characters.",
+        "ticketKey": "A ticket key looks like KAYA-42.",
+        "pullRequestUrl": "A pull request URL looks like https://github.com/owner/repo/pull/42."
+      }
+    },
+    "delete": {
+      "button": "Delete session",
+      "title": "Delete this session",
+      "description": "Its events, links and handoffs are deleted for everyone in the organization. This cannot be undone.",
+      "confirm": "Delete session"
+    },
+    "waiting": {
+      "title": "Waiting for you",
+      "noMessage": "The last message was not recorded."
+    },
+    "timeline": {
+      "empty": "Nothing recorded yet.",
+      "label": "Timeline",
+      "prompt": "Prompt:",
+      "skill": {
+        "preloaded": "Preloaded",
+        "command": "Typed as a command",
+        "loaded": "Loaded"
+      },
+      "command": {
+        "push": "Push",
+        "pullRequest": "Pull request",
+        "kazan": "Kazan"
+      },
+      "ok": "ok",
+      "failed": "failed",
+      "refused": "refused",
+      "started": "started",
+      "workOf": "Work of {agent}",
+      "stopped": "stopped",
+      "stoppedAfter": "stopped after {duration}"
+    }
+  },
+  "releases": {
+    "repositoryFilter": "Repository",
+    "repositoriesLoadError": "Could not load the repositories",
+    "repositoriesLoading": "Loading the repositories",
+    "noRepositoryTitle": "No repository yet",
+    "noRepositoryDescription": "A repository appears once it records sessions.",
+    "loadError": "Could not load the releases",
+    "loading": "Loading the releases",
+    "emptyTitle": "No release yet",
+    "emptyDescription": "A release is created when the repository's packs are set or a change to one of its packs is approved.",
+    "columnRelease": "Release",
+    "columnCreated": "Created",
+    "columnCause": "Cause",
+    "columnPaths": "Delivered paths",
+    "releaseNumber": "Release {number}",
+    "cause": "The approved version",
+    "paginationNoun": "releases"
+  },
+  "changes": {
+    "page": {
+      "title": "Changes",
+      "description": "Config changes proposed in Kaya, on the web or with <code>oba kaya propose</code>. A change is released once an admin or owner other than its proposer approves it.",
+      "proposalsTab": "Proposals",
+      "releasesTab": "Releases"
+    },
+    "list": {
+      "statusFilter": "Status",
+      "packFilter": "Pack",
+      "lookupError": "Names of members or packs could not be loaded: {reason}",
+      "loadError": "Could not load the changes",
+      "loading": "Loading the changes",
+      "emptyTitle": "No changes yet",
+      "emptyDescription": "Propose a change from a pack's rules, skills or conventions, or with oba kaya propose.",
+      "filteredTitle": "No change matches",
+      "filteredDescription": "No change matches these filters.",
+      "columnChange": "Change",
+      "columnStatus": "Status",
+      "columnSource": "Source",
+      "columnProposedBy": "Proposed by",
+      "columnReason": "Reason",
+      "columnApproval": "Approval",
+      "columnUpdated": "Updated",
+      "changeName": "{owner} #{number}",
+      "notSubmitted": "Not submitted",
+      "reviewCount": "{count, plural, one {# review} other {# reviews}}",
+      "paginationNoun": "changes"
+    },
+    "status": {
+      "DRAFT": "Open",
+      "IN_REVIEW": "In review",
+      "APPROVED": "Approved",
+      "REJECTED": "Rejected",
+      "SUPERSEDED": "Superseded"
+    },
+    "source": {
+      "MANUAL": "Kaya web",
+      "CLI": "oba kaya propose",
+      "SEED": "Seed",
+      "ROLLBACK": "Restore"
+    },
+    "executable": "Executable",
+    "data": {
+      "title": "Version {number} of {owner}",
+      "unknownPack": "a pack",
+      "gonePack": "a pack that no longer exists",
+      "approverOwner": "An owner",
+      "approverAdmin": "An admin or owner",
+      "ownProposal": "You proposed this change, so another admin or owner reviews it.",
+      "cannotReview": "You cannot review this change now.",
+      "cannotApprove": "You cannot approve this change now.",
+      "ownerApproves": "This change touches executable code, hooks or permissions; only an owner approves it.",
+      "breaksRules": "The change breaks the rules listed below, so it cannot be approved now.",
+      "draftViolations": "{count, plural, one {Your change breaks a rule; a submit refuses it until it is fixed.} other {Your change breaks # rules; a submit refuses it until they are fixed.}}",
+      "modeChanged": "Changed from {from, select, FILE {a file} EXECUTABLE {an executable} SYMLINK {a symlink} other {{from}}} to {to, select, FILE {a file} EXECUTABLE {an executable} SYMLINK {a symlink} other {{to}}}.",
+      "symlinkRetargeted": "The symlink pointed to {from} and now points to {to}.",
+      "symlinkAdded": "A symlink to {target}.",
+      "symlinkRemoved": "The symlink to {target} is removed.",
+      "binary": "Binary content; no line diff is shown.",
+      "modeOnly": "Only the mode changed."
+    },
+    "detail": {
+      "notFound": "This change does not exist",
+      "loadError": "Could not load the change",
+      "loading": "Loading the change",
+      "allChanges": "All changes",
+      "current": "Current",
+      "of": "Of",
+      "source": "Source",
+      "proposedBy": "Proposed by",
+      "approvalBy": "Approval by",
+      "created": "Created",
+      "submitted": "Submitted",
+      "notYet": "Not yet",
+      "decided": "Decided",
+      "approveDescription": "Version {number} becomes the current version of {owner}, and every repository that composes it gets a new signed release.",
+      "continueEditing": "Continue editing",
+      "anotherPack": "another pack",
+      "submitForReview": "Submit for review",
+      "submitTitle": "Submit this change for review",
+      "submitDescription": "{approver} other than you reviews it. Say why the change is needed; the reviewer reads it.",
+      "submit": "Submit",
+      "deleteChange": "Delete change",
+      "deleteTitle": "Delete this change",
+      "deleteDescription": "The change and its edited files are removed. This cannot be undone.",
+      "delete": "Delete",
+      "restore": "Restore",
+      "restoreTitle": "Restore version {number}",
+      "restoreDescription": "A new change with the files of version {number} is created on top of the current version. You submit it for review like any change.",
+      "restoreUnnamed": "Kaya restored the version but did not name the new change.",
+      "files": "Files",
+      "overridesLoadError": "Could not load the overrides of this change",
+      "overrideBases": "Override bases",
+      "overrideBaseMove": "Override base v{from} to v{to}",
+      "overrideBaseSource": "<mono>{path}</mono>, from {pack}",
+      "parentPack": "a parent pack",
+      "reviews": "Reviews and comments",
+      "noReviews": "No review or comment yet."
+    },
+    "decision": {
+      "APPROVE": "approved",
+      "REJECT": "rejected",
+      "COMMENT": "commented"
+    },
+    "review": {
+      "approve": "Approve",
+      "approveTitle": "Approve this change",
+      "reject": "Reject",
+      "rejectTitle": "Reject this change",
+      "rejectDescription": "The change goes back to its proposer as a draft, with your comment. They can edit it and submit it again.",
+      "optionalComment": "Comment (optional)",
+      "rejectReason": "Why it is rejected",
+      "dialogHint": "At most {max} characters; the proposer reads it.",
+      "cancel": "Cancel",
+      "addComment": "Add a comment",
+      "commentHint": "At most {max} characters.",
+      "comment": "Comment",
+      "commentTooLong": "A comment has at most {max} characters.",
+      "rejectReasonRequired": "Say why the change is rejected.",
+      "commentRequired": "Enter a comment."
+    },
+    "violationsTitle": "{count, plural, one {The change breaks a rule} other {The change breaks rules}}",
+    "diff": {
+      "change": {
+        "ADDED": "Added",
+        "MODIFIED": "Changed",
+        "DELETED": "Deleted"
+      },
+      "loadError": "Could not load the diff",
+      "loading": "Loading the diff",
+      "emptyTitle": "No file changed",
+      "emptyDescription": "The files equal {base, select, version {the version it is based on} other {an empty version}}.",
+      "changedCount": "{count, plural, one {# path changed} other {# paths changed}} against {base, select, version {the version it is based on} other {an empty version}}."
+    }
+  },
+  "editor": {
+    "document": {
+      "toolbar": "Document",
+      "edit": "Edit"
+    },
+    "state": {
+      "version": "{status, select, DRAFT {Open} IN_REVIEW {In review} APPROVED {Approved} REJECTED {Rejected} SUPERSEDED {Superseded} other {{status}}}, version {number}",
+      "current": "Current",
+      "openChange": "Open change",
+      "changesRequested": "Changes requested",
+      "inReview": "In review, version {number}",
+      "older": "Older version",
+      "inherited": "Inherited",
+      "sentBack": "{name} sent this change back on {date}.",
+      "sentBackUnnamed": "A reviewer sent this change back. Change it and submit it again.",
+      "inReviewSince": "In review since {date}, version {number}",
+      "inReviewNote": "A change to this file waits for review; this is the current version.",
+      "openTheChange": "Open the change"
+    },
+    "history": {
+      "versions": "Versions",
+      "menuLabel": "Versions of this file",
+      "retry": "Retry",
+      "loading": "Loading the versions",
+      "entryTitle": "Version {number}, {status, select, IN_REVIEW {in review} DRAFT {draft} APPROVED {approved} REJECTED {rejected} SUPERSEDED {superseded} other {{status}}}, {change, select, ADDED {added} MODIFIED {changed} DELETED {deleted} other {{change}}}",
+      "current": "Current",
+      "entryMeta": "{source}, {name}, {date}",
+      "loadingOlder": "Loading older versions",
+      "older": "Older versions",
+      "noVersion": "No version of this file is known yet.",
+      "onlyVersion": "Only version {number} holds this file.",
+      "loadError": "Could not load the history",
+      "open": "Open",
+      "proposedBy": "Proposed by",
+      "proposedByValue": "{name}, {source}",
+      "submitted": "Submitted",
+      "approved": "Approved",
+      "sentBack": "Sent back",
+      "reviews": "Reviews"
+    },
+    "view": {
+      "label": "View",
+      "edit": "Edit",
+      "preview": "Preview",
+      "split": "Split"
+    },
+    "older": {
+      "name": "Version {number}, {status, select, DRAFT {open} IN_REVIEW {in review} APPROVED {approved} REJECTED {rejected} SUPERSEDED {superseded} other {{status}}}",
+      "unnamed": "An older version",
+      "readOnly": "You are reading an older version of this file; it cannot be edited.",
+      "compareCurrent": "Compare with current",
+      "compareChange": "Compare with my change",
+      "restore": "Restore this version",
+      "restoreTitle": "Restore version {number}",
+      "restoreDescription": "A new change with the files of version {number}, based on the current version. Nothing changes until that change is approved.",
+      "restoreConfirm": "Restore",
+      "restoreUnnamed": "Kaya restored the version but did not name the change.",
+      "back": "Back to the file",
+      "loadError": "Could not load this version of the file",
+      "notText": "This version of the file is not text.",
+      "contentLabel": "Content of {path} in version {number}, {status, select, DRAFT {open} IN_REVIEW {in review} APPROVED {approved} REJECTED {rejected} SUPERSEDED {superseded} other {{status}}}",
+      "contentLabelUnnamed": "Content of {path} in an older version"
+    },
+    "compare": {
+      "loadError": "Could not load the comparison",
+      "loading": "Loading the comparison",
+      "emptyTitle": "No difference",
+      "emptyDescription": "This file is the same in {side, select, change {your change} other {the current version}} and in the version you opened.",
+      "from": "From the version you opened to {side, select, change {your change} other {the current version}}."
+    },
+    "preview": {
+      "label": "Preview",
+      "frontmatterSummary": "Frontmatter, {count, plural, one {# field} other {# fields}}",
+      "frontmatter": "Frontmatter",
+      "noBody": "The file has no body."
+    },
+    "sharedPart": {
+      "loading": "Kaya is still reading which skills share this part. A save changes every skill made of it.",
+      "unknown": "Kaya could not read which skills share this part. A save changes every skill made of it.",
+      "shared": "The skills {skills} share this part. A save changes all of them.",
+      "names": "{first} and {last}",
+      "dialogTitle": "Save a shared part",
+      "cancel": "Cancel",
+      "saveAll": "Save for all of them"
+    },
+    "panels": {
+      "label": "Document panels",
+      "links": "Links",
+      "history": "History",
+      "checks": "Checks"
+    },
+    "links": {
+      "loadError": "Could not load the links",
+      "none": "It links to nothing, and nothing uses it.",
+      "linksTo": "Links to",
+      "linksToEmpty": "It links to nothing.",
+      "usedBy": "Used by",
+      "usedByEmpty": "Nothing uses it.",
+      "missing": "Missing in this scope",
+      "found": "Found",
+      "linksToRelation": {
+        "MARKDOWN_LINK": "Markdown link",
+        "RULE_CONVENTION": "Convention the rule cites",
+        "SKILL_PART": "Part of the skill"
+      },
+      "usedByRelation": {
+        "MARKDOWN_LINK": "Links to this file",
+        "RULE_CONVENTION": "Rule citing this convention",
+        "SKILL_PART": "Skill made of this part"
+      }
+    },
+    "checks": {
+      "ownDraftOnly": "Checks run on your own draft. Edit this file to start one.",
+      "loadError": "Could not load the checks",
+      "unchecked": "Kaya checks only your own open change.",
+      "clean": "Your change breaks no rule, so it may be submitted.",
+      "violations": "{count, plural, one {Your change breaks a rule; a submit refuses it until it is fixed.} other {Your change breaks # rules; a submit refuses it until they are fixed.}}"
+    }
+  },
+  "versions": {
+    "viewer": {
+      "executable": "Executable",
+      "symlink": "Symlink",
+      "alwaysOn": "Always on",
+      "overrides": "Overrides",
+      "pointsTo": "Points to <code>{target}</code>",
+      "pointsToUnknown": "Points to <code>an unknown target</code>",
+      "loadError": "Could not load the file",
+      "binary": "A binary file; its content is not shown.",
+      "binarySized": "A binary file of {size}; its content is not shown.",
+      "contentLabel": "Content of {path}"
+    },
+    "lock": {
+      "why": "Why is this disabled?",
+      "text": "Submit or close your change of {pack} first.",
+      "textOther": "Submit or close your change of another pack first."
+    },
+    "changeControl": {
+      "start": {
+        "trigger": "Start change",
+        "title": "Start a change",
+        "collects": "Every edit you make to files of this pack collects in the change.",
+        "approval": "Nothing reaches a repository until the change is submitted and approved.",
+        "submit": "Submit and close it from the top bar.",
+        "pack": "Pack",
+        "loadingPacks": "Loading packs",
+        "choosePack": "Choose a pack",
+        "cancel": "Cancel",
+        "confirm": "Start"
+      },
+      "bar": {
+        "changeOf": "Change of {pack}",
+        "changeOfUnknown": "Change of a pack",
+        "fileCount": "{count, plural, one {# file} other {# files}}",
+        "rebaseNeeded": "Rebase needed",
+        "submit": "Submit",
+        "submitTitle": "Submit this change for review",
+        "submitDescription": "An admin or owner other than you reviews it{executable, select, yes {; it touches executable code, hooks or permissions, so an owner} other {}}. Say why the change is needed; the reviewer reads it.",
+        "close": "Close change"
+      },
+      "staleBlocker": "Rebase the change onto the current version first.",
+      "unsavedBlocker": "Save or discard your open edit first.",
+      "submitted": "Version {number} is in review.",
+      "openTheChange": "Open the change",
+      "rebase": {
+        "trigger": "Rebase",
+        "title": "Rebase this change",
+        "description": "The change moves onto the current version and keeps your edits. When a path changed on both sides, choose which side wins.",
+        "conflicts": "Conflicts",
+        "conflictSides": "Your change {draft, select, added {added} modified {changed} deleted {deleted} none {left as delivered} other {{draft}}} it; the current version {current, select, added {added} modified {changed} deleted {deleted} none {left as delivered} other {{current}}} it.",
+        "keepMine": "Keep mine",
+        "takeCurrent": "Take the current version's",
+        "cancel": "Cancel",
+        "confirmChoices": "Rebase with these choices",
+        "confirm": "Rebase"
+      }
+    },
+    "write": {
+      "missingEdit": "Your open change of this pack no longer has {path}; save or discard your edit first.",
+      "changedEdit": "Your open change of this pack already changed {path}; save or discard your edit first.",
+      "readOnly": "A repository is read only; choose a pack to edit.",
+      "reasonMissing": "Say why the change is needed before it is submitted.",
+      "unnamed": "Kaya created the change but did not name it.",
+      "inReviewHint": "Start a change to keep this edit and submit it later.",
+      "kept": "Version {number} was kept; delete it under Changes."
+    },
+    "override": {
+      "lockedLabel": "Locked: {lock}",
+      "locked": "Locked",
+      "parentUpdated": "Parent updated",
+      "parentRemoved": "Parent removed",
+      "noVersion": "Kaya did not return the version.",
+      "noAncestor": "No ancestor gives this item any more.",
+      "noSource": "Kaya did not name the version that gives this item.",
+      "noFile": "Kaya did not return {path}.",
+      "baseUnknown": "The version your override is based on is not known, so no comparison can be shown.",
+      "loadError": "Could not load the parent's change",
+      "loading": "Loading the parent's change",
+      "emptyTitle": "No difference",
+      "emptyDescription": "The parent's item has the same text.",
+      "removedHelp": "Keep as own leaves the item in your pack without a parent.",
+      "updatedHelp": "Update override moves the base in your open change, where you then take the parent's change. Keep override only moves the base. Drop override deletes your item, so the parent's is inherited again.",
+      "reviewHelp": "Each goes to review as a change of its own; Update override starts a change you submit from the top bar.",
+      "openChangeHelp": "Each goes into your open change.",
+      "reason": "Reason",
+      "reasonHint": "{count} of 10 to 1000 characters; sent with the change for review.",
+      "keepAsOwn": "Keep as own",
+      "drop": "Drop override",
+      "keep": "Keep override",
+      "update": "Update override",
+      "review": "Review",
+      "inheritedFrom": "Inherited from pack {pack}.",
+      "inheritedUnknown": "Inherited from an ancestor pack.",
+      "openPack": "Open {pack}",
+      "lockedNote": "{lock}, so this pack cannot override it.",
+      "override": "Override"
+    },
+    "editor": {
+      "loadError": "Could not load the file",
+      "overrides": "This file overrides <code>{path}</code> in the folders this pack is mounted at. Once approved, files under those folders follow this version only.",
+      "path": "Path",
+      "pathHint": "A new path renames the file.",
+      "executable": "Executable",
+      "binary": "A binary file; it can be renamed or deleted here, not edited.",
+      "binarySized": "A binary file of {size}; it can be renamed or deleted here, not edited.",
+      "contentLabel": "Content of {path}",
+      "contentLabelNew": "Content of the new file",
+      "stats": "{size}, {lines} lines.{shortcut, select, submit { Ctrl+S submits.} save { Ctrl+S saves.} other {}}",
+      "executableWarning": "An executable file runs on developers' machines; a change to it needs an owner's approval.",
+      "ruleChecks": "Rule checks",
+      "pathTakenPack": "The pack has a file at this path; open that file instead.",
+      "pathTakenChange": "The change has a file at this path; open that file instead.",
+      "submit": "Submit",
+      "saveToChange": "Save to change",
+      "discard": "Discard",
+      "cancel": "Cancel",
+      "deleteFile": "Delete file",
+      "deleteFromChangeTitle": "Delete this file from the change",
+      "deleteFromChangeDescription": "<code>{path}</code> is removed from your change. The released version keeps it until the change is approved.",
+      "delete": "Delete",
+      "deleteTitle": "Delete this file",
+      "deleteDescription": "A change that deletes <code>{path}</code> goes to review. The released version keeps the file until the change is approved.",
+      "unsaved": "Unsaved changes.",
+      "submitTitle": "Submit this change for review",
+      "submitDescription": "<code>{path}</code> goes to review as a change of its own. Nothing reaches a repository until the change is approved.",
+      "otherOwner": "This file comes from pack {name}, so it is edited there.",
+      "otherOwnerUnknown": "This file comes from another pack, so it is edited there.",
+      "editThere": "Edit it there"
+    },
+    "rules": {
+      "pathNotAllowed": "Kaya delivers only AGENTS.md, .claude/settings.json, files under .agents/'{rules,skills,roles,workflows,templates,hooks}'/ and .claude/'{agents,skills}'/, Markdown files under docs/private/conventions/, and the AGENTS.md of a folder at most four levels deep, with no empty, . or .. segment.",
+      "fileTooLarge": "The file has {bytes, number} bytes; the limit is {limit, number}.",
+      "skillTooLong": "The skill has {lines} lines; it must stay under {limit}.",
+      "frontmatterNotClosed": "The frontmatter block is not closed by a line of ---.",
+      "frontmatterKeyUnknown": "The frontmatter key {key} is not a skill key.",
+      "listingTooLong": "The description and when_to_use have {listing} characters; the limit is {limit}.",
+      "settingsInvalid": "The settings file is not a JSON object.",
+      "mountOutsideNamespace": "The path is outside the namespace of pack {name}, which is mounted in a folder; its files go under .agents/rules/{name}/, .agents/skills/{name}-*, docs/private/conventions/projects/{name}/ or AGENTS.md",
+      "mountRuleScope": "The rule {path} of pack {name} needs paths frontmatter whose every pattern lies under {folder}/",
+      "skillNameRequired": "Enter the skill's name.",
+      "skillNameOneFolder": "A skill name is one folder name, without a slash.",
+      "skillNameMounted": "A skill of pack {name}, which is mounted in a folder, is named {name}-'<name>'.",
+      "skillNameNotDelivered": "This name gives a path Kaya does not deliver.",
+      "skillNameTaken": "A skill of this name exists in this scope."
+    },
+    "discardEditQuestion": "Your open edit is not saved. Discard it?"
+  },
+  "lessons": {
+    "list": {
+      "title": "Lessons",
+      "description": "Shared rules: agents see approved ones by title at session start. Retire or delete one that is wrong or obsolete.",
+      "newLesson": "New lesson",
+      "searchLabel": "Search lessons",
+      "searchPlaceholder": "Title or text",
+      "filterOptionsFailed": "The filter options could not be loaded: {reason}",
+      "loadError": "Could not load the lessons",
+      "emptyTitle": "No lessons yet",
+      "filteredTitle": "No lesson matches",
+      "noMatch": "No lesson matches these filters.",
+      "emptyPage": "This page holds no lesson.",
+      "noneYet": "No lesson recorded yet."
+    },
+    "fields": {
+      "title": "Title",
+      "status": "Status",
+      "repository": "Repository",
+      "session": "Session",
+      "user": "User",
+      "created": "Created",
+      "updated": "Updated",
+      "decided": "Decided",
+      "recurrences": "Recurrences"
+    },
+    "status": {
+      "PROPOSED": "To approve",
+      "APPROVED": "Approved",
+      "REJECTED": "Rejected",
+      "RETIRED": "Retired"
+    },
+    "cancel": "Cancel",
+    "allRepositories": "All",
+    "organizationWide": "Organization-wide",
+    "loading": "Loading the lessons",
+    "reloadFailed": "The latest reload failed, showing the previous data: {reason}",
+    "sessionLoadFailed": "The lessons of this session could not be loaded: {reason}",
+    "sessionNone": "This session recorded no lesson.",
+    "detail": {
+      "allLessons": "All lessons",
+      "edit": "Edit",
+      "delete": "Delete",
+      "deleteTitle": "Delete this lesson",
+      "deleteDescription": "It is deleted for everyone in the organization and agents no longer see it. This cannot be undone.",
+      "decisionReason": "Reason for the decision",
+      "evidence": "Evidence",
+      "noEvidence": "No evidence recorded.",
+      "notFound": "This lesson does not exist",
+      "loadError": "Could not load the lesson",
+      "loading": "Loading the lesson"
+    },
+    "evidenceKind": {
+      "PROPOSAL": "Proposal",
+      "RECURRENCE": "Recurrence"
+    },
+    "evidenceSource": {
+      "PLAN_CHANGES_REQUESTED": "Plan sent back",
+      "PR_REVIEW": "Pull request review",
+      "CI_FAILURE": "CI failure",
+      "HUMAN_CORRECTION": "Correction by a person"
+    },
+    "decision": {
+      "approve": {
+        "button": "Approve",
+        "title": "Approve this lesson",
+        "description": "Agents get it by title from their next session.",
+        "reasonLabel": "Reason (optional)"
+      },
+      "approveAgain": {
+        "button": "Approve again",
+        "title": "Approve this lesson again",
+        "description": "It stays approved and its recurrence count starts again from zero.",
+        "reasonLabel": "Reason (optional)"
+      },
+      "reject": {
+        "button": "Reject",
+        "title": "Reject this lesson",
+        "description": "Agents never get it. It stays here with your reason.",
+        "reasonLabel": "Why it is rejected"
+      },
+      "retire": {
+        "button": "Retire",
+        "title": "Retire this lesson",
+        "description": "Agents no longer get it from their next session. It stays here with your reason.",
+        "reasonLabel": "Why it is retired"
+      },
+      "reasonHint": "At most {max} characters; everyone in the organization reads it."
+    },
+    "form": {
+      "editTitle": "Edit lesson",
+      "description": "The title, the text and the repository of the lesson.",
+      "text": "Text",
+      "textPlaceholder": "Markdown",
+      "repositoriesFailed": "The repositories could not be loaded: {reason}",
+      "create": "Create",
+      "checkValues": "Check the values entered."
+    },
+    "validation": {
+      "titleRequired": "Enter a title.",
+      "titleTooLong": "A title has at most {max} characters.",
+      "textRequired": "Enter the text.",
+      "textTooLong": "The text has at most {max} characters.",
+      "reasonTooLong": "A reason has at most {max} characters.",
+      "rejectReasonRequired": "Say why the lesson is rejected.",
+      "retireReasonRequired": "Say why the lesson is retired."
+    }
+  },
+  "packs": {
+    "title": "Packs",
+    "description": "The packs your repositories compose, how they nest, and their versions.",
+    "helpLabel": "What is a pack?",
+    "help": "A pack holds agent configuration: rules, skills, conventions and settings. A child pack inherits every item of its parent packs. A repository receives the packs its pack list names, each with its parent packs.",
+    "newPack": "New pack",
+    "loadError": "Could not load the packs",
+    "loading": "Loading packs",
+    "emptyTitle": "No packs yet",
+    "emptyOwner": "A pack holds the rules, skills and conventions your repositories share.",
+    "emptyMember": "An owner creates packs.",
+    "detail": {
+      "notFoundTitle": "Pack not found",
+      "notFoundDescription": "This pack no longer exists in the organization. Choose another one.",
+      "loadError": "Could not load the pack",
+      "loading": "Loading the pack",
+      "parent": "Parent pack",
+      "noParent": "None",
+      "parentHelpLabel": "What is a parent pack?",
+      "parentHelp": "A child pack inherits every item of its parent. The parent is fixed at creation."
+    },
+    "name": {
+      "nameLabel": "Pack name",
+      "descriptionLabel": "Pack description",
+      "descriptionPlaceholder": "Description",
+      "cancel": "Cancel",
+      "required": "Required",
+      "editLabel": "Edit {name}",
+      "edit": "Edit",
+      "checkValues": "Check the values entered.",
+      "taken": "That name is already taken.",
+      "fixedHelpLabel": "Why can the name not change?",
+      "fixedHelp": "A pack's name is fixed once it is used."
+    },
+    "repositories": {
+      "title": "Repositories",
+      "helpLabel": "Which repositories are listed?",
+      "help": "The repositories whose pack list names this pack. Each receives the pack with its parent packs, at its root or in the mounted folder. A required pack is composed by every active repository. A repository's pack list is edited in its Packs dialog.",
+      "add": "Add to repository",
+      "addTitle": "Add {name} to a repository",
+      "addDescription": "The repository's packs open next, with {name} added at the repository root.",
+      "repository": "Repository",
+      "choose": "Choose a repository",
+      "chooseError": "Choose a repository.",
+      "cancel": "Cancel",
+      "continue": "Continue",
+      "none": "No repository uses this pack yet.",
+      "name": "Name",
+      "remote": "Remote",
+      "mountedFolder": "Mounted folder",
+      "latestRelease": "Latest release",
+      "packsOf": "Packs of {name}",
+      "root": "Repository root"
+    },
+    "versions": {
+      "title": "Versions",
+      "helpLabel": "What do the statuses mean?",
+      "help": "Open: a change being edited by its proposer. In review: submitted and waiting for an admin or owner. Approved: the pack's current version, delivered to its repositories. Superseded: approved earlier and replaced by a newer version.",
+      "loadError": "Could not load the versions",
+      "loading": "Loading the versions",
+      "none": "No version yet.",
+      "version": "Version",
+      "status": "Status",
+      "created": "Created",
+      "by": "By",
+      "pages": "Pages",
+      "newer": "Newer",
+      "page": "Page {current} of {total}, {count} versions",
+      "older": "Older"
+    }
+  },
+  "conventions": {
+    "title": "Conventions",
+    "description": "Each folder below is a skill. Inside it are the references that skill uses: these are our conventions. In your checkout they are in .agents/skills/'<skill>'/references/.",
+    "newConvention": "New convention",
+    "searchLabel": "Search convention docs",
+    "searchPlaceholder": "Search by path or title",
+    "loadError": "Could not load the convention docs",
+    "tooManyVersions": "The docs in the old location come from more than {max} versions, more than Kaya describes at once, so they show titles from their file names.",
+    "emptyTitle": "No convention docs yet",
+    "emptyDescription": "This scope delivers no convention docs.",
+    "filteredTitle": "No convention doc matches",
+    "filteredDescription": "No convention docs match the search.",
+    "table": {
+      "label": "Convention docs",
+      "path": "Path",
+      "docTitle": "Title",
+      "from": "From",
+      "oldArea": "Old location, removed with the village pack",
+      "files": "{count, plural, one {file} other {files}}",
+      "newFileIn": "New file in {folder}",
+      "fromPack": "from pack {name}"
+    },
+    "detail": {
+      "back": "Back to Conventions",
+      "notDelivered": "This scope does not deliver <code>{path}</code>.",
+      "choosePack": "Choose a pack to add a file."
+    }
+  },
+  "skills": {
+    "title": "Skills",
+    "description": "The skills a repository's release or a pack delivers, where each comes from, and their files.",
+    "list": {
+      "newSkill": "New skill",
+      "searchLabel": "Search skills",
+      "searchPlaceholder": "Search skills by name, description or origin",
+      "loadError": "Could not load the skills",
+      "loading": "Loading skills",
+      "readError": "Could not read SKILL.md: {reason}",
+      "emptyTitle": "No skills in this scope",
+      "emptyDescription": "No SKILL.md under .agents/skills/ or .claude/skills/ is delivered here.",
+      "filteredTitle": "No skill matches",
+      "filteredDescription": "No skill matches the search."
+    },
+    "newDialog": {
+      "description": "Your change of {pack} gets <code>.agents/skills/'<name>'/SKILL.md</code> with a frontmatter to fill in; a change is started when none is open.",
+      "name": "Name",
+      "mountedHint": "A skill of pack {pack}, which is mounted in a folder, is named {pack}-'<name>'.",
+      "cancel": "Cancel",
+      "create": "Create"
+    },
+    "table": {
+      "label": "Skills",
+      "name": "Name",
+      "description": "Description",
+      "origin": "Origin",
+      "files": "Files",
+      "noDescription": "No description."
+    },
+    "origin": "Pack {name}",
+    "detail": {
+      "back": "Back to Skills",
+      "appliesTo": "Applies to <mono>{paths}</mono>",
+      "addFile": "Add file",
+      "deleteSkill": "Delete skill",
+      "deleteTitle": "Delete {name}",
+      "deleteDescription": "The {count, plural, one {file} other {# files}} under <code>{directory}</code> are removed in a change that goes to review. The released version keeps them until it is approved.",
+      "submit": "Submit",
+      "deleteFromChangeTitle": "Delete {name} from your change",
+      "deleteFromChangeDescription": "The {count, plural, one {file} other {# files}} under <code>{directory}</code> are removed from your change. The released version keeps them until the change is approved.",
+      "delete": "Delete",
+      "filesOfSkill": "Files of the skill",
+      "fileList": "Files ({count})",
+      "searchFiles": "Search files",
+      "noFileMatches": "No file matches",
+      "files": "Files",
+      "skillFolder": "Skill folder",
+      "newFile": "New file",
+      "noFile": "The skill delivers no file in this scope.",
+      "notDelivered": "This scope does not deliver the skill <code>{directory}</code>."
+    }
+  },
+  "rules": {
+    "title": "Rules",
+    "description": "The rules and agent files a repository's release or a pack delivers.",
+    "helpLabel": "What is a rule?",
+    "help": {
+      "intro": "Rules are short do's and don'ts the agent must know before it starts. Claude Code gives them to the agent automatically.",
+      "rule": {
+        "name": "Rule",
+        "what": "A short must or must-not. Claude Code loads it on its own: at session start, or when the agent touches a file the rule's paths match. The agent cannot skip it, so keep it short.",
+        "example": "Never edit an existing Flyway migration."
+      },
+      "skill": {
+        "name": "Skill",
+        "what": "The how-to: the steps for doing one kind of task right, following the conventions. The agent sees only its one-line description and opens it when a task needs it.",
+        "example": "How to write a Flyway migration."
+      },
+      "guardrail": {
+        "name": "Guardrail",
+        "what": "A lock, not an instruction: code that checks every action and blocks a forbidden one. A rule can be ignored; a guardrail cannot.",
+        "example": "No git commit on the main branch."
+      },
+      "example": "Example: {example}",
+      "summary": "In short: a do or don't that always applies is a rule, a how-to is a skill, and anything that must never happen and that code can detect is also a guardrail."
+    },
+    "searchFiles": "Search files",
+    "searchFilesPlaceholder": "Search by path, title or description",
+    "searchHooks": "Search hooks",
+    "searchHooksPlaceholder": "Search by event, when it runs, script or provider",
+    "mountedRefusal": "A pack mounted in a folder cannot add hooks: they run on every developer's machine, so they stay with the packs at the repository root.",
+    "tooManyVersions": "These files come from more than {max} versions, more than Kaya describes at once, so the list shows their paths only.",
+    "tabs": {
+      "rules": {
+        "label": "Rules",
+        "new": "New rule",
+        "loadFailed": "Could not load the rules",
+        "emptyTitle": "No rules yet",
+        "emptyDescription": "This scope delivers no rules.",
+        "filteredTitle": "No rules match",
+        "filteredDescription": "No rules match the search."
+      },
+      "agents-md": {
+        "label": "AGENTS.md",
+        "new": "New AGENTS.md",
+        "loadFailed": "Could not load the AGENTS.md files",
+        "emptyTitle": "No AGENTS.md yet",
+        "emptyDescription": "This scope delivers no AGENTS.md.",
+        "filteredTitle": "No AGENTS.md match",
+        "filteredDescription": "No AGENTS.md match the search."
+      },
+      "roles": {
+        "label": "Roles",
+        "new": "New role",
+        "loadFailed": "Could not load the roles",
+        "emptyTitle": "No roles yet",
+        "emptyDescription": "This scope delivers no roles.",
+        "filteredTitle": "No roles match",
+        "filteredDescription": "No roles match the search."
+      },
+      "subagents": {
+        "label": "Subagents",
+        "new": "New subagent",
+        "loadFailed": "Could not load the subagents",
+        "emptyTitle": "No subagents yet",
+        "emptyDescription": "This scope delivers no subagents.",
+        "filteredTitle": "No subagents match",
+        "filteredDescription": "No subagents match the search."
+      },
+      "workflows": {
+        "label": "Workflows",
+        "new": "New workflow",
+        "loadFailed": "Could not load the workflows",
+        "emptyTitle": "No workflows yet",
+        "emptyDescription": "This scope delivers no workflows.",
+        "filteredTitle": "No workflows match",
+        "filteredDescription": "No workflows match the search."
+      },
+      "templates": {
+        "label": "Templates",
+        "new": "New template",
+        "loadFailed": "Could not load the templates",
+        "emptyTitle": "No templates yet",
+        "emptyDescription": "This scope delivers no templates.",
+        "filteredTitle": "No templates match",
+        "filteredDescription": "No templates match the search."
+      },
+      "hooks": {
+        "label": "Hooks",
+        "new": "New hook"
+      }
+    },
+    "table": {
+      "label": "Files",
+      "path": "Path",
+      "title": "Title",
+      "loaded": "Loaded",
+      "size": "Size",
+      "description": "Description",
+      "from": "From",
+      "fromPack": "from pack {name}"
+    },
+    "summary": {
+      "appliesTo": "Applies to {paths}",
+      "conventions": "{count, plural, one {Links 1 convention doc} other {Links # convention docs}}",
+      "model": "Model {model}",
+      "maxTurns": "At most {maxTurns} turns",
+      "tools": "Tools: {tools}",
+      "notExecutable": "Not executable, so it never runs",
+      "alwaysOn": "Always on",
+      "alwaysOnSized": "Always on, {size}"
+    },
+    "back": "Back to Rules",
+    "notDelivered": "This scope does not deliver <code>{path}</code>.",
+    "chooseNewPack": "Choose a pack to add a file.",
+    "detail": {
+      "breadcrumb": "Path",
+      "edit": "Edit",
+      "tabs": {
+        "content": "Content",
+        "links": "Links",
+        "history": "History",
+        "checks": "Checks"
+      }
+    },
+    "steps": {
+      "file": {
+        "previous": "Previous file",
+        "next": "Next file"
+      },
+      "skill": {
+        "previous": "Previous skill",
+        "next": "Next skill"
+      }
+    }
+  },
+  "guardrails": {
+    "types": {
+      "PERMISSION": {
+        "title": "Permissions",
+        "description": "The commands, files and web domains an agent may use, must ask about or may not touch.",
+        "back": "Back to Permissions",
+        "emptyTitle": "No permissions yet",
+        "emptyDescription": "This scope delivers no permissions.",
+        "filteredTitle": "No permissions match",
+        "filteredDescription": "No permissions match the search."
+      },
+      "HOOK": {
+        "title": "Hooks",
+        "description": "The scripts Kaya runs when something happens in an agent's session.",
+        "back": "Back to Hooks",
+        "emptyTitle": "No hooks yet",
+        "emptyDescription": "This scope delivers no hooks.",
+        "filteredTitle": "No hooks match",
+        "filteredDescription": "No hooks match the search."
+      }
+    },
+    "search": "Search guardrails",
+    "searchPlaceholder": "Search by name, path, description or pattern",
+    "newGuardrail": "New guardrail",
+    "help": "A guardrail is a permission or a hook that every provider Kaya delivers to enforces where it can.",
+    "mountedRefusal": "A pack mounted in a folder cannot add guardrails: they steer the whole repository, so they stay with the packs at the repository root.",
+    "loadFailed": "Could not load the guardrails",
+    "tooManyVersions": "These files come from more than {max} versions, more than Kaya describes at once, so the cards show their paths only.",
+    "loading": "Loading guardrails",
+    "card": {
+      "type": {
+        "PERMISSION": "Permission",
+        "HOOK": "Hook"
+      },
+      "guardType": {
+        "COMMAND": "Command",
+        "FILE": "File",
+        "DOMAIN": "Domain"
+      },
+      "decision": {
+        "ALLOW": "Allow",
+        "ASK": "Ask",
+        "DENY": "Deny"
+      },
+      "event": "Event",
+      "matcher": "Matcher",
+      "everyTool": "every tool",
+      "script": "Script",
+      "patterns": "Patterns",
+      "morePatterns": "+{more} more",
+      "fromPack": "from pack {name}"
+    },
+    "mapping": {
+      "title": "What each provider gets",
+      "loadFailed": "Could not load what each provider gets",
+      "loading": "Loading",
+      "notSaved": "Save the guardrail to see what each provider gets.",
+      "emptyTitle": "No provider mappings yet",
+      "emptyDescription": "Kaya has not worked out what Claude Code and Codex get for this guardrail's patterns.",
+      "pattern": "Pattern",
+      "notMapped": "Not mapped",
+      "inFile": "in <code>{file}</code>",
+      "inSection": "in <code>{file}</code> <code>{section}</code>"
+    },
+    "hooks": {
+      "tooManyVersions": "These files come from more than {max} versions, more than Kaya describes at once, so the list shows their paths only.",
+      "scripts": "Hook scripts:",
+      "loadFailed": "Could not load the hook guardrails",
+      "loading": "Loading hook guardrails",
+      "emptyTitle": "No hooks yet",
+      "emptyDescription": "No hook guardrail of this scope runs a script.",
+      "filteredTitle": "No hooks match",
+      "filteredDescription": "No hooks match the search.",
+      "label": "Hook guardrails",
+      "technicalName": "Technical name",
+      "when": "When this happens",
+      "kayaRuns": "Kaya runs",
+      "provider": "Provider",
+      "sentences": {
+        "PRE_TOOL_USE": "Before the agent {action}",
+        "PERMISSION_REQUEST": "When the agent asks your permission before it {action}",
+        "POST_TOOL_USE": "After the agent {action}",
+        "SESSION_START": "When a session starts",
+        "USER_PROMPT_SUBMIT": "When you send a message",
+        "SUBAGENT_START": "When the agent starts a helper agent",
+        "SUBAGENT_STOP": "When a helper agent finishes",
+        "PRE_COMPACT": "Before the agent shortens a long conversation to make room",
+        "POST_COMPACT": "After the agent has shortened a long conversation",
+        "STOP": "When the agent finishes its answer",
+        "SESSION_END": "When a session ends"
+      },
+      "actions": {
+        "shell": "runs a shell command",
+        "editFile": "edits or creates a file",
+        "readFile": "reads a file",
+        "openPage": "opens a web page",
+        "searchWeb": "searches the web",
+        "useSkill": "uses a skill",
+        "sendMessage": "sends a message to another agent",
+        "startAgent": "starts a helper agent",
+        "any": "does anything",
+        "unknown": "uses another tool"
+      },
+      "or": "{rest} or {last}",
+      "claudeCodeOnly": "Claude Code only",
+      "unusedScripts": "Scripts no hook guardrail runs:"
+    }
+  },
+  "listParts": {
+    "filter": {
+      "trigger": "Filter",
+      "chooseCategory": "Select a field",
+      "searchOptions": "Search options",
+      "noOptions": "No options",
+      "loading": "Loading",
+      "clear": "Clear all"
+    },
+    "clearSearch": "Clear search",
+    "clearFilters": "Clear filters",
+    "pagination": {
+      "label": "Pages",
+      "newer": "Newer",
+      "older": "Older",
+      "summary": "Page {page} of {pages} · {total} {noun}"
+    }
+  },
+  "stateBadge": {
+    "pending": "Pending",
+    "running": "Running",
+    "waiting": "Waiting for you",
+    "failed": "Failed",
+    "passed": "Passed",
+    "done": "Done"
+  },
+  "skillChip": {
+    "preloaded": "Preloaded",
+    "inUse": "In use",
+    "inUseSuffix": ", in use",
+    "preloadedSuffix": ", preloaded"
+  },
+  "reasonDialog": {
+    "label": "Reason",
+    "hint": "{count} of 10 to 1000 characters; kept in the audit log.",
+    "cancel": "Cancel"
+  },
+  "forms": {
+    "reasonTooShort": "Give a reason of at least 10 characters.",
+    "reasonTooLong": "A reason has at most 1000 characters.",
+    "checkValues": "Check the values entered."
+  },
+  "apiErrors": {
+    "refusals": {
+      "GEN_SEC_003": "Your role does not allow this.",
+      "GEN_SEC_002": "You no longer have access to this organization.",
+      "ORG_SEC_002": "You no longer have access to this organization.",
+      "ORG_SEC_003": "Your role does not allow this.",
+      "ORG_SEC_005": "This organization is disabled.",
+      "GEN_VAL_001": "Kaya refused the values entered.",
+      "KAY_NF_001": "It no longer exists in this organization.",
+      "KAY_VAL_006": "This user already has an active machine with that name.",
+      "KAY_VAL_011": "The machine is retired. Register it again to get a new token.",
+      "KAY_CFG_001": "Kaya refused the configuration.",
+      "KAY_CFG_003": "Two packs give the same path.",
+      "KAY_CFG_009": "Some content the seed names was not uploaded. Run the seed again.",
+      "KAY_CFG_008": "A pack with this name already exists in the organization.",
+      "KAY_CFG_010": "A pack with this name already exists in the organization.",
+      "KAY_CFG_026": "The mount folder is not a valid repository folder, or it lies inside or around another mount's folder.",
+      "KAY_CFG_031": "The item is locked by a required pack or is a guardrail, so a child pack cannot override it.",
+      "KAY_CFG_032": "The parent changed again. Review its current version first.",
+      "KAY_CFG_033": "The pack already exists with another parent.",
+      "KAY_CFG_034": "A rule of a pack mounted in a folder needs paths frontmatter whose every pattern lies under that folder.",
+      "KAY_CFG_035": "This pack is already used, so its name can no longer change.",
+      "KAY_CFG_011": "The seed names more files or more content than one run takes.",
+      "KAY_CFG_002": "The pack has a newer version than this change is based on, so the change must be rebased first.",
+      "KAY_CFG_004": "You may not review this change.",
+      "KAY_CFG_014": "This change is no longer open; only an open change is edited, rebased, submitted or deleted.",
+      "KAY_CFG_015": "Another change of this pack is already in review; it must be approved or rejected first.",
+      "KAY_CFG_016": "Nothing would change: the files are the same as the version this is based on.",
+      "KAY_CFG_017": "This change is no longer in review; it was approved or sent back to its proposer.",
+      "KAY_CFG_018": "Only a released version, approved or superseded, can be restored.",
+      "KAY_CFG_019": "A proposal changes the files of one pack only; these files come from several.",
+      "KAY_CFG_027": "Kaya cannot read this file: its frontmatter, JSON or YAML is invalid, or a field is missing or of the wrong type.",
+      "KAY_CFG_028": "No file kind is delivered at this path, so Kaya does not take it.",
+      "KAY_CFG_020": "This change was reviewed, so it is kept with its reviews and cannot be deleted.",
+      "KAY_VAL_002": "The repository is archived and takes no changes.",
+      "KAY_LSN_001": "The lesson's status changed in the meantime, so this decision no longer applies. Reload the page.",
+      "KAY_LSN_002": "You wrote this lesson, or own the agent that did, so another admin or owner must decide on it."
+    },
+    "draftOfAnother": "Only the member who started this change can edit it.",
+    "selfOnly": "Only the user themselves can do this.",
+    "violationRules": {
+      "SYMLINK_CONTENT_REQUIRED": "This path must be a regular file, since Claude Code loads it at start or Kaya checks the settings rules in it.",
+      "SYMLINK_TARGET_NOT_ALLOWED": "The symlink points outside the paths Kaya delivers.",
+      "PATH_THROUGH_SYMLINK": "The path lies below a delivered symlink, so it would be written wherever that link points.",
+      "HOOK_SYMLINK": "A hook must be a regular file, so that every change to the code it runs needs an owner's approval.",
+      "PATH_CASE_CONFLICT": "The path differs from another one only in letter case; a case-insensitive file system writes both to one place."
+    },
+    "seedFiles": "It names {count} files; the limit is {limit}.",
+    "seedBytes": "It holds {count} bytes of content; the limit is {limit}.",
+    "conflictsIntro": "These paths changed on both sides; keep your edits or the current version's content for each:",
+    "conflict": "{path}: {draft, select, ADDED {your edits added it} MODIFIED {your edits changed it} DELETED {your edits deleted it} other {your edits leave it as delivered}}, {current, select, ADDED {the current version added it} MODIFIED {the current version changed it} DELETED {the current version deleted it} other {the current version changed it}}.",
+    "review": {
+      "proposer": "You proposed this change, so another admin or owner must review it.",
+      "ownerOnly": "This change touches executable code, hooks or permissions; only an owner approves it.",
+      "adminOnly": "Only an admin or owner reviews changes."
+    },
+    "proposeEachGroup": "Propose each group on its own: {groups}.",
+    "missingFiles": "{count, plural, one {{n} file is} other {{n} files are}} missing.",
+    "answeredWithCode": "Kaya answered {status} ({code})",
+    "answeredWithoutStatus": "Kaya answered without a status ({code})",
+    "answered": "Kaya answered {status}",
+    "unreachable": "Kaya could not be reached: {reason}",
+    "sessionUnavailable": "Kaya could not read your session. Check your connection and try again.",
+    "meWithoutUser": "The platform answered POST /users/me without a user"
+  },
+  "time": {
+    "never": "Never",
+    "justNow": "just now",
+    "minutesAgo": "{minutes} min ago",
+    "hoursAgo": "{hours} h ago",
+    "daysAgo": "{days} d ago"
+  },
+  "memberName": {
+    "unknown": "Unknown",
+    "former": "A former member"
+  },
+  "events": {
+    "notObject": "not a JSON object",
+    "missingFields": "missing \"at\" or \"event\"",
+    "unknownEvent": "unknown event \"{event}\"",
+    "notJson": "not JSON: {reason}",
+    "unknownTool": "Unknown tool"
   }
 }

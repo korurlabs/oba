@@ -402,14 +402,16 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
             disabled={isPending}
           />
 
-          {approval === RiskApproval.APPROVED && (
+          {/* A risk in review keeps its last approval, so it may carry the
+              pair or leave both empty; only an approved risk needs them. */}
+          {approval !== RiskApproval.DRAFT && (
             <div className="grid gap-4 sm:grid-cols-2">
               <TextField
                 name="approvedOn"
                 type="date"
                 label={tRisks("fields.approvedOn")}
                 control={form.control}
-                required
+                required={approval === RiskApproval.APPROVED}
                 disabled={isPending}
               />
               <TextField
@@ -417,7 +419,7 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
                 label={tRisks("fields.approvedBy")}
                 description={tRisks("fields.approvedByHint")}
                 control={form.control}
-                required
+                required={approval === RiskApproval.APPROVED}
                 autoComplete="off"
                 maxLength={RISK_APPROVED_BY_MAX_LENGTH}
                 disabled={isPending}

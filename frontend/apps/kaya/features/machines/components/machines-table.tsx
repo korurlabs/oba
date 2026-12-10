@@ -41,6 +41,7 @@ export type MachinesTableProps = {
  */
 export function MachinesTable({ machines, now, agents = NO_AGENTS }: MachinesTableProps) {
   const t = useTranslations("machines");
+  const tTime = useTranslations("time");
   return (
     <Table>
       <TableHeader>
@@ -121,7 +122,7 @@ export function MachinesTable({ machines, now, agents = NO_AGENTS }: MachinesTab
                 <MachineUsageCompact usage={machine.usage} now={now} />
               </TableCell>
               <TableCell className="whitespace-nowrap">
-                {ageText(machine.lastSeenAt, now)}
+                {ageText(tTime, machine.lastSeenAt, now)}
               </TableCell>
               <TableCell className="text-right whitespace-nowrap tabular-nums">
                 <Link href={`/?machineId=${machine.id}`} className="hover:underline">

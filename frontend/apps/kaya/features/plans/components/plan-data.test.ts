@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator, type Messages } from "next-intl";
+
+import en from "@/locales/en.json";
 
 import type { PlanFilterParams } from "../hooks/use-plan-filter-params";
 import {
-  EMPTY_PLANS_TEXT,
-  REVIEW_BADGES,
+  REVIEW_VARIANTS,
   emptyPlansText,
   hasActiveFilter,
   referenceName,
@@ -52,19 +54,25 @@ describe("toPlanQuery", () => {
   });
 });
 
+// The real English messages, so each text is checked as a reader sees it.
+const messages: Messages = en;
+const t = createTranslator({ locale: "en", messages, namespace: "plans" });
+
 describe("empty list text", () => {
+  /** An organization without plans is told how plans appear, whatever the filters. */
   test("an organization without plans says how plans appear", () => {
-    expect(emptyPlansText(DEFAULTS, false)).toBe(EMPTY_PLANS_TEXT);
-    expect(emptyPlansText({ ...DEFAULTS, kind: "SPEC" }, false)).toBe(EMPTY_PLANS_TEXT);
+    expect(emptyPlansText(t, DEFAULTS, false)).toBe(t("list.noPlans"));
+    expect(emptyPlansText(t, { ...DEFAULTS, kind: "SPEC" }, false)).toBe(t("list.noPlans"));
   });
 
+  /** With plans, or before they are known, the default open list says none waits for review, and any other filter says none matches. */
   test("with plans, the default list says none waits; a filtered one says none matches", () => {
-    expect(emptyPlansText(DEFAULTS, true)).toBe("No plan waits for review.");
-    expect(emptyPlansText(DEFAULTS, undefined)).toBe("No plan waits for review.");
-    expect(emptyPlansText({ ...DEFAULTS, reviewState: "ALL" }, true)).toBe(
+    expect(emptyPlansText(t, DEFAULTS, true)).toBe("No plan waits for review.");
+    expect(emptyPlansText(t, DEFAULTS, undefined)).toBe("No plan waits for review.");
+    expect(emptyPlansText(t, { ...DEFAULTS, reviewState: "ALL" }, true)).toBe(
       "No plan matches these filters."
     );
-    expect(emptyPlansText({ ...DEFAULTS, search: "x" }, true)).toBe(
+    expect(emptyPlansText(t, { ...DEFAULTS, search: "x" }, true)).toBe(
       "No plan matches these filters."
     );
   });
@@ -80,7 +88,8 @@ describe("filters and names", () => {
 
   /** A closed plan, one whose session ended before anyone decided, gets the neutral Closed badge, and Closed works as a list filter that counts as an active filter. */
   test("a closed plan reads as ended, in the neutral badge, apart from the open ones", () => {
-    expect(REVIEW_BADGES.CLOSED).toEqual({ label: "Closed", variant: "muted" });
+    expect(REVIEW_VARIANTS.CLOSED).toBe("muted");
+    expect(t("reviewState.CLOSED")).toBe("Closed");
     expect(toPlanQuery({ ...DEFAULTS, reviewState: "CLOSED" }).reviewState).toBe("CLOSED");
     expect(hasActiveFilter({ ...DEFAULTS, reviewState: "CLOSED" })).toBe(true);
   });

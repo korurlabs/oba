@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 
 import { Badge } from "@oba/ui/sky/badge";
 import { FilterPopover } from "@oba/ui/sky/filter-popover";
@@ -9,12 +10,7 @@ import { PageHeading } from "@oba/ui/sky/page-heading";
 import { ListEmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { SearchInput } from "@oba/ui/sky/search-input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
-import {
-  CLEAR_FILTERS_LABEL,
-  CLEAR_SEARCH_LABEL,
-  FILTER_LABELS,
-  ListPagination,
-} from "@/components/common/list-parts";
+import { filterLabels, ListPagination } from "@/components/common/list-parts";
 import { describeError } from "@/lib/api/error-text";
 import { ageText } from "@/lib/format-time";
 import { useNow } from "@/lib/use-now";
@@ -23,8 +19,7 @@ import { usePlanFilterParams, type PlanFilterParams } from "../hooks/use-plan-fi
 import { usePlanFilters, usePlans } from "../hooks/use-plans";
 import { PLAN_LIMITS, type PlanListResponse } from "../schemas";
 import {
-  KIND_LABELS,
-  REVIEW_BADGES,
+  REVIEW_VARIANTS,
   emptyPlansText,
   hasActiveFilter,
   referenceName,
@@ -40,24 +35,25 @@ export type PlanRowsProps = {
 
 /** The plans as table rows, in the order the API answers: newest change first. */
 export function PlanRows({ plans, now }: PlanRowsProps) {
+  const t = useTranslations("plans");
+  const tTime = useTranslations("time");
   return (
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Title</TableHead>
-          <TableHead>Kind</TableHead>
-          <TableHead>Repository</TableHead>
-          <TableHead>Pack</TableHead>
-          <TableHead>User</TableHead>
-          <TableHead>Review</TableHead>
-          <TableHead className="text-right">Versions</TableHead>
-          <TableHead className="text-right">Open feedback</TableHead>
-          <TableHead>Updated</TableHead>
+          <TableHead>{t("fields.title")}</TableHead>
+          <TableHead>{t("fields.kind")}</TableHead>
+          <TableHead>{t("fields.repository")}</TableHead>
+          <TableHead>{t("fields.pack")}</TableHead>
+          <TableHead>{t("fields.user")}</TableHead>
+          <TableHead>{t("fields.review")}</TableHead>
+          <TableHead className="text-right">{t("fields.versions")}</TableHead>
+          <TableHead className="text-right">{t("fields.openFeedback")}</TableHead>
+          <TableHead>{t("fields.updated")}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         {plans.map((plan: PlanListResponse) => {
-          const review = REVIEW_BADGES[plan.reviewState];
           return (
             <TableRow key={plan.id} className="align-top">
               <TableCell className="max-w-md font-medium break-words whitespace-normal">
@@ -70,19 +66,21 @@ export function PlanRows({ plans, now }: PlanRowsProps) {
                   </div>
                 )}
               </TableCell>
-              <TableCell className="whitespace-nowrap">{KIND_LABELS[plan.kind]}</TableCell>
+              <TableCell className="whitespace-nowrap">{t(`kind.${plan.kind}`)}</TableCell>
               <TableCell className="whitespace-nowrap">{referenceName(plan.repository)}</TableCell>
               <TableCell className="whitespace-nowrap">
                 <PlanPack pack={plan.pack} spec={plan.kind === "SPEC"} />
               </TableCell>
               <TableCell className="whitespace-nowrap">{referenceName(plan.user)}</TableCell>
               <TableCell>
-                <Badge variant={review.variant}>{review.label}</Badge>
+                <Badge variant={REVIEW_VARIANTS[plan.reviewState]}>
+                  {t(`reviewState.${plan.reviewState}`)}
+                </Badge>
               </TableCell>
               <TableCell className="text-right tabular-nums">{plan.latestVersionNumber}</TableCell>
               <TableCell className="text-right tabular-nums">{plan.openFeedbackCount}</TableCell>
               <TableCell className="whitespace-nowrap">
-                {ageText(plan.lastChangedAt, now)}
+                {ageText(tTime, plan.lastChangedAt, now)}
               </TableCell>
             </TableRow>
           );
@@ -97,6 +95,9 @@ export function PlanRows({ plans, now }: PlanRowsProps) {
  * mode, newest change first, opened on the plans that wait for review.
  */
 export function PlansPage() {
+  const t = useTranslations("plans");
+  const tList = useTranslations("listParts");
+  const tApi = useTranslations("apiErrors");
   const [filters, setFilters] = usePlanFilterParams();
   const plans = usePlans(toPlanQuery(filters));
   const options = usePlanFilters();
@@ -111,10 +112,7 @@ export function PlansPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeading
-        title="Plans"
-        description="Specs and plan-mode plans written by sessions. Approve them, request changes or comment, and Kaya passes your feedback to the session."
-      />
+      <PageHeading title={t("list.title")} description={t("list.description")} />
       <ListToolbar
         search={
           <SearchInput
@@ -123,42 +121,44 @@ export function PlansPage() {
               // The API takes a search of at most this length.
               onChange({ search: search?.slice(0, PLAN_LIMITS.searchMax) ?? null })
             }
-            label="Search plans"
-            placeholder="Title or path"
-            clearLabel={CLEAR_SEARCH_LABEL}
+            label={t("list.searchLabel")}
+            placeholder={t("list.searchPlaceholder")}
+            clearLabel={tList("clearSearch")}
           />
         }
         filters={
           <FilterPopover
-            categories={planFilterCategories(filters, onChange, optionsData)}
+            categories={planFilterCategories(t, filters, onChange, optionsData)}
             onClear={() => onChange({ ...NO_PLAN_FILTERS, search: filters.search })}
-            labels={FILTER_LABELS}
+            labels={filterLabels(tList)}
           />
         }
       />
       {options.error !== null && (
         <p className="text-warning-text text-sm" role="status">
-          The filter options could not be loaded: {describeError(options.error)}
+          {t("list.filterOptionsFailed", { reason: describeError(tApi, options.error) })}
         </p>
       )}
       {plans.error !== null && plans.data === undefined ? (
         <LoadError
-          title="Could not load the plans"
-          message={describeError(plans.error)}
+          title={t("list.loadFailed")}
+          message={describeError(tApi, plans.error)}
           onRetry={() => void plans.refetch()}
         />
       ) : plans.data === undefined ? (
-        <TableLoading label="Loading the plans" />
+        <TableLoading label={t("list.loading")} />
       ) : rows.length === 0 ? (
         <ListEmptyState
           filtered={hasActiveFilter(filters) || filters.page > 1}
           onClearFilters={() => onChange(NO_PLAN_FILTERS)}
           labels={{
-            emptyTitle: organizationHasPlans === false ? "No plans yet" : "Nothing to review",
-            emptyDescription: emptyPlansText(filters, organizationHasPlans),
-            filteredTitle: "No plan matches",
-            filteredDescription: emptyPlansText(filters, organizationHasPlans),
-            clearFilters: CLEAR_FILTERS_LABEL,
+            emptyTitle: t(
+              organizationHasPlans === false ? "list.emptyTitleNoPlans" : "list.emptyTitle"
+            ),
+            emptyDescription: emptyPlansText(t, filters, organizationHasPlans),
+            filteredTitle: t("list.filteredTitle"),
+            filteredDescription: emptyPlansText(t, filters, organizationHasPlans),
+            clearFilters: tList("clearFilters"),
           }}
         />
       ) : (
@@ -166,7 +166,7 @@ export function PlansPage() {
       )}
       <ListPagination
         pagination={pagination}
-        noun="plans"
+        noun={t("list.pageNoun")}
         onPageChange={(page: number) => void setFilters({ page })}
       />
     </div>

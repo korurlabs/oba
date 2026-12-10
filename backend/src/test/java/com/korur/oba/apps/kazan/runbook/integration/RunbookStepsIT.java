@@ -67,6 +67,11 @@ class RunbookStepsIT extends AbstractTenantIT {
                 .andExpect(status().isOk()).andReturn();
     }
 
+    private long storedVersion(String runbookId) {
+        return jdbcTemplate.queryForObject("SELECT version FROM kazan.runbooks WHERE id = ?", Long.class,
+                UUID.fromString(runbookId));
+    }
+
     private List<String> storedTitlesInOrder(String runbookId) {
         return jdbcTemplate.queryForList(
                 "SELECT title FROM kazan.runbook_steps WHERE runbook_id = ? ORDER BY position", String.class,
@@ -116,7 +121,8 @@ class RunbookStepsIT extends AbstractTenantIT {
     }
 
     @Test
-    @DisplayName("An update that changes only a step text raises the version, so the old version is refused after it")
+    @DisplayName("An update that changes only a step text raises the version by exactly one, so the old version is "
+            + "refused after it")
     void stepOnlyUpdate_raisesTheVersion() throws Exception {
         MvcResult created = create(List.of(step("Isolate", null)));
         String runbookId = read(created, "$.data.id");
@@ -124,9 +130,12 @@ class RunbookStepsIT extends AbstractTenantIT {
 
         MvcResult updated = update(runbookId, List.of(step("Isolate", "ip link set eth0 down")), createdVersion);
 
-        assertThat(Long.parseLong(read(updated, "$.data.version"))).isGreaterThan(createdVersion);
+        long updatedVersion = Long.parseLong(read(updated, "$.data.version"));
+        assertThat(updatedVersion).isEqualTo(createdVersion + 1);
+        assertThat(storedVersion(runbookId)).isEqualTo(updatedVersion);
         mockMvc.perform(in(tenant, put("/kazan/runbooks/" + runbookId), owner,
                         body(List.of(step("Isolate", null)), createdVersion)))
                 .andExpect(status().isConflict());
+        assertThat(storedVersion(runbookId)).isEqualTo(updatedVersion);
     }
 }

@@ -6,7 +6,15 @@
  * events and returned as an `EventProblem`, so the page can show it.
  */
 
+import type { useTranslations } from "next-intl";
+
 import type { HookEventName, RunEvent } from "@/types/run";
+
+/**
+ * The translator of the `events` messages: the reasons a line is left out,
+ * shown on the session page, and the name of an unknown tool.
+ */
+export type EventsTranslator = ReturnType<typeof useTranslations<"events">>;
 
 /** One line of `events.jsonl` that could not be read as a RunEvent. */
 export type EventProblem = {
@@ -88,15 +96,15 @@ function errorMessage(error: unknown): string {
  *   its leading harness blocks, and the key is dropped when nothing else
  *   remains, so older events read like the ones the recorder writes now.
  */
-function readEvent(value: unknown): RunEvent | string {
+function readEvent(t: EventsTranslator, value: unknown): RunEvent | string {
   if (!isRecord(value)) {
-    return "not a JSON object";
+    return t("notObject");
   }
   if (typeof value.at !== "string" || typeof value.event !== "string") {
-    return 'missing "at" or "event"';
+    return t("missingFields");
   }
   if (!HOOK_EVENTS.has(value.event)) {
-    return `unknown event "${value.event}"`;
+    return t("unknownEvent", { event: value.event });
   }
   const event = { ...value, cwd: typeof value.cwd === "string" ? value.cwd : "" } as RunEvent;
   if (event.prompt !== undefined) {
@@ -116,7 +124,7 @@ function readEvent(value: unknown): RunEvent | string {
  * A line that is not JSON or not an event (see `readEvent`) is left out and
  * reported in `problems` with its line number.
  */
-export function parseEvents(text: string): ParsedEvents {
+export function parseEvents(t: EventsTranslator, text: string): ParsedEvents {
   const events: RunEvent[] = [];
   const problems: EventProblem[] = [];
   text.split("\n").forEach((raw: string, index: number) => {
@@ -131,10 +139,10 @@ export function parseEvents(text: string): ParsedEvents {
     try {
       value = JSON.parse(line) as unknown;
     } catch (error) {
-      report(`not JSON: ${errorMessage(error)}`);
+      report(t("notJson", { reason: errorMessage(error) }));
       return;
     }
-    const event = readEvent(value);
+    const event = readEvent(t, value);
     if (typeof event === "string") {
       report(event);
       return;
@@ -149,11 +157,11 @@ export function parseEvents(text: string): ParsedEvents {
  * `seq`). An entry that is not an event is left out and reported in
  * `problems`, numbered by its position from 1.
  */
-export function parseEventRecords(records: readonly unknown[]): ParsedEvents {
+export function parseEventRecords(t: EventsTranslator, records: readonly unknown[]): ParsedEvents {
   const events: RunEvent[] = [];
   const problems: EventProblem[] = [];
   records.forEach((value: unknown, index: number) => {
-    const event = readEvent(value);
+    const event = readEvent(t, value);
     if (typeof event === "string") {
       problems.push({
         line: index + 1,

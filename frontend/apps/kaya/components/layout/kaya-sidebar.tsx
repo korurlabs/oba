@@ -22,7 +22,7 @@ import {
 
 import { matchesPath, type SkyNavItem, type SkyNavSection } from "@oba/ui/sky/app-shell";
 
-import { mayLeavePage } from "@/features/versions/components/draft-context";
+import { mayLeavePage, type DiscardTranslator } from "@/features/versions/components/draft-context";
 
 /** The menu sections: what the agents did, what steers them, and what they may not do. */
 type NavSection = "activity" | "configuration" | "guardrails";
@@ -87,10 +87,11 @@ const CHANGES_ITEM: NavItem = {
  * page's unsaved edits instead of its editor context.
  */
 export function guardNavigation(
+  t: DiscardTranslator,
   event: Pick<MouseEvent<HTMLAnchorElement>, "preventDefault">,
   confirm: (question: string) => boolean = (question: string) => window.confirm(question)
 ): void {
-  if (!mayLeavePage(confirm)) event.preventDefault();
+  if (!mayLeavePage(t, confirm)) event.preventDefault();
 }
 
 /** A menu entry as the shell takes it: active on its own page and on every prefix it also owns. */

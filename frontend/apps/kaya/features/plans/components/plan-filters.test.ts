@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { categoryActiveCount, nextSingleValue } from "@oba/ui/sky/filter-popover";
+import { createTranslator, type Messages } from "next-intl";
+
+import en from "@/locales/en.json";
 
 import type { PlanFilterParams } from "../hooks/use-plan-filter-params";
 import { DEFAULT_REVIEW_STATE, NO_PLAN_FILTERS, planFilterCategories } from "./plan-filters";
@@ -14,8 +17,12 @@ const DEFAULTS: PlanFilterParams = {
   page: 1,
 };
 
+// The real English messages, so each option reads as on screen.
+const messages: Messages = en;
+const t = createTranslator({ locale: "en", messages, namespace: "plans" });
+
 function review(filters: PlanFilterParams, changes: Partial<PlanFilterParams>[]) {
-  const category = planFilterCategories(filters, (change) => changes.push(change), undefined)[0];
+  const category = planFilterCategories(t, filters, (change) => changes.push(change), undefined)[0];
   if (category?.mode !== "single") throw new Error("review is a single select");
   return category;
 }

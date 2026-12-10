@@ -66,6 +66,7 @@ function PacksForm({
   const t = useTranslations("repositories");
   const tScope = useTranslations("scope");
   const tRoot = useTranslations();
+  const tApi = useTranslations("apiErrors");
   const update = useUpdateRepositoryPacks();
   const [rows, setRows] = useState<PackRow[]>(() =>
     addPackId === undefined ? rowsOf(entries) : rowsWith(entries, addPackId)
@@ -92,7 +93,7 @@ function PacksForm({
       {
         onSuccess: onSaved,
         onError: (error: unknown) =>
-          setFailure({ message: describeError(error), rowKey: refusedRowKey(error, rows) }),
+          setFailure({ message: describeError(tApi, error), rowKey: refusedRowKey(error, rows) }),
       }
     );
   };
@@ -152,6 +153,7 @@ export function RepositoryPacksDialog({
   onOpenChange?: (open: boolean) => void;
 }) {
   const t = useTranslations("repositories.packs");
+  const tApi = useTranslations("apiErrors");
   const [ownOpen, setOwnOpen] = useState(false);
   const controlled = openProp !== undefined;
   const open = controlled ? openProp : ownOpen;
@@ -186,7 +188,7 @@ export function RepositoryPacksDialog({
         {failed ? (
           <LoadError
             title={t("loadFailed")}
-            message={describeError(failed.error)}
+            message={describeError(tApi, failed.error)}
             onRetry={() => void failed.refetch()}
           />
         ) : packData === undefined || listData === undefined ? (

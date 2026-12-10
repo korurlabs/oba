@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import type { RefObject } from "react";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement, RefObject } from "react";
 
 import { cleanup, renderLive, type Screen } from "@oba/shared/testing/live-render";
+import appMessages from "@/locales/en.json";
 
 import type { LineRange } from "./line-selection";
 import { PlanDocument } from "./plan-document";
@@ -35,21 +37,32 @@ type FormArgs = {
 /** The arguments of the form's latest render; null while no form shows. */
 let form: FormArgs | null = null;
 
+/** The element inside the app's real English messages, as its provider gives them. */
+function inMessages(node: ReactElement): ReactElement {
+  return (
+    <NextIntlClientProvider locale="en" messages={appMessages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
+
 async function renderDocument(anchoredLines?: ReadonlySet<number>): Promise<Screen> {
   return renderLive(
-    <PlanDocument
-      content={CONTENT}
-      anchoredLines={anchoredLines}
-      renderForm={(args: FormArgs) => {
-        form = args;
-        return (
-          <div>
-            <span>Comment form</span>
-            <textarea ref={args.textareaRef} />
-          </div>
-        );
-      }}
-    />
+    inMessages(
+      <PlanDocument
+        content={CONTENT}
+        anchoredLines={anchoredLines}
+        renderForm={(args: FormArgs) => {
+          form = args;
+          return (
+            <div>
+              <span>Comment form</span>
+              <textarea ref={args.textareaRef} />
+            </div>
+          );
+        }}
+      />
+    )
   );
 }
 
@@ -144,15 +157,18 @@ describe("PlanDocument keyboard", () => {
 });
 
 describe("PlanDocument text", () => {
+  /** Markup the agent wrote renders as text and a hidden character as a visible marker, while the quote handed to the form keeps the original characters. */
   test("agent text stays text and hidden characters show as markers; the quote keeps the source", async () => {
     const screen = await renderLive(
-      <PlanDocument
-        content={"<b>bold?</b> Approve\u200B this"}
-        renderForm={(args: FormArgs) => {
-          form = args;
-          return null;
-        }}
-      />
+      inMessages(
+        <PlanDocument
+          content={"<b>bold?</b> Approve\u200B this"}
+          renderForm={(args: FormArgs) => {
+            form = args;
+            return null;
+          }}
+        />
+      )
     );
     expect(screen.text()).toBe("1<b>bold?</b> Approve⟨U+200B⟩ this");
     expect(screen.byTag("b")).toEqual([]);
@@ -160,8 +176,11 @@ describe("PlanDocument text", () => {
     expect(form?.quote).toBe("<b>bold?</b> Approve\u200B this");
   });
 
+  /** A version with only blank lines shows the empty text instead of a document without rows. */
   test("an empty version says so", async () => {
-    const screen = await renderLive(<PlanDocument content={"\n\n"} renderForm={() => null} />);
+    const screen = await renderLive(
+      inMessages(<PlanDocument content={"\n\n"} renderForm={() => null} />)
+    );
     expect(screen.text()).toBe("This version is empty.");
   });
 });

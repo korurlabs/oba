@@ -1,18 +1,9 @@
-import type { Dependency, DependencyRelation, DependencyResponse } from "@/features/links/schemas";
+import type { useTranslations } from "next-intl";
 
-/** How a file depends on the entry it links to. */
-export const LINKS_TO_LABELS: Readonly<Record<DependencyRelation, string>> = {
-  MARKDOWN_LINK: "Markdown link",
-  RULE_CONVENTION: "Convention the rule cites",
-  SKILL_PART: "Part of the skill",
-};
+import type { Dependency, DependencyResponse } from "@/features/links/schemas";
 
-/** How the entry that uses a file depends on it. */
-export const USED_BY_LABELS: Readonly<Record<DependencyRelation, string>> = {
-  MARKDOWN_LINK: "Links to this file",
-  RULE_CONVENTION: "Rule citing this convention",
-  SKILL_PART: "Skill made of this part",
-};
+/** The translator of the `editor.sharedPart` messages, the words of {@link sharedPartWarning}. */
+export type SharedPartTranslator = ReturnType<typeof useTranslations<"editor.sharedPart">>;
 
 const SKILL_FILE = /^\.(?:agents|claude)\/skills\/([^/]+)\/SKILL\.md$/;
 
@@ -31,9 +22,9 @@ export function sharingSkills(dependencies: DependencyResponse | undefined): str
 }
 
 /** "kazan and kagi", "a, b and c": skill names for a sentence. */
-export function namesText(names: readonly string[]): string {
+export function namesText(t: SharedPartTranslator, names: readonly string[]): string {
   if (names.length <= 1) return names[0] ?? "";
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1] ?? ""}`;
+  return t("names", { first: names.slice(0, -1).join(", "), last: names[names.length - 1] ?? "" });
 }
 
 const SKILL_PART = /^\.(?:agents|claude)\/skills\/[^/]+\/.+$/;
@@ -70,12 +61,8 @@ export function partGate(input: {
  * save while the sharers still load asks too, so a slow read never skips
  * the question.
  */
-export function sharedPartWarning(gate: PartGate): string | null {
+export function sharedPartWarning(t: SharedPartTranslator, gate: PartGate): string | null {
   if (gate.kind === "OPEN") return null;
-  if (gate.kind === "LOADING") {
-    return "Kaya is still reading which skills share this part. A save changes every skill made of it.";
-  }
-  return gate.skills === null
-    ? "Kaya could not read which skills share this part. A save changes every skill made of it."
-    : `The skills ${namesText(gate.skills)} share this part. A save changes all of them.`;
+  if (gate.kind === "LOADING") return t("loading");
+  return gate.skills === null ? t("unknown") : t("shared", { skills: namesText(t, gate.skills) });
 }

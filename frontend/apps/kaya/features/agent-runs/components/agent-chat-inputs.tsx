@@ -17,6 +17,7 @@ import { dateTimeText } from "@/lib/format-time";
  */
 export function AgentChatInputs({ inputs }: { inputs: readonly PlanChatInputResponse[] }) {
   const t = useTranslations("agentRuns.chatInputs");
+  const tTime = useTranslations("time");
   if (inputs.length === 0) return null;
   return (
     <Card className="gap-3" aria-label={t("title")}>
@@ -31,7 +32,7 @@ export function AgentChatInputs({ inputs }: { inputs: readonly PlanChatInputResp
             <li key={index} className="flex flex-col gap-1.5 rounded-md border p-3">
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="font-medium">{showHiddenCharacters(input.authorName)}</span>
-                <span className="text-muted-foreground text-xs">{dateTimeText(input.givenAt)}</span>
+                <span className="text-muted-foreground text-xs">{dateTimeText(tTime, input.givenAt)}</span>
               </div>
               <p className="text-sm break-words whitespace-pre-wrap">
                 {showHiddenCharacters(input.text)}

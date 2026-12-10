@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import type { ApiResponse } from "@oba/shared/schema";
-import { createRisk, deleteRisk, getRisk, listRisks, updateRisk } from "../api";
+import { createRisk, deleteRisk, getRisk, listRisks, reviewRisk, updateRisk } from "../api";
 import { showStaleToast } from "../lib/control-error-toast";
 import { riskByKeyParams } from "../lib/compliance-detail-params";
 import { riskErrorKey } from "../lib/register-errors";
@@ -14,6 +14,7 @@ import {
   type RiskCreateRequest,
   type RiskDetailResponse,
   type RiskListParams,
+  type RiskReviewCreateRequest,
   type RiskUpdateRequest,
 } from "../schemas";
 import { ASSET_KEYS, RISK_KEYS } from "./query-keys";
@@ -104,7 +105,10 @@ function useRiskErrorToast() {
   const queryClient = useQueryClient();
   const t = useTranslations("compliance.risks");
   const tCompliance = useTranslations("compliance");
-  return (error: Error, fallbackKey: "toast.saveError" | "toast.deleteError") => {
+  return (
+    error: Error,
+    fallbackKey: "toast.saveError" | "toast.deleteError" | "review.toast.error"
+  ) => {
     const key = riskErrorKey(error);
     if (key === "stale") {
       const reload = () => void queryClient.invalidateQueries({ queryKey: RISK_KEYS.all });
@@ -244,5 +248,32 @@ export function useDeleteRisk() {
       return invalidateRisksAndAssets(queryClient);
     },
     onError: (error: Error) => showError(error, "toast.deleteError"),
+  });
+}
+
+interface ReviewRiskVariables {
+  riskId: string;
+  data: RiskReviewCreateRequest;
+}
+
+/*
+ * A review moves the risk's approval and review dates, which only the risk
+ * pages show, so it refreshes the risks alone. A refusal is reported as for
+ * any risk write: a stale version reloads the risk, so the open dialog sends
+ * the new version on the next try with the entered values kept.
+ */
+export function useReviewRisk() {
+  const queryClient = useQueryClient();
+  const t = useTranslations("compliance.risks");
+  const showError = useRiskErrorToast();
+
+  return useMutation({
+    mutationFn: async ({ riskId, data }: ReviewRiskVariables): Promise<RiskDetailResponse> =>
+      riskOf(await reviewRisk(riskId, data), t("review.toast.error")),
+    onSuccess: () => {
+      toast.success(t("review.toast.recorded"));
+      return queryClient.invalidateQueries({ queryKey: RISK_KEYS.all });
+    },
+    onError: (error: Error) => showError(error, "review.toast.error"),
   });
 }

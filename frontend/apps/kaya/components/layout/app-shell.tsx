@@ -55,6 +55,7 @@ function KayaOrganizationSelector() {
  */
 export function AppShell({ children }: AppShellProps) {
   const t = useTranslations("shell");
+  const tVersions = useTranslations("versions");
   // Profile is Account's page; Kaya has none of its own. Read on render,
   // because the account origin arrives with the run-time config.
   const profileHref = ACCOUNT_LINKS.profile;
@@ -84,7 +85,7 @@ export function AppShell({ children }: AppShellProps) {
             className="sky-watermark pointer-events-none absolute top-1/2 right-4 size-9 -translate-y-1/2 object-contain group-data-[collapsible=icon]:hidden"
           />
         }
-        onNavClick={(event) => guardNavigation(event)}
+        onNavClick={(event) => guardNavigation(tVersions, event)}
         overlay={<ChangeModeFrame />}
       >
         {children}

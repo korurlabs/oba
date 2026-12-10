@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 
 import { FilterPopover, type FilterCategory } from "@oba/ui/sky/filter-popover";
 import { Toggle } from "@oba/ui/sky/toggle";
-import { FILTER_LABELS } from "@/components/common/list-parts";
+import { filterLabels } from "@/components/common/list-parts";
 
 import type { PathMappingFilterParams } from "../hooks/use-path-mapping-filter-params";
 import {
@@ -101,11 +101,12 @@ export type PathMappingFilterProps = {
 /** The shared filter button and panel of every Kaya list, with the page's three categories. */
 export function PathMappingFilterPanel({ filters, onChange }: PathMappingFilterProps) {
   const t = useTranslations("pathMappings");
+  const tList = useTranslations("listParts");
   return (
     <FilterPopover
       categories={pathMappingFilterCategories(t, filters, onChange)}
       onClear={() => onChange(NO_PANEL_FILTERS)}
-      labels={FILTER_LABELS}
+      labels={filterLabels(tList)}
     />
   );
 }

@@ -8,6 +8,8 @@
  * folder. The server stays the authority.
  */
 
+import type { RulesTranslator } from "@/features/versions/components/draft-rules";
+
 import type { Owner } from "../schemas";
 import type { RuleTab } from "./scope-files";
 
@@ -71,9 +73,8 @@ export function isInMountNamespace(path: string, name: string): boolean {
  * The server's message for a path outside the namespace. The server names
  * the agents file in the mount folder; a draft stores it as `AGENTS.md`.
  */
-export function mountNamespaceMessage(mount: MountRef): string {
-  const { name } = mount;
-  return `The path is outside the namespace of pack ${name}, which is mounted in a folder; its files go under .agents/rules/${name}/, .agents/skills/${name}-*, docs/private/conventions/projects/${name}/ or ${AGENTS_FILE}`;
+export function mountNamespaceMessage(t: RulesTranslator, mount: MountRef): string {
+  return t("mountOutsideNamespace", { name: mount.name });
 }
 
 /**
@@ -274,7 +275,12 @@ export function rulePatterns(content: string): string[] | null {
  * the folder. Null for a scoped rule and for any other file. The check reads
  * the text only; Kaya never adds or rewrites `paths`.
  */
-export function mountRuleRefusal(path: string, content: string, mount: MountRef): string | null {
+export function mountRuleRefusal(
+  t: RulesTranslator,
+  path: string,
+  content: string,
+  mount: MountRef
+): string | null {
   const trimmed = path.trim();
   if (!isMountRule(trimmed, mount.name)) return null;
   const patterns = rulePatterns(content) ?? [];
@@ -286,5 +292,5 @@ export function mountRuleRefusal(path: string, content: string, mount: MountRef)
       )
   );
   if (folder === undefined) return null;
-  return `The rule ${trimmed} of pack ${mount.name} needs paths frontmatter whose every pattern lies under ${folder}/`;
+  return t("mountRuleScope", { path: trimmed, name: mount.name, folder });
 }

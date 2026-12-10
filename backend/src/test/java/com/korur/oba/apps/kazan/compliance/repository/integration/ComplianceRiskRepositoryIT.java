@@ -71,6 +71,9 @@ import com.korur.oba.support.ObaIntegrationTest;
  */
 class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
 
+    // The business day the list filters treat as today; the overdue filter compares the next review with it.
+    private static final LocalDate TODAY = LocalDate.of(2026, 12, 9);
+
     // The organization of this test; a fresh one per test keeps tests independent.
     private final UUID organizationId = UUID.randomUUID();
 
@@ -374,7 +377,7 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
         List<UUID> listedRisks = new ArrayList<>();
         // Note every risk the register would show for these filters.
         for (ComplianceRisk risk : riskRepository.findAll(ComplianceRiskSpecification.filterBy(organizationId,
-                request))) {
+                request, TODAY))) {
             listedRisks.add(risk.getId());
         }
         return listedRisks;
@@ -880,6 +883,76 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
                     + "WHERE organization_id = ?", Integer.class, organizationId));
             assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM kazan.compliance_risk_assets WHERE risk_id = ?",
                     Integer.class, risk.getId()));
+        }
+    }
+
+    @Nested
+    @DisplayName("Filtering risks due for review")
+    class ReviewOverdueFilter {
+
+        /**
+         * Purpose:
+         * Saves an open draft risk with the given next review day.
+         *
+         * Bigger picture:
+         * The overdue filter reads only the next review day.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         * @param number the risk number
+         * @param nextReviewOn the next review day, or null for a risk never reviewed
+         * @return the ID of the saved risk
+         */
+        private UUID aRiskDueOn(int number, LocalDate nextReviewOn) {
+            ComplianceRisk savedRisk = inTransaction(() -> {
+                ComplianceRisk risk = anOpenDraftRisk(number, 2, 2);
+                risk.setNextReviewOn(nextReviewOn);
+                return riskRepository.saveAndFlush(risk);
+            });
+            return savedRisk.getId();
+        }
+
+        @Test
+        @DisplayName("Overdue means never reviewed or due before the business day; a risk due that day is not overdue yet")
+        void overdueFilter_splitsTheRisksAtTheStartOfTheBusinessDay() {
+            // Arrange: risks never reviewed, due yesterday, due today and due tomorrow.
+            UUID neverReviewed = aRiskDueOn(1, null);
+            UUID dueYesterday = aRiskDueOn(2, TODAY.minusDays(1));
+            UUID dueToday = aRiskDueOn(3, TODAY);
+            UUID dueTomorrow = aRiskDueOn(4, TODAY.plusDays(1));
+            ComplianceRiskQueryRequest overdue = new ComplianceRiskQueryRequest();
+            overdue.setReviewOverdue(Boolean.TRUE);
+            ComplianceRiskQueryRequest notOverdue = new ComplianceRiskQueryRequest();
+            notOverdue.setReviewOverdue(Boolean.FALSE);
+
+            // Act: the register is listed overdue, not overdue and without the filter.
+            List<UUID> overdueRisks = listTheRisks(overdue);
+            List<UUID> plannedRisks = listTheRisks(notOverdue);
+            List<UUID> allRisks = listTheRisks(new ComplianceRiskQueryRequest());
+
+            // Assert: the day boundary is the business day passed in, and no filter keeps all four.
+            assertEquals(2, overdueRisks.size());
+            assertTrue(overdueRisks.contains(neverReviewed));
+            assertTrue(overdueRisks.contains(dueYesterday));
+            assertEquals(2, plannedRisks.size());
+            assertTrue(plannedRisks.contains(dueToday));
+            assertTrue(plannedRisks.contains(dueTomorrow));
+            assertEquals(4, allRisks.size());
+        }
+
+        @Test
+        @DisplayName("A risk in review with an approval date but no approvers is refused by the database")
+        void inReviewWithDateOnly_isRefused() {
+            // Arrange: the organization exists (see setUp).
+
+            // Act and Assert: saving a risk in review with half an approval is refused.
+            assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
+                    riskRepository.saveAndFlush(ComplianceRisk.builder().organizationId(organizationId).number(1)
+                            .key("KRSK-1").title("Risk").ownerRole("CTO").likelihood(2).impact(2)
+                            .treatment(ComplianceRiskTreatment.REDUCTION).status(ComplianceRiskStatus.OPEN)
+                            .approval(ComplianceRiskApproval.IN_REVIEW).approvedOn(TODAY).build())));
         }
     }
 }

@@ -1,4 +1,5 @@
 import { Hand } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { Markdown } from "@/components/common/markdown";
 
@@ -12,20 +13,21 @@ export type WaitingBannerProps = {
  * answer, with the last thing it said.
  */
 export function WaitingBanner({ message }: WaitingBannerProps) {
+  const t = useTranslations("sessions.waiting");
   return (
     <section
       role="status"
-      aria-label="Waiting for you"
+      aria-label={t("title")}
       className="border-warning/60 bg-warning-light flex flex-col gap-3 rounded-xl border p-5"
     >
       <div className="flex flex-wrap items-center gap-2">
         <Hand className="text-warning-text size-5" aria-hidden />
-        <h2 className="text-lg font-semibold">Waiting for you</h2>
+        <h2 className="text-lg font-semibold">{t("title")}</h2>
       </div>
       {message ? (
         <Markdown source={message} className="max-h-64 overflow-y-auto" />
       ) : (
-        <p className="text-muted-foreground text-sm">The last message was not recorded.</p>
+        <p className="text-muted-foreground text-sm">{t("noMessage")}</p>
       )}
     </section>
   );

@@ -1,6 +1,10 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
+import { NextIntlClientProvider } from "next-intl";
 import { renderToStaticMarkup } from "react-dom/server";
+
+import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
 
 import type { DependencyResponse } from "@/features/links/schemas";
 import type { ScopeFile } from "@/features/scope/components/scope-files";
@@ -25,6 +29,17 @@ afterAll(() => {
 });
 
 const { SharedPartGate } = await import("./shared-part-gate");
+
+const messages = { ...sharedMessages, ...appMessages };
+
+/** A static render inside the app's real English messages, as its provider gives them. */
+function markup(node: ReactElement): string {
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
 
 const PART = ".agents/skills/kazan/workflows/sprint.md";
 
@@ -54,7 +69,7 @@ function skill(name: string) {
 /** The gate around a stand-in editor, with the question it handed the editor. */
 function render(path: string): { html: string; asks: BeforeSave | undefined } {
   let asks: BeforeSave | undefined;
-  const html = renderToStaticMarkup(
+  const html = markup(
     <SharedPartGate file={file(path)} files={[file(path)]}>
       {(onBeforeSave: BeforeSave | undefined) => {
         asks = onBeforeSave;
@@ -80,7 +95,7 @@ function shape(path: string): { root: unknown; slots: unknown[] } {
     });
     return null;
   }
-  renderToStaticMarkup(<Probe />);
+  markup(<Probe />);
   const root = tree as unknown as ReactElement<{ children: ReactNode }>;
   return {
     root: root.type,

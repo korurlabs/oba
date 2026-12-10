@@ -62,8 +62,10 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
  * @param residualLevel the level left after treatment; null until assessed
  * @param status the lifecycle status
  * @param approval whether the risk owners approved the risk
- * @param approvedOn the approval date, not in the future; required when APPROVED, refused when DRAFT
- * @param approvedBy the approvers with their roles; required when APPROVED, refused when DRAFT
+ * @param approvedOn the approval date, not in the future; required when APPROVED, refused when DRAFT, both or
+ *        neither when IN_REVIEW
+ * @param approvedBy the approvers with their roles; required when APPROVED, refused when DRAFT, both or
+ *        neither when IN_REVIEW
  * @param acceptanceJustification why the risk is accepted; required when the treatment is ACCEPTANCE
  * @param assetIds the IDs of the assets the risk is about; at least one, a full replace
  * @param controlIds the IDs of the organization's controls that treat the risk; a full replace,
@@ -137,18 +139,20 @@ public record ComplianceRiskUpdateRequest(
         @NotNull(message = ComplianceRiskConstant.STATUS_REQUIRED_MESSAGE)
         ComplianceRiskStatus status,
 
-        // Draft or approved by the risk owners.
+        // Draft, under review or approved by the risk owners.
         @Schema(description = "Approval", requiredMode = Schema.RequiredMode.REQUIRED, example = "APPROVED")
         @NotNull(message = ComplianceRiskConstant.APPROVAL_REQUIRED_MESSAGE)
         ComplianceRiskApproval approval,
 
-        // Approval date; required when APPROVED, refused when DRAFT.
-        @Schema(description = "Approval date, not in the future; required when APPROVED, refused when DRAFT",
+        // Approval date; required when APPROVED, refused when DRAFT, both or neither when IN_REVIEW.
+        @Schema(description = "Approval date, not in the future; required when APPROVED, refused when DRAFT, "
+                + "both or neither when IN_REVIEW",
                 nullable = true, example = "2026-11-18")
         LocalDate approvedOn,
 
-        // Approvers with their roles; required when APPROVED, refused when DRAFT.
-        @Schema(description = "Approvers with their roles; required when APPROVED, refused when DRAFT",
+        // Approvers with their roles; required when APPROVED, refused when DRAFT, both or neither when IN_REVIEW.
+        @Schema(description = "Approvers with their roles; required when APPROVED, refused when DRAFT, "
+                + "both or neither when IN_REVIEW",
                 nullable = true, example = "Ada Lovelace (CISO) and Grace Hopper (CEO)")
         @Size(max = ComplianceRiskConstant.APPROVED_BY_MAX_LENGTH,
                 message = ComplianceRiskConstant.APPROVED_BY_SIZE_MESSAGE)

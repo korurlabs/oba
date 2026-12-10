@@ -1,10 +1,11 @@
-import type { VersionSource, VersionStatus } from "@/features/versions/schemas";
+import type { VersionStatus } from "@/features/versions/schemas";
 import { KayaApiError } from "@/lib/api/errors";
 import type { Identity } from "@/lib/identity/identity-context";
 
 import type { ChangeFilterParams } from "../hooks/use-change-filter-params";
 import { CHANGES_PAGE_SIZE } from "../hooks/use-changes";
 import { ownerLabel } from "@/features/scope/components/owner-labels";
+import type { ScopeTranslator } from "@/features/scope/components/scope-source";
 import type { Owner } from "@/features/scope/schemas";
 import {
   rebaseConflictSchema,
@@ -15,19 +16,18 @@ import {
 import {
   type ChangeDetailResponse,
   type ChangeQueryRequest,
-  type ReviewDecision,
+  type ChangeTranslator,
 } from "../schemas";
 
 type BadgeVariant = "muted" | "warning" | "success" | "error" | "info" | "secondary";
 
-export const STATUS_BADGES: Readonly<
-  Record<VersionStatus, { label: string; variant: BadgeVariant }>
-> = {
-  DRAFT: { label: "Open", variant: "muted" },
-  IN_REVIEW: { label: "In review", variant: "warning" },
-  APPROVED: { label: "Approved", variant: "success" },
-  REJECTED: { label: "Rejected", variant: "error" },
-  SUPERSEDED: { label: "Superseded", variant: "secondary" },
+/** The badge colour of each version status; its words are `changes.status.<STATUS>`. */
+export const STATUS_VARIANTS: Readonly<Record<VersionStatus, BadgeVariant>> = {
+  DRAFT: "muted",
+  IN_REVIEW: "warning",
+  APPROVED: "success",
+  REJECTED: "error",
+  SUPERSEDED: "secondary",
 };
 
 /** The statuses offered as a filter; REJECTED is never set, since a rejection reopens the change. */
@@ -37,19 +37,6 @@ export const STATUS_FILTERS: readonly VersionStatus[] = [
   "APPROVED",
   "SUPERSEDED",
 ];
-
-export const SOURCE_LABELS: Readonly<Record<VersionSource, string>> = {
-  MANUAL: "Kaya web",
-  CLI: "oba kaya propose",
-  SEED: "Seed",
-  ROLLBACK: "Restore",
-};
-
-export const DECISION_LABELS: Readonly<Record<ReviewDecision, string>> = {
-  APPROVE: "approved",
-  REJECT: "rejected",
-  COMMENT: "commented",
-};
 
 /** The URL filters as the list request; an unknown page falls back to the first. */
 export function toChangeQuery(filters: ChangeFilterParams): ChangeQueryRequest {
@@ -64,25 +51,32 @@ export function toChangeQuery(filters: ChangeFilterParams): ChangeQueryRequest {
 
 /** The label of the pack a version belongs to; packs load separately, so it may be unknown. */
 export function versionOwnerLabel(
+  t: ChangeTranslator,
+  tScope: ScopeTranslator,
   version: Pick<VersionResponse, "packId">,
   owners: readonly Owner[] | undefined
 ): string {
   const owner = owners?.find((entry: Owner) => entry.id === version.packId);
-  if (owner) return ownerLabel(owner);
-  return owners === undefined ? "a pack" : "a pack that no longer exists";
+  if (owner) return ownerLabel(tScope, owner);
+  return owners === undefined ? t("data.unknownPack") : t("data.gonePack");
 }
 
 /** "Version 7 of Pack village" as a change's title. */
 export function changeTitle(
+  t: ChangeTranslator,
+  tScope: ScopeTranslator,
   version: Pick<VersionResponse, "number" | "packId">,
   owners: readonly Owner[] | undefined
 ): string {
-  return `Version ${version.number} of ${versionOwnerLabel(version, owners)}`;
+  return t("data.title", {
+    number: version.number,
+    owner: versionOwnerLabel(t, tScope, version, owners),
+  });
 }
 
 /** Who approves it: an owner for executable code, hooks or permissions; else an admin. */
-export function approverText(requiredRole: string): string {
-  return requiredRole === "OWNER" ? "An owner" : "An admin or owner";
+export function approverText(t: ChangeTranslator, requiredRole: string): string {
+  return requiredRole === "OWNER" ? t("data.approverOwner") : t("data.approverAdmin");
 }
 
 /** A review control: not shown, usable, or shown greyed out with the reason. */
@@ -104,6 +98,7 @@ const ENABLED: ActionState = { kind: "enabled" };
  * sees no review control, and nothing is reviewed outside IN_REVIEW.
  */
 export function reviewActions(
+  t: ChangeTranslator,
   detail: Pick<
     ChangeDetailResponse,
     "version" | "requiredRole" | "violations" | "canApprove" | "canReview"
@@ -114,21 +109,20 @@ export function reviewActions(
     return { approve: HIDDEN, reject: HIDDEN, comment: HIDDEN };
   }
   const proposer = detail.version.proposedBy === identity.me.id;
-  const ownProposal = "You proposed this change, so another admin or owner reviews it.";
+  const ownProposal = t("data.ownProposal");
   const review: ActionState = detail.canReview
     ? ENABLED
-    : { kind: "disabled", reason: proposer ? ownProposal : "You cannot review this change now." };
+    : { kind: "disabled", reason: proposer ? ownProposal : t("data.cannotReview") };
 
   let approve: ActionState = ENABLED;
   if (!detail.canApprove) {
     const violations = detail.violations ?? [];
-    let reason = "You cannot approve this change now.";
+    let reason = t("data.cannotApprove");
     if (proposer) reason = ownProposal;
     else if (detail.requiredRole === "OWNER" && !identity.can("OWNER")) {
-      reason =
-        "This change touches executable code, hooks or permissions; only an owner approves it.";
+      reason = t("data.ownerApproves");
     } else if (violations.length > 0) {
-      reason = "The change breaks the rules listed below, so it cannot be approved now.";
+      reason = t("data.breaksRules");
     }
     approve = { kind: "disabled", reason };
   }
@@ -140,10 +134,8 @@ export function reviewActions(
  * checks an open change only for its proposer, as a submit would, so the heading
  * says the submit is refused until they are fixed.
  */
-export function draftViolationsTitle(count: number): string {
-  return count === 1
-    ? "Your change breaks a rule; a submit refuses it until it is fixed."
-    : `Your change breaks ${count} rules; a submit refuses it until they are fixed.`;
+export function draftViolationsTitle(t: ChangeTranslator, count: number): string {
+  return t("data.draftViolations", { count });
 }
 
 /**
@@ -209,20 +201,14 @@ export function diffStats(unifiedDiff: string | null | undefined): {
   );
 }
 
-const MODE_WORDS: Readonly<Record<string, string>> = {
-  FILE: "a file",
-  EXECUTABLE: "an executable",
-  SYMLINK: "a symlink",
-};
-
 /**
  * What a diff entry shows besides its lines: a mode change, a symlink and its
  * target, or binary content. Empty when the line diff says it all.
  */
-export function diffNotes(file: FileDiffResponse): string[] {
+export function diffNotes(t: ChangeTranslator, file: FileDiffResponse): string[] {
   const notes: string[] = [];
   if (file.change === "MODIFIED" && file.oldMode && file.newMode && file.oldMode !== file.newMode) {
-    notes.push(`Changed from ${MODE_WORDS[file.oldMode]} to ${MODE_WORDS[file.newMode]}.`);
+    notes.push(t("data.modeChanged", { from: file.oldMode, to: file.newMode }));
   }
   if (
     file.oldSymlinkTarget &&
@@ -230,14 +216,14 @@ export function diffNotes(file: FileDiffResponse): string[] {
     file.oldSymlinkTarget !== file.newSymlinkTarget
   ) {
     notes.push(
-      `The symlink pointed to ${file.oldSymlinkTarget} and now points to ${file.newSymlinkTarget}.`
+      t("data.symlinkRetargeted", { from: file.oldSymlinkTarget, to: file.newSymlinkTarget })
     );
   } else if (file.newSymlinkTarget && file.newSymlinkTarget !== file.oldSymlinkTarget) {
-    notes.push(`A symlink to ${file.newSymlinkTarget}.`);
+    notes.push(t("data.symlinkAdded", { target: file.newSymlinkTarget }));
   } else if (file.oldSymlinkTarget && file.change === "DELETED") {
-    notes.push(`The symlink to ${file.oldSymlinkTarget} is removed.`);
+    notes.push(t("data.symlinkRemoved", { target: file.oldSymlinkTarget }));
   }
-  if (file.binary) notes.push("Binary content; no line diff is shown.");
-  if (file.unifiedDiff === "" && notes.length === 0) notes.push("Only the mode changed.");
+  if (file.binary) notes.push(t("data.binary"));
+  if (file.unifiedDiff === "" && notes.length === 0) notes.push(t("data.modeOnly"));
   return notes;
 }

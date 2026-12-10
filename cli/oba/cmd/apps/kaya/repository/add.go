@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/korurlabs/oba-cli/cmd/apps/kaya/packlookup"
 	"github.com/korurlabs/oba-cli/cmd/jsonresult"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/client"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/delivery"
@@ -70,7 +71,7 @@ func resolvePackFlagsToPackIDs(cmd *cobra.Command, api *client.Client) ([]string
 	if err != nil {
 		return nil, err
 	}
-	return findPackForEveryPackFlag(organizationPacks, addOpts.packs)
+	return packlookup.FindPackForEveryPackFlag(organizationPacks, addOpts.packs)
 }
 
 // remoteToConnect is the remote given, else the origin remote of the checkout the command runs

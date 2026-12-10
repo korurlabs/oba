@@ -136,13 +136,13 @@ export function skillsFromFiles(files: readonly ScopeFile[]): SkillLocation[] {
 
 // ── Rules ───────────────────────────────────────────────────────────
 export const RULE_TABS = [
-  { id: "rules", label: "Rules", prefixes: [".agents/rules/"] },
-  { id: "agents-md", label: "AGENTS.md", prefixes: [] },
-  { id: "roles", label: "Roles", prefixes: [".agents/roles/"] },
-  { id: "subagents", label: "Subagents", prefixes: [".claude/agents/"] },
-  { id: "workflows", label: "Workflows", prefixes: [".agents/workflows/"] },
-  { id: "templates", label: "Templates", prefixes: [".agents/templates/"] },
-  { id: "hooks", label: "Hooks", prefixes: [".agents/hooks/"] },
+  { id: "rules", prefixes: [".agents/rules/"] },
+  { id: "agents-md", prefixes: [] },
+  { id: "roles", prefixes: [".agents/roles/"] },
+  { id: "subagents", prefixes: [".claude/agents/"] },
+  { id: "workflows", prefixes: [".agents/workflows/"] },
+  { id: "templates", prefixes: [".agents/templates/"] },
+  { id: "hooks", prefixes: [".agents/hooks/"] },
 ] as const;
 
 export type RuleTab = (typeof RULE_TABS)[number]["id"];
@@ -217,6 +217,6 @@ export function fileOrigins(
 }
 
 // ── Display ─────────────────────────────────────────────────────────
-export function formatBytes(bytes: number): string {
-  return `${bytes.toLocaleString("en-US")} bytes`;
+export function formatBytes(t: ScopeTranslator, bytes: number): string {
+  return t("bytes", { bytes });
 }

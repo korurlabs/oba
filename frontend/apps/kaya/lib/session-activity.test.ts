@@ -1,11 +1,17 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator, type Messages } from "next-intl";
 
 import { loadRun, loadSkills } from "@/fixtures/load";
 import { commandStarts, deriveActivity, type SessionActivity } from "@/lib/session-activity";
 import type { RunEvent } from "@/types/run";
+import en from "@/locales/en.json";
+
+// The real English messages, as the app's provider gives them to the helpers.
+const messages: Messages = en;
+const t = createTranslator({ locale: "en", messages, namespace: "events" });
 
 function derive(name: string): SessionActivity {
-  return deriveActivity(loadRun(name).events, loadSkills());
+  return deriveActivity(t, loadRun(name).events, loadSkills());
 }
 
 describe("deriveActivity", () => {
@@ -35,6 +41,7 @@ describe("deriveActivity", () => {
     expect(created?.url).toBe("https://github.com/senseylabs/village/pull/643");
   });
 
+  /** Each command a subagent runs keeps that subagent's id and the command's result. */
   test("a subagent's commands carry its agent id and their result", () => {
     const events: RunEvent[] = [
       {
@@ -81,7 +88,7 @@ describe("deriveActivity", () => {
         command: "kazan comment add KAI-1 --json",
       },
     ];
-    const view = deriveActivity(events);
+    const view = deriveActivity(t, events);
     expect(view.commands.map((run) => [run.command, run.agentId, run.ok])).toEqual([
       ["git push -u origin kai-1", "a1", false],
       ["kazan comment add KAI-1 --json", null, null],
@@ -104,7 +111,7 @@ describe("deriveActivity", () => {
    * stopped turn sets.
    */
   test("the session's call to leave plan mode waits for the plan without being idle", () => {
-    const view = deriveActivity([exitPlanMode]);
+    const view = deriveActivity(t, [exitPlanMode]);
     expect(view.planWaiting).toBe(true);
     expect(view.idle).toBe(false);
   });
@@ -114,7 +121,7 @@ describe("deriveActivity", () => {
    * waiting.
    */
   test("the answer to the call to leave plan mode ends the plan wait", () => {
-    const view = deriveActivity([
+    const view = deriveActivity(t, [
       exitPlanMode,
       {
         at: "2026-10-20T09:00:05Z",
@@ -132,7 +139,7 @@ describe("deriveActivity", () => {
    * the plan waits leaves the session waiting.
    */
   test("a subagent that stops while the plan waits keeps the wait", () => {
-    const view = deriveActivity([
+    const view = deriveActivity(t, [
       exitPlanMode,
       {
         at: "2026-10-20T09:00:05Z",

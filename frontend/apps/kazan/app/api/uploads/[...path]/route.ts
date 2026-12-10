@@ -57,7 +57,9 @@ export async function GET(
       headers['Content-Disposition'] = `attachment; filename="${filename}"`;
     }
 
-    return new NextResponse(fileBuffer, { headers });
+    // A Node Buffer may sit on a shared ArrayBufferLike, which the Fetch body
+    // type refuses; a Uint8Array copy owns a plain ArrayBuffer.
+    return new NextResponse(new Uint8Array(fileBuffer), { headers });
   } catch (error) {
     console.error('File serve error:', error);
     return NextResponse.json(

@@ -1,8 +1,10 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
-import type { ReactNode } from "react";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement, ReactNode } from "react";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { LOCALE, messages } from "@/lib/i18n/messages";
 import type { ReadyScope } from "@/features/scope/components";
 import type { ScopeFile } from "@/features/scope/components/scope-files";
 import type { EditSource } from "@/features/versions/hooks/use-change-write";
@@ -219,13 +221,22 @@ afterAll(() => {
 
 const { RuleDetail } = await import("./rule-detail");
 
+/** A static render inside the app's real English messages, as its provider gives them. */
+function markup(node: ReactElement): string {
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale={LOCALE} messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
+
 function render(
   tab: "rules" | "agents-md" | "roles" | "subagents" | "workflows" | "templates" | "hooks",
   path: string | null,
   search = url
 ): string {
   url = search;
-  return renderToStaticMarkup(
+  return markup(
     <NuqsTestingAdapter searchParams={search}>
       <RuleDetail tab={tab} path={path} />
     </NuqsTestingAdapter>

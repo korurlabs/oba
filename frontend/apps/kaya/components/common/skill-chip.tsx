@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 
 import { Badge } from "@oba/ui/sky/badge";
 import { cn } from "@/lib/utils";
@@ -26,15 +27,16 @@ export function SkillChip({
   href,
   className,
 }: SkillChipProps) {
-  const title = [name, preloaded ? "Preloaded" : null, inUse ? "In use" : null]
+  const t = useTranslations("skillChip");
+  const title = [name, preloaded ? t("preloaded") : null, inUse ? t("inUse") : null]
     .filter(Boolean)
     .join(" · ");
   const content = (
     <>
       {inUse && <span aria-hidden className="bg-info size-1.5 animate-pulse rounded-full" />}
       <span className="truncate">{name}</span>
-      {inUse && <span className="sr-only">, in use</span>}
-      {preloaded && <span className="sr-only">, preloaded</span>}
+      {inUse && <span className="sr-only">{t("inUseSuffix")}</span>}
+      {preloaded && <span className="sr-only">{t("preloadedSuffix")}</span>}
     </>
   );
   const chipClass = cn(

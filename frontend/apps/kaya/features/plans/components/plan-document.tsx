@@ -8,6 +8,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { useTranslations } from "next-intl";
 
 import { MarkdownBlockView } from "@/components/common/markdown";
 import type { MarkdownBlock } from "@/components/common/markdown-blocks";
@@ -78,6 +79,7 @@ function rowSpacing(block: MarkdownBlock, first: boolean, last: boolean): string
  * outlives its version.
  */
 export function PlanDocument({ content, anchoredLines, renderForm }: PlanDocumentProps) {
+  const t = useTranslations("plans");
   const rows = documentRows(content);
   const [selection, setSelection] = useState<RowSelection | null>(null);
   const [focusRow, setFocusRow] = useState(1);
@@ -118,17 +120,13 @@ export function PlanDocument({ content, anchoredLines, renderForm }: PlanDocumen
   if (rows.length === 0) {
     return (
       <p className="text-muted-foreground rounded-md border px-4 py-6 text-sm">
-        This version is empty.
+        {t("document.empty")}
       </p>
     );
   }
 
   return (
-    <div
-      className="bg-card rounded-md border"
-      role="group"
-      aria-label="Plan document; select a block's number to comment on it"
-    >
+    <div className="bg-card rounded-md border" role="group" aria-label={t("document.label")}>
       {rows.map((block: MarkdownBlock, index: number) => {
         const row = index + 1;
         const spacing = rowSpacing(block, index === 0, index === rows.length - 1);
@@ -138,6 +136,7 @@ export function PlanDocument({ content, anchoredLines, renderForm }: PlanDocumen
           [...anchoredLines].some(
             (line: number) => line >= block.lines.start && line <= block.lines.end
           );
+        const lines = rangeText(t, block.lines);
         return (
           <div key={row}>
             <div className={cn("flex", isSelected && "bg-info-light")}>
@@ -149,7 +148,7 @@ export function PlanDocument({ content, anchoredLines, renderForm }: PlanDocumen
                 data-row={row}
                 tabIndex={row === focusRow ? 0 : -1}
                 aria-pressed={isSelected}
-                aria-label={`${rangeText(block.lines)}${anchored ? ", has feedback" : ""}`}
+                aria-label={anchored ? t("document.hasFeedback", { range: lines }) : lines}
                 className={cn(
                   "text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 flex w-14 shrink-0 cursor-pointer justify-end border-r px-2 outline-none select-none focus-visible:ring-[3px]",
                   spacing,

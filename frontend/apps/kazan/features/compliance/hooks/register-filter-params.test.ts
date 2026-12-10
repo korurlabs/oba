@@ -175,10 +175,39 @@ describe("risk approval filter", () => {
   test("sends a known approval and drops an unknown one", () => {
     expect(toRiskListParams(loadRiskFilterParams("?approval=APPROVED")).approval).toBe("APPROVED");
     expect(toRiskListParams(loadRiskFilterParams("?approval=DRAFT")).approval).toBe("DRAFT");
+    expect(toRiskListParams(loadRiskFilterParams("?approval=IN_REVIEW")).approval).toBe(
+      "IN_REVIEW"
+    );
     expect(toRiskListParams(loadRiskFilterParams("?approval=SIGNED"))).toEqual({
       sortBy: "score",
       sortDirection: "desc",
     });
+  });
+});
+
+describe("risk review filter", () => {
+  test("the overdue filter in the URL asks for the risks due for review", () => {
+    expect(toRiskListParams(loadRiskFilterParams("?reviewOverdue=true"))).toEqual({
+      reviewOverdue: true,
+      sortBy: "score",
+      sortDirection: "desc",
+    });
+  });
+
+  test("the on-schedule filter asks for the others, and no filter sends nothing", () => {
+    expect(toRiskListParams(loadRiskFilterParams("?reviewOverdue=false")).reviewOverdue).toBe(
+      false
+    );
+    expect(toRiskListParams(loadRiskFilterParams("")).reviewOverdue).toBeUndefined();
+    expect(toRiskListParams(loadRiskFilterParams("?reviewOverdue=soon"))).toEqual({
+      sortBy: "score",
+      sortDirection: "desc",
+    });
+  });
+
+  test("the register sorts by the next review day", () => {
+    const filters = loadRiskFilterParams("?sortBy=nextReviewOn&sortDirection=asc");
+    expect(toRiskListParams(filters)).toEqual({ sortBy: "nextReviewOn", sortDirection: "asc" });
   });
 });
 

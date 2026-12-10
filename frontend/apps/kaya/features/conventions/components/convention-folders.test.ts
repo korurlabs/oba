@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { ScopeFile } from "@/features/scope/components/scope-files";
 
-import { conventionGroups, OLD_AREA_LABEL } from "./convention-files";
+import { conventionGroups } from "./convention-files";
 import {
   folderKey,
   folderWithParents,
@@ -107,6 +107,7 @@ describe("open folders in the URL", () => {
 });
 
 describe("folderRows", () => {
+  /** Folder rows list skills by name, then the old location, each area in tree order. */
   test("skills by name, then the old location, each area's folders in tree order", () => {
     expect(ROWS.map((row) => short(row.key))).toEqual([
       "backend-persistence/references",
@@ -123,7 +124,7 @@ describe("folderRows", () => {
       "frontend-ui",
       "08-shadcn/",
       "deep/",
-      OLD_AREA_LABEL,
+      null,
       "backend/",
       "security/",
       "deep/",

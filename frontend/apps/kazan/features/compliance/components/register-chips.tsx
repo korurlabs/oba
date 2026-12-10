@@ -16,6 +16,32 @@ export function RiskLevelChip({ level, className }: { level: RiskLevel; classNam
   );
 }
 
+/**
+ * A risk's next review day, with the overdue chip when the server reports the
+ * review overdue: such a risk has gone unassessed past its planned interval.
+ */
+export function NextReviewValue({
+  overdue,
+  formatted,
+}: {
+  /** The server's verdict, so the chip and the overdue filter always agree. */
+  overdue: boolean;
+  /** The day as the caller shows it, in the reader's locale. */
+  formatted: string | null;
+}) {
+  const t = useTranslations("compliance.risks.review");
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <span className="text-sm whitespace-nowrap">{formatted ?? NO_VALUE}</span>
+      {overdue && (
+        <span className={cn("kazan-grid-chip", RISK_LEVEL_CHIP_CLASSES[RiskLevel.HIGH])}>
+          {t("overdue")}
+        </span>
+      )}
+    </span>
+  );
+}
+
 /** The chip ink of a criticality, on the risk scale: high reads as high risk. */
 const CRITICALITY_CHIP_CLASSES: Record<CiaLevelValue, string> = {
   [CiaLevel.HIGH]: RISK_LEVEL_CHIP_CLASSES[RiskLevel.HIGH],

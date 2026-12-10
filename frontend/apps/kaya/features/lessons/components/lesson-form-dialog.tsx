@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
 
 import { Button } from "@oba/ui/sky/button";
 import {
@@ -19,11 +20,11 @@ import { describeError } from "@/lib/api/error-text";
 import { useCreateLesson, useUpdateLesson } from "../hooks/use-lessons";
 import {
   LESSON_LIMITS,
-  lessonRequestSchema,
+  createLessonRequestSchema,
   type LessonDetailResponse,
   type LessonRequest,
 } from "../schemas";
-import { ORGANIZATION_WIDE_LABEL, repositoryChoices } from "./lesson-data";
+import { repositoryChoices } from "./lesson-data";
 
 type LessonFormProps = {
   lesson: LessonDetailResponse | undefined;
@@ -35,6 +36,10 @@ type LessonFormProps = {
 
 /** Mounted only while the dialog is open, so each opening starts from the lesson as it is now. */
 function LessonForm({ lesson, pending, onSave, onCancel }: LessonFormProps) {
+  const t = useTranslations("lessons");
+  const tRoot = useTranslations();
+  const tApi = useTranslations("apiErrors");
+  const schema = useMemo(() => createLessonRequestSchema(t), [t]);
   const repositories = useRepositories();
   const [title, setTitle] = useState(lesson?.title ?? "");
   const [body, setBody] = useState(lesson?.body ?? "");
@@ -43,28 +48,26 @@ function LessonForm({ lesson, pending, onSave, onCancel }: LessonFormProps) {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const parsed = lessonRequestSchema.safeParse({
+    const parsed = schema.safeParse({
       title,
       body,
       repositoryId: repositoryId === "" ? null : repositoryId,
     });
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? "Check the values entered.");
+      setError(parsed.error.issues[0]?.message ?? t("form.checkValues"));
       return;
     }
     setError(null);
-    onSave(parsed.data, (failure: unknown) => setError(describeError(failure)));
+    onSave(parsed.data, (failure: unknown) => setError(describeError(tApi, failure)));
   };
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
       <DialogHeader>
-        <DialogTitle>{lesson ? "Edit lesson" : "New lesson"}</DialogTitle>
-        <DialogDescription className="sr-only">
-          The title, the text and the repository of the lesson.
-        </DialogDescription>
+        <DialogTitle>{lesson ? t("form.editTitle") : t("list.newLesson")}</DialogTitle>
+        <DialogDescription className="sr-only">{t("form.description")}</DialogDescription>
       </DialogHeader>
-      <Field label="Title">
+      <Field label={t("fields.title")}>
         <Input
           value={title}
           maxLength={LESSON_LIMITS.titleMax}
@@ -72,21 +75,21 @@ function LessonForm({ lesson, pending, onSave, onCancel }: LessonFormProps) {
           onChange={(event) => setTitle(event.target.value)}
         />
       </Field>
-      <Field label="Text">
+      <Field label={t("form.text")}>
         <Textarea
           value={body}
           maxLength={LESSON_LIMITS.bodyMax}
           rows={10}
-          placeholder="Markdown"
+          placeholder={t("form.textPlaceholder")}
           onChange={(event) => setBody(event.target.value)}
         />
       </Field>
-      <Field label="Repository">
+      <Field label={t("fields.repository")}>
         <NativeSelect
           value={repositoryId}
           onChange={(event) => setRepositoryId(event.target.value)}
         >
-          <option value="">{ORGANIZATION_WIDE_LABEL}</option>
+          <option value="">{t("organizationWide")}</option>
           {repositoryChoices(repositories.data?.data ?? [], lesson?.repository).map((choice) => (
             <option key={choice.id} value={choice.id}>
               {choice.name}
@@ -96,7 +99,7 @@ function LessonForm({ lesson, pending, onSave, onCancel }: LessonFormProps) {
       </Field>
       {repositories.error !== null && (
         <p className="text-warning-text text-sm" role="status">
-          The repositories could not be loaded: {describeError(repositories.error)}
+          {t("form.repositoriesFailed", { reason: describeError(tApi, repositories.error) })}
         </p>
       )}
       {error !== null && (
@@ -106,10 +109,10 @@ function LessonForm({ lesson, pending, onSave, onCancel }: LessonFormProps) {
       )}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
-          Cancel
+          {t("cancel")}
         </Button>
         <Button type="submit" disabled={pending}>
-          {lesson ? "Save" : "Create"}
+          {lesson ? tRoot("save") : t("form.create")}
         </Button>
       </DialogFooter>
     </form>

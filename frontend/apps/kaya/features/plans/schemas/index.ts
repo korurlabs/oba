@@ -43,59 +43,69 @@ export const planQueryRequestSchema = z.object({
   search: z.string().max(PLAN_LIMITS.searchMax).optional(),
 });
 
-const lineNumber = z.number().int().min(1, "Lines start at 1.");
-
 /**
  * Feedback on one version. REQUEST_CHANGES and COMMENT need the reviewer's
  * words; a line range has both bounds or none, and ends at or after its start.
- * The server also checks the range against the version's line count.
+ * The server also checks the range against the version's line count. `t` is
+ * the `plans` translator, which words each refusal.
  */
-export const planFeedbackRequestSchema = z
-  .object({
-    versionNumber: z.number().int().min(1),
-    decision: PlanFeedbackDecisionSchema,
-    comment: z
-      .string()
-      .trim()
-      .max(PLAN_LIMITS.commentMax, `A comment has at most ${PLAN_LIMITS.commentMax} characters.`)
-      .transform((comment) => (comment === "" ? undefined : comment))
-      .optional(),
-    lineStart: lineNumber.optional(),
-    lineEnd: lineNumber.optional(),
-    quote: z
-      .string()
-      .max(PLAN_LIMITS.quoteMax, `A quote has at most ${PLAN_LIMITS.quoteMax} characters.`)
-      .optional(),
-  })
-  .superRefine((feedback, context) => {
-    if (feedback.decision !== "APPROVE" && feedback.comment === undefined) {
-      context.addIssue({
-        code: "custom",
-        path: ["comment"],
-        message:
-          feedback.decision === "REQUEST_CHANGES" ? "Say what should change." : "Enter a comment.",
-      });
-    }
-    if ((feedback.lineStart === undefined) !== (feedback.lineEnd === undefined)) {
-      context.addIssue({
-        code: "custom",
-        path: ["lineEnd"],
-        message: "A line range needs its first and its last line.",
-      });
-      return;
-    }
-    if (
-      feedback.lineStart !== undefined &&
-      feedback.lineEnd !== undefined &&
-      feedback.lineEnd < feedback.lineStart
-    ) {
-      context.addIssue({
-        code: "custom",
-        path: ["lineEnd"],
-        message: "The last line comes at or after the first.",
-      });
-    }
-  });
+export const createPlanFeedbackRequestSchema = (
+  t: (key: string, values?: Record<string, string | number>) => string
+) => {
+  const lineNumber = z.number().int().min(1, t("validation.lineStart"));
+  return z
+    .object({
+      versionNumber: z.number().int().min(1),
+      decision: PlanFeedbackDecisionSchema,
+      comment: z
+        .string()
+        .trim()
+        .max(
+          PLAN_LIMITS.commentMax,
+          t("validation.commentMax", { max: String(PLAN_LIMITS.commentMax) })
+        )
+        .transform((comment) => (comment === "" ? undefined : comment))
+        .optional(),
+      lineStart: lineNumber.optional(),
+      lineEnd: lineNumber.optional(),
+      quote: z
+        .string()
+        .max(PLAN_LIMITS.quoteMax, t("validation.quoteMax", { max: PLAN_LIMITS.quoteMax }))
+        .optional(),
+    })
+    .superRefine((feedback, context) => {
+      if (feedback.decision !== "APPROVE" && feedback.comment === undefined) {
+        context.addIssue({
+          code: "custom",
+          path: ["comment"],
+          message: t(
+            feedback.decision === "REQUEST_CHANGES"
+              ? "validation.sayWhatChanges"
+              : "validation.comment"
+          ),
+        });
+      }
+      if ((feedback.lineStart === undefined) !== (feedback.lineEnd === undefined)) {
+        context.addIssue({
+          code: "custom",
+          path: ["lineEnd"],
+          message: t("validation.rangeBounds"),
+        });
+        return;
+      }
+      if (
+        feedback.lineStart !== undefined &&
+        feedback.lineEnd !== undefined &&
+        feedback.lineEnd < feedback.lineStart
+      ) {
+        context.addIssue({
+          code: "custom",
+          path: ["lineEnd"],
+          message: t("validation.rangeOrder"),
+        });
+      }
+    });
+};
 
 // ── Response Schemas ────────────────────────────────────────────────
 /** A repository, pack, user or reviewer; `name` is null once it is no longer known. */
@@ -225,7 +235,7 @@ export const planVersionDiffResponseSchema = z.object({
 
 // ── Inferred Types ──────────────────────────────────────────────────
 export type PlanQueryRequest = z.infer<typeof planQueryRequestSchema>;
-export type PlanFeedbackRequest = z.output<typeof planFeedbackRequestSchema>;
+export type PlanFeedbackRequest = z.output<ReturnType<typeof createPlanFeedbackRequestSchema>>;
 export type PlanReferenceResponse = z.infer<typeof planReferenceResponseSchema>;
 export type PlanListResponse = z.infer<typeof planListResponseSchema>;
 export type PlanFiltersResponse = z.infer<typeof planFiltersResponseSchema>;

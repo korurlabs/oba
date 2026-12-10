@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -33,16 +34,21 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryRe
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskListResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskReviewResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskReviewerResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskVulnerabilityResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceRiskReview;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetCriticalityCalculator;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkGrouper;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceRiskLevelCalculator;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceRiskReviewOverdueRule;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceUserLookup;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
+import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskReviewRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskQueryService;
 import com.korur.oba.apps.kazan.compliance.specification.ComplianceRiskSpecification;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskValidator;
@@ -52,6 +58,8 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.time.BusinessCalendar;
+import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
@@ -109,6 +117,15 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
     // Records each read, so a slow or surprising answer can be traced to its request.
     private final LoggingService loggingService;
 
+    // Reads the review history of a risk.
+    private final ComplianceRiskReviewRepository reviewRepository;
+
+    // Business calendar that decides what today is for the overdue filter and flag.
+    private final BusinessCalendar businessCalendar;
+
+    // Decides whether a risk's review is overdue, by the rule of the overdue filter.
+    private final ComplianceRiskReviewOverdueRule reviewOverdueRule;
+
     /**
      * Purpose:
      * Lists the organization's risks that match the filters, in the requested order,
@@ -130,11 +147,13 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
     public List<ComplianceRiskListResponse> listRisks(UUID organizationId, ComplianceRiskQueryRequest query) {
         // Record which organization asks for its register, so a slow or surprising list can be traced to its request.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RISKS_LISTING, organizationId);
+        // Today on the business calendar decides which risks are overdue for review.
+        LocalDate today = businessCalendar.today();
         // Read the organization's risks that match the filters, in the order the register asked for.
         List<ComplianceRisk> matchingRisks = riskRepository.findAll(
-                ComplianceRiskSpecification.filterBy(organizationId, query), sortResolver.toSort(query));
+                ComplianceRiskSpecification.filterBy(organizationId, query, today), sortResolver.toSort(query));
         // Put together each row with its level, links and the requirements its controls meet.
-        List<ComplianceRiskListResponse> riskList = buildRiskList(organizationId, matchingRisks);
+        List<ComplianceRiskListResponse> riskList = buildRiskList(organizationId, matchingRisks, today);
         // Record how many risks the register shows, to explain a list that looks too short.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RISKS_LISTED, organizationId, riskList.size());
         return riskList;
@@ -169,8 +188,12 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RISK_DETAIL_BUILDING, risk.getId(), organizationId);
         // Read the risk's links and last editor with the same reads a list row uses, so both show the same values.
         ComplianceRiskLinksInternal riskLinks = readLinks(organizationId, List.of(risk));
+        // Read the review history with the names of its reviewers.
+        List<ComplianceRiskReviewResponse> reviewHistory = buildReviewHistory(organizationId, risk);
+        // Decide on today's business day whether the review is overdue, as the register's overdue filter does.
+        boolean reviewOverdue = reviewOverdueRule.isReviewOverdue(risk, businessCalendar.today());
         // Put together the detail with the sorted link lists the edit screen sends back.
-        ComplianceRiskDetailResponse riskDetail = buildRiskDetail(risk, riskLinks);
+        ComplianceRiskDetailResponse riskDetail = buildRiskDetail(risk, riskLinks, reviewOverdue, reviewHistory);
         // Record how many assets, controls and vulnerabilities the risk is linked to.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RISK_DETAIL_BUILT, risk.getId(), organizationId,
                 riskDetail.assetIds().size(), riskDetail.controlIds().size(),
@@ -403,8 +426,8 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      *
      * Step 3 - Build one response per risk:
      * Each risk gets its last editor, the level of its score, its links and the
-     * requirements its controls meet, an empty list for a link type it has none of, in the
-     * order of the input.
+     * requirements its controls meet, an empty list for a link type it has none of, and
+     * whether its review is overdue on the given business day, in the order of the input.
      *
      * @docType GUIDE
      * @author Merthan Tukus
@@ -412,9 +435,11 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @param risks the risks, in the order of the answer
+     * @param today the current business day, for the reviewOverdue flag of each row
      * @return one response per risk
      */
-    private List<ComplianceRiskListResponse> buildRiskList(UUID organizationId, List<ComplianceRisk> risks) {
+    private List<ComplianceRiskListResponse> buildRiskList(UUID organizationId, List<ComplianceRisk> risks,
+                                                           LocalDate today) {
         List<ComplianceRiskListResponse> riskList = new ArrayList<>();
         // No risks means nothing to show, so no link query runs for nothing.
         if (risks.isEmpty()) {
@@ -427,7 +452,8 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
                     levelCalculator.levelOf(risk.getScore()), linkGrouper.linksOf(riskLinks.assets(), risk.getId()),
                     linkGrouper.linksOf(riskLinks.requirements(), risk.getId()),
                     linkGrouper.linksOf(riskLinks.controls(), risk.getId()),
-                    linkGrouper.linksOf(riskLinks.vulnerabilities(), risk.getId())));
+                    linkGrouper.linksOf(riskLinks.vulnerabilities(), risk.getId()),
+                    reviewOverdueRule.isReviewOverdue(risk, today)));
         }
         return riskList;
     }
@@ -447,9 +473,13 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      * @updated 2026-12-07
      * @param risk the risk
      * @param riskLinks the links and last editor of the risk, read by {@link #readLinks}
+     * @param reviewOverdue whether the risk's review is overdue on today's business day
+     * @param reviewHistory the reviews of the risk, newest first, built by {@link #buildReviewHistory}
      * @return the detail response
      */
-    private ComplianceRiskDetailResponse buildRiskDetail(ComplianceRisk risk, ComplianceRiskLinksInternal riskLinks) {
+    private ComplianceRiskDetailResponse buildRiskDetail(ComplianceRisk risk, ComplianceRiskLinksInternal riskLinks,
+                                                         boolean reviewOverdue,
+                                                         List<ComplianceRiskReviewResponse> reviewHistory) {
         List<ComplianceAssetSummaryResponse> assetLinks = linkGrouper.linksOf(riskLinks.assets(), risk.getId());
         List<ComplianceRequirementControlResponse> controlLinks = linkGrouper.linksOf(riskLinks.controls(),
                 risk.getId());
@@ -460,7 +490,58 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
                 linkGrouper.linksOf(riskLinks.requirements(), risk.getId()), controlLinks,
                 vulnerabilityLinks, listAssetsInTheOrderTheDatabaseSorts(assetLinks),
                 listControlsInTheOrderTheDatabaseSorts(controlLinks),
-                listVulnerabilitiesInTheOrderTheDatabaseSorts(vulnerabilityLinks));
+                listVulnerabilitiesInTheOrderTheDatabaseSorts(vulnerabilityLinks), reviewOverdue, reviewHistory);
+    }
+
+    /**
+     * Reads the review history of a risk with the names of its reviewers.
+     *
+     * Step 1 - Read the reviews:
+     * The reviews of the risk and their reviewer ids come in one query, newest review day first, then newest
+     * record first.
+     *
+     * Step 2 - Load the reviewers:
+     * The users behind every reviewer id of the history are loaded in one call through
+     * {@link ComplianceUserLookup#usersByIds}; a user who is gone is absent and shows without a name.
+     *
+     * Step 3 - Build one response per review:
+     * The reviewers of each review are sorted by the text of their id, so the order is the same on every read.
+     *
+     * @docType GUIDE
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @param organizationId the organization of the request
+     * @param risk the risk
+     * @return the reviews, newest first; empty for a risk without reviews
+     */
+    private List<ComplianceRiskReviewResponse> buildReviewHistory(UUID organizationId, ComplianceRisk risk) {
+        // 1. Read the reviews
+        List<ComplianceRiskReview> reviews = reviewRepository.findReviewsOfRisk(organizationId, risk.getId());
+
+        // 2. Load the reviewers
+        List<UUID> reviewerIds = new ArrayList<>();
+        // Goal: one user query for the whole history. We collect the reviewer ids of every review first.
+        for (ComplianceRiskReview review : reviews) {
+            reviewerIds.addAll(review.getReviewerIds());
+        }
+        Map<UUID, User> users = userLookup.usersByIds(reviewerIds);
+
+        // 3. Build one response per review
+        List<ComplianceRiskReviewResponse> reviewHistory = new ArrayList<>();
+        for (ComplianceRiskReview review : reviews) {
+            Map<String, UUID> reviewersByText = new TreeMap<>();
+            // File each reviewer under the text of its id; the tree map keeps the order stable.
+            for (UUID reviewerId : review.getReviewerIds()) {
+                reviewersByText.put(reviewerId.toString(), reviewerId);
+            }
+            List<ComplianceRiskReviewerResponse> reviewers = new ArrayList<>();
+            for (UUID reviewerId : reviewersByText.values()) {
+                reviewers.add(riskMapper.toReviewerResponse(reviewerId, users.get(reviewerId)));
+            }
+            reviewHistory.add(riskMapper.toReviewResponse(review, reviewers));
+        }
+        return reviewHistory;
     }
 
     /**

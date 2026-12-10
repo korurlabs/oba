@@ -1,26 +1,35 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator, type Messages } from "next-intl";
 
 import { describeError } from "./error-text";
 import { KayaApiError } from "./errors";
+import en from "@/locales/en.json";
+
+// The real English messages, as the app's provider gives them to the helpers.
+const messages: Messages = en;
+const t = createTranslator({ locale: "en", messages, namespace: "apiErrors" });
 
 describe("describeError", () => {
+  /** A refusal code that is no longer used shows the server's own message. */
   test("the retired git email refusal falls back to the server's message", () => {
     const error = new KayaApiError("Server words", 403, "KAY_SEC_007", {
       gitAuthorEmail: "ada@example.com",
     });
-    expect(describeError(error)).toBe("Server words");
+    expect(describeError(t, error)).toBe("Server words");
   });
 
+  /** A validation refusal reads as the general sentence followed by each field message. */
   test("adds the field messages of a validation refusal", () => {
     const error = new KayaApiError("x", 422, "GEN_VAL_001", { reason: "must be 10 to 1000" });
-    expect(describeError(error)).toBe("Kaya refused the values entered. must be 10 to 1000");
+    expect(describeError(t, error)).toBe("Kaya refused the values entered. must be 10 to 1000");
   });
 
+  /** An unknown code shows the server's message, and a plain error shows its own message. */
   test("falls back to the server's message for an unknown code", () => {
-    expect(describeError(new KayaApiError("Kaya answered 500", 500, null))).toBe(
+    expect(describeError(t, new KayaApiError("Kaya answered 500", 500, null))).toBe(
       "Kaya answered 500"
     );
-    expect(describeError(new Error("boom"))).toBe("boom");
+    expect(describeError(t, new Error("boom"))).toBe("boom");
   });
 });
 
@@ -52,37 +61,43 @@ describe("describeError, every refusal a person can cause", () => {
   ];
 
   for (const [code, status, text] of cases) {
+    /** Each refusal a person can cause reads as its plain-words sentence. */
     test(`${code} reads as plain words`, () => {
-      expect(describeError(new KayaApiError("server text", status, code))).toBe(text);
+      expect(describeError(t, new KayaApiError("server text", status, code))).toBe(text);
     });
   }
 
+  /** The merge refusal codes that are no longer used show the server's own message. */
   test("the retired merge codes fall back to the server's message", () => {
-    expect(describeError(new KayaApiError("Server words", 409, "KAY_VAL_007"))).toBe(
+    expect(describeError(t, new KayaApiError("Server words", 409, "KAY_VAL_007"))).toBe(
       "Server words"
     );
-    expect(describeError(new KayaApiError("Server words", 409, "KAY_VAL_010"))).toBe(
+    expect(describeError(t, new KayaApiError("Server words", 409, "KAY_VAL_010"))).toBe(
       "Server words"
     );
   });
 
+  /** A validation refusal without field messages reads as the general sentence alone. */
   test("a validation refusal without field messages gives the general sentence alone", () => {
-    expect(describeError(new KayaApiError("x", 422, "GEN_VAL_001", { max: 5 }))).toBe(
+    expect(describeError(t, new KayaApiError("x", 422, "GEN_VAL_001", { max: 5 }))).toBe(
       "Kaya refused the values entered."
     );
   });
 
+  /** A role refusal that names a required role reads as a role refusal, one naming only the user as self-only. */
   test("a GEN_SEC_003 naming a required role is a role refusal, one naming only the user is self-only", () => {
     expect(
       describeError(
+        t,
         new KayaApiError("x", 403, "GEN_SEC_003", { requiredRole: "ADMIN", userId: "u" })
       )
     ).toBe("Your role does not allow this.");
     expect(
-      describeError(new KayaApiError("x", 403, "GEN_SEC_003", { machineId: "g", userId: "u" }))
+      describeError(t, new KayaApiError("x", 403, "GEN_SEC_003", { machineId: "g", userId: "u" }))
     ).toBe("Only the user themselves can do this.");
   });
 
+  /** A refused configuration lists each violation, with its own text for the symlink and case rules. */
   test("a refused configuration lists each violation, with a text for the symlink and case rules", () => {
     const error = new KayaApiError("x", 422, "KAY_CFG_001", {
       violations: [
@@ -95,7 +110,7 @@ describe("describeError, every refusal a person can cause", () => {
         { path: null, rule: "PACK_DUPLICATE", message: "" },
       ],
     });
-    expect(describeError(error)).toBe(
+    expect(describeError(t, error)).toBe(
       "Kaya refused the configuration. .agents/hooks/pre-bash.sh: A hook must be a regular file, so that every change to the code it runs needs an owner's approval. CLAUDE.md: The file has 9 bytes; the limit is 8. PACK_DUPLICATE."
     );
     for (const rule of [
@@ -105,6 +120,7 @@ describe("describeError, every refusal a person can cause", () => {
       "PATH_CASE_CONFLICT",
     ]) {
       const text = describeError(
+        t,
         new KayaApiError("x", 409, "KAY_CFG_003", {
           violations: [{ path: "p", rule, message: "m" }],
         })
@@ -114,32 +130,39 @@ describe("describeError, every refusal a person can cause", () => {
     }
   });
 
+  /** A refused mount folder reads with the reason the server gives for it. */
   test("KAY_CFG_026 appends the reason the server gives for the mount folder", () => {
     const general =
       "The mount folder is not a valid repository folder, or it lies inside or around another mount's folder.";
-    expect(describeError(new KayaApiError("x", 422, "KAY_CFG_026"))).toBe(general);
-    expect(describeError(new KayaApiError("x", 422, "KAY_CFG_026", { rootPath: "" }))).toBe(
+    expect(describeError(t, new KayaApiError("x", 422, "KAY_CFG_026"))).toBe(general);
+    expect(describeError(t, new KayaApiError("x", 422, "KAY_CFG_026", { rootPath: "" }))).toBe(
       general
     );
-    expect(describeError(new KayaApiError("x", 422, "KAY_CFG_026", { rootPath: 7 }))).toBe(general);
+    expect(describeError(t, new KayaApiError("x", 422, "KAY_CFG_026", { rootPath: 7 }))).toBe(
+      general
+    );
     expect(
       describeError(
+        t,
         new KayaApiError("x", 422, "KAY_CFG_026", { rootPath: "apps/web is inside apps" })
       )
     ).toBe(`${general} apps/web is inside apps.`);
     expect(
       describeError(
+        t,
         new KayaApiError("x", 422, "KAY_CFG_026", { rootPath: "Use a shorter folder." })
       )
     ).toBe(`${general} Use a shorter folder.`);
   });
 
+  /** A refusal of rules outside the mount folder lists each such rule, as a refused configuration does. */
   test("KAY_CFG_034 lists each rule that does not stay under the mount folder, like KAY_CFG_001", () => {
     const general =
       "A rule of a pack mounted in a folder needs paths frontmatter whose every pattern lies under that folder.";
-    expect(describeError(new KayaApiError("x", 422, "KAY_CFG_034"))).toBe(general);
+    expect(describeError(t, new KayaApiError("x", 422, "KAY_CFG_034"))).toBe(general);
     expect(
       describeError(
+        t,
         new KayaApiError("x", 422, "KAY_CFG_034", {
           violations: [
             {
@@ -157,8 +180,10 @@ describe("describeError, every refusal a person can cause", () => {
     );
   });
 
+  /** A refused override lists each locked item the child pack tried to change. */
   test("KAY_CFG_031 lists the locked items a child pack tried to override", () => {
     const text = describeError(
+      t,
       new KayaApiError("x", 409, "KAY_CFG_031", {
         violations: [{ path: ".agents/rules/core.md", rule: "ITEM_LOCKED", message: "locked" }],
       })
@@ -168,15 +193,17 @@ describe("describeError, every refusal a person can cause", () => {
     );
   });
 
+  /** Each seed refusal says what is missing or too large. */
   test("the seed refusals say what is missing or too large", () => {
     expect(
-      describeError(new KayaApiError("x", 422, "KAY_CFG_009", { missing: ["a".repeat(64)] }))
+      describeError(t, new KayaApiError("x", 422, "KAY_CFG_009", { missing: ["a".repeat(64)] }))
     ).toBe("Some content the seed names was not uploaded. Run the seed again. 1 file is missing.");
-    expect(describeError(new KayaApiError("x", 422, "KAY_CFG_009"))).toBe(
+    expect(describeError(t, new KayaApiError("x", 422, "KAY_CFG_009"))).toBe(
       "Some content the seed names was not uploaded. Run the seed again."
     );
     expect(
       describeError(
+        t,
         new KayaApiError("x", 413, "KAY_CFG_011", { limitFiles: 20000, fileCount: 20001 })
       )
     ).toBe(
@@ -184,6 +211,7 @@ describe("describeError, every refusal a person can cause", () => {
     );
     expect(
       describeError(
+        t,
         new KayaApiError("x", 413, "KAY_CFG_011", { limitBytes: 67108864, contentBytes: 67108865 })
       )
     ).toBe(
@@ -191,8 +219,9 @@ describe("describeError, every refusal a person can cause", () => {
     );
   });
 
+  /** A thrown value that is not an Error is shown as its text. */
   test("a non-Error value is shown as text", () => {
-    expect(describeError("plain")).toBe("plain");
+    expect(describeError(t, "plain")).toBe("plain");
   });
 });
 
@@ -208,20 +237,23 @@ describe("describeError, config changes and reviews", () => {
     ["KAY_CFG_004", 403, "You may not review this change."],
   ];
 
+  /** Each config change and review refusal starts with its plain-words sentence. */
   test.each(cases)("%s", (code, status, text) => {
-    expect(describeError(new KayaApiError("server text", status, code))).toStartWith(text);
+    expect(describeError(t, new KayaApiError("server text", status, code))).toStartWith(text);
   });
 
+  /** A rebase refusal without conflicts asks the person to rebase. */
   test("a rebase refusal without conflicts asks for a rebase", () => {
     const error = new KayaApiError("x", 409, "KAY_CFG_002", {
       currentVersionId: "v-9",
       conflicts: [],
     });
-    expect(describeError(error)).toBe(
+    expect(describeError(t, error)).toBe(
       "The pack has a newer version than this change is based on, so the change must be rebased first."
     );
   });
 
+  /** A rebase conflict report names each path and what each side did to it. */
   test("the rebase conflict report names each path and both sides", () => {
     const error = new KayaApiError("x", 409, "KAY_CFG_002", {
       currentVersionId: "v-9",
@@ -232,7 +264,7 @@ describe("describeError, config changes and reviews", () => {
         { draftChange: "MODIFIED" },
       ],
     });
-    const text = describeError(error);
+    const text = describeError(t, error);
     expect(text).toContain("These paths changed on both sides;");
     expect(text).toContain(
       ".agents/rules/core.md: your edits changed it, the current version deleted it."
@@ -245,9 +277,10 @@ describe("describeError, config changes and reviews", () => {
     );
   });
 
+  /** A review refusal says whether the proposer rule or the role stopped it. */
   test("a review refusal says whether the proposer or the role stopped it", () => {
     const refusal = (values: Record<string, unknown>) =>
-      describeError(new KayaApiError("x", 403, "KAY_CFG_004", { versionId: "v-1", ...values }));
+      describeError(t, new KayaApiError("x", 403, "KAY_CFG_004", { versionId: "v-1", ...values }));
     expect(refusal({ reason: "PROPOSER", requiredRole: "ADMIN" })).toBe(
       "You proposed this change, so another admin or owner must review it."
     );
@@ -259,20 +292,22 @@ describe("describeError, config changes and reviews", () => {
     );
   });
 
+  /** A proposal over several packs lists the paths of each pack. */
   test("a proposal over several packs lists the paths of each", () => {
     const error = new KayaApiError("x", 422, "KAY_CFG_019", {
       owners: { "k-1": [".agents/rules/a.md", ".agents/rules/b.md"], "p-1": ["AGENTS.md"] },
     });
-    expect(describeError(error)).toEndWith(
+    expect(describeError(t, error)).toEndWith(
       "Propose each group on its own: .agents/rules/a.md, .agents/rules/b.md; AGENTS.md."
     );
   });
 
+  /** A write to another member's draft names the rule that only its proposer may change it. */
   test("a write to another member's draft names the proposer rule", () => {
     const error = new KayaApiError("x", 403, "GEN_SEC_002", {
       versionId: "d-1",
       proposedBy: "user-ada",
     });
-    expect(describeError(error)).toBe("Only the member who started this change can edit it.");
+    expect(describeError(t, error)).toBe("Only the member who started this change can edit it.");
   });
 });
