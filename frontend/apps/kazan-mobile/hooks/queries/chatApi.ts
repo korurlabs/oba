@@ -251,16 +251,21 @@ export async function searchChatMessages(
 /**
  * The organization's active members, online first; with `channelId` the
  * members of that private channel, or with `authorsOnly` the distinct
- * authors of the channel's live messages, public or private.
+ * authors of the channel's live messages, public or private. `includeAgents`
+ * adds the agents, for the `@` list only, so a person can address an agent.
  */
 export async function listChatMembers(
   channelId?: string,
-  authorsOnly: boolean = false
+  authorsOnly: boolean = false,
+  includeAgents: boolean = false
 ): Promise<ChatMemberResponse[]> {
-  const response = await api.get(
-    API_ROUTES.chat.members,
-    channelId ? { params: { channelId, authorsOnly: authorsOnly || undefined } } : undefined
-  );
+  const response = await api.get(API_ROUTES.chat.members, {
+    params: {
+      channelId,
+      authorsOnly: authorsOnly || undefined,
+      includeAgents: includeAgents || undefined,
+    },
+  });
   return readData(z.array(chatMemberResponseSchema), response.data);
 }
 

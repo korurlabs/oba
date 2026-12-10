@@ -20,4 +20,8 @@ public final class DailyUpdateServiceLogConstant {
     public static final String AGENT_CARD_PHASE_RECORDED = "Agent card phase recorded: agent {}, ticket {}, phase {}, card {}";
     public static final String AGENT_REMINDER_POSTING = "Agent reminder posting: agent {}, tickets {}";
     public static final String AGENT_REMINDER_POSTED = "Agent reminder posted: agent {}, tickets {}, reply {}, mentioned {}";
+    public static final String AGENT_INPUT_TAKING = "Agent input taking: reply {}";
+    public static final String AGENT_INPUT_ANSWERED = "Agent input answered: reply {}, agent {}, tickets found {}, answer {}";
+    public static final String AGENT_INPUT_FORGETTING = "Agent input forgetting: message {}";
+    public static final String AGENT_INPUT_FORGOTTEN = "Agent input forgotten: message {}";
 }

@@ -323,4 +323,30 @@ public final class DailyUpdateConstant {
      * reads on its own.
      */
     public static final String AGENT_REMINDER_BLOCK_SEPARATOR = "\n\n";
+
+    /**
+     * Answer of an agent that kept a person's reply as input, with the person's mention and the ticket's key. It
+     * never repeats the reply, so the thread shows the person's words only once, as they wrote them.
+     */
+    public static final String AGENT_INPUT_KEPT =
+            "%s Kept for %s. My next plan of this ticket reads it; an approved plan and its build stay as they are.";
+
+    /**
+     * Answer of an agent that kept nothing because the reply names none of its tickets that the person can open.
+     * A ticket the person cannot open gets this same answer, so the answer tells nothing about it.
+     */
+    public static final String AGENT_INPUT_NO_TICKET =
+            "%s I kept nothing: name one of my tickets by its key, one that you can open.";
+
+    /**
+     * Answer of an agent that kept nothing because the reply names more than one of its tickets.
+     */
+    public static final String AGENT_INPUT_SEVERAL_TICKETS =
+            "%s I kept nothing: this names more than one of my tickets. Reply again with one key.";
+
+    /**
+     * Client nonce of an agent's answer to a reply, with the reply's ID, 49 characters, within the chat's 64. A
+     * second delivery of the same reply gets the first answer back from the chat instead of a second answer.
+     */
+    public static final String AGENT_INPUT_ANSWER_NONCE = "%s:input-answer";
 }

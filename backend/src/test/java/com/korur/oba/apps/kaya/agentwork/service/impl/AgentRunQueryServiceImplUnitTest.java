@@ -52,6 +52,7 @@ import com.korur.oba.apps.kaya.agentwork.properties.AgentRunProperties;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
+import com.korur.oba.apps.kaya.agentwork.service.AgentChatInputQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
@@ -104,6 +105,8 @@ class AgentRunQueryServiceImplUnitTest {
     private GithubApprovalsClient githubApprovalsClient;
     @Mock
     private GithubClient githubClient;
+    @Mock
+    private AgentChatInputQueryService agentChatInputQueryService;
 
     private final AgentPullRequestProperties agentPullRequestProperties = new AgentPullRequestProperties();
     private final AgentRunProperties agentRunProperties = new AgentRunProperties();
@@ -120,7 +123,7 @@ class AgentRunQueryServiceImplUnitTest {
                 agentPlanVersionRepository, agentPlanReader, agentRunMapper,
                 userQueryService, new AgentRunValidator(agentRunRepository, loggingService), agentRunSessionLinker,
                 agentPullRequestRepository, agentPullRequestProperties, agentRunProperties, githubApprovalsClient,
-                githubClient, loggingService);
+                githubClient, loggingService, agentChatInputQueryService);
         agentPullRequestProperties.setMaxFixRuns(MAX_PUSHES);
     }
 

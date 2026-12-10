@@ -143,7 +143,7 @@ export default function PullRequestsScreen() {
       );
   const filter = usePullRequestFilter(orgId);
   const filterCount: number = pullRequestFilterCount(filter);
-  const membersQuery = useChatChannelMembers(channel);
+  const membersQuery = useChatChannelMembers(channel, true);
   const members: ChatMemberResponse[] | undefined = membersQuery.data;
   const role: string | null = useOrganizationRole();
   const canWrite: boolean = chatCanWrite(role);

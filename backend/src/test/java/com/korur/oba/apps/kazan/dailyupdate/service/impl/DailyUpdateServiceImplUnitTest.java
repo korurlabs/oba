@@ -43,6 +43,8 @@ import com.korur.oba.apps.kazan.board.entity.Board;
 import com.korur.oba.apps.kazan.board.service.BoardMemberQueryService;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageCreateRequest;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatMessageResponse;
+import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
+import com.korur.oba.apps.kazan.chat.entity.ChatThread;
 import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatMessageQueryService;
@@ -75,7 +77,12 @@ import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.agent.dto.AgentWaitingItem;
 import com.korur.oba.shrine.agent.enums.AgentWorkPhase;
+import com.korur.oba.shrine.agent.service.AgentChatInputWriter;
+import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserKind;
+import com.korur.oba.shrine.identity.enums.UserStatus;
+import com.korur.oba.shrine.identity.service.UserQueryService;
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
@@ -112,6 +119,12 @@ class DailyUpdateServiceImplUnitTest {
     private ChatChannelQueryService chatChannelQueryService;
     @Mock
     private ChatThreadService chatThreadService;
+    @Mock
+    private UserQueryService userQueryService;
+    @Mock
+    private AgentTicketReader agentTicketReader;
+    @Mock
+    private AgentChatInputWriter agentChatInputWriter;
 
     private DailyUpdateServiceImpl service;
     private User user;
@@ -121,7 +134,8 @@ class DailyUpdateServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         LoggingService loggingService = new LoggingService();
-        DailyUpdateValidator validator = new DailyUpdateValidator(dailyUpdateRepository, null, null, loggingService);
+        DailyUpdateValidator validator = new DailyUpdateValidator(dailyUpdateRepository, userQueryService,
+                organizationAccessService, loggingService);
         DailyUpdateMapperImpl mapper = new DailyUpdateMapperImpl(new TicketEmbeddedMapperImpl());
         DailyUpdateMapperHelper mapperHelper = new DailyUpdateMapperHelper(
                 ticketQueryService, mapper, new DailyUpdateSummaryRenderer(), validator, organizationMemberQueryService);
@@ -136,7 +150,7 @@ class DailyUpdateServiceImplUnitTest {
                 ticketService, ticketQueryService, organizationMemberQueryService, chatMessageService,
                 chatMessageQueryService, chatChannelQueryService, chatThreadService, new ChatTokenParser(), appAccessQueryService,
                 new BusinessCalendar(Clock.fixed(Instant.parse("2026-12-08T09:00:00Z"), ZoneOffset.UTC)),
-                loggingService);
+                agentTicketReader, agentChatInputWriter, loggingService);
 
         user = DailyUpdateMocks.user();
         board = DailyUpdateMocks.board("Fabrikam Board");
@@ -1718,6 +1732,233 @@ class DailyUpdateServiceImplUnitTest {
             verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(cardEntryId), any(),
                     eq(user.getId() + ":2026-12-08:reminder"));
             verify(chatMessageService, never()).postMessage(any(), any(), any(), anyList());
+        }
+    }
+
+    @Nested
+    @DisplayName("Keeping a person's mention of an agent in its thread as input for the agent's next plan")
+    class TakeInputForAgent {
+
+        private static final String KEY = "KZN-7";
+        private static final String REQUEST = "use the existing BillingHelper";
+
+        private final UUID updatesChannelId = UUID.randomUUID();
+        private final UUID firstMessageId = UUID.randomUUID();
+        private final UUID messageId = UUID.randomUUID();
+        private final UUID answerId = UUID.randomUUID();
+
+        private User agent;
+        private Ticket ticket;
+        private ChatThread thread;
+
+        @BeforeEach
+        void setUpTheThread() {
+            agent = User.builder().email("agent@example.com").kind(UserKind.AGENT).status(UserStatus.ACTIVE).build();
+            agent.setId(UUID.randomUUID());
+            ticket = DailyUpdateMocks.ticket(board, KEY, "Agent work", 0);
+            thread = ChatThread.builder().channelId(updatesChannelId).rootMessageId(firstMessageId).build();
+            lenient().when(chatChannelQueryService.findDailyUpdateChannelId(organizationId))
+                    .thenReturn(Optional.of(updatesChannelId));
+            lenient().when(chatChannelQueryService.getMessageEntityById(firstMessageId))
+                    .thenReturn(aMessage(firstMessageId, agent, "Updates of 2026-12-08", null));
+            lenient().when(userQueryService.findAgent(organizationId, agent.getId())).thenReturn(Optional.of(agent));
+            ChatMessageResponse storedAnswer = mock(ChatMessageResponse.class);
+            lenient().when(storedAnswer.id()).thenReturn(answerId);
+            lenient().when(chatThreadService.replyInThread(eq(agent), eq(organizationId), eq(firstMessageId), any(), any()))
+                    .thenReturn(storedAnswer);
+        }
+
+        /** A message of the Updates channel by the given author, in the agent's thread when a thread is given. */
+        private ChatMessage aMessage(UUID id, User author, String content, ChatThread inThread) {
+            ChatMessage message = ChatMessage.builder().organizationId(organizationId).channelId(updatesChannelId)
+                    .author(author).content(content).thread(inThread).build();
+            message.setId(id);
+            return message;
+        }
+
+        /** The person's reply in the agent's thread, as the chat stored it. */
+        private ChatMessage givenTheReply(User author, String content) {
+            ChatMessage reply = aMessage(messageId, author, content, thread);
+            when(chatChannelQueryService.getMessageEntityById(messageId)).thenReturn(reply);
+            return reply;
+        }
+
+        /** The typed keys that the given user can open, as the ticket query finds them. */
+        private void givenOpenableBy(User reader, List<String> keys, Ticket... tickets) {
+            when(ticketQueryService.getAccessibleTicketsByKeys(reader.getId(), organizationId, keys))
+                    .thenReturn(List.of(tickets));
+        }
+
+        private String mention(User mentioned) {
+            return "<@" + mentioned.getId() + ">";
+        }
+
+        /** The answer the agent posted under its thread, with the reply's nonce. */
+        private String postedAnswer() {
+            ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+            verify(chatThreadService).replyInThread(eq(agent), eq(organizationId), eq(firstMessageId), content.capture(),
+                    eq(messageId + ":input-answer"));
+            return content.getValue();
+        }
+
+        /** One ticket of the agent that the person can open keeps the reply and the answer names only its key. */
+        @Test
+        @DisplayName("One ticket both can open keeps the reply, and the answer mentions the person and names only the key")
+        void oneTicketBothCanOpen_keepsTheReply() {
+            // Arrange: the reply mentions the agent and names its ticket, which both can open.
+            givenTheReply(user, mention(agent) + " " + KEY + " " + REQUEST);
+            givenOpenableBy(user, List.of(KEY), ticket);
+            givenOpenableBy(agent, List.of(KEY), ticket);
+            when(agentTicketReader.isAgentAssigned(organizationId, ticket.getId(), agent.getId())).thenReturn(true);
+
+            // Act: the reply reaches the service as plain text.
+            service.takeInputForAgent(organizationId, messageId, "@Agent " + KEY + " " + REQUEST);
+
+            // Assert: the plain text is kept for the ticket, and the answer never repeats it.
+            verify(agentChatInputWriter).keep(user, organizationId, ticket.getId(), messageId,
+                    "@Agent " + KEY + " " + REQUEST);
+            assertThat(postedAnswer()).isEqualTo(mention(user) + " Kept for " + KEY
+                    + ". My next plan of this ticket reads it; an approved plan and its build stay as they are.")
+                    .doesNotContain(REQUEST);
+        }
+
+        /** A ticket the person cannot open keeps nothing and gets the answer for no ticket, so nothing leaks. */
+        @Test
+        @DisplayName("A ticket of the agent the person cannot open keeps nothing and answers as for no ticket")
+        void ticketThePersonCannotOpen_answersAsForNoTicket() {
+            // Arrange: only the agent can open the named ticket.
+            givenTheReply(user, mention(agent) + " " + KEY + " " + REQUEST);
+            givenOpenableBy(user, List.of(KEY));
+            givenOpenableBy(agent, List.of(KEY), ticket);
+
+            // Act: the reply reaches the service.
+            service.takeInputForAgent(organizationId, messageId, REQUEST);
+
+            // Assert: nothing is kept, and the answer is the one for no ticket, so it names no ticket.
+            verifyNoInteractions(agentChatInputWriter);
+            assertThat(postedAnswer()).isEqualTo(mention(user)
+                    + " I kept nothing: name one of my tickets by its key, one that you can open.");
+        }
+
+        /** A ticket both can open but the agent is not assigned to is no input for the agent. */
+        @Test
+        @DisplayName("A ticket not assigned to the agent keeps nothing and answers as for no ticket")
+        void ticketNotAssignedToTheAgent_keepsNothing() {
+            // Arrange: both can open the ticket, but the agent does not work on it.
+            givenTheReply(user, mention(agent) + " " + KEY + " " + REQUEST);
+            givenOpenableBy(user, List.of(KEY), ticket);
+            givenOpenableBy(agent, List.of(KEY), ticket);
+            when(agentTicketReader.isAgentAssigned(organizationId, ticket.getId(), agent.getId())).thenReturn(false);
+
+            // Act: the reply reaches the service.
+            service.takeInputForAgent(organizationId, messageId, REQUEST);
+
+            // Assert: nothing is kept, and the agent asks for one of its own tickets.
+            verifyNoInteractions(agentChatInputWriter);
+            assertThat(postedAnswer()).contains("I kept nothing: name one of my tickets");
+        }
+
+        /** Two tickets of the agent keep nothing, and the agent asks for one key without listing them. */
+        @Test
+        @DisplayName("Two tickets keep nothing, and the answer asks for one key")
+        void twoTickets_keepNothing() {
+            // Arrange: the reply names two tickets of the agent that both can open.
+            Ticket other = DailyUpdateMocks.ticket(board, "KZN-8", "Other work", 0);
+            givenTheReply(user, mention(agent) + " " + KEY + " and KZN-8 " + REQUEST);
+            givenOpenableBy(user, List.of(KEY, "KZN-8"), ticket, other);
+            givenOpenableBy(agent, List.of(KEY, "KZN-8"), ticket, other);
+            when(agentTicketReader.isAgentAssigned(eq(organizationId), any(), eq(agent.getId()))).thenReturn(true);
+
+            // Act: the reply reaches the service.
+            service.takeInputForAgent(organizationId, messageId, REQUEST);
+
+            // Assert: nothing is kept, and the agent asks for one key without listing the tickets.
+            verifyNoInteractions(agentChatInputWriter);
+            assertThat(postedAnswer()).isEqualTo(mention(user)
+                    + " I kept nothing: this names more than one of my tickets. Reply again with one key.");
+        }
+
+        /** A reply that names no ticket reads the ticket from the agent's notice it quotes. */
+        @Test
+        @DisplayName("A reply naming no ticket takes the ticket of the agent's quoted notice")
+        void noTicketInTheReply_takesTheQuotedNoticesTicket() {
+            // Arrange: the reply quotes the agent's notice about the ticket.
+            UUID noticeId = UUID.randomUUID();
+            givenTheReply(user, mention(agent) + " " + REQUEST).setReplyToMessageId(noticeId);
+            when(chatChannelQueryService.getMessageEntityById(noticeId))
+                    .thenReturn(aMessage(noticeId, agent, "Reviewer: <@x>\n" + KEY + ": Plan v2 waits", thread));
+            givenOpenableBy(user, List.of(KEY), ticket);
+            givenOpenableBy(agent, List.of(KEY), ticket);
+            when(agentTicketReader.isAgentAssigned(organizationId, ticket.getId(), agent.getId())).thenReturn(true);
+
+            // Act: the reply reaches the service.
+            service.takeInputForAgent(organizationId, messageId, REQUEST);
+
+            // Assert: the reply is kept for the ticket of the quoted notice.
+            verify(agentChatInputWriter).keep(user, organizationId, ticket.getId(), messageId, REQUEST);
+        }
+
+        /** The agent's own answer mentions the person, but an agent never gives input, so nothing loops. */
+        @Test
+        @DisplayName("A reply by an agent is skipped")
+        void replyByAnAgent_isSkipped() {
+            // Arrange: the agent wrote the reply.
+            givenTheReply(agent, mention(user) + " Kept for " + KEY + ".");
+
+            // Act: the agent's answer reaches the service.
+            service.takeInputForAgent(organizationId, messageId, REQUEST);
+
+            // Assert: nothing is kept, no ticket is looked up and nothing is answered.
+            verifyNoInteractions(agentChatInputWriter, chatThreadService, ticketQueryService);
+        }
+
+        /** A person's reply that does not mention the thread's agent talks to the others in the thread. */
+        @Test
+        @DisplayName("A reply that does not mention the agent is skipped")
+        void replyWithoutTheAgentsMention_isSkipped() {
+            // Arrange: the reply mentions another person only.
+            givenTheReply(user, "<@" + UUID.randomUUID() + "> " + KEY + " " + REQUEST);
+
+            // Act: the reply reaches the service.
+            service.takeInputForAgent(organizationId, messageId, REQUEST);
+
+            // Assert: nothing is kept, no ticket is looked up and nothing is answered.
+            verifyNoInteractions(agentChatInputWriter, chatThreadService, ticketQueryService);
+        }
+
+        /** A thread under a person's message is no agent's thread, even when the reply mentions an agent. */
+        @Test
+        @DisplayName("A reply in a thread under a person's message is skipped")
+        void threadUnderAPersonsMessage_isSkipped() {
+            // Arrange: a person wrote the thread's first message.
+            when(chatChannelQueryService.getMessageEntityById(firstMessageId))
+                    .thenReturn(aMessage(firstMessageId, user, "Morning all", null));
+            givenTheReply(user, mention(agent) + " " + KEY + " " + REQUEST);
+
+            // Act: the reply reaches the service.
+            service.takeInputForAgent(organizationId, messageId, REQUEST);
+
+            // Assert: nothing is kept, no ticket is looked up and nothing is answered.
+            verifyNoInteractions(agentChatInputWriter, chatThreadService, ticketQueryService);
+        }
+    }
+
+    @Nested
+    @DisplayName("Forgetting an agent's input when its chat message changes")
+    class ForgetInputForAgent {
+
+        /** An edited or deleted reply reaches the writer, which removes the input the reply gave. */
+        @Test
+        @DisplayName("The changed message is handed to the writer, which removes its input")
+        void changedMessage_isForgotten() {
+            // Arrange: a reply in an agent's thread was edited or deleted.
+            UUID messageId = UUID.randomUUID();
+
+            // Act: the change reaches the service.
+            service.forgetInputForAgent(messageId);
+
+            // Assert: the writer is asked to remove the input the reply gave.
+            verify(agentChatInputWriter).forget(messageId);
         }
     }
 }

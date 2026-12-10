@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentChatInputRef;
 import com.korur.oba.apps.kaya.plan.dto.request.PlanFeedbackRequest;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanDetailResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackAckResponse;
@@ -63,10 +64,11 @@ public interface PlanMapper {
     @Mapping(target = "canApprove", source = "canApprove")
     @Mapping(target = "ticketKey", source = "ticket.key")
     @Mapping(target = "ticketBoardId", source = "ticket.boardId")
+    @Mapping(target = "chatInputs", source = "chatInputs")
     PlanDetailResponse toDetailResponse(Plan plan, PlanReferenceResponse repository, PlanReferenceResponse pack,
             PlanReferenceResponse user, PlanSessionResponse latestSession, List<PlanVersionSummaryResponse> versions,
             List<PlanFeedbackResponse> feedback, List<PlanHandoffResponse> handoffs, String planningHandoffPath,
-            boolean canApprove, AgentTicketView ticket);
+            boolean canApprove, AgentTicketView ticket, List<AgentChatInputRef> chatInputs);
 
     PlanSessionResponse toSessionResponse(Session session);
 

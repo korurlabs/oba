@@ -171,8 +171,12 @@ export function ChatChannelScreen({ share = null }: ChatChannelScreenProps) {
   if (channel && !follow) {
     shownBefore.current = { channelId: channel.id, purpose: channel.purpose };
   }
-  const membersQuery = useChatChannelMembers(hidden ? undefined : channel);
+  const membersQuery = useChatChannelMembers(hidden ? undefined : channel, true);
   const members: ChatMemberResponse[] | undefined = membersQuery.data;
+  // The title counts the people who are online, so it reads the list without agents.
+  const people: ChatMemberResponse[] | undefined = useChatChannelMembers(
+    hidden ? undefined : channel
+  ).data;
   const role: string | null = useOrganizationRole();
   const meId: string | undefined = useChatMeId();
   const { send } = useSendChatMessage();
@@ -396,7 +400,7 @@ export function ChatChannelScreen({ share = null }: ChatChannelScreenProps) {
     <Stack.Screen
       options={{
         headerTitle: () => (
-          <ChannelTitle channel={shownChannel} members={members} canSwitch={!share && !hidden} />
+          <ChannelTitle channel={shownChannel} members={people} canSwitch={!share && !hidden} />
         ),
         headerRight: () =>
           channel?.member && !share && !hidden ? (

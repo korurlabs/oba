@@ -8,6 +8,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -79,7 +80,7 @@ class ChatMemberQueryServiceImplUnitTest {
                 .thenReturn(Set.of(grace.getUserId(), ada.getUserId()));
 
         // Act
-        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, null, false);
+        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, null, false, false);
 
         // Assert
         assertThat(members).containsExactly(
@@ -100,16 +101,16 @@ class ChatMemberQueryServiceImplUnitTest {
         when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of());
 
         // Act and Assert
-        assertThat(service.listMembers(reader, organizationId, "  HOP ", null, false))
+        assertThat(service.listMembers(reader, organizationId, "  HOP ", null, false, false))
                 .extracting(ChatMemberResponse::userId).containsExactly(grace.getUserId());
-        assertThat(service.listMembers(reader, organizationId, "ada love", null, false))
+        assertThat(service.listMembers(reader, organizationId, "ada love", null, false, false))
                 .extracting(ChatMemberResponse::userId).containsExactly(ada.getUserId());
-        assertThat(service.listMembers(reader, organizationId, "turing@", null, false))
+        assertThat(service.listMembers(reader, organizationId, "turing@", null, false, false))
                 .extracting(ChatMemberResponse::userId).containsExactly(alan.getUserId());
-        assertThat(service.listMembers(reader, organizationId, "a", null, false))
+        assertThat(service.listMembers(reader, organizationId, "a", null, false, false))
                 .extracting(ChatMemberResponse::userId)
                 .containsExactly(ada.getUserId(), alan.getUserId(), grace.getUserId());
-        assertThat(service.listMembers(reader, organizationId, "nobody", null, false)).isEmpty();
+        assertThat(service.listMembers(reader, organizationId, "nobody", null, false, false)).isEmpty();
     }
 
     @Test
@@ -120,7 +121,7 @@ class ChatMemberQueryServiceImplUnitTest {
         when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of());
 
         // Act
-        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, "   ", null, false);
+        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, "   ", null, false, false);
 
         // Assert
         assertThat(members).extracting(ChatMemberResponse::userId)
@@ -136,7 +137,8 @@ class ChatMemberQueryServiceImplUnitTest {
         when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of());
 
         // Act
-        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, "example", null, false);
+        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, "example", null, false,
+                false);
 
         // Assert
         assertThat(members).extracting(ChatMemberResponse::userId)
@@ -152,7 +154,7 @@ class ChatMemberQueryServiceImplUnitTest {
         when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(nameless.getUserId()));
 
         // Act
-        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, null, false);
+        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, null, false, false);
 
         // Assert
         assertThat(members).containsExactly(new ChatMemberResponse(nameless.getUserId(), null, null,
@@ -172,7 +174,8 @@ class ChatMemberQueryServiceImplUnitTest {
         when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of());
 
         // Act
-        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, channel.getId(), false);
+        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, channel.getId(), false,
+                false);
 
         // Assert
         assertThat(members).extracting(ChatMemberResponse::userId)
@@ -191,7 +194,8 @@ class ChatMemberQueryServiceImplUnitTest {
         when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of());
 
         // Act
-        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, channel.getId(), true);
+        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, channel.getId(), true,
+                false);
 
         // Assert
         assertThat(members).extracting(ChatMemberResponse::userId).containsExactly(alan.getUserId());
@@ -209,11 +213,37 @@ class ChatMemberQueryServiceImplUnitTest {
                 .thenReturn(Set.of(ada.getUserId()));
 
         // Act
-        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, null, false);
+        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, null, false, false);
 
         // Assert
         assertThat(members).extracting(ChatMemberResponse::userId).containsExactly(ada.getUserId());
         verify(appAccessQueryService).findUserIdsWithAppAccess(organizationId, App.KAZAN, List.of(ada.getUserId()));
+    }
+
+    /** The mention list offers an agent, with the Kazan access a mention of it is checked against. */
+    @Test
+    void includeAgents_listsTheAgentsWithTheirKazanAccess() {
+        // Arrange: one agent may use Kazan, the other may not.
+        MemberRow scout = new MemberRow(UUID.randomUUID(), "scout@agents.oba.invalid", "Scout", "Agent", "MEMBER",
+                "AGENT", "CYBERSECURITY_ENGINEER", "ROUTINE", "ANTHROPIC");
+        MemberRow keeper = new MemberRow(UUID.randomUUID(), "keeper@agents.oba.invalid", "Keeper", "Agent", "MEMBER",
+                "AGENT", "CYBERSECURITY_ENGINEER", "ROUTINE", "ANTHROPIC");
+        when(organizationMemberQueryService.listActiveMemberKindSummaries(any(UUID.class), any(Instant.class)))
+                .thenReturn(List.of(scout, ada, keeper));
+        when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of());
+        when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN,
+                List.of(scout.getUserId(), ada.getUserId(), keeper.getUserId())))
+                .thenReturn(Set.of(scout.getUserId(), ada.getUserId()));
+
+        // Act
+        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, null, false, true);
+
+        // Assert: both agents are listed, and only the one with Kazan may be mentioned.
+        assertThat(members).extracting(ChatMemberResponse::userId, ChatMemberResponse::kazanAccess)
+                .containsExactly(
+                        tuple(ada.getUserId(), true),
+                        tuple(keeper.getUserId(), false),
+                        tuple(scout.getUserId(), true));
     }
 
     private ChatChannel channel(ChatChannelVisibility visibility) {
