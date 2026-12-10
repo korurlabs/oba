@@ -10,21 +10,15 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
-import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
-import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -36,6 +30,7 @@ import com.korur.oba.apps.kaya.delivery.dto.response.DeliveryProposalResponse;
 import com.korur.oba.apps.kaya.delivery.mapper.DeliveryMapper;
 import com.korur.oba.apps.kaya.delivery.service.DeliveryProposalService;
 import com.korur.oba.apps.kaya.delivery.service.DeliveryQueryService;
+import com.korur.oba.apps.kaya.delivery.validator.DeliveryValidator;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.kaya.pack.entity.Pack;
@@ -82,6 +77,7 @@ public class DeliveryProposalServiceImpl implements DeliveryProposalService {
     private final DeliveryProposalProperties deliveryProposalProperties;
     private final KayaUserQueryService kayaUserQueryService;
     private final AgentValidator agentValidator;
+    private final DeliveryValidator deliveryValidator;
     private final LoggingService loggingService;
 
     @Override
@@ -97,7 +93,7 @@ public class DeliveryProposalServiceImpl implements DeliveryProposalService {
         // any lookup, so an agent gets the same 403 whatever the request names.
         agentValidator.ensureCallerIsNotAgent(kayaUserQueryService.getEntityById(proposerId),
                 AgentConstant.ACTION_KAYA_CONFIG_PROPOSE);
-        requireDistinctPaths(principal, request.files());
+        deliveryValidator.ensureEveryFileIsProposedOnlyOnce(principal.machineId(), request.files());
         RepositoryResponse repository = deliveryQueryService.getRepository(organizationId, request.remoteUrl());
         Release release = releaseQueryService.getEntityByNumber(organizationId, repository.id(),
                 request.releaseNumber());
@@ -107,7 +103,7 @@ public class DeliveryProposalServiceImpl implements DeliveryProposalService {
         Map<UUID, String> mounts = mountsOf(release);
         Map<UUID, Pack> mountedPacks = packQueryService.getEntitiesByIds(organizationId, mounts.keySet()).stream()
                 .collect(Collectors.toMap(Pack::getId, Function.identity()));
-        Map<UUID, List<String>> pathsByOwner = new LinkedHashMap<>();
+        Map<String, UUID> packThatReceivesEachFile = new LinkedHashMap<>();
         Map<String, DeliveredFile> delivered = new HashMap<>();
         Map<UUID, Map<String, RenderedFile>> storedByVersion = new HashMap<>();
         List<ProposalFileRequest> stored = new ArrayList<>();
@@ -125,18 +121,10 @@ public class DeliveryProposalServiceImpl implements DeliveryProposalService {
                 }
             }
             stored.add(deliveryMapper.toStoredFile(file, storedPath));
-            pathsByOwner.computeIfAbsent(ownerId, ignored -> new ArrayList<>()).add(file.path());
+            packThatReceivesEachFile.put(file.path(), ownerId);
         }
-        if (pathsByOwner.size() > 1) {
-            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, DeliveryServiceLogConstant.PROPOSAL_SPANS_OWNERS,
-                    principal.machineId(), release.getId(), pathsByOwner.size());
-            Map<String, List<String>> owners = new LinkedHashMap<>();
-            pathsByOwner.forEach((ownerId, paths) -> owners.put(ownerId.toString(), paths));
-            throw new ValidationException(ExceptionDomainKayaError.DELIVERY_PROPOSAL_SPANS_OWNERS,
-                    Map.of(DeliveryConstant.FIELD_OWNERS, owners));
-        }
-
-        UUID ownerId = pathsByOwner.keySet().iterator().next();
+        UUID ownerId = deliveryValidator.ensureProposalChangesOnlyOnePack(principal.machineId(), release.getId(),
+                packThatReceivesEachFile);
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeliveryServiceLogConstant.PROPOSAL_RESOLVED,
                 principal.machineId(), release.getId(), repository.id(), ownerId);
         // A manifest entry names its owner by id only, and every owner is a pack.
@@ -201,22 +189,6 @@ public class DeliveryProposalServiceImpl implements DeliveryProposalService {
         return entry.mode() == FileMode.SYMLINK && DeliveryPaths.providerShortcutOf(entry.path()).isPresent();
     }
 
-    private void requireDistinctPaths(MachinePrincipal principal, List<ProposalFileRequest> files) {
-        Set<String> seen = new HashSet<>();
-        Set<String> twice = new TreeSet<>();
-        for (ProposalFileRequest file : files) {
-            if (!seen.add(file.path())) {
-                twice.add(file.path());
-            }
-        }
-        if (!twice.isEmpty()) {
-            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, DeliveryServiceLogConstant.PROPOSAL_DUPLICATE_PATHS,
-                    principal.machineId(), twice.size());
-            throw new ValidationException(ExceptionValidationError.VALIDATION,
-                    Map.of(DeliveryConstant.FIELD_PATHS, List.copyOf(twice)));
-        }
-    }
-
     /** The mount folder of each pack the release mounts, by pack id. */
     private static Map<UUID, String> mountsOf(Release release) {
         Map<UUID, String> mounts = new LinkedHashMap<>();
@@ -252,9 +224,8 @@ public class DeliveryProposalServiceImpl implements DeliveryProposalService {
 
     /**
      * The owner of a new path no mounted pack's namespace holds: the deepest pack the repository
-     * composes at its root, the most specific config the repository has. Two packs at that depth
-     * are siblings and neither is more specific, so the proposal is refused with both as candidates
-     * rather than given to a pack the member did not choose.
+     * composes at its root, the most specific config the repository has. The validator refuses two
+     * packs at that depth.
      */
     private UUID deepestRootPack(UUID organizationId, UUID repositoryId, Release release) {
         List<UUID> candidates = new ArrayList<>();
@@ -273,13 +244,8 @@ public class DeliveryProposalServiceImpl implements DeliveryProposalService {
                 candidates.add(entry.packId());
             }
         }
-        if (candidates.size() == 1) {
-            return candidates.get(0);
-        }
-        loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, DeliveryServiceLogConstant.PROPOSAL_NEW_PATH_NO_OWNER,
-                repositoryId, organizationId, candidates.size());
-        throw new ValidationException(ExceptionDomainKayaError.DELIVERY_PROPOSAL_SPANS_OWNERS,
-                Map.of(DeliveryConstant.FIELD_CANDIDATES, candidates.stream().map(UUID::toString).toList()));
+        return deliveryValidator.ensureOnlyOneRootPackReceivesNewFilesAtTheRepositoryRoot(organizationId,
+                repositoryId, true, candidates);
     }
 
     /**
