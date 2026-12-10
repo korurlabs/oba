@@ -109,6 +109,7 @@ public interface GithubPayloadMapper {
     @Mapping(target = "title", source = "pullRequest.title")
     @Mapping(target = "state", source = "pullRequest", qualifiedByName = "pullRequestState")
     @Mapping(target = "authorLogin", source = "pullRequest.user.login")
+    @Mapping(target = "authorAssociation", source = "pullRequest.authorAssociation")
     @Mapping(target = "updatedAt", source = "pullRequest.updatedAt")
     @Mapping(target = "url", source = "pullRequest.number", qualifiedByName = "pullRequestUrl")
     @Mapping(target = "headRef", source = "pullRequest.head.ref")

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"unicode/utf16"
@@ -25,6 +26,25 @@ func ReadText(flag, path string, maxLength int) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", flag, err)
 	}
+	return checkText(flag, path, raw, maxLength)
+}
+
+// ReadTextOrStdin reads the text like ReadText, from stdin when path is "-", so a session can pipe
+// a text it wrote without a file.
+func ReadTextOrStdin(flag, path string, stdin io.Reader, maxLength int) (string, error) {
+	if path != "-" {
+		return ReadText(flag, path, maxLength)
+	}
+	raw, err := io.ReadAll(stdin)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", flag, err)
+	}
+	return checkText(flag, "stdin", raw, maxLength)
+}
+
+// checkText refuses raw, read from the file path names, unless it is UTF-8 text that is not blank
+// and within maxLength UTF-16 code units.
+func checkText(flag, path string, raw []byte, maxLength int) (string, error) {
 	if !utf8.Valid(raw) {
 		return "", fmt.Errorf("%s: %s is not UTF-8 text", flag, path)
 	}

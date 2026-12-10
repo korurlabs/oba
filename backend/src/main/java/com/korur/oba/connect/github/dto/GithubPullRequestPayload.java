@@ -14,10 +14,19 @@ import com.korur.oba.connect.github.enums.GithubPullRequestState;
  * One pull request with its branches, read when a member selects it and again when the share is
  * sent, so the shared facts always come from GitHub.
  *
+ * It is the connector's own view of a pull request, built from GitHub's
+ * {@link com.korur.oba.connect.github.dto.api.GithubApiPullRequest} by
+ * {@link com.korur.oba.connect.github.mapper.GithubPayloadMapper}. The rest of oba reads this record, never
+ * GitHub's, so GitHub's JSON shape stays inside the connector. It is no request or response of an oba endpoint,
+ * so the DTO naming convention's names do not fit it; like the connector's other records that it hands to the
+ * rest of oba, it ends in Payload.
+ *
  * @param number         the pull request number within its repository
  * @param title          the title as GitHub holds it, not shortened
  * @param state          the state, with draft and merged told apart
  * @param authorLogin    the login of the account that opened it
+ * @param authorAssociation how that account relates to the repository, as GitHub names it, such as
+ *                       "MEMBER", "CONTRIBUTOR" or "NONE"; null when GitHub left it out
  * @param updatedAt      when it last changed
  * @param url            "https://github.com/{fullName}/pull/{number}", built, never taken from GitHub
  * @param headRef        the branch with the changes
@@ -37,6 +46,7 @@ public record GithubPullRequestPayload(
         String title,
         GithubPullRequestState state,
         String authorLogin,
+        String authorAssociation,
         Instant updatedAt,
         String url,
         String headRef,

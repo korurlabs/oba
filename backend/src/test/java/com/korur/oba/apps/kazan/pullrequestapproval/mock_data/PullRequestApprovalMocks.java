@@ -43,7 +43,7 @@ public final class PullRequestApprovalMocks {
 
     public static GithubPullRequestPayload pullRequest(String authorLogin, String headSha) {
         return new GithubPullRequestPayload(NUMBER, "Sidebar refactor", GithubPullRequestState.OPEN, authorLogin,
-                Instant.parse("2026-11-30T08:00:00Z"),
+                "MEMBER", Instant.parse("2026-11-30T08:00:00Z"),
                 "https://github.com/" + REPOSITORY_FULL_NAME + "/pull/" + NUMBER, "feature/sidebar", "main",
                 headSha, REPOSITORY_FULL_NAME, null, "main");
     }
