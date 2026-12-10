@@ -66,6 +66,16 @@ export const parseAsId = createParser({
   serialize: (value: string) => value,
 });
 
+/**
+ * A yes-or-no filter that reads only `true` and `false`; any other value is
+ * dropped as if it were absent, where the plain boolean parser would read it
+ * as `false` and narrow the list unasked.
+ */
+const parseAsStrictBoolean = createParser({
+  parse: (value: string) => (value === "true" ? true : value === "false" ? false : null),
+  serialize: (value: boolean) => String(value),
+});
+
 const sortDirection = (fallback: SortDirection) =>
   parseAsStringEnum<SortDirection>([...SortDirectionSchema.options]).withDefault(fallback);
 
@@ -90,14 +100,21 @@ export const assetFilterParams = {
   sortDirection: sortDirection("asc"),
 };
 
-/** The highest score first, as the register is read: the risks that need action lead. */
+/**
+ * The highest score first, as the register is read: the risks that need
+ * action lead. `owner` keeps the risks a member owns, by user id.
+ * `reviewOverdue` keeps the risks due for review (true) or the others
+ * (false).
+ */
 export const riskFilterParams = {
   search: parseAsString,
   status: parseAsStringEnum<RiskStatus>([...RISK_STATUSES]),
   treatment: parseAsStringEnum<RiskTreatment>([...RISK_TREATMENTS]),
   approval: parseAsStringEnum<RiskApproval>([...RISK_APPROVALS]),
+  owner: parseAsId,
   asset: parseAsId,
   control: parseAsId,
+  reviewOverdue: parseAsStrictBoolean,
   sortBy: parseAsStringEnum<RiskSortBy>([...RISK_SORT_BY]).withDefault("score"),
   sortDirection: sortDirection("desc"),
 };
@@ -173,8 +190,10 @@ export function toRiskListParams(filters: RiskFilterParams): RiskListParams {
   if (filters.status) params.status = filters.status;
   if (filters.treatment) params.treatment = filters.treatment;
   if (filters.approval) params.approval = filters.approval;
+  if (filters.owner) params.ownerId = filters.owner;
   if (filters.asset) params.assetId = filters.asset;
   if (filters.control) params.controlId = filters.control;
+  if (filters.reviewOverdue !== null) params.reviewOverdue = filters.reviewOverdue;
   return params;
 }
 

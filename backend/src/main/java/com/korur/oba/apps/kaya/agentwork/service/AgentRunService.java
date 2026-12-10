@@ -12,6 +12,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.dto.AgentRunFireClaim;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPlanSubmitRequest;
+import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPushAllowanceQueryRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFailRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFinishRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionResponse;
@@ -104,8 +105,11 @@ public interface AgentRunService {
      *
      * A run whose ticket is gone, DONE or no longer assigned to its agent is cancelled instead, and the
      * cancel is kept although the start is refused. An agent that already has as many RUNNING runs as it
-     * may is refused, and the run stays QUEUED. The agent's fire lock, then the ticket row, then the run
-     * row are locked, in that order. An accepted start writes an AGENT_RUN_STARTED entry on the agent's
+     * may is refused, and the run stays QUEUED. A session other than the one the run's fire started is
+     * refused too while the run session setting requires it, and the run stays QUEUED for that session;
+     * otherwise it is logged and may start the run. A routine agent's run that no fire named a session for
+     * is refused and logged the same way. The agent's fire lock, then the ticket row,
+     * then the run row are locked, in that order. An accepted start writes an AGENT_RUN_STARTED entry on the agent's
      * user audit trail with the run and its session.
      *
      * @param agent      the calling agent
@@ -121,7 +125,9 @@ public interface AgentRunService {
      *         when the run belongs to another agent
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_AGENT_RUN_NOT_QUEUED when
      *         the run is not QUEUED; STA_AGENT_RUN_TICKET_CLOSED when its ticket is closed;
-     *         STA_AGENT_RUN_AGENT_BUSY when the agent runs as many runs as it may
+     *         STA_AGENT_RUN_AGENT_BUSY when the agent runs as many runs as it may; KAY_AGW_044 when the
+     *         session is not the one the run's fire started, or no fire named one, and the run session
+     *         setting requires it
      */
     AgentRun start(User agent, UUID runId, String sessionId, String sessionUrl, Integer releaseNumber);
 
@@ -168,7 +174,7 @@ public interface AgentRunService {
      * @param agent   the calling agent
      * @param runId   the run
      * @param request the pull request the run opened, or null for a run that opens none
-     * @return the SUCCEEDED run
+     * @return the SUCCEEDED run, without its session link
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_AGENT_RUN_FOUND when the
      *         agent's organization has no such run, or the caller is not an agent; AGW_GITHUB_NOT_CONFIGURED
      *         when the organization does not own the GitHub integration; AGW_GITHUB_REPOSITORY_NOT_FOUND when the
@@ -198,7 +204,7 @@ public interface AgentRunService {
      * @param agent   the calling agent
      * @param runId   the run
      * @param request the reason code and an optional detail
-     * @return the FAILED run
+     * @return the FAILED run, without its session link
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_AGENT_RUN_FOUND when the
      *         agent's organization has no such run, or the caller is not an agent
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException SEC_AGENT_RUN_OF_ANOTHER_AGENT
@@ -320,10 +326,10 @@ public interface AgentRunService {
      * stamps the time of an allowance onto the agent's own open pull request on the branch. A head move of
      * that pull request with no allowance since the move before it is then known to have skipped this check.
      *
-     * @param agent      the calling agent
-     * @param repository repository as "owner/name", in any case
-     * @param branch     the branch the session pushes
+     * @param agent   the calling agent
+     * @param request the repository as "owner/name" in any case, the branch the session pushes, and the id of the
+     *                session that pushes, null when an older oba sent none
      * @return the answer of the query
      */
-    AgentPushAllowanceResponse allowPush(User agent, String repository, String branch);
+    AgentPushAllowanceResponse allowPush(User agent, AgentPushAllowanceQueryRequest request);
 }

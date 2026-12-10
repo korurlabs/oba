@@ -70,6 +70,10 @@ public final class AgentConstant {
     // BUILD run links, with the checks a person's share passes.
     public static final String ACTION_KAZAN_GITHUB_ACCESS = "KAZAN_GITHUB_ACCESS";
     public static final String ACTION_KAZAN_PULL_REQUEST_SHARE_ACCESS = "KAZAN_PULL_REQUEST_SHARE_ACCESS";
+    // Nor does an agent use Kazan chat or daily updates through the API: a steered run must not post private
+    // text where every member reads it. The server itself posts the agent's notices, replies and daily card.
+    public static final String ACTION_KAZAN_CHAT_ACCESS = "KAZAN_CHAT_ACCESS";
+    public static final String ACTION_KAZAN_UPDATES_ACCESS = "KAZAN_UPDATES_ACCESS";
     // Nor does an agent propose configuration: an approved version releases hooks and settings that
     // run on every machine of the organization, so only a person drafts and proposes one.
     public static final String ACTION_KAYA_CONFIG_DRAFT = "KAYA_CONFIG_DRAFT";
@@ -97,6 +101,10 @@ public final class AgentConstant {
     // compares that login with the logins GitHub reports for the pull request, so it must stay the person's
     // own account as an administrator recorded it. The same name marks the refusal of an agent target.
     public static final String ACTION_MEMBER_GITHUB_LOGIN = "MEMBER_GITHUB_LOGIN";
+    // Nor does an agent update a person's membership, such as the positions the person holds, and no agent's
+    // membership is updated this way: the positions name the person who owns a compliance risk and approves its
+    // treatment, which only a person does. The same name marks the refusal of an agent target.
+    public static final String ACTION_MEMBER_UPDATE = "MEMBER_UPDATE";
 
     // Actions that do not apply to an agent as the target (AGT_VAL_001): its membership and status are
     // managed on the Agents page, and its role on a board stays MEMBER.

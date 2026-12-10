@@ -69,7 +69,7 @@ class AgentRunFireListenerUnitTest {
         AgentRunFireClaim second = claim("{\"runId\":2}");
         when(agentRunService.claimNextFire(organizationId, agentId))
                 .thenReturn(Optional.of(first), Optional.of(second), Optional.empty());
-        RoutineFireResult fired = new RoutineFireResult(RoutineFireStatus.FIRED, 200, SESSION_URL);
+        RoutineFireResult fired = new RoutineFireResult(RoutineFireStatus.FIRED, 200, "session_01AbC", SESSION_URL);
         when(agentRoutineService.fire(eq(organizationId), eq(agentId), any())).thenReturn(Optional.of(fired));
 
         listener.onFireRequested(event);
@@ -101,7 +101,7 @@ class AgentRunFireListenerUnitTest {
     void onFireRequested_rateLimited_recordsItAndStopsTheRound() {
         AgentRunFireClaim first = claim("{}");
         when(agentRunService.claimNextFire(organizationId, agentId)).thenReturn(Optional.of(first));
-        RoutineFireResult limited = new RoutineFireResult(RoutineFireStatus.RATE_LIMITED, 429, null);
+        RoutineFireResult limited = new RoutineFireResult(RoutineFireStatus.RATE_LIMITED, 429, null, null);
         when(agentRoutineService.fire(organizationId, agentId, first.fireText())).thenReturn(Optional.of(limited));
 
         listener.onFireRequested(event);

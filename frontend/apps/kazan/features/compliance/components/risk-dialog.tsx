@@ -21,12 +21,14 @@ import {
   TextareaField,
   type SelectOption,
 } from "@oba/shared/features/form";
+import { useOrganizationMembers } from "@/features/users/hooks/use-organization-members";
 import { useVulnerabilities } from "@/features/vulnerabilities/hooks/use-vulnerabilities";
 import { useAssetPicker } from "../hooks/use-asset-picker";
 import { useCreateRisk, useRiskDetail, useUpdateRisk, type SavedRisk } from "../hooks/use-risks";
 import { useControls } from "../hooks/use-controls";
 import { assetOption } from "../lib/asset-inventory";
 import { riskLevelFromScore } from "../lib/risk-register";
+import { internalAuditorIds, reviewerName, riskOwnerOptions } from "../lib/risk-review";
 import {
   riskFormDefaults,
   riskFormToRequest,
@@ -38,7 +40,6 @@ import {
   RISK_CATEGORY_MAX_LENGTH,
   RISK_JUSTIFICATION_MAX_LENGTH,
   RISK_LEVELS,
-  RISK_OWNER_ROLE_MAX_LENGTH,
   RISK_RATING_MIN,
   RISK_RATINGS,
   RISK_SCORE_MAX,
@@ -122,10 +123,33 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
   const t = useTranslations("compliance");
   const tRisks = useTranslations("compliance.risks");
   const tCommon = useTranslations("common");
-  const schema = useMemo(() => createRiskFormSchema(t), [t]);
   const [saved, setSaved] = useState<RiskDetailResponse | undefined>(undefined);
   const target = saved ?? risk;
   const isPending = createRisk.isPending || updateRisk.isPending;
+
+  // Only an active member who is not an internal auditor may own a risk; the
+  // saved owner keeps its label even after leaving, so an edit shows who
+  // owned it, and the form refuses that owner once they became an auditor.
+  const membersQuery = useOrganizationMembers();
+  const members = membersQuery.data?.data;
+  const auditorIds = useMemo(() => internalAuditorIds(members ?? []), [members]);
+  const schema = useMemo(() => createRiskFormSchema(t, undefined, auditorIds), [t, auditorIds]);
+  const ownerOptions = useMemo(() => {
+    const auditorLabel = tRisks("fields.ownerInternalAuditor");
+    const savedOwner: SelectOption[] = target
+      ? [
+          auditorIds.has(target.owner.id)
+            ? {
+                value: target.owner.id,
+                label: reviewerName(target.owner),
+                disabled: true,
+                disabledLabel: auditorLabel,
+              }
+            : { value: target.owner.id, label: reviewerName(target.owner) },
+        ]
+      : [];
+    return mergeOptions(savedOwner, riskOwnerOptions(members ?? [], auditorLabel));
+  }, [target, members, auditorIds, tRisks]);
 
   const controlsQuery = useControls();
   const [vulnerabilitySearch, setVulnerabilitySearch] = useState("");
@@ -262,16 +286,25 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
               maxLength={RISK_CATEGORY_MAX_LENGTH}
               disabled={isPending}
             />
-            <TextField
-              name="ownerRole"
-              label={tRisks("fields.ownerRole")}
-              description={tRisks("fields.ownerRoleHint")}
-              control={form.control}
-              required
-              autoComplete="off"
-              maxLength={RISK_OWNER_ROLE_MAX_LENGTH}
-              disabled={isPending}
-            />
+            <div className="flex flex-col gap-1">
+              <SelectField
+                name="ownerId"
+                label={tRisks("fields.owner")}
+                description={tRisks("fields.ownerHint")}
+                control={form.control}
+                required
+                options={ownerOptions}
+                placeholder={tRisks("fields.ownerPlaceholder")}
+                isLoading={membersQuery.isPending}
+                disabled={isPending}
+              />
+              {membersQuery.isError && (
+                <PickerLoadError
+                  isRetrying={membersQuery.isFetching}
+                  onRetry={() => void membersQuery.refetch()}
+                />
+              )}
+            </div>
           </div>
 
           <div className="flex flex-col gap-1">
@@ -402,14 +435,16 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
             disabled={isPending}
           />
 
-          {approval === RiskApproval.APPROVED && (
+          {/* A risk in review keeps its last approval, so it may carry the
+              pair or leave both empty; only an approved risk needs them. */}
+          {approval !== RiskApproval.DRAFT && (
             <div className="grid gap-4 sm:grid-cols-2">
               <TextField
                 name="approvedOn"
                 type="date"
                 label={tRisks("fields.approvedOn")}
                 control={form.control}
-                required
+                required={approval === RiskApproval.APPROVED}
                 disabled={isPending}
               />
               <TextField
@@ -417,7 +452,7 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
                 label={tRisks("fields.approvedBy")}
                 description={tRisks("fields.approvedByHint")}
                 control={form.control}
-                required
+                required={approval === RiskApproval.APPROVED}
                 autoComplete="off"
                 maxLength={RISK_APPROVED_BY_MAX_LENGTH}
                 disabled={isPending}

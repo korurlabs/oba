@@ -22,6 +22,15 @@ type fakePacks struct {
 	// answer is the status and body of PUT /kaya/packs/{id}/required, given the flag sent.
 	answer func(id string, required bool) (int, map[string]any)
 	puts   []put
+	// createAnswer is the status and body of POST /kaya/packs, given the body sent.
+	createAnswer func(body map[string]any) (int, map[string]any)
+	posts        []map[string]any
+}
+
+func (f *fakePacks) posted() []map[string]any {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]map[string]any(nil), f.posts...)
 }
 
 // put is one PUT /kaya/packs/{id}/required the fake received.
@@ -55,6 +64,16 @@ func (f *fakePacks) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		packs := f.packs
 		f.mu.Unlock()
 		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": packs})
+	case r.Method == http.MethodPost && r.URL.Path == "/kaya/packs":
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		f.mu.Lock()
+		f.posts = append(f.posts, body)
+		answer := f.createAnswer
+		f.mu.Unlock()
+		status, payload := answer(body)
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(payload)
 	case r.Method == http.MethodPut && isRequired:
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
@@ -84,6 +103,10 @@ func setup(t *testing.T, releases int) *fakePacks {
 		answer: func(id string, required bool) (int, map[string]any) {
 			return http.StatusOK, map[string]any{"success": true,
 				"data": map[string]any{"packId": id, "required": required, "releaseCount": releases}}
+		},
+		createAnswer: func(body map[string]any) (int, map[string]any) {
+			return http.StatusCreated, map[string]any{"success": true, "data": map[string]any{"id": "p-new",
+				"name": body["name"], "description": body["description"], "parentPackId": body["parentPackId"]}}
 		},
 	}
 	server := httptest.NewServer(fake)

@@ -55,6 +55,32 @@ public final class ComplianceRiskExceptionLogConstant {
     public static final String VERSION_OUTDATED = "Refused a change of risk {} in organization {}: version {} "
             + "sent, {} stored";
 
+    // Logged when a review is dated after today.
+    public static final String REVIEW_DATE_IN_FUTURE = "Risk review dated in the future: riskId={}, reviewedOn={}, "
+            + "today={}";
+
+    // Logged when the next review is not after the review or lies more than the allowed months after it.
+    public static final String NEXT_REVIEW_OUT_OF_RANGE = "Risk review with next review out of range: riskId={}, "
+            + "reviewedOn={}, nextReviewOn={}";
+
+    // Logged when some reviewers are no active member of the organization.
+    public static final String REVIEWERS_NOT_MEMBERS = "Risk reviewers not members: reviewerIds={}, organizationId={}";
+
+    // Logged when the owner a write names is no active member of the organization.
+    public static final String OWNER_NOT_MEMBER = "Risk owner not a member: ownerId={}, organizationId={}";
+
+    // Logged when a review that approves or accepts the risk leaves its owner out.
+    public static final String REVIEW_OWNER_MISSING =
+            "Risk review leaves out the owner: riskId={}, ownerId={}, outcome={}, reviewerIds={}";
+
+    // Logged when the owner a write names holds the internal auditor position.
+    public static final String OWNER_INTERNAL_AUDITOR =
+            "Risk owner is an internal auditor: ownerId={}, organizationId={}";
+
+    // Logged when a review that approves or accepts the risk names internal auditors among its reviewers.
+    public static final String REVIEW_INTERNAL_AUDITORS =
+            "Risk review names internal auditors: riskId={}, outcome={}, reviewerIds={}";
+
     // Logged when a risk score falls in no level, which likelihood times impact on 1 to 5 scales cannot produce.
     public static final String COMPLIANCE_RISK_SCORE_OUT_OF_RANGE = "Risk score {} is outside 1 to 25: "
             + "likelihood times impact on two 1 to 5 scales cannot produce it";

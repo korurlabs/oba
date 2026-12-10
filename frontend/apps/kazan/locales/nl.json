@@ -2545,6 +2545,7 @@
       "scoreFormula": "{likelihood} × {impact} = {score}",
       "residualNotAssessed": "Nog niet beoordeeld",
       "approvedOnBy": "Goedgekeurd op {date} door {by}",
+      "inReviewSince": "In beoordeling, laatst goedgekeurd op {date} door {by}",
       "columns": {
         "key": "Sleutel",
         "title": "Risico",
@@ -2553,14 +2554,15 @@
         "treatment": "Behandeling",
         "status": "Status",
         "owner": "Eigenaar",
+        "position": "Functie",
         "category": "Categorie",
-        "likelihood": "K",
-        "likelihoodFull": "Kans",
-        "impact": "I",
-        "impactFull": "Impact",
+        "likelihood": "Kans",
+        "impact": "Impact",
         "residual": "Rest",
         "approval": "Goedkeuring",
-        "actions": "Acties"
+        "actions": "Acties",
+        "lastReview": "Laatste beoordeling",
+        "nextReview": "Volgende beoordeling"
       },
       "filter": {
         "search": "Risico's zoeken",
@@ -2568,14 +2570,20 @@
         "status": "Status",
         "treatment": "Behandeling",
         "approval": "Goedkeuring",
+        "owner": "Eigenaar",
         "asset": "Asset",
-        "control": "Beheersmaatregel"
+        "control": "Beheersmaatregel",
+        "review": "Beoordeling",
+        "reviewOverdue": "Achterstallig",
+        "reviewOnSchedule": "Op schema"
       },
       "fields": {
         "title": "Titel",
         "category": "Categorie",
-        "ownerRole": "Eigenaar",
-        "ownerRoleHint": "Een rol, geen persoon, zoals CISO.",
+        "owner": "Eigenaar",
+        "ownerHint": "Het lid dat verantwoordelijk is voor dit risico. De functie staat in het register.",
+        "ownerPlaceholder": "Kies een lid",
+        "ownerInternalAuditor": "interne auditor, blijft onafhankelijk",
         "assets": "Assets",
         "assetsHint": "Elk risico is een scenario op minstens één asset.",
         "assetsPlaceholder": "Kies assets",
@@ -2639,11 +2647,12 @@
       },
       "approvals": {
         "DRAFT": "Concept",
+        "IN_REVIEW": "In beoordeling",
         "APPROVED": "Goedgekeurd"
       },
       "errors": {
         "titleRequired": "Vul een titel in.",
-        "ownerRoleRequired": "Vul de eigenaarsrol in.",
+        "ownerRequired": "Kies de eigenaar.",
         "ratingRange": "Kies een waarde van 1 tot 5.",
         "assetRequired": "Kies minstens één asset.",
         "tooManyLinks": "Er zijn te veel items gekoppeld.",
@@ -2655,12 +2664,20 @@
         "notAllowed": "Alleen organisatiebeheerders kunnen dit wijzigen.",
         "invalid": "Sommige velden zijn niet geldig. Controleer ze en probeer het opnieuw.",
         "notFound": "Dit risico bestaat niet meer.",
-        "approvalInconsistent": "Goedkeuringsdatum en goedkeurders horen alleen bij een goedgekeurd risico.",
+        "approvalInconsistent": "Goedkeuringsdatum en goedkeurders passen niet bij de goedkeuring.",
         "vulnerabilityNotFound": "Een gekoppelde kwetsbaarheid bestaat niet meer.",
         "assetNotFound": "Een gekoppeld asset bestaat niet meer.",
         "stale": "Dit risico is door iemand anders gewijzigd. De nieuwste versie is geladen; breng je wijziging opnieuw aan.",
         "assetNotInInventory": "Een gekoppeld asset is een gevonden resource die niet in de inventaris staat.",
-        "controlNotFound": "Een gekoppelde maatregel is geen maatregel van deze organisatie."
+        "controlNotFound": "Een gekoppelde maatregel is geen maatregel van deze organisatie.",
+        "approvalPairIncomplete": "Vul de goedkeuringsdatum en de goedkeurders allebei in, of geen van beide.",
+        "reviewDateInFuture": "De beoordelingsdatum kan niet in de toekomst liggen.",
+        "nextReviewOutOfRange": "De volgende beoordeling moet na de beoordelingsdatum liggen en hoogstens 24 maanden later.",
+        "reviewerNotMember": "Een beoordelaar is geen persoon die actief lid is van deze organisatie.",
+        "ownerNotMember": "De eigenaar moet een persoon zijn die actief lid is van deze organisatie.",
+        "reviewOwnerMissing": "Een goedkeurende review vraagt de eigenaar van het risico onder de reviewers.",
+        "ownerInternalAuditor": "Een interne auditor kan geen eigenaar van een risico zijn: de auditor moet onafhankelijk blijven van de risico's die de audit beoordeelt. Kies een andere eigenaar.",
+        "reviewInternalAuditor": "Een interne auditor kan geen behandelplan goedkeuren of een restrisico accepteren: de auditor moet onafhankelijk blijven van de risico's die de audit beoordeelt. Verwijder deze persoon uit de beoordelaars."
       },
       "toast": {
         "created": "Risico toegevoegd",
@@ -2669,6 +2686,54 @@
         "saveError": "Het risico kon niet worden opgeslagen.",
         "deleteError": "Het risico kon niet worden verwijderd.",
         "linksFailed": "{key} is opgeslagen, maar de koppelingen met maatregelen of kwetsbaarheden niet. Sla opnieuw op om het nog eens te proberen."
+      },
+      "review": {
+        "open": "Beoordelen",
+        "title": "{key} beoordelen",
+        "description": "Leg de beoordeling van dit risico vast. Het goedkeuren van het behandelplan of het accepteren van het restrisico keurt het risico goed op naam van de beoordelaars.",
+        "submit": "Beoordeling vastleggen",
+        "overdue": "Achterstallig",
+        "never": "Nog niet beoordeeld",
+        "fields": {
+          "reviewedOn": "Beoordeeld op",
+          "outcome": "Uitkomst",
+          "outcomePlaceholder": "Kies een uitkomst",
+          "outcomeHint": "Een wijziging van het risico zelf, zoals een nieuwe beoordeling van kans of impact, sla je op via Risico bewerken.",
+          "reviewers": "Beoordelaars",
+          "reviewersHint": "Leeg gelaten word jij vastgelegd als beoordelaar.",
+          "reviewersPlaceholder": "Kies beoordelaars",
+          "note": "Notitie",
+          "noteHint": "Wat er besproken en besloten is, voor het auditverslag.",
+          "nextReviewOn": "Volgende beoordeling",
+          "nextReviewHint": "Na de beoordelingsdag en uiterlijk 24 maanden later."
+        },
+        "outcomes": {
+          "APPROVED": "Behandelplan goedgekeurd",
+          "RESIDUAL_ACCEPTED": "Restrisico geaccepteerd",
+          "CHANGED": "Opnieuw beoordeeld",
+          "NO_CHANGE": "Geen wijziging"
+        },
+        "history": {
+          "title": "Beoordelingen",
+          "empty": "Nog geen beoordelingen vastgelegd.",
+          "nextReview": "Volgende beoordeling {date}",
+          "reviewers": "Beoordelaars: {names}"
+        },
+        "errors": {
+          "outcomeRequired": "Kies een uitkomst.",
+          "noteRequired": "Vul een notitie in.",
+          "tooManyReviewers": "Kies maximaal 10 beoordelaars.",
+          "ownerNotReviewer": "Een goedkeurende review vraagt de eigenaar van het risico onder de reviewers.",
+          "reviewedOnRequired": "Vul de beoordelingsdatum in.",
+          "reviewedOnFuture": "De beoordelingsdatum kan niet in de toekomst liggen.",
+          "nextReviewRequired": "Vul de datum van de volgende beoordeling in.",
+          "nextReviewNotAfter": "De volgende beoordeling moet na de beoordelingsdatum liggen.",
+          "nextReviewTooLate": "De volgende beoordeling mag hoogstens 24 maanden na de beoordelingsdatum liggen."
+        },
+        "toast": {
+          "recorded": "Beoordeling vastgelegd",
+          "error": "De beoordeling kon niet worden vastgelegd."
+        }
       }
     },
     "policies": {

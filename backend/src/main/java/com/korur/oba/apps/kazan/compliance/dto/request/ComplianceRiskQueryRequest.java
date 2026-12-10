@@ -30,7 +30,7 @@ import com.korur.oba.dojo.dto.QuerySortRequest;
  * Bigger picture:
  * Not paged: a register holds tens of risks. Sorting goes through
  * {@link QuerySortRequest}: sortBy takes key (sorted by number), title, score,
- * likelihood, impact, status, treatment or updatedAt; any other value, or none, sorts by
+ * likelihood, impact, status, treatment, updatedAt or nextReviewOn; any other value, or none, sorts by
  * score descending, then number ascending, so the worst come first.
  *
  * @docType STANDARD
@@ -47,7 +47,8 @@ public class ComplianceRiskQueryRequest extends QuerySortRequest {
     private static final Set<String> SORTABLE_FIELDS = Set.of(ComplianceRiskConstant.FIELD_TITLE,
             ComplianceRiskConstant.FIELD_SCORE, ComplianceRiskConstant.FIELD_LIKELIHOOD,
             ComplianceRiskConstant.FIELD_IMPACT, ComplianceRiskConstant.FIELD_STATUS,
-            ComplianceRiskConstant.FIELD_TREATMENT, ComplianceRiskConstant.FIELD_UPDATED_AT);
+            ComplianceRiskConstant.FIELD_TREATMENT, ComplianceRiskConstant.FIELD_UPDATED_AT,
+            ComplianceRiskConstant.FIELD_NEXT_REVIEW_ON);
 
     // Partial match on key or title, case ignored; null or blank means no search.
     @Schema(description = "Matches the key or the title, partial and case ignored", nullable = true,
@@ -68,15 +69,20 @@ public class ComplianceRiskQueryRequest extends QuerySortRequest {
     @Schema(description = "Filter by treatment option", nullable = true, example = "REDUCTION")
     private ComplianceRiskTreatment treatment;
 
-    // Separates drafts from risks the owners approved; null means both.
-    @Schema(description = "Filter by approval", nullable = true, example = "DRAFT")
+    // Separates drafts and risks under review from risks the owners approved; null means every state.
+    @Schema(description = "Filter by approval", nullable = true, example = "IN_REVIEW")
     private ComplianceRiskApproval approval;
 
-    // Exact owner role, case ignored, so a role sees the risks it owns.
-    @Schema(description = "Filter by owner role, exact and case ignored", nullable = true, example = "CISO")
-    @Size(max = ComplianceRiskConstant.OWNER_ROLE_MAX_LENGTH,
-            message = ComplianceRiskConstant.OWNER_ROLE_FILTER_SIZE_MESSAGE)
-    private String ownerRole;
+    // True keeps the risks whose next review is before today on the business calendar (Istanbul) or was never
+    // planned, false the others; null means every risk.
+    @Schema(description = "True keeps the risks whose nextReviewOn is null or before today (Istanbul business day); "
+            + "false keeps the others; absent keeps every risk", nullable = true, example = "true")
+    private Boolean reviewOverdue;
+
+    // Keeps the risks one member owns, so an owner sees the risks they answer for; null means every owner.
+    @Schema(description = "Keep the risks owned by this member (user id)", nullable = true,
+            example = "0e1f2a3b-4c5d-4e6f-9a7b-8c9d0e1f2a3b")
+    private UUID ownerId;
 
     // Shows the risks to one asset, as the asset detail does; null means all risks.
     @Schema(description = "Keep the risks linked to this asset", nullable = true,

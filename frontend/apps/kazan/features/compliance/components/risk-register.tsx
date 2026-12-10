@@ -13,11 +13,13 @@ import { Button } from "@/components/ui/button";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { PageHeader } from "@/components/ui/page-header";
 import { isOrganizationAdmin } from "@/features/updates/lib/organization-admin";
+import { useOrganizationMembers } from "@/features/users/hooks/use-organization-members";
 import { useAssetDetail } from "../hooks/use-assets";
 import { useAssetPicker } from "../hooks/use-asset-picker";
 import { useControls } from "../hooks/use-controls";
 import { useLegacyRiskRedirect } from "../hooks/use-legacy-selected-redirect";
 import { assetOption } from "../lib/asset-inventory";
+import { ownerFilterOptions } from "../lib/risk-review";
 import { useDeleteRisk, useRisks } from "../hooks/use-risks";
 import { useRiskColumns } from "../hooks/use-risk-columns";
 import { useRiskFilterParams } from "../hooks/use-risk-filter-params";
@@ -38,11 +40,15 @@ import { RegisterFilterPanel, type RegisterFilterField } from "./register-filter
 import { RegisterLoadError } from "./register-load-error";
 import { RiskDialog } from "./risk-dialog";
 
+/** The values of the review filter: the risks due for review, or the others. */
+const REVIEW_OVERDUE = "overdue";
+const REVIEW_ON_SCHEDULE = "onSchedule";
+
 /**
  * The risk register: what can go wrong with the organization's assets, each
  * risk rated for likelihood and impact, with its treatment and status.
- * Search, the status, treatment, approval, asset and control filters and the
- * sort live in the URL and run on the server. A row leads to the risk's page
+ * Search, the status, treatment, approval, owner, asset, control and review
+ * filters and the sort live in the URL and run on the server. A row leads to the risk's page
  * with its controls, the requirements they meet and its vulnerabilities.
  * Members read; organization admins add, edit and delete.
  */
@@ -63,8 +69,10 @@ export function RiskRegister() {
     params.status ||
     params.treatment ||
     params.approval ||
+    params.ownerId ||
     params.assetId ||
-    params.controlId
+    params.controlId ||
+    params.reviewOverdue !== undefined
   );
 
   // The filtered asset is read by id, so a link to it shows its label
@@ -80,6 +88,13 @@ export function RiskRegister() {
     selectedIds: selectedAssetIds,
     known: filteredAssetOptions,
   });
+
+  // The organization's members are few and not paged, so the filter offers all of them.
+  const membersQuery = useOrganizationMembers();
+  const ownerOptions = useMemo(
+    (): SelectOption[] => ownerFilterOptions(membersQuery.data?.data ?? []),
+    [membersQuery.data?.data]
+  );
 
   // The organization's controls are few and not paged, so the filter offers all of them.
   const controlsQuery = useControls();
@@ -159,6 +174,14 @@ export function RiskRegister() {
         },
       },
       {
+        key: "owner",
+        label: t("filter.owner"),
+        options: ownerOptions,
+        chosen: filters.owner,
+        onChange: (value) => void setFilters({ owner: value }),
+        search: { isLoading: membersQuery.isPending, isError: membersQuery.isError },
+      },
+      {
         key: "asset",
         label: t("filter.asset"),
         options: assetPicker.options,
@@ -178,20 +201,44 @@ export function RiskRegister() {
         onChange: (value) => void setFilters({ control: value }),
         search: { isLoading: controlsQuery.isPending, isError: controlsQuery.isError },
       },
+      {
+        key: "reviewOverdue",
+        label: t("filter.review"),
+        options: [
+          { value: REVIEW_OVERDUE, label: t("filter.reviewOverdue") },
+          { value: REVIEW_ON_SCHEDULE, label: t("filter.reviewOnSchedule") },
+        ],
+        chosen:
+          filters.reviewOverdue === null
+            ? null
+            : filters.reviewOverdue
+              ? REVIEW_OVERDUE
+              : REVIEW_ON_SCHEDULE,
+        onChange: (value) => {
+          const reviewOverdue =
+            value === REVIEW_OVERDUE ? true : value === REVIEW_ON_SCHEDULE ? false : null;
+          void setFilters({ reviewOverdue });
+        },
+      },
     ];
   }, [
     t,
     filters.status,
     filters.treatment,
     filters.approval,
+    filters.owner,
     filters.asset,
     filters.control,
+    filters.reviewOverdue,
     setFilters,
     assetPicker.options,
     assetPicker.onSearchChange,
     assetPicker.isLoading,
     assetPicker.query.isError,
     filteredAssetQuery.isError,
+    ownerOptions,
+    membersQuery.isPending,
+    membersQuery.isError,
     controlOptions,
     controlsQuery.isPending,
     controlsQuery.isError,
@@ -207,8 +254,10 @@ export function RiskRegister() {
       status: null,
       treatment: null,
       approval: null,
+      owner: null,
       asset: null,
       control: null,
+      reviewOverdue: null,
     });
   };
 
@@ -261,8 +310,10 @@ export function RiskRegister() {
               status: null,
               treatment: null,
               approval: null,
+              owner: null,
               asset: null,
               control: null,
+              reviewOverdue: null,
             })
           }
         />

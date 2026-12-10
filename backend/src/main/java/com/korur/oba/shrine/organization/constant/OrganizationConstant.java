@@ -34,4 +34,11 @@ public final class OrganizationConstant {
 
     // The unique index that keeps one live member per GitHub login in an organization, ignoring case.
     public static final String GITHUB_LOGIN_UNIQUE_INDEX = "organization_members_organization_id_github_login_uk";
+
+    // A member holds each position of the fixed list at most once, so a request names at most every position.
+    public static final int POSITIONS_MAX_SIZE = 17;
+    public static final String POSITIONS_REQUIRED_MESSAGE = "Positions are required; send an empty list to clear them";
+    public static final String POSITIONS_SIZE_MESSAGE = "Positions must hold at most 17 values";
+    public static final String POSITIONS_DISTINCT_MESSAGE = "Positions must not repeat a value";
+    public static final String POSITION_REQUIRED_MESSAGE = "A position must not be null";
 }

@@ -11,6 +11,7 @@ import java.util.UUID;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.dto.request.OrganizationMemberGithubLoginUpdateRequest;
 import com.korur.oba.shrine.organization.dto.request.OrganizationMemberRoleUpdateRequest;
+import com.korur.oba.shrine.organization.dto.request.OrganizationMemberUpdateRequest;
 import com.korur.oba.shrine.organization.dto.response.OrganizationMemberResponse;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
@@ -77,6 +78,21 @@ public interface OrganizationMemberService {
      */
     OrganizationMemberResponse updateMemberGithubLogin(User actor, UUID organizationId, UUID userId,
             OrganizationMemberGithubLoginUpdateRequest request);
+
+    /**
+     * Updates a person's membership of the organization as a full update: the positions the person holds, such as
+     * CISO, are replaced by the given ones, and an empty list clears them. Kazan shows them next to the owner of a
+     * compliance risk and refuses an INTERNAL_AUDITOR as owner or approver, so only a person with ADMIN or OWNER of
+     * this organization updates a membership, and an agent neither updates one nor has its own updated.
+     *
+     * @param actor          the caller
+     * @param organizationId the organization
+     * @param userId         the person whose membership changes
+     * @param request        the membership as it is from now on
+     * @return the updated member
+     */
+    OrganizationMemberResponse updateMember(User actor, UUID organizationId, UUID userId,
+            OrganizationMemberUpdateRequest request);
 
     /**
      * Persists an organization member entity.

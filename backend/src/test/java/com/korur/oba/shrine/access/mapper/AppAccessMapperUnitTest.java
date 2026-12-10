@@ -84,7 +84,7 @@ class AppAccessMapperUnitTest {
     void toMemberAccessResponse_member_carriesNameRoleAndApps() {
         UUID userId = UUID.randomUUID();
         OrganizationMemberResponse member = new OrganizationMemberResponse(UUID.randomUUID(), userId,
-                "ada@example.com", "Ada", "Lovelace", OrganizationMemberRole.MEMBER, OrganizationMemberStatus.ACTIVE, UserKind.HUMAN, null, null, null, null);
+                "ada@example.com", "Ada", "Lovelace", OrganizationMemberRole.MEMBER, OrganizationMemberStatus.ACTIVE, UserKind.HUMAN, null, null, null, null, null);
 
         MemberAppAccessResponse response = appAccessMapper.toMemberAccessResponse(member, List.of(App.KAZAN));
 

@@ -11,13 +11,18 @@ import (
 
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 	"github.com/korurlabs/oba-cli/internal/dojo/guardrail"
+	"github.com/korurlabs/oba-cli/internal/dojo/userinput"
+	"github.com/korurlabs/oba-cli/internal/shrine/organization"
 )
 
 var riskColumns = []csvColumn{
 	{Name: "kalkan_id", Aliases: []string{"key", "risk_key"}, Required: true},
 	{Name: "title", Required: true},
 	{Name: "category"},
-	{Name: "owner_role", Aliases: []string{"owner"}, Required: true},
+	// Not required here, so that a file with only the old owner_role column gets errOwnerRoleColumn.
+	{Name: "owner", Aliases: []string{"owner_email", "owner_id"}},
+	// Read only to refuse it: a risk's owner is a user, see errOwnerRoleColumn.
+	{Name: "owner_role"},
 	{Name: "likelihood", Required: true},
 	{Name: "impact", Required: true},
 	{Name: "score"},
@@ -43,6 +48,15 @@ var riskColumns = []csvColumn{
 var errRequirementsColumn = errors.New("the risk file has a requirements column, which is no longer read: " +
 	"a risk links to the controls that treat it; name them by key in a controls column, such as KCTL-01;KCTL-04")
 
+// errOwnerRoleColumn refuses a file that names a risk's owner by a role. The owner is a user of
+// the organization, and guessing a person from a role would assign risks to the wrong people.
+var errOwnerRoleColumn = errors.New("the risk file has an owner_role column, which is no longer read: " +
+	"a risk's owner is a user; give the owner's e-mail or user id in an owner column")
+
+// errNoOwnerColumn refuses a file without the owner of its risks.
+var errNoOwnerColumn = errors.New("the header of the risk file has no column owner: " +
+	"give the e-mail or the user id of each risk's owner")
+
 // RiskRow is one line of a risk import file. KalkanKey is the risk's key in Kalkan, such as R-07;
 // Score is for checking only, never sent. HasVulnerabilities is false when the file has no
 // vulnerabilities column, so that the import leaves the risks' vulnerabilities alone.
@@ -60,11 +74,12 @@ type RiskRow struct {
 
 // ParseRiskFile reads a risk import file (RFC 4180, Markdown fields quoted and newlines allowed)
 // with the columns kalkan_id,
-// title, category, owner_role, likelihood, impact, score, treatment, status, residual_level,
+// title, category, owner (or owner_email), likelihood, impact, score, treatment, status, residual_level,
 // approval, approved_on, approved_by, acceptance_justification, assets (or asset_keys), and
 // optionally controls (or control_keys), vulnerabilities, description and treatment_plan.
 // kalkan_id and the assets hold Kalkan keys (R-07, BM-03); controls hold Kazan control keys
-// (KCTL-01). Lists are ;-separated. A requirements column is refused. It checks the layout only;
+// (KCTL-01); owner holds the e-mail or the user id of each risk's owner. Lists are ;-separated. A
+// requirements or an owner_role column is refused. It checks the layout only;
 // ValidateRiskImport checks the values.
 func ParseRiskFile(r io.Reader) ([]RiskRow, error) {
 	records, err := readCSV(r, "risk", riskColumns)
@@ -77,13 +92,19 @@ func ParseRiskFile(r io.Reader) ([]RiskRow, error) {
 		if _, hasReqs := rec.Values["requirements"]; hasReqs {
 			return nil, errRequirementsColumn
 		}
+		if _, hasRole := rec.Values["owner_role"]; hasRole {
+			return nil, errOwnerRoleColumn
+		}
+		if _, hasOwner := rec.Values["owner"]; !hasOwner {
+			return nil, errNoOwnerColumn
+		}
 		_, hasControls := rec.Values["controls"]
 		rows = append(rows, RiskRow{
 			Line:      rec.Line,
 			KalkanKey: strings.ToUpper(rec.get("kalkan_id")),
 			Input: RiskInput{
 				Title: rec.get("title"), Category: rec.get("category"), Description: rec.get("description"),
-				OwnerRole: rec.get("owner_role"), Treatment: rec.get("treatment"),
+				Owner: rec.get("owner"), Treatment: rec.get("treatment"),
 				TreatmentPlan: rec.get("treatment_plan"), ResidualLevel: rec.get("residual_level"),
 				Status: rec.get("status"), Approval: rec.get("approval"), ApprovedOn: rec.get("approved_on"),
 				ApprovedBy: rec.get("approved_by"), AcceptanceJustification: rec.get("acceptance_justification"),
@@ -151,19 +172,54 @@ func (p RiskImportPlan) Report(dryRun bool, applied int) RiskImportReport {
 	return RiskImportReport{DryRun: dryRun, Applied: applied, Counts: p.Counts(), Items: p.Items}
 }
 
-// RiskImportData is what a risk file is checked against: the risks, assets and controls of the
-// organization, and the vulnerabilities the file names, found by exact key (a key absent from the
-// map was not found).
+// RiskImportData is what a risk file is checked against: the risks, assets, controls and members
+// of the organization, and the vulnerabilities the file names, found by exact key (a key absent
+// from the map was not found). Members is read only when an owner of the file is not a user id.
 type RiskImportData struct {
 	Risks           []client.ComplianceRisk
 	Assets          []client.ComplianceAsset
 	Controls        []client.ComplianceControlListItem
 	Vulnerabilities map[string]client.Vulnerability
+	Members         []client.Member
+}
+
+// riskOwners resolves the owners of a risk file, each distinct value once: a user id is used as
+// it is, as the API judges it; an e-mail is matched, case ignored, against the members.
+type riskOwners struct {
+	members []client.Member
+	ids     map[string]string
+	errs    map[string]error
+}
+
+func newRiskOwners(members []client.Member) *riskOwners {
+	return &riskOwners{members: members, ids: map[string]string{}, errs: map[string]error{}}
+}
+
+// resolve returns the user id ref names, or the problem with it.
+func (o *riskOwners) resolve(ref string) (string, error) {
+	key := strings.ToLower(strings.TrimSpace(ref))
+	if id, ok := o.ids[key]; ok {
+		return id, nil
+	}
+	if err, ok := o.errs[key]; ok {
+		return "", err
+	}
+	if userinput.IsID(key) {
+		o.ids[key] = strings.TrimSpace(ref)
+		return o.ids[key], nil
+	}
+	m, err := organization.FindMember(o.members, "the organization", ref)
+	if err != nil {
+		o.errs[key] = err
+		return "", err
+	}
+	o.ids[key] = m.UserID
+	return m.UserID, nil
 }
 
 // ValidateRiskImport checks every row and returns the plan. A row with a malformed or repeated
 // Kalkan key, an invalid value, a score that is not likelihood × impact, no asset, an asset that is
-// not imported, a control key no control of the organization has or a vulnerability key no
+// not imported, an owner who is not a member of the organization, a control key no control of the organization has or a vulnerability key no
 // vulnerability has refuses the whole file with every problem listed, as does a missing risk whose
 // title an existing risk or an earlier new row has (trimmed, case ignored). Kalkan keys are not
 // kept: a row is the existing risk whose description notes "Kalkan: <key>", and is otherwise
@@ -181,6 +237,7 @@ func ValidateRiskImport(rows []RiskRow, d RiskImportData) (RiskImportPlan, error
 		titles.add(r.Title, r.Key)
 	}
 	assetLinks := newAssetLinkMap(d.Assets)
+	owners := newRiskOwners(d.Members)
 	controlByKey := map[string]client.ComplianceControlListItem{}
 	for _, ct := range d.Controls {
 		controlByKey[strings.ToUpper(ct.Key)] = ct
@@ -220,6 +277,13 @@ func ValidateRiskImport(rows []RiskRow, d RiskImportData) (RiskImportPlan, error
 			if score, err := strconv.Atoi(row.Score); err != nil || score != in.Likelihood*in.Impact {
 				bad("score %s is not likelihood %d × impact %d", guardrail.OneLine(row.Score), in.Likelihood, in.Impact)
 			}
+		}
+		if strings.TrimSpace(in.Owner) != "" {
+			id, err := owners.resolve(in.Owner)
+			if err != nil {
+				bad("owner: %s", err)
+			}
+			req.OwnerID = id
 		}
 		req.AssetIDs = []string{}
 		for _, k := range in.Assets {
@@ -368,7 +432,9 @@ func riskChanges(have, want client.ComplianceRiskRequest) []string {
 	diff("title", have.Title, want.Title)
 	diff("category", deref(have.Category), deref(want.Category))
 	diff("description", deref(have.Description), deref(want.Description))
-	diff("ownerRole", have.OwnerRole, want.OwnerRole)
+	if !strings.EqualFold(strings.TrimSpace(have.OwnerID), strings.TrimSpace(want.OwnerID)) {
+		changed = append(changed, "owner")
+	}
 	diff("likelihood", strconv.Itoa(have.Likelihood), strconv.Itoa(want.Likelihood))
 	diff("impact", strconv.Itoa(have.Impact), strconv.Itoa(want.Impact))
 	diff("treatment", have.Treatment, want.Treatment)
@@ -393,8 +459,9 @@ func riskChanges(have, want client.ComplianceRiskRequest) []string {
 }
 
 // LoadRiskImport reads, out of --json, the risks, the assets and the controls of the organization
-// once each, and every vulnerability the file names through the exact key filter, and validates
-// rows against them. The controls are read only when the file has a controls column.
+// once each, its members once when an owner of the file is not a user id, and every vulnerability
+// the file names through the exact key filter, and validates rows against them. The controls are
+// read only when the file has a controls column.
 func LoadRiskImport(c *client.Client, rows []RiskRow) (RiskImportPlan, error) {
 	lookup := c.Unrecorded()
 	existing, err := lookup.ListComplianceRisks(client.ComplianceListQuery{})
@@ -410,6 +477,16 @@ func LoadRiskImport(c *client.Client, rows []RiskRow) (RiskImportPlan, error) {
 		controls, err = lookup.ListComplianceControls(client.ComplianceControlQuery{})
 		if err != nil {
 			return RiskImportPlan{}, err
+		}
+	}
+	var members []client.Member
+	for _, row := range rows {
+		if owner := strings.TrimSpace(row.Input.Owner); owner != "" && !userinput.IsID(owner) {
+			members, err = lookup.ListMembers()
+			if err != nil {
+				return RiskImportPlan{}, err
+			}
+			break
 		}
 	}
 	vulns := map[string]client.Vulnerability{}
@@ -430,7 +507,7 @@ func LoadRiskImport(c *client.Client, rows []RiskRow) (RiskImportPlan, error) {
 		}
 	}
 	return ValidateRiskImport(rows, RiskImportData{
-		Risks: existing, Assets: allAssets, Controls: controls, Vulnerabilities: vulns,
+		Risks: existing, Assets: allAssets, Controls: controls, Vulnerabilities: vulns, Members: members,
 	})
 }
 

@@ -42,7 +42,7 @@ const riskData: RiskCreateRequest = {
   title: "Leaked deploy key",
   category: null,
   description: null,
-  ownerRole: "CISO",
+  ownerId: "0b6d2f4e-1c3a-4e5b-8f9a-1d2c3b4a5e6f",
   likelihood: 2,
   impact: 3,
   treatment: "REDUCTION",

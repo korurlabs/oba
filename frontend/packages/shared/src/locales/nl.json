@@ -69,6 +69,25 @@
     "MEMBER": "Lid",
     "GUEST": "Gast"
   },
+  "memberPositions": {
+    "CEO": "Algemeen directeur (CEO)",
+    "CTO": "Technisch directeur (CTO)",
+    "COO": "Operationeel directeur (COO)",
+    "CFO": "Financieel directeur (CFO)",
+    "CISO": "Hoofd informatiebeveiliging (CISO)",
+    "DPO": "Functionaris gegevensbescherming (DPO)",
+    "INTERNAL_AUDITOR": "Interne auditor",
+    "ENGINEERING_MANAGER": "Engineering manager",
+    "SOFTWARE_ENGINEER": "Software-engineer",
+    "DEVOPS_ENGINEER": "DevOps-engineer",
+    "SECURITY_ENGINEER": "Security-engineer",
+    "PRODUCT_MANAGER": "Productmanager",
+    "DESIGNER": "Ontwerper",
+    "SALES_MANAGER": "Salesmanager",
+    "HR_MANAGER": "HR-manager",
+    "OFFICE_MANAGER": "Officemanager",
+    "CONSULTANT": "Consultant"
+  },
   "apps": {
     "switchApp": "Wissel van app",
     "kazan": {

@@ -33,6 +33,12 @@ public final class OrganizationMemberServiceLogConstant {
     public static final String ORG_MEMBER_GITHUB_LOGIN_CHANGED =
             "Organization member GitHub login changed: organizationId={}, memberId={}, set={}";
 
+    public static final String ORG_MEMBER_UPDATING =
+            "Organization member update requested: organizationId={}, userId={}, actorId={}";
+
+    public static final String ORG_MEMBER_UPDATED =
+            "Organization member updated: organizationId={}, memberId={}, positions={}";
+
     // Audit constants
     public static final String AUDIT_ENTITY_TYPE = "OrganizationMember";
     public static final String AUDIT_ACTION_MEMBER_REMOVED = "MEMBER_REMOVED";
@@ -42,4 +48,6 @@ public final class OrganizationMemberServiceLogConstant {
     public static final String AUDIT_ACTION_MEMBER_LEFT = "MEMBER_LEFT";
     public static final String AUDIT_ACTION_MEMBER_GITHUB_LOGIN_CHANGED = "MEMBER_GITHUB_LOGIN_CHANGED";
     public static final String AUDIT_FIELD_GITHUB_LOGIN = "githubLogin";
+    public static final String AUDIT_ACTION_MEMBER_UPDATED = "MEMBER_UPDATED";
+    public static final String AUDIT_FIELD_POSITIONS = "positions";
 }

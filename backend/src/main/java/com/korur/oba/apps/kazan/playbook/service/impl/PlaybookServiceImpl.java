@@ -5,11 +5,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 // 2. Third-party
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -65,9 +65,6 @@ public class PlaybookServiceImpl implements PlaybookService {
     // Saves and deletes the organization's playbooks.
     private final PlaybookRepository playbookRepository;
 
-    // Raises the version of a playbook on every update, also when only its runbook set changes.
-    private final EntityManager entityManager;
-
     // Copies the request fields onto a new or existing playbook.
     private final PlaybookMapper playbookMapper;
 
@@ -94,6 +91,9 @@ public class PlaybookServiceImpl implements PlaybookService {
 
     // Records each write for the audit trail of the logs.
     private final LoggingService loggingService;
+
+    // UTC clock that stamps the last change of every edit, so the row is always written and its version raised once.
+    private final Clock clock;
 
     @Override
     @Transactional
@@ -127,22 +127,21 @@ public class PlaybookServiceImpl implements PlaybookService {
         // Record who starts to edit which playbook.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PLAYBOOK_UPDATING, playbookId, user.getId(),
                 organizationId);
-        // Load the playbook of this organization, so another organization's playbook reads as missing.
-        Playbook playbook = playbookValidator.ensurePlaybookExists(organizationId, playbookId);
+        // Lock the playbook of this organization, so another organization's playbook reads as missing and a second
+        // edit based on the same version waits for this one.
+        Playbook playbook = playbookValidator.ensurePlaybookExistsForUpdate(organizationId, playbookId);
         // Refuse the edit when someone saved the playbook after this client read it.
         playbookValidator.ensureVersion(organizationId, playbook, request.version());
         // Refuse a runbook named twice or one the organization does not have, and load the named runbooks.
         List<Runbook> runbooks = playbookValidator.ensureRunbooksUsable(organizationId, request.runbookIds());
-        // The runbook set lives in a join table, so a change to it alone leaves the playbook row clean and its
-        // version as it was. Raise the version now, guarded by the version just checked, so every update hands out a new one and a
-        // client holding the old version is refused.
-        entityManager.lock(playbook, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
         // Copy the new title and description.
         playbookMapper.updateEntity(playbook, request);
         // Make the set exactly the request's runbooks; a runbook that stays keeps its join row.
         playbookMapperHelper.setUpdateRelations(playbook, runbooks);
-        // Store the editor of this save.
+        // Store the editor and the time of this save; the new time always writes the playbook row, so the version is
+        // raised exactly once, also when only the runbooks changed.
         playbook.setUpdatedById(user.getId());
+        playbook.setUpdatedAt(Instant.now(clock));
         playbook = playbookRepository.saveAndFlush(playbook);
         // Record how many runbooks the playbook keeps.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PLAYBOOK_UPDATED, playbookId, organizationId,

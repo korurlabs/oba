@@ -297,7 +297,8 @@ class AgentRoutineServiceImplUnitTest {
     void fire_routineAgent_firesWithTheGivenTextAndRecordsResult() {
         User agent = agent(AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, UserStatus.ACTIVE);
         AgentRoutine routine = routine(agent.getId());
-        RoutineFireResult fired = new RoutineFireResult(RoutineFireStatus.FIRED, 200, "https://claude.ai/code/session_01");
+        RoutineFireResult fired = new RoutineFireResult(RoutineFireStatus.FIRED, 200, "session_01",
+                "https://claude.ai/code/session_01");
         when(userQueryService.findAgent(organizationId, agent.getId())).thenReturn(Optional.of(agent));
         when(agentRoutineQueryService.find(organizationId, agent.getId())).thenReturn(Optional.of(routine));
         ownerIs(agent, UserStatus.ACTIVE, OrganizationMemberStatus.ACTIVE);
@@ -314,7 +315,7 @@ class AgentRoutineServiceImplUnitTest {
     void fire_vendorRefuses_recordsFailureAndReturnsIt() {
         User agent = agent(AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, UserStatus.ACTIVE);
         AgentRoutine routine = routine(agent.getId());
-        RoutineFireResult refused = new RoutineFireResult(RoutineFireStatus.UNAUTHORIZED, 401, null);
+        RoutineFireResult refused = new RoutineFireResult(RoutineFireStatus.UNAUTHORIZED, 401, null, null);
         when(userQueryService.findAgent(organizationId, agent.getId())).thenReturn(Optional.of(agent));
         when(agentRoutineQueryService.find(organizationId, agent.getId())).thenReturn(Optional.of(routine));
         ownerIs(agent, UserStatus.ACTIVE, OrganizationMemberStatus.ACTIVE);

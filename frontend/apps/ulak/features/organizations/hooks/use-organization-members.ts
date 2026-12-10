@@ -9,10 +9,11 @@ import {
   updateMemberRole,
   updateMemberStatus,
   updateMemberGithubLogin,
+  updateMember,
   removeMember,
 } from "../api";
 import type { OrganizationMemberStatus, UpdateMemberRoleRequest } from "@oba/shared/features/organizations/schemas";
-import type { MemberGithubLoginRequest } from "../schemas";
+import type { MemberGithubLoginRequest, OrganizationMemberUpdateRequest } from "../schemas";
 import { APP_ACCESS_KEYS, GROUP_KEYS, MEMBER_KEYS } from "./query-keys";
 
 /**
@@ -113,6 +114,32 @@ export function useUpdateMemberGithubLogin(
     onError: (error: Error) => {
       if (isFormError(error, options)) return;
       toast.error(error.message || t("members.githubLoginError"));
+    },
+  });
+}
+
+/**
+ * Replaces a member's positions. Only the member list shows them here, so
+ * only the list is refetched: groups and app access do not change.
+ */
+export function useUpdateMember(
+  organizationId: string,
+  options?: MemberFormMutationOptions,
+) {
+  const t = useTranslations("organization");
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ userId, data }: { userId: string; data: OrganizationMemberUpdateRequest }) =>
+      updateMember(organizationId, userId, data),
+    onSuccess: () => {
+      toast.success(t("members.positionsSuccess"));
+      // Returned so the mutation stays pending until the list has refetched.
+      return queryClient.invalidateQueries({ queryKey: MEMBER_KEYS.list(organizationId) });
+    },
+    onError: (error: Error) => {
+      if (isFormError(error, options)) return;
+      toast.error(error.message || t("members.positionsError"));
     },
   });
 }

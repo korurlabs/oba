@@ -16,6 +16,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskApproval;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskLevel;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
 
 /**
  * Purpose:
@@ -43,7 +44,9 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
  * @param title the risk title
  * @param category the category, free text, or null
  * @param description the description in Markdown, or null
- * @param ownerRole the role that owns the risk
+ * @param owner the member who owns the risk
+ * @param ownerPositions the positions the owner holds in the organization, in the order of the position list;
+ *        empty when none is set
  * @param likelihood the likelihood, 1 to 5
  * @param impact the impact, 1 to 5
  * @param score likelihood times impact
@@ -69,6 +72,10 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
  * @param vulnerabilityIds IDs of every vulnerability linked to the risk, sorted; empty when none
  * @param version the version to send with the next write of the risk
  * @param updatedAt when the risk was last changed
+ * @param lastReviewedOn the day of the last review, or null before the first
+ * @param nextReviewOn the day planned for the next review, or null before the first review
+ * @param reviewOverdue true when the next review was never planned or lies before today on the business calendar
+ * @param reviews the review history, newest review day first, then newest record first
  */
 @Schema(description = "Risk detail response")
 public record ComplianceRiskDetailResponse(
@@ -98,9 +105,14 @@ public record ComplianceRiskDetailResponse(
                 example = "Infrastructure is not listed in one inventory, so a change can go unnoticed.")
         String description,
 
-        // The role that owns the risk.
-        @Schema(description = "Owner, a role rather than a person", example = "CISO")
-        String ownerRole,
+        // The member who owns the risk.
+        @Schema(description = "Owner, a member of the organization")
+        ComplianceRiskOwnerResponse owner,
+
+        // The positions the owner holds in the organization, read from the owner's membership on every read.
+        @Schema(description = "Positions the owner holds in the organization, in the order of the position list; "
+                + "empty when none is set", nullable = false, example = "[\"CISO\"]")
+        List<OrganizationMemberPosition> ownerPositions,
 
         // The likelihood, 1 to 5.
         @Schema(description = "Likelihood, 1 to 5", example = "4")
@@ -216,6 +228,29 @@ public record ComplianceRiskDetailResponse(
 
         // When the risk was last changed.
         @Schema(description = "Last update time (UTC)", example = "2026-12-06T09:02:00Z")
-        Instant updatedAt
+        Instant updatedAt,
+
+        // The day of the last review by the risk owners, or null before the first.
+        @Schema(description = "Day of the last review; null before the first", nullable = true, example = "2026-12-09")
+        LocalDate lastReviewedOn,
+
+        // The day planned for the next review, or null before the first review.
+        @Schema(description = "Day of the next review; null before the first review, which counts as overdue",
+                nullable = true, example = "2027-06-09")
+        LocalDate nextReviewOn,
+
+        // Whether the review is overdue: the next review was never planned or lies before today on the business
+        // calendar. Decided on the server by the rule of the reviewOverdue filter, so clients compute no day.
+        @Schema(description = "True when nextReviewOn is null or before today (Istanbul business day), the rule of "
+                + "the reviewOverdue filter", example = "false")
+        boolean reviewOverdue,
+
+        // The review history, newest review day first, then newest record first.
+        @Schema(description = "Reviews of the risk, newest reviewedOn first, then newest createdAt",
+                example = "[{\"id\": \"7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d\", \"reviewedOn\": \"2026-12-09\", "
+                        + "\"outcome\": \"APPROVED\", \"note\": \"Approved\", \"nextReviewOn\": \"2027-06-09\", "
+                        + "\"reviewers\": [], \"createdById\": \"0e1f2a3b-4c5d-4e6f-9a7b-8c9d0e1f2a3b\", "
+                        + "\"createdAt\": \"2026-12-09T10:15:00Z\"}]")
+        List<ComplianceRiskReviewResponse> reviews
 ) {
 }

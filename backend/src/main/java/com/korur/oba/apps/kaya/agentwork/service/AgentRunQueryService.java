@@ -12,6 +12,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.dto.AgentWaitingTicket;
 import com.korur.oba.apps.kaya.agentwork.dto.projection.AgentRunOfPullRequestProjection;
+import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPushAllowanceQueryRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPushAllowanceResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunBriefResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
@@ -71,7 +72,8 @@ public interface AgentRunQueryService {
     /**
      * Finds the calling agent's oldest run a session may start: QUEUED and not waiting for another
      * ticket's pull request. A session started without a run id, as the daily schedule does, starts this
-     * run or ends when there is none.
+     * run or ends when there is none. The answer leaves out the run's session link, which holds the id of
+     * the only session that may start a fired run.
      *
      * @param agent the calling agent
      * @return the run, or empty when none waits or the caller is not an agent
@@ -96,16 +98,20 @@ public interface AgentRunQueryService {
      * the push once any of its heads changed agent configuration, and while GitHub reported a head Kaya could
      * not check yet, no approvals App is configured to check heads with, or the main GitHub App is not set up
      * for the organization. Another agent's open pull request
-     * and every other branch refuse the push. Pull requests and runs are read in the agent's own
+     * and every other branch refuse the push. On its own branch only the session of the run that owns the
+     * branch may push: the run that opened the pull request, or the running build run served the
+     * branch; a request without a session id is decided as before or refused, as
+     * {@link com.korur.oba.apps.kaya.agentwork.properties.AgentRunProperties#isRequireRunSession} says.
+     * Pull requests and runs are read in the agent's own
      * organization only, and a caller that is not an agent is never refused. Each refusal is logged.
      *
-     * @param agent      the calling agent
-     * @param repository repository as "owner/name", in any case
-     * @param branch     the branch the session pushes
+     * @param agent   the calling agent
+     * @param request the repository as "owner/name" in any case, the branch the session pushes, and the id of the
+     *                session that pushes, null when an older oba sent none
      * @return whether the push is allowed and why, the pushes the caller's pull request used and the most it
      *         may get
      */
-    AgentPushAllowanceResponse findPushAllowance(User agent, String repository, String branch);
+    AgentPushAllowanceResponse findPushAllowance(User agent, AgentPushAllowanceQueryRequest request);
 
     /**
      * Lists every ticket, across organizations, on which an agent's work waits for people, for the morning

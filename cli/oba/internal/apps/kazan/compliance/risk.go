@@ -13,6 +13,7 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 	"github.com/korurlabs/oba-cli/internal/dojo/dates"
 	"github.com/korurlabs/oba-cli/internal/dojo/guardrail"
+	"github.com/korurlabs/oba-cli/internal/shrine/organization"
 )
 
 // RiskLabel names a risk in command output with its key, its title and its id.
@@ -76,11 +77,14 @@ func frameworkRequirements(c *client.Client, framework string) ([]client.Complia
 // RiskFilter is what risk list narrows the register to; an empty field filters nothing. Asset,
 // Control, Requirement and Vulnerability are keys or codes, resolved exactly to the id the API
 // filters by; Requirement is a code of Framework and keeps the risks with a linked control that
-// meets it.
+// meets it. Owner is the e-mail or the user id of the risk's owner, resolved against the
+// organization's members to the user id the API filters by. ReviewOverdue keeps the risks whose next review date has passed or was never set; when
+// false the list is not narrowed by review date at all.
 type RiskFilter struct {
 	Search, Key, Status, Treatment, Approval, Owner       string
 	Asset, Control, Requirement, Vulnerability, Framework string
 	SortBy, SortDir                                       string
+	ReviewOverdue                                         bool
 }
 
 // Check refuses a malformed filter before any call.
@@ -110,21 +114,27 @@ func (f RiskFilter) query() (client.ComplianceListQuery, error) {
 			return q, err
 		}
 	}
-	owner := strings.TrimSpace(f.Owner)
-	if err := checkLength("--owner", owner, maxOwnerRoleLength); err != nil {
-		return q, err
+	if f.ReviewOverdue {
+		q.Filters["reviewOverdue"] = "true"
 	}
-	q.Filters["ownerRole"] = owner
 	q.SortBy, q.SortDirection, err = ParseSort(f.SortBy, f.SortDir, RiskSortFields)
 	return q, err
 }
 
-// Query checks the filter and returns the API's query for it, with the asset, control,
-// requirement and vulnerability resolved to their ids by exact key, id or code.
+// Query checks the filter and returns the API's query for it, with the owner resolved to a user id
+// as ResolveRiskOwner does, and the asset, control, requirement and vulnerability resolved to their
+// ids by exact key, id or code.
 func (f RiskFilter) Query(c *client.Client) (client.ComplianceListQuery, error) {
 	q, err := f.query()
 	if err != nil {
 		return q, err
+	}
+	if strings.TrimSpace(f.Owner) != "" {
+		id, err := ResolveRiskOwner(c, "--owner", f.Owner)
+		if err != nil {
+			return q, err
+		}
+		q.Filters["ownerId"] = id
 	}
 	if strings.TrimSpace(f.Asset) != "" {
 		a, err := ResolveAsset(c, f.Asset)
@@ -161,30 +171,59 @@ func (f RiskFilter) Query(c *client.Client) (client.ComplianceListQuery, error) 
 	return q, nil
 }
 
+// ResolveRiskOwner resolves ref, the e-mail or the user id of a risk's owner, to the user id: an id
+// is used as it is, an e-mail is matched, case ignored, against the organization's members, read
+// out of --json. flag names the input in the error.
+func ResolveRiskOwner(c *client.Client, flag, ref string) (string, error) {
+	ids, err := organization.ResolveMemberIDs(c, []string{ref})
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", flag, err)
+	}
+	if len(ids) == 0 {
+		return "", fmt.Errorf("%s cannot be empty", flag)
+	}
+	return ids[0], nil
+}
+
+// RiskOwnerName is the owner's name, or the owner's id when the user has no name.
+func RiskOwnerName(r client.ComplianceRisk) string {
+	return guardrail.PersonName(r.Owner.FirstName, r.Owner.LastName, r.Owner.ID)
+}
+
 // ListRisks reads the risks that match q.
 func ListRisks(c *client.Client, q client.ComplianceListQuery) ([]client.ComplianceRisk, error) {
 	return c.ListComplianceRisks(q)
 }
 
-// PrintRisks writes the risks as a table, or "No risks found." when there are none.
+// PrintRisks writes the risks as a table, or "No risks found." when there are none. POSITION holds the
+// owner's positions, comma-separated, blank when none is set.
 func PrintRisks(out io.Writer, list []client.ComplianceRisk) error {
 	if len(list) == 0 {
 		_, _ = fmt.Fprintln(out, "No risks found.")
 		return nil
 	}
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(w, "KEY\tSCORE\tLEVEL\tL×I\tTREATMENT\tRESIDUAL\tSTATUS\tAPPROVAL\tOWNER\tASSETS\tTITLE")
+	_, _ = fmt.Fprintln(w, "KEY\tSCORE\tLEVEL\tL×I\tTREATMENT\tRESIDUAL\tSTATUS\tAPPROVAL\tLAST REVIEW\tNEXT REVIEW\tOWNER\tPOSITION\tASSETS\tTITLE")
 	for _, r := range list {
 		keys := make([]string, len(r.Assets))
 		for i, a := range r.Assets {
 			keys[i] = a.Key
 		}
-		_, _ = fmt.Fprintf(w, "%s\t%d\t%s\t%d×%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", guardrail.OneLine(r.Key), r.Score,
+		_, _ = fmt.Fprintf(w, "%s\t%d\t%s\t%d×%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", guardrail.OneLine(r.Key), r.Score,
 			guardrail.OneLine(r.Level), r.Likelihood, r.Impact, guardrail.OneLine(r.Treatment), orDash(r.ResidualLevel),
-			guardrail.OneLine(r.Status), guardrail.OneLine(r.Approval), guardrail.OneLine(r.OwnerRole), joinKeys(keys),
-			guardrail.OneLine(r.Title))
+			guardrail.OneLine(r.Status), guardrail.OneLine(r.Approval), orDash(r.LastReviewedOn), orDash(r.NextReviewOn),
+			RiskOwnerName(r), ownerPositions(r), joinKeys(keys), guardrail.OneLine(r.Title))
 	}
 	return w.Flush()
+}
+
+// ownerPositions joins the owner's positions for display, or "" when the owner has none.
+func ownerPositions(r client.ComplianceRisk) string {
+	positions := make([]string, len(r.OwnerPositions))
+	for i, p := range r.OwnerPositions {
+		positions[i] = guardrail.OneLine(p)
+	}
+	return strings.Join(positions, ",")
 }
 
 // PrintRisk writes every field of one risk, its assets, the controls that treat it, the
@@ -197,7 +236,12 @@ func PrintRisk(out io.Writer, r client.ComplianceRisk) {
 	line("Title:", guardrail.OneLine(r.Title))
 	line("ID:", r.ID)
 	line("Category:", orDash(r.Category))
-	line("Owner:", guardrail.OneLine(r.OwnerRole))
+	line("Owner:", RiskOwnerName(r))
+	positions := ownerPositions(r)
+	if positions == "" {
+		positions = "-"
+	}
+	line("Position:", positions)
 	line("Score:", fmt.Sprintf("%d (%s), likelihood %d × impact %d", r.Score, guardrail.OneLine(r.Level), r.Likelihood, r.Impact))
 	line("Treatment:", guardrail.OneLine(r.Treatment))
 	line("Residual:", orDash(r.ResidualLevel))
@@ -210,6 +254,12 @@ func PrintRisk(out io.Writer, r client.ComplianceRisk) {
 		approval += " by " + guardrail.OneLine(*r.ApprovedBy)
 	}
 	line("Approval:", approval)
+	line("Last review:", orDash(r.LastReviewedOn))
+	nextReview := orDash(r.NextReviewOn)
+	if r.ReviewOverdue {
+		nextReview += " (overdue)"
+	}
+	line("Next review:", nextReview)
 	if r.AcceptanceJustification != nil && *r.AcceptanceJustification != "" {
 		line("Acceptance:", guardrail.OneLine(*r.AcceptanceJustification))
 	}
@@ -256,11 +306,11 @@ func PrintRisk(out io.Writer, r client.ComplianceRisk) {
 	}
 }
 
-// RiskInput is a risk as one row of a risk import file gives it. Assets are asset keys, at least
-// one: Kalkan keys, such as BM-03, or Kazan keys. Approval is DRAFT unless given; APPROVED needs
-// ApprovedOn and ApprovedBy, DRAFT refuses them; ACCEPTANCE needs AcceptanceJustification.
+// RiskInput is a risk as one row of a risk import file gives it. Owner is the e-mail or the user id
+// of the user who owns the risk. Assets are asset keys, at least one: Kalkan keys, such as BM-03, or Kazan keys. Approval is DRAFT unless given; APPROVED needs
+// ApprovedOn and ApprovedBy, IN_REVIEW takes both or neither, DRAFT refuses them; ACCEPTANCE needs AcceptanceJustification.
 type RiskInput struct {
-	Title, Category, Description, OwnerRole string
+	Title, Category, Description, Owner     string
 	Likelihood, Impact                      int
 	Treatment, TreatmentPlan, ResidualLevel string
 	Status, Approval, ApprovedOn            string
@@ -268,8 +318,8 @@ type RiskInput struct {
 	Assets                                  []string
 }
 
-// Request checks every field before any call and builds the API body without the asset ids, which
-// the caller resolves. All problems are reported together, each naming the file's column.
+// Request checks every field before any call and builds the API body without the owner's user id
+// and the asset ids, which the caller resolves. All problems are reported together, each naming the file's column.
 func (in RiskInput) Request() (client.ComplianceRiskRequest, error) {
 	var problems []string
 	add := func(err error) {
@@ -281,7 +331,6 @@ func (in RiskInput) Request() (client.ComplianceRiskRequest, error) {
 		Title:                   strings.TrimSpace(in.Title),
 		Category:                optionalTrimmed(in.Category),
 		Description:             optionalTrimmed(in.Description),
-		OwnerRole:               strings.TrimSpace(in.OwnerRole),
 		Likelihood:              in.Likelihood,
 		Impact:                  in.Impact,
 		TreatmentPlan:           optionalTrimmed(in.TreatmentPlan),
@@ -301,7 +350,9 @@ func (in RiskInput) Request() (client.ComplianceRiskRequest, error) {
 	add(checkRequiredText("title", req.Title, maxTitleLength))
 	add(checkLength("category", deref(req.Category), maxCategoryLength))
 	add(checkLength("description", deref(req.Description), maxMarkdownLength))
-	add(checkRequiredText("owner_role", req.OwnerRole, maxOwnerRoleLength))
+	if strings.TrimSpace(in.Owner) == "" {
+		problems = append(problems, "owner is required: the e-mail or the user id of the risk's owner")
+	}
 	add(checkRange("likelihood", in.Likelihood, minRiskValue, maxRiskValue))
 	add(checkRange("impact", in.Impact, minRiskValue, maxRiskValue))
 	req.Treatment = enum("treatment", in.Treatment, RiskTreatments)
@@ -326,6 +377,11 @@ func (in RiskInput) Request() (client.ComplianceRiskRequest, error) {
 	case "APPROVED":
 		if req.ApprovedOn == nil || req.ApprovedBy == nil {
 			problems = append(problems, "an APPROVED risk needs approved_on and approved_by")
+		}
+	case "IN_REVIEW":
+		// The last approval stays visible while the risk is reviewed, so both or neither are given.
+		if (req.ApprovedOn == nil) != (req.ApprovedBy == nil) {
+			problems = append(problems, "an IN_REVIEW risk takes approved_on and approved_by together or neither")
 		}
 	case "DRAFT":
 		if req.ApprovedOn != nil || req.ApprovedBy != nil {
@@ -353,7 +409,7 @@ func (in RiskInput) Request() (client.ComplianceRiskRequest, error) {
 // compares the file with.
 func riskRequest(r client.ComplianceRisk) client.ComplianceRiskRequest {
 	req := client.ComplianceRiskRequest{
-		Title: r.Title, Category: r.Category, Description: r.Description, OwnerRole: r.OwnerRole,
+		Title: r.Title, Category: r.Category, Description: r.Description, OwnerID: r.Owner.ID,
 		Likelihood: r.Likelihood, Impact: r.Impact, Treatment: r.Treatment, TreatmentPlan: r.TreatmentPlan,
 		ResidualLevel: r.ResidualLevel, Status: r.Status, Approval: r.Approval, ApprovedOn: r.ApprovedOn,
 		ApprovedBy: r.ApprovedBy, AcceptanceJustification: r.AcceptanceJustification, AssetIDs: []string{},

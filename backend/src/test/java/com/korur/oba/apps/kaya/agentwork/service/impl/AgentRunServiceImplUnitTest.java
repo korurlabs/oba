@@ -61,6 +61,7 @@ import com.korur.oba.apps.kaya.agentwork.dto.internal.FileScopeOverlapInternal;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentRunFireClaim;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentRunFireText;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPlanSubmitRequest;
+import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPushAllowanceQueryRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFailRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFinishRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPushAllowanceResponse;
@@ -199,6 +200,8 @@ class AgentRunServiceImplUnitTest {
 
     private AgentRunServiceImpl service;
 
+    private final AgentRunProperties agentRunProperties = new AgentRunProperties();
+
     private final UUID organizationId = UUID.randomUUID();
     private final UUID ticketId = UUID.randomUUID();
     private final UUID agentId = UUID.randomUUID();
@@ -217,7 +220,7 @@ class AgentRunServiceImplUnitTest {
                                 && invocation.<UUID>getArgument(1).equals(ticket.boardId())));
         service = new AgentRunServiceImpl(agentRunRepository, agentTicketReader, agentPlanVersionRepository, agentPlanReader,
                 new AgentRunValidator(agentRunRepository, loggingService), planService, planQueryService, releaseQueryService,
-                repositoryQueryService, new AgentRunProperties(), agentRoutineService, agentTicketLock,
+                repositoryQueryService, agentRunProperties, agentRoutineService, agentTicketLock,
                 applicationEventPublisher, Clock.fixed(NOW, ZoneOffset.UTC), loggingService,
                 agentPullRequestRepository, agentRunMapper, userAccessHelper, agentValidator, userAuditRecorder,
                 githubClient, fileScopeOverlap, agentRunTicketReporter, agentRunSessionLinker, runAgentReader,
@@ -918,16 +921,17 @@ class AgentRunServiceImplUnitTest {
     class RecordFire {
 
         /**
-         * A FIRED answer records the status, the session URL and the time on the run and ends nothing, so the run stays
-         * QUEUED until its session starts it. The ticket is not reported on and no fire is requested.
+         * A FIRED answer records the status, the session id, the session URL and the time on the run and ends
+         * nothing, so the run stays QUEUED until its session starts it. The ticket is not reported on and no fire is
+         * requested.
          */
         @Test
         void fired_recordsTheAnswerAndKeepsTheRunQueued() {
             UUID runId = UUID.randomUUID();
 
-            service.recordFire(runId, new RoutineFireResult(RoutineFireStatus.FIRED, 200, SESSION_URL));
+            service.recordFire(runId, new RoutineFireResult(RoutineFireStatus.FIRED, 200, SESSION_ID, SESSION_URL));
 
-            verify(agentRunRepository).recordFire(runId, RoutineFireStatus.FIRED, SESSION_URL, NOW);
+            verify(agentRunRepository).recordFire(runId, RoutineFireStatus.FIRED, SESSION_ID, SESSION_URL, NOW);
             verify(agentRunRepository, never()).end(any(), any(), any(), any(), any(), any());
             verifyNoInteractions(agentRunTicketReporter, applicationEventPublisher);
         }
@@ -942,9 +946,9 @@ class AgentRunServiceImplUnitTest {
         void refusedForNow_recordsTheAnswerAndKeepsTheRunQueued(RoutineFireStatus status) {
             UUID runId = UUID.randomUUID();
 
-            service.recordFire(runId, new RoutineFireResult(status, 429, null));
+            service.recordFire(runId, new RoutineFireResult(status, 429, null, null));
 
-            verify(agentRunRepository).recordFire(runId, status, null, NOW);
+            verify(agentRunRepository).recordFire(runId, status, null, null, NOW);
             verify(agentRunRepository, never()).end(any(), any(), any(), any(), any(), any());
             verifyNoInteractions(agentRunTicketReporter);
         }
@@ -962,12 +966,12 @@ class AgentRunServiceImplUnitTest {
             endsNow(run.getId(), AgentRunState.FAILED, AgentRunConstant.REASON_FIRE_UNAUTHORIZED, 1);
             when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.of(ticket));
 
-            service.recordFire(run.getId(), new RoutineFireResult(RoutineFireStatus.UNAUTHORIZED, 401, null));
+            service.recordFire(run.getId(), new RoutineFireResult(RoutineFireStatus.UNAUTHORIZED, 401, null, null));
 
             // The end writes the ticket, so its row is taken before the record takes the run row.
             InOrder order = inOrder(agentTicketLock, agentRunRepository);
             order.verify(agentTicketLock).lock(any(), eq(ticketId));
-            order.verify(agentRunRepository).recordFire(run.getId(), RoutineFireStatus.UNAUTHORIZED, null, NOW);
+            order.verify(agentRunRepository).recordFire(run.getId(), RoutineFireStatus.UNAUTHORIZED, null, null, NOW);
             verify(agentRunTicketReporter).reportEnd(organizationId, agentId, ticketId,
                     String.format(AgentRunConstant.COMMENT_FIRE_UNAUTHORIZED, AgentRunKind.PLAN));
             // The next run would meet the same refused secret, so nothing else is fired.
@@ -984,7 +988,7 @@ class AgentRunServiceImplUnitTest {
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
             endsNow(run.getId(), AgentRunState.FAILED, AgentRunConstant.REASON_FIRE_UNAUTHORIZED, 0);
 
-            service.recordFire(run.getId(), new RoutineFireResult(RoutineFireStatus.UNAUTHORIZED, 401, null));
+            service.recordFire(run.getId(), new RoutineFireResult(RoutineFireStatus.UNAUTHORIZED, 401, null, null));
 
             // The ticket row is locked before the end is tried, but the ticket is neither read nor written.
             verify(agentTicketReader, never()).findLive(any(), any());
@@ -1002,7 +1006,7 @@ class AgentRunServiceImplUnitTest {
             endsNow(run.getId(), AgentRunState.FAILED, AgentRunConstant.REASON_FIRE_UNAUTHORIZED, 1);
             when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.empty());
 
-            service.recordFire(run.getId(), new RoutineFireResult(RoutineFireStatus.UNAUTHORIZED, 401, null));
+            service.recordFire(run.getId(), new RoutineFireResult(RoutineFireStatus.UNAUTHORIZED, 401, null, null));
 
             verifyNoInteractions(agentRunTicketReporter);
         }
@@ -1020,7 +1024,7 @@ class AgentRunServiceImplUnitTest {
             when(agentTicketReader.findLive(organizationId, ticketId))
                     .thenReturn(Optional.of(ticket(AgentTicketStage.IN_PROGRESS, organizationId)));
 
-            service.recordFire(run.getId(), new RoutineFireResult(RoutineFireStatus.UNAUTHORIZED, 401, null));
+            service.recordFire(run.getId(), new RoutineFireResult(RoutineFireStatus.UNAUTHORIZED, 401, null, null));
 
             verify(agentRunTicketReporter).reportEnd(organizationId, agentId, ticketId,
                     String.format(AgentRunConstant.COMMENT_FIRE_UNAUTHORIZED, AgentRunKind.PLAN));
@@ -1475,6 +1479,81 @@ class AgentRunServiceImplUnitTest {
             assertThat(transactional).isNotNull();
             assertThat(transactional.noRollbackFor()).containsExactly(ConflictException.class);
         }
+
+        /** Once the run session is required, another session than the fired one gets KAY_AGW_044 before any lock. */
+        @Test
+        @DisplayName("Once required, another session than the fired one is refused with KAY_AGW_044 before any lock")
+        void anotherSessionThanTheFiredOneWhileRequired_answersConflictAndStartsNothing() {
+            // Arrange
+            // The setting requires the fired session, and the fire of a queued build run started session_01Fired.
+            agentRunProperties.setRequireRunSession(true);
+            AgentRun fired = queuedRun(AgentRunKind.BUILD);
+            fired.setFiredSessionId("session_01Fired");
+
+            // Act and assert: a plan session asks to start it and is refused with KAY_AGW_044.
+            assertThatThrownBy(() -> service.start(agent(), fired.getId(), "cse_01Plan", SESSION_URL, null))
+                    .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
+                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_044"));
+
+            // Assert: no lock was taken and nothing was started.
+            verify(agentRunRepository, never()).lockFires(anyString());
+            verify(agentRunRepository, never()).start(any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                    any(), any());
+            verifyNoInteractions(agentTicketLock);
+        }
+
+        /** While the run session is not required, another session than the fired one starts the run, as before. */
+        @Test
+        @DisplayName("While not required, another session than the fired one starts the run, as before")
+        void anotherSessionThanTheFiredOneWhileNotRequired_startsTheRun() {
+            // Arrange
+            // The fire of a queued plan run started session_01Fired, and the setting is off, its default.
+            AgentRun fired = queuedRun(AgentRunKind.PLAN);
+            fired.setFiredSessionId("session_01Fired");
+            // The ticket is live, assigned to the agent, and its workflow is released.
+            when(agentTicketReader.findLive(organizationId, ticketId))
+                    .thenReturn(Optional.of(ticket(AgentTicketStage.TODO, organizationId, agentId)));
+            workflowsPublished();
+            // The start of the run as cse_01Plan updates the row, which then reads RUNNING.
+            when(agentRunRepository.start(eq(fired.getId()), any(), any(), any(), any(), eq("cse_01Plan"), any(),
+                    any(), any(), any(), any())).thenReturn(1);
+            AgentRun running = run(AgentRunKind.PLAN, AgentRunState.RUNNING);
+            running.setId(fired.getId());
+            when(agentRunRepository.findById(fired.getId())).thenReturn(Optional.of(running));
+
+            // Act: another session asks to start the run.
+            AgentRun startedRun = service.start(agent(), fired.getId(), "cse_01Plan", SESSION_URL, null);
+
+            // Assert: the run is RUNNING.
+            assertThat(startedRun.getState()).isEqualTo(AgentRunState.RUNNING);
+        }
+
+        /** The fired session reporting its id in the cloud form (cse_) starts the run while the check is required. */
+        @Test
+        @DisplayName("Once required, the fired session reporting its id in the cloud form starts the run")
+        void firedSessionInItsCloudForm_startsTheRun() {
+            // Arrange
+            // The setting requires the fired session, and the fire of a queued plan run started session_01Fired.
+            agentRunProperties.setRequireRunSession(true);
+            AgentRun fired = queuedRun(AgentRunKind.PLAN);
+            fired.setFiredSessionId("session_01Fired");
+            // The ticket is live, assigned to the agent, and its workflow is released.
+            when(agentTicketReader.findLive(organizationId, ticketId))
+                    .thenReturn(Optional.of(ticket(AgentTicketStage.TODO, organizationId, agentId)));
+            workflowsPublished();
+            // The start of the run as cse_01Fired updates the row, which then reads RUNNING.
+            when(agentRunRepository.start(eq(fired.getId()), any(), any(), any(), any(), eq("cse_01Fired"), any(),
+                    any(), any(), any(), any())).thenReturn(1);
+            AgentRun running = run(AgentRunKind.PLAN, AgentRunState.RUNNING);
+            running.setId(fired.getId());
+            when(agentRunRepository.findById(fired.getId())).thenReturn(Optional.of(running));
+
+            // Act: the fired session asks to start the run with the id its VM holds.
+            AgentRun startedRun = service.start(agent(), fired.getId(), "cse_01Fired", SESSION_URL, null);
+
+            // Assert: the run is RUNNING.
+            assertThat(startedRun.getState()).isEqualTo(AgentRunState.RUNNING);
+        }
     }
 
     @Nested
@@ -1535,7 +1614,7 @@ class AgentRunServiceImplUnitTest {
          * the ticket row, then stores the link and ends the run SUCCEEDED. The link holds the organization, the ticket,
          * the plan, the run, the repository as the GitHub installation spells it (korurlabs/Sandbox, not the URL's
          * korurlabs/sandbox), the number, GitHub's URL, the head branch and commit, the author and the state OPEN. The
-         * finish answers with the stored run and requests a fire for the agent.
+         * finish answers with the stored run without its session link and requests a fire for the agent.
          */
         @Test
         void finish_buildRunWithPullRequestOfItsBranch_linksThePullRequestAsGithubSpellsTheRepository() {
@@ -1546,12 +1625,13 @@ class AgentRunServiceImplUnitTest {
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
             AgentRunResponse response = new AgentRunResponse(run.getId(), ticketId, agentId, null, AgentRunKind.BUILD,
                     AgentRunState.SUCCEEDED, planId, null, null, false, null, run.getCreatedAt(), null, null, NOW, null, null);
-            when(agentRunMapper.toResponse(run, null, null)).thenReturn(response);
+            when(agentRunMapper.toNextResponse(run, null, null)).thenReturn(response);
 
             AgentRunResponse result = service.finish(agent(), run.getId(),
                     new AgentRunFinishRequest(PULL_REQUEST_URL));
 
             assertThat(result).isEqualTo(response);
+            verify(agentRunMapper, never()).toResponse(any(), any(), any());
             ArgumentCaptor<AgentPullRequest> stored = ArgumentCaptor.forClass(AgentPullRequest.class);
             InOrder order = inOrder(githubClient, agentTicketLock, agentPullRequestRepository, agentRunRepository);
             order.verify(githubClient).getPullRequest(GITHUB_REPOSITORY, NUMBER);
@@ -1775,7 +1855,7 @@ class AgentRunServiceImplUnitTest {
             when(agentRunRepository.endAndClear(run.getId(), AgentRunState.SUCCEEDED, null, null,
                     AgentRunConstant.RUNNING_STATES, NOW)).thenReturn(1);
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
-            when(agentRunMapper.toResponse(run, null, null)).thenReturn(new AgentRunResponse(run.getId(), ticketId,
+            when(agentRunMapper.toNextResponse(run, null, null)).thenReturn(new AgentRunResponse(run.getId(), ticketId,
                     agentId, null, AgentRunKind.BUILD, AgentRunState.SUCCEEDED, planId, null, null, false, null,
                     run.getCreatedAt(), null, null, NOW, null, null));
 
@@ -1800,7 +1880,7 @@ class AgentRunServiceImplUnitTest {
             when(agentRunRepository.endAndClear(run.getId(), AgentRunState.SUCCEEDED, null, null,
                     AgentRunConstant.RUNNING_STATES, NOW)).thenReturn(1);
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
-            when(agentRunMapper.toResponse(run, null, null)).thenReturn(new AgentRunResponse(run.getId(), ticketId,
+            when(agentRunMapper.toNextResponse(run, null, null)).thenReturn(new AgentRunResponse(run.getId(), ticketId,
                     agentId, null, AgentRunKind.BUILD, AgentRunState.SUCCEEDED, planId, null, null, false, null,
                     run.getCreatedAt(), null, null, NOW, null, null));
 
@@ -2013,7 +2093,8 @@ class AgentRunServiceImplUnitTest {
         /**
          * A session's fail of its own RUNNING BUILD run ends the run FAILED with the reason and detail and reports the
          * end on the ticket in the agent's name, with the comment that names the kind, the reason and the session URL.
-         * It answers with the stored run and requests a fire for the agent, whose slot the run freed.
+         * It answers with the stored run without its session link and requests a fire for the agent, whose slot the
+         * run freed.
          */
         @Test
         void fail_runningRun_endsItFailedMovesTheTicketBackAndCommentsInTheAgentsName() {
@@ -2024,12 +2105,13 @@ class AgentRunServiceImplUnitTest {
             when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.of(ticket));
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
             AgentRunResponse response = new AgentRunResponse(run.getId(), ticketId, agentId, null, AgentRunKind.BUILD,
-                    AgentRunState.FAILED, null, SESSION_URL, null, false, REASON, run.getCreatedAt(), null, null, NOW, null, null);
-            when(agentRunMapper.toResponse(run, null, null)).thenReturn(response);
+                    AgentRunState.FAILED, null, null, null, false, REASON, run.getCreatedAt(), null, null, NOW, null, null);
+            when(agentRunMapper.toNextResponse(run, null, null)).thenReturn(response);
 
             AgentRunResponse result = service.fail(agent, run.getId(), new AgentRunFailRequest(REASON, DETAIL));
 
             assertThat(result).isEqualTo(response);
+            verify(agentRunMapper, never()).toResponse(any(), any(), any());
             verify(agentRunTicketReporter).reportEnd(organizationId, agentId, ticketId,
                     String.format(AgentRunConstant.COMMENT_RUN_FAILED, AgentRunKind.BUILD, REASON, SESSION_URL));
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
@@ -2114,7 +2196,7 @@ class AgentRunServiceImplUnitTest {
             when(agentTicketReader.findLive(organizationId, ticketId))
                     .thenReturn(Optional.of(ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId)));
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
-            when(agentRunMapper.toResponse(run, null, null)).thenReturn(new AgentRunResponse(run.getId(), ticketId,
+            when(agentRunMapper.toNextResponse(run, null, null)).thenReturn(new AgentRunResponse(run.getId(), ticketId,
                     agentId, null, AgentRunKind.BUILD, AgentRunState.FAILED, null, SESSION_URL, null, false, REASON,
                     run.getCreatedAt(), null, null, NOW, null, null));
 
@@ -3353,12 +3435,12 @@ class AgentRunServiceImplUnitTest {
         @Test
         void ownPullRequestAnswer_stampsTheAllowanceOnThePullRequest() {
             User caller = agent();
+            AgentPushAllowanceQueryRequest request = pushQuery();
             AgentPushAllowanceResponse answer =
                     new AgentPushAllowanceResponse(true, 2, 10, AgentPushAllowanceReason.OWN_PULL_REQUEST);
-            when(agentRunQueryService.findPushAllowance(caller, "korurlabs/sandbox", "claude/OPS-12"))
-                    .thenReturn(answer);
+            when(agentRunQueryService.findPushAllowance(caller, request)).thenReturn(answer);
 
-            AgentPushAllowanceResponse result = service.allowPush(caller, "korurlabs/sandbox", "claude/OPS-12");
+            AgentPushAllowanceResponse result = service.allowPush(caller, request);
 
             assertThat(result).isSameAs(answer);
             verify(agentPullRequestRepository).recordPushAllowance(organizationId, "korurlabs/sandbox",
@@ -3372,20 +3454,29 @@ class AgentRunServiceImplUnitTest {
         @Test
         void anyOtherAnswer_stampsNothing() {
             User caller = agent();
+            AgentPushAllowanceQueryRequest request = pushQuery();
             for (AgentPushAllowanceReason reason : AgentPushAllowanceReason.values()) {
                 if (reason == AgentPushAllowanceReason.OWN_PULL_REQUEST) {
                     continue;
                 }
                 AgentPushAllowanceResponse answer =
                         new AgentPushAllowanceResponse(reason == AgentPushAllowanceReason.OWN_RUN, 0, 10, reason);
-                when(agentRunQueryService.findPushAllowance(caller, "korurlabs/sandbox", "claude/OPS-12"))
-                        .thenReturn(answer);
+                when(agentRunQueryService.findPushAllowance(caller, request)).thenReturn(answer);
 
-                AgentPushAllowanceResponse result = service.allowPush(caller, "korurlabs/sandbox", "claude/OPS-12");
+                AgentPushAllowanceResponse result = service.allowPush(caller, request);
 
                 assertThat(result).isSameAs(answer);
             }
             verify(agentPullRequestRepository, never()).recordPushAllowance(any(), any(), any(), any(), any());
+        }
+
+        /** The query of a push by session-1 to claude/OPS-12 of korurlabs/sandbox. */
+        private AgentPushAllowanceQueryRequest pushQuery() {
+            AgentPushAllowanceQueryRequest request = new AgentPushAllowanceQueryRequest();
+            request.setRepository("korurlabs/sandbox");
+            request.setBranch("claude/OPS-12");
+            request.setSessionId("session-1");
+            return request;
         }
     }
 

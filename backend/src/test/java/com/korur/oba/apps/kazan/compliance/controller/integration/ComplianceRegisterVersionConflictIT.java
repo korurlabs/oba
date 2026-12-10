@@ -112,19 +112,19 @@ class ComplianceRegisterVersionConflictIT extends AbstractComplianceRegisterIT {
             String riskId = createRisk(tenant, "Leak", assetId);
             // Another admin's edit retitles it to Second and moves it to version 1.
             mockMvc.perform(in(tenant, put(RISKS + "/" + riskId), jwtOf(admin),
-                            riskUpdateBody("Second", idArray(assetId), "[]", "[]", 0)))
+                            riskUpdateBody(tenant, "Second", idArray(assetId), "[]", "[]", 0)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.version").value(1));
 
             // Act
             // The admin sends an edit still based on version 0.
             ResultActions staleEdit = mockMvc.perform(in(tenant, put(RISKS + "/" + riskId), jwtOf(admin),
-                    riskUpdateBody("Stale", idArray(assetId), "[]", "[]", 0)));
+                    riskUpdateBody(tenant, "Stale", idArray(assetId), "[]", "[]", 0)));
             long secondTitleCount = count(
                     "SELECT count(*) FROM kazan.compliance_risks WHERE id = ?::uuid AND title = 'Second'", riskId);
             // The admin reloads and sends an edit based on version 1.
             ResultActions currentEdit = mockMvc.perform(in(tenant, put(RISKS + "/" + riskId), jwtOf(admin),
-                    riskUpdateBody("Third", idArray(assetId), "[]", "[]", 1)));
+                    riskUpdateBody(tenant, "Third", idArray(assetId), "[]", "[]", 1)));
 
             // Assert
             // The stale edit is refused with 409 KAZ_STA_033 naming the risk and the stored version.
@@ -152,19 +152,19 @@ class ComplianceRegisterVersionConflictIT extends AbstractComplianceRegisterIT {
             String riskId = createRisk(tenant, "Leak", firstAssetId);
             // Another admin's edit moves the risk to the second asset and to version 1.
             mockMvc.perform(in(tenant, put(RISKS + "/" + riskId), jwtOf(admin),
-                            riskUpdateBody("Leak", idArray(secondAssetId), "[]", "[]", 0)))
+                            riskUpdateBody(tenant, "Leak", idArray(secondAssetId), "[]", "[]", 0)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.version").value(1));
 
             // Act
             // The admin moves the risk back to the first asset, still based on version 0.
             ResultActions staleEdit = mockMvc.perform(in(tenant, put(RISKS + "/" + riskId), jwtOf(admin),
-                    riskUpdateBody("Leak", idArray(firstAssetId), "[]", "[]", 0)));
+                    riskUpdateBody(tenant, "Leak", idArray(firstAssetId), "[]", "[]", 0)));
             long secondLinkCount = count("SELECT count(*) FROM kazan.compliance_risk_assets WHERE risk_id = ?::uuid "
                     + "AND asset_id = ?::uuid", riskId, secondAssetId);
             // The admin reloads and sends the same move based on version 1.
             ResultActions currentEdit = mockMvc.perform(in(tenant, put(RISKS + "/" + riskId), jwtOf(admin),
-                    riskUpdateBody("Leak", idArray(firstAssetId), "[]", "[]", 1)));
+                    riskUpdateBody(tenant, "Leak", idArray(firstAssetId), "[]", "[]", 1)));
 
             // Assert
             // The stale edit is refused with 409 KAZ_STA_033 naming the stored version.

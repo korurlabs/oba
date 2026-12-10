@@ -22,6 +22,7 @@ import type {
   LegalEntityListItem,
   LegalEntityRequest,
   MemberGithubLoginRequest,
+  OrganizationMemberUpdateRequest,
   OrganizationMemberRow,
 } from "../schemas";
 
@@ -83,6 +84,19 @@ export async function updateMemberGithubLogin(
 ) {
   const res = await api.patch<ApiResponse<OrganizationMemberRow>>(
     API_ROUTES.organizationMembers.githubLogin(organizationId, userId),
+    data,
+  );
+  return res.data;
+}
+
+/** Updates the member's membership of this organization only; today that is its positions. */
+export async function updateMember(
+  organizationId: string,
+  userId: string,
+  data: OrganizationMemberUpdateRequest,
+) {
+  const res = await api.put<ApiResponse<OrganizationMemberRow>>(
+    API_ROUTES.organizationMembers.detail(organizationId, userId),
     data,
   );
   return res.data;

@@ -38,6 +38,7 @@ import {
 import type { OrganizationMemberRow } from "../schemas";
 import { CreateInvitationDialog } from "./create-organization-invitation-dialog";
 import { MemberGithubLoginDialog } from "./member-github-login-dialog";
+import { MemberPositionsDialog } from "./member-positions-dialog";
 
 interface MembersTabProps {
   organizationId: string;
@@ -48,7 +49,8 @@ interface MembersTabProps {
  * The people of the organization, with a search on name and email and role
  * and status filters in the URL; the API answers with every member, so the
  * list is narrowed here. Every member reads and searches the list; only an
- * OWNER or ADMIN invites, edits, sets GitHub logins and removes.
+ * OWNER or ADMIN invites, edits, sets GitHub logins and positions and
+ * removes.
  */
 export function MembersTab({ organizationId, canEdit }: MembersTabProps) {
   const t = useTranslations("organization");
@@ -79,6 +81,9 @@ export function MembersTab({ organizationId, canEdit }: MembersTabProps) {
   // The last person the login dialog was opened for, kept while the dialog
   // closes so its content does not vanish under the closing animation.
   const [githubLoginUserId, setGithubLoginUserId] = useState<string | null>(null);
+  const [positionOpen, setPositionOpen] = useState(false);
+  // The last person the position dialog was opened for, kept the same way.
+  const [positionUserId, setPositionUserId] = useState<string | null>(null);
 
   const members = useMemo(
     () => filterMembers(membersResponse?.data ?? [], filters),
@@ -88,6 +93,8 @@ export function MembersTab({ organizationId, canEdit }: MembersTabProps) {
   // last refetch returned it.
   const githubLoginMember =
     membersResponse?.data?.find((member) => member.userId === githubLoginUserId) ?? null;
+  const positionMember =
+    membersResponse?.data?.find((member) => member.userId === positionUserId) ?? null;
 
   // The handlers are dependencies of the column memo. A new identity rebuilds
   // every column and remounts every cell, which closes an open row menu or
@@ -122,6 +129,11 @@ export function MembersTab({ organizationId, canEdit }: MembersTabProps) {
     setGithubLoginOpen(true);
   }, []);
 
+  const handleEditPosition = useCallback((member: OrganizationMemberRow) => {
+    setPositionUserId(member.userId);
+    setPositionOpen(true);
+  }, []);
+
   const columns = useMemberColumns({
     canEdit,
     currentUserId,
@@ -132,6 +144,7 @@ export function MembersTab({ organizationId, canEdit }: MembersTabProps) {
     onStatusChange: handleStatusChange,
     onRemove: handleRemove,
     onEditGithubLogin: handleEditGithubLogin,
+    onEditPosition: handleEditPosition,
     isUpdating: isUpdatingRole || isUpdatingStatus,
     isRemoving,
   });
@@ -225,6 +238,15 @@ export function MembersTab({ organizationId, canEdit }: MembersTabProps) {
           member={githubLoginMember}
           open={githubLoginOpen}
           onOpenChange={setGithubLoginOpen}
+        />
+      )}
+
+      {canEdit && (
+        <MemberPositionsDialog
+          organizationId={organizationId}
+          member={positionMember}
+          open={positionOpen}
+          onOpenChange={setPositionOpen}
         />
       )}
     </div>

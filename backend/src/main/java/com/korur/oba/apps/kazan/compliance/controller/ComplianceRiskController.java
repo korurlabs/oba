@@ -33,6 +33,7 @@ import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceRiskCon
 import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceRiskControllerResponseConstant;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskQueryRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskReviewCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskListResponse;
@@ -106,8 +107,10 @@ public class ComplianceRiskController {
             + "controls, the requirements those controls meet and vulnerabilities, by score descending then number "
             + "unless sortBy says otherwise. Optional filters, combined: search matches the key or the title, "
             + "partial and case ignored; key keeps the one risk with exactly that key, case ignored; status; "
-            + "treatment; approval; ownerRole, exact and case ignored; assetId, controlId and vulnerabilityId "
-            + "keep the risks linked to it; requirementId keeps the risks with a linked control that meets it")
+            + "treatment; approval; ownerId keeps the risks that member owns; assetId, controlId and vulnerabilityId "
+            + "keep the risks linked to it; requirementId keeps the risks with a linked control that meets it; "
+            + "reviewOverdue true keeps the risks whose nextReviewOn is null or before today (Istanbul business "
+            + "day), false the others. Each row carries reviewOverdue by the same rule")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
@@ -278,6 +281,63 @@ public class ComplianceRiskController {
                 ComplianceRiskControllerLogConstant.RISK_UPDATE_COMPLETED);
 
         return ResponseUtil.ok(ComplianceRiskControllerResponseConstant.RESPONSE_RISK_UPDATED, response);
+    }
+
+    /**
+     * Purpose:
+     * Records a review of a risk by its owners and applies it to the risk.
+     *
+     * Bigger picture:
+     * ISO/IEC 27001 asks for a dated record of the owners' approval of the treatment plan and acceptance of the
+     * residual risk, and for reassessment at planned intervals. A review is append-only and sets the risk's last and
+     * next review days; an approving outcome approves the risk on the review day. It is checked against the risk's
+     * version like an edit. The work is done by {@link ComplianceRiskService#reviewRisk}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @param user the admin who records the review
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param riskId the reviewed risk
+     * @param request the review and the risk version it is based on
+     * @return the reviewed risk with its new version and review history, wrapped in the standard response
+     */
+    @PostMapping("/{riskId}/reviews")
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Review risk", description = "Records a review of a risk: reviewedOn, outcome, note, "
+            + "reviewerIds (empty means the caller) and nextReviewOn, with the risk version read. Sets the risk's "
+            + "lastReviewedOn and nextReviewOn; APPROVED and RESIDUAL_ACCEPTED also approve the risk on reviewedOn "
+            + "with the reviewers as approvers. Reviews are never changed or deleted; organization admins only")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "201", description = "Resource created successfully"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
+                    + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
+                    + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "404", description = "Risk not found or of another organization "
+                    + "(KAZ_NOT_026)"),
+            @ApiResponse(responseCode = "409", description = "The risk changed since the client read it "
+                    + "(KAZ_STA_033, error values carry the stored version)"),
+            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as no version, "
+                    + "a blank note or more than 10 reviewers; a review day in the future (KAZ_VAL_097); a next "
+                    + "review not after the review day or more than 24 months after it (KAZ_VAL_098); a reviewer "
+                    + "who is no active member of the organization (KAZ_VAL_099, error values name the reviewerIds)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<ComplianceRiskDetailResponse>> reviewRisk(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID riskId,
+            @RequestBody @Valid ComplianceRiskReviewCreateRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ComplianceRiskControllerLogConstant.RISK_REVIEW_REQUEST);
+
+        ComplianceRiskDetailResponse response = riskService.reviewRisk(user, organizationId, riskId, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ComplianceRiskControllerLogConstant.RISK_REVIEW_COMPLETED);
+
+        return ResponseUtil.created(ComplianceRiskControllerResponseConstant.RESPONSE_RISK_REVIEWED, response);
     }
 
     /**

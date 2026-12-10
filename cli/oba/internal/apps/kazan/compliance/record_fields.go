@@ -9,7 +9,8 @@ import (
 )
 
 // The request schemas of the compliance records: the body of each record's POST, and of its PUT,
-// which replaces every field and link set and carries the version the change is based on.
+// which replaces every field and link set and carries the version the change is based on. A risk
+// review is a POST under the risk that also carries the risk's version.
 const (
 	controlCreateSchema  = "ComplianceControlCreateRequest"
 	controlUpdateSchema  = "ComplianceControlUpdateRequest"
@@ -17,6 +18,7 @@ const (
 	assetUpdateSchema    = "ComplianceAssetUpdateRequest"
 	riskCreateSchema     = "ComplianceRiskCreateRequest"
 	riskUpdateSchema     = "ComplianceRiskUpdateRequest"
+	riskReviewSchema     = "ComplianceRiskReviewCreateRequest"
 	evidenceCreateSchema = "ComplianceEvidenceCreateRequest"
 	evidenceUpdateSchema = "ComplianceEvidenceUpdateRequest"
 	policyCreateSchema   = "CompliancePolicyCreateRequest"
@@ -40,6 +42,7 @@ var (
 	AssetUpdateFields    = schemaFields(assetUpdateSchema)
 	RiskCreateFields     = schemaFields(riskCreateSchema)
 	RiskUpdateFields     = schemaFields(riskUpdateSchema)
+	RiskReviewFields     = schemaFields(riskReviewSchema)
 	EvidenceCreateFields = schemaFields(evidenceCreateSchema)
 	EvidenceUpdateFields = schemaFields(evidenceUpdateSchema)
 	PolicyCreateFields   = schemaFields(policyCreateSchema)

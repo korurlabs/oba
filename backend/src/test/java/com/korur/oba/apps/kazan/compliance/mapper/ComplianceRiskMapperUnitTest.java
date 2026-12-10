@@ -24,6 +24,7 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryRe
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskListResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskOwnerResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskVulnerabilityResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
@@ -36,6 +37,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
 import com.korur.oba.apps.kazan.vulnerability.enums.VulnerabilitySeverity;
 import com.korur.oba.apps.kazan.vulnerability.enums.VulnerabilityStatus;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
 
 /**
  * Purpose:
@@ -58,6 +60,9 @@ class ComplianceRiskMapperUnitTest {
     // The generated mapper needs no Spring context, so the test builds it directly.
     private final ComplianceRiskMapper riskMapper = new ComplianceRiskMapperImpl();
 
+    // The member who owns the risks of the requests.
+    private static final UUID OWNER_ID = UUID.fromString("0e1f2a3b-4c5d-4e6f-9a7b-8c9d0e1f2a3b");
+
     /**
      * Purpose:
      * Builds an open draft risk request with likelihood 4, impact 3, padded texts and one asset.
@@ -79,7 +84,7 @@ class ComplianceRiskMapperUnitTest {
     private static ComplianceRiskCreateRequest aRiskCreateRequest(String title, String category,
                                                                   ComplianceRiskTreatment treatment,
                                                                   String justification) {
-        return new ComplianceRiskCreateRequest(title, category, "   ", "  CTO  ", 4, 3, treatment, "  plan  ",
+        return new ComplianceRiskCreateRequest(title, category, "   ", OWNER_ID, 4, 3, treatment, "  plan  ",
                 ComplianceRiskLevel.LOW, ComplianceRiskStatus.OPEN, ComplianceRiskApproval.DRAFT, null, "  ",
                 justification, List.of(UUID.randomUUID()));
     }
@@ -104,7 +109,7 @@ class ComplianceRiskMapperUnitTest {
      * @return the {@link ComplianceRiskUpdateRequest}
      */
     private static ComplianceRiskUpdateRequest aRiskUpdateRequest(String title, String category, long version) {
-        return new ComplianceRiskUpdateRequest(title, category, null, "  CTO  ", 4, 3, ComplianceRiskTreatment.REDUCTION,
+        return new ComplianceRiskUpdateRequest(title, category, null, OWNER_ID, 4, 3, ComplianceRiskTreatment.REDUCTION,
                 "  plan  ", ComplianceRiskLevel.LOW, ComplianceRiskStatus.OPEN, ComplianceRiskApproval.DRAFT, null, "  ",
                 null, List.of(UUID.randomUUID()), List.of(UUID.randomUUID()), List.of(UUID.randomUUID()), version);
     }
@@ -231,6 +236,7 @@ class ComplianceRiskMapperUnitTest {
             assertThat(newRisk.getTreatmentPlan()).isEqualTo("  plan  ");
             assertThat(newRisk.getLikelihood()).isEqualTo(4);
             assertThat(newRisk.getImpact()).isEqualTo(3);
+            assertThat(newRisk.getOwnerId()).isEqualTo(OWNER_ID);
         }
 
         @Test
@@ -298,7 +304,7 @@ class ComplianceRiskMapperUnitTest {
             UUID controlId = UUID.randomUUID();
             UUID vulnerabilityId = UUID.randomUUID();
             ComplianceRisk risk = ComplianceRisk.builder().id(UUID.randomUUID()).number(7).key("KRSK-07")
-                    .title("Token leak").ownerRole("CTO").likelihood(3).impact(4).score(12)
+                    .title("Token leak").ownerId(OWNER_ID).likelihood(3).impact(4).score(12)
                     .treatment(ComplianceRiskTreatment.REDUCTION).status(ComplianceRiskStatus.OPEN)
                     .approval(ComplianceRiskApproval.DRAFT).build();
             ComplianceAssetSummaryResponse threatenedAsset = new ComplianceAssetSummaryResponse(assetId, "KAST-03",
@@ -309,9 +315,11 @@ class ComplianceRiskMapperUnitTest {
                     anOpenHeapOverflowLink(risk.getId(), vulnerabilityId), VulnerabilitySeverity.CRITICAL);
 
             // Act: the register row of the risk is built with a high level.
-            ComplianceRiskListResponse riskRow = riskMapper.toListResponse(risk, null, ComplianceRiskLevel.HIGH,
+            ComplianceRiskListResponse riskRow = riskMapper.toListResponse(risk, null,
+                    riskMapper.toOwnerResponse(OWNER_ID, null),
+                    List.of(OrganizationMemberPosition.CISO, OrganizationMemberPosition.DPO), ComplianceRiskLevel.HIGH,
                     List.of(threatenedAsset), List.of(anAccessControlRequirementLink(risk.getId(), requirementId)),
-                    List.of(treatingControl), List.of(linkedVulnerability));
+                    List.of(treatingControl), List.of(linkedVulnerability), true);
 
             // Assert: the score, level and every link are shown, and the editor fields are empty.
             assertThat(riskRow.score()).isEqualTo(12);
@@ -324,6 +332,42 @@ class ComplianceRiskMapperUnitTest {
             assertThat(riskRow.vulnerabilities()).containsExactly(linkedVulnerability);
             assertThat(riskRow.updatedById()).isNull();
             assertThat(riskRow.updatedByFirstName()).isNull();
+            assertThat(riskRow.reviewOverdue()).isTrue();
+            assertThat(riskRow.owner().id()).isEqualTo(OWNER_ID);
+            assertThat(riskRow.ownerPositions())
+                    .containsExactly(OrganizationMemberPosition.CISO, OrganizationMemberPosition.DPO);
+        }
+    }
+
+    @Nested
+    @DisplayName("Describing the owner of a risk")
+    class ToOwnerResponse {
+
+        @Test
+        @DisplayName("The owner is shown with the id stored on the risk and the names of the user behind it")
+        void foundOwner_isShownWithNames() {
+            // Arrange: Ada owns the risk.
+            User owner = anEditor("Ada", "Lovelace");
+
+            // Act: the owner is described.
+            ComplianceRiskOwnerResponse riskOwner = riskMapper.toOwnerResponse(owner.getId(), owner);
+
+            // Assert: the id and names are shown.
+            assertThat(riskOwner.id()).isEqualTo(owner.getId());
+            assertThat(riskOwner.firstName()).isEqualTo("Ada");
+            assertThat(riskOwner.lastName()).isEqualTo("Lovelace");
+        }
+
+        @Test
+        @DisplayName("An owner whose user is gone keeps the stored id and shows no name")
+        void missingOwner_keepsTheIdWithoutNames() {
+            // Act: the owner is described without a user.
+            ComplianceRiskOwnerResponse riskOwner = riskMapper.toOwnerResponse(OWNER_ID, null);
+
+            // Assert: the id stays and the names are empty.
+            assertThat(riskOwner.id()).isEqualTo(OWNER_ID);
+            assertThat(riskOwner.firstName()).isNull();
+            assertThat(riskOwner.lastName()).isNull();
         }
     }
 
@@ -386,8 +430,8 @@ class ComplianceRiskMapperUnitTest {
 
             // Act: the detail of the risk is built.
             ComplianceRiskDetailResponse riskDetail = riskMapper.toDetailResponse(risk, editor,
-                    ComplianceRiskLevel.LOW, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(),
-                    List.of());
+                    riskMapper.toOwnerResponse(editor.getId(), editor), List.of(), ComplianceRiskLevel.LOW,
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), false, List.of());
 
             // Assert: the editor and the version are shown.
             assertThat(riskDetail.updatedById()).isEqualTo(editor.getId());
@@ -405,9 +449,10 @@ class ComplianceRiskMapperUnitTest {
             ComplianceRisk risk = ComplianceRisk.builder().id(UUID.randomUUID()).build();
 
             // Act: the detail of the risk is built with those IDs.
-            ComplianceRiskDetailResponse riskDetail = riskMapper.toDetailResponse(risk, null, ComplianceRiskLevel.LOW,
+            ComplianceRiskDetailResponse riskDetail = riskMapper.toDetailResponse(risk, null,
+                    riskMapper.toOwnerResponse(OWNER_ID, null), List.of(), ComplianceRiskLevel.LOW,
                     List.of(), List.of(), List.of(), List.of(), List.of(firstId, secondId), List.of(secondId),
-                    List.of());
+                    List.of(), false, List.of());
 
             // Assert: the IDs keep the caller's order and the empty list stays an empty list.
             assertThat(riskDetail.assetIds()).containsExactly(firstId, secondId);

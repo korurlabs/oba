@@ -112,6 +112,40 @@ class RunbookValidatorUnitTest {
     }
 
     @Nested
+    @DisplayName("Locking one runbook of the organization for an edit")
+    class EnsureRunbookExistsForUpdate {
+
+        @Test
+        @DisplayName("A runbook of the organization is returned from the locked lookup")
+        void runbookOfTheOrganization_isReturnedLocked() {
+            // Arrange: the organization owns the runbook, answered by the locked lookup.
+            Runbook storedRunbook = storedRunbookAtVersion(0);
+            when(runbookRepository.findByIdAndOrganizationIdForUpdate(runbookId, organizationId))
+                    .thenReturn(Optional.of(storedRunbook));
+
+            // Act: an edit locks the runbook.
+            Runbook foundRunbook = validator.ensureRunbookExistsForUpdate(organizationId, runbookId);
+
+            // Assert: the stored runbook comes back.
+            assertThat(foundRunbook).isSameAs(storedRunbook);
+        }
+
+        @Test
+        @DisplayName("A runbook the organization does not own reads as missing under the lock too")
+        void runbookOfAnotherOrganization_readsAsMissing() {
+            // Arrange: the organization has no live runbook with the ID.
+            when(runbookRepository.findByIdAndOrganizationIdForUpdate(runbookId, organizationId))
+                    .thenReturn(Optional.empty());
+
+            // Act and Assert: the lookup answers not found with the runbook code.
+            assertThatThrownBy(() -> validator.ensureRunbookExistsForUpdate(organizationId, runbookId))
+                    .isInstanceOf(NotFoundException.class)
+                    .satisfies(exception -> assertThat(codeOf(exception))
+                            .isEqualTo(ExceptionDomainKazanError.NOT_RUNBOOK_FOUND.getCode()));
+        }
+    }
+
+    @Nested
     @DisplayName("Checking the version an update is based on")
     class EnsureVersion {
 

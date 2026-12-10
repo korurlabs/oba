@@ -43,6 +43,34 @@ export const AppGrantTargetTypeSchema = z.enum(["USER", "GROUP"]);
 export type AppGrantTargetType = z.infer<typeof AppGrantTargetTypeSchema>;
 export const AppGrantTargetType = AppGrantTargetTypeSchema.enum;
 
+/**
+ * A position a person holds in an organization, chosen from a fixed list so
+ * that every app can read it and Kazan can keep an internal auditor out of
+ * the risks they must judge independently. The backend lists a member's
+ * positions in this order.
+ */
+export const MemberPositionSchema = z.enum([
+  "CEO",
+  "CTO",
+  "COO",
+  "CFO",
+  "CISO",
+  "DPO",
+  "INTERNAL_AUDITOR",
+  "ENGINEERING_MANAGER",
+  "SOFTWARE_ENGINEER",
+  "DEVOPS_ENGINEER",
+  "SECURITY_ENGINEER",
+  "PRODUCT_MANAGER",
+  "DESIGNER",
+  "SALES_MANAGER",
+  "HR_MANAGER",
+  "OFFICE_MANAGER",
+  "CONSULTANT",
+]);
+export type MemberPosition = z.infer<typeof MemberPositionSchema>;
+export const MemberPosition = MemberPositionSchema.enum;
+
 // ── Request Schemas ─────────────────────────────────────────────────
 
 /**

@@ -32,6 +32,7 @@ import com.korur.oba.apps.kaya.agentwork.dto.internal.FileScopeOverlapInternal;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentRunFireClaim;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentRunFireText;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPlanSubmitRequest;
+import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPushAllowanceQueryRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFailRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFinishRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionResponse;
@@ -365,7 +366,8 @@ public class AgentRunServiceImpl implements AgentRunService {
             agentRunRepository.findById(runId)
                     .ifPresent((AgentRun run) -> lockTicketBeforeItsRuns(run.getOrganizationId(), run.getTicketId()));
         }
-        agentRunRepository.recordFire(runId, result.status(), result.sessionUrl(), Instant.now(clock));
+        agentRunRepository.recordFire(runId, result.status(), result.sessionId(), result.sessionUrl(),
+                Instant.now(clock));
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.RUN_FIRE_RECORDED,
                 runId, result.status(), result.httpStatus());
         if (refused) {
@@ -397,6 +399,9 @@ public class AgentRunServiceImpl implements AgentRunService {
             throw agentRunValidator.notQueued(run);
         }
         agentRunValidator.ensureNotWaiting(run);
+        // Every session of the agent holds the same token, so only the session the fire started may take the run,
+        // once the setting requires it.
+        agentRunValidator.ensureStartedByFiredSession(agent, run, sessionId, agentRunProperties.isRequireRunSession());
 
         agentRunRepository.lockFires(AgentRunConstant.FIRE_LOCK_KEY_PREFIX + agent.getId());
         boolean ticketLive = agentTicketLock.lock(organizationId, run.getTicketId());
@@ -582,7 +587,7 @@ public class AgentRunServiceImpl implements AgentRunService {
             agentPlanReader.findLatest(run.getTicketId())
                     .ifPresent((AgentPlanVersionView plan) -> queueDecision(plan, false));
         }
-        return responseOf(run);
+        return buildResponseWithoutSessionLink(run);
     }
 
     @Override
@@ -598,7 +603,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         String sessionUrl = run.getSessionUrl() == null ? AgentRunConstant.NO_SESSION_URL : run.getSessionUrl();
         reportFailure(run, String.format(AgentRunConstant.COMMENT_RUN_FAILED, run.getKind(), request.reason(),
                 sessionUrl));
-        return responseOf(run);
+        return buildResponseWithoutSessionLink(run);
     }
 
     @Override
@@ -673,14 +678,14 @@ public class AgentRunServiceImpl implements AgentRunService {
 
     @Override
     @Transactional
-    public AgentPushAllowanceResponse allowPush(User agent, String repository, String branch) {
-        AgentPushAllowanceResponse answer = agentRunQueryService.findPushAllowance(agent, repository, branch);
+    public AgentPushAllowanceResponse allowPush(User agent, AgentPushAllowanceQueryRequest request) {
+        AgentPushAllowanceResponse answer = agentRunQueryService.findPushAllowance(agent, request);
         // A push allowed onto the agent's own open pull request is stamped on that pull request, so the head
         // move the push brings finds an allowance given since the move before it. The other answers stamp
         // nothing: they refuse the push, or no agent pull request is open on the branch yet.
         if (answer.reason() == AgentPushAllowanceReason.OWN_PULL_REQUEST) {
-            agentPullRequestRepository.recordPushAllowance(agent.getAgentDetail().getOrganizationId(), repository,
-                    branch, AgentPullRequestState.OPEN, Instant.now(clock));
+            agentPullRequestRepository.recordPushAllowance(agent.getAgentDetail().getOrganizationId(),
+                    request.getRepository(), request.getBranch(), AgentPullRequestState.OPEN, Instant.now(clock));
         }
         return answer;
     }
@@ -996,6 +1001,18 @@ public class AgentRunServiceImpl implements AgentRunService {
         AgentRun stored = agentRunValidator.ensureRunFound(agentRunRepository.findById(run.getId()), run.getId(),
                 run.getOrganizationId());
         return agentRunMapper.toResponse(stored, runAgentReader.agentNameOf(stored),
+                agentRunSessionLinker.sessionOf(stored));
+    }
+
+    /**
+     * The run as stored now, for the session that ended it. Any session of the agent may end any of its running
+     * runs with the shared machine token, so the answer leaves out the session link, which names the session
+     * the run's fire started.
+     */
+    private AgentRunResponse buildResponseWithoutSessionLink(AgentRun run) {
+        AgentRun stored = agentRunValidator.ensureRunFound(agentRunRepository.findById(run.getId()), run.getId(),
+                run.getOrganizationId());
+        return agentRunMapper.toNextResponse(stored, runAgentReader.agentNameOf(stored),
                 agentRunSessionLinker.sessionOf(stored));
     }
 
