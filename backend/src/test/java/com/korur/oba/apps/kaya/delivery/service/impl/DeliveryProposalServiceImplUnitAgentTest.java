@@ -41,6 +41,7 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
@@ -79,6 +80,7 @@ class DeliveryProposalServiceImplUnitAgentTest {
     @Mock
     private KayaUserQueryService kayaUserQueryService;
 
+    private DeliveryValidator deliveryValidator;
     private DeliveryProposalServiceImpl service;
     private final UUID organizationId = UUID.randomUUID();
     private final UUID userId = UUID.randomUUID();
@@ -87,10 +89,11 @@ class DeliveryProposalServiceImplUnitAgentTest {
     @BeforeEach
     void setUp() {
         LoggingService loggingService = new LoggingService();
+        deliveryValidator = mock(DeliveryValidator.class);
         service = new DeliveryProposalServiceImpl(deliveryQueryService, releaseQueryService, packQueryService,
                 versionService, versionQueryService, validationQueryService, deliveryMapper,
                 new DeliveryProposalProperties("https://kaya.test/"), kayaUserQueryService,
-                new AgentValidator(mock(UserQueryService.class), loggingService), mock(DeliveryValidator.class),
+                new AgentValidator(mock(UserQueryService.class), loggingService), deliveryValidator,
                 loggingService);
         principal = new MachinePrincipal(organizationId, userId, UUID.randomUUID(), UUID.randomUUID(), "runner");
     }
@@ -124,6 +127,7 @@ class DeliveryProposalServiceImplUnitAgentTest {
         when(releaseQueryService.getEntityByNumber(organizationId, repositoryId, RELEASE_NUMBER)).thenReturn(
                 Release.builder().id(UUID.randomUUID()).repositoryId(repositoryId).number(RELEASE_NUMBER)
                         .manifest(List.of(entry)).build());
+        when(deliveryValidator.ensureProposalChangesOnlyOnePack(any(), any(), any())).thenReturn(packId);
         when(packQueryService.getEntityById(organizationId, packId)).thenReturn(
                 Pack.builder().id(packId).organizationId(organizationId).name("shared").build());
         VersionResponse version = mock(VersionResponse.class);

@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
@@ -150,69 +151,104 @@ class DeliveryProposalServiceImplUnitTest {
         return version;
     }
 
+    /** The validator finds that the proposal changes this one pack only. */
+    private void aProposalThatChangesOnly(UUID packId) {
+        when(deliveryValidator.ensureProposalChangesOnlyOnePack(eq(principal.machineId()), any(), any()))
+                .thenReturn(packId);
+    }
+
     @Nested
+    @DisplayName("Proposing files to the pack that delivered them")
     class Propose {
 
         @Test
-        void deliveredPathOfAPack_proposesToThePack() {
+        @DisplayName("A file a pack delivered goes to that pack, with the review page of the new version")
+        void fileAPackDelivered_goesToThatPack() {
+            // Arrange: pack shared delivered the rule.
             UUID packId = UUID.randomUUID();
             releaseDelivering(entry(".agents/rules/backend.md", packId));
+            when(deliveryValidator.ensureProposalChangesOnlyOnePack(eq(principal.machineId()), any(),
+                    eq(Map.of(".agents/rules/backend.md", packId)))).thenReturn(packId);
             when(packQueryService.getEntityById(organizationId, packId)).thenReturn(
                     Pack.builder().id(packId).organizationId(organizationId).name("shared").build());
             VersionResponse version = version();
             when(versionService.propose(eq(userId), eq(organizationId), eq(packId), anyMap(), anyList(),
                     eq(REASON))).thenReturn(version);
-
             String reviewUrl = "https://kaya.test/changes/" + version.id();
 
+            // Act: the member proposes the rule.
             service.propose(principal, request(".agents/rules/backend.md"));
 
+            // Assert: the proposal names pack shared and links to its review page.
             verify(deliveryMapper).toProposalResponse(eq(version), eq("shared"), eq(RELEASE_NUMBER), eq(reviewUrl));
         }
 
         @Test
-        void newPathWithTwoRootPacksOfTheSameDepth_throwsWithBothAsCandidates() {
+        @DisplayName("A new file at the repository root hands every deepest root pack to the validator as a candidate")
+        void newFileWithTwoRootPacksOfTheSameDepth_handsBothToTheValidator() {
+            // Arrange: two sibling packs at the root, each with a chain of one pack.
             UUID first = UUID.randomUUID();
             UUID second = UUID.randomUUID();
             releaseComposing(first, second);
             when(packQueryService.getChain(eq(organizationId), any())).thenReturn(List.of(Pack.builder().build()));
+            // The validator refuses two candidates.
+            when(deliveryValidator.ensureOnlyOneRootPackReceivesNewFilesAtTheRepositoryRoot(organizationId,
+                    repositoryId, true, List.of(first, second))).thenThrow(new ValidationException(
+                    ExceptionDomainKayaError.DELIVERY_PROPOSAL_SPANS_OWNERS, Map.of()));
 
-            ValidationException exception = assertThrows(ValidationException.class,
+            // Act: the member proposes a new rule at the root.
+            ValidationException refusal = assertThrows(ValidationException.class,
                     () -> service.propose(principal, request(".agents/rules/new.md")));
 
-            assertEquals("KAY_CFG_019", exception.getErrorCode());
-            assertEquals(List.of(first.toString(), second.toString()), exception.getErrorValues().get("candidates"));
+            // Assert: the refusal is KAY_CFG_019, and nothing goes to review.
+            assertEquals("KAY_CFG_019", refusal.getErrorCode());
             verify(versionService, never()).propose(any(), any(), any(), anyMap(), anyList(), any());
         }
 
         @Test
-        void newPath_proposesToTheDeepestRootPack() {
+        @DisplayName("A new file at the repository root goes to the deepest root pack")
+        void newFileAtTheRoot_goesToTheDeepestRootPack() {
+            // Arrange: child sits below parent, both at the root.
             UUID parent = UUID.randomUUID();
             UUID child = UUID.randomUUID();
             releaseComposing(parent, child);
             when(packQueryService.getChain(organizationId, parent)).thenReturn(List.of(Pack.builder().id(parent).build()));
             when(packQueryService.getChain(organizationId, child)).thenReturn(List.of(Pack.builder().id(parent).build(),
                     Pack.builder().id(child).build()));
+            when(deliveryValidator.ensureOnlyOneRootPackReceivesNewFilesAtTheRepositoryRoot(organizationId,
+                    repositoryId, true, List.of(child))).thenReturn(child);
+            when(deliveryValidator.ensureProposalChangesOnlyOnePack(eq(principal.machineId()), any(),
+                    eq(Map.of(".agents/rules/new.md", child)))).thenReturn(child);
             when(packQueryService.getEntityById(organizationId, child)).thenReturn(
                     Pack.builder().id(child).organizationId(organizationId).name("child").build());
             VersionResponse version = version();
             when(versionService.propose(eq(userId), eq(organizationId), eq(child), anyMap(), anyList(),
                     eq(REASON))).thenReturn(version);
 
+            // Act: the member proposes a new rule at the root.
             service.propose(principal, request(".agents/rules/new.md"));
 
+            // Assert: the draft goes to the child, the deeper pack.
             verify(versionService).propose(eq(userId), eq(organizationId), eq(child), anyMap(), anyList(), eq(REASON));
         }
 
         @Test
-        void pathsOfTwoOwners_throwsProposalSpansSets() {
-            releaseDelivering(entry(".agents/rules/a.md", UUID.randomUUID()), entry(".agents/rules/b.md",
-                    UUID.randomUUID()));
+        @DisplayName("Files of two packs are handed to the validator, which refuses a proposal for several packs")
+        void filesOfTwoPacks_areRefusedBeforeAnythingGoesToReview() {
+            // Arrange: two packs delivered one rule each.
+            UUID packA = UUID.randomUUID();
+            UUID packB = UUID.randomUUID();
+            releaseDelivering(entry(".agents/rules/a.md", packA), entry(".agents/rules/b.md", packB));
+            when(deliveryValidator.ensureProposalChangesOnlyOnePack(eq(principal.machineId()), any(),
+                    eq(Map.of(".agents/rules/a.md", packA, ".agents/rules/b.md", packB)))).thenThrow(
+                    new ValidationException(ExceptionDomainKayaError.DELIVERY_PROPOSAL_SPANS_OWNERS, Map.of()));
 
-            ValidationException exception = assertThrows(ValidationException.class,
+            // Act: the member proposes both rules.
+            ValidationException refusal = assertThrows(ValidationException.class,
                     () -> service.propose(principal, request(".agents/rules/a.md", ".agents/rules/b.md")));
 
-            assertEquals("KAY_CFG_019", exception.getErrorCode());
+            // Assert: the refusal is KAY_CFG_019, and nothing goes to review.
+            assertEquals("KAY_CFG_019", refusal.getErrorCode());
             verify(versionService, never()).propose(any(), any(), any(), anyMap(), anyList(), any());
         }
     }
@@ -229,6 +265,7 @@ class DeliveryProposalServiceImplUnitTest {
             UUID korur = UUID.randomUUID();
             UUID oba = UUID.randomUUID();
             releaseDelivering(entry(".agents/rules/backend.md", korur));
+            aProposalThatChangesOnly(oba);
             when(packQueryService.getEntityById(organizationId, oba)).thenReturn(
                     Pack.builder().id(oba).organizationId(organizationId).name("oba").build());
             VersionResponse version = version();
@@ -255,6 +292,7 @@ class DeliveryProposalServiceImplUnitTest {
             UUID korur = UUID.randomUUID();
             ReleaseEntry entry = entry(".agents/rules/backend.md", korur);
             releaseDelivering(entry);
+            aProposalThatChangesOnly(korur);
             when(packQueryService.getEntityById(organizationId, korur)).thenReturn(
                     Pack.builder().id(korur).organizationId(organizationId).name("korur").build());
             DeliveredFile manifestState = new DeliveredFile("a".repeat(64), FileMode.FILE, null);
@@ -285,6 +323,7 @@ class DeliveryProposalServiceImplUnitTest {
         void setUp() {
             packId = UUID.randomUUID();
             versionId = UUID.randomUUID();
+            aProposalThatChangesOnly(packId);
             when(packQueryService.getEntityById(organizationId, packId)).thenReturn(
                     Pack.builder().id(packId).organizationId(organizationId).name("shared").build());
         }
