@@ -35,7 +35,7 @@ func Move(c *client.Client, path, to string, position *int) (client.KalkanPageDe
 			return client.KalkanPageDetail{}, err
 		}
 		in.ParentID = &target.ID
-		in.Position = childCount(tree, target.ID, moved.ID)
+		in.Position = nextPosition(tree, target.ID, moved.ID)
 	}
 	if position != nil {
 		in.Position = *position
@@ -63,14 +63,16 @@ func pageAt(tree []client.KalkanPageListItem, path string) (client.KalkanPageLis
 	}
 }
 
-// childCount is the number of live children of parentID other than the page being moved: the
-// position that puts the moved page last.
-func childCount(tree []client.KalkanPageListItem, parentID, movedID string) int {
-	n := 0
+// nextPosition is one past the highest position among the live children of parentID other than
+// the page being moved, or 0 when there are none: the position that puts the moved page last.
+// Positions are sort keys that deletes and moves leave with gaps, so a count of the children
+// could tie with the last sibling instead of following it.
+func nextPosition(tree []client.KalkanPageListItem, parentID, movedID string) int {
+	next := 0
 	for _, item := range tree {
-		if item.ParentID == parentID && item.ID != movedID {
-			n++
+		if item.ParentID == parentID && item.ID != movedID && item.Position >= next {
+			next = item.Position + 1
 		}
 	}
-	return n
+	return next
 }

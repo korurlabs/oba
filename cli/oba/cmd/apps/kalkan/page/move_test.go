@@ -79,6 +79,27 @@ func TestPageMoveLastUnderItsOwnParent(t *testing.T) {
 	}
 }
 
+// Sibling positions have gaps once a page is deleted or moved away, so the default follows the
+// highest one rather than the number of siblings, and the moved page's own position is ignored.
+func TestPageMoveLastAfterGappedSiblings(t *testing.T) {
+	api := newPageAPI(t, false)
+	api.Respond("GET "+pagesPath, http.StatusOK, `{"data":[`+
+		`{"id":"r2","slug":"isms","path":"isms","position":0,"compliance":true,"titles":{},"level":"MANAGE"},`+
+		`{"id":"c1","parentId":"r2","rootId":"r2","slug":"controls","path":"isms/controls","position":0,"compliance":true,"titles":{}},`+
+		`{"id":"c2","parentId":"r2","rootId":"r2","slug":"risks","path":"isms/risks","position":5,"compliance":true,"titles":{}},`+
+		`{"id":"`+pageID+`","parentId":"r2","rootId":"r2","slug":"plans","path":"isms/plans","position":9,"compliance":false,"titles":{}}`+
+		`]}`)
+	api.Respond("GET "+pagePath, http.StatusOK, detailJSON)
+	api.Respond("PATCH "+moveURL, http.StatusOK, movedJSON)
+
+	if _, _, err := runCLI(t, "", "kalkan", "page", "move", "isms/plans", "--to", "isms"); err != nil {
+		t.Fatal(err)
+	}
+	if body := moveBody(t, api, moveURL); body != `{"parentId":"r2","position":6,"version":3}` {
+		t.Errorf("body = %s", body)
+	}
+}
+
 func TestPageMoveRootUnderAPageAtAPosition(t *testing.T) {
 	api := newPageAPI(t, false)
 	api.Respond("GET "+pagesPath, http.StatusOK, moveTreeJSON)
