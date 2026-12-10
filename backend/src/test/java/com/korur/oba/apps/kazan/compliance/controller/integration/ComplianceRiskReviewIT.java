@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -336,8 +337,8 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
             Tenant tenant = newTenant();
             String risk = createRisk(tenant, "Leak", createAsset(tenant, "AKS"));
             long firstVersion = riskVersion(risk);
-            postAsAdmin(tenant, reviews(risk), toJson(validReviewFields(firstVersion)))
-                    .andExpect(status().isCreated());
+            postAsAdmin(tenant, reviews(risk), reviewBody("NO_CHANGE", "[]", today(), today().plusMonths(12),
+                    firstVersion)).andExpect(status().isCreated());
 
             // Act: a second review is sent with the same, now outdated, version.
             ResultActions second = postAsAdmin(tenant, reviews(risk), toJson(validReviewFields(firstVersion)));
@@ -632,6 +633,85 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
                     .andExpect(jsonPath("$.error.errorValues.reviewerIds[0]").value(outsider));
             assertThat(reviewCount(risk)).isZero();
         }
+
+        /**
+         * Purpose:
+         * Pins that an approval or an acceptance without the risk owner answers 422 KAZ_VAL_101 naming the effective
+         * reviewers, while a reassessment without the owner is stored.
+         *
+         * Bigger picture:
+         * ISO/IEC 27001 6.1.3 f: the risk owner approves the treatment plan and accepts the residual risk.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         * @param outcome the approving outcome
+         * @throws Exception if the request cannot be performed
+         */
+        @ParameterizedTest
+        @ValueSource(strings = {"APPROVED", "RESIDUAL_ACCEPTED"})
+        @DisplayName("An approval or acceptance without the risk owner is refused with 422 KAZ_VAL_101 naming the reviewers")
+        void approvalWithoutTheOwner_isRefused(String outcome) throws Exception {
+            // Arrange: a risk owned by the tenant's OWNER, reviewed by the admin alone.
+            Tenant tenant = newTenant();
+            String risk = createRisk(tenant, "Leak", createAsset(tenant, "AKS"));
+            String admin = tenant.admin().getUser().getId().toString();
+
+            // Act and Assert: the admin's approving review without reviewers is refused naming the admin.
+            postAsAdmin(tenant, reviews(risk), reviewBody(outcome, "[]", today(), today().plusMonths(12),
+                    riskVersion(risk)))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_101"))
+                    .andExpect(jsonPath("$.error.errorValues.reviewerIds.length()").value(1))
+                    .andExpect(jsonPath("$.error.errorValues.reviewerIds[0]").value(admin));
+            assertThat(reviewCount(risk)).isZero();
+
+            // Act and Assert: a reassessment by the admin alone is stored.
+            postAsAdmin(tenant, reviews(risk), reviewBody("NO_CHANGE", "[]", today(), today().plusMonths(12),
+                    riskVersion(risk))).andExpect(status().isCreated());
+        }
+
+        /**
+         * Purpose:
+         * Pins that an approval or an acceptance with an internal auditor among its reviewers answers 422 KAZ_VAL_103
+         * naming the auditor, while a reassessment with the auditor is stored.
+         *
+         * Bigger picture:
+         * ISO/IEC 27001 9.2: internal auditors are objective and impartial, so they approve no treatment they audit.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         * @param outcome the approving outcome
+         * @throws Exception if the request cannot be performed
+         */
+        @ParameterizedTest
+        @ValueSource(strings = {"APPROVED", "RESIDUAL_ACCEPTED"})
+        @DisplayName("An approval or acceptance with an internal auditor is refused with 422 KAZ_VAL_103 naming the auditor")
+        void approvalWithAnInternalAuditor_isRefused(String outcome) throws Exception {
+            // Arrange: a risk owned by the tenant's OWNER; the admin is the internal auditor.
+            Tenant tenant = newTenant();
+            String risk = createRisk(tenant, "Leak", createAsset(tenant, "AKS"));
+            String owner = tenant.owner().getUser().getId().toString();
+            String admin = tenant.admin().getUser().getId().toString();
+            jdbcTemplate.update("INSERT INTO shrine.organization_member_positions (member_id, position) "
+                    + "VALUES (?, 'INTERNAL_AUDITOR'::shrine_organization_member_position_enum)", tenant.admin().getId());
+
+            // Act and Assert: the approving review with the owner and the auditor is refused naming the auditor.
+            postAsAdmin(tenant, reviews(risk), reviewBody(outcome, idArray(owner, admin), today(),
+                    today().plusMonths(12), riskVersion(risk)))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_103"))
+                    .andExpect(jsonPath("$.error.errorValues.reviewerIds.length()").value(1))
+                    .andExpect(jsonPath("$.error.errorValues.reviewerIds[0]").value(admin));
+            assertThat(reviewCount(risk)).isZero();
+
+            // Act and Assert: a reassessment with the same reviewers is stored.
+            postAsAdmin(tenant, reviews(risk), reviewBody("NO_CHANGE", idArray(owner, admin), today(),
+                    today().plusMonths(12), riskVersion(risk))).andExpect(status().isCreated());
+        }
     }
 
     /**
@@ -766,7 +846,7 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
             // Arrange: an asset.
             Tenant tenant = newTenant();
             String asset = createAsset(tenant, "AKS");
-            String inReview = riskBody("Leak", asset).replace("\"DRAFT\"", "\"IN_REVIEW\"");
+            String inReview = riskBody(tenant, "Leak", asset).replace("\"DRAFT\"", "\"IN_REVIEW\"");
             String withApproval = inReview.replace("\"IN_REVIEW\"",
                     "\"IN_REVIEW\",\"approvedOn\":\"" + today() + "\",\"approvedBy\":\"CISO\"");
             String withDateOnly = inReview.replace("\"IN_REVIEW\"",

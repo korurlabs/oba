@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { formatDateOnly } from "@oba/shared/lib/date-only";
+import { formatMemberPositions } from "@oba/shared/features/organizations/lib/member-positions";
 import { Pencil, Trash2 } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
@@ -10,6 +11,7 @@ import { ItemTitleLink } from "../components/detail/item-link";
 import { riskHref } from "../lib/compliance-routes";
 import { NextReviewValue, RiskLevelChip } from "../components/register-chips";
 import { NO_VALUE } from "../lib/display";
+import { reviewerName } from "../lib/risk-review";
 import type { RiskListResponse } from "../schemas";
 
 export interface RiskColumnsOptions {
@@ -20,14 +22,15 @@ export interface RiskColumnsOptions {
 
 /**
  * Columns of the risk register, in the order of the risk treatment record:
- * key, title, category, assets, owner, likelihood, impact, score with level,
- * treatment, residual level, status and approval, then the last and next
- * review. A sortable column's id is the server's `sortBy` value, so the level
- * column sorts by score; category, assets, owner, residual level, approval
- * and last review have no server sort.
+ * key, title, category, assets, owner, the owner's position, likelihood,
+ * impact, score with level, treatment, residual level, status and approval,
+ * then the last and next review. A sortable column's id is the server's `sortBy` value, so the level
+ * column sorts by score; category, assets, owner, position, residual level,
+ * approval and last review have no server sort.
  */
 export function useRiskColumns({ canManage, onEdit, onDelete }: RiskColumnsOptions) {
   const t = useTranslations("compliance.risks");
+  const tPositions = useTranslations("memberPositions");
   const locale = useLocale();
 
   return useMemo<ColumnDef<RiskListResponse, unknown>[]>(() => {
@@ -75,18 +78,28 @@ export function useRiskColumns({ canManage, onEdit, onDelete }: RiskColumnsOptio
         ),
       },
       {
-        id: "ownerRole",
-        accessorKey: "ownerRole",
+        id: "owner",
         header: t("columns.owner"),
-        size: 110,
+        size: 140,
         enableSorting: false,
-        cell: ({ row }) => <span className="text-sm">{row.original.ownerRole}</span>,
+        cell: ({ row }) => <span className="text-sm">{reviewerName(row.original.owner)}</span>,
+      },
+      {
+        id: "ownerPositions",
+        header: t("columns.position"),
+        size: 120,
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="text-sm">
+            {formatMemberPositions(row.original.ownerPositions, tPositions)}
+          </span>
+        ),
       },
       {
         id: "likelihood",
         accessorKey: "likelihood",
-        header: () => <abbr title={t("columns.likelihoodFull")}>{t("columns.likelihood")}</abbr>,
-        size: 56,
+        header: t("columns.likelihood"),
+        size: 96,
         cell: ({ row }) => (
           <span className="font-mono text-xs tabular-nums">{row.original.likelihood}</span>
         ),
@@ -94,8 +107,8 @@ export function useRiskColumns({ canManage, onEdit, onDelete }: RiskColumnsOptio
       {
         id: "impact",
         accessorKey: "impact",
-        header: () => <abbr title={t("columns.impactFull")}>{t("columns.impact")}</abbr>,
-        size: 56,
+        header: t("columns.impact"),
+        size: 80,
         cell: ({ row }) => (
           <span className="font-mono text-xs tabular-nums">{row.original.impact}</span>
         ),
@@ -217,5 +230,5 @@ export function useRiskColumns({ canManage, onEdit, onDelete }: RiskColumnsOptio
       });
     }
     return columns;
-  }, [t, locale, canManage, onEdit, onDelete]);
+  }, [t, tPositions, locale, canManage, onEdit, onDelete]);
 }

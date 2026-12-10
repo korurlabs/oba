@@ -117,9 +117,11 @@ public class ComplianceRisk extends SoftDeleteBaseEntity {
     @Column(name = "description", length = ComplianceRiskConstant.TEXT_MAX_LENGTH, nullable = true)
     private String description;
 
-    // A role, never a person.
-    @Column(name = "owner_role", length = ComplianceRiskConstant.OWNER_ROLE_MAX_LENGTH, nullable = false)
-    private String ownerRole;
+    // Member who owns the risk, as a plain user id: the person who approves its treatment plan and accepts its
+    // residual risk. The validator checks that a new owner is an active member of the organization; the name and
+    // the position the register shows come from the identity and organization domains' query services.
+    @Column(name = "owner_id", nullable = false)
+    private UUID ownerId;
 
     // From 1 to 5; the database checks the range.
     @Column(name = "likelihood", nullable = false)

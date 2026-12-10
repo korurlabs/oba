@@ -17,9 +17,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -68,7 +70,9 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.time.BusinessCalendar;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
 
 /**
  * Purpose:
@@ -114,7 +118,7 @@ class ComplianceRiskQueryServiceImplUnitTest {
     @Mock
     private ComplianceRiskReviewRepository reviewRepository;
 
-    // Answers the reviewer memberships, which no read asks for.
+    // Answers the positions of the risk owners; an empty map unless a test says otherwise.
     @Mock
     private OrganizationMemberQueryService organizationMemberQueryService;
 
@@ -143,7 +147,8 @@ class ComplianceRiskQueryServiceImplUnitTest {
                 new SortResolver(new LoggingService()),
                 new ComplianceRiskValidator(riskRepository, businessCalendar, organizationMemberQueryService,
                         loggingService),
-                loggingService, reviewRepository, businessCalendar, new ComplianceRiskReviewOverdueRule());
+                loggingService, reviewRepository, businessCalendar, new ComplianceRiskReviewOverdueRule(),
+                organizationMemberQueryService);
     }
 
     /**
@@ -450,6 +455,63 @@ class ComplianceRiskQueryServiceImplUnitTest {
             assertThat(riskRows).isEmpty();
             // No asset links were read.
             verify(riskRepository, never()).findAssetLinksByRiskIds(any(), anyCollection());
+            // No owner positions were read.
+            verify(organizationMemberQueryService, never()).findPositionsByUserIds(any(), anyCollection());
+        }
+
+        /**
+         * Purpose:
+         * Pins that each row shows its owner with the names and the position read for the whole list at once.
+         *
+         * Bigger picture:
+         * The owner's position lives on the owner's membership, so a register of tens of risks must read the
+         * positions in one call, never one per row, and an owner without a position shows none.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @SuppressWarnings("unchecked")
+        @Test
+        @DisplayName("Each row shows its owner's names and positions, read once for the whole register")
+        void ownedRisks_showTheOwnerAndPositionFromOneRead() {
+            // Arrange
+            // Ada, the CISO and DPO, owns KRSK-01 and KRSK-02; Grace, without a position, owns KRSK-03.
+            User ada = User.builder().id(UUID.randomUUID()).build();
+            ada.getProfile().setFirstName("Ada");
+            ada.getProfile().setLastName("Lovelace");
+            UUID graceId = UUID.randomUUID();
+            ComplianceRisk firstRisk = ComplianceRisk.builder().id(UUID.randomUUID()).key("KRSK-01").score(4)
+                    .ownerId(ada.getId()).build();
+            ComplianceRisk secondRisk = ComplianceRisk.builder().id(UUID.randomUUID()).key("KRSK-02").score(4)
+                    .ownerId(ada.getId()).build();
+            ComplianceRisk thirdRisk = ComplianceRisk.builder().id(UUID.randomUUID()).key("KRSK-03").score(4)
+                    .ownerId(graceId).build();
+            when(riskRepository.findAll(any(Specification.class), any(Sort.class)))
+                    .thenReturn(List.of(firstRisk, secondRisk, thirdRisk));
+            when(userQueryService.getUserEntitiesByIds(anyList())).thenReturn(List.of(ada));
+            when(organizationMemberQueryService.findPositionsByUserIds(organizationId,
+                    List.of(ada.getId(), ada.getId(), graceId))).thenReturn(Map.of(ada.getId(), List.of(OrganizationMemberPosition.CISO, OrganizationMemberPosition.DPO)));
+
+            // Act: the reader opens the risk register.
+            List<ComplianceRiskListResponse> riskRows =
+                    service.listRisks(organizationId, new ComplianceRiskQueryRequest());
+
+            // Assert
+            // Ada's risks name her and her positions.
+            assertThat(riskRows.get(0).owner().id()).isEqualTo(ada.getId());
+            assertThat(riskRows.get(0).owner().firstName()).isEqualTo("Ada");
+            assertThat(riskRows.get(0).ownerPositions())
+                    .containsExactly(OrganizationMemberPosition.CISO, OrganizationMemberPosition.DPO);
+            assertThat(riskRows.get(1).ownerPositions())
+                    .containsExactly(OrganizationMemberPosition.CISO, OrganizationMemberPosition.DPO);
+            // Grace's risk keeps her id and shows no name and an empty list of positions.
+            assertThat(riskRows.get(2).owner().id()).isEqualTo(graceId);
+            assertThat(riskRows.get(2).owner().firstName()).isNull();
+            assertThat(riskRows.get(2).ownerPositions()).isEmpty();
+            // The positions were read once for the whole register.
+            verify(organizationMemberQueryService, times(1)).findPositionsByUserIds(any(), anyCollection());
         }
     }
 

@@ -91,6 +91,9 @@ class ComplianceRiskServiceImplUnitTest {
     // The organization that owns the risks.
     private final UUID organizationId = UUID.randomUUID();
 
+    // The member who owns the risks of the requests.
+    private static final UUID OWNER_ID = UUID.fromString("0e1f2a3b-4c5d-4e6f-9a7b-8c9d0e1f2a3b");
+
     // The risk that the update and delete tests change.
     private final UUID riskId = UUID.randomUUID();
 
@@ -187,7 +190,7 @@ class ComplianceRiskServiceImplUnitTest {
      * @return the risk create request
      */
     private ComplianceRiskCreateRequest aCreateRequest(ComplianceRiskTreatment treatment, String justification) {
-        return new ComplianceRiskCreateRequest("Leak", "Data", null, "CISO", 4, 3, treatment, null,
+        return new ComplianceRiskCreateRequest("Leak", "Data", null, OWNER_ID, 4, 3, treatment, null,
                 ComplianceRiskLevel.LOW, ComplianceRiskStatus.OPEN, ComplianceRiskApproval.APPROVED,
                 LocalDate.of(2026, 11, 18), "Ada Lovelace (CISO)", justification, List.of(asset.getId()));
     }
@@ -213,7 +216,7 @@ class ComplianceRiskServiceImplUnitTest {
      */
     private ComplianceRiskUpdateRequest anUpdateRequest(ComplianceRiskTreatment treatment, String justification,
                                                         List<UUID> assetIds, long version) {
-        return new ComplianceRiskUpdateRequest("Leak", "Data", null, "CISO", 4, 3, treatment, null,
+        return new ComplianceRiskUpdateRequest("Leak", "Data", null, OWNER_ID, 4, 3, treatment, null,
                 ComplianceRiskLevel.LOW, ComplianceRiskStatus.OPEN, ComplianceRiskApproval.APPROVED,
                 LocalDate.of(2026, 11, 18), "Ada Lovelace (CISO)", justification, assetIds, List.of(), List.of(),
                 version);
@@ -289,8 +292,10 @@ class ComplianceRiskServiceImplUnitTest {
             assertThat(risk.getAssets()).containsExactly(asset);
             assertThat(risk.getCreatedById()).isEqualTo(user.getId());
             assertThat(risk.getUpdatedById()).isEqualTo(user.getId());
-            // The approval and acceptance checks ran before the number was issued, the risk was saved and answered.
+            // The owner, approval and acceptance checks ran before the number was issued, the risk was saved and
+            // answered.
             InOrder writeOrder = inOrder(riskValidator, settingService, riskRepository, riskQueryService);
+            writeOrder.verify(riskValidator).ensureOwnerIsMember(organizationId, OWNER_ID);
             writeOrder.verify(riskValidator).validateApproval(ComplianceRiskApproval.APPROVED,
                     LocalDate.of(2026, 11, 18), "Ada Lovelace (CISO)");
             writeOrder.verify(riskValidator).validateAcceptance(ComplianceRiskTreatment.REDUCTION, null);
@@ -332,7 +337,7 @@ class ComplianceRiskServiceImplUnitTest {
 
         /**
          * Purpose:
-         * Pins that a create strips the title and the owner role, stores the blank category, description and
+         * Pins that a create strips the title, stores the blank category, description and
          * treatment plan as null and strips the approver and the justification before the checks read them.
          *
          * Bigger picture:
@@ -353,7 +358,7 @@ class ComplianceRiskServiceImplUnitTest {
 
             // Act: the admin records an accepted risk with padded texts and blank optional texts.
             service.createRisk(user, organizationId, new ComplianceRiskCreateRequest("  Token leak  ", "  ", " ",
-                    "  CISO  ", 4, 3, ComplianceRiskTreatment.ACCEPTANCE, "   ", ComplianceRiskLevel.LOW,
+                    OWNER_ID, 4, 3, ComplianceRiskTreatment.ACCEPTANCE, "   ", ComplianceRiskLevel.LOW,
                     ComplianceRiskStatus.OPEN, ComplianceRiskApproval.APPROVED, LocalDate.of(2026, 11, 18),
                     "  Ada Lovelace (CISO)  ", "  small  ", List.of(asset.getId())));
 
@@ -361,7 +366,7 @@ class ComplianceRiskServiceImplUnitTest {
             // The padded texts are stripped and the blank ones are null.
             ComplianceRisk risk = theSavedRisk();
             assertThat(risk.getTitle()).isEqualTo("Token leak");
-            assertThat(risk.getOwnerRole()).isEqualTo("CISO");
+            assertThat(risk.getOwnerId()).isEqualTo(OWNER_ID);
             assertThat(risk.getCategory()).isNull();
             assertThat(risk.getDescription()).isNull();
             assertThat(risk.getTreatmentPlan()).isNull();
@@ -432,7 +437,39 @@ class ComplianceRiskServiceImplUnitTest {
             assertThat(updatedRisk.getUpdatedAt()).isEqualTo(NOW);
             // The edit was checked against its version and the acceptance rule.
             verify(riskValidator).ensureVersion(organizationId, risk, 0L);
+            verify(riskValidator).ensureOwnerIsMember(organizationId, OWNER_ID);
             verify(riskValidator).validateAcceptance(ComplianceRiskTreatment.REDUCTION, null);
+        }
+
+        /**
+         * Purpose:
+         * Pins that an edit naming an owner outside the organization saves nothing.
+         *
+         * Bigger picture:
+         * The owner approves the treatment and accepts the residual risk, so only a member may be named.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @Test
+        @DisplayName("An owner who is no active member refuses the whole edit")
+        void ownerNotMember_isRefusedAndNothingIsSaved() {
+            // Arrange: the owner check refuses the named owner.
+            ComplianceRisk risk = ComplianceRisk.builder().id(riskId).organizationId(organizationId).number(2)
+                    .key("KRSK-02").build();
+            when(riskValidator.ensureRiskExistsForUpdate(organizationId, riskId)).thenReturn(risk);
+            doThrow(new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_OWNER_NOT_MEMBER, Map.of()))
+                    .when(riskValidator).ensureOwnerIsMember(organizationId, OWNER_ID);
+
+            // Act and Assert: the edit is refused as invalid.
+            assertThatThrownBy(() -> service.updateRisk(user, organizationId, riskId,
+                    anUpdateRequest(ComplianceRiskTreatment.REDUCTION, null, List.of(asset.getId()), 0L)))
+                    .isInstanceOf(ValidationException.class);
+
+            // Assert: nothing was saved.
+            verify(riskRepository, never()).saveAndFlush(any());
         }
 
         /**
@@ -527,7 +564,7 @@ class ComplianceRiskServiceImplUnitTest {
 
             // Act: the admin saves a draft with padded texts and a blank approver and justification.
             service.updateRisk(user, organizationId, riskId, new ComplianceRiskUpdateRequest(" Leak ", " Data ", null,
-                    " CISO ", 4, 3, ComplianceRiskTreatment.REDUCTION, "  Rotate keys  ", ComplianceRiskLevel.LOW,
+                    OWNER_ID, 4, 3, ComplianceRiskTreatment.REDUCTION, "  Rotate keys  ", ComplianceRiskLevel.LOW,
                     ComplianceRiskStatus.OPEN, ComplianceRiskApproval.DRAFT, null, "  ", " ", List.of(asset.getId()),
                     List.of(), List.of(), 0L));
 
@@ -536,7 +573,7 @@ class ComplianceRiskServiceImplUnitTest {
             ComplianceRisk updatedRisk = theSavedRisk();
             assertThat(updatedRisk.getTitle()).isEqualTo("Leak");
             assertThat(updatedRisk.getCategory()).isEqualTo("Data");
-            assertThat(updatedRisk.getOwnerRole()).isEqualTo("CISO");
+            assertThat(updatedRisk.getOwnerId()).isEqualTo(OWNER_ID);
             assertThat(updatedRisk.getTreatmentPlan()).isEqualTo("Rotate keys");
             assertThat(updatedRisk.getApprovedBy()).isNull();
             assertThat(updatedRisk.getAcceptanceJustification()).isNull();

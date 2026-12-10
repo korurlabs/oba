@@ -47,7 +47,7 @@ class ComplianceRegisterOrganizationIsolationIT extends AbstractComplianceRegist
             String foreignAssetId = createAsset(otherTenant, "Foreign");
 
             // Act: the admin creates a risk on the foreign asset.
-            ResultActions create = postAsAdmin(tenant, RISKS, riskBody("Leak", foreignAssetId));
+            ResultActions create = postAsAdmin(tenant, RISKS, riskBody(tenant, "Leak", foreignAssetId));
 
             // Assert
             // The create is refused with 422 KAZ_VAL_072 naming the foreign asset.
@@ -79,7 +79,7 @@ class ComplianceRegisterOrganizationIsolationIT extends AbstractComplianceRegist
 
             // Act: the admin edits the risk to sit on its own asset and the foreign one.
             ResultActions edit = putAsAdmin(tenant, RISKS + "/" + riskId,
-                    riskUpdateBody("Leak", idArray(assetId, foreignAssetId), "[]", "[]", 0));
+                    riskUpdateBody(tenant, "Leak", idArray(assetId, foreignAssetId), "[]", "[]", 0));
 
             // Assert
             // The edit is refused with 422 KAZ_VAL_072 naming the foreign asset.

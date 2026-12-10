@@ -154,6 +154,22 @@ describe("toRiskListParams", () => {
       sortDirection: "desc",
     });
   });
+
+  test("sends the owner filter as ownerId and drops a role name or other non-UUID", () => {
+    expect(toRiskListParams(loadRiskFilterParams(`?owner=${SEEDED_ID}`))).toEqual({
+      ownerId: SEEDED_ID,
+      sortBy: "score",
+      sortDirection: "desc",
+    });
+    expect(toRiskListParams(loadRiskFilterParams("?owner=CISO"))).toEqual({
+      sortBy: "score",
+      sortDirection: "desc",
+    });
+  });
+
+  test("the owner role is no longer a sort", () => {
+    expect(toRiskListParams(loadRiskFilterParams("?sortBy=ownerRole")).sortBy).toBe("score");
+  });
 });
 
 describe("toPolicyListParams", () => {

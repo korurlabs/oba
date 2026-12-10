@@ -79,11 +79,10 @@ public class ComplianceRiskQueryRequest extends QuerySortRequest {
             + "false keeps the others; absent keeps every risk", nullable = true, example = "true")
     private Boolean reviewOverdue;
 
-    // Exact owner role, case ignored, so a role sees the risks it owns.
-    @Schema(description = "Filter by owner role, exact and case ignored", nullable = true, example = "CISO")
-    @Size(max = ComplianceRiskConstant.OWNER_ROLE_MAX_LENGTH,
-            message = ComplianceRiskConstant.OWNER_ROLE_FILTER_SIZE_MESSAGE)
-    private String ownerRole;
+    // Keeps the risks one member owns, so an owner sees the risks they answer for; null means every owner.
+    @Schema(description = "Keep the risks owned by this member (user id)", nullable = true,
+            example = "0e1f2a3b-4c5d-4e6f-9a7b-8c9d0e1f2a3b")
+    private UUID ownerId;
 
     // Shows the risks to one asset, as the asset detail does; null means all risks.
     @Schema(description = "Keep the risks linked to this asset", nullable = true,

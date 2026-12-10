@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { ClipboardCheck, Pencil } from "lucide-react";
 import { formatDateOnly } from "@oba/shared/lib/date-only";
+import { formatMemberPositions } from "@oba/shared/features/organizations/lib/member-positions";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -95,6 +96,7 @@ function ReviewItem({ review }: { review: RiskReview }) {
  */
 export function RiskDetailView({ riskKey }: { riskKey: string }) {
   const t = useTranslations("compliance.risks");
+  const tPositions = useTranslations("memberPositions");
   const locale = useLocale();
   const { data: meResponse } = useGetMe();
   const me = meResponse?.data;
@@ -172,7 +174,10 @@ export function RiskDetailView({ riskKey }: { riskKey: string }) {
               <RiskLevelChip level={risk.level} />
             </span>
           </DetailRow>
-          <DetailRow label={t("columns.owner")}>{risk.ownerRole}</DetailRow>
+          <DetailRow label={t("columns.owner")}>{reviewerName(risk.owner)}</DetailRow>
+          <DetailRow label={t("columns.position")}>
+            {formatMemberPositions(risk.ownerPositions, tPositions)}
+          </DetailRow>
           <DetailRow label={t("columns.treatment")}>{t(`treatments.${risk.treatment}`)}</DetailRow>
           <DetailRow label={t("fields.residualLevel")}>
             {risk.residualLevel ? (

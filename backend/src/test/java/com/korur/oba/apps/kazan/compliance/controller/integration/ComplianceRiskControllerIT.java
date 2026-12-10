@@ -127,7 +127,7 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
             String asset = createAsset(tenant, "AKS");
 
             // Act: the admin creates a risk on the asset with likelihood 4, impact 3 and a padded title.
-            ResultActions creation = postAsAdmin(tenant, RISKS, riskBody("  Leak  ", asset));
+            ResultActions creation = postAsAdmin(tenant, RISKS, riskBody(tenant, "  Leak  ", asset));
 
             // Assert: the response carries the key, title, level and asset, and the database stored score 12.
             creation.andExpect(status().isCreated())
@@ -141,13 +141,110 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
         }
 
         @Test
+        @DisplayName("A risk names its owner and shows the positions of the owner's membership in list order, in the detail and the list")
+        void ownedRisk_showsTheOwnerAndTheMembershipPositions() throws Exception {
+            // Arrange: the tenant's OWNER holds the positions DPO and CISO and owns a new risk.
+            Tenant tenant = newTenant();
+            for (String position : new String[] {"DPO", "CISO"}) {
+                jdbcTemplate.update("INSERT INTO shrine.organization_member_positions (member_id, position) "
+                        + "VALUES (?, ?::shrine_organization_member_position_enum)", tenant.owner().getId(), position);
+            }
+            String ownerId = tenant.owner().getUser().getId().toString();
+
+            // Act: the admin creates the risk.
+            ResultActions creation = postAsAdmin(tenant, RISKS, riskBody(tenant, "Leak", createAsset(tenant, "AKS")));
+
+            // Assert: the detail and the list name the owner and the positions, CISO first as the list declares.
+            creation.andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.owner.id").value(ownerId))
+                    .andExpect(jsonPath("$.data.ownerPositions.length()").value(2))
+                    .andExpect(jsonPath("$.data.ownerPositions[0]").value("CISO"))
+                    .andExpect(jsonPath("$.data.ownerPositions[1]").value("DPO"));
+            mockMvc.perform(in(tenant, get(RISKS), jwtOf(tenant.member().getUser()), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data[0].owner.id").value(ownerId))
+                    .andExpect(jsonPath("$.data[0].ownerPositions[0]").value("CISO"))
+                    .andExpect(jsonPath("$.data[0].ownerPositions[1]").value("DPO"));
+        }
+
+        @Test
+        @DisplayName("An owner without positions shows an empty list of positions")
+        void ownerWithoutPositions_showsAnEmptyList() throws Exception {
+            // Arrange: the tenant's OWNER holds no position.
+            Tenant tenant = newTenant();
+
+            // Act and Assert: the created risk lists no positions.
+            postAsAdmin(tenant, RISKS, riskBody(tenant, "Leak", createAsset(tenant, "AKS")))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.ownerPositions").isArray())
+                    .andExpect(jsonPath("$.data.ownerPositions").isEmpty());
+        }
+
+        @Test
+        @DisplayName("An internal auditor named as owner is refused with 422 KAZ_VAL_102 naming the owner, and no risk is stored")
+        void internalAuditorOwner_isRefused() throws Exception {
+            // Arrange: the tenant's OWNER is also the internal auditor.
+            Tenant tenant = newTenant();
+            jdbcTemplate.update("INSERT INTO shrine.organization_member_positions (member_id, position) "
+                    + "VALUES (?, 'INTERNAL_AUDITOR'::shrine_organization_member_position_enum)", tenant.owner().getId());
+            String asset = createAsset(tenant, "AKS");
+
+            // Act: the admin creates a risk owned by the auditor.
+            ResultActions creation = postAsAdmin(tenant, RISKS, riskBody(tenant, "Leak", asset));
+
+            // Assert: the create is refused naming the owner, and no risk is stored.
+            creation.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_102"))
+                    .andExpect(jsonPath("$.error.errorValues.ownerId").value(riskOwnerId(tenant)));
+            assertThat(count("SELECT count(*) FROM kazan.compliance_risks WHERE organization_id = ?",
+                    tenant.organization().getId())).isZero();
+        }
+
+        @Test
+        @DisplayName("An owner from another organization is refused with 422 KAZ_VAL_100 naming the owner, and no risk is stored")
+        void ownerOfAnotherOrganization_isRefused() throws Exception {
+            // Arrange: an asset and the admin of another organization.
+            Tenant tenant = newTenant();
+            String asset = createAsset(tenant, "AKS");
+            String outsider = newTenant().admin().getUser().getId().toString();
+
+            // Act: the admin creates a risk owned by the outsider.
+            ResultActions creation = postAsAdmin(tenant, RISKS,
+                    riskBody(tenant, "Leak", asset).replace(riskOwnerId(tenant), outsider));
+
+            // Assert: the create is refused naming the owner, and no risk is stored.
+            creation.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_100"))
+                    .andExpect(jsonPath("$.error.errorValues.ownerId").value(outsider));
+            assertThat(count("SELECT count(*) FROM kazan.compliance_risks WHERE organization_id = ?",
+                    tenant.organization().getId())).isZero();
+        }
+
+        @Test
+        @DisplayName("A risk without an owner is refused with 422 naming the owner")
+        void noOwner_isRefused() throws Exception {
+            // Arrange: an asset.
+            Tenant tenant = newTenant();
+            String asset = createAsset(tenant, "AKS");
+
+            // Act: the admin creates a risk without an owner.
+            ResultActions creation = postAsAdmin(tenant, RISKS,
+                    riskBody(tenant, "Leak", asset).replace("\"ownerId\":\"" + riskOwnerId(tenant) + "\",", ""));
+
+            // Assert: the request is refused with 422 GEN_VAL_001 naming the owner.
+            creation.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                    .andExpect(jsonPath("$.error.errorValues.ownerId").exists());
+        }
+
+        @Test
         @DisplayName("A risk on no asset is refused with 422, because a risk is a scenario on an asset")
         void noAsset_isRefused() throws Exception {
             // Arrange: a new organization.
             Tenant tenant = newTenant();
 
             // Act: the admin creates a risk without an asset.
-            ResultActions creation = postAsAdmin(tenant, RISKS, riskBody("Leak"));
+            ResultActions creation = postAsAdmin(tenant, RISKS, riskBody(tenant, "Leak"));
 
             // Assert: the request is refused with 422 GEN_VAL_001.
             creation.andExpect(status().isUnprocessableEntity())
@@ -163,7 +260,7 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
 
             // Act: the admin creates an APPROVED risk without an approval date.
             ResultActions creation = postAsAdmin(tenant, RISKS,
-                    riskBody("Leak", asset).replace("\"DRAFT\"", "\"APPROVED\""));
+                    riskBody(tenant, "Leak", asset).replace("\"DRAFT\"", "\"APPROVED\""));
 
             // Assert: the request is refused with 422 KAZ_VAL_069.
             creation.andExpect(status().isUnprocessableEntity())
@@ -179,7 +276,7 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
 
             // Act: the admin creates a risk with the ACCEPTANCE treatment and no justification.
             ResultActions creation = postAsAdmin(tenant, RISKS,
-                    riskBody("Leak", asset).replace("\"REDUCTION\"", "\"ACCEPTANCE\""));
+                    riskBody(tenant, "Leak", asset).replace("\"REDUCTION\"", "\"ACCEPTANCE\""));
 
             // Assert: the request is refused with 422 KAZ_VAL_070.
             creation.andExpect(status().isUnprocessableEntity())
@@ -190,6 +287,28 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
     @Nested
     @DisplayName("Editing a risk")
     class UpdateRisk {
+
+        @Test
+        @DisplayName("An edit is refused with 422 KAZ_VAL_100 once the owner's membership is disabled, and the risk keeps its version")
+        void ownerDisabled_refusesTheEdit() throws Exception {
+            // Arrange: a risk of the tenant's OWNER, whose membership is then disabled.
+            Tenant tenant = newTenant();
+            String asset = createAsset(tenant, "AKS");
+            String risk = createRisk(tenant, "Leak", asset);
+            jdbcTemplate.update("UPDATE shrine.organization_members SET status = 'DISABLED' WHERE id = ?",
+                    tenant.owner().getId());
+
+            // Act: the admin saves the risk without naming a new owner.
+            ResultActions edit = putAsAdmin(tenant, RISKS + "/" + risk,
+                    riskUpdateBody(tenant, "Leak", idArray(asset), "[]", "[]", 0));
+
+            // Assert: the edit is refused naming the owner, and nothing changed.
+            edit.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_100"))
+                    .andExpect(jsonPath("$.error.errorValues.ownerId").value(riskOwnerId(tenant)));
+            assertThat(count("SELECT count(*) FROM kazan.compliance_risks WHERE id = ?::uuid AND version = 0",
+                    risk)).isEqualTo(1);
+        }
 
         @Test
         @DisplayName("Each link list in an edit is the full new set: assets, controls and vulnerabilities are replaced, the requirements follow the controls, and the key stays")
@@ -206,10 +325,10 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
 
             // Act
             // The admin moves the risk to the new asset and links the policy control and the vulnerability.
-            ResultActions firstEdit = putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody("Leak of data",
+            ResultActions firstEdit = putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody(tenant, "Leak of data",
                     idArray(newAsset), idArray(backupPolicyControl), idArray(vulnerability), 0));
             // The admin then swaps the policy control for the backup control and sends no vulnerability.
-            ResultActions secondEdit = putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody("Leak of data",
+            ResultActions secondEdit = putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody(tenant, "Leak of data",
                     idArray(newAsset), idArray(backupControl), "[]", 1));
 
             // Assert
@@ -256,9 +375,9 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
 
             // Act: the admin links both controls, then edits again with an empty control list.
             ResultActions linked = putAsAdmin(tenant, RISKS + "/" + risk,
-                    riskUpdateBody("Leak", idArray(asset), idArray(firstControl, secondControl), "[]", 0));
+                    riskUpdateBody(tenant, "Leak", idArray(asset), idArray(firstControl, secondControl), "[]", 0));
             ResultActions unlinked = putAsAdmin(tenant, RISKS + "/" + risk,
-                    riskUpdateBody("Leak", idArray(asset), "[]", "[]", 1));
+                    riskUpdateBody(tenant, "Leak", idArray(asset), "[]", "[]", 1));
 
             // Assert: two controls but one requirement, then neither.
             linked.andExpect(status().isOk())
@@ -284,11 +403,11 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
             String unknownControl = UUID.randomUUID().toString();
             String foreignControl = createControl(otherOrganization, "Foreign control");
             putAsAdmin(tenant, RISKS + "/" + risk,
-                    riskUpdateBody("Leak", idArray(asset), idArray(linkedControl), "[]", 0))
+                    riskUpdateBody(tenant, "Leak", idArray(asset), idArray(linkedControl), "[]", 0))
                     .andExpect(status().isOk());
 
             // Act: the admin edits the risk to name the linked control, the unknown one and the foreign one.
-            ResultActions edit = putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody("Leak", idArray(asset),
+            ResultActions edit = putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody(tenant, "Leak", idArray(asset),
                     idArray(linkedControl, unknownControl, foreignControl), "[]", 1));
 
             // Assert: the edit is refused naming only the two bad IDs, and the first link is still stored.
@@ -308,7 +427,7 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
             Tenant tenant = newTenant();
             String asset = createAsset(tenant, "AKS");
             String risk = createRisk(tenant, "Leak", asset);
-            String body = riskUpdateBody("Leak", idArray(asset), "[]", "[]", 0)
+            String body = riskUpdateBody(tenant, "Leak", idArray(asset), "[]", "[]", 0)
                     .replace("\"controlIds\"", "\"requirementIds\"");
 
             // Act: the admin sends the edit.
@@ -327,7 +446,7 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
             String asset = createAsset(tenant, "AKS");
             String risk = createRisk(tenant, "Leak", asset);
             String control = aControlMeeting(tenant, "Backup policy", requirementId(tenant, "A.5.9"));
-            putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody("Leak", idArray(asset), idArray(control), "[]", 0))
+            putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody(tenant, "Leak", idArray(asset), idArray(control), "[]", 0))
                     .andExpect(status().isOk());
 
             // Act: the admin deletes the control.
@@ -357,7 +476,7 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
             String asset = createAsset(tenant, "AKS");
             String risk = createRisk(tenant, "Leak", asset);
             String vulnerability = createVulnerability(tenant, "Open port");
-            putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody("Leak", idArray(asset), "[]",
+            putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody(tenant, "Leak", idArray(asset), "[]",
                     idArray(vulnerability), 0))
                     .andExpect(status().isOk());
 
@@ -378,7 +497,7 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
             mockMvc.perform(in(tenant, get(RISKS), jwtOf(tenant.member().getUser()), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.length()").value(0));
-            putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody("Leak", idArray(asset), "[]", "[]", 1))
+            putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody(tenant, "Leak", idArray(asset), "[]", "[]", 1))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.error.code").value("KAZ_NOT_026"));
             mockMvc.perform(in(tenant, delete(RISKS + "/" + risk), jwtOf(tenant.admin().getUser()), null))

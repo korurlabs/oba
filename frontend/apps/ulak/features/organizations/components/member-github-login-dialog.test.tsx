@@ -87,6 +87,7 @@ const ada: OrganizationMemberRow = {
   agentFlow: null,
   agentProvider: null,
   githubLogin: "ada-l",
+  positions: [],
 };
 
 function render(member: OrganizationMemberRow | null = ada): string {

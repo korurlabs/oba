@@ -6,6 +6,7 @@ package com.korur.oba.shrine.organization.dto.response;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
@@ -13,6 +14,7 @@ import com.korur.oba.shrine.identity.enums.AgentFlow;
 import com.korur.oba.shrine.identity.enums.AgentProvider;
 import com.korur.oba.shrine.identity.enums.AgentRole;
 import com.korur.oba.shrine.identity.enums.UserKind;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 
@@ -70,6 +72,12 @@ public record OrganizationMemberResponse(
         // always null for an agent.
         @Schema(description = "GitHub login in this organization; null while unset and for an agent", nullable = true,
                 example = "octocat")
-        String githubLogin
+        String githubLogin,
+
+        // The positions the person holds in this organization, set by its administrator, in the order the fixed
+        // list declares them; empty while none is set.
+        @Schema(description = "Positions in this organization, in the order of the position list; empty while none "
+                + "is set", nullable = false, example = "[\"CISO\", \"DPO\"]")
+        List<OrganizationMemberPosition> positions
 ) {
 }

@@ -816,7 +816,7 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
 
             // Act and Assert: a risk on the platform and each find outside the inventory is refused, naming the find.
             for (String unkeyed : List.of(fresh, part, ignored)) {
-                postAsAdmin(tenant, RISKS, riskBody("Source code leak", platform, unkeyed))
+                postAsAdmin(tenant, RISKS, riskBody(tenant, "Source code leak", platform, unkeyed))
                         .andExpect(status().isUnprocessableEntity())
                         .andExpect(jsonPath("$.error.code").value("KAZ_VAL_080"))
                         .andExpect(jsonPath("$.error.errorValues.assetIds[0]").value(unkeyed));

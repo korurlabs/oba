@@ -16,6 +16,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskApproval;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskLevel;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
 
 /**
  * Purpose:
@@ -43,7 +44,9 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
  * @param title the risk title
  * @param category the category, free text, or null
  * @param description the description in Markdown, or null
- * @param ownerRole the role that owns the risk
+ * @param owner the member who owns the risk
+ * @param ownerPositions the positions the owner holds in the organization, in the order of the position list;
+ *        empty when none is set
  * @param likelihood the likelihood, 1 to 5
  * @param impact the impact, 1 to 5
  * @param score likelihood times impact
@@ -102,9 +105,14 @@ public record ComplianceRiskDetailResponse(
                 example = "Infrastructure is not listed in one inventory, so a change can go unnoticed.")
         String description,
 
-        // The role that owns the risk.
-        @Schema(description = "Owner, a role rather than a person", example = "CISO")
-        String ownerRole,
+        // The member who owns the risk.
+        @Schema(description = "Owner, a member of the organization")
+        ComplianceRiskOwnerResponse owner,
+
+        // The positions the owner holds in the organization, read from the owner's membership on every read.
+        @Schema(description = "Positions the owner holds in the organization, in the order of the position list; "
+                + "empty when none is set", nullable = false, example = "[\"CISO\"]")
+        List<OrganizationMemberPosition> ownerPositions,
 
         // The likelihood, 1 to 5.
         @Schema(description = "Likelihood, 1 to 5", example = "4")

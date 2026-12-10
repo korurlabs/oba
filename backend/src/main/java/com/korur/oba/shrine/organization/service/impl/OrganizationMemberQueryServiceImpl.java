@@ -10,9 +10,13 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -21,9 +25,11 @@ import java.util.UUID;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberKindSummaryProjection;
+import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberPositionProjection;
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
 import com.korur.oba.shrine.organization.dto.response.OrganizationMemberResponse;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 import com.korur.oba.shrine.organization.enums.OrganizationStatus;
@@ -101,6 +107,52 @@ public class OrganizationMemberQueryServiceImpl implements OrganizationMemberQue
             }
         }
         return colleagueIds;
+    }
+
+    @Override
+    public Map<UUID, List<OrganizationMemberPosition>> findPositionsByUserIds(UUID organizationId,
+                                                                            Collection<UUID> userIds) {
+        // Each user appears once, so the IN list stays as short as the distinct users.
+        Set<UUID> distinctUserIds = new HashSet<>(userIds);
+        // Read every position of these users in one statement, or none when there are no users.
+        List<OrganizationMemberPositionProjection> rows = findPositionRows(organizationId, distinctUserIds);
+        // List each user's positions in the order the position list declares them.
+        return buildPositionsInOrder(rows);
+    }
+
+    /**
+     * Reads the position rows of the given users in one statement. No users means no positions, so no query runs.
+     */
+    private List<OrganizationMemberPositionProjection> findPositionRows(UUID organizationId, Set<UUID> userIds) {
+        // An empty IN list would be invalid SQL and could match nobody anyway.
+        if (userIds.isEmpty()) {
+            return new ArrayList<>();
+        }
+        return organizationMemberRepository.findPositionsByUserIds(organizationId, userIds);
+    }
+
+    /**
+     * Groups position rows per user, each user's positions in the order the position list declares them, so every
+     * response shows them the same way whatever order the database returned them in.
+     */
+    private static Map<UUID, List<OrganizationMemberPosition>> buildPositionsInOrder(
+            List<OrganizationMemberPositionProjection> rows) {
+        Map<UUID, EnumSet<OrganizationMemberPosition>> positionsPerUser = new HashMap<>();
+        // Collect the positions of each user in a set that keeps the declaration order.
+        for (OrganizationMemberPositionProjection row : rows) {
+            EnumSet<OrganizationMemberPosition> userPositions = positionsPerUser.get(row.getUserId());
+            if (userPositions == null) {
+                userPositions = EnumSet.noneOf(OrganizationMemberPosition.class);
+                positionsPerUser.put(row.getUserId(), userPositions);
+            }
+            userPositions.add(row.getPosition());
+        }
+        Map<UUID, List<OrganizationMemberPosition>> positions = new HashMap<>();
+        // Hand each user's positions out as a list in that order.
+        for (Map.Entry<UUID, EnumSet<OrganizationMemberPosition>> entry : positionsPerUser.entrySet()) {
+            positions.put(entry.getKey(), new ArrayList<>(entry.getValue()));
+        }
+        return positions;
     }
 
     @Override

@@ -82,7 +82,7 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
      * @since 2026-12-06
      * @updated 2026-12-06
      * @param title the risk title
-     * @param ownerRole the owner role
+     * @param ownerId user ID of the member who owns the risk
      * @param likelihood the likelihood, 1 to 5
      * @param impact the impact, 1 to 5
      * @param treatment the treatment
@@ -91,15 +91,15 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
      * @param assetId ID of the asset
      * @return the JSON body
      */
-    private static String body(String title, String ownerRole, int likelihood, int impact, String treatment,
+    private static String body(String title, String ownerId, int likelihood, int impact, String treatment,
                                String status, boolean approved, String assetId) {
         String approval = "\"approval\":\"DRAFT\"";
         if (approved) {
             approval = "\"approval\":\"APPROVED\",\"approvedOn\":\"2026-11-18\",\"approvedBy\":\"CISO and CEO\"";
         }
         return """
-                {"title":"%s","ownerRole":"%s","likelihood":%d,"impact":%d,"treatment":"%s","status":"%s",%s,
-                 "assetIds":["%s"]}""".formatted(title, ownerRole, likelihood, impact, treatment, status, approval,
+                {"title":"%s","ownerId":"%s","likelihood":%d,"impact":%d,"treatment":"%s","status":"%s",%s,
+                 "assetIds":["%s"]}""".formatted(title, ownerId, likelihood, impact, treatment, status, approval,
                 assetId);
     }
 
@@ -283,7 +283,8 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
 
     /**
      * Purpose:
-     * Seeds KRSK-01 "Data leak" (CISO, 16, REDUCTION, OPEN, first asset), KRSK-02 "100% outage" (CTO, 10,
+     * Seeds, with the tenant's OWNER as the CISO, its ADMIN as the CTO and its MEMBER as the Lead Engineer,
+     * KRSK-01 "Data leak" (CISO, 16, REDUCTION, OPEN, first asset), KRSK-02 "100% outage" (CTO, 10,
      * TRANSFER, IN_TREATMENT, APPROVED, second asset), KRSK-03 "Backup_restore gap" (CISO, 16, AVOIDANCE, CONTROLLED,
      * first asset, two controls that both meet requirement A.5.9), KRSK-04 "Phishing" (Lead Engineer, 1, REDUCTION, OPEN, second asset, one
      * vulnerability) and KRSK-10 "Malware" (Lead Engineer, 6, REDUCTION, IN_TREATMENT, second asset). All but KRSK-02
@@ -304,15 +305,18 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
     private Register seed(Tenant tenant) throws Exception {
         String firstAsset = createAsset(tenant, "AKS");
         String secondAsset = createAsset(tenant, "Laptop");
-        create(tenant, body("Data leak", "CISO", 4, 4, "REDUCTION", "OPEN", false, firstAsset));
-        create(tenant, body("100% outage", "CTO", 2, 5, "TRANSFER", "IN_TREATMENT", true, secondAsset));
-        String thirdBody = body("Backup_restore gap", "CISO", 4, 4, "AVOIDANCE", "CONTROLLED", false, firstAsset);
+        String ciso = tenant.owner().getUser().getId().toString();
+        String cto = tenant.admin().getUser().getId().toString();
+        String leadEngineer = tenant.member().getUser().getId().toString();
+        create(tenant, body("Data leak", ciso, 4, 4, "REDUCTION", "OPEN", false, firstAsset));
+        create(tenant, body("100% outage", cto, 2, 5, "TRANSFER", "IN_TREATMENT", true, secondAsset));
+        String thirdBody = body("Backup_restore gap", ciso, 4, 4, "AVOIDANCE", "CONTROLLED", false, firstAsset);
         String third = create(tenant, thirdBody);
-        String fourthBody = body("Phishing", "Lead Engineer", 1, 1, "REDUCTION", "OPEN", false, secondAsset);
+        String fourthBody = body("Phishing", leadEngineer, 1, 1, "REDUCTION", "OPEN", false, secondAsset);
         String fourth = create(tenant, fourthBody);
         jdbcTemplate.update("UPDATE shrine.key_sequences SET counter = 9 WHERE organization_id = ? AND kind = 'RISK'",
                 tenant.organization().getId());
-        create(tenant, body("Malware", "Lead Engineer", 3, 2, "REDUCTION", "IN_TREATMENT", false, secondAsset));
+        create(tenant, body("Malware", leadEngineer, 3, 2, "REDUCTION", "IN_TREATMENT", false, secondAsset));
 
         String requirement = requirementId(tenant, "A.5.9");
         String firstControl = aControlMeeting(tenant, "Backup policy", requirement);
@@ -396,7 +400,7 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
         }
 
         @Test
-        @DisplayName("Each filter alone keeps only the matching risks: status, treatment, approval, exact owner role, asset, control, requirement and vulnerability")
+        @DisplayName("Each filter alone keeps only the matching risks: status, treatment, approval, owner, asset, control, requirement and vulnerability")
         void eachFilterAlone_keepsOnlyTheMatchingRisks() throws Exception {
             // Arrange: a new organization with the five seeded risks and their links.
             Tenant tenant = newTenant();
@@ -406,8 +410,8 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
             List<String> openRisks = keys(tenant, "?status=OPEN");
             List<String> avoidedRisks = keys(tenant, "?treatment=AVOIDANCE");
             List<String> approvedRisks = keys(tenant, "?approval=APPROVED");
-            List<String> risksOwnedByTheCiso = keys(tenant, "?ownerRole=ciso");
-            List<String> risksOfAPartialOwnerRole = keys(tenant, "?ownerRole=CIS");
+            List<String> risksOwnedByTheCiso = keys(tenant, "?ownerId=" + tenant.owner().getUser().getId());
+            List<String> risksOfAnUnknownOwner = keys(tenant, "?ownerId=" + UUID.randomUUID());
             List<String> risksOnTheFirstAsset = keys(tenant, "?assetId=" + register.firstAsset());
             List<String> risksOfTheRequirement = keys(tenant, "?requirementId=" + register.requirement());
             List<String> risksOfTheFirstControl = keys(tenant, "?controlId=" + register.firstControl());
@@ -416,12 +420,12 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
             List<String> risksOfTheVulnerability = keys(tenant, "?vulnerabilityId=" + register.vulnerability());
             List<String> risksOnAnUnknownAsset = keys(tenant, "?assetId=" + UUID.randomUUID());
 
-            // Assert: each filter keeps its risks, a partial owner role and an unknown asset find nothing.
+            // Assert: each filter keeps its risks, an unknown owner and an unknown asset find nothing.
             assertThat(openRisks).containsExactly("KRSK-01", "KRSK-04");
             assertThat(avoidedRisks).containsExactly("KRSK-03");
             assertThat(approvedRisks).containsExactly("KRSK-02");
             assertThat(risksOwnedByTheCiso).containsExactly("KRSK-01", "KRSK-03");
-            assertThat(risksOfAPartialOwnerRole).isEmpty();
+            assertThat(risksOfAnUnknownOwner).isEmpty();
             assertThat(risksOnTheFirstAsset).containsExactly("KRSK-01", "KRSK-03");
             // The requirement is met by two controls of the risk, yet the risk is listed once.
             assertThat(risksOfTheRequirement).containsExactly("KRSK-03");
@@ -441,7 +445,8 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
 
             // Act: the member combines status and asset, owner and treatment, three filters, and approval with a search.
             List<String> openRisksOnTheFirstAsset = keys(tenant, "?status=OPEN&assetId=" + register.firstAsset());
-            List<String> avoidedRisksOfTheCiso = keys(tenant, "?ownerRole=CISO&treatment=AVOIDANCE");
+            List<String> avoidedRisksOfTheCiso = keys(tenant,
+                    "?ownerId=" + tenant.owner().getUser().getId() + "&treatment=AVOIDANCE");
             List<String> draftRisksInTreatmentOnTheSecondAsset = keys(tenant,
                     "?status=IN_TREATMENT&approval=DRAFT&assetId=" + register.secondAsset());
             List<String> approvedLeaks = keys(tenant, "?approval=APPROVED&search=leak");
@@ -513,7 +518,7 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
             String risk = createRisk(tenant, "Leak", asset);
             String linkedVulnerability = createVulnerability(tenant, "Open port");
             long version = versionIn(putAsAdmin(tenant, RISKS + "/" + risk,
-                    riskUpdateBody("Leak", idArray(asset), "[]", idArray(linkedVulnerability), 0)));
+                    riskUpdateBody(tenant, "Leak", idArray(asset), "[]", idArray(linkedVulnerability), 0)));
             // One vulnerability of another organization, one deleted vulnerability of ours and an ID that never existed.
             String foreignVulnerability = createVulnerability(otherOrganization, "Foreign port");
             String deletedVulnerability = createVulnerability(tenant, "Closed port");
@@ -528,7 +533,7 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
             // Each bad ID is sent on its own next to the linked vulnerability, so every refusal can name only that ID.
             List<ResultActions> refusedEdits = new ArrayList<>();
             for (String badVulnerability : badVulnerabilities) {
-                refusedEdits.add(putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody("Leak", idArray(asset), "[]",
+                refusedEdits.add(putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody(tenant, "Leak", idArray(asset), "[]",
                         idArray(linkedVulnerability, badVulnerability), version)));
             }
             // The member then lists the risks of the linked vulnerability.

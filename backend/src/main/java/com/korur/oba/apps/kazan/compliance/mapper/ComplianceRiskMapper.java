@@ -24,6 +24,7 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlRequire
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskListResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskOwnerResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskReviewResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskReviewerResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
@@ -33,6 +34,7 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceRiskReview;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskLevel;
 import com.korur.oba.apps.kazan.vulnerability.enums.VulnerabilitySeverity;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
 
 /**
  * Purpose:
@@ -49,7 +51,8 @@ import com.korur.oba.shrine.identity.entity.User;
  * service does, not a field copy. The level of the score, the severities of the
  * vulnerabilities, the requirements of the risk (those met by its controls) and the
  * sorted ID lists are derived by the caller on every read and passed in, so a changed
- * requirement of a control shows on the risk at once and this mapper only copies.
+ * requirement of a control shows on the risk at once and this mapper only copies. The owner's names and position
+ * are read the same way, so a member's new position shows on every risk they own at once.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -150,6 +153,9 @@ public interface ComplianceRiskMapper {
      * @updated 2026-12-06
      * @param risk             the risk
      * @param updatedBy        the {@link User} behind the risk's updatedById, or null when there is none
+     * @param owner            the owner of the risk, built by {@link #toOwnerResponse}
+     * @param ownerPositions   the positions the owner holds in the organization, in the order of the position
+     *                         list; empty when none is set
      * @param level            the level of the risk's score
      * @param assets           the risk's assets with their criticality, by asset number
      * @param requirementLinks the distinct requirements met by the risk's controls, in framework and document order
@@ -164,7 +170,8 @@ public interface ComplianceRiskMapper {
     @Mapping(target = "title", source = "risk.title")
     @Mapping(target = "category", source = "risk.category")
     @Mapping(target = "description", source = "risk.description")
-    @Mapping(target = "ownerRole", source = "risk.ownerRole")
+    @Mapping(target = "owner", source = "owner")
+    @Mapping(target = "ownerPositions", source = "ownerPositions")
     @Mapping(target = "likelihood", source = "risk.likelihood")
     @Mapping(target = "impact", source = "risk.impact")
     @Mapping(target = "score", source = "risk.score")
@@ -189,7 +196,10 @@ public interface ComplianceRiskMapper {
     @Mapping(target = "lastReviewedOn", source = "risk.lastReviewedOn")
     @Mapping(target = "nextReviewOn", source = "risk.nextReviewOn")
     @Mapping(target = "reviewOverdue", source = "reviewOverdue")
-    ComplianceRiskListResponse toListResponse(ComplianceRisk risk, User updatedBy, ComplianceRiskLevel level,
+    ComplianceRiskListResponse toListResponse(ComplianceRisk risk, User updatedBy,
+                                              ComplianceRiskOwnerResponse owner,
+                                              List<OrganizationMemberPosition> ownerPositions,
+                                              ComplianceRiskLevel level,
                                               List<ComplianceAssetSummaryResponse> assets,
                                               List<ComplianceRiskRequirementLinkProjection> requirementLinks,
                                               List<ComplianceRequirementControlResponse> controls,
@@ -216,6 +226,9 @@ public interface ComplianceRiskMapper {
      * @updated 2026-12-06
      * @param risk             the risk
      * @param updatedBy        the {@link User} behind the risk's updatedById, or null when there is none
+     * @param owner            the owner of the risk, built by {@link #toOwnerResponse}
+     * @param ownerPositions   the positions the owner holds in the organization, in the order of the position
+     *                         list; empty when none is set
      * @param level            the level of the risk's score
      * @param assets           the risk's assets with their criticality, by asset number
      * @param requirementLinks the distinct requirements met by the risk's controls, in framework and document order
@@ -234,7 +247,8 @@ public interface ComplianceRiskMapper {
     @Mapping(target = "title", source = "risk.title")
     @Mapping(target = "category", source = "risk.category")
     @Mapping(target = "description", source = "risk.description")
-    @Mapping(target = "ownerRole", source = "risk.ownerRole")
+    @Mapping(target = "owner", source = "owner")
+    @Mapping(target = "ownerPositions", source = "ownerPositions")
     @Mapping(target = "likelihood", source = "risk.likelihood")
     @Mapping(target = "impact", source = "risk.impact")
     @Mapping(target = "score", source = "risk.score")
@@ -264,7 +278,10 @@ public interface ComplianceRiskMapper {
     @Mapping(target = "nextReviewOn", source = "risk.nextReviewOn")
     @Mapping(target = "reviewOverdue", source = "reviewOverdue")
     @Mapping(target = "reviews", source = "reviews")
-    ComplianceRiskDetailResponse toDetailResponse(ComplianceRisk risk, User updatedBy, ComplianceRiskLevel level,
+    ComplianceRiskDetailResponse toDetailResponse(ComplianceRisk risk, User updatedBy,
+                                                  ComplianceRiskOwnerResponse owner,
+                                                  List<OrganizationMemberPosition> ownerPositions,
+                                                  ComplianceRiskLevel level,
                                                   List<ComplianceAssetSummaryResponse> assets,
                                                   List<ComplianceRiskRequirementLinkProjection> requirementLinks,
                                                   List<ComplianceRequirementControlResponse> controls,
@@ -347,6 +364,28 @@ public interface ComplianceRiskMapper {
     @Mapping(target = "firstName", source = "reviewer.profile.firstName")
     @Mapping(target = "lastName", source = "reviewer.profile.lastName")
     ComplianceRiskReviewerResponse toReviewerResponse(UUID reviewerId, User reviewer);
+
+    /**
+     * Purpose:
+     * Maps the owner id of a risk and the user behind it to a {@link ComplianceRiskOwnerResponse}. A missing user or
+     * profile leaves the names null.
+     *
+     * Bigger picture:
+     * A risk keeps its owner id after the user leaves, so the id comes from the risk and the names from the user the
+     * caller found, if any.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @param ownerId the owner id stored on the risk
+     * @param owner the {@link User} behind the id, or null when it is gone
+     * @return the owner response
+     */
+    @Mapping(target = "id", source = "ownerId")
+    @Mapping(target = "firstName", source = "owner.profile.firstName")
+    @Mapping(target = "lastName", source = "owner.profile.lastName")
+    ComplianceRiskOwnerResponse toOwnerResponse(UUID ownerId, User owner);
 
     /**
      * Purpose:

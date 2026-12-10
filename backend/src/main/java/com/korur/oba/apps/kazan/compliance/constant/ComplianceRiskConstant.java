@@ -56,8 +56,8 @@ public final class ComplianceRiskConstant {
     // Free-text risk category, filtered by exact value.
     public static final String FIELD_CATEGORY = "category";
 
-    // Role accountable for the risk, filtered by exact value.
-    public static final String FIELD_OWNER_ROLE = "ownerRole";
+    // Member accountable for the risk, filtered by user id; also the errorValues key of an owner refusal.
+    public static final String FIELD_OWNER_ID = "ownerId";
 
     // Likelihood times impact, the default way to rank risks.
     public static final String FIELD_SCORE = "score";
@@ -148,9 +148,6 @@ public final class ComplianceRiskConstant {
     // Longest category.
     public static final int CATEGORY_MAX_LENGTH = 100;
 
-    // Longest owner role, a role name rather than a person so it survives staff changes.
-    public static final int OWNER_ROLE_MAX_LENGTH = 100;
-
     // Longest description or treatment plan.
     public static final int TEXT_MAX_LENGTH = 20000;
 
@@ -203,11 +200,8 @@ public final class ComplianceRiskConstant {
     // The treatment plan fits its column.
     public static final String TREATMENT_PLAN_SIZE_MESSAGE = "Treatment plan must not exceed " + TEXT_MAX_LENGTH + " characters";
 
-    // Every risk has an accountable owner role.
-    public static final String OWNER_ROLE_REQUIRED_MESSAGE = "Owner role is required";
-
-    // The owner role fits its column.
-    public static final String OWNER_ROLE_SIZE_MESSAGE = "Owner role must not exceed " + OWNER_ROLE_MAX_LENGTH + " characters";
+    // Every risk has an accountable owner, a member of the organization.
+    public static final String OWNER_ID_REQUIRED_MESSAGE = "Owner id is required";
 
     // The likelihood stays on the five-point scale, as the column check does.
     public static final String LIKELIHOOD_RANGE_MESSAGE = "Likelihood must be between " + MIN_RATING + " and " + MAX_RATING;
@@ -270,8 +264,4 @@ public final class ComplianceRiskConstant {
 
     // Every review plans the next one.
     public static final String NEXT_REVIEW_ON_REQUIRED_MESSAGE = "Next review on is required";
-
-    // The owner role filter cannot be longer than any owner role.
-    public static final String OWNER_ROLE_FILTER_SIZE_MESSAGE = "Owner role filter must be at most " + OWNER_ROLE_MAX_LENGTH
-            + " characters";
 }

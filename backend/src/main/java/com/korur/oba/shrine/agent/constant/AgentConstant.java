@@ -101,6 +101,10 @@ public final class AgentConstant {
     // compares that login with the logins GitHub reports for the pull request, so it must stay the person's
     // own account as an administrator recorded it. The same name marks the refusal of an agent target.
     public static final String ACTION_MEMBER_GITHUB_LOGIN = "MEMBER_GITHUB_LOGIN";
+    // Nor does an agent update a person's membership, such as the positions the person holds, and no agent's
+    // membership is updated this way: the positions name the person who owns a compliance risk and approves its
+    // treatment, which only a person does. The same name marks the refusal of an agent target.
+    public static final String ACTION_MEMBER_UPDATE = "MEMBER_UPDATE";
 
     // Actions that do not apply to an agent as the target (AGT_VAL_001): its membership and status are
     // managed on the Agents page, and its role on a board stays MEMBER.

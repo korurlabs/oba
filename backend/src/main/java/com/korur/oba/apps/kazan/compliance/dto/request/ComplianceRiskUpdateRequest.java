@@ -54,7 +54,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
  * @param title the risk title
  * @param category the category, free text; optional
  * @param description the description in Markdown; optional
- * @param ownerRole the role that owns the risk, a role rather than a person
+ * @param ownerId the user id of the member who owns the risk; an active member of the organization (KAZ_VAL_100)
  * @param likelihood the likelihood, 1 to 5, before the organization's own controls
  * @param impact the impact, 1 to 5, before the organization's own controls
  * @param treatment the treatment option
@@ -95,13 +95,12 @@ public record ComplianceRiskUpdateRequest(
         @Size(max = ComplianceRiskConstant.TEXT_MAX_LENGTH, message = ComplianceRiskConstant.DESCRIPTION_SIZE_MESSAGE)
         String description,
 
-        // A role, never a person, so the register stays valid when someone changes role.
-        @Schema(description = "Owner, a role rather than a person", requiredMode = Schema.RequiredMode.REQUIRED,
-                example = "CISO")
-        @NotBlank(message = ComplianceRiskConstant.OWNER_ROLE_REQUIRED_MESSAGE)
-        @Size(max = ComplianceRiskConstant.OWNER_ROLE_MAX_LENGTH,
-                message = ComplianceRiskConstant.OWNER_ROLE_SIZE_MESSAGE)
-        String ownerRole,
+        // The member who approves the treatment plan and accepts the residual risk; an active member.
+        @Schema(description = "User id of the owner, an active member of the organization (KAZ_VAL_100); the "
+                + "position shown next to the owner comes from the owner's membership",
+                requiredMode = Schema.RequiredMode.REQUIRED, example = "0e1f2a3b-4c5d-4e6f-9a7b-8c9d0e1f2a3b")
+        @NotNull(message = ComplianceRiskConstant.OWNER_ID_REQUIRED_MESSAGE)
+        UUID ownerId,
 
         // From 1 to 5, before the own controls; a primitive, so a missing or null value is refused with 422,
         // never read as 0.

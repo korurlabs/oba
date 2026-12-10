@@ -69,6 +69,25 @@
     "MEMBER": "Üye",
     "GUEST": "Misafir"
   },
+  "memberPositions": {
+    "CEO": "İcra Kurulu Başkanı (CEO)",
+    "CTO": "Teknoloji Direktörü (CTO)",
+    "COO": "Operasyon Direktörü (COO)",
+    "CFO": "Finans Direktörü (CFO)",
+    "CISO": "Bilgi Güvenliği Direktörü (CISO)",
+    "DPO": "Veri Koruma Görevlisi (DPO)",
+    "INTERNAL_AUDITOR": "İç Denetçi",
+    "ENGINEERING_MANAGER": "Mühendislik Müdürü",
+    "SOFTWARE_ENGINEER": "Yazılım Mühendisi",
+    "DEVOPS_ENGINEER": "DevOps Mühendisi",
+    "SECURITY_ENGINEER": "Güvenlik Mühendisi",
+    "PRODUCT_MANAGER": "Ürün Müdürü",
+    "DESIGNER": "Tasarımcı",
+    "SALES_MANAGER": "Satış Müdürü",
+    "HR_MANAGER": "İK Müdürü",
+    "OFFICE_MANAGER": "Ofis Müdürü",
+    "CONSULTANT": "Danışman"
+  },
   "apps": {
     "switchApp": "Uygulama değiştir",
     "kazan": {

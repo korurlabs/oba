@@ -107,7 +107,7 @@ public class ComplianceRiskController {
             + "controls, the requirements those controls meet and vulnerabilities, by score descending then number "
             + "unless sortBy says otherwise. Optional filters, combined: search matches the key or the title, "
             + "partial and case ignored; key keeps the one risk with exactly that key, case ignored; status; "
-            + "treatment; approval; ownerRole, exact and case ignored; assetId, controlId and vulnerabilityId "
+            + "treatment; approval; ownerId keeps the risks that member owns; assetId, controlId and vulnerabilityId "
             + "keep the risks linked to it; requirementId keeps the risks with a linked control that meets it; "
             + "reviewOverdue true keeps the risks whose nextReviewOn is null or before today (Istanbul business "
             + "day), false the others. Each row carries reviewOverdue by the same rule")
