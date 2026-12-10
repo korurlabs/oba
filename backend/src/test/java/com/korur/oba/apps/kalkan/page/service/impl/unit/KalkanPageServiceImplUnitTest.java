@@ -361,14 +361,6 @@ class KalkanPageServiceImplUnitTest {
         }
 
         @Test
-        void movePage_rootUnderAPage_throwsRootUnderPage() {
-            KalkanPage other = KalkanMocks.root(organizationId, "other");
-            found(root);
-
-            assertEquals("ROOT_UNDER_PAGE", refusedMove(root, other.getId()).getErrorValues().get("reason"));
-        }
-
-        @Test
         void movePage_childToTopLevel_throwsPageToTop() {
             KalkanPage a = KalkanMocks.child(root, "a");
             found(a);

@@ -299,16 +299,6 @@ class KalkanPageControllerIT extends AbstractKalkanIT {
         }
 
         @Test
-        void movePage_rootUnderPage_returns422() throws Exception {
-            String rootId = createdId(admin, null, "isms");
-            String otherRootId = createdId(admin, null, "handbook");
-
-            movePage(admin, otherRootId, rootId, 0, 0)
-                    .andExpect(status().isUnprocessableEntity())
-                    .andExpect(jsonPath("$.error.errorValues.reason").value("ROOT_UNDER_PAGE"));
-        }
-
-        @Test
         void movePage_beyondMaxDepth_returns422TooDeep() throws Exception {
             String rootId = createdId(admin, null, "deep");
             List<String> chain = createdChain(admin, rootId, "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9", "p10");

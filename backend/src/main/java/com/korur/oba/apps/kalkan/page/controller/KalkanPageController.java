@@ -350,22 +350,25 @@ public class KalkanPageController {
     }
 
     /**
-     * Moves a page under a new parent, or reorders a root page.
+     * Moves a page under a new parent, or reorders a root page. A root may move under a page; its
+     * grants join the target root.
      */
     @PatchMapping("/{pageId}/position")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Move a page",
-            description = "A new parent and position; needs EDIT on the source and the target root")
+            description = "A new parent and position; needs EDIT on the source and the target root. A root may "
+                    + "move under a page; its grants join the target root. That needs the ADMIN role and MANAGE on both roots")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Page moved"),
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, or a malformed body"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
-            @ApiResponse(responseCode = "403", description = "Below MEMBER; KLK_SEC_001: below EDIT on a root"),
+            @ApiResponse(responseCode = "403", description = "Below MEMBER; KLK_SEC_001: below EDIT on a root, or "
+                    + "for a root moved under a page below ADMIN or below MANAGE on either root"),
             @ApiResponse(responseCode = "404", description = "KLK_NOT_001: no such page or parent, or hidden from the caller"),
             @ApiResponse(responseCode = "409", description = "KLK_STA_001: slug taken under the new parent; KLK_STA_002: "
                     + "a newer version exists; GEN_STA_001: changed concurrently"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: invalid field; KLK_VAL_004: into its own "
-                    + "subtree, deeper than 10 levels, a root under a page or a page to the top"),
+                    + "subtree, deeper than 10 levels, or a page to the top"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<KalkanPageDetailResponse>> movePage(
