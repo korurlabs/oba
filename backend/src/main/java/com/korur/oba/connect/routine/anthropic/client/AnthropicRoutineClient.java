@@ -30,7 +30,7 @@ import static com.korur.oba.connect.routine.anthropic.constant.client.AnthropicR
  * Fires Anthropic routines (Claude Code routines with an API trigger).
  *
  * Each routine has its own fire secret, sent as a bearer token and never logged. The answer maps to a
- * {@link RoutineFireStatus}: a 2xx to {@link RoutineFireStatus#FIRED} with the session link, 401 to
+ * {@link RoutineFireStatus}: a 2xx to {@link RoutineFireStatus#FIRED} with the session's id and link, 401 to
  * {@link RoutineFireStatus#UNAUTHORIZED} (the secret was rotated in claude.ai), 429 to
  * {@link RoutineFireStatus#RATE_LIMITED}, every other status and a missing answer to
  * {@link RoutineFireStatus#FAILED}. A fire is never retried here: Anthropic counts fires against an
@@ -79,14 +79,18 @@ public class AnthropicRoutineClient implements RoutineClient {
                     .retrieve()
                     .toEntity(AnthropicApiRoutineFireResponse.class);
             AnthropicApiRoutineFireResponse body = response.getBody();
-            String sessionUrl = body == null ? null : body.claudeCodeSessionUrl();
-            loggingService.info(LOG_PREFIX, LogLayer.CLIENT, FIRE_ACCEPTED, routineId, sessionUrl);
-            return new RoutineFireResult(RoutineFireStatus.FIRED, response.getStatusCode().value(), sessionUrl);
+            if (body == null) {
+                loggingService.info(LOG_PREFIX, LogLayer.CLIENT, FIRE_ACCEPTED, routineId, null);
+                return new RoutineFireResult(RoutineFireStatus.FIRED, response.getStatusCode().value(), null, null);
+            }
+            loggingService.info(LOG_PREFIX, LogLayer.CLIENT, FIRE_ACCEPTED, routineId, body.claudeCodeSessionUrl());
+            return new RoutineFireResult(RoutineFireStatus.FIRED, response.getStatusCode().value(),
+                    body.claudeCodeSessionId(), body.claudeCodeSessionUrl());
         } catch (RestClientResponseException exception) {
             int status = exception.getStatusCode().value();
             RoutineFireStatus fireStatus = statusOf(status);
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, FIRE_REFUSED, routineId, status, fireStatus);
-            return new RoutineFireResult(fireStatus, status, null);
+            return new RoutineFireResult(fireStatus, status, null, null);
         } catch (RestClientException exception) {
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, FIRE_NO_ANSWER, exception, routineId);
             return RoutineFireResult.failedWithoutAnswer();

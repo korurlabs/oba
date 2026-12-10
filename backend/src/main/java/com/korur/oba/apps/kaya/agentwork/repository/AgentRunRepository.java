@@ -194,10 +194,12 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID>, JpaSp
 
     /**
      * Records the vendor's answer to a fire. A session URL the run already holds, from its start,
-     * is kept.
+     * is kept. The session id is the one only session that may start the run, so a refire that started
+     * a new session replaces it, and a refire that started none keeps the one an earlier fire started.
      *
      * @param id         the run
      * @param status     the answer
+     * @param sessionId  the id of the session the vendor started, or null
      * @param sessionUrl the session the vendor named, or null
      * @param now        the moment of the record
      * @return 1 when the run exists
@@ -205,11 +207,12 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID>, JpaSp
     @Modifying
     @Query("""
             UPDATE AgentRun r SET r.fireStatus = :status, r.sessionUrl = COALESCE(r.sessionUrl, :sessionUrl),
-                                  r.updatedAt = :now
+                                  r.firedSessionId = COALESCE(:sessionId, r.firedSessionId), r.updatedAt = :now
             WHERE r.id = :id
             """)
     int recordFire(@Param("id") UUID id, @Param("status") RoutineFireStatus status,
-                   @Param("sessionUrl") String sessionUrl, @Param("now") Instant now);
+                   @Param("sessionId") String sessionId, @Param("sessionUrl") String sessionUrl,
+                   @Param("now") Instant now);
 
     /**
      * Moves a run from QUEUED to RUNNING with what its session reported and the ticket text its

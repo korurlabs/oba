@@ -176,10 +176,35 @@ func TestPreToolUse_aCloudPushAsksKayaWithTheRepositoryAndBranchAndGoesOnWhenAll
 	}
 }
 
+// TestPreToolUse_aCloudPushSendsTheSessionIDOnlyWhenTheSessionHasOne checks that the hook sends the
+// id of the session on the web, by which Kaya tells the session of the run that owns the branch from
+// another session of the same agent, and sends no sessionId at all when the variable is not set.
+func TestPreToolUse_aCloudPushSendsTheSessionIDOnlyWhenTheSessionHasOne(t *testing.T) {
+	for name, sessionID := range map[string]string{"session on the web": "session_01AbCdEf", "no session id": ""} {
+		t.Run(name, func(t *testing.T) {
+			repo, kaya := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
+			t.Setenv(machine.EnvRemote, "true")
+			want := url.Values{"repository": {"someone/private"}, "branch": {"main"}}
+			if sessionID != "" {
+				t.Setenv(machine.EnvRemoteSessionID, sessionID)
+				want.Set("sessionId", sessionID)
+			}
+
+			stdout, stderr, err := runHook(t, "pre-tool-use", bashCall(repo, "git push"))
+
+			asked := kaya.asked()
+			if err != nil || stdout != "" || stderr != "" || len(asked) != 1 || asked[0].Encode() != want.Encode() {
+				t.Fatalf("err = %v, stdout = %q, stderr = %q, Kaya was asked %v; want the push let through after one "+
+					"question %v", err, stdout, stderr, asked, want)
+			}
+		})
+	}
+}
+
 // TestPreToolUse_aCloudPushIsRefusedWithTheCauseWhenKayaRefusesIt checks each reason Kaya refuses
-// a push with: the pull request on the branch used all its pushes, changes agent configuration, or
-// belongs to another agent, or the branch is not the agent's own. Each is refused with Kaya's code
-// and the sentence that names its cause.
+// a push with: the pull request on the branch used all its pushes, changes agent configuration or
+// belongs to another agent, the branch is not the agent's own, or another session of the agent owns
+// it. Each is refused with Kaya's code and the sentence that names its cause.
 func TestPreToolUse_aCloudPushIsRefusedWithTheCauseWhenKayaRefusesIt(t *testing.T) {
 	for name, tc := range map[string]struct {
 		body string
@@ -193,6 +218,8 @@ func TestPreToolUse_aCloudPushIsRefusedWithTheCauseWhenKayaRefusesIt(t *testing.
 			"OTHER_AGENT: the branch is the head of another agent's open pull request, or of one whose run Kaya cannot find"},
 		"not the agent's own branch": {allowanceBody(false, client.PushReasonNotOwnBranch, 0, 0),
 			"NOT_OWN_BRANCH: the branch is neither the branch of a running run of this agent nor the head of its open pull request"},
+		"another session of the agent": {allowanceBody(false, client.PushReasonNotTheRunSession, 0, 0),
+			"NOT_THE_RUN_SESSION: the branch belongs to a run of this agent that another session works"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			repo, kaya := setupPush(t, http.StatusOK, tc.body)

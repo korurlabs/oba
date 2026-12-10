@@ -2,6 +2,7 @@ package com.korur.oba.apps.kaya.agentwork.controller.integration;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MvcResult;
@@ -31,6 +32,8 @@ import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.dto.GithubComparisonPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
 import com.korur.oba.connect.github.dto.GithubRepositoryPayload;
+import com.korur.oba.connect.routine.core.dto.RoutineFireResult;
+import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
 import com.korur.oba.shrine.identity.enums.AgentFlow;
 import com.korur.oba.shrine.identity.enums.AgentProvider;
 
@@ -187,15 +190,73 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
         assertEquals("session-own", stored.get("session_id"));
     }
 
+    /** While the run session setting is off, the default, another session than the fired one starts the run. */
+    @Test
+    void startRun_anotherSessionThanTheFiredOneWhileNotRequired_startsTheRun() throws Exception {
+        doReturn(new RoutineFireResult(RoutineFireStatus.FIRED, 200, "session_01Fired", SESSION_URL))
+                .when(anthropicRoutineClient).fire(anyString(), anyString(), anyString());
+        String firedRunId = runIdOf(createTicket(agentId), agentId);
+        awaitFired(firedRunId);
+
+        mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + firedRunId + "/start"), startBody("cse_01Plan")))
+                .andExpect(status().isOk());
+        assertEquals("RUNNING", run(firedRunId).get("state"));
+        assertEquals("cse_01Plan", run(firedRunId).get("session_id"));
+    }
+
     /**
-     * The agent's own machine asks for its next run and is answered the fired run of its ticket, still QUEUED.
+     * The session that submitted its plan finishes its PLAN run and is answered the SUCCEEDED run without the session
+     * link its fire stored, since any session of the agent may end any of its running runs with the same token.
+     */
+    @Test
+    @DisplayName("A session's finish answers the SUCCEEDED run without its session link")
+    void finishRun_planRunWithItsPlan_answersTheRunWithoutItsSessionLink() throws Exception {
+        // Arrange: the session starts the PLAN run and submits its plan.
+        readyToSubmitPlan();
+        mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + runId + "/plan"), planBody()))
+                .andExpect(status().isCreated());
+
+        // Act and assert: the finish answers the SUCCEEDED run without the session link.
+        mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + runId + "/finish"), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(runId))
+                .andExpect(jsonPath("$.data.state").value("SUCCEEDED"))
+                .andExpect(jsonPath("$.data.sessionUrl").doesNotExist());
+        // Assert: the run still keeps the link its fire stored.
+        assertEquals(SESSION_URL, run(runId).get("session_url"));
+    }
+
+    /**
+     * The session fails its running run and is answered the FAILED run without the session link its fire stored,
+     * since any session of the agent may end any of its running runs with the same token.
+     */
+    @Test
+    @DisplayName("A session's fail answers the FAILED run without its session link")
+    void failRun_runningRun_answersTheRunWithoutItsSessionLink() throws Exception {
+        // Arrange: the session starts the run.
+        startAsAgent("session-own").andExpect(status().isOk());
+
+        // Act and assert: the fail answers the FAILED run without the session link.
+        mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + runId + "/fail"), failBody()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(runId))
+                .andExpect(jsonPath("$.data.state").value("FAILED"))
+                .andExpect(jsonPath("$.data.sessionUrl").doesNotExist());
+        // Assert: the run still keeps the link its fire stored.
+        assertEquals(SESSION_URL, run(runId).get("session_url"));
+    }
+
+    /**
+     * The agent's own machine asks for its next run and is answered the fired run of its ticket, still QUEUED, without
+     * the session link its fire stored, which names the only session that may start it.
      */
     @Test
     void getNextRun_agentsOwnMachine_answersItsQueuedRun() throws Exception {
         mockMvc.perform(asAgent(machineToken, get(AGENT_RUNS + "next"), null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id").value(runId))
-                .andExpect(jsonPath("$.data.state").value("QUEUED"));
+                .andExpect(jsonPath("$.data.state").value("QUEUED"))
+                .andExpect(jsonPath("$.data.sessionUrl").doesNotExist());
     }
 
     /**
@@ -624,11 +685,60 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
     }
 
     /**
-     * A blank repository or branch, or one longer than its stored column, is refused with 422 GEN_VAL_001
-     * before any pull request is read, and a missing one with 400.
+     * The branch served to a running build run is allowed to the session that started the run, and refused as
+     * NOT_THE_RUN_SESSION to another session of the same agent, such as a plan run's, that sends its own id.
      */
     @Test
-    void getPushAllowance_blankOrOverlongParameters_answer422AndAMissingOne400() throws Exception {
+    void getPushAllowance_branchOfARunningBuildRun_isAllowedOnlyToTheRunsSession() throws Exception {
+        // Arrange: the agent's session starts a build run, which records its session id.
+        String buildRunId = queuedBuildRun(agentId).runId();
+        String body = mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + buildRunId + "/start"),
+                        startBody("session-build-run")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String servedRepository = JsonPath.read(body, "$.data.repository");
+        String servedBranch = JsonPath.read(body, "$.data.branch");
+
+        // Act and assert: the run's own session may push, another session of the agent may not.
+        askPushAllowance(machineToken, servedRepository, servedBranch, "session-build-run")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allowed").value(true))
+                .andExpect(jsonPath("$.data.reason").value("OWN_RUN"));
+        askPushAllowance(machineToken, servedRepository, servedBranch, "session-plan-run")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allowed").value(false))
+                .andExpect(jsonPath("$.data.reason").value("NOT_THE_RUN_SESSION"));
+    }
+
+    /**
+     * The head of the agent's open pull request is refused as NOT_THE_RUN_SESSION to a session other than the one
+     * of the run that opened it; that run's session, which watches the pull request, passes the session check and
+     * meets the next one, HEAD_NOT_CHECKED in this environment without an approvals App.
+     */
+    @Test
+    void getPushAllowance_ownPullRequestFromAnotherSession_isRefusedAsNotTheRunSession() throws Exception {
+        // Arrange: the agent's open pull request, opened by a build run started from the watch session.
+        String pullRequestId = openPullRequestOf(agentId, 0);
+        jdbcTemplate.update("UPDATE kaya.agent_runs SET session_id = 'session-watch' WHERE id = "
+                + "(SELECT agent_run_id FROM kaya.agent_pull_requests WHERE id = ?::uuid)", pullRequestId);
+
+        // Act and assert
+        askPushAllowance(machineToken, APPROVAL_REPOSITORY, BRANCH, "session-plan-run")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allowed").value(false))
+                .andExpect(jsonPath("$.data.pushesUsed").value(0))
+                .andExpect(jsonPath("$.data.reason").value("NOT_THE_RUN_SESSION"));
+        askPushAllowance(machineToken, APPROVAL_REPOSITORY, BRANCH, "session-watch")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.reason").value("HEAD_NOT_CHECKED"));
+    }
+
+    /**
+     * A missing or blank repository or branch, one longer than its stored column, and a session id longer than
+     * its column, is refused with 422 GEN_VAL_001 before any pull request is read.
+     */
+    @Test
+    void getPushAllowance_missingBlankOrOverlongParameters_answer422() throws Exception {
         askPushAllowance(machineToken, "a/" + "b".repeat(AgentRunConstant.MAX_REPOSITORY_LENGTH - 1), BRANCH)
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value(INVALID_VALUE));
@@ -638,8 +748,13 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
         askPushAllowance(machineToken, " ", BRANCH)
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value(INVALID_VALUE));
+        askPushAllowance(machineToken, APPROVAL_REPOSITORY, BRANCH,
+                "s".repeat(AgentRunConstant.MAX_SESSION_ID_LENGTH + 1))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value(INVALID_VALUE));
         mockMvc.perform(asAgent(machineToken, get(PUSH_ALLOWANCE).param("repository", APPROVAL_REPOSITORY), null))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value(INVALID_VALUE));
     }
 
     /**
@@ -708,6 +823,13 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
     private ResultActions askPushAllowance(String token, String repository, String branch) throws Exception {
         return mockMvc.perform(asAgent(token, get(PUSH_ALLOWANCE).param("repository", repository)
                 .param("branch", branch), null));
+    }
+
+    /** Asks for the push allowance as {@link #askPushAllowance(String, String, String)}, sending a session id. */
+    private ResultActions askPushAllowance(String token, String repository, String branch, String sessionId)
+            throws Exception {
+        return mockMvc.perform(asAgent(token, get(PUSH_ALLOWANCE).param("repository", repository)
+                .param("branch", branch).param("sessionId", sessionId), null));
     }
 
     /**

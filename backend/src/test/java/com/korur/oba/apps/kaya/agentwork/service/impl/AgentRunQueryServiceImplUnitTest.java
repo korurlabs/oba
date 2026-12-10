@@ -29,8 +29,10 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
+import com.korur.oba.apps.kaya.agentwork.constant.AgentRunExceptionLogConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunQueryServiceLogConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentWaitingTicket;
+import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPushAllowanceQueryRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPushAllowanceResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
@@ -46,6 +48,7 @@ import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
+import com.korur.oba.apps.kaya.agentwork.properties.AgentRunProperties;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
@@ -75,6 +78,9 @@ class AgentRunQueryServiceImplUnitTest {
     private static final String REPOSITORY = "korurlabs/sandbox";
     private static final String BRANCH = "claude/ops-12";
     private static final int MAX_PUSHES = 3;
+    private static final String SESSION_ID = "session_01BuildRun";
+    private static final String PLAN_SESSION_ID = "session_01PlanRun";
+    private static final String NEXT_BUILD_SESSION_ID = "session_01NextBuildRun";
 
     @Mock
     private AgentRunRepository agentRunRepository;
@@ -100,6 +106,7 @@ class AgentRunQueryServiceImplUnitTest {
     private GithubClient githubClient;
 
     private final AgentPullRequestProperties agentPullRequestProperties = new AgentPullRequestProperties();
+    private final AgentRunProperties agentRunProperties = new AgentRunProperties();
 
     private AgentRunQueryServiceImpl service;
 
@@ -112,8 +119,8 @@ class AgentRunQueryServiceImplUnitTest {
         service = new AgentRunQueryServiceImpl(agentRunRepository, agentTicketReader,
                 agentPlanVersionRepository, agentPlanReader, agentRunMapper,
                 userQueryService, new AgentRunValidator(agentRunRepository, loggingService), agentRunSessionLinker,
-                agentPullRequestRepository, agentPullRequestProperties, githubApprovalsClient, githubClient,
-                loggingService);
+                agentPullRequestRepository, agentPullRequestProperties, agentRunProperties, githubApprovalsClient,
+                githubClient, loggingService);
         agentPullRequestProperties.setMaxFixRuns(MAX_PUSHES);
     }
 
@@ -187,8 +194,8 @@ class AgentRunQueryServiceImplUnitTest {
 
     // The next run is read among the caller's own runs, so the caller is the run's agent and is not looked up.
     /**
-     * The oldest queued run of the calling agent that waits for no other ticket is mapped with the caller's first name
-     * as the agent name, and no user is looked up.
+     * The oldest queued run of the calling agent that waits for no other ticket is mapped, without its session link,
+     * with the caller's first name as the agent name, and no user is looked up.
      */
     @Test
     void findNext_queuedRun_mapsItWithTheCallersName() {
@@ -204,7 +211,7 @@ class AgentRunQueryServiceImplUnitTest {
                 .thenReturn(Optional.of(run));
         AgentRunResponse response = new AgentRunResponse(run.getId(), ticketId, agentId, "Builder", AgentRunKind.PLAN,
                 AgentRunState.QUEUED, null, null, null, false, null, null, null, null, null, null, null);
-        when(agentRunMapper.toResponse(run, "Builder", null)).thenReturn(response);
+        when(agentRunMapper.toNextResponse(run, "Builder", null)).thenReturn(response);
 
         assertThat(service.findNext(agent)).contains(response);
         verifyNoInteractions(userQueryService);
@@ -219,12 +226,13 @@ class AgentRunQueryServiceImplUnitTest {
     }
 
     /**
-     * An open pull request on the branch, opened by a build run of the agent that Kaya can still find, which
-     * used the given number of pushes.
+     * An open pull request on the branch, opened by a build run of the agent from {@link #SESSION_ID} that
+     * Kaya can still find, which used the given number of pushes.
      */
     private AgentPullRequest openPullRequestOf(UUID agentUserId, int pushesUsed) {
         AgentRun run = AgentPullRequestMocks.run(organizationId, ticketId, agentUserId, AgentRunKind.BUILD,
                 AgentRunState.SUCCEEDED);
+        run.setSessionId(SESSION_ID);
         when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
         AgentPullRequest pullRequest = AgentPullRequestMocks.openPullRequest(organizationId, ticketId, run.getId());
         pullRequest.setFixRunsUsed(pushesUsed);
@@ -238,11 +246,13 @@ class AgentRunQueryServiceImplUnitTest {
     }
 
     /**
-     * The agent's only running run, of the given kind, on the test ticket and building the test plan.
+     * The agent's only running run, of the given kind, on the test ticket and building the test plan, started
+     * from {@link #SESSION_ID}.
      */
     private AgentRun runningRunOf(User agent, AgentRunKind kind) {
         AgentRun run = AgentPullRequestMocks.run(organizationId, ticketId, agent.getId(), kind, AgentRunState.RUNNING);
         run.setPlanId(planId);
+        run.setSessionId(SESSION_ID);
         when(agentRunRepository.findAllByOrganizationIdAndAgentUserIdAndState(organizationId, agent.getId(),
                 AgentRunState.RUNNING)).thenReturn(List.of(run));
         return run;
@@ -260,6 +270,15 @@ class AgentRunQueryServiceImplUnitTest {
         when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.of(ticket(key, TITLE, null)));
     }
 
+    /** The query of a push by the given session to the branch of the repository. */
+    private static AgentPushAllowanceQueryRequest pushQuery(String repository, String branch, String sessionId) {
+        AgentPushAllowanceQueryRequest request = new AgentPushAllowanceQueryRequest();
+        request.setRepository(repository);
+        request.setBranch(branch);
+        request.setSessionId(sessionId);
+        return request;
+    }
+
     /**
      * A branch without an open agent pull request that no running run of the agent was served, as the
      * default branch or a colleague's branch is, refuses the push as NOT_OWN_BRANCH with no pushes used.
@@ -268,7 +287,7 @@ class AgentRunQueryServiceImplUnitTest {
     void findPushAllowance_branchOfNoRunAndNoPullRequest_refusesItAsNotOwnBranch() {
         branchHas();
 
-        assertThat(service.findPushAllowance(agentIn(organizationId), REPOSITORY, BRANCH))
+        assertThat(service.findPushAllowance(agentIn(organizationId), pushQuery(REPOSITORY, BRANCH, SESSION_ID)))
                 .isEqualTo(new AgentPushAllowanceResponse(false, 0, MAX_PUSHES,
                         AgentPushAllowanceReason.NOT_OWN_BRANCH));
     }
@@ -285,7 +304,7 @@ class AgentRunQueryServiceImplUnitTest {
         planIsFor("KorurLabs/Sandbox");
         ticketHasKey("OPS-12");
 
-        assertThat(service.findPushAllowance(agent, REPOSITORY, BRANCH))
+        assertThat(service.findPushAllowance(agent, pushQuery(REPOSITORY, BRANCH, SESSION_ID)))
                 .isEqualTo(new AgentPushAllowanceResponse(true, 0, MAX_PUSHES, AgentPushAllowanceReason.OWN_RUN));
     }
 
@@ -300,7 +319,7 @@ class AgentRunQueryServiceImplUnitTest {
         runningRunOf(agent, AgentRunKind.BUILD);
         planIsFor("korurlabs/other");
 
-        assertThat(service.findPushAllowance(agent, REPOSITORY, BRANCH))
+        assertThat(service.findPushAllowance(agent, pushQuery(REPOSITORY, BRANCH, SESSION_ID)))
                 .isEqualTo(new AgentPushAllowanceResponse(false, 0, MAX_PUSHES,
                         AgentPushAllowanceReason.NOT_OWN_BRANCH));
         verifyNoInteractions(agentTicketReader);
@@ -319,7 +338,7 @@ class AgentRunQueryServiceImplUnitTest {
         planIsFor(REPOSITORY);
         ticketHasKey("OPS-12");
 
-        assertThat(service.findPushAllowance(agent, REPOSITORY, "claude/OPS-12"))
+        assertThat(service.findPushAllowance(agent, pushQuery(REPOSITORY, "claude/OPS-12", SESSION_ID)))
                 .isEqualTo(new AgentPushAllowanceResponse(false, 0, MAX_PUSHES,
                         AgentPushAllowanceReason.NOT_OWN_BRANCH));
     }
@@ -334,7 +353,7 @@ class AgentRunQueryServiceImplUnitTest {
         branchHas();
         runningRunOf(agent, AgentRunKind.PLAN);
 
-        assertThat(service.findPushAllowance(agent, REPOSITORY, BRANCH))
+        assertThat(service.findPushAllowance(agent, pushQuery(REPOSITORY, BRANCH, SESSION_ID)))
                 .isEqualTo(new AgentPushAllowanceResponse(false, 0, MAX_PUSHES,
                         AgentPushAllowanceReason.NOT_OWN_BRANCH));
         verifyNoInteractions(agentPlanVersionRepository, agentTicketReader);
@@ -351,7 +370,7 @@ class AgentRunQueryServiceImplUnitTest {
         when(githubApprovalsClient.isConfigured()).thenReturn(true);
         when(githubClient.isEnabledFor(organizationId)).thenReturn(true);
 
-        assertThat(service.findPushAllowance(agent, REPOSITORY, BRANCH))
+        assertThat(service.findPushAllowance(agent, pushQuery(REPOSITORY, BRANCH, SESSION_ID)))
                 .isEqualTo(new AgentPushAllowanceResponse(true, MAX_PUSHES - 1, MAX_PUSHES,
                         AgentPushAllowanceReason.OWN_PULL_REQUEST));
     }
@@ -365,7 +384,7 @@ class AgentRunQueryServiceImplUnitTest {
         User agent = agentIn(organizationId);
         branchHas(openPullRequestOf(agent.getId(), MAX_PUSHES));
 
-        assertThat(service.findPushAllowance(agent, REPOSITORY, BRANCH))
+        assertThat(service.findPushAllowance(agent, pushQuery(REPOSITORY, BRANCH, SESSION_ID)))
                 .isEqualTo(new AgentPushAllowanceResponse(false, MAX_PUSHES, MAX_PUSHES,
                         AgentPushAllowanceReason.PUSHES_USED));
     }
@@ -381,7 +400,7 @@ class AgentRunQueryServiceImplUnitTest {
         pullRequest.setAgentConfigHeadSha(AgentPullRequestMocks.HEAD_SHA);
         branchHas(pullRequest);
 
-        assertThat(service.findPushAllowance(agent, REPOSITORY, BRANCH))
+        assertThat(service.findPushAllowance(agent, pushQuery(REPOSITORY, BRANCH, SESSION_ID)))
                 .isEqualTo(new AgentPushAllowanceResponse(false, 1, MAX_PUSHES,
                         AgentPushAllowanceReason.AGENT_CONFIGURATION));
     }
@@ -400,7 +419,7 @@ class AgentRunQueryServiceImplUnitTest {
         branchHas(pullRequest);
 
         // Act and assert: refused, with the pushes used so far for the hook's message.
-        assertThat(service.findPushAllowance(agent, REPOSITORY, BRANCH))
+        assertThat(service.findPushAllowance(agent, pushQuery(REPOSITORY, BRANCH, SESSION_ID)))
                 .isEqualTo(new AgentPushAllowanceResponse(false, 1, MAX_PUSHES,
                         AgentPushAllowanceReason.HEAD_NOT_CHECKED));
     }
@@ -418,7 +437,7 @@ class AgentRunQueryServiceImplUnitTest {
         when(githubApprovalsClient.isConfigured()).thenReturn(false);
 
         // Act and assert: refused, where a configured App would allow it.
-        assertThat(service.findPushAllowance(agent, REPOSITORY, BRANCH))
+        assertThat(service.findPushAllowance(agent, pushQuery(REPOSITORY, BRANCH, SESSION_ID)))
                 .isEqualTo(new AgentPushAllowanceResponse(false, 0, MAX_PUSHES,
                         AgentPushAllowanceReason.HEAD_NOT_CHECKED));
     }
@@ -439,7 +458,7 @@ class AgentRunQueryServiceImplUnitTest {
         when(githubClient.isEnabledFor(organizationId)).thenReturn(false);
 
         // Act and assert: refused, where an enabled main App would allow it as OWN_PULL_REQUEST.
-        assertThat(service.findPushAllowance(agent, REPOSITORY, BRANCH))
+        assertThat(service.findPushAllowance(agent, pushQuery(REPOSITORY, BRANCH, SESSION_ID)))
                 .isEqualTo(new AgentPushAllowanceResponse(false, 0, MAX_PUSHES,
                         AgentPushAllowanceReason.HEAD_NOT_CHECKED));
     }
@@ -455,7 +474,7 @@ class AgentRunQueryServiceImplUnitTest {
         pullRequest.setAgentConfigHeadSha(AgentPullRequestMocks.HEAD_SHA);
         branchHas(pullRequest);
 
-        assertThat(service.findPushAllowance(agent, REPOSITORY, BRANCH))
+        assertThat(service.findPushAllowance(agent, pushQuery(REPOSITORY, BRANCH, SESSION_ID)))
                 .isEqualTo(new AgentPushAllowanceResponse(false, MAX_PUSHES, MAX_PUSHES,
                         AgentPushAllowanceReason.AGENT_CONFIGURATION));
     }
@@ -469,7 +488,7 @@ class AgentRunQueryServiceImplUnitTest {
     void findPushAllowance_anotherAgentsPullRequest_refusesItAsOtherAgentWithoutItsCount() {
         branchHas(openPullRequestOf(UUID.randomUUID(), MAX_PUSHES));
 
-        assertThat(service.findPushAllowance(agentIn(organizationId), REPOSITORY, BRANCH))
+        assertThat(service.findPushAllowance(agentIn(organizationId), pushQuery(REPOSITORY, BRANCH, SESSION_ID)))
                 .isEqualTo(new AgentPushAllowanceResponse(false, 0, MAX_PUSHES, AgentPushAllowanceReason.OTHER_AGENT));
     }
 
@@ -483,7 +502,7 @@ class AgentRunQueryServiceImplUnitTest {
         when(agentRunRepository.findById(goneRunId)).thenReturn(Optional.empty());
         branchHas(AgentPullRequestMocks.openPullRequest(organizationId, ticketId, goneRunId));
 
-        assertThat(service.findPushAllowance(agentIn(organizationId), REPOSITORY, BRANCH))
+        assertThat(service.findPushAllowance(agentIn(organizationId), pushQuery(REPOSITORY, BRANCH, SESSION_ID)))
                 .isEqualTo(new AgentPushAllowanceResponse(false, 0, MAX_PUSHES, AgentPushAllowanceReason.OTHER_AGENT));
     }
 
@@ -497,7 +516,7 @@ class AgentRunQueryServiceImplUnitTest {
         UUID otherOrganizationId = UUID.randomUUID();
         User agent = agentIn(otherOrganizationId);
 
-        assertThat(service.findPushAllowance(agent, REPOSITORY, BRANCH))
+        assertThat(service.findPushAllowance(agent, pushQuery(REPOSITORY, BRANCH, SESSION_ID)))
                 .isEqualTo(new AgentPushAllowanceResponse(false, 0, MAX_PUSHES,
                         AgentPushAllowanceReason.NOT_OWN_BRANCH));
         verify(agentPullRequestRepository).findAllOpenByHead(otherOrganizationId, REPOSITORY, BRANCH,
@@ -517,7 +536,7 @@ class AgentRunQueryServiceImplUnitTest {
     void findPushAllowance_personsMachine_isAllowedAsNotAnAgentWithoutReadingPullRequests() {
         User person = User.builder().id(UUID.randomUUID()).kind(UserKind.HUMAN).build();
 
-        assertThat(service.findPushAllowance(person, REPOSITORY, BRANCH))
+        assertThat(service.findPushAllowance(person, pushQuery(REPOSITORY, BRANCH, SESSION_ID)))
                 .isEqualTo(new AgentPushAllowanceResponse(true, 0, MAX_PUSHES, AgentPushAllowanceReason.NOT_AN_AGENT));
         verifyNoInteractions(agentPullRequestRepository, agentRunRepository);
     }
@@ -531,7 +550,7 @@ class AgentRunQueryServiceImplUnitTest {
         User agent = agentIn(organizationId);
         branchHas();
 
-        service.findPushAllowance(agent, REPOSITORY, BRANCH);
+        service.findPushAllowance(agent, pushQuery(REPOSITORY, BRANCH, SESSION_ID));
 
         verify(loggingService).info(any(LogPrefix.class), eq(LogLayer.SERVICE),
                 eq(AgentRunQueryServiceLogConstant.PUSH_REFUSED), eq(organizationId), eq(agent.getId()),
@@ -550,12 +569,117 @@ class AgentRunQueryServiceImplUnitTest {
         when(githubApprovalsClient.isConfigured()).thenReturn(true);
         when(githubClient.isEnabledFor(organizationId)).thenReturn(true);
 
-        service.findPushAllowance(agent, REPOSITORY, BRANCH);
+        service.findPushAllowance(agent, pushQuery(REPOSITORY, BRANCH, SESSION_ID));
 
         verify(loggingService).debug(any(LogPrefix.class), eq(LogLayer.SERVICE),
                 eq(AgentRunQueryServiceLogConstant.PUSH_ALLOWED), eq(organizationId), eq(agent.getId()),
                 eq(REPOSITORY), eq(BRANCH), eq(AgentPushAllowanceReason.OWN_PULL_REQUEST));
         verify(loggingService, never()).info(any(LogPrefix.class), any(LogLayer.class), anyString(), any(Object[].class));
+    }
+
+    /**
+     * A plan run's session of the agent pushing to the head of the agent's own open pull request, which its
+     * build run opened from another session, is refused as NOT_THE_RUN_SESSION with no pushes reported.
+     */
+    @Test
+    void findPushAllowance_planSessionOnTheOwnPullRequest_refusesItAsNotTheRunSession() {
+        // Arrange: the agent's pull request was opened by its build run from SESSION_ID.
+        User agent = agentIn(organizationId);
+        branchHas(openPullRequestOf(agent.getId(), 1));
+
+        // Act and assert: the plan run's session is refused.
+        assertThat(service.findPushAllowance(agent, pushQuery(REPOSITORY, BRANCH, PLAN_SESSION_ID)))
+                .isEqualTo(new AgentPushAllowanceResponse(false, 0, MAX_PUSHES,
+                        AgentPushAllowanceReason.NOT_THE_RUN_SESSION));
+    }
+
+    /**
+     * A plan run's session of the agent pushing to the branch of the agent's running build run, before its pull
+     * request is open, is refused as NOT_THE_RUN_SESSION: an agent may hold both runs at once.
+     */
+    @Test
+    void findPushAllowance_planSessionOnTheBranchOfARunningBuildRun_refusesItAsNotTheRunSession() {
+        // Arrange: a build run from SESSION_ID and a plan run of another ticket from PLAN_SESSION_ID both run.
+        User agent = agentIn(organizationId);
+        branchHas();
+        AgentRun buildRun = runningRunOf(agent, AgentRunKind.BUILD);
+        AgentRun planRun = AgentPullRequestMocks.run(organizationId, UUID.randomUUID(), agent.getId(),
+                AgentRunKind.PLAN, AgentRunState.RUNNING);
+        planRun.setSessionId(PLAN_SESSION_ID);
+        when(agentRunRepository.findAllByOrganizationIdAndAgentUserIdAndState(organizationId, agent.getId(),
+                AgentRunState.RUNNING)).thenReturn(List.of(planRun, buildRun));
+        planIsFor(REPOSITORY);
+        ticketHasKey("OPS-12");
+
+        // Act and assert: the plan run's session is refused on the build run's branch.
+        assertThat(service.findPushAllowance(agent, pushQuery(REPOSITORY, BRANCH, PLAN_SESSION_ID)))
+                .isEqualTo(new AgentPushAllowanceResponse(false, 0, MAX_PUSHES,
+                        AgentPushAllowanceReason.NOT_THE_RUN_SESSION));
+    }
+
+    /** A later build run of the ticket may push, from its own session, to the pull request an earlier one opened. */
+    @Test
+    void findPushAllowance_laterBuildRunSessionOnTheOwnPullRequest_allowsItAsOwnPullRequest() {
+        User agent = agentIn(organizationId);
+        branchHas(openPullRequestOf(agent.getId(), 1));
+        runningRunOf(agent, AgentRunKind.BUILD).setSessionId(NEXT_BUILD_SESSION_ID);
+        planIsFor(REPOSITORY);
+        ticketHasKey("OPS-12");
+        when(githubApprovalsClient.isConfigured()).thenReturn(true);
+        when(githubClient.isEnabledFor(organizationId)).thenReturn(true);
+
+        assertThat(service.findPushAllowance(agent, pushQuery(REPOSITORY, BRANCH, NEXT_BUILD_SESSION_ID))).isEqualTo(
+                new AgentPushAllowanceResponse(true, 1, MAX_PUSHES, AgentPushAllowanceReason.OWN_PULL_REQUEST));
+    }
+
+    /** A running plan run of the same ticket never owns the branch, so its session is refused on the pull request. */
+    @Test
+    void findPushAllowance_runningPlanRunSessionOnTheOwnPullRequest_refusesItAsNotTheRunSession() {
+        User agent = agentIn(organizationId);
+        branchHas(openPullRequestOf(agent.getId(), 1));
+        runningRunOf(agent, AgentRunKind.PLAN).setSessionId(PLAN_SESSION_ID);
+
+        assertThat(service.findPushAllowance(agent, pushQuery(REPOSITORY, BRANCH, PLAN_SESSION_ID))).isEqualTo(
+                new AgentPushAllowanceResponse(false, 0, MAX_PUSHES, AgentPushAllowanceReason.NOT_THE_RUN_SESSION));
+        verifyNoInteractions(agentPlanVersionRepository, agentTicketReader);
+    }
+
+    /**
+     * A request without a session id, as an older oba sends, is decided as before while the session id is not
+     * required: the running build run's branch is allowed as OWN_RUN, and a warning names the agent and branch.
+     */
+    @Test
+    void findPushAllowance_noSessionIdWhileNotRequired_allowsItAsBeforeAndWarns() {
+        // Arrange: the default setting, which does not require the session id.
+        User agent = agentIn(organizationId);
+        branchHas();
+        runningRunOf(agent, AgentRunKind.BUILD);
+        planIsFor(REPOSITORY);
+        ticketHasKey("OPS-12");
+
+        // Act and assert: allowed, with the warning that times the switch.
+        assertThat(service.findPushAllowance(agent, pushQuery(REPOSITORY, BRANCH, null)))
+                .isEqualTo(new AgentPushAllowanceResponse(true, 0, MAX_PUSHES, AgentPushAllowanceReason.OWN_RUN));
+        verify(loggingService).warn(any(LogPrefix.class), eq(LogLayer.VALIDATOR),
+                eq(AgentRunExceptionLogConstant.PUSH_WITHOUT_SESSION_ID), eq(organizationId), eq(agent.getId()),
+                eq(REPOSITORY), eq(BRANCH), eq(false));
+    }
+
+    /**
+     * Once the session id is required, a request without one is refused as NOT_THE_RUN_SESSION, also on the
+     * head of the agent's own open pull request.
+     */
+    @Test
+    void findPushAllowance_noSessionIdWhileRequired_refusesItAsNotTheRunSession() {
+        // Arrange: the setting is on, and the agent's own pull request has pushes left.
+        agentRunProperties.setRequireRunSession(true);
+        User agent = agentIn(organizationId);
+        branchHas(openPullRequestOf(agent.getId(), 0));
+
+        // Act and assert: refused.
+        assertThat(service.findPushAllowance(agent, pushQuery(REPOSITORY, BRANCH, null)))
+                .isEqualTo(new AgentPushAllowanceResponse(false, 0, MAX_PUSHES,
+                        AgentPushAllowanceReason.NOT_THE_RUN_SESSION));
     }
 
     @Nested

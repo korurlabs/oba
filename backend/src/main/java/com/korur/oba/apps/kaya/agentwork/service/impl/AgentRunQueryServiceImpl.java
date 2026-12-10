@@ -23,6 +23,7 @@ import com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunQueryServiceLo
 import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentWaitingTicket;
 import com.korur.oba.apps.kaya.agentwork.dto.projection.AgentRunOfPullRequestProjection;
+import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPushAllowanceQueryRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionRef;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPushAllowanceResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunBriefResponse;
@@ -39,6 +40,7 @@ import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
+import com.korur.oba.apps.kaya.agentwork.properties.AgentRunProperties;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
@@ -78,6 +80,7 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     private final AgentRunSessionLinker agentRunSessionLinker;
     private final AgentPullRequestRepository agentPullRequestRepository;
     private final AgentPullRequestProperties agentPullRequestProperties;
+    private final AgentRunProperties agentRunProperties;
     private final GithubApprovalsClient githubApprovalsClient;
     private final GithubClient githubClient;
     private final LoggingService loggingService;
@@ -121,7 +124,7 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
         return agentRunRepository
                 .findFirstByOrganizationIdAndAgentUserIdAndStateAndWaitingForTicketIdIsNullOrderByCreatedAtAsc(
                         organizationId, agent.getId(), AgentRunState.QUEUED)
-                .map((AgentRun run) -> agentRunMapper.toResponse(run, UserDisplayNameHelper.displayNameOf(agent),
+                .map((AgentRun run) -> agentRunMapper.toNextResponse(run, UserDisplayNameHelper.displayNameOf(agent),
                         agentRunSessionLinker.sessionOf(run)));
     }
 
@@ -163,9 +166,12 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     }
 
     @Override
-    public AgentPushAllowanceResponse findPushAllowance(User agent, String repository, String branch) {
+    public AgentPushAllowanceResponse findPushAllowance(User agent, AgentPushAllowanceQueryRequest request) {
+        String repository = request.getRepository();
+        String branch = request.getBranch();
         UUID organizationId = organizationOf(agent);
-        AgentPushAllowanceResponse answer = decidePush(agent, organizationId, repository, branch);
+        AgentPushAllowanceResponse answer = decidePush(agent, organizationId, repository, branch,
+                request.getSessionId());
         // Every refusal is kept at info level, so an agent that tries branches that are not its own leaves a
         // trace in Kaya; an allowance is the normal case before each push and shows at debug level only.
         if (answer.allowed()) {
@@ -286,11 +292,15 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
 
     /**
      * Decides a push in the order of its reasons: a person's machine, then the open agent pull requests on
-     * the branch, then the branch of a running run; any other branch is refused.
+     * the branch, then the branch of a running run; any other branch is refused. On the agent's own branch
+     * only the session of the run that owns it may push, as {@link AgentRunValidator#isPushFromRunSession}
+     * decides. On an open pull request a later build run of the ticket may push too, when its session is the one
+     * of the running run {@link #findRunningRunOfBranch} finds; a plan run's session never may.
      */
     private AgentPushAllowanceResponse decidePush(User agent, UUID organizationId, String repository,
-                                                  String branch) {
+                                                  String branch, String sessionId) {
         int maxPushes = agentPullRequestProperties.getMaxFixRuns();
+        boolean sessionIdRequired = agentRunProperties.isRequireRunSession();
         // A caller without an agent organization is a person. Only agents are held to their own branches and
         // capped: a person is the one who takes a pull request over once its agent used every push, so a
         // person's push is never refused.
@@ -303,9 +313,18 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
         // pull request, so the branch a running run of this agent was served is its own; every other branch,
         // the default branch and a colleague's branch included, is not the agent's to push to.
         if (openPullRequests.isEmpty()) {
-            boolean ownRun = isBranchOfRunningRun(agent, organizationId, repository, branch);
-            return new AgentPushAllowanceResponse(ownRun, 0, maxPushes,
-                    ownRun ? AgentPushAllowanceReason.OWN_RUN : AgentPushAllowanceReason.NOT_OWN_BRANCH);
+            AgentRun runOfBranch = findRunningRunOfBranch(agent, organizationId, repository, branch);
+            if (runOfBranch == null) {
+                return new AgentPushAllowanceResponse(false, 0, maxPushes, AgentPushAllowanceReason.NOT_OWN_BRANCH);
+            }
+            // The agent may hold a plan run next to this build run, and both sessions send the same token, so
+            // only the build run's own session may push its branch.
+            if (!agentRunValidator.isPushFromRunSession(sessionId, runOfBranch, sessionIdRequired, repository,
+                    branch)) {
+                return new AgentPushAllowanceResponse(false, 0, maxPushes,
+                        AgentPushAllowanceReason.NOT_THE_RUN_SESSION);
+            }
+            return new AgentPushAllowanceResponse(true, 0, maxPushes, AgentPushAllowanceReason.OWN_RUN);
         }
         int pushesUsed = 0;
         boolean changesAgentConfiguration = false;
@@ -314,14 +333,23 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
             // The run that opened the pull request names the agent it belongs to. A run that cannot be found
             // names nobody, so the pull request counts as another agent's and the push is refused rather
             // than let through unchecked.
-            boolean callersPullRequest = agentRunRepository.findById(pullRequest.getAgentRunId())
-                    .map(AgentRun::getAgentUserId)
-                    .filter(agent.getId()::equals)
-                    .isPresent();
-            if (!callersPullRequest) {
+            AgentRun openingRun = agentRunRepository.findById(pullRequest.getAgentRunId()).orElse(null);
+            if (openingRun == null || !agent.getId().equals(openingRun.getAgentUserId())) {
                 // This push would change another agent's work. The count stays 0, so the caller does not
                 // learn how far the other agent got.
                 return new AgentPushAllowanceResponse(false, 0, maxPushes, AgentPushAllowanceReason.OTHER_AGENT);
+            }
+            // The session of the run that opened the pull request watches it after the run ended and pushes its
+            // fixes. Another session of the same agent, such as a plan run's on another ticket, may not.
+            if (!agentRunValidator.isPushFromRunSession(sessionId, openingRun, sessionIdRequired, repository,
+                    branch)) {
+                // A later build run of the ticket may push, from its own session, to the pull request an earlier
+                // one opened. A plan run never counts: findRunningRunOfBranch skips it.
+                AgentRun runOfBranch = findRunningRunOfBranch(agent, organizationId, repository, branch);
+                if (sessionId == null || runOfBranch == null || !sessionId.equals(runOfBranch.getSessionId())) {
+                    return new AgentPushAllowanceResponse(false, 0, maxPushes,
+                            AgentPushAllowanceReason.NOT_THE_RUN_SESSION);
+                }
             }
             // Each ticket has its own branch and at most one open pull request, so this is one row in
             // practice; should there be more, the one with the most pushes decides.
@@ -358,10 +386,10 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     }
 
     /**
-     * Whether the branch is the one a running run of the agent was served in its brief: the run's ticket
-     * branch in the repository of the plan the run builds.
+     * The running run of the agent that was served the branch in its brief: the run's ticket branch in the
+     * repository of the plan the run builds. Null when no running run of the agent was served it.
      */
-    private boolean isBranchOfRunningRun(User agent, UUID organizationId, String repository, String branch) {
+    private AgentRun findRunningRunOfBranch(User agent, UUID organizationId, String repository, String branch) {
         for (AgentRun run : agentRunRepository.findAllByOrganizationIdAndAgentUserIdAndState(organizationId,
                 agent.getId(), AgentRunState.RUNNING)) {
             // A plan run's brief names no branch, because it proposes a plan and pushes nothing; a run whose
@@ -382,10 +410,10 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
                     .filter(branch::equals)
                     .isPresent();
             if (sameBranch) {
-                return true;
+                return run;
             }
         }
-        return false;
+        return null;
     }
 
     /**

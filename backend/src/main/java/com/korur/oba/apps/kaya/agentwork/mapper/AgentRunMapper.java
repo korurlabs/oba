@@ -3,6 +3,7 @@ package com.korur.oba.apps.kaya.agentwork.mapper;
 // 1. Framework-level
 
 // 2. Third-party
+import org.mapstruct.InheritConfiguration;
 import org.mapstruct.InjectionStrategy;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -69,6 +70,20 @@ public interface AgentRunMapper {
             expression = "java(AgentWorkflowConstant.WORKFLOW_PATH_OF_KIND.get(run.getKind()))")
     @Mapping(target = "releaseNumber", source = "run.releaseNumber")
     AgentRunResponse toResponse(AgentRun run, String agentName, AgentRunSession session);
+
+    /**
+     * Maps a run for an agent session, without its session link: the run it may start next, and the run it just
+     * finished or failed. The link holds the id of the session the run's fire started, the one session
+     * {@link com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator} lets start the run and push as it, and
+     * every session of the agent may ask for the next run or end a running one with the same machine token.
+     *
+     * @param run       the run
+     * @param agentName the display name of the run's agent
+     * @param session   the Kaya session that recorded the run's session on the web; null when none did
+     */
+    @InheritConfiguration(name = "toResponse")
+    @Mapping(target = "sessionUrl", ignore = true)
+    AgentRunResponse toNextResponse(AgentRun run, String agentName, AgentRunSession session);
 
     /**
      * Maps a run to its row in the runs list.

@@ -17,8 +17,10 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 2. Third-party
@@ -34,6 +36,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
+import com.korur.oba.apps.kaya.agentwork.constant.AgentRunExceptionLogConstant;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
@@ -47,6 +50,7 @@ import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
@@ -320,6 +324,146 @@ class AgentRunValidatorUnitTest {
     }
 
     @Nested
+    @DisplayName("Asking whether a push comes from the session of the run that owns the branch")
+    class IsPushFromRunSession {
+
+        private final AgentRun run = AgentRun.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                .agentUserId(agentId).sessionId("session-build").build();
+
+        /** Protects the push of the run's own session, which must keep working. */
+        @Test
+        @DisplayName("The session the run recorded at its start may push")
+        void sameSession_isTrue() {
+            // Act and assert: the run's own session id is accepted.
+            assertThat(validator.isPushFromRunSession("session-build", run, true, "o/r", "b")).isTrue();
+        }
+
+        /** Protects the branch from another session of the same agent, such as a plan run's. */
+        @Test
+        @DisplayName("Another session of the same agent may not push")
+        void otherSession_isFalse() {
+            // Act and assert: another session id is refused, whatever the setting.
+            assertThat(validator.isPushFromRunSession("session-plan", run, false, "o/r", "b")).isFalse();
+        }
+
+        /** Protects older oba versions while the session id is not required yet, and logs them. */
+        @Test
+        @DisplayName("A request without a session id is decided as before while not required, with a warning")
+        void noSessionWhileNotRequired_isTrueAndWarns() {
+            // Act and assert: accepted, and the warning names the agent and the branch.
+            assertThat(validator.isPushFromRunSession(null, run, false, "o/r", "b")).isTrue();
+            verify(loggingService).warn(any(), eq(LogLayer.VALIDATOR),
+                    eq(AgentRunExceptionLogConstant.PUSH_WITHOUT_SESSION_ID), eq(organizationId), eq(agentId),
+                    eq("o/r"), eq("b"), eq(false));
+        }
+
+        /** Protects the switch: once required, a request without a session id is refused. */
+        @Test
+        @DisplayName("A request without a session id is refused once the session id is required")
+        void noSessionWhileRequired_isFalse() {
+            // Act and assert: refused.
+            assertThat(validator.isPushFromRunSession(null, run, true, "o/r", "b")).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("Refusing a start from another session than the one the run's fire started")
+    class EnsureStartedByFiredSession {
+
+        private final User routineAgent = anAgentThatRunsIn(AgentFlow.ROUTINE);
+        private final AgentRun run = AgentRun.builder().id(UUID.randomUUID()).agentUserId(agentId)
+                .firedSessionId("session_01Fired").build();
+        private final AgentRun runWithoutFiredSession = AgentRun.builder().id(UUID.randomUUID()).agentUserId(agentId)
+                .build();
+
+        /** Protects runs fired before Kaya stored the session id while the check is off, and logs each start. */
+        @Test
+        @DisplayName("While not required, a run without a fired session id starts from any session, with a warning")
+        void noFiredSessionIdWhileNotRequired_passesAndWarns() {
+            // Act and assert: allowed, and its own warning names the run and the agent only.
+            assertThatCode(() -> validator.ensureStartedByFiredSession(routineAgent, runWithoutFiredSession,
+                    "cse_01Any", false)).doesNotThrowAnyException();
+            verify(loggingService).warn(any(), eq(LogLayer.VALIDATOR),
+                    eq(AgentRunExceptionLogConstant.RUN_WITHOUT_FIRED_SESSION), eq(runWithoutFiredSession.getId()),
+                    eq(agentId), eq(false));
+        }
+
+        /** Protects a queued run whose fire has not named its session yet, which next serves to every session. */
+        @Test
+        @DisplayName("Once required, a routine agent's run without a fired session id is refused with KAY_AGW_044")
+        void noFiredSessionIdWhileRequired_throwsConflictNamingTheRun() {
+            // Act and assert: refused like another session, with its own warning.
+            assertThatThrownBy(() -> validator.ensureStartedByFiredSession(routineAgent, runWithoutFiredSession,
+                    "cse_01Plan", true))
+                    .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
+                        assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_044");
+                        assertThat(exception.getErrorValues()).containsEntry(AgentRunConstant.FIELD_RUN_ID,
+                                runWithoutFiredSession.getId().toString());
+                    });
+            verify(loggingService).warn(any(), eq(LogLayer.VALIDATOR),
+                    eq(AgentRunExceptionLogConstant.RUN_WITHOUT_FIRED_SESSION), eq(runWithoutFiredSession.getId()),
+                    eq(agentId), eq(true));
+        }
+
+        /** Protects the runs of an agent Oba runs itself, which no fire ever names a session for. */
+        @Test
+        @DisplayName("An API agent's run starts without a fired session id, also once required, without a warning")
+        void apiAgentWhileRequired_passesWithoutAWarning() {
+            // Arrange: an agent that Oba runs itself, without a routine.
+            User apiAgent = anAgentThatRunsIn(AgentFlow.API);
+
+            // Act and assert: allowed, and nothing is logged.
+            assertThatCode(() -> validator.ensureStartedByFiredSession(apiAgent, runWithoutFiredSession,
+                    "session-own", true)).doesNotThrowAnyException();
+            verifyNoInteractions(loggingService);
+        }
+
+        /** Protects the real start: the cloud session reads its id as cse_, the fire stored it as session_. */
+        @Test
+        @DisplayName("The fired session reporting its id in the cloud form may start the run")
+        void firedSessionInTheCloudForm_passes() {
+            // Act and assert: cse_01Fired is session_01Fired.
+            assertThatCode(() -> validator.ensureStartedByFiredSession(routineAgent, run, "cse_01Fired", true))
+                    .doesNotThrowAnyException();
+        }
+
+        /** Protects a session that reports its id in the routine API's form. */
+        @Test
+        @DisplayName("The fired session reporting its id in the routine API's form may start the run")
+        void firedSessionInTheFireForm_passes() {
+            // Act and assert: the id exactly as the fire stored it.
+            assertThatCode(() -> validator.ensureStartedByFiredSession(routineAgent, run, "session_01Fired", true))
+                    .doesNotThrowAnyException();
+        }
+
+        /** Protects every run while the id match is unproven: another session starts it, with a warning. */
+        @Test
+        @DisplayName("Another session may start the run while not required, with a warning naming no session")
+        void anotherSessionWhileNotRequired_passesAndWarns() {
+            // Act and assert: allowed, and the warning names the run and the agent only.
+            assertThatCode(() -> validator.ensureStartedByFiredSession(routineAgent, run, "cse_01Plan", false))
+                    .doesNotThrowAnyException();
+            verify(loggingService).warn(any(), eq(LogLayer.VALIDATOR),
+                    eq(AgentRunExceptionLogConstant.RUN_NOT_FIRED_SESSION), eq(run.getId()), eq(agentId), eq(false));
+        }
+
+        /** Protects the queued build run from another session of the same agent once the check is required. */
+        @Test
+        @DisplayName("Another session may not start the run once required: KAY_AGW_044 naming the run")
+        void anotherSessionWhileRequired_throwsConflictNamingTheRun() {
+            // Act and assert: refused with KAY_AGW_044 naming the run, and logged.
+            assertThatThrownBy(() -> validator.ensureStartedByFiredSession(routineAgent, run, "cse_01Plan", true))
+                    .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
+                        assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_044");
+                        assertThat(exception.getErrorValues())
+                                .containsEntry(AgentRunConstant.FIELD_RUN_ID, run.getId().toString());
+                    });
+            verify(loggingService).warn(any(), eq(LogLayer.VALIDATOR),
+                    eq(AgentRunExceptionLogConstant.RUN_NOT_FIRED_SESSION), eq(run.getId()), eq(agentId), eq(true));
+        }
+    }
+
+    @Nested
     @DisplayName("Refusing a plan run of a ticket that used its plan runs of the day")
     class EnsurePlanRunLimitNotReached {
 
@@ -558,13 +702,6 @@ class AgentRunValidatorUnitTest {
             // Assert: they did.
             assertThat(assignerExpectsAPlanRun).isTrue();
         }
-
-        /** An agent of the organization that runs in the given flow. */
-        private User anAgentThatRunsIn(AgentFlow flow) {
-            return User.builder().id(agentId).kind(UserKind.AGENT)
-                    .agentDetail(UserAgentDetail.builder().organizationId(organizationId).flow(flow).build())
-                    .build();
-        }
     }
 
     @Nested
@@ -688,6 +825,13 @@ class AgentRunValidatorUnitTest {
     /** An agent's pull request on the ticket, opened by the given run. */
     private AgentPullRequest anAgentPullRequestOpenedBy(UUID openingRunId) {
         return AgentPullRequest.builder().id(UUID.randomUUID()).agentRunId(openingRunId).ticketId(ticketId).number(7)
+                .build();
+    }
+
+    /** An agent of the organization that runs in the given flow. */
+    private User anAgentThatRunsIn(AgentFlow flow) {
+        return User.builder().id(agentId).kind(UserKind.AGENT)
+                .agentDetail(UserAgentDetail.builder().organizationId(organizationId).flow(flow).build())
                 .build();
     }
 }
