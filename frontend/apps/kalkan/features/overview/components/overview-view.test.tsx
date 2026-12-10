@@ -69,16 +69,16 @@ afterAll(() => {
 
 const { OverviewView } = await import("./overview-view");
 
-function treePage(id: string, slug: string, parentId: string | null) {
+function treePage(id: string, slug: string, parentId: string | null, position = 0) {
   return {
     id,
     parentId,
     rootId: parentId === null ? null : "root-policies",
     slug,
     path: slug,
-    position: 0,
+    position,
     compliance: false,
-    titles: {},
+    titles: parentId === null ? { EN: `Title ${slug}` } : {},
     level: parentId === null ? "VIEW" : null,
   };
 }
@@ -101,28 +101,28 @@ describe("OverviewView", () => {
     expect(recentLimits).toEqual([10]);
   });
 
-  test("shows a card per section with its page count, grouped like the sidebar", () => {
+  test("shows a card per visible space in root order, with its title and page count", () => {
     tree = loaded([
-      treePage("root-policies", "policies", null),
+      treePage("root-policies", "policies", null, 1),
       treePage("p1", "access", "root-policies"),
       treePage("p2", "backup", "p1"),
+      treePage("root-company", "company", null, 0),
     ]);
     recent = loaded([]);
 
     const html = renderToStaticMarkup(<OverviewView />);
 
-    for (const group of ["isms", "technology", "legal"]) {
-      expect(html).toContain(`groups.${group}`);
-    }
     expect(html).toContain('href="/policies"');
+    expect(html).toContain("Title policies");
     expect(html).toContain("pageCount(2)");
-    expect(html).toContain('href="/incentives"');
-    expect(html).toContain("notSetUp");
+    expect(html.indexOf('href="/company"')).toBeLessThan(html.indexOf('href="/policies"'));
+    expect(html).not.toContain('href="/incentives"');
+    expect(html).not.toContain("groups.");
     expect(html).toContain("recentEmpty");
   });
 
-  test("lists the recent changes with section, time and author, linking to each page", () => {
-    tree = loaded([]);
+  test("lists the recent changes with space, time and author, linking to each page", () => {
+    tree = loaded([treePage("root-policies", "policies", null)]);
     recent = loaded([
       {
         id: "page-1",
@@ -146,7 +146,8 @@ describe("OverviewView", () => {
 
     expect(html).toContain('href="/pages/page-1"');
     expect(html).toContain("Access policy");
-    expect(html).toContain("sections.policies");
+    expect(html).toContain("Title policies");
+    expect(html).toContain(">drafts<");
     expect(html).toContain("dateTime:2026-11-20T10:00:00Z");
     expect(html).toContain("Ayşe");
     expect(html).toContain(">scope<");

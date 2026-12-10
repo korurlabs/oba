@@ -1,7 +1,5 @@
-import type { SectionSlug } from "./sections";
-
-/** The route of a section: its slug, the same as the slug of its root page. */
-export function sectionHref(slug: SectionSlug): string {
+/** The route of a space: the slug of its root page. */
+export function sectionHref(slug: string): string {
   return `/${slug}`;
 }
 

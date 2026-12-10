@@ -25,9 +25,18 @@ export function childrenOf(pages: readonly PageListItem[], parentId: string): Pa
 }
 
 /**
- * The root page whose slug names the section, compared without regard to
- * case as the server compares reserved root slugs; null when the section has
- * not been set up or the caller holds no level on it.
+ * The spaces the caller can see: the root pages of the flat tree, in the
+ * order the roots are arranged in. The tree holds only the roots the caller
+ * holds a level on, so a hidden space is never listed.
+ */
+export function spaceRoots(pages: readonly PageListItem[]): PageListItem[] {
+  return pages.filter((page) => page.parentId === null).sort((a, b) => a.position - b.position);
+}
+
+/**
+ * The root page whose slug names the space, compared without regard to case
+ * as the server compares root slugs; null when no such root exists or the
+ * caller holds no level on it.
  */
 export function findSectionRoot(pages: readonly PageListItem[], slug: string): PageListItem | null {
   const wanted = slug.toLowerCase();

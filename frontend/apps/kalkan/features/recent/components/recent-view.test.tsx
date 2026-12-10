@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-// The Recent page lists the changed pages in a table. The query hook is
+// The Recent page lists the changed pages in a table. The query hooks are
 // replaced, the translator prints its key, and the dates print their raw value.
 type QueryState = {
   data?: { success: boolean; data: unknown[] };
@@ -27,6 +27,25 @@ mock.module("next-intl", () => ({
 }));
 mock.module("@/features/pages/hooks/use-pages", () => ({
   ...actualPages,
+  usePageTree: () => ({
+    data: {
+      success: true,
+      data: [
+        {
+          id: "root-risks",
+          parentId: null,
+          rootId: null,
+          slug: "risks",
+          path: "risks",
+          position: 0,
+          compliance: false,
+          titles: { EN: "Risk" },
+          level: "VIEW",
+        },
+      ],
+    },
+    isError: false,
+  }),
   useRecentPages: (limit: number) => {
     limits.push(limit);
     return { ...recent, refetch: async () => undefined };
@@ -74,7 +93,7 @@ describe("RecentView", () => {
     expect(renderToStaticMarkup(<RecentView />)).toContain("emptyHint");
   });
 
-  test("lists title, section, time and author, linking to the page", () => {
+  test("lists title, space, time and author, linking to the page", () => {
     recent = {
       data: {
         success: true,
@@ -98,7 +117,7 @@ describe("RecentView", () => {
     expect(html).toContain('href="/pages/page-1"');
     expect(html).toContain("Risk register");
     expect(html).toContain("risks/register");
-    expect(html).toContain("sections.risks");
+    expect(html).toContain(">Risk<");
     expect(html).toContain("date:2026-11-21T08:30:00Z");
     expect(html).toContain("Mehmet");
   });

@@ -1,13 +1,18 @@
-import { isSectionSlug, type SectionSlug } from "@/lib/sections";
+import { findSectionRoot, pageTitle } from "@/features/pages/lib/page-tree";
+import type { PageListItem } from "@/features/pages/schemas";
 
 /**
- * The section a root slug names. Reserved root slugs are compared without
- * regard to case, as the server and the sidebar compare them; null for a root
- * that names no section of the sidebar.
+ * The name of the space a root slug names: the title of its root page in the
+ * page tree, else the slug itself, so a space the tree does not hold (still
+ * loading, or out of the reader's sight) is still named.
  */
-export function sectionOfRootSlug(rootSlug: string): SectionSlug | null {
-  const slug = rootSlug.toLowerCase();
-  return isSectionSlug(slug) ? slug : null;
+export function spaceLabel(
+  pages: readonly PageListItem[],
+  rootSlug: string,
+  uiLocale: string
+): string {
+  const root = findSectionRoot(pages, rootSlug);
+  return root ? pageTitle(root, uiLocale) : rootSlug;
 }
 
 /**

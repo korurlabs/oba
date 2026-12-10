@@ -1,16 +1,21 @@
 import { describe, expect, test } from "bun:test";
 import type { PageListItem } from "@/features/pages/schemas";
-import { SECTION_SLUGS } from "@/lib/sections";
 import { sectionCounts } from "./section-counts";
 
-function page(id: string, slug: string, parentId: string | null, rootId: string | null) {
+function page(
+  id: string,
+  slug: string,
+  parentId: string | null,
+  rootId: string | null,
+  position = 0
+) {
   return {
     id,
     parentId,
     rootId,
     slug,
     path: slug,
-    position: 0,
+    position,
     compliance: false,
     titles: {},
     level: parentId === null ? "VIEW" : null,
@@ -18,26 +23,24 @@ function page(id: string, slug: string, parentId: string | null, rootId: string 
 }
 
 describe("sectionCounts", () => {
-  test("counts every page below a section root, at any depth, without the root", () => {
+  test("counts every page below each root, at any depth, without the root, in root order", () => {
     const pages = [
-      page("r1", "policies", null, null),
+      page("r1", "isms", null, null, 1),
       page("a", "access", "r1", "r1"),
       page("b", "backup", "r1", "r1"),
       page("c", "keys", "a", "r1"),
-      page("r2", "Controls", null, null),
+      page("r2", "Company", null, null, 0),
     ];
 
     const counts = sectionCounts(pages);
 
-    expect(counts.policies).toEqual({ pageCount: 3 });
-    expect(counts.controls).toEqual({ pageCount: 0 });
+    expect(counts.map((count) => [count.root.id, count.pageCount])).toEqual([
+      ["r2", 0],
+      ["r1", 3],
+    ]);
   });
 
-  test("marks a section without a visible root as null", () => {
-    const counts = sectionCounts([page("r1", "drafts", null, null), page("x", "x", "r1", "r1")]);
-
-    for (const slug of SECTION_SLUGS) {
-      expect(counts[slug]).toBeNull();
-    }
+  test("lists nothing for a tree without roots", () => {
+    expect(sectionCounts([])).toEqual([]);
   });
 });
