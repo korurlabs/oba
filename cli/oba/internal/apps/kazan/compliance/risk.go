@@ -76,11 +76,13 @@ func frameworkRequirements(c *client.Client, framework string) ([]client.Complia
 // RiskFilter is what risk list narrows the register to; an empty field filters nothing. Asset,
 // Control, Requirement and Vulnerability are keys or codes, resolved exactly to the id the API
 // filters by; Requirement is a code of Framework and keeps the risks with a linked control that
-// meets it.
+// meets it. ReviewOverdue keeps the risks whose next review date has passed or was never set; when
+// false the list is not narrowed by review date at all.
 type RiskFilter struct {
 	Search, Key, Status, Treatment, Approval, Owner       string
 	Asset, Control, Requirement, Vulnerability, Framework string
 	SortBy, SortDir                                       string
+	ReviewOverdue                                         bool
 }
 
 // Check refuses a malformed filter before any call.
@@ -115,6 +117,9 @@ func (f RiskFilter) query() (client.ComplianceListQuery, error) {
 		return q, err
 	}
 	q.Filters["ownerRole"] = owner
+	if f.ReviewOverdue {
+		q.Filters["reviewOverdue"] = "true"
+	}
 	q.SortBy, q.SortDirection, err = ParseSort(f.SortBy, f.SortDir, RiskSortFields)
 	return q, err
 }
@@ -173,16 +178,16 @@ func PrintRisks(out io.Writer, list []client.ComplianceRisk) error {
 		return nil
 	}
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(w, "KEY\tSCORE\tLEVEL\tL×I\tTREATMENT\tRESIDUAL\tSTATUS\tAPPROVAL\tOWNER\tASSETS\tTITLE")
+	_, _ = fmt.Fprintln(w, "KEY\tSCORE\tLEVEL\tL×I\tTREATMENT\tRESIDUAL\tSTATUS\tAPPROVAL\tLAST REVIEW\tNEXT REVIEW\tOWNER\tASSETS\tTITLE")
 	for _, r := range list {
 		keys := make([]string, len(r.Assets))
 		for i, a := range r.Assets {
 			keys[i] = a.Key
 		}
-		_, _ = fmt.Fprintf(w, "%s\t%d\t%s\t%d×%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", guardrail.OneLine(r.Key), r.Score,
+		_, _ = fmt.Fprintf(w, "%s\t%d\t%s\t%d×%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", guardrail.OneLine(r.Key), r.Score,
 			guardrail.OneLine(r.Level), r.Likelihood, r.Impact, guardrail.OneLine(r.Treatment), orDash(r.ResidualLevel),
-			guardrail.OneLine(r.Status), guardrail.OneLine(r.Approval), guardrail.OneLine(r.OwnerRole), joinKeys(keys),
-			guardrail.OneLine(r.Title))
+			guardrail.OneLine(r.Status), guardrail.OneLine(r.Approval), orDash(r.LastReviewedOn), orDash(r.NextReviewOn),
+			guardrail.OneLine(r.OwnerRole), joinKeys(keys), guardrail.OneLine(r.Title))
 	}
 	return w.Flush()
 }
@@ -210,6 +215,12 @@ func PrintRisk(out io.Writer, r client.ComplianceRisk) {
 		approval += " by " + guardrail.OneLine(*r.ApprovedBy)
 	}
 	line("Approval:", approval)
+	line("Last review:", orDash(r.LastReviewedOn))
+	nextReview := orDash(r.NextReviewOn)
+	if r.ReviewOverdue {
+		nextReview += " (overdue)"
+	}
+	line("Next review:", nextReview)
 	if r.AcceptanceJustification != nil && *r.AcceptanceJustification != "" {
 		line("Acceptance:", guardrail.OneLine(*r.AcceptanceJustification))
 	}
@@ -258,7 +269,7 @@ func PrintRisk(out io.Writer, r client.ComplianceRisk) {
 
 // RiskInput is a risk as one row of a risk import file gives it. Assets are asset keys, at least
 // one: Kalkan keys, such as BM-03, or Kazan keys. Approval is DRAFT unless given; APPROVED needs
-// ApprovedOn and ApprovedBy, DRAFT refuses them; ACCEPTANCE needs AcceptanceJustification.
+// ApprovedOn and ApprovedBy, IN_REVIEW takes both or neither, DRAFT refuses them; ACCEPTANCE needs AcceptanceJustification.
 type RiskInput struct {
 	Title, Category, Description, OwnerRole string
 	Likelihood, Impact                      int
@@ -326,6 +337,11 @@ func (in RiskInput) Request() (client.ComplianceRiskRequest, error) {
 	case "APPROVED":
 		if req.ApprovedOn == nil || req.ApprovedBy == nil {
 			problems = append(problems, "an APPROVED risk needs approved_on and approved_by")
+		}
+	case "IN_REVIEW":
+		// The last approval stays visible while the risk is reviewed, so both or neither are given.
+		if (req.ApprovedOn == nil) != (req.ApprovedBy == nil) {
+			problems = append(problems, "an IN_REVIEW risk takes approved_on and approved_by together or neither")
 		}
 	case "DRAFT":
 		if req.ApprovedOn != nil || req.ApprovedBy != nil {

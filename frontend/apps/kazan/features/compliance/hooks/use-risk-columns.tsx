@@ -1,13 +1,14 @@
 "use client";
 
 import { useMemo } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { formatDateOnly } from "@oba/shared/lib/date-only";
 import { Pencil, Trash2 } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
 import { ItemTitleLink } from "../components/detail/item-link";
 import { riskHref } from "../lib/compliance-routes";
-import { RiskLevelChip } from "../components/register-chips";
+import { NextReviewValue, RiskLevelChip } from "../components/register-chips";
 import { NO_VALUE } from "../lib/display";
 import type { RiskListResponse } from "../schemas";
 
@@ -20,12 +21,14 @@ export interface RiskColumnsOptions {
 /**
  * Columns of the risk register, in the order of the risk treatment record:
  * key, title, category, assets, owner, likelihood, impact, score with level,
- * treatment, residual level, status and approval. A sortable column's id is
- * the server's `sortBy` value, so the level column sorts by score; category,
- * assets, owner, residual level and approval have no server sort.
+ * treatment, residual level, status and approval, then the last and next
+ * review. A sortable column's id is the server's `sortBy` value, so the level
+ * column sorts by score; category, assets, owner, residual level, approval
+ * and last review have no server sort.
  */
 export function useRiskColumns({ canManage, onEdit, onDelete }: RiskColumnsOptions) {
   const t = useTranslations("compliance.risks");
+  const locale = useLocale();
 
   return useMemo<ColumnDef<RiskListResponse, unknown>[]>(() => {
     const columns: ColumnDef<RiskListResponse, unknown>[] = [
@@ -150,6 +153,34 @@ export function useRiskColumns({ canManage, onEdit, onDelete }: RiskColumnsOptio
           <span className="kazan-grid-chip">{t(`approvals.${row.original.approval}`)}</span>
         ),
       },
+      {
+        id: "lastReviewedOn",
+        accessorKey: "lastReviewedOn",
+        header: t("columns.lastReview"),
+        size: 120,
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="text-sm whitespace-nowrap">
+            {row.original.lastReviewedOn
+              ? formatDateOnly(row.original.lastReviewedOn, locale)
+              : NO_VALUE}
+          </span>
+        ),
+      },
+      {
+        id: "nextReviewOn",
+        accessorKey: "nextReviewOn",
+        header: t("columns.nextReview"),
+        size: 170,
+        cell: ({ row }) => (
+          <NextReviewValue
+            overdue={row.original.reviewOverdue}
+            formatted={
+              row.original.nextReviewOn ? formatDateOnly(row.original.nextReviewOn, locale) : null
+            }
+          />
+        ),
+      },
     ];
     if (canManage) {
       columns.push({
@@ -186,5 +217,5 @@ export function useRiskColumns({ canManage, onEdit, onDelete }: RiskColumnsOptio
       });
     }
     return columns;
-  }, [t, canManage, onEdit, onDelete]);
+  }, [t, locale, canManage, onEdit, onDelete]);
 }

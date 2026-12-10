@@ -171,11 +171,12 @@ export function riskFormDefaults(risk?: RiskDetailResponse): RiskFormInput {
 
 /**
  * The request body. A draft sends no approval date or approvers, which the
- * server refuses on a draft. The justification is always sent, so switching
- * the treatment back and forth loses nothing.
+ * server refuses on a draft; a risk under review keeps those of its last
+ * approval. The justification is always sent, so switching the treatment
+ * back and forth loses nothing.
  */
 export function riskFormToRequest(values: RiskFormValues): RiskCreateRequest {
-  const approved = values.approval === RiskApproval.APPROVED;
+  const approved = values.approval !== RiskApproval.DRAFT;
   return {
     title: values.title,
     category: orNull(values.category),

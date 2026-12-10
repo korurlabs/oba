@@ -35,6 +35,9 @@ function makeRisk(overrides: Partial<RiskListResponse> = {}): RiskListResponse {
     requirements: [],
     controls: [],
     vulnerabilities: [],
+    lastReviewedOn: "2026-06-04",
+    nextReviewOn: "2099-12-04",
+    reviewOverdue: false,
     updatedById: null,
     updatedByFirstName: null,
     updatedByLastName: null,
@@ -86,6 +89,8 @@ const IDS = [
   "residualLevel",
   "status",
   "approval",
+  "lastReviewedOn",
+  "nextReviewOn",
 ];
 
 describe("useRiskColumns", () => {
@@ -104,9 +109,51 @@ describe("useRiskColumns", () => {
     const byId = new Map(columnsFor(false).map((column) => [column.id, column]));
     expect(byId.get("likelihood")?.enableSorting).not.toBe(false);
     expect(byId.get("impact")?.enableSorting).not.toBe(false);
-    for (const id of ["category", "residualLevel", "approval"]) {
+    for (const id of ["category", "residualLevel", "approval", "lastReviewedOn"]) {
       expect(byId.get(id)?.enableSorting).toBe(false);
     }
+  });
+
+  test("the next review sorts on the server", () => {
+    const byId = new Map(columnsFor(false).map((column) => [column.id, column]));
+    expect(byId.get("nextReviewOn")?.enableSorting).not.toBe(false);
+  });
+
+  test("an approval under review shows its label", () => {
+    expect(cellMarkup("approval", makeRisk({ approval: "IN_REVIEW" }))).toContain(
+      risks.approvals.IN_REVIEW
+    );
+  });
+
+  test("shows the last and next review days, without the overdue badge while due later", () => {
+    const risk = makeRisk();
+    expect(cellMarkup("lastReviewedOn", risk)).toContain("Jun 4, 2026");
+    const next = cellMarkup("nextReviewOn", risk);
+    expect(next).toContain("Dec 4, 2099");
+    expect(next).not.toContain(risks.review.overdue);
+  });
+
+  test("a risk never reviewed shows the dash and the overdue badge", () => {
+    const risk = makeRisk({ lastReviewedOn: null, nextReviewOn: null, reviewOverdue: true });
+    expect(cellMarkup("lastReviewedOn", risk)).toContain(NO_VALUE);
+    const next = cellMarkup("nextReviewOn", risk);
+    expect(next).toContain(NO_VALUE);
+    expect(next).toContain(risks.review.overdue);
+  });
+
+  test("the overdue badge follows the server, not the day", () => {
+    const overdue = cellMarkup(
+      "nextReviewOn",
+      makeRisk({ nextReviewOn: "2099-01-01", reviewOverdue: true })
+    );
+    expect(overdue).toContain("Jan 1, 2099");
+    expect(overdue).toContain(risks.review.overdue);
+    const due = cellMarkup(
+      "nextReviewOn",
+      makeRisk({ nextReviewOn: "2020-01-01", reviewOverdue: false })
+    );
+    expect(due).toContain("Jan 1, 2020");
+    expect(due).not.toContain(risks.review.overdue);
   });
 
   test("shows category, ratings, residual level and approval", () => {
