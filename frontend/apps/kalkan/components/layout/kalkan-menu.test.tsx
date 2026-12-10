@@ -8,22 +8,17 @@ import en from "@/locales/en.json";
 import type { PageCreateRequest, PageListItem } from "@/features/pages/schemas";
 import { SECTION_SLUGS } from "@/lib/sections";
 
-// The page tree, the user's role in the organization, the two create hooks and
-// the router are stand-ins. The hooks record each request in `calls` and either
-// report success or, as a refused request does, leave the field alone. The
-// menu, the role checks, its tree nodes and field, the sidebar primitives and
+// The page tree, the user's role in the organization, the create hook and the
+// router are stand-ins. The hook records each request in `calls`. The menu, the role checks, its tree nodes and field, the sidebar primitives and
 // the messages are real.
 type Role = "OWNER" | "ADMIN" | "MEMBER" | "GUEST";
 
 let tree: PageListItem[] | undefined;
 let role: Role;
 let calls: string[];
-let setUpRefused: boolean;
-let createRefused: boolean;
 let pushed: string[];
 
 const actualPages = { ...(await import("@/features/pages/hooks/use-pages")) };
-const actualSectionRoot = { ...(await import("@/features/pages/hooks/use-section-root")) };
 const actualOrganizationId = { ...(await import("@/hooks/use-organization-id")) };
 const actualMe = { ...(await import("@oba/shared/features/users/hooks/use-get-me")) };
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
@@ -38,20 +33,7 @@ mock.module("@/features/pages/hooks/use-pages", () => ({
       options?: { onSuccess?: (response: { data?: { id: string } }) => void }
     ) => {
       calls.push(`create ${request.translations[0]?.title} under ${request.parentId}`);
-      if (!createRefused) options?.onSuccess?.({ data: { id: "new-page" } });
-    },
-  }),
-}));
-mock.module("@/features/pages/hooks/use-section-root", () => ({
-  ...actualSectionRoot,
-  useSetUpSection: () => ({
-    isPending: false,
-    mutate: (
-      slug: string,
-      options?: { onSuccess?: (response: { data?: { id: string } }) => void }
-    ) => {
-      calls.push(`set up ${slug}`);
-      if (!setUpRefused) options?.onSuccess?.({ data: { id: `root-${slug}` } });
+      options?.onSuccess?.({ data: { id: "new-page" } });
     },
   }),
 }));
@@ -70,7 +52,6 @@ mock.module("@oba/shared/libs/i18n/navigation", () => ({
 
 afterAll(() => {
   mock.module("@/features/pages/hooks/use-pages", () => actualPages);
-  mock.module("@/features/pages/hooks/use-section-root", () => actualSectionRoot);
   mock.module("@/hooks/use-organization-id", () => actualOrganizationId);
   mock.module("@oba/shared/features/users/hooks/use-get-me", () => actualMe);
   mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
@@ -153,14 +134,10 @@ async function addUnder(screen: Screen, section: string, name: string): Promise<
   await screen.byTag("form")[0]?.submit();
 }
 
-const nameField = (screen: Screen) => screen.byAttribute("aria-label", en.sidebar.newChildName)[0];
-
 beforeEach(() => {
   tree = fullTree();
   role = "MEMBER";
   calls = [];
-  setUpRefused = false;
-  createRefused = false;
   pushed = [];
 });
 
@@ -296,14 +273,17 @@ describe("KalkanMenu", () => {
     expect(html).not.toContain("Page first");
   });
 
-  test("shows a member a section whose root is missing as a plain link without actions", () => {
-    tree = fullTree().filter((page) => page.slug !== "risks" && page.parentId !== "root-risks");
-    const html = markup();
-    expect(html).toContain("<span>Risk</span>");
-    expect(html).not.toContain(expandLabel("Risk"));
-    expect(html).not.toContain(addLabel("Risk"));
-    expect(html).toContain('href="/risks"');
-  });
+  for (const reader of ["MEMBER", "OWNER"] as const) {
+    test(`shows an organization ${reader} a section whose root is missing as a plain link without actions`, () => {
+      role = reader;
+      tree = fullTree().filter((page) => page.slug !== "risks" && page.parentId !== "root-risks");
+      const html = markup();
+      expect(html).toContain("<span>Risk</span>");
+      expect(html).not.toContain(expandLabel("Risk"));
+      expect(html).not.toContain(addLabel("Risk"));
+      expect(html).toContain('href="/risks"');
+    });
+  }
 
   test("shows plain links while the tree loads", () => {
     tree = undefined;
@@ -330,98 +310,10 @@ describe("KalkanMenu", () => {
     expect(html).toContain(expandLabel("Law"));
   });
 
-  describe("a section that is not set up", () => {
-    const unsetSections = Object.values(en.sidebar.sections);
-
-    for (const admin of ["ADMIN", "OWNER"] as const) {
-      test(`shows its plus, and no chevron, to an organization ${admin}`, () => {
-        role = admin;
-        tree = [];
-        const html = markup();
-        for (const label of unsetSections) {
-          expect(html).toContain(addLabel(label));
-          expect(html).not.toContain(expandLabel(label));
-        }
-        expect(count(html, `aria-label="Add a page under `)).toBe(18);
-      });
-    }
-
-    for (const reader of ["MEMBER", "GUEST"] as const) {
-      test(`shows no plus to an organization ${reader}`, () => {
-        role = reader;
-        tree = [];
-        const html = markup();
-        expect(count(html, "Add a page under")).toBe(0);
-        expect(html).toContain('href="/monitoring"');
-      });
-    }
-
-    test("gives Overview, Recent and Trash no plus, also for an admin", () => {
-      role = "OWNER";
-      tree = [];
-      const html = markup();
-      for (const name of [en.sidebar.overview, en.sidebar.recent, en.sidebar.trash]) {
-        expect(html).not.toContain(addLabel(name));
-      }
-      // The eighteen sections hold every plus there is.
-      expect(count(html, "Add a page under")).toBe(18);
-    });
-
-    test("sets the section up first, then adds the page under its new root", async () => {
-      role = "ADMIN";
-      tree = [];
-      const screen = await renderLive(menu("/"));
-      await addUnder(screen, en.sidebar.sections.monitoring, "Alerting");
-      expect(calls).toEqual(["set up monitoring", "create Alerting under root-monitoring"]);
-      expect(pushed).toEqual(["/pages/new-page/edit"]);
-      expect(nameField(screen)).toBeUndefined();
-
-      // The refetched tree holds the new root and its page; the section row is open.
-      const monitoring = root("monitoring");
-      tree = [monitoring, child(monitoring, "alerting")];
-      await screen.rerender(menu("/pages/new-page/edit"));
-      expect(screen.text()).toContain("Page alerting");
-    });
-
-    test("keeps the field and the name and adds nothing when the set-up is refused", async () => {
-      role = "ADMIN";
-      tree = [];
-      setUpRefused = true;
-      const screen = await renderLive(menu("/"));
-      await addUnder(screen, en.sidebar.sections.monitoring, "Alerting");
-      expect(calls).toEqual(["set up monitoring"]);
-      expect(pushed).toEqual([]);
-      expect(nameField(screen)?.value).toBe("Alerting");
-    });
-
-    test("keeps the section set up and the field open when the page is refused after the set-up", async () => {
-      role = "ADMIN";
-      tree = [];
-      createRefused = true;
-      const screen = await renderLive(menu("/"));
-      await addUnder(screen, en.sidebar.sections.monitoring, "Alerting");
-      expect(calls).toEqual(["set up monitoring", "create Alerting under root-monitoring"]);
-      expect(pushed).toEqual([]);
-      expect(nameField(screen)?.value).toBe("Alerting");
-
-      // The refetched tree holds the new root; the field and its name survive.
-      tree = [root("monitoring")];
-      await screen.rerender(menu("/"));
-      expect(nameField(screen)?.value).toBe("Alerting");
-
-      // The next Enter adds only the page.
-      createRefused = false;
-      calls = [];
-      await screen.byTag("form")[0]?.submit();
-      expect(calls).toEqual(["create Alerting under root-monitoring"]);
-      expect(pushed).toEqual(["/pages/new-page/edit"]);
-    });
-
-    test("a section that is set up adds the page under its root without a set-up", async () => {
-      role = "ADMIN";
-      const screen = await renderLive(menu("/"));
-      await addUnder(screen, en.sidebar.sections.policies, "Access");
-      expect(calls).toEqual(["create Access under root-policies"]);
-    });
+  test("adds a page under a section's root and opens its editor", async () => {
+    const screen = await renderLive(menu("/"));
+    await addUnder(screen, en.sidebar.sections.policies, "Access");
+    expect(calls).toEqual(["create Access under root-policies"]);
+    expect(pushed).toEqual(["/pages/new-page/edit"]);
   });
 });

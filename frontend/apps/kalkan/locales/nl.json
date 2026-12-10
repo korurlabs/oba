@@ -63,12 +63,6 @@
   "sections": {
     "loading": "Sectie laden",
     "loadError": "De sectie kon niet worden geladen",
-    "notSetUp": {
-      "title": "Deze sectie is nog niet ingericht",
-      "description": "Vraag een beheerder van de organisatie om haar in te richten.",
-      "adminDescription": "Richt haar in om pagina's toe te voegen.",
-      "action": "Sectie inrichten"
-    },
     "inTrash": {
       "title": "Deze sectie ligt in de prullenbak",
       "description": "Haar pagina is op {date} door {name} verwijderd, met alle pagina's eronder. Herstel haar om de sectie terug te brengen.",
@@ -96,9 +90,7 @@
       "restored": "Pagina hersteld",
       "restoreError": "De pagina kon niet worden hersteld",
       "permissionsSaved": "Toegang opgeslagen",
-      "permissionsError": "De toegang kon niet worden opgeslagen",
-      "sectionSetUp": "Sectie ingericht",
-      "sectionSetUpError": "De sectie kon niet worden ingericht"
+      "permissionsError": "De toegang kon niet worden opgeslagen"
     },
     "errors": {
       "levelTooLow": "Uw toegang tot deze pagina is te laag voor deze actie.",
@@ -125,7 +117,6 @@
     "loadError": "De secties konden niet worden geladen",
     "sectionsLabel": "Secties",
     "pageCount": "{count, plural, =0 {Nog geen pagina's} one {# pagina} other {# pagina's}}",
-    "notSetUp": "Niet ingericht",
     "recentTitle": "Recente wijzigingen",
     "recentLoading": "De recente wijzigingen worden geladen",
     "recentLoadError": "De recente wijzigingen konden niet worden geladen",
