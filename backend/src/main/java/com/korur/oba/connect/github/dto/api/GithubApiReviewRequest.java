@@ -20,7 +20,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  * it mirrors GitHub's own JSON, with GitHub's field names, and it never leaves the connector.
  *
  * @param commitId the commit the review was written on
- * @param event    "APPROVE", "REQUEST_CHANGES" or "COMMENT"
+ * @param event    "APPROVE" or "REQUEST_CHANGES"; oba never sends GitHub's third event, "COMMENT"
  * @param body     the review text, Markdown
  */
 public record GithubApiReviewRequest(

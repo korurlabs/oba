@@ -1,8 +1,11 @@
 package com.korur.oba.apps.kaya.agentwork.enums;
 
 /**
- * What a review of the reviewer agent does to a pull request. The names are GitHub's review events, so the
+ * The verdict a review of the reviewer agent gives on a pull request. The names are GitHub's review events, so the
  * value is sent to GitHub as it is.
+ *
+ * Every agent review is a verdict, so there are only two. GitHub's third event, COMMENT, decides nothing and leaves
+ * the pull request in between; when the reviewer agent cannot judge a change, it posts nothing.
  */
 public enum AgentReviewEvent {
 
@@ -10,8 +13,5 @@ public enum AgentReviewEvent {
     APPROVE,
 
     // Asks for changes; blocks the merge until the reviewer approves or the review is dismissed.
-    REQUEST_CHANGES,
-
-    // Leaves the review text without a verdict.
-    COMMENT
+    REQUEST_CHANGES
 }

@@ -122,20 +122,24 @@ class AgentReviewServiceImplUnitTest {
             verifyNoInteractions(githubReviewerClient);
         }
 
-        /** The author check holds for a comment too, so an outsider cannot get the reviewer account to post on it. */
+        /**
+         * The author check holds for a request for changes too, so an outsider cannot get the reviewer account to post
+         * on it.
+         */
         @Test
-        @DisplayName("A comment on a pull request whose author is no member is refused and nothing is posted")
-        void commentOnOutsidersPullRequest_isRefusedAndPostsNothing() {
-            // Arrange: a comment on a pull request whose author is no member of the organization.
-            AgentReviewPostRequest comment =
-                    new AgentReviewPostRequest(REQUESTED_REPOSITORY, NUMBER, HEAD_SHA, AgentReviewEvent.COMMENT, BODY);
+        @DisplayName("A request for changes on an outsider's pull request is refused and nothing is posted")
+        void requestForChangesOnOutsidersPullRequest_isRefusedAndPostsNothing() {
+            // Arrange: a request for changes on a pull request whose author is no member of the organization.
+            AgentReviewPostRequest requestForChanges = new AgentReviewPostRequest(REQUESTED_REPOSITORY, NUMBER,
+                    HEAD_SHA, AgentReviewEvent.REQUEST_CHANGES, BODY);
             when(agentReviewValidator.ensureRepositoryListed(REQUESTED_REPOSITORY)).thenReturn(LISTED_REPOSITORY);
             when(agentReviewValidator.ensurePullRequestExists(LISTED_REPOSITORY, NUMBER)).thenReturn(pullRequest);
             doThrow(new ForbiddenException(ExceptionDomainKayaError.AGW_REVIEW_AUTHOR_NOT_MEMBER))
                     .when(agentReviewValidator).ensureAuthorIsMember(pullRequest, organizationId, LISTED_REPOSITORY);
 
-            // Act: the agent posts its comment.
-            ForbiddenException refusal = assertThrows(ForbiddenException.class, () -> service.post(agent, comment));
+            // Act: the agent posts its request for changes.
+            ForbiddenException refusal = assertThrows(ForbiddenException.class,
+                    () -> service.post(agent, requestForChanges));
 
             // Assert: the author rule refused it, and the reviewer account posted nothing.
             assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainKayaError.AGW_REVIEW_AUTHOR_NOT_MEMBER.getCode());

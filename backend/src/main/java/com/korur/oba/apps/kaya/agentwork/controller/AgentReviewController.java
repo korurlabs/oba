@@ -65,13 +65,13 @@ public class AgentReviewController {
     @PostMapping
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Post agent review",
-            description = "Posts an APPROVE, REQUEST_CHANGES or COMMENT review on the pull request's head as the "
+            description = "Posts an APPROVE or REQUEST_CHANGES review on the pull request's head as the "
                     + "reviewer account, after checking the reviewer agent, the review list, the pull request, "
                     + "its author, and that the head is the one the review names")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Resource created successfully"),
-            @ApiResponse(responseCode = "400", description = "Malformed body, or an event that is not APPROVE, "
-                    + "REQUEST_CHANGES or COMMENT (GEN_API_001)"),
+            @ApiResponse(responseCode = "400", description = "Malformed body, or an event that is not APPROVE or "
+                    + "REQUEST_CHANGES, COMMENT included (GEN_API_001)"),
             @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token missing, unknown, revoked or "
                     + "expired, or machine retired"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no longer "

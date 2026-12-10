@@ -91,7 +91,7 @@ public class GithubReviewerClient {
      * @param fullName the repository's "owner/name"
      * @param number   the pull request number
      * @param headSha  the commit the review was written on
-     * @param event    "APPROVE", "REQUEST_CHANGES" or "COMMENT"
+     * @param event    "APPROVE" or "REQUEST_CHANGES"
      * @param body     the review text, Markdown
      * @return the posted review
      * @throws InternalServerErrorException  {@link ExceptionDomainGithubError#INT_GITHUB_NOT_CONFIGURED} when the

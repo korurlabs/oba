@@ -132,7 +132,7 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
         String otherToken = issueMachineToken(fireableAgent());
 
         // Act and Assert: the other agent is refused.
-        mockMvc.perform(asAgent(otherToken, post(AGENT_REVIEWS), body("COMMENT", HEAD_SHA)))
+        mockMvc.perform(asAgent(otherToken, post(AGENT_REVIEWS), body("REQUEST_CHANGES", HEAD_SHA)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("KAY_AGW_045"));
         assertNothingPosted();
@@ -146,7 +146,7 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
         String personToken = issueMachineToken(personId());
 
         // Act and Assert: the person is refused.
-        mockMvc.perform(asAgent(personToken, post(AGENT_REVIEWS), body("COMMENT", HEAD_SHA)))
+        mockMvc.perform(asAgent(personToken, post(AGENT_REVIEWS), body("REQUEST_CHANGES", HEAD_SHA)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("KAY_AGW_045"));
         assertNothingPosted();
@@ -160,7 +160,7 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
         String agentToken = issueToken(tenant, reviewerAgentId);
 
         // Act and Assert: only a machine token opens the route.
-        mockMvc.perform(asAgent(agentToken, post(AGENT_REVIEWS), body("COMMENT", HEAD_SHA)))
+        mockMvc.perform(asAgent(agentToken, post(AGENT_REVIEWS), body("REQUEST_CHANGES", HEAD_SHA)))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error.code").value(MACHINE_TOKEN_REFUSED));
         assertNothingPosted();
@@ -188,6 +188,17 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
         // Act and Assert: an event GitHub does not have cannot be read.
         mockMvc.perform(asAgent(machineToken, post(AGENT_REVIEWS), body("MERGE", HEAD_SHA)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("GEN_API_001"));
+        assertNothingPosted();
+    }
+
+    /** Every agent review is a verdict, so GitHub's comment event is no event the reviewer agent may post. */
+    @Test
+    @DisplayName("A comment, which gives no verdict, answers 400 GEN_API_001 and nothing is posted")
+    void post_comment_answers400AndPostsNothing() throws Exception {
+        // Act and Assert: the comment event cannot be read into a verdict.
+        mockMvc.perform(asAgent(machineToken, post(AGENT_REVIEWS), body("COMMENT", HEAD_SHA)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("GEN_API_001"));
         assertNothingPosted();

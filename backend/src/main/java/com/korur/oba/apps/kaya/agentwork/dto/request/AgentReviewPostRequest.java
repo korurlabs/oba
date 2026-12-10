@@ -45,9 +45,9 @@ public record AgentReviewPostRequest(
                 message = "Head SHA must be 40 lower-case hexadecimal characters")
         String headSha,
 
-        // What the review does: approve, ask for changes or only comment.
-        @Schema(description = "GitHub review event", requiredMode = Schema.RequiredMode.REQUIRED,
-                example = "COMMENT")
+        // The verdict: approve or ask for changes. A comment is no verdict and is refused.
+        @Schema(description = "GitHub review event, APPROVE or REQUEST_CHANGES",
+                requiredMode = Schema.RequiredMode.REQUIRED, example = "REQUEST_CHANGES")
         @NotNull(message = "Event is required")
         AgentReviewEvent event,
 
