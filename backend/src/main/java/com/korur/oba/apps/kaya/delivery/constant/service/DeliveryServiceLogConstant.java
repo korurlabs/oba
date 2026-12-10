@@ -35,9 +35,6 @@ public final class DeliveryServiceLogConstant {
     public static final String BLOB_RESOLVED = "Serving blob {} of organization {}";
 
     // --- Proposals ---
-    public static final String PROPOSAL_DUPLICATE_PATHS = "Proposal from machine {} names {} paths more than once";
-    public static final String PROPOSAL_NEW_PATH_NO_OWNER = "Proposal on repository {} of organization {} names a new path that no single pack owns: {} candidates";
-    public static final String PROPOSAL_SPANS_OWNERS = "Proposal from machine {} on release {} spans {} packs";
     public static final String PROPOSAL_BREAKS_RULES = "Proposal from machine {} as version {} breaks {} composition rules; refused";
     public static final String PROPOSAL_RESOLVED = "Proposal from machine {} on release {} of repository {} goes to pack {}";
 }
