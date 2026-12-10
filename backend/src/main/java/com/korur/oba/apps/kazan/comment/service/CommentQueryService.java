@@ -14,7 +14,7 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Reads the comments on a ticket. Every read is scoped to the board in the request path, so a
- * caller who may view one board never reads the comments of a ticket on another board (KAZ-112).
+ * caller who may view one board never reads the comments of a ticket on another board.
  */
 public interface CommentQueryService {
 
