@@ -227,6 +227,28 @@ class DeliveryProposalServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("Without a new file at the repository root, no root pack is looked up")
+        void noNewFileAtTheRoot_looksUpNoRootPack() {
+            // Arrange: pack shared delivered the rule.
+            UUID packId = UUID.randomUUID();
+            releaseDelivering(entry(".agents/rules/backend.md", packId));
+            aProposalThatChangesOnly(packId);
+            when(packQueryService.getEntityById(organizationId, packId)).thenReturn(
+                    Pack.builder().id(packId).organizationId(organizationId).name("shared").build());
+            VersionResponse version = version();
+            when(versionService.propose(eq(userId), eq(organizationId), eq(packId), anyMap(), anyList(),
+                    eq(REASON))).thenReturn(version);
+
+            // Act: the member proposes the rule.
+            service.propose(principal, request(".agents/rules/backend.md"));
+
+            // Assert: no pack chain was read, and the validator was told no root pack is needed.
+            verify(packQueryService, never()).getChain(any(), any());
+            verify(deliveryValidator).ensureOnlyOneRootPackReceivesNewFilesAtTheRepositoryRoot(organizationId,
+                    repositoryId, false, List.of());
+        }
+
+        @Test
         @DisplayName("Files of two packs are handed to the validator, which refuses a proposal for several packs")
         void filesOfTwoPacks_areRefusedBeforeAnythingGoesToReview() {
             // Arrange: two packs delivered one rule each.
