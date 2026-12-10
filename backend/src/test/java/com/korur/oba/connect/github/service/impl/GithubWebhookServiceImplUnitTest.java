@@ -95,7 +95,8 @@ class GithubWebhookServiceImplUnitTest {
         /**
          * An opened pull_request delivery is answered as published, and the event it publishes carries the
          * delivery context, the number, the head commit, the head and base branches and the author, is not
-         * merged, and has no head before a push, since only a synchronize delivery reports one.
+         * merged, and has no head before a push, since only a synchronize delivery reports one. It also carries
+         * the draft flag and the author's association with the repository.
          */
         @Test
         void pullRequestOpened_publishesPullRequestEvent() {
@@ -105,7 +106,7 @@ class GithubWebhookServiceImplUnitTest {
             // Assert
             assertThat(response).isEqualTo(new GithubWebhookResponse("pull_request", true));
             assertThat(publishedEvent()).isEqualTo(new GithubPullRequestEvent(context("opened"), 17, "head-sha-1",
-                    "fix/ACME-17-menu", "main", "kazan-agent", false, null, "main"));
+                    "fix/ACME-17-menu", "main", "kazan-agent", false, null, "main", false, "MEMBER"));
         }
 
         /**

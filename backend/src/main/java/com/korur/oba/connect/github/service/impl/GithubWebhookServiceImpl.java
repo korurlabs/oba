@@ -123,7 +123,7 @@ public class GithubWebhookServiceImpl implements GithubWebhookService {
         }
         return new GithubPullRequestEvent(context, pullRequest.number(), pullRequest.head().sha(),
                 pullRequest.head().ref(), pullRequest.base().ref(), authorLogin, pullRequest.mergedAt() != null,
-                delivery.before(), defaultBranch);
+                delivery.before(), defaultBranch, pullRequest.draft(), pullRequest.authorAssociation());
     }
 
     private GithubPullRequestReviewEvent reviewEvent(GithubDeliveryContext context, GithubApiDelivery delivery) {

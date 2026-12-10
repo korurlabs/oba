@@ -32,6 +32,7 @@ class GithubPayloadMapperUnitTest {
     private static final String FULL_NAME = "senseylabs/fabrikam";
     private static final Instant UPDATED_AT = Instant.parse("2026-10-27T08:00:00Z");
     private static final Instant MERGED_AT = Instant.parse("2026-10-27T09:30:00Z");
+    private static final String NODE_ID = "PR_kwDOAbc379";
 
     private final GithubPayloadMapper mapper = new GithubPayloadMapperImpl();
 
@@ -40,7 +41,7 @@ class GithubPayloadMapperUnitTest {
         return new GithubApiPullRequest(379, "Mobile menu", state, draft, mergedAt, UPDATED_AT,
                 new GithubApiUser("ada-dev", "User"), "MEMBER",
                 new GithubApiBranchRef("feature/ACME-241-mobile-menu", "head-sha", repository),
-                new GithubApiBranchRef("main", "base-sha", repository), false);
+                new GithubApiBranchRef("main", "base-sha", repository), false, NODE_ID);
     }
 
     private GithubApiIssue apiIssue(String state, Boolean draft, GithubApiIssuePullRequest pullRequest) {
@@ -122,7 +123,7 @@ class GithubPayloadMapperUnitTest {
             GithubPullRequestPayload pullRequest = new GithubPullRequestPayload(379, "Mobile menu",
                     GithubPullRequestState.CLOSED, "ada-dev", "MEMBER", UPDATED_AT,
                     "https://github.com/senseylabs/fabrikam/pull/379", "feature/x", "main",
-                    "0123456789abcdef0123456789abcdef01234567", FULL_NAME, null, "main");
+                    "0123456789abcdef0123456789abcdef01234567", FULL_NAME, null, "main", null);
 
             // Act
             GithubPullRequestSummaryPayload result = mapper.toSummaryPayload(pullRequest);
@@ -158,6 +159,7 @@ class GithubPayloadMapperUnitTest {
             assertThat(result.headRepository()).isEqualTo(FULL_NAME);
             assertThat(result.url()).isEqualTo("https://github.com/senseylabs/fabrikam/pull/379");
             assertThat(result.mergeable()).isFalse();
+            assertThat(result.nodeId()).isEqualTo(NODE_ID);
         }
 
         @Test
@@ -182,7 +184,7 @@ class GithubPayloadMapperUnitTest {
             GithubApiPullRequest full = apiPullRequest("closed", false, MERGED_AT);
             GithubApiPullRequest pullRequest = new GithubApiPullRequest(full.number(), full.title(), full.state(),
                     full.draft(), full.mergedAt(), full.updatedAt(), full.user(), full.authorAssociation(), full.head(),
-                    new GithubApiBranchRef("main", "base-sha", null), full.mergeable());
+                    new GithubApiBranchRef("main", "base-sha", null), full.mergeable(), full.nodeId());
 
             // Act: map its detail.
             GithubPullRequestPayload pullRequestDetail = mapper.toPullRequestPayload(pullRequest, FULL_NAME);

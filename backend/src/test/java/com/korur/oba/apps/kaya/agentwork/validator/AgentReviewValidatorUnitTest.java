@@ -92,14 +92,14 @@ class AgentReviewValidatorUnitTest {
     private static GithubPullRequestPayload pullRequest(GithubPullRequestState state, String authorLogin) {
         return new GithubPullRequestPayload(NUMBER, "Build", state, authorLogin, "MEMBER",
                 Instant.parse("2026-12-10T08:00:00Z"), "https://github.com/korurlabs/oba/pull/42", "feat/x", "main",
-                HEAD_SHA, REPOSITORY, null, "main");
+                HEAD_SHA, REPOSITORY, null, "main", null);
     }
 
     /** An open pull request as GitHub reports it, opened by the given login with the given association. */
     private static GithubPullRequestPayload pullRequestOpenedBy(String authorLogin, String authorAssociation) {
         return new GithubPullRequestPayload(NUMBER, "Build", GithubPullRequestState.OPEN, authorLogin,
                 authorAssociation, Instant.parse("2026-12-10T08:00:00Z"), "https://github.com/korurlabs/oba/pull/42",
-                "feat/x", "main", HEAD_SHA, REPOSITORY, null, "main");
+                "feat/x", "main", HEAD_SHA, REPOSITORY, null, "main", null);
     }
 
     /** A membership holding the author's GitHub login. */

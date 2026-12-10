@@ -64,7 +64,7 @@ class AgentReviewServiceImplUnitTest {
             new AgentReviewPostRequest(REQUESTED_REPOSITORY, NUMBER, HEAD_SHA, AgentReviewEvent.APPROVE, BODY);
     private final GithubPullRequestPayload pullRequest = new GithubPullRequestPayload(NUMBER, "Build",
             GithubPullRequestState.OPEN, "octo-dev", "MEMBER", Instant.parse("2026-12-10T08:00:00Z"),
-            "https://github.com/korurlabs/oba/pull/42", "feat/x", "main", HEAD_SHA, LISTED_REPOSITORY, null, "main");
+            "https://github.com/korurlabs/oba/pull/42", "feat/x", "main", HEAD_SHA, LISTED_REPOSITORY, null, "main", null);
 
     private AgentReviewServiceImpl service;
 

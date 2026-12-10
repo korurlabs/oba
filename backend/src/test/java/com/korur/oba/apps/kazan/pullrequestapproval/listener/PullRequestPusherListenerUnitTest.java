@@ -126,6 +126,6 @@ class PullRequestPusherListenerUnitTest {
 
     private static GithubPullRequestEvent pullRequest(GithubDeliveryContext context) {
         return new GithubPullRequestEvent(context, 7, HEAD_SHA, "feat/loop", "main", "kazan-agent", false, null,
-                "main");
+                "main", false, "MEMBER");
     }
 }

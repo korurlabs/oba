@@ -40,6 +40,8 @@ import com.korur.oba.connect.github.enums.GithubPullRequestState;
  * @param defaultBranch  the default branch of the pull request's own repository, read from its base
  *                       repository; a merge counts as shipped only into this branch, the one the
  *                       repository's review rules protect; null when GitHub left it out
+ * @param nodeId         GitHub's global node ID of the pull request, which its GraphQL API takes as the pull
+ *                       request's ID, for example to turn on auto-merge; null when GitHub left it out
  */
 public record GithubPullRequestPayload(
         int number,
@@ -54,6 +56,7 @@ public record GithubPullRequestPayload(
         String headSha,
         String headRepository,
         Boolean mergeable,
-        String defaultBranch
+        String defaultBranch,
+        String nodeId
 ) {
 }

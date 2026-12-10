@@ -36,6 +36,8 @@ import java.time.Instant;
  * @param base      the branch it merges into
  * @param mergeable whether GitHub can merge the head into the base without conflicts; null in a list,
  *                  and null in the detail while GitHub still computes it after a push
+ * @param nodeId    GitHub's global node ID of the pull request, which its GraphQL API takes as the pull
+ *                  request's ID
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record GithubApiPullRequest(
@@ -49,6 +51,7 @@ public record GithubApiPullRequest(
         @JsonProperty("author_association") String authorAssociation,
         @JsonProperty("head") GithubApiBranchRef head,
         @JsonProperty("base") GithubApiBranchRef base,
-        @JsonProperty("mergeable") Boolean mergeable
+        @JsonProperty("mergeable") Boolean mergeable,
+        @JsonProperty("node_id") String nodeId
 ) {
 }
