@@ -14,4 +14,10 @@ public final class DailyUpdateServiceLogConstant {
     public static final String DAILY_UPDATE_DELETED = "Daily update deleted: {}";
     public static final String DAILY_UPDATE_TICKET_PROGRESS_SYNCED = "Daily update {} set progress of ticket {} to {}";
     public static final String DAILY_UPDATE_NUDGE_CREATED = "Daily update nudge sent: {}. Organization: {}, recipient: {}, day: {}";
+    public static final String AGENT_NOTICE_POSTING = "Agent notice posting: agent {}, ticket {}, recipients {}";
+    public static final String AGENT_NOTICE_POSTED = "Agent notice posted: agent {}, ticket {}, reply {}, mentioned {}";
+    public static final String AGENT_CARD_PHASE_RECORDING = "Agent card phase recording: agent {}, ticket {}, phase {}";
+    public static final String AGENT_CARD_PHASE_RECORDED = "Agent card phase recorded: agent {}, ticket {}, phase {}, card {}";
+    public static final String AGENT_REMINDER_POSTING = "Agent reminder posting: agent {}, tickets {}";
+    public static final String AGENT_REMINDER_POSTED = "Agent reminder posted: agent {}, tickets {}, reply {}, mentioned {}";
 }

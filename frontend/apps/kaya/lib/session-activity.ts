@@ -7,6 +7,7 @@
  * The recorder keeps hook events only, so this module replays them in order.
  */
 
+import type { EventsTranslator } from "@/lib/runs";
 import type { RunEvent, SkillsCatalogue } from "@/types/run";
 
 /** How a skill came to be used: a Skill call, a slash command the user typed, or the agent file's preload list. */
@@ -81,6 +82,11 @@ export type SessionActivity = {
   ended: boolean;
   /** True when the session's last turn ended and the user has not answered. */
   idle: boolean;
+  /**
+   * True while the session's own last event is its call to leave plan mode,
+   * which waits until a person approves or refuses the plan.
+   */
+  planWaiting: boolean;
   lastAssistantMessage: string | null;
   agents: AgentRun[];
   /** Every skill use of the session, in load order. */
@@ -155,6 +161,7 @@ export function commandStarts(command: string, prefix: string): boolean {
  *   and every slash command counts as a skill.
  */
 export function deriveActivity(
+  t: EventsTranslator,
   events: readonly RunEvent[],
   catalogue: SkillsCatalogue | null = null
 ): SessionActivity {
@@ -191,6 +198,7 @@ export function deriveActivity(
   const skills: SkillUse[] = [];
   let ended = false;
   let idle = false;
+  let planWaiting = false;
   let lastAssistantMessage: string | null = null;
 
   const agentById = (agentId: string): AgentRun | undefined =>
@@ -258,6 +266,10 @@ export function deriveActivity(
   };
 
   events.forEach((event: RunEvent, index: number) => {
+    // Only the session's own events move the plan wait, so a background
+    // subagent that stops while the plan waits does not end it.
+    if (!event.agent_id)
+      planWaiting = event.event === "PreToolUse" && event.tool_name === "ExitPlanMode";
     const inSession =
       !event.agent_id || event.event === "SubagentStart" || event.event === "SubagentStop";
     switch (event.event) {
@@ -289,7 +301,7 @@ export function deriveActivity(
       case "PermissionDenied": {
         refusals.push({
           agentId: event.agent_id ?? null,
-          tool: event.tool_name ?? "Unknown tool",
+          tool: event.tool_name ?? t("unknownTool"),
           reason: event.reason ?? null,
           at: event.at,
           index,
@@ -402,5 +414,15 @@ export function deriveActivity(
     }
   }
 
-  return { ended, idle, lastAssistantMessage, agents, skills, commands, refusals, prompts };
+  return {
+    ended,
+    idle,
+    planWaiting,
+    lastAssistantMessage,
+    agents,
+    skills,
+    commands,
+    refusals,
+    prompts,
+  };
 }

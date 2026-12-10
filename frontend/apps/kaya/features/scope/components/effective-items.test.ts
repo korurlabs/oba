@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator } from "next-intl";
+
+import { LOCALE, messages } from "@/lib/i18n/messages";
 
 import type { VersionDetailResponse } from "@/features/versions/schemas";
 
@@ -15,6 +18,8 @@ import {
   withInherited,
 } from "./effective-items";
 import type { ScopeFile } from "./scope-files";
+
+const t = createTranslator({ locale: LOCALE, messages, namespace: "scope" });
 
 const OWNERS = [
   { id: "p-org", name: "org" },
@@ -118,39 +123,43 @@ describe("locks", () => {
     item({ path: ".agents/rules/free.md" }),
   ]);
 
+  /** lockText names the pack that locks an inherited item. */
   test("a locked item names the pack that locks it", () => {
-    expect(lockText(effective.get(".agents/rules/core.md")!, OWNERS)).toBe("Required by org");
-    expect(lockText(effective.get(".agents/rules/guardrails/no-push.md")!, OWNERS)).toBe(
+    expect(lockText(t, effective.get(".agents/rules/core.md")!, OWNERS)).toBe("Required by org");
+    expect(lockText(t, effective.get(".agents/rules/guardrails/no-push.md")!, OWNERS)).toBe(
       "Guardrail, set by org"
     );
-    expect(lockText(effective.get(".agents/rules/free.md")!, OWNERS)).toBeNull();
+    expect(lockText(t, effective.get(".agents/rules/free.md")!, OWNERS)).toBeNull();
   });
 
+  /** lockRefusal words a save at a locked path as the server refuses it. */
   test("a save at a locked path is refused in the server's words", () => {
-    expect(lockRefusal(".agents/rules/core.md", effective, OWNERS)).toBe(
+    expect(lockRefusal(t, ".agents/rules/core.md", effective, OWNERS)).toBe(
       "The item .agents/rules/core.md is locked: pack org is required, so no descendant can override it"
     );
-    expect(lockRefusal(" .agents/rules/guardrails/no-push.md", effective, OWNERS)).toBe(
+    expect(lockRefusal(t, " .agents/rules/guardrails/no-push.md", effective, OWNERS)).toBe(
       "The item .agents/rules/guardrails/no-push.md is locked: it is a guardrail of pack org, so no descendant can override it"
     );
-    expect(lockRefusal(".agents/rules/free.md", effective, OWNERS)).toBeNull();
-    expect(lockRefusal(".agents/rules/new.md", effective, OWNERS)).toBeNull();
+    expect(lockRefusal(t, ".agents/rules/free.md", effective, OWNERS)).toBeNull();
+    expect(lockRefusal(t, ".agents/rules/new.md", effective, OWNERS)).toBeNull();
   });
 });
 
 describe("override status", () => {
+  /** An override of an updated parent names the parent and both item versions. */
   test("a parent update names both item versions", () => {
-    expect(overridesLabel(OVERRIDE, OWNERS)).toBe("Overrides org");
-    expect(overrideStatusText(OVERRIDE, OWNERS)).toBe("org updated to v5, you override v4.");
+    expect(overridesLabel(t, OVERRIDE, OWNERS)).toBe("Overrides org");
+    expect(overrideStatusText(t, OVERRIDE, OWNERS)).toBe("org updated to v5, you override v4.");
   });
 
+  /** overrideStatusText covers an unknown base and a removed parent, and says nothing for a current override. */
   test("an unknown base, a removed parent and a current override", () => {
     expect(
-      overrideStatusText({ ...OVERRIDE, baseVersionId: null, baseItemVersion: null }, OWNERS)
+      overrideStatusText(t, { ...OVERRIDE, baseVersionId: null, baseItemVersion: null }, OWNERS)
     ).toBe("org is at v5; the version your override is based on is not known.");
-    expect(overrideStatusText({ ...OVERRIDE, status: "PARENT_REMOVED" }, OWNERS)).toBe(
+    expect(overrideStatusText(t, { ...OVERRIDE, status: "PARENT_REMOVED" }, OWNERS)).toBe(
       "org no longer gives this item. Your pack keeps it as its own item until you decide."
     );
-    expect(overrideStatusText({ ...OVERRIDE, status: "CURRENT" }, OWNERS)).toBeNull();
+    expect(overrideStatusText(t, { ...OVERRIDE, status: "CURRENT" }, OWNERS)).toBeNull();
   });
 });

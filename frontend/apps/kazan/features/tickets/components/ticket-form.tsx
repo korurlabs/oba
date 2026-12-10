@@ -12,7 +12,7 @@
  *   variant="page" — the standalone full-page shell at its own route,
  *     reached by the dialog's expand button, a shared link, or sub-ticket
  *     navigation from another full page. Same fields, with the content pane
- *     split into Details / Attachments tabs.
+ *     split into Details / Attachments / Comments tabs.
  *     Rendered by the ticket page under `app/[locale]/(dashboard)/board/[boardSlug]/ticket/`
  *     and by `app/[locale]/(dashboard)/ticket/new`.
  *

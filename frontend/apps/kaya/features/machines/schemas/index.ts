@@ -14,23 +14,24 @@ export type MachineUsageState = z.infer<typeof MachineUsageStateSchema>;
 export const MachineUsageState = MachineUsageStateSchema.enum;
 
 // ── Request Schemas ─────────────────────────────────────────────────
-/** `POST /machines`: the label the user chose for the machine; `userId` only when an admin registers it for someone else. */
-export const machineCreateRequestSchema = z.object({
-  machineName: z
-    .string()
-    .trim()
-    .min(1, "Enter the machine name.")
-    .max(255, "A machine name has at most 255 characters."),
-  userId: z.string().optional(),
-});
+/**
+ * `POST /machines`: the label the user chose for the machine; `userId` only
+ * when an admin registers it for someone else. `t` is the `machines` translator.
+ */
+export const createMachineCreateRequestSchema = (t: (key: string) => string) =>
+  z.object({
+    machineName: z.string().trim().min(1, t("form.nameRequired")).max(255, t("form.nameTooLong")),
+    userId: z.string().optional(),
+  });
 
 /**
  * `POST /machines` for an agent's cloud key: the same body, with the agent
  * always named, because an agent never registers a key for itself.
  */
-export const cloudKeyCreateRequestSchema = machineCreateRequestSchema.extend({
-  userId: z.string().min(1, "Choose the agent."),
-});
+export const createCloudKeyCreateRequestSchema = (t: (key: string) => string) =>
+  createMachineCreateRequestSchema(t).extend({
+    userId: z.string().min(1, t("form.agentRequired")),
+  });
 
 export const machineQueryRequestSchema = z.object({
   userId: z.string().optional(),
@@ -129,9 +130,9 @@ export const machineAgentSchema = z.object({
 });
 
 // ── Inferred Types ──────────────────────────────────────────────────
-export type CloudKeyCreateRequest = z.infer<typeof cloudKeyCreateRequestSchema>;
+export type CloudKeyCreateRequest = z.infer<ReturnType<typeof createCloudKeyCreateRequestSchema>>;
 export type MachineAgent = z.infer<typeof machineAgentSchema>;
-export type MachineCreateRequest = z.infer<typeof machineCreateRequestSchema>;
+export type MachineCreateRequest = z.infer<ReturnType<typeof createMachineCreateRequestSchema>>;
 export type MachineQueryRequest = z.infer<typeof machineQueryRequestSchema>;
 export type MachineAccount = z.infer<typeof machineAccountSchema>;
 export type MachineToken = z.infer<typeof machineTokenSchema>;

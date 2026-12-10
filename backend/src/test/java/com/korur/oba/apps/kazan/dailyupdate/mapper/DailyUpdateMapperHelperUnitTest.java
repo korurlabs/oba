@@ -2,6 +2,8 @@ package com.korur.oba.apps.kazan.dailyupdate.mapper;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -25,6 +27,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.board.entity.Board;
+import com.korur.oba.apps.kazan.dailyupdate.dto.request.DailyUpdateTicketRequest;
 import com.korur.oba.apps.kazan.dailyupdate.dto.response.DailyUpdateFinishedTicketResponse;
 import com.korur.oba.apps.kazan.dailyupdate.dto.response.DailyUpdatePreviewResponse;
 import com.korur.oba.apps.kazan.dailyupdate.dto.response.DailyUpdateResponse;
@@ -40,6 +43,7 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.mapper.TicketEmbeddedMapperImpl;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.enums.AgentWorkPhase;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 import com.korur.oba.shrine.organization.enums.OrganizationStatus;
@@ -62,7 +66,7 @@ class DailyUpdateMapperHelperUnitTest {
 
     @BeforeEach
     void setUp() {
-        DailyUpdateValidator validator = new DailyUpdateValidator(null, new LoggingService());
+        DailyUpdateValidator validator = new DailyUpdateValidator(null, null, null, new LoggingService());
         helper = new DailyUpdateMapperHelper(ticketQueryService,
                 new DailyUpdateMapperImpl(new TicketEmbeddedMapperImpl()), new DailyUpdateSummaryRenderer(),
                 validator, organizationMemberQueryService);
@@ -388,5 +392,71 @@ class DailyUpdateMapperHelperUnitTest {
         assertThat(response.finishedTickets()).isEmpty();
         assertThat(response.items().getFirst().canOpen()).isFalse();
         verify(ticketQueryService, never()).getAccessibleTickets(any(), any(), any());
+    }
+
+    @Nested
+    @DisplayName("Building the ticket lines of an agent's daily update card for a phase")
+    class BuildAgentCardLines {
+
+        /** A card not posted yet gets one line: the ticket with the phase's percentage and note. */
+        @Test
+        @DisplayName("A card not posted yet gets the ticket's line with the phase's percentage and note")
+        void noCardYet_givesTheTicketsLineAlone() {
+            // Arrange: a ticket the agent starts on.
+            UUID ticketId = UUID.randomUUID();
+
+            // Act: the lines for the plan that waits for a decision.
+            List<DailyUpdateTicketRequest> lines = helper.buildAgentCardLines(List.of(), ticketId,
+                    AgentWorkPhase.PLAN_WAITING);
+
+            // Assert: one line with the phase's percentage and note.
+            assertThat(lines).containsExactly(new DailyUpdateTicketRequest(ticketId, 25,
+                    "The plan waits for a decision."));
+        }
+
+        /**
+         * A card that already has the ticket's line gets that line with the phase in its place; every other line
+         * keeps its percentage and note, and a line whose ticket row is gone is left to the edit, which keeps it.
+         */
+        @Test
+        @DisplayName("The ticket's line takes the phase in its place, other lines stay, a line without a ticket is left out")
+        void ticketOnTheCard_replacesItsLineInPlace() {
+            // Arrange: a card with another ticket's line, the ticket's own line and a line whose ticket row is gone.
+            Ticket otherTicket = DailyUpdateMocks.ticket(board, "KZN-1", "Other", 0);
+            Ticket workedTicket = DailyUpdateMocks.ticket(board, "KZN-2", "Worked", 0);
+            List<DailyUpdateTicket> cardItems = List.of(
+                    DailyUpdateMocks.item(otherTicket, 90, "The pull request waits for a review.", 0),
+                    DailyUpdateMocks.item(workedTicket, 25, "The plan waits for a decision.", 1),
+                    DailyUpdateMocks.ticketlessItem("KZN-3", "Gone", 50, 2));
+
+            // Act: the worked ticket moves to building.
+            List<DailyUpdateTicketRequest> lines = helper.buildAgentCardLines(cardItems, workedTicket.getId(),
+                    AgentWorkPhase.BUILDING);
+
+            // Assert: the other line stays first, the worked line shows building, the gone line is not named.
+            assertThat(lines).containsExactly(
+                    new DailyUpdateTicketRequest(otherTicket.getId(), 90, "The pull request waits for a review."),
+                    new DailyUpdateTicketRequest(workedTicket.getId(), 50, "Building the approved plan."));
+        }
+
+        /** A ticket the card has no line for yet gets its line after every line the card already has. */
+        @Test
+        @DisplayName("A ticket new to the card gets its line last")
+        void ticketNewToTheCard_getsItsLineLast() {
+            // Arrange: a card with another ticket's line.
+            Ticket otherTicket = DailyUpdateMocks.ticket(board, "KZN-1", "Other", 0);
+            List<DailyUpdateTicket> cardItems = List.of(
+                    DailyUpdateMocks.item(otherTicket, 50, "Building the approved plan.", 0));
+            UUID newTicketId = UUID.randomUUID();
+
+            // Act: the new ticket's work is merged.
+            List<DailyUpdateTicketRequest> lines = helper.buildAgentCardLines(cardItems, newTicketId,
+                    AgentWorkPhase.DONE);
+
+            // Assert: the other line first, then the new ticket at 100.
+            assertThat(lines).containsExactly(
+                    new DailyUpdateTicketRequest(otherTicket.getId(), 50, "Building the approved plan."),
+                    new DailyUpdateTicketRequest(newTicketId, 100, "The pull request was merged."));
+        }
     }
 }

@@ -1,6 +1,10 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { NextIntlClientProvider, createTranslator, type Messages } from "next-intl";
+import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
 import { KayaApiError } from "@/lib/api/errors";
 import type { ApiResponse } from "@/types/api";
 
@@ -45,6 +49,17 @@ afterAll(() => {
 
 const { RunRows, RunsPage } = await import("./runs-page");
 const { agentOptions, toAgentRunQuery } = await import("./run-list-data");
+
+const messages = { ...sharedMessages, ...appMessages };
+
+/** A static render inside the app's real English messages, as its provider gives them. */
+function markup(node: ReactElement): string {
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
 
 function row(overrides: Partial<AgentRunListResponse> = {}): AgentRunListResponse {
   return {
@@ -93,7 +108,7 @@ describe("RunRows", () => {
    * ticket key, the kind, the state, the waiting badge, the agent and the relative times.
    */
   test("links each run to its ticket's runs page, its session and its pull request", () => {
-    const html = renderToStaticMarkup(
+    const html = markup(
       <RunRows
         now={NOW}
         runs={[
@@ -126,7 +141,7 @@ describe("RunRows", () => {
    * page link, and an http pull request URL gets no link.
    */
   test("keeps the key of a removed ticket and the id of a removed agent, without links", () => {
-    const html = renderToStaticMarkup(
+    const html = markup(
       <RunRows
         now={NOW}
         runs={[
@@ -147,6 +162,32 @@ describe("RunRows", () => {
     // Only an https pull request link opens.
     expect(html).not.toContain("http://github.com");
   });
+
+  /**
+   * A queued run says under its state why it has not started; an ended run, which the server sends
+   * without a queue, says nothing of the kind.
+   */
+  test("shows why a queued run has not started, and nothing for an ended run", () => {
+    const queued = markup(
+      <RunRows
+        now={NOW}
+        runs={[
+          row({
+            state: "QUEUED",
+            queue: {
+              fireStatus: "RATE_LIMITED",
+              fireCount: 1,
+              waitingForTicketId: null,
+              waitingForTicketKey: null,
+            },
+          }),
+        ]}
+      />
+    );
+    expect(queued).toContain("Rate-limited by the routine; fired again after a wait.");
+    const ended = markup(<RunRows now={NOW} runs={[row({ queue: null })]} />);
+    expect(ended).not.toMatch(/Held for|fire/i);
+  });
 });
 
 describe("RunsPage", () => {
@@ -154,9 +195,9 @@ describe("RunsPage", () => {
    * The page shows its loading state until the first answer, then the rows and the filter.
    */
   test("shows the loading state, then the rows", () => {
-    expect(renderToStaticMarkup(<RunsPage />)).toContain("Loading the runs");
+    expect(markup(<RunsPage />)).toContain("Loading the runs");
     runsState.data = page([row()]);
-    const html = renderToStaticMarkup(<RunsPage />);
+    const html = markup(<RunsPage />);
     expect(html).toContain(">KAZ-7<");
     expect(html).toContain("Filter");
   });
@@ -166,9 +207,9 @@ describe("RunsPage", () => {
    */
   test("says when there are no runs, and when the filters match none", () => {
     runsState.data = page([]);
-    expect(renderToStaticMarkup(<RunsPage />)).toContain("No runs yet");
+    expect(markup(<RunsPage />)).toContain("No runs yet");
     filters = { ...filters, state: "FAILED" };
-    expect(renderToStaticMarkup(<RunsPage />)).toContain("No run matches");
+    expect(markup(<RunsPage />)).toContain("No run matches");
   });
 
   /**
@@ -177,7 +218,7 @@ describe("RunsPage", () => {
    */
   test("tells a member who owns no agent that the runs cannot be shown", () => {
     runsState.error = new KayaApiError("Forbidden", 403, "GEN_SEC_003");
-    const html = renderToStaticMarkup(<RunsPage />);
+    const html = markup(<RunsPage />);
     expect(html).toContain("The runs cannot be shown");
     expect(html).toContain("the agent&#x27;s owner");
   });
@@ -188,7 +229,7 @@ describe("RunsPage", () => {
   test("keeps the rows when a reload fails and says so", () => {
     runsState.data = page([row()]);
     runsState.error = new KayaApiError("The server says no", 500, "GEN_INT_001");
-    const html = renderToStaticMarkup(<RunsPage />);
+    const html = markup(<RunsPage />);
     expect(html).toContain(">KAZ-7<");
     expect(html).toContain("The latest reload failed");
   });
@@ -214,7 +255,10 @@ describe("run list filters", () => {
    * sorted by name.
    */
   test("offers the organization's agents and the agents of the rows, once each, by name", () => {
+    const runMessages: Messages = appMessages;
+    const t = createTranslator({ locale: "en", messages: runMessages, namespace: "agentRuns" });
     const options = agentOptions(
+      t,
       [{ id: "agent-2", name: "Zulu Bot" }],
       [row(), row({ id: "run-2", agentUserId: "agent-2", agentName: "Zulu Bot" })]
     );

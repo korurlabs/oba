@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+
 import {
   ConfirmDialog as SkyConfirmDialog,
   type ConfirmDialogProps as SkyConfirmDialogProps,
@@ -11,5 +13,8 @@ export type ConfirmDialogProps = Omit<SkyConfirmDialogProps, "describeError">;
 
 /** Asks before an action that cannot be undone, and shows why Kaya refused it, in Kaya's words. */
 export function ConfirmDialog(props: ConfirmDialogProps) {
-  return <SkyConfirmDialog {...props} describeError={describeError} />;
+  const tApi = useTranslations("apiErrors");
+  return (
+    <SkyConfirmDialog {...props} describeError={(error: unknown) => describeError(tApi, error)} />
+  );
 }

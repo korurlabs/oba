@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Alexandria } from "next/font/google";
 import { connection } from "next/server";
+import { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 
 import { readRuntimeConfig } from "@oba/shared/lib/runtime-config";
@@ -15,18 +16,20 @@ const alexandria = Alexandria({
   display: "swap",
 });
 
-export const metadata: Metadata = {
-  title: {
-    default: "Kaya",
-    template: "%s · Kaya",
-  },
-  description:
-    "The agents log of your organization: every Claude Code session, its subagents and the skills they loaded.",
-  robots: {
-    index: false,
-    follow: false,
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("pages");
+  return {
+    title: {
+      default: "Kaya",
+      template: "%s · Kaya",
+    },
+    description: t("description"),
+    robots: {
+      index: false,
+      follow: false,
+    },
+  };
+}
 
 export const viewport: Viewport = {
   themeColor: "#f8fbff",

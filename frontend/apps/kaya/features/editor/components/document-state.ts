@@ -1,4 +1,6 @@
-import { STATUS_BADGES } from "@/features/changes/components/change-data";
+import type { useTranslations } from "next-intl";
+
+import { STATUS_VARIANTS } from "@/features/changes/components/change-data";
 import type { FileHistoryResponse, ReviewResponse } from "@/features/changes/schemas";
 import type { VersionStatus } from "@/features/versions/schemas";
 
@@ -79,28 +81,34 @@ export function documentState(input: DocumentStateInput): DocumentState {
 
 type BadgeVariant = "muted" | "warning" | "success" | "error" | "info" | "secondary" | "outline";
 
-function versionText(version: VersionName): string | null {
+/** The translator of the `editor.state` messages, the words of {@link stateBadge}. */
+export type StateTranslator = ReturnType<typeof useTranslations<"editor.state">>;
+
+function versionText(t: StateTranslator, version: VersionName): string | null {
   if (version === null) return null;
-  return `${STATUS_BADGES[version.status].label}, version ${version.number}`;
+  return t("version", { status: version.status, number: version.number });
 }
 
 /** The header badge of a state: "Approved, version 7", "Open change", "In review" and so on. */
-export function stateBadge(state: DocumentState): { label: string; variant: BadgeVariant } {
+export function stateBadge(
+  t: StateTranslator,
+  state: DocumentState
+): { label: string; variant: BadgeVariant } {
   switch (state.kind) {
     case "CURRENT":
       return {
-        label: versionText(state.version) ?? "Current",
-        variant: state.version ? STATUS_BADGES[state.version.status].variant : "success",
+        label: versionText(t, state.version) ?? t("current"),
+        variant: state.version ? STATUS_VARIANTS[state.version.status] : "success",
       };
     case "DRAFT":
-      return { label: "Open change", variant: "muted" };
+      return { label: t("openChange"), variant: "muted" };
     case "CHANGES_REQUESTED":
-      return { label: "Changes requested", variant: "error" };
+      return { label: t("changesRequested"), variant: "error" };
     case "IN_REVIEW":
-      return { label: `In review, version ${state.entry.number}`, variant: "warning" };
+      return { label: t("inReview", { number: state.entry.number }), variant: "warning" };
     case "OLDER":
-      return { label: versionText(state.version) ?? "Older version", variant: "outline" };
+      return { label: versionText(t, state.version) ?? t("older"), variant: "outline" };
     case "INHERITED":
-      return { label: "Inherited", variant: "secondary" };
+      return { label: t("inherited"), variant: "secondary" };
   }
 }

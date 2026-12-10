@@ -67,6 +67,24 @@ public interface AgentPlanVersionRepository extends JpaRepository<AgentPlanVersi
                                                     @Param("openStates") Collection<AgentRunState> openStates);
 
     /**
+     * Lists the versions that wait for a person's decision, for the morning reminder: each is the latest version
+     * of its ticket's plan, that plan is OPEN, and its ticket has no open run, which would still change the plan
+     * or end the wait itself.
+     *
+     * @param open       {@link PlanReviewState#OPEN}
+     * @param openStates QUEUED and RUNNING
+     * @return the versions, oldest first, so the plan that waited longest is named first
+     */
+    @Query("""
+            SELECT v FROM AgentPlanVersion v JOIN Plan p ON p.id = v.planId
+            WHERE p.reviewState = :open AND p.latestVersionNumber = v.versionNumber
+              AND NOT EXISTS (SELECT r.id FROM AgentRun r WHERE r.ticketId = v.ticketId AND r.state IN :openStates)
+            ORDER BY v.createdAt ASC, v.id ASC
+            """)
+    List<AgentPlanVersion> findWaitingForDecision(@Param("open") PlanReviewState open,
+                                                  @Param("openStates") Collection<AgentRunState> openStates);
+
+    /**
      * Lists the plan versions other tickets of the organization build in a repository now: the version of
      * an open BUILD run, or of an open pull request, whose fix runs work on the same files.
      *

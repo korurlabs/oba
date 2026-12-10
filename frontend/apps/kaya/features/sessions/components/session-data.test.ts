@@ -1,12 +1,18 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
+import { createTranslator, type Messages } from "next-intl";
 
 import { readFixture } from "@/fixtures/load";
+import en from "@/locales/en.json";
 import { handoffPathsOf, type AgentRun } from "@/lib/session-activity";
 import { parseEvents } from "@/lib/runs";
 
 import type { SessionDetailResponse, SessionHandoffResponse } from "../schemas";
 import { buildSession, duration, handoffKey, verdictOf, type SessionData } from "./session-data";
+
+// The real English messages, as the app's provider gives them to the helpers.
+const messages: Messages = en;
+const tEvents = createTranslator({ locale: "en", messages, namespace: "events" });
 
 /** A session's detail as Kaya answers it. */
 function detail(sessionId: string): SessionDetailResponse {
@@ -35,7 +41,7 @@ function records(name: string): unknown[] {
 
 /** The fixture's handoff snapshots as the API returns them, paths under `handoffs/`. */
 function snapshots(name: string): SessionHandoffResponse[] {
-  const { events } = parseEvents(readFixture(`runs/${name}/events.jsonl`));
+  const { events } = parseEvents(tEvents, readFixture(`runs/${name}/events.jsonl`));
   return handoffPathsOf(events)
     .filter((path: string) =>
       existsSync(`${import.meta.dir}/../../../fixtures/runs/${name}/handoffs/${path}`)
@@ -49,7 +55,7 @@ function snapshots(name: string): SessionHandoffResponse[] {
 }
 
 function session(name: string): SessionData {
-  return buildSession(detail(name), records(name), snapshots(name));
+  return buildSession(tEvents, detail(name), records(name), snapshots(name));
 }
 
 describe("buildSession", () => {
@@ -61,8 +67,9 @@ describe("buildSession", () => {
     expect(data.view.agents.some((run) => run.active)).toBe(true);
   });
 
+  /** A recorded entry that is not an event is left out and reported by its position. */
   test("leaves out a recorded entry that is not an event and reports it", () => {
-    const data = buildSession(detail("plain"), [...records("plain"), { at: "x" }, 7], []);
+    const data = buildSession(tEvents, detail("plain"), [...records("plain"), { at: "x" }, 7], []);
     expect(data.problems.map((problem) => problem.line)).toEqual([
       records("plain").length + 1,
       records("plain").length + 2,
@@ -118,10 +125,13 @@ describe("verdictOf", () => {
 });
 
 describe("duration", () => {
+  /** A span reads in the real English units, with minutes and seconds kept two digits wide. */
   test("formats seconds, minutes and hours", () => {
-    expect(duration("2026-10-20T09:00:00Z", "2026-10-20T09:00:45Z")).toBe("45 s");
-    expect(duration("2026-10-20T09:00:00Z", "2026-10-20T09:03:05Z")).toBe("3 min 05 s");
-    expect(duration("2026-10-20T09:00:00Z", "2026-10-20T10:02:00Z")).toBe("1 h 02 min");
-    expect(duration("2026-10-20T09:00:00Z", null)).toBeNull();
+    const messages: Messages = en;
+    const t = createTranslator({ locale: "en", messages, namespace: "sessions" });
+    expect(duration(t, "2026-10-20T09:00:00Z", "2026-10-20T09:00:45Z")).toBe("45 s");
+    expect(duration(t, "2026-10-20T09:00:00Z", "2026-10-20T09:03:05Z")).toBe("3 min 05 s");
+    expect(duration(t, "2026-10-20T09:00:00Z", "2026-10-20T10:02:00Z")).toBe("1 h 02 min");
+    expect(duration(t, "2026-10-20T09:00:00Z", null)).toBeNull();
   });
 });

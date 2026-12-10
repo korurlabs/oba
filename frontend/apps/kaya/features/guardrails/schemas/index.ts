@@ -1,3 +1,4 @@
+import type { useTranslations } from "next-intl";
 import { z } from "zod";
 
 import { AgentProviderSchema } from "@/features/path-mappings/schemas";
@@ -110,6 +111,9 @@ export const guardrailDetailResponseSchema = guardrailListResponseSchema
     createdAt: z.string(),
     updatedAt: z.string(),
   });
+
+/** The translator of the `guardrails` messages, which word the guardrail pages and the Hooks tab. */
+export type GuardrailsTranslator = ReturnType<typeof useTranslations<"guardrails">>;
 
 // ── Inferred Types ──────────────────────────────────────────────────
 export type GuardrailQueryRequest = z.infer<typeof guardrailQueryRequestSchema>;

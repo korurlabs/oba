@@ -1,5 +1,6 @@
 import { isAxiosError } from "axios";
 
+import { SessionUnavailableError } from "@/lib/auth/session-token";
 import type { ApiResponse } from "@/types/api";
 
 /** Error codes the client reacts to by name. */
@@ -29,23 +30,37 @@ export const ERROR_CODES = {
   APP_ACCESS_DENIED: "APP_SEC_001",
 } as const;
 
+/**
+ * A failure that came without a message of the server's: Kaya answered without
+ * one (`noMessage`), did not answer at all (`unreachable`), or the session
+ * could not be read before the call (`session`).
+ */
+export type KayaFailure = "noMessage" | "unreachable" | "session";
+
 /** A refused or failed call to Kaya's API: the HTTP status, the error code and its values. */
 export class KayaApiError extends Error {
   readonly status: number | null;
   readonly code: string | null;
   readonly errorValues: Readonly<Record<string, unknown>>;
+  /**
+   * Set when the server sent no message of its own. The message then holds only
+   * the technical detail, and `errorMessage` words the failure for a person.
+   */
+  readonly failure: KayaFailure | null;
 
   constructor(
     message: string,
     status: number | null,
     code: string | null,
-    errorValues: Readonly<Record<string, unknown>> = {}
+    errorValues: Readonly<Record<string, unknown>> = {},
+    failure: KayaFailure | null = null
   ) {
     super(message);
     this.name = "KayaApiError";
     this.status = status;
     this.code = code;
     this.errorValues = errorValues;
+    this.failure = failure;
   }
 
   /**
@@ -77,27 +92,33 @@ export class KayaApiError extends Error {
 /**
  * Turns what axios rejected with into a KayaApiError: the envelope's error
  * when the server answered with one, else the status, else the network
- * failure's own message.
+ * failure's own message. The words a person reads are made when the error is
+ * shown, so a failure without a server message only records which it is.
  */
 export function toKayaApiError(error: unknown): KayaApiError {
   if (error instanceof KayaApiError) {
     return error;
   }
+  if (error instanceof SessionUnavailableError) {
+    return new KayaApiError(error.message, null, null, {}, "session");
+  }
   if (isAxiosError<ApiResponse<unknown>>(error)) {
     const status = error.response?.status ?? null;
     const body = error.response?.data?.error;
     if (body !== undefined && body !== null) {
+      const message = body.message ?? null;
       return new KayaApiError(
-        body.message ?? `Kaya answered ${status ?? "without a status"} (${body.code})`,
+        message ?? `HTTP ${status} ${body.code}`,
         status,
         body.code,
-        body.errorValues ?? {}
+        body.errorValues ?? {},
+        message === null ? "noMessage" : null
       );
     }
     if (status !== null) {
-      return new KayaApiError(`Kaya answered ${status}`, status, null);
+      return new KayaApiError(`HTTP ${status}`, status, null, {}, "noMessage");
     }
-    return new KayaApiError(`Kaya could not be reached: ${error.message}`, null, null);
+    return new KayaApiError(error.message, null, null, {}, "unreachable");
   }
   return new KayaApiError(error instanceof Error ? error.message : String(error), null, null);
 }

@@ -30,7 +30,7 @@ import com.korur.oba.shrine.agent.event.AgentTicketUnassignedEvent;
  * used) is thrown back to the ticket change, which it refuses, and a rolled-back change queues nothing. The
  * routine is fired only after the commit, by {@link AgentRunFireListener}.
  *
- * The ticket app names every added agent and every removed assignee; {@link AgentRunService#enqueuePlan}
+ * The ticket app names every added agent and every removed assignee; {@link AgentRunService#queuePlanRun}
  * skips a person, an agent that cannot be started and a change an agent made.
  */
 @Component
@@ -46,8 +46,8 @@ public class AgentTicketListener {
      */
     @EventListener
     public void onAgentTicketAssigned(AgentTicketAssignedEvent event) {
-        agentRunService.enqueuePlan(event.organizationId(), event.ticketId(), event.assigneeUserId(),
-                event.actorKind());
+        agentRunService.queuePlanRun(event.organizationId(), event.ticketId(), event.assigneeUserId(),
+                event.actorKind(), event.actorId());
     }
 
     /**

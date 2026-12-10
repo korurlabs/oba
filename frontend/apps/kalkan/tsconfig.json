@@ -1,7 +1,6 @@
 {
   "extends": "@oba/typescript-config/nextjs.json",
   "compilerOptions": {
-    "baseUrl": ".",
     "paths": {
       "@/*": ["./*"],
       "@oba/ui/*": ["../../packages/ui/src/*"],

@@ -1,8 +1,11 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
-import type { ReactNode } from "react";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement, ReactNode } from "react";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
 import type { ReadyScope } from "@/features/scope/components";
 import type { ScopeFile } from "@/features/scope/components/scope-files";
 import type { EditSource } from "@/features/versions/hooks/use-change-write";
@@ -135,12 +138,23 @@ afterAll(() => {
   mock.module("../hooks/use-conventions", () => actualConventions);
 });
 
-const { CONVENTIONS_DESCRIPTION, ConventionsPage } = await import("./conventions-page");
+const { ConventionsPage } = await import("./conventions-page");
+
+const messages = { ...sharedMessages, ...appMessages };
+
+/** A static render inside the app's real English messages, as its provider gives them. */
+function markup(node: ReactElement): string {
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
 
 function render(scope: ReadyScope, open = ALL_OPEN): string {
   ready = scope;
   if (scope.scope.kind === "PACK") source = { kind: "single", packId: "p-1", current: null };
-  return renderToStaticMarkup(
+  return markup(
     <NuqsTestingAdapter searchParams={open === "" ? "" : `?open=${open}`}>
       <ConventionsPage />
     </NuqsTestingAdapter>
@@ -260,20 +274,21 @@ describe("ConventionsPage", () => {
     expect(html).not.toContain('aria-label="Convention docs"');
   });
 
+  /** The description keeps its final wording; it and the old area label have no em dash. */
   test("the heading's description is the final copy, and no text has an em dash", () => {
     render(PACK);
     expect(description).toBe(
       "Each folder below is a skill. Inside it are the references that skill uses: these are our conventions. In your checkout they are in .agents/skills/<skill>/references/."
     );
-    expect(description).toBe(CONVENTIONS_DESCRIPTION);
-    expect(CONVENTIONS_DESCRIPTION).not.toContain("\u2014");
+    expect(description).not.toContain("\u2014");
     expect(OLD_LABEL).not.toContain("\u2014");
   });
 
+  /** While another pack's change is open, no convention can be added, and the tip says why. */
   test("with a change of another pack open, New convention is disabled with the lock tip and no folder offers one", () => {
     ready = PACK;
     source = { kind: "locked", openPackName: "org" };
-    const html = renderToStaticMarkup(
+    const html = markup(
       <NuqsTestingAdapter searchParams={`?open=${ALL_OPEN}`}>
         <ConventionsPage />
       </NuqsTestingAdapter>
@@ -283,10 +298,11 @@ describe("ConventionsPage", () => {
     expect(html).not.toContain("New file in");
   });
 
+  /** While the edit source loads, New convention stays disabled and shows no lock tip yet. */
   test("while the edit source loads, New convention is disabled and shows no lock tip", () => {
     ready = PACK;
     source = null;
-    const html = renderToStaticMarkup(
+    const html = markup(
       <NuqsTestingAdapter searchParams={`?open=${ALL_OPEN}`}>
         <ConventionsPage />
       </NuqsTestingAdapter>

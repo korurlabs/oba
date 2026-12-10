@@ -1,33 +1,33 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator, type Messages } from "next-intl";
 
-import {
-  NOT_REPORTED,
-  NOT_REPORTED_FOR_PROVIDER,
-  organizationText,
-  tierText,
-} from "./account-text";
+import en from "@/locales/en.json";
+
+import { organizationText, tierText } from "./account-text";
+
+// The real English messages, typed as the app's provider types them, so each
+// text is checked as a reader sees it.
+const messages: Messages = en;
+const t = createTranslator({ locale: "en", messages, namespace: "accounts" });
 
 describe("tierText", () => {
+  /** An account that reported neither says so instead of showing an empty cell. */
   test("prefers the seat tier, then the billing type", () => {
-    expect(tierText({ seatTier: "max_20x", billingType: "stripe_subscription" })).toBe("max_20x");
-    expect(tierText({ seatTier: null, billingType: "stripe_subscription" })).toBe(
+    expect(tierText(t, { seatTier: "max_20x", billingType: "stripe_subscription" })).toBe(
+      "max_20x"
+    );
+    expect(tierText(t, { seatTier: null, billingType: "stripe_subscription" })).toBe(
       "stripe_subscription"
     );
-    expect(tierText({ seatTier: "", billingType: undefined })).toBe(NOT_REPORTED);
-    expect(NOT_REPORTED).toBe("Not reported");
+    expect(tierText(t, { seatTier: "", billingType: undefined })).toBe("Not reported");
   });
 });
 
 describe("organizationText", () => {
+  /** An account without an organization reads as Personal, never as an empty cell. */
   test("names the organization, else calls the account personal", () => {
-    expect(organizationText({ accountOrganizationName: "Korur" })).toBe("Korur");
-    expect(organizationText({ accountOrganizationName: null })).toBe("Personal");
-    expect(organizationText({})).toBe("Personal");
-  });
-});
-
-describe("usage text for other providers", () => {
-  test("says the usage is not reported for the provider", () => {
-    expect(NOT_REPORTED_FOR_PROVIDER).toBe("Not reported for this provider");
+    expect(organizationText(t, { accountOrganizationName: "Korur" })).toBe("Korur");
+    expect(organizationText(t, { accountOrganizationName: null })).toBe("Personal");
+    expect(organizationText(t, {})).toBe("Personal");
   });
 });

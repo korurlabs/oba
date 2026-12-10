@@ -14,11 +14,11 @@
     "esModuleInterop": true,
     "incremental": false,
     "isolatedModules": true,
+    "types": ["bun"],
     "noUncheckedIndexedAccess": true,
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "strict": true,
-    "baseUrl": ".",
     "paths": {
       "@/*": ["./*"]
     },

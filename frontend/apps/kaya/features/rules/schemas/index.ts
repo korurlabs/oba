@@ -1,3 +1,4 @@
+import type { useTranslations } from "next-intl";
 import { z } from "zod";
 
 // ── Enum Schemas ───────────────────────────────────────────────────
@@ -85,6 +86,9 @@ export const hookListResponseSchema = z.object({
   executable: z.boolean(),
   sizeBytes: z.number(),
 });
+
+/** The translator of the `rules` messages, which word the Rules pages and the file pages. */
+export type RulesTranslator = ReturnType<typeof useTranslations<"rules">>;
 
 // ── Inferred Types ──────────────────────────────────────────────────
 export type RuleKindQueryRequest = z.infer<typeof ruleKindQueryRequestSchema>;

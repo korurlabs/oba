@@ -13,7 +13,7 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 
 /**
  * The pull request an agent run opened for the ticket, as the ticket's runs in Kaya show it: its state and the
- * verdict of its checks.
+ * verdict of its checks, and how many of the pushes it may get were used.
  */
 @Schema(description = "Pull request of the ticket's agent runs in Kaya")
 public record AgentPullRequestResponse(
@@ -34,6 +34,12 @@ public record AgentPullRequestResponse(
         @Schema(description = "State on GitHub", example = "OPEN")
         AgentPullRequestState state,
         @Schema(description = "Verdict of the workflow runs on the head", example = "PENDING")
-        AgentPullRequestCiState ciState
+        AgentPullRequestCiState ciState,
+        @Schema(description = "Pushes GitHub reported on the pull request since it was linked, capped at "
+                + "maxFixRuns", example = "3")
+        int fixRunsUsed,
+        @Schema(description = "Pushes the pull request may get before the ticket goes back to TODO and a person "
+                + "takes over", example = "10")
+        int maxFixRuns
 ) {
 }

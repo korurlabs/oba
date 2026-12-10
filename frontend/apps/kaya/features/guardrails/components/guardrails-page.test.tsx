@@ -1,8 +1,10 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
-import type { ReactNode } from "react";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement, ReactNode } from "react";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { LOCALE, messages } from "@/lib/i18n/messages";
 import type { ReadyScope } from "@/features/scope/components";
 import type { ScopeFile } from "@/features/scope/components/scope-files";
 import type { EditSource } from "@/features/versions/hooks/use-change-write";
@@ -123,9 +125,19 @@ afterAll(() => {
 
 const { GuardrailsPage } = await import("./guardrails-page");
 
+/** A static render inside the app's real English messages, as its provider gives them. */
+function markup(node: ReactElement): string {
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale={LOCALE} messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
+
 describe("GuardrailsPage", () => {
+  /** The page lists guardrails as cards, never rules, with an inherited one's lock and pack. */
   test("lists only the guardrails as cards, with the lock and the pack of an inherited one", () => {
-    const html = renderToStaticMarkup(
+    const html = markup(
       <NuqsTestingAdapter>
         <GuardrailsPage type="PERMISSION" />
       </NuqsTestingAdapter>
@@ -138,8 +150,9 @@ describe("GuardrailsPage", () => {
     expect(html).not.toContain("<table");
   });
 
+  /** A card shows its facts and up to 5 patterns as written, never a provider's spelling. */
   test("a card shows type, guard type, decision and at most 5 patterns as written, never a provider spelling", () => {
-    const html = renderToStaticMarkup(
+    const html = markup(
       <NuqsTestingAdapter>
         <GuardrailsPage type="PERMISSION" />
       </NuqsTestingAdapter>
@@ -157,6 +170,7 @@ describe("GuardrailsPage", () => {
     expect(html).not.toContain("Bash(");
   });
 
+  /** A hook card shows its event, its matcher (every tool when none) and its script. */
   test("a hook card shows its event, matcher and script", () => {
     guardrails = {
       data: {
@@ -176,7 +190,7 @@ describe("GuardrailsPage", () => {
       error: null,
       isPending: false,
     };
-    const html = renderToStaticMarkup(
+    const html = markup(
       <NuqsTestingAdapter>
         <GuardrailsPage type="HOOK" />
       </NuqsTestingAdapter>
@@ -189,8 +203,9 @@ describe("GuardrailsPage", () => {
     expect(html).toContain(">pre-bash-attribution.sh<");
   });
 
+  /** Each page lists only its own type, without type tabs, so Hooks hides a permission. */
   test("each page lists only its type, with no type tabs; the Hooks page hides a permission", () => {
-    const permissions = renderToStaticMarkup(
+    const permissions = markup(
       <NuqsTestingAdapter>
         <GuardrailsPage type="PERMISSION" />
       </NuqsTestingAdapter>
@@ -199,7 +214,7 @@ describe("GuardrailsPage", () => {
     expect(permissions).toContain(">no-push<");
     expect(permissions).not.toContain('aria-label="Guardrail type"');
     expect(permissions).not.toContain(">All<");
-    const hooks = renderToStaticMarkup(
+    const hooks = markup(
       <NuqsTestingAdapter>
         <GuardrailsPage type="HOOK" />
       </NuqsTestingAdapter>
@@ -208,10 +223,11 @@ describe("GuardrailsPage", () => {
     expect(hooks).toContain("No hooks yet");
   });
 
+  /** A guardrail the server has not parsed still shows on both pages, so no file goes missing. */
   test("a guardrail the server has not parsed shows on both pages", () => {
     guardrails = { data: { data: [] }, error: null, isPending: false };
     const page = (type: "PERMISSION" | "HOOK") =>
-      renderToStaticMarkup(
+      markup(
         <NuqsTestingAdapter>
           <GuardrailsPage type={type} />
         </NuqsTestingAdapter>
@@ -223,15 +239,16 @@ describe("GuardrailsPage", () => {
     expect(hooks).toContain(GUARDRAIL.path);
   });
 
+  /** Loading shows the outline, and a failed load says so and offers a retry. */
   test("loading shows the outline and a failed load says so with a retry", () => {
     guardrails = { error: null, isPending: true };
-    const loading = renderToStaticMarkup(
+    const loading = markup(
       <NuqsTestingAdapter>
         <GuardrailsPage type="PERMISSION" />
       </NuqsTestingAdapter>
     );
     guardrails = { error: new Error("boom"), isPending: false };
-    const failed = renderToStaticMarkup(
+    const failed = markup(
       <NuqsTestingAdapter>
         <GuardrailsPage type="PERMISSION" />
       </NuqsTestingAdapter>
@@ -242,8 +259,9 @@ describe("GuardrailsPage", () => {
     expect(failed).toContain("Try again");
   });
 
+  /** A card opens the guardrail's own page below its type. */
   test("a card links to the guardrail's own page below its type", () => {
-    const html = renderToStaticMarkup(
+    const html = markup(
       <NuqsTestingAdapter>
         <GuardrailsPage type="PERMISSION" />
       </NuqsTestingAdapter>
@@ -251,8 +269,9 @@ describe("GuardrailsPage", () => {
     expect(html).toContain(`href="/guardrails/permissions/${encodeURIComponent(GUARDRAIL.path)}"`);
   });
 
+  /** A pack scope offers New guardrail, explained in the button's tooltip, not an InfoTip. */
   test("a pack scope offers New guardrail with its explanation in the button's tooltip, not a separate InfoTip", () => {
-    const html = renderToStaticMarkup(
+    const html = markup(
       <NuqsTestingAdapter>
         <GuardrailsPage type="PERMISSION" />
       </NuqsTestingAdapter>
@@ -262,9 +281,10 @@ describe("GuardrailsPage", () => {
     expect(html).toContain('title="Filter"');
   });
 
+  /** While another pack's change is open, New guardrail is disabled and the tip says why. */
   test("New guardrail is disabled with the lock tip while a change of another pack is open", () => {
     source = { kind: "locked", openPackName: "org" };
-    const html = renderToStaticMarkup(
+    const html = markup(
       <NuqsTestingAdapter>
         <GuardrailsPage type="PERMISSION" />
       </NuqsTestingAdapter>

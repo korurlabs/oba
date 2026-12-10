@@ -30,7 +30,8 @@ import com.korur.oba.shrine.agent.dto.AgentTicketView;
  * push rules of a run ({@link com.korur.oba.apps.kaya.agentwork.service.impl.AgentRunQueryServiceImpl}),
  * ends orphaned runs ({@link com.korur.oba.apps.kaya.agentwork.service.impl.AgentRunSweepServiceImpl}),
  * shows a ticket's runs and the list of runs
- * ({@link com.korur.oba.apps.kaya.agentwork.service.impl.AgentWorkQueryServiceImpl}), names the ticket of a
+ * ({@link com.korur.oba.apps.kaya.agentwork.service.impl.AgentWorkQueryServiceImpl}), names the ticket of an
+ * agent plan ({@link com.korur.oba.apps.kaya.plan.service.impl.PlanQueryServiceImpl}), names the ticket of a
  * recorded session ({@link com.korur.oba.apps.kaya.agentwork.listener.AgentRunSessionListener}) and locks
  * the ticket before it changes a run
  * ({@link com.korur.oba.apps.kaya.agentwork.helper.AgentTicketLock}). Kazan's pull request approval reads the

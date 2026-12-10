@@ -1,7 +1,10 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
-import type { ReactNode } from "react";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
 import type { Owner } from "../schemas";
 
 // The dialog's content sits in a portal that a static render leaves out, so the
@@ -30,6 +33,17 @@ afterAll(() => {
 
 const { NewPackDialog } = await import("./new-pack-dialog");
 
+const messages = { ...sharedMessages, ...appMessages };
+
+/** A static render inside the app's real English messages, as its provider gives them. */
+function markup(node: ReactElement): string {
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
+
 const pack = (id: string, name: string): Owner => ({
   id,
   name,
@@ -46,7 +60,7 @@ const OWNERS: Owner[] = [
 ];
 
 function render(defaultParentId: string | null): string {
-  return renderToStaticMarkup(
+  return markup(
     <NewPackDialog
       owners={OWNERS}
       defaultParentId={defaultParentId}

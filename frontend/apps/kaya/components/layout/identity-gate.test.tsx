@@ -1,8 +1,10 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { NextIntlClientProvider } from "next-intl";
 import type { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { KayaApiError } from "@/lib/api/errors";
+import { LOCALE, messages } from "@/lib/i18n/messages";
 import type { UserMeResponse } from "@/lib/identity/schemas";
 
 // The gate reads the session, the URL and the query cache; each is replaced by
@@ -85,12 +87,15 @@ const MEMBER_OF_ONE: UserMeResponse = {
   kayaWithheld: false,
 };
 
+/** A static render inside the app's real English messages, as its provider gives them. */
 function render(): string {
   buttons = [];
   return renderToStaticMarkup(
-    <IdentityGate>
-      <p>the dashboard</p>
-    </IdentityGate>
+    <NextIntlClientProvider locale={LOCALE} messages={messages}>
+      <IdentityGate>
+        <p>the dashboard</p>
+      </IdentityGate>
+    </NextIntlClientProvider>
   );
 }
 

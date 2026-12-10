@@ -14,9 +14,6 @@ import { CONVENTIONS_PREFIX } from "@/features/links/components/links";
 /** Where skills live; a new convention with no folder chosen starts here. */
 export const SKILLS_PREFIX = ".agents/skills/";
 
-/** The label of the old location's area, which goes once no pack delivers it. */
-export const OLD_AREA_LABEL = "Old location, removed with the village pack";
-
 const REFERENCES_AREA = /^\.agents\/skills\/([^/]+)\/references\//;
 const MARKDOWN = ".md";
 
@@ -24,7 +21,7 @@ const MARKDOWN = ".md";
 export type ConventionGroup = {
   folder: string;
   /** The folder below its area, such as `08-shadcn/`; the area's label for the area's own docs. */
-  label: string;
+  label: string | null;
   docs: ScopeFile[];
 };
 
@@ -45,10 +42,10 @@ export function isOldArea(area: string): boolean {
   return area === CONVENTIONS_PREFIX;
 }
 
-/** The label of an area's row: the skill's name, or the old location's label. */
-export function areaLabel(area: string): string {
+/** The label of an area's row: the skill's name; null for the old location, which the list words. */
+export function areaLabel(area: string): string | null {
   const reference = REFERENCES_AREA.exec(area);
-  return reference?.[1] ?? OLD_AREA_LABEL;
+  return reference?.[1] ?? null;
 }
 
 /** A regular Markdown file, not a symlink, whose path lies where `inArea` accepts it. */
@@ -106,7 +103,7 @@ function folderOrder(folder: string): { rank: number; area: string; segments: st
   const below = folder.slice(area.length).replace(/\/$/, "");
   return {
     rank: isOldArea(area) ? 1 : 0,
-    area: areaLabel(area),
+    area: areaLabel(area) ?? area,
     segments: below === "" ? [] : below.split("/"),
   };
 }

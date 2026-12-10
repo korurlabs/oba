@@ -2,14 +2,18 @@
 
 import type { ComponentProps, ReactNode } from "react";
 import { Plus } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { Button } from "@oba/ui/sky/button";
 import { FilterPopover, type FilterCategory } from "@oba/ui/sky/filter-popover";
 import { ListToolbar as SkyListToolbar } from "@oba/ui/sky/list-toolbar";
 import { SearchInput } from "@oba/ui/sky/search-input";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@oba/ui/sky/tooltip";
-import { CLEAR_SEARCH_LABEL, FILTER_LABELS } from "@/components/common/list-parts";
+import { filterLabels } from "@/components/common/list-parts";
 import { ChangeLockTip } from "@/features/versions/components/open-change";
+
+/** The translator of the toolbar's `scope.toolbar` messages, for the category built outside a component. */
+export type ScopeToolbarTranslator = ReturnType<typeof useTranslations<"scope.toolbar">>;
 
 /**
  * "Show inherited" of a pack's list, kept in the URL as `inherited`. A
@@ -38,12 +42,15 @@ export type ListSearch = {
  * parent packs deliver, so ticking it also lists the parent items, each with
  * its source pack, and clearing it lists only what this pack owns.
  */
-export function inheritedCategory(filter: InheritedFilter): FilterCategory {
+export function inheritedCategory(
+  t: ScopeToolbarTranslator,
+  filter: InheritedFilter
+): FilterCategory {
   return {
     key: "inherited",
-    label: "Inherited",
+    label: t("inherited"),
     mode: "single",
-    options: [{ value: INHERITED_SHOWN, label: "Show inherited", hint: "from parent packs" }],
+    options: [{ value: INHERITED_SHOWN, label: t("showInherited"), hint: t("showInheritedHint") }],
     value: filter.shown ? INHERITED_SHOWN : null,
     onChange: (value: string | null) => filter.onChange(value === INHERITED_SHOWN),
   };
@@ -116,6 +123,8 @@ export type ListToolbarProps = {
  * create button on the right.
  */
 export function ListToolbar({ tabs, filter, search, actions, create }: ListToolbarProps) {
+  const t = useTranslations("scope.toolbar");
+  const tList = useTranslations("listParts");
   return (
     <SkyListToolbar
       tabs={tabs}
@@ -126,7 +135,7 @@ export function ListToolbar({ tabs, filter, search, actions, create }: ListToolb
             onSearchChange={(value: string | undefined) => search.onChange(value ?? "")}
             label={search.label}
             placeholder={search.placeholder}
-            clearLabel={CLEAR_SEARCH_LABEL}
+            clearLabel={tList("clearSearch")}
           />
         )
       }
@@ -134,9 +143,9 @@ export function ListToolbar({ tabs, filter, search, actions, create }: ListToolb
       filters={
         filter && (
           <FilterPopover
-            categories={[inheritedCategory(filter)]}
+            categories={[inheritedCategory(t, filter)]}
             onClear={() => filter.onChange(false)}
-            labels={FILTER_LABELS}
+            labels={filterLabels(tList)}
           />
         )
       }

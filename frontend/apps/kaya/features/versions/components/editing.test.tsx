@@ -1,9 +1,24 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
-import { renderToStaticMarkup } from "react-dom/server";
+import { createTranslator, type Messages } from "next-intl";
+import { NextIntlClientProvider } from "next-intl";
+import { renderToStaticMarkup as renderStatic } from "react-dom/server";
 
 import type { EditSource, SubmittedChange } from "../hooks/use-change-write";
 import type { Owner } from "@/features/scope/schemas";
 import type { VersionDetailResponse } from "../schemas";
+import en from "@/locales/en.json";
+import sharedMessages from "@oba/shared/locales/en";
+
+const intlMessages = { ...sharedMessages, ...en };
+
+/** A static render inside the app's real English messages, as its provider gives them. */
+function renderToStaticMarkup(node: Parameters<typeof renderStatic>[0]): string {
+  return renderStatic(
+    <NextIntlClientProvider locale="en" messages={intlMessages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
 
 // The bar and the editor run mutations and read files through the query
 // cache; those are replaced, the rendering and the rule checks are real.
@@ -126,11 +141,16 @@ afterAll(() => {
 });
 
 const { submitBlocker } = await import("./change-control");
+
+// The real English messages, so each blocker is checked as a reader sees it.
+const messages: Messages = en;
+const t = createTranslator({ locale: "en", messages, namespace: "versions.changeControl" });
+const UNSAVED_EDIT_BLOCKER = t("unsavedBlocker");
+const tVersions = createTranslator({ locale: "en", messages, namespace: "versions" });
+const DISCARD_EDIT_QUESTION = tVersions("discardEditQuestion");
 const { FileEditor, liveEditOf, mayBeExecutable, saveBody, saveConfirmed, textAfterSave } =
   await import("./file-editor");
 const {
-  DISCARD_EDIT_QUESTION,
-  UNSAVED_EDIT_BLOCKER,
   guardUnload,
   hasUnsavedEdit,
   holdUnsavedEdit,
@@ -312,32 +332,36 @@ describe("unsaved edits", () => {
     replaces: null,
   };
 
+  /** submitBlocker holds a change back while an editor holds unsaved text. */
   test("a change is not submitted while an editor holds unsaved text", () => {
-    expect(submitBlocker(false, true)).toBe(UNSAVED_EDIT_BLOCKER);
-    expect(submitBlocker(false, false)).toBeNull();
+    expect(submitBlocker(t, false, true)).toBe(UNSAVED_EDIT_BLOCKER);
+    expect(submitBlocker(t, false, false)).toBeNull();
   });
 
+  /** submitBlocker names a stale base before an unsaved edit. */
   test("a stale base is named before the unsaved edit", () => {
-    expect(submitBlocker(true, true)).toBe("Rebase the change onto the current version first.");
+    expect(submitBlocker(t, true, true)).toBe("Rebase the change onto the current version first.");
   });
 
+  /** mayLeaveEdit asks before a dirty editor closes and follows the answer. */
   test("leaving a dirty editor asks first and follows the answer", () => {
     const asked: string[] = [];
     const answer = (value: boolean) => (question: string) => {
       asked.push(question);
       return value;
     };
-    expect(mayLeaveEdit({ ...LIVE, dirty: true }, answer(false))).toBe(false);
-    expect(mayLeaveEdit({ ...LIVE, dirty: true }, answer(true))).toBe(true);
+    expect(mayLeaveEdit(tVersions, { ...LIVE, dirty: true }, answer(false))).toBe(false);
+    expect(mayLeaveEdit(tVersions, { ...LIVE, dirty: true }, answer(true))).toBe(true);
     expect(asked).toEqual([DISCARD_EDIT_QUESTION, DISCARD_EDIT_QUESTION]);
   });
 
+  /** mayLeaveEdit asks nothing when no edit is unsaved. */
   test("leaving a clean editor or none asks nothing", () => {
     const never = () => {
       throw new Error("asked without an unsaved edit");
     };
-    expect(mayLeaveEdit({ ...LIVE, dirty: false }, never)).toBe(true);
-    expect(mayLeaveEdit(null, never)).toBe(true);
+    expect(mayLeaveEdit(tVersions, { ...LIVE, dirty: false }, never)).toBe(true);
+    expect(mayLeaveEdit(tVersions, null, never)).toBe(true);
   });
 
   test("a reload with an unsaved edit is held for the browser's prompt", () => {
@@ -382,6 +406,7 @@ describe("edits without text", () => {
     });
   });
 
+  /** A renamed binary file counts as an unsaved edit and blocks the submit. */
   test("a renamed binary file reports its unsaved rename", () => {
     const live = liveEditOf({
       path: "assets/new.png",
@@ -392,7 +417,7 @@ describe("edits without text", () => {
       dirty: true,
     });
     expect(live).toMatchObject({ text: null, replaces: "assets/old.png", dirty: true });
-    expect(submitBlocker(false, live?.dirty === true)).toBe(UNSAVED_EDIT_BLOCKER);
+    expect(submitBlocker(t, false, live?.dirty === true)).toBe(UNSAVED_EDIT_BLOCKER);
   });
 
   test("a text file publishes its text, and nothing while the text loads", () => {
@@ -467,6 +492,7 @@ describe("leaving from outside the page", () => {
     return value;
   };
 
+  /** guardNavigation asks while an edit is unsaved and keeps the page on a no. */
   test("a menu link asks while an edit is unsaved and stays on a no", () => {
     const release = holdUnsavedEdit();
     const asked: string[] = [];
@@ -477,29 +503,30 @@ describe("leaving from outside the page", () => {
       },
     };
     try {
-      guardNavigation(event, answer(false, asked));
+      guardNavigation(tVersions, event, answer(false, asked));
       expect(prevented).toBe(true);
       expect(asked).toEqual([DISCARD_EDIT_QUESTION]);
       prevented = false;
-      guardNavigation(event, answer(true, asked));
+      guardNavigation(tVersions, event, answer(true, asked));
       expect(prevented).toBe(false);
     } finally {
       release();
     }
   });
 
+  /** Once every unsaved edit is released, mayLeavePage and guardNavigation ask nothing. */
   test("with every edit released, leaving asks nothing", () => {
     const first = holdUnsavedEdit();
     const second = holdUnsavedEdit();
     first();
-    expect(mayLeavePage(() => false)).toBe(false);
+    expect(mayLeavePage(tVersions, () => false)).toBe(false);
     second();
     const never = () => {
       throw new Error("asked without an unsaved edit");
     };
-    expect(mayLeavePage(never)).toBe(true);
+    expect(mayLeavePage(tVersions, never)).toBe(true);
     let prevented = false;
-    guardNavigation({ preventDefault: () => (prevented = true) }, never);
+    guardNavigation(tVersions, { preventDefault: () => (prevented = true) }, never);
     expect(prevented).toBe(false);
   });
 });

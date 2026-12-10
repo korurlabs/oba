@@ -28,7 +28,10 @@ import java.time.ZoneId;
  *
  * The class also holds the zone of the scheduled jobs, {@link #SCHEDULER_ZONE_ID},
  * so that a job author finds it next to the business zone. The jobs run in UTC,
- * not on this calendar.
+ * not on this calendar, except the agents' morning reminder,
+ * {@link com.korur.oba.apps.kaya.agentwork.scheduler.AgentReminderScheduler}:
+ * it runs at 09:00 in {@link #ZONE_ID}, because the people it reminds start
+ * their workday in that zone.
  */
 @Component
 @RequiredArgsConstructor

@@ -1,9 +1,12 @@
 import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
+import { NextIntlClientProvider } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import sharedMessages from "@oba/shared/locales/en";
 import { cleanup, renderLive, type Screen } from "@oba/shared/testing/live-render";
+import appMessages from "@/locales/en.json";
 import { KayaApiError } from "@/lib/api/errors";
 import { hasRole, type OrganizationRole } from "@/lib/identity/schemas";
 
@@ -132,6 +135,17 @@ const { MachinesPage } = await import("./machines-page");
 const { MachineDetail } = await import("./machine-detail");
 const { NewCloudKeyDialog } = await import("./new-cloud-key-dialog");
 
+const messages = { ...sharedMessages, ...appMessages };
+
+/** The node inside the app's real English messages, as its provider gives them. */
+function intl(node: ReactElement): ReactElement {
+  return (
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
+
 const AGENT: MachineAgent = { id: "user-agent", name: "Pentest agent", status: "ACTIVE" };
 const ADMINS: OrganizationRole[] = ["ADMIN", "OWNER"];
 
@@ -177,7 +191,7 @@ function viewAs(viewer: OrganizationRole) {
 }
 
 function page() {
-  return (
+  return intl(
     <NuqsTestingAdapter>
       <MachinesPage />
     </NuqsTestingAdapter>
@@ -218,10 +232,11 @@ describe("an agent's machine", () => {
     expect(html).toContain("Ada Lovelace");
   });
 
+  /** The detail page names an agent's machine as the agent's cloud key, not a person's machine. */
   test("is the agent's cloud key on its own page", () => {
     viewAs("ADMIN");
     listed = [CLOUD_KEY];
-    const html = renderToStaticMarkup(<MachineDetail machineId="m-2" />);
+    const html = renderToStaticMarkup(intl(<MachineDetail machineId="m-2" />));
     expect(html).toContain("Cloud key of the agent");
     expect(html).toContain("Pentest agent");
     expect(html).not.toContain("Machine of");
@@ -240,10 +255,11 @@ describe("an agent's machine", () => {
     expect(menuEntries(html)).toEqual([]);
   });
 
+  /** A member sees an agent's cloud key on its page but gets no rotate or revoke action on it. */
   test("is the agent's cloud key on its own page for a member, with no action", () => {
     viewAs("MEMBER");
     listed = [CLOUD_KEY];
-    const html = renderToStaticMarkup(<MachineDetail machineId="m-2" />);
+    const html = renderToStaticMarkup(intl(<MachineDetail machineId="m-2" />));
     expect(html).toContain("Cloud key of the agent");
     expect(html).toContain("Pentest agent");
     expect(html).not.toContain("Rotate key");
@@ -264,6 +280,7 @@ describe("an agent's machine", () => {
 });
 
 describe("a person's machine", () => {
+  /** A person's machine never reads as a cloud key, in the list or on its page, for any role. */
   test.each(["MEMBER", ...ADMINS] as OrganizationRole[])(
     "is never a cloud key for an %s",
     (viewer) => {
@@ -273,7 +290,7 @@ describe("a person's machine", () => {
       expect(html).not.toContain("Cloud key ·");
       expect(html).not.toContain(">Agent</span>");
       expect(html).toContain("Ada Lovelace");
-      expect(renderToStaticMarkup(<MachineDetail machineId="m-1" />)).toContain("Machine of");
+      expect(renderToStaticMarkup(intl(<MachineDetail machineId="m-1" />))).toContain("Machine of");
     }
   );
 });
@@ -316,6 +333,7 @@ describe("register and rotate a cloud key", () => {
     ]);
   });
 
+  /** Only admins register or change a cloud key: a member gets no button, action or dialog. */
   test("a member gets neither the register button nor any action on the key", () => {
     viewAs("MEMBER");
     listed = [CLOUD_KEY];
@@ -323,7 +341,7 @@ describe("register and rotate a cloud key", () => {
     expect(html).not.toContain("New cloud key");
     expect(html).toContain("New machine");
     expect(menuEntries(html)).toEqual([]);
-    expect(renderToStaticMarkup(<NewCloudKeyDialog onCreated={() => undefined} />)).toBe("");
+    expect(renderToStaticMarkup(intl(<NewCloudKeyDialog onCreated={() => undefined} />))).toBe("");
   });
 
   test("an admin still does not rotate a person's machine", () => {
@@ -357,6 +375,7 @@ describe("register and rotate a cloud key", () => {
     expect(creationResets).toBe(1);
   });
 
+  /** A cloud key is never registered for a disabled agent: the select offers active ones only. */
   test("the agent select offers only active agents", async () => {
     viewAs("OWNER");
     agents = {
@@ -366,7 +385,7 @@ describe("register and rotate a cloud key", () => {
       },
       error: null,
     };
-    const screen = await renderLive(<NewCloudKeyDialog onCreated={() => undefined} />);
+    const screen = await renderLive(intl(<NewCloudKeyDialog onCreated={() => undefined} />));
     await screen.byAttribute("data-trigger", "")[0]?.click();
     const options = screen.byTag("option").map((option) => option.text);
     expect(options).toEqual(["Choose an agent", "Pentest agent"]);
@@ -386,26 +405,29 @@ describe("cloud key error states", () => {
     expect(html).not.toContain("Cloud key ·");
   });
 
+  /** The key's page says why a cloud key shows as a machine when the agents could not be loaded. */
   test("the key's page says so too", () => {
     role = "ADMIN";
     agents = { data: undefined, error: new Error("Network Error") };
     listed = [KINDLESS_CLOUD_KEY];
-    const html = renderToStaticMarkup(<MachineDetail machineId="m-2" />);
+    const html = renderToStaticMarkup(intl(<MachineDetail machineId="m-2" />));
     expect(html).toContain(
       "The agents could not be loaded, so a cloud key shows as a machine: Network Error"
     );
     expect(html).toContain("Machine of");
   });
 
+  /** The register dialog shows the load failure and disables the agent select. */
   test("the register dialog shows why the agents could not be loaded", async () => {
     role = "ADMIN";
     agents = { data: undefined, error: new Error("Network Error") };
-    const screen = await renderLive(<NewCloudKeyDialog onCreated={() => undefined} />);
+    const screen = await renderLive(intl(<NewCloudKeyDialog onCreated={() => undefined} />));
     await screen.byAttribute("data-trigger", "")[0]?.click();
     expect(screen.text()).toContain("The agents could not be loaded: Network Error");
     expect(screen.byTag("select")[0]?.disabled).toBe(true);
   });
 
+  /** The register dialog sends no cloud key without an agent and says which field is missing. */
   test("the register dialog asks for the agent before it sends anything", async () => {
     viewAs("ADMIN");
     let calls = 0;
@@ -413,7 +435,7 @@ describe("cloud key error states", () => {
       calls += 1;
       return new Promise(() => undefined);
     };
-    const screen = await renderLive(<NewCloudKeyDialog onCreated={() => undefined} />);
+    const screen = await renderLive(intl(<NewCloudKeyDialog onCreated={() => undefined} />));
     await screen.byAttribute("data-trigger", "")[0]?.click();
     await screen.byTag("input")[0]?.change("cloud");
     await screen.byTag("form")[0]?.submit();

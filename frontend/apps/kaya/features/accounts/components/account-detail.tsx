@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 
 import { Badge } from "@oba/ui/sky/badge";
@@ -22,11 +23,9 @@ import {
   type AccountDetailResponse,
 } from "../schemas";
 import { AccountProviderUsage } from "./account-provider-usage";
-import { NOT_REPORTED, organizationText, tierText } from "./account-text";
+import { organizationText, tierText } from "./account-text";
 import { AccountUsage } from "./account-usage";
 import { MachineCount } from "./accounts-page";
-
-const SOURCE_LABELS = { RECORDER: "Recorder", MANUAL: "Manual" } as const;
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -37,19 +36,26 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+function Missing() {
+  const t = useTranslations("accounts");
+  return <span className="text-muted-foreground">{t("notReported")}</span>;
+}
+
 function orMissing(value: string | null | undefined): ReactNode {
-  return value || <span className="text-muted-foreground">{NOT_REPORTED}</span>;
+  return value || <Missing />;
 }
 
 function UsersCard({ users, now }: { users: readonly AccountUser[]; now: number }) {
+  const t = useTranslations("accounts");
+  const tTime = useTranslations("time");
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Users</CardTitle>
+        <CardTitle>{t("users")}</CardTitle>
       </CardHeader>
       <CardContent>
         {users.length === 0 ? (
-          <p className="text-muted-foreground text-sm">No user</p>
+          <p className="text-muted-foreground text-sm">{t("noUser")}</p>
         ) : (
           <ul className="divide-y">
             {users.map((user: AccountUser) => (
@@ -60,10 +66,12 @@ function UsersCard({ users, now }: { users: readonly AccountUser[]; now: number 
                 <span className="flex min-w-0 flex-col">
                   <span className="break-all">{user.displayName}</span>
                   <span className="text-muted-foreground text-xs">
-                    last used {ageText(user.lastSeenAt, now).toLowerCase()}
+                    {t("detail.lastUsed", {
+                      age: ageText(tTime, user.lastSeenAt, now).toLowerCase(),
+                    })}
                   </span>
                 </span>
-                <Badge variant="muted">{SOURCE_LABELS[user.source]}</Badge>
+                <Badge variant="muted">{t(`detail.sources.${user.source}`)}</Badge>
               </li>
             ))}
           </ul>
@@ -75,15 +83,18 @@ function UsersCard({ users, now }: { users: readonly AccountUser[]; now: number 
 
 /** The snapshot the recorder last sent for the account, with when it was captured. */
 function CurrentUsageCard({ account, now }: { account: AccountDetailResponse; now: number }) {
+  const t = useTranslations("accounts.detail");
+  const tTime = useTranslations("time");
   const capturedAt = account.usage.capturedAt;
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Current usage</CardTitle>
+        <CardTitle>{t("currentUsage")}</CardTitle>
         {providerReportsUsage(account.provider) && (
           <CardDescription>
-            Reported by the Kaya recorder
-            {capturedAt ? `, captured ${dateTimeText(capturedAt)}` : ""}
+            {capturedAt
+              ? t("reportedCaptured", { capturedAt: dateTimeText(tTime, capturedAt) })
+              : t("reported")}
           </CardDescription>
         )}
       </CardHeader>
@@ -96,22 +107,22 @@ function CurrentUsageCard({ account, now }: { account: AccountDetailResponse; no
 
 /** The machines whose latest account is this one, retired ones included. */
 function AccountMachines({ accountId, now }: { accountId: string; now: number }) {
+  const t = useTranslations("accounts.detail");
+  const tApi = useTranslations("apiErrors");
   const machines = useMachines({ accountId });
   const rows = machines.data?.data ?? [];
   if (machines.error !== null && machines.data === undefined) {
     return (
       <LoadError
-        title="Could not load the machines"
-        message={describeError(machines.error)}
+        title={t("machinesLoadFailed")}
+        message={describeError(tApi, machines.error)}
         onRetry={() => void machines.refetch()}
       />
     );
   }
-  if (machines.data === undefined) return <TableLoading label="Loading machines" />;
+  if (machines.data === undefined) return <TableLoading label={t("machinesLoading")} />;
   if (rows.length === 0) {
-    return (
-      <EmptyState title="No machines" description="No machine has reported this account yet." />
-    );
+    return <EmptyState title={t("noMachines")} description={t("noMachinesDescription")} />;
   }
   return <MachinesTable machines={rows} now={now} />;
 }
@@ -122,6 +133,9 @@ function AccountMachines({ accountId, now }: { accountId: string; now: number })
  * and the machines on it.
  */
 export function AccountDetail({ accountId }: { accountId: string }) {
+  const t = useTranslations("accounts");
+  const tApi = useTranslations("apiErrors");
+  const tTime = useTranslations("time");
   const account = useAccount(accountId);
   const now = useNow(USAGE_TICK_MS);
   const data = account.data?.data ?? null;
@@ -134,44 +148,46 @@ export function AccountDetail({ accountId }: { accountId: string }) {
     ) {
       return (
         <EmptyState
-          title="Account not found"
-          description="Your organization has no account with this id."
+          title={t("detail.notFoundTitle")}
+          description={t("detail.notFoundDescription")}
         />
       );
     }
     return (
       <LoadError
-        title="Could not load the account"
-        message={describeError(account.error)}
+        title={t("detail.loadFailed")}
+        message={describeError(tApi, account.error)}
         onRetry={() => void account.refetch()}
       />
     );
   }
-  if (data === null) return <TableLoading label="Loading the account" />;
+  if (data === null) return <TableLoading label={t("detail.loading")} />;
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeading title={data.accountEmail} back={{ href: "/accounts", label: "Accounts" }} />
+      <PageHeading title={data.accountEmail} back={{ href: "/accounts", label: t("page.title") }} />
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
         <Card>
           <CardHeader>
-            <CardTitle>Account</CardTitle>
+            <CardTitle>{t("account")}</CardTitle>
           </CardHeader>
           <CardContent>
             <dl className="divide-y">
-              <Row label="Provider">{PROVIDER_LABELS[data.provider]}</Row>
-              <Row label="Organization">{organizationText(data)}</Row>
-              <Row label="Organization UUID">{orMissing(data.accountOrganizationUuid)}</Row>
-              <Row label="Tier">{tierText(data)}</Row>
-              <Row label="Billing type">{orMissing(data.billingType)}</Row>
-              <Row label="Organization type">{orMissing(data.organizationType)}</Row>
-              <Row label="Active machines">
+              <Row label={t("provider")}>{PROVIDER_LABELS[data.provider]}</Row>
+              <Row label={t("organization")}>{organizationText(t, data)}</Row>
+              <Row label={t("detail.organizationUuid")}>
+                {orMissing(data.accountOrganizationUuid)}
+              </Row>
+              <Row label={t("tier")}>{tierText(t, data)}</Row>
+              <Row label={t("detail.billingType")}>{orMissing(data.billingType)}</Row>
+              <Row label={t("detail.organizationType")}>{orMissing(data.organizationType)}</Row>
+              <Row label={t("detail.activeMachines")}>
                 <MachineCount account={data} />
               </Row>
-              <Row label="Last seen">
+              <Row label={t("lastSeen")}>
                 {data.lastSeenAt
-                  ? `${ageText(data.lastSeenAt, now)} (${dateTimeText(data.lastSeenAt)})`
-                  : "Never"}
+                  ? `${ageText(tTime, data.lastSeenAt, now)} (${dateTimeText(tTime, data.lastSeenAt)})`
+                  : t("detail.never")}
               </Row>
             </dl>
           </CardContent>

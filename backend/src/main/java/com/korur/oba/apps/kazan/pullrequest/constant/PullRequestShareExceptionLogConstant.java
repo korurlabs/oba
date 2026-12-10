@@ -20,6 +20,11 @@ public final class PullRequestShareExceptionLogConstant {
     public static final String PULL_REQUEST_SHARE_NOT_AUTHOR = "User is not the author of pull request share: shareId={}, userId={}";
 
     /**
+     * Log message for when a user who is not the author changes the note of a share.
+     */
+    public static final String PULL_REQUEST_SHARE_NOTE_NOT_AUTHOR = "User is not the author and may not change the note of pull request share: shareId={}, userId={}";
+
+    /**
      * Log message for when a user who is not a reviewer approves or withdraws.
      */
     public static final String PULL_REQUEST_SHARE_NOT_REVIEWER = "User is not a reviewer of pull request share: shareId={}, userId={}";

@@ -462,4 +462,20 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID>, JpaSp
      * @return the runs
      */
     List<AgentRun> findAllByStateAndWaitingForTicketIdIsNotNull(AgentRunState state);
+
+    /**
+     * Lists the runs in one of the states that are the newest run of their ticket, for the morning reminder of
+     * the runs that did not finish and wait to be retried: a newer run on the ticket means a person, or the
+     * agent, already went on. A run whose ticket was deleted has no ticket to remind about.
+     *
+     * @param states FAILED and TIMED_OUT
+     * @return the runs, oldest first, so the ticket that waited longest is named first
+     */
+    @Query("""
+            SELECT r FROM AgentRun r
+            WHERE r.state IN :states AND r.ticketId IS NOT NULL
+              AND NOT EXISTS (SELECT n.id FROM AgentRun n WHERE n.ticketId = r.ticketId AND n.createdAt > r.createdAt)
+            ORDER BY r.createdAt ASC, r.id ASC
+            """)
+    List<AgentRun> findNewestRunOfEachTicketInStates(@Param("states") Collection<AgentRunState> states);
 }

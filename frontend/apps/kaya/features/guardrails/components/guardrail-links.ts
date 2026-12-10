@@ -10,7 +10,7 @@ import { ruleDetailHref, withKept, type RuleSection } from "@/features/rules/com
 import type { MountRef } from "@/features/scope/components/mount-paths";
 import { ruleTabOf } from "@/features/scope/components/scope-files";
 
-import type { GuardrailType } from "../schemas";
+import type { GuardrailsTranslator, GuardrailType } from "../schemas";
 import { guardrailFiles, isGuardrailPath, newGuardrailStart } from "./guardrail-files";
 
 /** The URL segment of each guardrail type, below `/guardrails/`. */
@@ -60,27 +60,14 @@ export function guardrailSavedHref(
     : ruleDetailHref(ruleTabOf(path) ?? "rules", path, current);
 }
 
-const SECTION_TEXT: Readonly<Record<GuardrailType, { title: string; description: string }>> = {
-  PERMISSION: {
-    title: "Permissions",
-    description:
-      "The commands, files and web domains an agent may use, must ask about or may not touch.",
-  },
-  HOOK: {
-    title: "Hooks",
-    description: "The scripts Kaya runs when something happens in an agent's session.",
-  },
-};
-
 /** The guardrails of one type: the rules under the guardrails folder, described by the rule list. */
-export function guardrailsSection(type: GuardrailType): RuleSection {
-  const { title, description } = SECTION_TEXT[type];
+export function guardrailsSection(t: GuardrailsTranslator, type: GuardrailType): RuleSection {
   return {
     tab: "rules",
-    title,
-    description,
-    back: `Back to ${title}`,
-    newTitle: "New guardrail",
+    title: t(`types.${type}.title`),
+    description: t(`types.${type}.description`),
+    back: t(`types.${type}.back`),
+    newTitle: t("newGuardrail"),
     files: guardrailFiles,
     listHref: (current: URLSearchParams) => guardrailsListHref(type, current),
     detailHref: (path: string, current: URLSearchParams) =>
@@ -90,7 +77,6 @@ export function guardrailsSection(type: GuardrailType): RuleSection {
       const path = newGuardrailStart(mount);
       return path === null ? null : { path, executable: false };
     },
-    mountedRefusal:
-      "A pack mounted in a folder cannot add guardrails: they steer the whole repository, so they stay with the packs at the repository root.",
+    mountedRefusal: t("mountedRefusal"),
   };
 }

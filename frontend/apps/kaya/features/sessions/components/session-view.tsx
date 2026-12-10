@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { AlertTriangle, GitPullRequest, Plus, Ticket, Trash2, X } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { StateBadge } from "@/components/common";
 import { Markdown } from "@/components/common/markdown";
@@ -18,15 +19,12 @@ import {
   sessionTitle,
   relativeTime,
   subscriptionLabel,
+  type SessionsTranslator,
 } from "@/features/sessions/components/wall-data";
 import { SessionLessonsPanel } from "@/features/lessons/components/session-lessons-panel";
 import { SessionPlansPanel } from "@/features/plans/components/session-plans-panel";
-import {
-  SessionLinkKind,
-  type SessionLinkResponse,
-  type SessionLinkSource,
-} from "@/features/sessions/schemas";
-import { describeError } from "@/lib/api/error-text";
+import { SessionLinkKind, type SessionLinkResponse } from "@/features/sessions/schemas";
+import { describeError, errorMessage } from "@/lib/api/error-text";
 import { useIdentity } from "@/lib/identity/identity-context";
 
 import {
@@ -38,7 +36,7 @@ import {
   useRemoveSessionLink,
 } from "../hooks/use-session-detail";
 import {
-  sessionLinkCreateRequestSchema,
+  createSessionLinkCreateRequestSchema,
   type SessionDetailResponse,
   type SessionHandoffResponse,
 } from "../schemas";
@@ -60,6 +58,9 @@ const NO_HANDOFFS: readonly SessionHandoffResponse[] = [];
  * of the session.
  */
 export function SessionView({ sessionId }: SessionViewProps) {
+  const t = useTranslations("sessions.view");
+  const tApi = useTranslations("apiErrors");
+  const tEvents = useTranslations("events");
   const { detail, events, handoffs, deleted } = useSessionDetail(sessionId);
   const sessionDetail = detail.data?.data ?? null;
   const records = events.data?.data ?? null;
@@ -69,8 +70,8 @@ export function SessionView({ sessionId }: SessionViewProps) {
     () =>
       sessionDetail === null || records === null || snapshots === null
         ? null
-        : buildSession(sessionDetail, records, snapshots),
-    [sessionDetail, records, snapshots]
+        : buildSession(tEvents, sessionDetail, records, snapshots),
+    [tEvents, sessionDetail, records, snapshots]
   );
 
   if (deleted) {
@@ -83,7 +84,7 @@ export function SessionView({ sessionId }: SessionViewProps) {
   if (firstError !== null) {
     return (
       <SessionError
-        message={firstError.message}
+        message={errorMessage(tApi, firstError)}
         onRetry={() => {
           void detail.refetch();
           void events.refetch();
@@ -96,15 +97,17 @@ export function SessionView({ sessionId }: SessionViewProps) {
   }
 
   const warnings = [
-    detail.error === null
+    detail.error === null ? null : t("reloadFailed", { reason: errorMessage(tApi, detail.error) }),
+    events.error === null ? null : t("eventsFailed", { reason: errorMessage(tApi, events.error) }),
+    handoffs.error === null
       ? null
-      : `The latest reload failed, showing the previous data: ${detail.error.message}`,
-    events.error === null
-      ? null
-      : `The latest events could not be reloaded: ${events.error.message}`,
-    handoffs.error === null ? null : `The handoffs could not be loaded: ${handoffs.error.message}`,
+      : t("handoffsFailed", { reason: errorMessage(tApi, handoffs.error) }),
     session.problems.length > 0
-      ? `${session.problems.length} unreadable ${session.problems.length === 1 ? "event was" : "events were"} left out (first: number ${session.problems[0]?.line}, ${session.problems[0]?.reason}).`
+      ? t("unreadable", {
+          count: session.problems.length,
+          line: String(session.problems[0]?.line),
+          reason: String(session.problems[0]?.reason),
+        })
       : null,
   ].filter((text): text is string => text !== null);
 
@@ -135,31 +138,34 @@ function LinkBadge({ link }: { link: SessionLinkResponse }) {
 }
 
 /** The facts a session header lists, each left out when the recorder did not capture it. */
-function facts(detail: SessionDetailResponse): { label: string; value: string }[] {
+function facts(
+  t: SessionsTranslator,
+  detail: SessionDetailResponse
+): { label: string; value: string }[] {
+  const unknown = t("view.facts.unknown");
   return [
-    { label: "User", value: detail.userDisplayName ?? "Unknown" },
-    { label: "Machine", value: detail.machineName ?? "Unknown" },
-    { label: "Claude Code", value: detail.claudeCodeVersion ?? "Unknown" },
-    { label: "Model", value: detail.model ?? "Unknown" },
-    { label: "Subscription", value: subscriptionLabel(detail) ?? "Unknown" },
+    { label: t("view.facts.user"), value: detail.userDisplayName ?? unknown },
+    { label: t("view.facts.machine"), value: detail.machineName ?? unknown },
+    { label: t("view.facts.claudeCode"), value: detail.claudeCodeVersion ?? unknown },
+    { label: t("view.facts.model"), value: detail.model ?? unknown },
+    { label: t("view.facts.subscription"), value: subscriptionLabel(detail) ?? unknown },
   ];
 }
 
-const LINK_KIND_LABELS: Record<SessionLinkKind, string> = {
-  KAZAN_TICKET: "Kazan ticket",
-  PULL_REQUEST: "Pull request",
-};
-
 function AddSessionLink({ sessionId }: { sessionId: string }) {
+  const t = useTranslations("sessions.links");
+  const tValidation = useTranslations("sessions.links.validation");
+  const tApi = useTranslations("apiErrors");
+  const schema = useMemo(() => createSessionLinkCreateRequestSchema(tValidation), [tValidation]);
   const add = useAddSessionLink();
   const [kind, setKind] = useState<SessionLinkKind>(SessionLinkKind.KAZAN_TICKET);
   const [reference, setReference] = useState("");
   const [error, setError] = useState<string | null>(null);
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const parsed = sessionLinkCreateRequestSchema.safeParse({ kind, reference });
+    const parsed = schema.safeParse({ kind, reference });
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? "Check the link entered.");
+      setError(parsed.error.issues[0]?.message ?? t("checkInput"));
       return;
     }
     setError(null);
@@ -167,25 +173,25 @@ function AddSessionLink({ sessionId }: { sessionId: string }) {
       { sessionId, data: parsed.data },
       {
         onSuccess: () => setReference(""),
-        onError: (failure: unknown) => setError(describeError(failure)),
+        onError: (failure: unknown) => setError(describeError(tApi, failure)),
       }
     );
   };
   return (
     <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
-      <Field label="Link kind" className={error ? "mb-5" : undefined}>
+      <Field label={t("kindLabel")} className={error ? "mb-5" : undefined}>
         <NativeSelect
           value={kind}
           onChange={(event) => setKind(event.target.value as SessionLinkKind)}
         >
           {Object.values(SessionLinkKind).map((value: SessionLinkKind) => (
             <option key={value} value={value}>
-              {LINK_KIND_LABELS[value]}
+              {t(`kind.${value}`)}
             </option>
           ))}
         </NativeSelect>
       </Field>
-      <Field label="Add a link" error={error} className="min-w-64 flex-1">
+      <Field label={t("addLabel")} error={error} className="min-w-64 flex-1">
         <Input
           value={reference}
           maxLength={500}
@@ -204,31 +210,23 @@ function AddSessionLink({ sessionId }: { sessionId: string }) {
         className={error ? "mb-5" : undefined}
       >
         <Plus aria-hidden />
-        Add
+        {t("add")}
       </Button>
     </form>
   );
 }
-
-/** What removing a link does, by who added it. */
-const LINK_REMOVAL_TEXTS: Readonly<Record<SessionLinkSource, string>> = {
-  RECORDER:
-    "The session no longer shows this link. The recorder found it, so it comes back when a later batch names it again.",
-  MANUAL: "The session no longer shows this link.",
-  AGENT_RUN:
-    "The session no longer shows this link. Kaya added it for the agent run this session records, so it comes back with the next batch while the run is running.",
-};
 
 /**
  * The session's pull requests and Kazan tickets. Every member may add or remove
  * one; a link the recorder found comes back when a later batch names it again.
  */
 export function SessionLinks({ detail }: { detail: SessionDetailResponse }) {
+  const t = useTranslations("sessions.links");
   const remove = useRemoveSessionLink();
   return (
-    <section className="flex flex-col gap-2" aria-label="Links">
+    <section className="flex flex-col gap-2" aria-label={t("label")}>
       {detail.links.length === 0 ? (
-        <p className="text-muted-foreground text-sm">No pull request or ticket linked yet.</p>
+        <p className="text-muted-foreground text-sm">{t("empty")}</p>
       ) : (
         <ul className="flex flex-wrap items-center gap-1.5">
           {detail.links.map((link: SessionLinkResponse) => (
@@ -236,13 +234,18 @@ export function SessionLinks({ detail }: { detail: SessionDetailResponse }) {
               <LinkBadge link={link} />
               <ConfirmDialog
                 trigger={
-                  <Button variant="ghost" size="icon-xs" aria-label={`Remove ${linkText(link)}`}>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={t("remove", { link: linkText(link) })}
+                  >
                     <X aria-hidden />
                   </Button>
                 }
-                title={`Remove ${linkText(link)}`}
-                description={LINK_REMOVAL_TEXTS[link.source]}
-                confirmLabel="Remove"
+                title={t("remove", { link: linkText(link) })}
+                // What removing a link does depends on who added it.
+                description={t(`removal.${link.source}`)}
+                confirmLabel={t("removeConfirm")}
                 destructive
                 onConfirm={() =>
                   remove.mutateAsync({ sessionId: detail.sessionId, linkId: link.id })
@@ -259,6 +262,7 @@ export function SessionLinks({ detail }: { detail: SessionDetailResponse }) {
 
 /** Deletes the whole session after a confirmation, then goes back to the wall; for its user or an admin. */
 export function DeleteSession({ detail }: { detail: SessionDetailResponse }) {
+  const t = useTranslations("sessions.delete");
   const identity = useIdentity();
   const router = useRouter();
   const remove = useDeleteSession();
@@ -268,12 +272,12 @@ export function DeleteSession({ detail }: { detail: SessionDetailResponse }) {
       trigger={
         <Button variant="outline" size="sm">
           <Trash2 aria-hidden />
-          Delete session
+          {t("button")}
         </Button>
       }
-      title="Delete this session"
-      description="Its events, links and handoffs are deleted for everyone in the organization. This cannot be undone."
-      confirmLabel="Delete session"
+      title={t("title")}
+      description={t("description")}
+      confirmLabel={t("confirm")}
       destructive
       onConfirm={async () => {
         await remove.mutateAsync(detail.sessionId);
@@ -294,8 +298,9 @@ const HANDOFF_VARIANTS: Readonly<Record<string, "success" | "warning" | "error" 
 
 /** Every handoff the session wrote, with its status and its latest snapshot rendered. */
 function SessionHandoffs({ handoffs }: { handoffs: ReadonlyMap<string, LoadedHandoff> }) {
+  const t = useTranslations("sessions.view");
   if (handoffs.size === 0) {
-    return <p className="text-muted-foreground text-sm">This session wrote no handoff.</p>;
+    return <p className="text-muted-foreground text-sm">{t("handoffsEmpty")}</p>;
   }
   return (
     <ul className="flex flex-col gap-2">
@@ -329,17 +334,21 @@ function SessionPage({
   loadedAt: number;
   warnings: readonly string[];
 }) {
+  const t = useTranslations("sessions");
   const { view, detail } = session;
   const timeline = useMemo(() => buildTimeline(view), [view]);
   const showBanner = view.idle && !view.ended && !detail.ended;
+  // A plan held for approval waits for a person as a stopped turn does, but
+  // has no last message to show, so it changes the badge and not the banner.
+  const waiting = (view.idle || view.planWaiting) && !view.ended && !detail.ended;
   const lastEventAt = detail.lastEventAt ?? session.events[session.events.length - 1]?.at ?? null;
 
   return (
     <div className="flex flex-col gap-8">
       <header className="flex flex-col gap-3">
         <PageHeading
-          title={sessionTitle({ title: detail.title ?? detail.sessionTitle })}
-          back={{ href: "/", label: "Sessions" }}
+          title={sessionTitle(t, { title: detail.title ?? detail.sessionTitle })}
+          back={{ href: "/", label: t("view.back") }}
           actions={<DeleteSession detail={detail} />}
           description={
             <div className="mt-1 flex flex-col gap-2">
@@ -352,20 +361,20 @@ function SessionPage({
                     {detail.branch}
                   </Badge>
                 )}
-                <StateBadge state={sessionState(detail)} />
+                <StateBadge state={waiting ? "waiting" : sessionState(detail)} />
                 <ConfigReleaseBadge detail={detail} />
               </div>
               {detail.identityConflictUserDisplayName && (
                 <p className="text-warning-text flex items-start gap-2 text-sm" role="status">
                   <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-                  <span>Identity of {detail.identityConflictUserDisplayName}</span>
+                  <span>{t("identityOf", { user: detail.identityConflictUserDisplayName })}</span>
                 </p>
               )}
             </div>
           }
         />
         <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3 lg:grid-cols-5">
-          {facts(detail).map((fact) => (
+          {facts(t, detail).map((fact) => (
             <div key={fact.label} className="flex min-w-0 flex-col">
               <dt className="text-muted-foreground text-xs">{fact.label}</dt>
               <dd className="truncate" title={fact.value}>
@@ -377,9 +386,11 @@ function SessionPage({
         <SessionLinks detail={detail} />
         <p className="text-muted-foreground text-sm">
           {[
-            `${view.agents.length} ${view.agents.length === 1 ? "subagent" : "subagents"}`,
-            lastEventAt === null ? null : `last activity ${relativeTime(lastEventAt, loadedAt)}`,
-            view.ended || detail.ended ? "session ended" : null,
+            t("view.subagents", { count: view.agents.length }),
+            lastEventAt === null
+              ? null
+              : t("view.lastActivity", { time: relativeTime(t, lastEventAt, loadedAt) }),
+            view.ended || detail.ended ? t("view.ended") : null,
           ]
             .filter(Boolean)
             .join(" · ")}
@@ -399,19 +410,19 @@ function SessionPage({
 
       {showBanner && <WaitingBanner message={view.lastAssistantMessage} />}
 
-      <PageSection title="Plans" description="Specs and plan mode plans this session wrote.">
+      <PageSection title={t("view.plansTitle")} description={t("view.plansDescription")}>
         <SessionPlansPanel sessionId={detail.sessionId} />
       </PageSection>
 
-      <PageSection title="Handoffs" description="The latest snapshot of every handoff it wrote.">
+      <PageSection title={t("view.handoffsTitle")} description={t("view.handoffsDescription")}>
         <SessionHandoffs handoffs={session.handoffs} />
       </PageSection>
 
-      <PageSection title="Lessons">
+      <PageSection title={t("view.lessonsTitle")}>
         <SessionLessonsPanel sessionId={detail.sessionId} />
       </PageSection>
 
-      <PageSection title="Timeline">
+      <PageSection title={t("view.timelineTitle")}>
         <Timeline items={timeline} />
       </PageSection>
     </div>
@@ -440,8 +451,9 @@ function PageSection({
 
 /** The page's outline while the first load runs. */
 export function SessionLoading() {
+  const t = useTranslations("sessions.view");
   return (
-    <div className="flex flex-col gap-8" aria-busy="true" aria-label="Loading the session">
+    <div className="flex flex-col gap-8" aria-busy="true" aria-label={t("loading")}>
       <div className="bg-muted h-10 w-2/3 animate-pulse rounded-lg" />
       <div className="flex gap-2 overflow-hidden">
         {Array.from({ length: 6 }, (_, index: number) => (
@@ -458,15 +470,16 @@ export function SessionLoading() {
 
 /** Shown between this user's delete and the move back to the wall. */
 function SessionDeleted() {
+  const t = useTranslations("sessions.view");
   return (
     <Card className="items-center py-12 text-center">
       <CardHeader className="w-full justify-items-center">
-        <CardTitle className="text-lg">Session deleted</CardTitle>
-        <CardDescription>Its events, links and handoffs are gone.</CardDescription>
+        <CardTitle className="text-lg">{t("deletedTitle")}</CardTitle>
+        <CardDescription>{t("deletedDescription")}</CardDescription>
       </CardHeader>
       <CardContent>
         <Button asChild>
-          <Link href="/">Back to the sessions</Link>
+          <Link href="/">{t("backToSessions")}</Link>
         </Button>
       </CardContent>
     </Card>
@@ -474,24 +487,23 @@ function SessionDeleted() {
 }
 
 function SessionNotFound({ sessionId }: { sessionId: string }) {
+  const t = useTranslations("sessions.view");
   return (
     <Card className="items-center py-12 text-center">
       <CardHeader className="w-full justify-items-center">
-        <CardTitle className="text-lg">Session not found</CardTitle>
+        <CardTitle className="text-lg">{t("notFoundTitle")}</CardTitle>
         <CardDescription>
-          {sessionId === "" ? (
-            "The link names no session."
-          ) : (
-            <>
-              Your organization has no session with the id{" "}
-              <code className="font-mono">{sessionId}</code>.
-            </>
-          )}
+          {sessionId === ""
+            ? t("notFoundNoId")
+            : t.rich("notFound", {
+                id: sessionId,
+                code: (chunks) => <code className="font-mono">{chunks}</code>,
+              })}
         </CardDescription>
       </CardHeader>
       <CardContent>
         <Button asChild>
-          <Link href="/">Back to the sessions</Link>
+          <Link href="/">{t("backToSessions")}</Link>
         </Button>
       </CardContent>
     </Card>
@@ -499,21 +511,22 @@ function SessionNotFound({ sessionId }: { sessionId: string }) {
 }
 
 function SessionError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const t = useTranslations("sessions.view");
   return (
     <Card role="alert" className="border-error/40 bg-error-light gap-4">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-lg">
           <AlertTriangle className="text-error size-5" aria-hidden />
-          Could not load this session
+          {t("errorTitle")}
         </CardTitle>
         <CardDescription className="text-foreground">{message}</CardDescription>
       </CardHeader>
       <CardContent className="flex gap-2">
         <Button variant="outline" onClick={onRetry}>
-          Try again
+          {t("retry")}
         </Button>
         <Button asChild variant="ghost">
-          <Link href="/">Back to the sessions</Link>
+          <Link href="/">{t("backToSessions")}</Link>
         </Button>
       </CardContent>
     </Card>

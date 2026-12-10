@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
@@ -6,9 +7,10 @@ import { GuardrailDetail } from "@/features/guardrails/components";
 import { guardrailTypeOfSegment } from "@/features/guardrails/components/guardrail-links";
 import { pathOfSegment } from "@/features/rules/components/rule-links";
 
-export const metadata: Metadata = {
-  title: "Guardrail",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("pages.titles");
+  return { title: t("guardrail") };
+}
 
 type GuardrailRouteProps = {
   params: Promise<{ type: string; id: string }>;

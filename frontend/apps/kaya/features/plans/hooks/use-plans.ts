@@ -17,7 +17,10 @@ import type { PlanFeedbackRequest, PlanQueryRequest } from "../schemas";
 
 export const PLANS_PAGE_SIZE = 25;
 
-/** How often an open plan page reloads, so a delivery or a new version shows without a reload. */
+/**
+ * How often an open plan page or plan list reloads, so a delivery, a new
+ * version or a decision made elsewhere shows without a reload.
+ */
 export const PLAN_REFRESH_MS = 10_000;
 
 /** Every key starts with the organization, so answers of one never show under another. */
@@ -42,6 +45,7 @@ export function usePlans(params: PlanQueryRequest, options: { enabled?: boolean 
     queryKey: PLAN_KEYS.list(organization.organizationId, params),
     queryFn: () => listPlans(params),
     enabled: options.enabled ?? true,
+    refetchInterval: PLAN_REFRESH_MS,
     // A new filter or page keeps the current rows until its answer arrives,
     // but never the rows of the organization the user just left.
     placeholderData: (previous, previousQuery) =>

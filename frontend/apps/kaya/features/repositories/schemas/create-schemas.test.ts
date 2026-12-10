@@ -1,6 +1,16 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator, type Messages } from "next-intl";
 
-import { repositoryCreateRequestSchema, repositoryCreateResponseSchema } from ".";
+import en from "@/locales/en.json";
+
+import { createRepositoryCreateRequestSchema, repositoryCreateResponseSchema } from ".";
+
+// The real English messages, typed as the app's provider types them, so each
+// message is checked as a reader sees it.
+const messages: Messages = en;
+const t = createTranslator({ locale: "en", messages, namespace: "repositories" });
+const tScope = createTranslator({ locale: "en", messages, namespace: "scope" });
+const repositoryCreateRequestSchema = createRepositoryCreateRequestSchema(t, tScope);
 
 describe("repositoryCreateRequestSchema", () => {
   test("trims the remote and keeps a name", () => {

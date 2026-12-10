@@ -31,6 +31,7 @@ import com.korur.oba.apps.kaya.plan.entity.PlanFeedback;
 import com.korur.oba.apps.kaya.plan.entity.PlanVersion;
 import com.korur.oba.apps.kaya.session.dto.response.SessionHandoffResponse;
 import com.korur.oba.apps.kaya.session.entity.Session;
+import com.korur.oba.shrine.agent.dto.AgentTicketView;
 
 /**
  * Maps plans, their versions and their feedback to responses. The plan keeps plain ids of other
@@ -60,10 +61,12 @@ public interface PlanMapper {
     @Mapping(target = "handoffs", source = "handoffs")
     @Mapping(target = "planningHandoffPath", source = "planningHandoffPath")
     @Mapping(target = "canApprove", source = "canApprove")
+    @Mapping(target = "ticketKey", source = "ticket.key")
+    @Mapping(target = "ticketBoardId", source = "ticket.boardId")
     PlanDetailResponse toDetailResponse(Plan plan, PlanReferenceResponse repository, PlanReferenceResponse pack,
             PlanReferenceResponse user, PlanSessionResponse latestSession, List<PlanVersionSummaryResponse> versions,
             List<PlanFeedbackResponse> feedback, List<PlanHandoffResponse> handoffs, String planningHandoffPath,
-            boolean canApprove);
+            boolean canApprove, AgentTicketView ticket);
 
     PlanSessionResponse toSessionResponse(Session session);
 

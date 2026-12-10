@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { ViewToggle } from "@/features/editor/components/view-toggle";
@@ -81,11 +82,15 @@ function RuleFile({
 
 /** The page of a file the scope does not deliver, such as one removed or not inherited here. */
 function NotDelivered({ section, path }: { section: RuleSection; path: string }) {
+  const t = useTranslations("rules");
   return (
     <div className="flex flex-col gap-4">
       <BackLink to={section.listHref} label={section.back} />
       <p className="text-muted-foreground text-sm">
-        This scope does not deliver <code className="font-mono break-all">{path}</code>.
+        {t.rich("notDelivered", {
+          path,
+          code: (chunks) => <code className="font-mono break-all">{chunks}</code>,
+        })}
       </p>
     </div>
   );
@@ -98,6 +103,7 @@ function NotDelivered({ section, path }: { section: RuleSection; path: string })
  * returns to the list.
  */
 function NewRuleFile({ section, ready }: { section: RuleSection; ready: ReadyScope }) {
+  const t = useTranslations("rules");
   const router = useRouter();
   const current = useCurrentQuery();
   const [{ view }, setEditor] = useEditorParams();
@@ -118,7 +124,7 @@ function NewRuleFile({ section, ready }: { section: RuleSection; ready: ReadySco
           <SubmittedNotice submitted={submitted} />
         </p>
       ) : target === null ? (
-        <p className="text-muted-foreground text-sm">Choose a pack to add a file.</p>
+        <p className="text-muted-foreground text-sm">{t("chooseNewPack")}</p>
       ) : start === null ? (
         <p className="text-muted-foreground text-sm">{section.mountedRefusal}</p>
       ) : source === null ? null : (
@@ -157,9 +163,10 @@ function RuleDetailView({
   path: string;
   ready: ReadyScope;
 }) {
+  const t = useTranslations("rules");
   const files = section.files(ready.files);
   const tabKind = useRuleTabKind(section.tab, tabVersionIds(files, section.tab));
-  const rows = ruleTabRows(files, section.tab, tabKind.kind);
+  const rows = ruleTabRows(t, files, section.tab, tabKind.kind);
   const file =
     rows.find((row: RuleTabRow) => row.file.path === path)?.file ??
     ready.files.find((entry: ScopeFile) => entry.path === path);
@@ -196,5 +203,6 @@ export type RuleDetailProps = {
 
 /** A Rules file's own page, or the page that starts a new file, in the scope the URL names. */
 export function RuleDetail({ tab, path }: RuleDetailProps) {
-  return <RuleSectionDetail section={rulesSection(tab)} path={path} />;
+  const t = useTranslations("rules");
+  return <RuleSectionDetail section={rulesSection(t, tab)} path={path} />;
 }

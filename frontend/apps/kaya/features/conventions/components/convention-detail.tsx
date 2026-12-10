@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { ViewToggle } from "@/features/editor/components/view-toggle";
@@ -35,9 +36,6 @@ import {
   type ConventionGroup,
 } from "./convention-files";
 import { conventionDetailHref, conventionsListHref } from "./convention-links";
-import { CONVENTIONS_DESCRIPTION } from "./conventions-page";
-
-const BACK_LABEL = "Back to Conventions";
 
 /** The doc before or after one, in list order, as an arrow's target. */
 function neighbourOf(doc: ScopeFile | undefined): Neighbour | null {
@@ -65,6 +63,7 @@ function ConventionDoc({
   title: string | null;
   ready: ReadyScope;
 }) {
+  const t = useTranslations("conventions.detail");
   const router = useRouter();
   const current = useCurrentQuery();
   const index = docs.findIndex((doc: ScopeFile) => doc.path === file.path);
@@ -79,7 +78,7 @@ function ConventionDoc({
       heading={(parts: FileHeadingParts) => (
         <FilePageHeading
           title={file.path}
-          back={{ href: backToFolder(current), label: BACK_LABEL }}
+          back={{ href: backToFolder(current), label: t("back") }}
           previous={neighbourOf(docs[index - 1])}
           next={neighbourOf(docs[index + 1])}
           showSteps={index !== -1}
@@ -94,11 +93,15 @@ function ConventionDoc({
 
 /** The page of a doc the scope does not deliver, such as one removed or not inherited here. */
 function NotDelivered({ path }: { path: string }) {
+  const t = useTranslations("conventions.detail");
   return (
     <div className="flex flex-col gap-4">
-      <BackLink to={conventionsListHref} label={BACK_LABEL} />
+      <BackLink to={conventionsListHref} label={t("back")} />
       <p className="text-muted-foreground text-sm">
-        This scope does not deliver <code className="font-mono break-all">{path}</code>.
+        {t.rich("notDelivered", {
+          path,
+          code: (chunks) => <code className="font-mono break-all">{chunks}</code>,
+        })}
       </p>
     </div>
   );
@@ -112,6 +115,7 @@ function NotDelivered({ path }: { path: string }) {
  * returns to the list.
  */
 function NewConventionDoc({ ready }: { ready: ReadyScope }) {
+  const t = useTranslations("conventions");
   const router = useRouter();
   const current = useCurrentQuery();
   const [{ view }, setEditor] = useEditorParams();
@@ -127,8 +131,8 @@ function NewConventionDoc({ ready }: { ready: ReadyScope }) {
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <PageHeading
-        title="New convention"
-        back={{ href: backToFolder(current), label: BACK_LABEL }}
+        title={t("newConvention")}
+        back={{ href: backToFolder(current), label: t("detail.back") }}
         linkComponent={GuardedLink}
       />
       {submitted !== null ? (
@@ -136,7 +140,7 @@ function NewConventionDoc({ ready }: { ready: ReadyScope }) {
           <SubmittedNotice submitted={submitted} />
         </p>
       ) : target === null ? (
-        <p className="text-muted-foreground text-sm">Choose a pack to add a file.</p>
+        <p className="text-muted-foreground text-sm">{t("detail.choosePack")}</p>
       ) : source === null ? null : (
         <div className="flex min-w-0 flex-col gap-3">
           <ViewToggle view={view} onChange={(next: EditorView) => void setEditor({ view: next })} />
@@ -179,8 +183,9 @@ export type ConventionDetailProps = {
 
 /** A convention doc's own page, or the page that starts a new doc, in the scope the URL names. */
 export function ConventionDetail({ path }: ConventionDetailProps) {
+  const t = useTranslations("conventions");
   return (
-    <ScopePage title="Conventions" description={CONVENTIONS_DESCRIPTION} variant="detail">
+    <ScopePage title={t("title")} description={t("description")} variant="detail">
       {(ready: ReadyScope) =>
         path === null ? (
           <NewConventionDoc ready={ready} />

@@ -22,6 +22,7 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPullRequestResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRef;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunListResponse;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunQueueResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentTicketRef;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
@@ -78,6 +79,8 @@ public interface AgentRunMapper {
      * @param session        the Kaya session that recorded the run's session on the web, and whether the run
      *                       waits there; null when none did
      * @param pullRequestUrl the pull request the run opened or fixes; null when none
+     * @param queue          why the run has not started yet, from {@link #toQueueResponse}; null unless the run is
+     *                       QUEUED
      */
     @Mapping(target = "id", source = "run.id")
     @Mapping(target = "kind", source = "run.kind")
@@ -93,8 +96,23 @@ public interface AgentRunMapper {
     @Mapping(target = "kayaSessionId", source = "session.kayaSessionId")
     @Mapping(target = "waiting", source = "session.waiting")
     @Mapping(target = "pullRequestUrl", source = "pullRequestUrl")
+    @Mapping(target = "queue", source = "queue")
     AgentRunListResponse toListResponse(AgentRun run, String agentName, AgentTicketView ticket, AgentRunSession session,
-            String pullRequestUrl);
+            String pullRequestUrl, AgentRunQueueResponse queue);
+
+    /**
+     * Maps why a QUEUED run has not started yet: the answer to its latest fire, the fires that count against
+     * its limit, and the ticket a build is held for because both change the same files.
+     *
+     * @param run              the QUEUED run
+     * @param waitingForTicket the ticket row the run is held for, also a deleted one; null when it is held for
+     *                         none or the row was removed
+     */
+    @Mapping(target = "fireStatus", source = "run.fireStatus")
+    @Mapping(target = "fireCount", source = "run.fireCount")
+    @Mapping(target = "waitingForTicketId", source = "run.waitingForTicketId")
+    @Mapping(target = "waitingForTicketKey", source = "waitingForTicket.key")
+    AgentRunQueueResponse toQueueResponse(AgentRun run, AgentTicketView waitingForTicket);
 
     /**
      * Maps a stored plan version to the answer of its submit.
@@ -140,16 +158,20 @@ public interface AgentRunMapper {
      * Maps a pull request of the ticket's agent runs as the ticket's runs in Kaya show it.
      *
      * @param pullRequest the pull request
+     * @param maxFixRuns  the pushes a pull request may get before a person takes over, as configured in
+     *                    {@link com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties}
      */
-    @Mapping(target = "repositoryFullName", source = "repositoryFullName")
-    @Mapping(target = "number", source = "number")
-    @Mapping(target = "url", source = "url")
-    @Mapping(target = "headBranch", source = "headBranch")
-    @Mapping(target = "headSha", source = "headSha")
-    @Mapping(target = "authorLogin", source = "authorLogin")
-    @Mapping(target = "state", source = "state")
-    @Mapping(target = "ciState", source = "ciState")
-    AgentPullRequestResponse toPullRequestResponse(AgentPullRequest pullRequest);
+    @Mapping(target = "repositoryFullName", source = "pullRequest.repositoryFullName")
+    @Mapping(target = "number", source = "pullRequest.number")
+    @Mapping(target = "url", source = "pullRequest.url")
+    @Mapping(target = "headBranch", source = "pullRequest.headBranch")
+    @Mapping(target = "headSha", source = "pullRequest.headSha")
+    @Mapping(target = "authorLogin", source = "pullRequest.authorLogin")
+    @Mapping(target = "state", source = "pullRequest.state")
+    @Mapping(target = "ciState", source = "pullRequest.ciState")
+    @Mapping(target = "fixRunsUsed", source = "pullRequest.fixRunsUsed")
+    @Mapping(target = "maxFixRuns", source = "maxFixRuns")
+    AgentPullRequestResponse toPullRequestResponse(AgentPullRequest pullRequest, int maxFixRuns);
 
     // -------------Brief parts-----------//
 

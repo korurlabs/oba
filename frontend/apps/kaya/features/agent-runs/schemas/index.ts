@@ -15,8 +15,8 @@ export const AGENT_RUN_PAGE_SIZE_MAX = 50;
 
 /**
  * The refusals of the agent run endpoints, keyed by the name of their words in
- * `agent-run-errors.ts`. A code that is not listed reads as every other
- * refusal in Kaya reads.
+ * the `agentRuns.errors` messages. A code that is not listed reads as every
+ * other refusal in Kaya reads.
  */
 export const AGENT_RUN_ERROR_CODES = {
   /** An agent called; only a person starts, retries or cancels (403). */
@@ -72,6 +72,11 @@ export const AgentPullRequestState = AgentPullRequestStateSchema.enum;
 export const AgentPullRequestCiStateSchema = z.enum(["PENDING", "GREEN", "RED", "NONE"]);
 export type AgentPullRequestCiState = z.infer<typeof AgentPullRequestCiStateSchema>;
 export const AgentPullRequestCiState = AgentPullRequestCiStateSchema.enum;
+
+/** The routine's answer to a fire of a run. */
+export const RoutineFireStatusSchema = z.enum(["FIRED", "FAILED", "RATE_LIMITED", "UNAUTHORIZED"]);
+export type RoutineFireStatus = z.infer<typeof RoutineFireStatusSchema>;
+export const RoutineFireStatus = RoutineFireStatusSchema.enum;
 
 // ── Request Schemas ─────────────────────────────────────────────────
 /**
@@ -162,6 +167,21 @@ export const agentPlanResponseSchema = z.object({
   servedDescription: z.string().nullish(),
 });
 
+/** Why a queued run has not started yet. */
+export const agentRunQueueResponseSchema = z.object({
+  /**
+   * The answer to the latest fire; null before the first fire, while a fire is
+   * in flight, and after a refused fire was reset.
+   */
+  fireStatus: RoutineFireStatusSchema.nullish(),
+  /** Fires that count against the run's limit; a rate-limited fire is given back. */
+  fireCount: z.number(),
+  /** The ticket this build is held for, because both change the same files. */
+  waitingForTicketId: z.string().nullish(),
+  /** Its key, also of a deleted ticket; null when held for none or the row is gone. */
+  waitingForTicketKey: z.string().nullish(),
+});
+
 /** One run as the organization's run list shows it. */
 export const agentRunListResponseSchema = z.object({
   id: z.string(),
@@ -184,6 +204,8 @@ export const agentRunListResponseSchema = z.object({
   waiting: z.boolean(),
   /** The pull request the run opened. */
   pullRequestUrl: z.string().nullish(),
+  /** Null unless the run is QUEUED. */
+  queue: agentRunQueueResponseSchema.nullish(),
 });
 
 /**
@@ -201,6 +223,10 @@ export const agentPullRequestResponseSchema = z.object({
   authorLogin: z.string().nullish(),
   state: AgentPullRequestStateSchema,
   ciState: AgentPullRequestCiStateSchema,
+  /** Pushes GitHub reported on it since it was linked. */
+  fixRunsUsed: z.number(),
+  /** The push that reaches this count moves the ticket back to TODO for a person. */
+  maxFixRuns: z.number(),
 });
 
 /** An agent by the id a start names and the name its runs show. */
@@ -223,10 +249,15 @@ export const agentWorkResponseSchema = z.object({
    * the ticket's state, an open run or an agent without a routine.
    */
   startableAgents: z.array(agentRefSchema),
+  /** Why the ticket's QUEUED run has not started; null without one. */
+  queue: agentRunQueueResponseSchema.nullish(),
+  /** The ticket's key, also of a deleted ticket. */
+  ticketKey: z.string(),
 });
 
 // ── Inferred Types ──────────────────────────────────────────────────
 export type AgentRunQueryRequest = z.infer<typeof agentRunQueryRequestSchema>;
+export type AgentRunQueueResponse = z.infer<typeof agentRunQueueResponseSchema>;
 export type AgentRunListResponse = z.infer<typeof agentRunListResponseSchema>;
 export type AgentRunStartRequest = z.infer<typeof agentRunStartRequestSchema>;
 export type AgentRunResponse = z.infer<typeof agentRunResponseSchema>;

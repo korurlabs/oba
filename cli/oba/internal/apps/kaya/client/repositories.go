@@ -14,6 +14,10 @@ const (
 	// compose (the required packs and the chosen ones), nor a pack above one, has an approved
 	// version, so the repository would get no release.
 	CodeNothingApproved = "KAY_CFG_038"
+	// CodeNotFound is Kaya's refusal of a repository or a pack the organization does not have.
+	CodeNotFound = "KAY_NF_001"
+	// CodePackNameTaken is Kaya's refusal of a new pack whose name the organization already has.
+	CodePackNameTaken = "KAY_CFG_008"
 )
 
 // RepositoryCreated is the answer of POST /kaya/repositories: the connected repository and its

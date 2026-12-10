@@ -11,6 +11,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatThreadCreateRequest;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatThreadStatusUpdateRequest;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatThreadUpdateRequest;
+import com.korur.oba.apps.kazan.chat.dto.response.ChatMessageResponse;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatThreadResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
@@ -48,6 +49,26 @@ public interface ChatThreadService {
      *         STA_CHAT_THREAD_EXISTS with the existing thread's ID when the message already has a thread
      */
     ChatThreadResponse createThread(User user, UUID organizationId, ChatThreadCreateRequest request);
+
+    /**
+     * Posts a reply under a channel message for a sender that writes from the server, such as an agent telling
+     * people about its work. The reply joins the thread on that message; when the message has none yet, the
+     * thread is started in the sender's name as {@link #createThread} starts it, with the default title. When
+     * a concurrent request starts that thread first, the reply joins the thread it stored. The reply itself is
+     * sent as {@link ChatMessageService#postMessage} sends it, with every check of a send: the sender's
+     * access, the send rate, the limits, an open thread and mentioned users who can read the channel.
+     *
+     * @param sender         the author of the reply and, for a new thread, of the thread
+     * @param organizationId the organization of the message
+     * @param rootMessageId  the live channel message the reply goes under
+     * @param content        the text of the reply, with user and ticket tokens as a person would type them
+     * @param clientNonce    the sender's key for this reply; a repeated key answers with the stored reply
+     * @return the reply as the sender sees it
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException
+     *         STA_CHAT_THREAD_CLOSED with the thread's ID when the thread on the message is closed
+     */
+    ChatMessageResponse replyInThread(User sender, UUID organizationId, UUID rootMessageId, String content,
+                                      String clientNonce);
 
     /**
      * Renames a thread and sets its auto-archive window. Only its creator and

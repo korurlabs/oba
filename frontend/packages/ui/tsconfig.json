@@ -1,7 +1,6 @@
 {
   "extends": "@oba/typescript-config/react-library.json",
   "compilerOptions": {
-    "baseUrl": ".",
     "paths": {
       "@oba/ui/*": ["./src/*"]
     }

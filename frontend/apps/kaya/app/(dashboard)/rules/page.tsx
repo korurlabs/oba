@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { RulesPage } from "@/features/rules/components";
 import { legacyFileRedirect } from "@/features/rules/components/rule-links";
 
-export const metadata: Metadata = {
-  title: "Rules",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("pages.titles");
+  return { title: t("rules") };
+}
 
 type RulesRouteProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;

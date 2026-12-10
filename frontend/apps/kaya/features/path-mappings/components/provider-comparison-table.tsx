@@ -1,4 +1,5 @@
 import { ArrowRight } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
 
@@ -10,7 +11,7 @@ import {
   type ProviderDeliveryResponse,
 } from "../schemas";
 import { cellOf } from "./provider-comparison";
-import { DELIVERY_LABELS, PROVIDER_LABELS } from "./provider-labels";
+import { PROVIDER_LABELS } from "./provider-labels";
 
 export type ProviderComparisonTableProps = {
   rows: readonly ProviderComparisonResponse[];
@@ -32,6 +33,7 @@ function ProviderHead({ provider }: { provider: AgentProvider }) {
 
 /** The source, and the number of its files in the scope beside it; no number when it is unknown. */
 function SourceCell({ row }: { row: ProviderComparisonResponse }) {
+  const t = useTranslations("pathMappings.table");
   const count = row.count ?? null;
   return (
     <TableCell className="whitespace-normal">
@@ -39,7 +41,7 @@ function SourceCell({ row }: { row: ProviderComparisonResponse }) {
       {count !== null && (
         <span className="text-muted-foreground ml-1.5 text-xs tabular-nums">
           <span aria-hidden>({count})</span>
-          <span className="sr-only">{count === 1 ? "1 file" : `${count} files`}</span>
+          <span className="sr-only">{t("files", { count })}</span>
         </span>
       )}
     </TableCell>
@@ -51,6 +53,7 @@ function SourceCell({ row }: { row: ProviderComparisonResponse }) {
  * how it gets there; for a source the provider does not read, "not read" and why.
  */
 function DeliveryCell({ cell }: { cell: ProviderDeliveryResponse | undefined }) {
+  const t = useTranslations("pathMappings");
   if (!cell) {
     return (
       <TableCell>
@@ -58,15 +61,13 @@ function DeliveryCell({ cell }: { cell: ProviderDeliveryResponse | undefined }) 
       </TableCell>
     );
   }
-  const word = DELIVERY_LABELS[cell.delivery];
   const path = cell.path ?? null;
   const note = cell.note ?? null;
   if (cell.delivery === "NOT_READ" || path === null) {
     return (
       <TableCell className="whitespace-normal">
         <span className="text-muted-foreground text-sm">
-          {DELIVERY_LABELS.NOT_READ.label}
-          {note !== null && ` (${note})`}
+          {note === null ? t("delivery.NOT_READ.label") : t("table.notReadNote", { note })}
         </span>
       </TableCell>
     );
@@ -79,8 +80,8 @@ function DeliveryCell({ cell }: { cell: ProviderDeliveryResponse | undefined }) 
           <span aria-hidden className="text-muted-foreground mx-1.5">
             ·
           </span>
-          <span className="text-sm" title={word.description}>
-            {word.label}
+          <span className="text-sm" title={t(`delivery.${cell.delivery}.description`)}>
+            {t(`delivery.${cell.delivery}.label`)}
           </span>
         </span>
         {note !== null && <span className="text-muted-foreground text-xs">{note}</span>}
@@ -91,12 +92,13 @@ function DeliveryCell({ cell }: { cell: ProviderDeliveryResponse | undefined }) 
 
 /** What each delivery word means, once below the table rather than in every cell. */
 export function DeliveryLegend() {
+  const t = useTranslations("pathMappings.delivery");
   return (
     <dl className="text-muted-foreground grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
       {ProviderDeliveryMethodSchema.options.map((delivery: ProviderDeliveryMethod) => (
         <div key={delivery} className="contents">
-          <dt className="text-foreground">{DELIVERY_LABELS[delivery].label}</dt>
-          <dd>{DELIVERY_LABELS[delivery].description}</dd>
+          <dt className="text-foreground">{t(`${delivery}.label`)}</dt>
+          <dd>{t(`${delivery}.description`)}</dd>
         </div>
       ))}
     </dl>
@@ -109,11 +111,12 @@ export function DeliveryLegend() {
  * source gets there.
  */
 export function ProviderComparisonTable({ rows, providers }: ProviderComparisonTableProps) {
+  const t = useTranslations("pathMappings.table");
   return (
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>In .agents/ (source)</TableHead>
+          <TableHead>{t("source")}</TableHead>
           {providers.map((provider: AgentProvider) => (
             <ProviderHead key={provider} provider={provider} />
           ))}

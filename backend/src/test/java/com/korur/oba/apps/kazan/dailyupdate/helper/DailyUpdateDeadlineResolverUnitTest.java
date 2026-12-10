@@ -42,7 +42,7 @@ class DailyUpdateDeadlineResolverUnitTest {
     void setUp() {
         Clock clock = Clock.systemUTC();
         resolver = new DailyUpdateDeadlineResolver(
-                new DailyUpdateValidator(dailyUpdateRepository, new LoggingService()),
+                new DailyUpdateValidator(dailyUpdateRepository, null, null, new LoggingService()),
                 new BusinessCalendar(clock), clock);
     }
 
@@ -169,7 +169,7 @@ class DailyUpdateDeadlineResolverUnitTest {
 
         private DailyUpdateDeadlineResolver fixedResolver() {
             return new DailyUpdateDeadlineResolver(
-                    new DailyUpdateValidator(dailyUpdateRepository, new LoggingService()),
+                    new DailyUpdateValidator(dailyUpdateRepository, null, null, new LoggingService()),
                     new BusinessCalendar(fixedClock), fixedClock);
         }
 

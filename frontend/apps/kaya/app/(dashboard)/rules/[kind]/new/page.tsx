@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { RuleDetail } from "@/features/rules/components";
-import { RULE_NEW_LABELS, kindOfSegment } from "@/features/rules/components/rule-links";
+import { kindOfSegment } from "@/features/rules/components/rule-links";
 
 /** The tab's create label, such as "New rule", which the page's heading also shows. */
 export async function generateMetadata({
@@ -12,7 +13,8 @@ export async function generateMetadata({
   params: Promise<{ kind: string }>;
 }): Promise<Metadata> {
   const tab = kindOfSegment((await params).kind);
-  return { title: tab === null ? "New file" : RULE_NEW_LABELS[tab] };
+  const t = await getTranslations("pages");
+  return { title: tab === null ? t("titles.newFile") : t(`newRuleFile.${tab}`) };
 }
 
 /** A new rule or agent file of a tab, in the viewer's open draft. */

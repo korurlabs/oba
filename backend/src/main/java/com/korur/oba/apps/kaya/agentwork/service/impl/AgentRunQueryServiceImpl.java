@@ -8,9 +8,12 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -18,6 +21,7 @@ import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentWorkflowConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunQueryServiceLogConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
+import com.korur.oba.apps.kaya.agentwork.dto.AgentWaitingTicket;
 import com.korur.oba.apps.kaya.agentwork.dto.projection.AgentRunOfPullRequestProjection;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionRef;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPushAllowanceResponse;
@@ -41,12 +45,15 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
+import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
+import com.korur.oba.shrine.agent.enums.AgentTicketStage;
+import com.korur.oba.shrine.agent.enums.AgentWorkPhase;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
@@ -169,6 +176,112 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
                     organizationId, agent.getId(), repository, branch, answer.reason());
         }
         return answer;
+    }
+
+    @Override
+    public List<AgentWaitingTicket> listWaitingTickets() {
+        // Record that the morning reminder reads, so a reminder that never came can be traced to its read.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentRunQueryServiceLogConstant.LISTING_WAITING_TICKETS);
+        // A plan whose latest version is OPEN and whose ticket has no open run waits for a person's decision, as
+        // long as a decision can still queue a run: the ticket is not DONE and the agent is still assigned to it.
+        List<AgentWaitingTicket> plansWaiting = findPlansWaitingForDecision();
+        // A queued build that shares files with another ticket's build waits for that ticket.
+        List<AgentWaitingTicket> buildsWaiting = findBuildsWaitingForAnotherTicket();
+        // A ticket back in TODO whose newest run failed or timed out waits to be retried or taken over while its
+        // agent is still assigned, unless its plan already waits for a decision, which is the step a person takes
+        // first.
+        List<AgentWaitingTicket> runsToRetry = findRunsToRetry(plansWaiting);
+        // The reminder names the plans first, then the builds, then the runs to retry.
+        List<AgentWaitingTicket> waitingTickets = new ArrayList<>(plansWaiting);
+        waitingTickets.addAll(buildsWaiting);
+        waitingTickets.addAll(runsToRetry);
+        // Record how many of each kind wait, so an empty reminder can be told from a missing one.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentRunQueryServiceLogConstant.WAITING_TICKETS_LISTED,
+                plansWaiting.size(), buildsWaiting.size(), runsToRetry.size());
+        return waitingTickets;
+    }
+
+    /**
+     * The tickets whose agent's plan waits for a decision that can still queue a run; the plan version names its
+     * own agent and organization, so no run is read for them.
+     */
+    private List<AgentWaitingTicket> findPlansWaitingForDecision() {
+        List<AgentWaitingTicket> plansWaiting = new ArrayList<>();
+        List<AgentPlanVersion> versions = agentPlanVersionRepository.findWaitingForDecision(PlanReviewState.OPEN,
+                AgentRunConstant.OPEN_STATES);
+        // Look at every OPEN plan version whose ticket has no open run.
+        for (AgentPlanVersion version : versions) {
+            AgentTicketView ticket = agentTicketReader.findLive(version.getOrganizationId(), version.getTicketId())
+                    .orElse(null);
+            // A deleted ticket has nobody left to decide its plan for, and a decision on a DONE ticket queues no
+            // run, so neither waits for anyone.
+            if (ticket == null || ticket.stage() == AgentTicketStage.DONE) {
+                continue;
+            }
+            // A decision queues no run for an agent a person unassigned from the ticket, so only a plan of an agent
+            // still assigned waits.
+            if (agentTicketReader.isAgentAssigned(version.getOrganizationId(), version.getTicketId(),
+                    version.getAgentUserId())) {
+                plansWaiting.add(new AgentWaitingTicket(version.getOrganizationId(), version.getAgentUserId(),
+                        ticket, AgentWorkPhase.PLAN_WAITING));
+            }
+        }
+        return plansWaiting;
+    }
+
+    /**
+     * The tickets whose queued build waits for another ticket's build on the same files.
+     */
+    private List<AgentWaitingTicket> findBuildsWaitingForAnotherTicket() {
+        List<AgentWaitingTicket> buildsWaiting = new ArrayList<>();
+        List<AgentRun> runs = agentRunRepository.findAllByStateAndWaitingForTicketIdIsNotNull(AgentRunState.QUEUED);
+        // Look at every queued build that waits for another ticket's build.
+        for (AgentRun run : runs) {
+            AgentTicketView ticket = agentTicketReader.findLive(run.getOrganizationId(), run.getTicketId())
+                    .orElse(null);
+            // A deleted ticket's build is cancelled by the sweep and waits for nobody.
+            if (ticket != null) {
+                buildsWaiting.add(new AgentWaitingTicket(run.getOrganizationId(), run.getAgentUserId(), ticket,
+                        AgentWorkPhase.BUILD_WAITING));
+            }
+        }
+        return buildsWaiting;
+    }
+
+    /**
+     * The tickets back in TODO whose newest run failed or timed out and whose agent is still assigned, leaving out
+     * the tickets whose plan already waits for a decision.
+     */
+    private List<AgentWaitingTicket> findRunsToRetry(List<AgentWaitingTicket> plansWaiting) {
+        Set<UUID> ticketsWithAPlanWaiting = new HashSet<>();
+        // Note the ticket of every plan that waits, so the same ticket is not named again as a run to retry.
+        for (AgentWaitingTicket planWaiting : plansWaiting) {
+            ticketsWithAPlanWaiting.add(planWaiting.ticket().id());
+        }
+        List<AgentWaitingTicket> runsToRetry = new ArrayList<>();
+        List<AgentRun> runs = agentRunRepository.findNewestRunOfEachTicketInStates(
+                AgentRunConstant.FAILED_STATES_TO_RETRY);
+        // Look at the newest run of every ticket whose newest run failed or timed out.
+        for (AgentRun run : runs) {
+            // A plan that waits for a decision is the step a person takes first, so its ticket is named once.
+            if (ticketsWithAPlanWaiting.contains(run.getTicketId())) {
+                continue;
+            }
+            AgentTicketView ticket = agentTicketReader.findLive(run.getOrganizationId(), run.getTicketId())
+                    .orElse(null);
+            // Only a live ticket still in TODO waits; one a person moved on is already taken over.
+            if (ticket == null || ticket.stage() != AgentTicketStage.TODO) {
+                continue;
+            }
+            // An agent a person unassigned from the ticket gets no retry, so only a run of an agent still assigned
+            // waits.
+            if (agentTicketReader.isAgentAssigned(run.getOrganizationId(), run.getTicketId(),
+                    run.getAgentUserId())) {
+                runsToRetry.add(new AgentWaitingTicket(run.getOrganizationId(), run.getAgentUserId(), ticket,
+                        AgentWorkPhase.BACK_TO_TODO));
+            }
+        }
+        return runsToRetry;
     }
 
     /**

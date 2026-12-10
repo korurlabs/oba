@@ -49,6 +49,18 @@ export function toShareUpdateRequest(values: PullRequestShareFormValues): PullRe
   };
 }
 
+/**
+ * The edit body of a reader who may edit the share but did not write it: the
+ * stored note goes back unchanged, because the card names the share's author
+ * as the writer of its note and the server refuses a changed one.
+ */
+export function toShareUpdateRequestKeepingNote(
+  values: PullRequestShareFormValues,
+  storedNote: string | null,
+): PullRequestShareUpdateRequest {
+  return { ...toShareUpdateRequest(values), note: storedNote };
+}
+
 /** The create body: the edit body plus the pull request's identity. */
 export function toShareCreateRequest(
   values: PullRequestShareFormValues,

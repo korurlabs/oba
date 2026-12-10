@@ -4,39 +4,21 @@ import { ORGANIZATION_WIDE, type LessonFilterParams } from "../hooks/use-lesson-
 import { LESSONS_PAGE_SIZE } from "../hooks/use-lessons";
 import type {
   LessonDecision,
-  LessonEvidenceKind,
-  LessonEvidenceSource,
   LessonQueryRequest,
   LessonReferenceResponse,
   LessonSessionResponse,
   LessonStatus,
+  LessonsTranslator,
 } from "../schemas";
-
-/** The label of a lesson that belongs to no repository, in selects. */
-export const ORGANIZATION_WIDE_LABEL = "Organization-wide";
 
 type BadgeVariant = "muted" | "warning" | "success" | "error" | "info" | "secondary";
 
-/** Each status as a badge; the filter offers the same labels, PROPOSED as "To approve". */
-export const LESSON_STATUS_BADGES: Readonly<
-  Record<LessonStatus, { label: string; variant: BadgeVariant }>
-> = {
-  PROPOSED: { label: "To approve", variant: "warning" },
-  APPROVED: { label: "Approved", variant: "success" },
-  REJECTED: { label: "Rejected", variant: "error" },
-  RETIRED: { label: "Retired", variant: "secondary" },
-};
-
-export const EVIDENCE_KIND_LABELS: Readonly<Record<LessonEvidenceKind, string>> = {
-  PROPOSAL: "Proposal",
-  RECURRENCE: "Recurrence",
-};
-
-export const EVIDENCE_SOURCE_LABELS: Readonly<Record<LessonEvidenceSource, string>> = {
-  PLAN_CHANGES_REQUESTED: "Plan sent back",
-  PR_REVIEW: "Pull request review",
-  CI_FAILURE: "CI failure",
-  HUMAN_CORRECTION: "Correction by a person",
+/** Each status's badge color; its label is the `lessons.status` message, which the filter offers too. */
+export const LESSON_STATUS_VARIANTS: Readonly<Record<LessonStatus, BadgeVariant>> = {
+  PROPOSED: "warning",
+  APPROVED: "success",
+  REJECTED: "error",
+  RETIRED: "secondary",
 };
 
 /**
@@ -77,10 +59,10 @@ export function hasActiveFilter(filters: LessonFilterParams): boolean {
 }
 
 /** The text of an empty list; a page past the last can be empty after another member's delete. */
-export function emptyLessonsText(filters: LessonFilterParams): string {
-  if (hasActiveFilter(filters)) return "No lesson matches these filters.";
-  if (filters.page > 1) return "This page holds no lesson.";
-  return "No lesson recorded yet.";
+export function emptyLessonsText(t: LessonsTranslator, filters: LessonFilterParams): string {
+  if (hasActiveFilter(filters)) return t("list.noMatch");
+  if (filters.page > 1) return t("list.emptyPage");
+  return t("list.noneYet");
 }
 
 /** A reference's name, or a short id when the name is no longer known. */
@@ -89,8 +71,11 @@ export function referenceName(reference: LessonReferenceResponse): string {
 }
 
 /** The repository column's text: a lesson without a repository applies everywhere. */
-export function repositoryText(repository: LessonReferenceResponse | null | undefined): string {
-  return repository ? referenceName(repository) : "All";
+export function repositoryText(
+  t: LessonsTranslator,
+  repository: LessonReferenceResponse | null | undefined
+): string {
+  return repository ? referenceName(repository) : t("allRepositories");
 }
 
 /** The first line of a lesson's text that holds anything, which the list shows under the title. */

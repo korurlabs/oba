@@ -116,9 +116,15 @@ public class PullRequestShareServiceImpl implements PullRequestShareService {
     public PullRequestShareResponse editShare(User user, UUID organizationId, UUID shareId,
                                               PullRequestShareUpdateRequest request) {
         PullRequestShare share = pullRequestShareValidator.ensureShareExists(organizationId, shareId);
-        pullRequestShareValidator.ensureAuthor(share, user);
+        // The author edits the share, and so may an OWNER or ADMIN when an agent wrote it.
+        pullRequestShareValidator.ensureCanManage(organizationId, share, user);
+        // The note as the edit would store it, a blank one as none, so an unchanged note compares equal.
+        String noteToStore = pullRequestShareMapper.blankToNull(request.note());
+        // Only the author changes the note, which the card shows in the author's name.
+        pullRequestShareValidator.ensureOnlyAuthorChangesNote(share, user, noteToStore);
         pullRequestShareValidator.ensureWithinLimits(request.note(), request.reviewerIds());
-        pullRequestShareValidator.ensureReviewersEligible(organizationId, user, request.reviewerIds());
+        // Reviewers are checked against the share's author, so an admin who edits an agent's share may stay a reviewer.
+        pullRequestShareValidator.ensureReviewersEligible(organizationId, share.getAuthor(), request.reviewerIds());
         pullRequestShareValidator.ensureRelatedTicketsValid(request.relatedTicketIds());
         Map<UUID, Ticket> addedTickets = pullRequestShareMapperHelper.resolveAddedTickets(user.getId(), organizationId,
                 pullRequestShareMapperHelper.findAddedTicketIds(share, request.relatedTicketIds()));
@@ -142,7 +148,8 @@ public class PullRequestShareServiceImpl implements PullRequestShareService {
     @Transactional
     public void deleteShare(User user, UUID organizationId, UUID shareId) {
         PullRequestShare share = pullRequestShareValidator.ensureShareExists(organizationId, shareId);
-        pullRequestShareValidator.ensureAuthor(share, user);
+        // The author deletes the share, and so may an OWNER or ADMIN when an agent wrote it.
+        pullRequestShareValidator.ensureCanManage(organizationId, share, user);
 
         // Marks only the share as deleted. A JPA delete would cascade to the
         // reviewer rows, which are not soft-deletable, and lose the approvals.

@@ -12,4 +12,6 @@ public final class AgentWorkServiceLogConstant {
     }
 
     public static final String LISTING_RUNS = "Listing the agent runs of organization {}: {}";
+    public static final String READING_AGENT_WORK = "Reading the agent work of ticket {} on board {} in organization {}";
+    public static final String AGENT_WORK_READ = "Read the agent work of ticket {}: {} runs, {} plan versions";
 }

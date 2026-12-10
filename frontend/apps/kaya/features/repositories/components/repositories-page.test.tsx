@@ -1,7 +1,10 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
+import { NextIntlClientProvider } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
 import type { OrganizationRole } from "@/lib/identity/schemas";
 import { hasRole } from "@/lib/identity/schemas";
 
@@ -62,12 +65,17 @@ afterAll(() => {
 
 const { RepositoriesPage, searchRepositories } = await import("./repositories-page");
 
+const messages = { ...sharedMessages, ...appMessages };
+
+/** The page as the viewer sees it, inside the app's real English messages, as its provider gives them. */
 const render = (viewer: OrganizationRole, searchParams = "") => {
   role = viewer;
   return renderToStaticMarkup(
-    <NuqsTestingAdapter searchParams={searchParams}>
-      <RepositoriesPage />
-    </NuqsTestingAdapter>
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      <NuqsTestingAdapter searchParams={searchParams}>
+        <RepositoriesPage />
+      </NuqsTestingAdapter>
+    </NextIntlClientProvider>
   );
 };
 

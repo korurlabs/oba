@@ -125,6 +125,7 @@ import com.korur.oba.dojo.util.JsonUtil;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
+import com.korur.oba.shrine.agent.enums.AgentWorkPhase;
 import com.korur.oba.shrine.agent.event.AgentPullRequestLinkedEvent;
 import com.korur.oba.shrine.agent.exception.ExceptionDomainAgentError;
 import com.korur.oba.shrine.agent.routine.service.AgentRoutineService;
@@ -132,7 +133,9 @@ import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserAgentDetail;
+import com.korur.oba.shrine.identity.enums.AgentFlow;
 import com.korur.oba.shrine.identity.enums.UserKind;
+import com.korur.oba.shrine.identity.service.UserQueryService;
 
 @ExtendWith(MockitoExtension.class)
 class AgentRunServiceImplUnitTest {
@@ -191,6 +194,8 @@ class AgentRunServiceImplUnitTest {
     private RunAgentReader runAgentReader;
     @Mock
     private AgentRunQueryService agentRunQueryService;
+    @Mock
+    private UserQueryService userQueryService;
 
     private AgentRunServiceImpl service;
 
@@ -216,7 +221,7 @@ class AgentRunServiceImplUnitTest {
                 applicationEventPublisher, Clock.fixed(NOW, ZoneOffset.UTC), loggingService,
                 agentPullRequestRepository, agentRunMapper, userAccessHelper, agentValidator, userAuditRecorder,
                 githubClient, fileScopeOverlap, agentRunTicketReporter, agentRunSessionLinker, runAgentReader,
-                agentRunQueryService);
+                agentRunQueryService, userQueryService);
     }
 
     // ---------- fixtures ----------
@@ -329,7 +334,7 @@ class AgentRunServiceImplUnitTest {
     }
 
     @Nested
-    class EnqueuePlan {
+    class QueuePlanRun {
 
         private void fireableAgentOnTodoTicket() {
             when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.of(ownerId));
@@ -338,6 +343,140 @@ class AgentRunServiceImplUnitTest {
             when(agentPlanReader.hasApproved(ticketId)).thenReturn(false);
             when(agentRunRepository.existsByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES))
                     .thenReturn(false);
+        }
+
+        private static final String RUNS_URL = "https://kaya.example.com/runs/boards/b/tickets/t";
+
+        /** An agent of the organization, owned by the owner, that runs in the given flow. */
+        private User anAgentThatRunsIn(AgentFlow flow) {
+            return User.builder()
+                    .id(agentId)
+                    .kind(UserKind.AGENT)
+                    .agentDetail(UserAgentDetail.builder().organizationId(organizationId).ownerUserId(ownerId)
+                            .flow(flow).build())
+                    .build();
+        }
+
+        /**
+         * A person who assigns a ROUTINE agent that the routine service cannot fire is told, in a notice from the
+         * agent asked for through AgentRunTicketReporter.notifyAssigner, that the agent cannot be started.
+         */
+        @Test
+        @DisplayName("A ROUTINE agent that cannot be started tells the person who assigned it why no plan run started")
+        void routineAgentThatCannotBeFired_tellsTheAssignerTheAgentCannotBeStarted() {
+            // Arrange: a ROUTINE agent for which the routine service finds no firing owner.
+            when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.empty());
+            when(userQueryService.findAgent(organizationId, agentId))
+                    .thenReturn(Optional.of(anAgentThatRunsIn(AgentFlow.ROUTINE)));
+
+            // Act: a person assigns the agent to the ticket.
+            service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN, personId);
+
+            // Assert: that person, and only that person, is told the agent cannot be started.
+            verify(agentRunTicketReporter).notifyAssigner(organizationId, agentId, ticketId, personId,
+                    AgentRunConstant.NO_PLAN_RUN_REASON_AGENT_NOT_STARTABLE);
+        }
+
+        /**
+         * A person who assigns an API agent, which an assignment never starts, gets no notice: AgentRunTicketReporter is never
+         * asked for one, nothing is published, and no run is read or queued.
+         */
+        @Test
+        @DisplayName("Assigning an API agent, which an assignment never starts, tells nobody")
+        void apiAgent_tellsNobody() {
+            // Arrange: an API agent, which the routine service never fires.
+            when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.empty());
+            when(userQueryService.findAgent(organizationId, agentId))
+                    .thenReturn(Optional.of(anAgentThatRunsIn(AgentFlow.API)));
+
+            // Act: a person assigns the agent to the ticket.
+            Optional<AgentRun> queuedRun = service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN,
+                    personId);
+
+            // Assert: no run is queued, no notice is asked for, and nothing at all is published.
+            assertThat(queuedRun).isEmpty();
+            verify(agentRunTicketReporter, never()).notifyAssigner(any(), any(), any(), any(), any());
+            verifyNoInteractions(applicationEventPublisher, agentRunRepository);
+        }
+
+        /**
+         * An assignment on a ticket in any stage other than TODO tells the person who made it, in a notice from the
+         * agent asked for through AgentRunTicketReporter.notifyAssigner, that the ticket is not in TODO, with the link to
+         * the ticket's agent runs.
+         */
+        @ParameterizedTest
+        @EnumSource(value = AgentTicketStage.class, names = "TODO", mode = EnumSource.Mode.EXCLUDE)
+        @DisplayName("An assignment on a ticket outside TODO tells the assigner to move the ticket to TODO")
+        void ticketNotInTodo_tellsTheAssignerToMoveTheTicketToTodo(AgentTicketStage status) {
+            // Arrange: a fireable agent and a ticket in another stage than TODO, whose agent runs have a link.
+            when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.of(ownerId));
+            when(agentTicketReader.findLive(organizationId, ticketId))
+                    .thenReturn(Optional.of(ticket(status, organizationId)));
+            when(agentRunTicketReporter.ticketRunsUrl(any(UUID.class), eq(ticketId))).thenReturn(RUNS_URL);
+
+            // Act: a person assigns the agent to the ticket.
+            service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN, personId);
+
+            // Assert: that person is told to move the ticket to TODO, with the link to its agent runs.
+            verify(agentRunTicketReporter).notifyAssigner(organizationId, agentId, ticketId, personId,
+                    String.format(AgentRunConstant.NO_PLAN_RUN_REASON_TICKET_NOT_TODO, RUNS_URL));
+        }
+
+        /**
+         * An assignment on a TODO ticket that already has an approved plan tells the person who made it, in a notice
+         * from the agent asked for through AgentRunTicketReporter.notifyAssigner, that the approved plan is built and not
+         * planned again, with the link to the ticket's agent runs.
+         */
+        @Test
+        @DisplayName("An assignment on a ticket with an approved plan tells the assigner it is built, not planned again")
+        void ticketWithApprovedPlan_tellsTheAssignerThePlanIsBuiltNotPlannedAgain() {
+            // Arrange: a fireable agent and a TODO ticket with an approved plan, whose agent runs have a link.
+            when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.of(ownerId));
+            when(agentTicketReader.findLive(organizationId, ticketId))
+                    .thenReturn(Optional.of(ticket(AgentTicketStage.TODO, organizationId)));
+            when(agentPlanReader.hasApproved(ticketId)).thenReturn(true);
+            when(agentRunTicketReporter.ticketRunsUrl(any(UUID.class), eq(ticketId))).thenReturn(RUNS_URL);
+
+            // Act: a person assigns the agent to the ticket.
+            service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN, personId);
+
+            // Assert: that person is told the approved plan is built, with the link to the ticket's agent runs.
+            verify(agentRunTicketReporter).notifyAssigner(organizationId, agentId, ticketId, personId,
+                    String.format(AgentRunConstant.NO_PLAN_RUN_REASON_PLAN_APPROVED, RUNS_URL));
+        }
+
+        /**
+         * An assignment made by an agent is skipped before anything is read, so AgentRunTicketReporter is never asked for a
+         * notice to anybody.
+         */
+        @Test
+        @DisplayName("An assignment made by an agent tells nobody")
+        void assignmentByAnAgent_tellsNobody() {
+            // Arrange: nothing is stubbed, because an agent's assignment reads nothing.
+
+            // Act: an agent assigns the agent to the ticket.
+            service.queuePlanRun(organizationId, ticketId, agentId, UserKind.AGENT, personId);
+
+            // Assert: no notice is asked for.
+            verifyNoInteractions(agentRunTicketReporter);
+        }
+
+        /**
+         * An assignment on a ticket that is deleted or of another organization is skipped, so AgentRunTicketReporter is never
+         * asked for a notice to anybody.
+         */
+        @Test
+        @DisplayName("An assignment on a deleted ticket, or one of another organization, tells nobody")
+        void ticketUnknown_tellsNobody() {
+            // Arrange: a fireable agent and a ticket that is not live in the organization.
+            when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.of(ownerId));
+            when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.empty());
+
+            // Act: a person assigns the agent to the ticket.
+            service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN, personId);
+
+            // Assert: no notice is asked for.
+            verifyNoInteractions(agentRunTicketReporter);
         }
 
         private void planRunsInWindow(long count) {
@@ -356,7 +495,8 @@ class AgentRunServiceImplUnitTest {
             planRunsInWindow(2);
             when(agentRunRepository.saveAndFlush(any(AgentRun.class))).thenAnswer((InvocationOnMock invocation) -> invocation.getArgument(0));
 
-            Optional<AgentRun> result = service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN);
+            Optional<AgentRun> result = service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN,
+                    personId);
 
             ArgumentCaptor<AgentRun> saved = ArgumentCaptor.forClass(AgentRun.class);
             verify(agentRunRepository).saveAndFlush(saved.capture());
@@ -379,7 +519,8 @@ class AgentRunServiceImplUnitTest {
          */
         @Test
         void assignmentByAnAgent_queuesNothingAndReadsNothing() {
-            Optional<AgentRun> result = service.enqueuePlan(organizationId, ticketId, agentId, UserKind.AGENT);
+            Optional<AgentRun> result = service.queuePlanRun(organizationId, ticketId, agentId, UserKind.AGENT,
+                    personId);
 
             assertThat(result).isEmpty();
             verifyNoInteractions(agentRoutineService, agentTicketLock, agentRunRepository, applicationEventPublisher);
@@ -387,17 +528,19 @@ class AgentRunServiceImplUnitTest {
 
         // A person assignee, or an agent without routine or ACTIVE human owner, never meets the 409 or 429.
         /**
-         * An assignee for whom the routine service finds no firing owner returns no run and touches neither the ticket
-         * lock, the runs nor the event publisher, so neither the open-run check nor the daily cap is reached.
+         * An assignee for whom the routine service finds no firing owner returns no run, touches neither the ticket
+         * lock nor the runs and requests no fire, so neither the open-run check nor the daily limit is reached.
          */
         @Test
         void userThatCannotBeFired_queuesNothingAndChecksNoLimit() {
             when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.empty());
 
-            Optional<AgentRun> result = service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN);
+            Optional<AgentRun> result = service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN,
+                    personId);
 
             assertThat(result).isEmpty();
-            verifyNoInteractions(agentTicketLock, agentRunRepository, applicationEventPublisher);
+            verifyNoInteractions(agentTicketLock, agentRunRepository);
+            verify(applicationEventPublisher, never()).publishEvent(any(AgentRunFireRequestedEvent.class));
         }
 
         /**
@@ -410,10 +553,12 @@ class AgentRunServiceImplUnitTest {
             when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.of(ownerId));
             when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.of(ticket(status, organizationId)));
 
-            Optional<AgentRun> result = service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN);
+            Optional<AgentRun> result = service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN,
+                    personId);
 
             assertThat(result).isEmpty();
-            verifyNoInteractions(agentRunRepository, applicationEventPublisher);
+            verifyNoInteractions(agentRunRepository);
+            verify(applicationEventPublisher, never()).publishEvent(any(AgentRunFireRequestedEvent.class));
         }
 
         /**
@@ -425,7 +570,7 @@ class AgentRunServiceImplUnitTest {
             when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.of(ownerId));
             when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.empty());
 
-            assertThat(service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN)).isEmpty();
+            assertThat(service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN, personId)).isEmpty();
             verifyNoInteractions(agentRunRepository, applicationEventPublisher);
         }
 
@@ -440,8 +585,9 @@ class AgentRunServiceImplUnitTest {
                     .thenReturn(Optional.of(ticket(AgentTicketStage.TODO, organizationId)));
             when(agentPlanReader.hasApproved(ticketId)).thenReturn(true);
 
-            assertThat(service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN)).isEmpty();
-            verifyNoInteractions(agentRunRepository, applicationEventPublisher);
+            assertThat(service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN, personId)).isEmpty();
+            verifyNoInteractions(agentRunRepository);
+            verify(applicationEventPublisher, never()).publishEvent(any(AgentRunFireRequestedEvent.class));
         }
 
         /**
@@ -456,7 +602,7 @@ class AgentRunServiceImplUnitTest {
             when(agentRunRepository.existsByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES))
                     .thenReturn(true);
 
-            assertThatThrownBy(() -> service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN))
+            assertThatThrownBy(() -> service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN, personId))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
                         assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_016");
                         assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
@@ -474,7 +620,7 @@ class AgentRunServiceImplUnitTest {
             planRunsInWindow(2);
             when(agentRunRepository.saveAndFlush(any(AgentRun.class))).thenAnswer((InvocationOnMock invocation) -> invocation.getArgument(0));
 
-            assertThat(service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN)).isPresent();
+            assertThat(service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN, personId)).isPresent();
         }
 
         /**
@@ -496,7 +642,7 @@ class AgentRunServiceImplUnitTest {
             when(agentRunRepository.findFirstByTicketIdAndKindAndCreatedAtAfterOrderByCreatedAtAsc(ticketId,
                     AgentRunKind.PLAN, NOW.minus(Duration.ofHours(24)))).thenReturn(Optional.of(oldest));
 
-            assertThatThrownBy(() -> service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN))
+            assertThatThrownBy(() -> service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN, personId))
                     .isInstanceOfSatisfying(TooManyRequestsException.class, (TooManyRequestsException exception) -> {
                         assertThat(exception.getErrorCode()).isEqualTo("GEN_API_004");
                         assertThat(exception.getRetryAfter()).isEqualTo(Duration.ofHours(4));
@@ -507,24 +653,24 @@ class AgentRunServiceImplUnitTest {
         }
 
         /**
-         * When the cap of three plan runs is reached but no oldest plan run is found in the window any more, as when it
+         * When the limit of three plan runs is hit but no oldest plan run is found in the window any more, as when it
          * leaves the window at that moment, the refusal names the shortest wait, AgentRunConstant.MIN_RETRY_AFTER.
          */
         @Test
-        void capReachedAndOldestAboutToLeave_namesTheShortestWait() {
+        void limitReachedAndOldestAboutToLeave_namesTheShortestWait() {
             fireableAgentOnTodoTicket();
             planRunsInWindow(3);
             when(agentRunRepository.findFirstByTicketIdAndKindAndCreatedAtAfterOrderByCreatedAtAsc(ticketId,
                     AgentRunKind.PLAN, NOW.minus(Duration.ofHours(24)))).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN))
+            assertThatThrownBy(() -> service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN, personId))
                     .isInstanceOfSatisfying(TooManyRequestsException.class, (TooManyRequestsException exception) ->
                             assertThat(exception.getRetryAfter()).isEqualTo(AgentRunConstant.MIN_RETRY_AFTER));
         }
 
         // Two assignments that pass the check at once: the partial unique index refuses the second as the same 409.
         /**
-         * When storing the new run hits the one-open-run unique constraint, the enqueue throws the same
+         * When storing the new run hits the one-open-run unique constraint, queuing the plan run throws the same
          * ConflictException of code KAY_AGW_016 as the check before it and requests no fire.
          */
         @Test
@@ -534,7 +680,7 @@ class AgentRunServiceImplUnitTest {
             when(agentRunRepository.saveAndFlush(any(AgentRun.class)))
                     .thenThrow(violationOf(AgentRunConstant.OPEN_RUN_UNIQUE_CONSTRAINT));
 
-            assertThatThrownBy(() -> service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN))
+            assertThatThrownBy(() -> service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN, personId))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
                             assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_016"));
             verifyNoInteractions(applicationEventPublisher);
@@ -551,7 +697,7 @@ class AgentRunServiceImplUnitTest {
             DataIntegrityViolationException violation = violationOf("agent_runs_agent_owner_user_id_fk");
             when(agentRunRepository.saveAndFlush(any(AgentRun.class))).thenThrow(violation);
 
-            assertThatThrownBy(() -> service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN))
+            assertThatThrownBy(() -> service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN, personId))
                     .isSameAs(violation);
             verifyNoInteractions(applicationEventPublisher);
         }
@@ -1004,7 +1150,8 @@ class AgentRunServiceImplUnitTest {
 
         /**
          * A queued PLAN run on a TODO ticket starts as RUNNING with a two-hour deadline, the session id and URL and the
-         * ticket's current title, description and their SHA-256, and the ticket moves from TODO to IN_PROGRESS.
+         * ticket's current title, description and their SHA-256, the ticket moves from TODO to IN_PROGRESS, and the
+         * agent's card shows the ticket as PLANNING.
          */
         @Test
         void queuedPlanRun_startsWithTheCurrentTicketTextAndMovesTheTicketToInProgress() {
@@ -1019,6 +1166,7 @@ class AgentRunServiceImplUnitTest {
             assertThat(result.getState()).isEqualTo(AgentRunState.RUNNING);
             verify(agentRunTicketReporter).move(organizationId, ticketId, agentId, AgentRunConstant.STATUSES_LEFT_ON_START,
                     AgentTicketStage.IN_PROGRESS);
+            verify(agentRunTicketReporter).reportPhase(organizationId, ticketId, agentId, AgentWorkPhase.PLANNING);
         }
 
         // The fire lock, then the ticket row, then the run row: the order a fire claim and a ticket update keep.
@@ -1121,7 +1269,8 @@ class AgentRunServiceImplUnitTest {
         // A build serves the text the approver read the plan against, never a later edit of the ticket.
         /**
          * A queued BUILD run starts with an eight-hour deadline and the title, description and SHA-256 that the
-         * approved plan's own run served, not the ticket's current text, and the ticket moves to IN_PROGRESS.
+         * approved plan's own run served, not the ticket's current text, the ticket moves to IN_PROGRESS, and the
+         * agent's card shows the ticket as BUILDING.
          */
         @Test
         void queuedBuildRun_servesTheTextOfTheApprovedPlansRun() {
@@ -1145,6 +1294,7 @@ class AgentRunServiceImplUnitTest {
 
             verify(agentRunTicketReporter).move(organizationId, ticketId, agentId, AgentRunConstant.STATUSES_LEFT_ON_START,
                     AgentTicketStage.IN_PROGRESS);
+            verify(agentRunTicketReporter).reportPhase(organizationId, ticketId, agentId, AgentWorkPhase.BUILDING);
         }
 
         /**
@@ -1440,9 +1590,11 @@ class AgentRunServiceImplUnitTest {
             // Act: the run finishes with the pull request's URL.
             service.finish(agent(), run.getId(), new AgentRunFinishRequest(PULL_REQUEST_URL));
 
-            // Assert: the link is announced with the repository as GitHub spells it, its GitHub ID and the file scope.
+            // Assert: the link is announced with the repository as GitHub spells it, its GitHub ID and the file scope,
+            // and the agent's card shows that the pull request is open.
             verify(applicationEventPublisher).publishEvent(new AgentPullRequestLinkedEvent(organizationId, agentId,
                     ticketId, GITHUB_REPOSITORY, 2L, NUMBER, List.of(FILE_SCOPE)));
+            verify(agentRunTicketReporter).reportPhase(organizationId, ticketId, agentId, AgentWorkPhase.PR_OPEN);
         }
 
         // A number of ten digits or more would overflow the int it is parsed into, so the URL pattern refuses it
@@ -2105,7 +2257,7 @@ class AgentRunServiceImplUnitTest {
          * TooManyRequestsException. No run is stored and no fire is requested.
          */
         @Test
-        void retry_planRunOverTheDailyCap_throwsTooManyRequestsAndQueuesNothing() {
+        void retry_planRunOverTheDailyLimit_throwsTooManyRequestsAndQueuesNothing() {
             AgentTicketView ticket = ticketWith(AgentTicketStage.TODO, agentId);
             lastRun(AgentRunKind.PLAN, AgentRunState.FAILED);
             noOpenRun();
@@ -2532,7 +2684,7 @@ class AgentRunServiceImplUnitTest {
         /**
          * An approval of the ticket's newest plan version, with no open run, no BUILD run on the plan yet and no other
          * ticket building on its files, queues a BUILD run on that plan with the agent's firing owner and no ticket to
-         * wait for, and requests a fire for the agent.
+         * wait for, requests a fire for the agent, and the agent's card shows the ticket as BUILD_QUEUED.
          */
         @Test
         void queueAfterDecision_approvedNewestVersion_queuesABuildOnThePlanAndAsksForAFire() {
@@ -2550,6 +2702,8 @@ class AgentRunServiceImplUnitTest {
             assertThat(queued.getAgentOwnerUserId()).isEqualTo(ownerId);
             assertThat(queued.getWaitingForTicketId()).isNull();
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
+            verify(agentRunTicketReporter).reportPhase(organizationId, ticketId, agentId,
+                    AgentWorkPhase.BUILD_QUEUED);
         }
 
         // Two builds on the same files would leave the conflict to a person at review.
@@ -2576,6 +2730,44 @@ class AgentRunServiceImplUnitTest {
             verify(agentRunTicketReporter).comment(organizationId, agentId, ticketId,
                     "Build waits for KZN-3: shared files backend/src/");
             verify(applicationEventPublisher, never()).publishEvent(any());
+        }
+
+        /**
+         * An approval whose plan shares a file with another ticket's build tells the agent's owner, through the ticket
+         * reporter and for this ticket, that the build waits, with the link to this ticket's runs in Kaya. The whole
+         * organization reads that notice, so it names neither the shared files nor the other ticket's key; the
+         * ticket comment keeps both.
+         */
+        @Test
+        @DisplayName("An approved plan that shares files with another ticket's build tells the owner the build waits, "
+                + "with the link to the ticket's runs and without the files or the other ticket")
+        void anotherTicketBuildsOnTheSameFiles_tellsTheOwnerTheBuildWaitsWithoutTheFilesOrTheOtherTicket() {
+            // Arrange
+            // The approved newest version of a ticket on its own board.
+            AgentTicketView ticket = ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId);
+            AgentPlanVersionView plan = planOnLockedTicket(PlanReviewState.APPROVED, 1, ticket);
+            when(agentPlanReader.findLatest(ticketId)).thenReturn(Optional.of(plan));
+            // This ticket's runs page in Kaya, on this ticket's board.
+            String runsUrl = "https://kaya.example.com/runs/boards/board/tickets/ticket";
+            when(agentRunTicketReporter.ticketRunsUrl(ticket.boardId(), ticketId)).thenReturn(runsUrl);
+            // No open run and no build yet on the ticket, and an agent that fires.
+            openRun(false);
+            when(agentRunRepository.existsByPlanIdAndKind(planId, AgentRunKind.BUILD)).thenReturn(false);
+            ownerFiresAndRunIsStored();
+            // The plan's files overlap the build of KZN-3, another ticket.
+            when(fileScopeOverlap.findOverlap(any(AgentPlanVersion.class)))
+                    .thenReturn(Optional.of(new FileScopeOverlapInternal(otherTicketId, List.of(SHARED_PATH))));
+            when(agentTicketReader.findLive(organizationId, otherTicketId)).thenReturn(Optional.of(
+                    new AgentTicketView(otherTicketId, "KZN-3", TITLE, null, AgentTicketStage.IN_PROGRESS, false,
+                            UUID.randomUUID(), organizationId, false)));
+
+            // Act: queue the work that follows the decision.
+            service.queueAfterDecision(organizationId, ticketId, planId);
+
+            // Assert: the owner is told only that the build waits, with the link to this ticket's runs.
+            verify(agentRunTicketReporter).notifyOwner(organizationId, agentId, ticketId,
+                    AgentWorkPhase.BUILD_WAITING, "The build waits for another ticket's build on the same files: "
+                            + "see [the ticket's agent runs in Kaya](" + runsUrl + ").");
         }
 
         /**
@@ -2903,6 +3095,83 @@ class AgentRunServiceImplUnitTest {
                 repositories.add(new GithubRepositoryPayload((long) repositories.size() + 1, fullName, false));
             }
             when(githubClient.listRepositories()).thenReturn(repositories);
+        }
+
+        /**
+         * A running plan run of the ticket's agent whose plan for korurlabs/sandbox, an ACTIVE repository on the
+         * Kaya list and in the GitHub installation, passes every check on an open ticket and is stored as the given
+         * version of the ticket's plan, whose page is https://kaya.example.com/plan.
+         */
+        private AgentRun aRunningPlanRunWhosePlanIsStoredAsVersion(int versionNumber) {
+            AgentRun run = runningPlan();
+            kayaLists("github.com/korurlabs/sandbox", RepositoryStatus.ACTIVE);
+            githubInstallationLists("korurlabs/sandbox");
+            when(agentTicketLock.lock(any(), eq(ticketId))).thenReturn(true);
+            when(agentRunRepository.findStateById(run.getId())).thenReturn(Optional.of(AgentRunState.RUNNING));
+            when(agentTicketReader.findLive(organizationId, ticketId))
+                    .thenReturn(Optional.of(ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId)));
+            PlanVersion planVersion = PlanVersion.builder().id(UUID.randomUUID()).planId(UUID.randomUUID())
+                    .number(versionNumber).content(CONTENT).build();
+            when(planService.submitAgentVersion(organizationId, ticketId, agentId, repositoryId, TITLE, CONTENT))
+                    .thenReturn(planVersion);
+            when(planQueryService.getPlanPageUrl(planVersion.getPlanId())).thenReturn("https://kaya.example.com/plan");
+            when(agentPlanVersionRepository.saveAndFlush(any(AgentPlanVersion.class)))
+                    .thenAnswer((InvocationOnMock invocation) -> invocation.getArgument(0));
+            return run;
+        }
+
+        /**
+         * The first plan a run submits tells the people who may decide it, through the ticket reporter and for this
+         * ticket, the same waiting text the ticket comment carries, with version 1 and the plan's page link. The
+         * run's stored plans are read before the new one is stored, so the new plan never counts as an earlier one.
+         */
+        @Test
+        @DisplayName("A run's first plan tells the people who may decide it that the plan waits for approval")
+        void firstPlanOfTheRun_tellsTheDecidersThePlanWaits() {
+            // Arrange
+            // A running plan run of the ticket's agent submits a plan that is stored as version 1.
+            AgentRun run = aRunningPlanRunWhosePlanIsStoredAsVersion(1);
+            // The run has stored no plan before.
+            when(agentPlanVersionRepository.existsByRunId(run.getId())).thenReturn(false);
+
+            // Act: the agent submits its plan.
+            service.submitPlan(agent(), run.getId(), new AgentPlanSubmitRequest("korurlabs/sandbox", CONTENT,
+                    FILE_SCOPE));
+
+            // Assert
+            // The deciders are told version 1 waits, with the plan's page link.
+            verify(agentRunTicketReporter).notifyDeciders(organizationId, agentId, ticketId,
+                    "Plan v1 is waiting for approval: [review the plan in Kaya](https://kaya.example.com/plan)");
+            // The run's stored plans were read before the new plan was stored.
+            InOrder planStoreOrder = inOrder(agentPlanVersionRepository);
+            planStoreOrder.verify(agentPlanVersionRepository).existsByRunId(run.getId());
+            planStoreOrder.verify(agentPlanVersionRepository).saveAndFlush(any(AgentPlanVersion.class));
+        }
+
+        /**
+         * A run that already stored a plan and submits another, here version 2, still writes the waiting text on the
+         * ticket in the agent's name, but sends the deciders no notice: the new version replaces the one on the plan
+         * page they already got a link to, and a session that submits in a loop must not flood them.
+         */
+        @Test
+        @DisplayName("A later plan of the same run is noted on the ticket but sends the deciders no new notice")
+        void laterPlanOfTheSameRun_commentsOnTheTicketButTellsNoDecider() {
+            // Arrange
+            // A running plan run of the ticket's agent submits a plan that is stored as version 2.
+            AgentRun run = aRunningPlanRunWhosePlanIsStoredAsVersion(2);
+            // The run stored a plan before.
+            when(agentPlanVersionRepository.existsByRunId(run.getId())).thenReturn(true);
+
+            // Act: the agent submits a plan again.
+            service.submitPlan(agent(), run.getId(), new AgentPlanSubmitRequest("korurlabs/sandbox", CONTENT,
+                    FILE_SCOPE));
+
+            // Assert
+            // The ticket says, in the agent's name, that version 2 waits, with the plan's page link.
+            verify(agentRunTicketReporter).comment(organizationId, agentId, ticketId,
+                    "Plan v2 is waiting for approval: [review the plan in Kaya](https://kaya.example.com/plan)");
+            // No decider is sent a notice.
+            verify(agentRunTicketReporter, never()).notifyDeciders(any(), any(), any(), any());
         }
 
         // GitHub names are case-insensitive, so the plan's spelling finds the listed repository and the

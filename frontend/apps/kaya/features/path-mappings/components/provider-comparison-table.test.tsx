@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+
+import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
 
 import { PROVIDER_COMPARISON_ROWS, withCounts } from "../schemas/provider-comparison.fixture";
 import type { AgentProvider, ProviderComparisonResponse } from "../schemas";
@@ -13,8 +18,19 @@ function rowAt(index: number): ProviderComparisonResponse {
 
 const TWO: AgentProvider[] = ["CLAUDE_CODE", "CODEX"];
 
+const messages = { ...sharedMessages, ...appMessages };
+
+/** A static render inside the app's real English messages, as its provider gives them. */
+function markup(node: ReactElement): string {
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
+
 function table(providers: AgentProvider[] = TWO, rows = PROVIDER_COMPARISON_ROWS): string {
-  return renderToStaticMarkup(<ProviderComparisonTable rows={rows} providers={providers} />);
+  return markup(<ProviderComparisonTable rows={rows} providers={providers} />);
 }
 
 /** Removes tags until none is left, so that a tag split by another cannot survive one pass. */
@@ -100,8 +116,9 @@ describe("ProviderComparisonTable", () => {
 });
 
 describe("DeliveryLegend", () => {
+  /** The legend reads the four delivery words and their help from the locale file, each once. */
   test("explains the four fixed words once", () => {
-    const html = renderToStaticMarkup(<DeliveryLegend />);
+    const html = markup(<DeliveryLegend />);
     for (const word of ["shortcut", "generated", "reads it itself", "not read"]) {
       expect(html).toContain(`>${word}</dt>`);
     }

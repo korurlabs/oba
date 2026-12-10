@@ -11,6 +11,7 @@ import type {
   TicketBulkMoveResponse,
   TicketDetailResponse,
   TicketListResponse,
+  TicketCommentResponse,
 } from "../schemas";
 
 export async function createTicket(
@@ -48,6 +49,14 @@ export async function listTickets(
 export async function getTicketById(boardId: string, ticketId: string) {
   const res = await api.get<ApiResponse<TicketDetailResponse>>(
     API_ROUTES.tickets.detail(boardId, ticketId),
+  );
+  return res.data;
+}
+
+/** A ticket's comments, oldest first. */
+export async function getTicketComments(boardId: string, ticketId: string) {
+  const res = await api.get<ApiResponse<TicketCommentResponse[]>>(
+    API_ROUTES.tickets.comments(boardId, ticketId),
   );
   return res.data;
 }

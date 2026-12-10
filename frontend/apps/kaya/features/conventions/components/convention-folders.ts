@@ -85,8 +85,8 @@ export type FolderRow = {
   /** The folder's repository path, ending with `/`. */
   folder: string;
   key: string;
-  /** An area's skill name or the old location's label; below an area the last segment with `/`, such as `08-shadcn/`. */
-  label: string;
+  /** An area's skill name, null for the old location; below an area the last segment with `/`, such as `08-shadcn/`. */
+  label: string | null;
   /** 0 for an area, one more per level below it. */
   depth: number;
   /** The key of the folder above it in the list; null for an area. */

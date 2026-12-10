@@ -193,6 +193,7 @@ describe("agentWorkRefetchInterval", () => {
       runs: [],
       plans: [],
       startableAgents: [],
+      ticketKey: "KZN-1",
       ...overrides,
     };
   }

@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -38,6 +39,30 @@ type packRequiredRequest struct {
 	Required bool `json:"required"`
 }
 
+// PackCreated is the answer of POST /kaya/packs: the new pack, and Answer, the data of Kaya's
+// answer as it was sent, so --json prints every field of it and not only the ones decoded here.
+type PackCreated struct {
+	Pack   Pack
+	Answer json.RawMessage
+}
+
+// UnmarshalJSON decodes the pack and keeps a copy of the answer in Answer.
+func (p *PackCreated) UnmarshalJSON(data []byte) error {
+	if err := json.Unmarshal(data, &p.Pack); err != nil {
+		return err
+	}
+	p.Answer = append(json.RawMessage(nil), data...)
+	return nil
+}
+
+// packCreateRequest is the body of POST /kaya/packs. A nil description or parent sends null: Kaya
+// refuses a blank description, and a null parent makes a root pack.
+type packCreateRequest struct {
+	Name         string  `json:"name"`
+	Description  *string `json:"description"`
+	ParentPackID *string `json:"parentPackId"`
+}
+
 // Packs lists the packs of the organization, ordered by name (MEMBER).
 func (c *Client) Packs(ctx context.Context) ([]Pack, error) {
 	var out []Pack
@@ -52,6 +77,23 @@ func (c *Client) SetPackRequired(ctx context.Context, packID string, required bo
 	var out PackRequired
 	err := c.doJSON(ctx, http.MethodPut, "/kaya/packs/"+url.PathEscape(packID)+"/required",
 		packRequiredRequest{Required: required}, &out)
+	return out, err
+}
+
+// CreatePack creates a pack without versions (OWNER). An empty description sends none, and an
+// empty parentPackID makes a root pack instead of a child of that pack.
+//
+// Example: CreatePack(ctx, "web", "", "p1") posts {"name":"web","description":null,"parentPackId":"p1"}.
+func (c *Client) CreatePack(ctx context.Context, name, description, parentPackID string) (PackCreated, error) {
+	request := packCreateRequest{Name: name}
+	if description != "" {
+		request.Description = &description
+	}
+	if parentPackID != "" {
+		request.ParentPackID = &parentPackID
+	}
+	var out PackCreated
+	err := c.doJSON(ctx, http.MethodPost, "/kaya/packs", request, &out)
 	return out, err
 }
 

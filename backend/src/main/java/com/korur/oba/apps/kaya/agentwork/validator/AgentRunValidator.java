@@ -10,6 +10,7 @@ import org.hibernate.exception.ConstraintViolationException;
 
 // 3. Java SDK
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -21,6 +22,7 @@ import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunExceptionLogConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentWorkflowConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentWorkflowExceptionLogConstant;
+import com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunServiceLogConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
@@ -44,14 +46,17 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.AgentFlow;
+import com.korur.oba.shrine.identity.enums.UserKind;
 
 /**
  * Refuses agent run requests: a second open run on a ticket, a ticket over its plan runs of the day,
  * a run of another agent, a start on a run that is not QUEUED or whose ticket is closed or whose agent
  * is busy, a session call on a run that is not RUNNING, a plan or a pull request report the run may
  * not make, and a retry with nothing to retry. Each refusal is logged before it is thrown. It also decides,
- * without throwing, whether the merge of an agent's pull request moves its ticket to DONE, and logs a merge
- * that does not.
+ * without throwing, whether the merge of an agent's pull request moves its ticket to DONE, and whether an
+ * assignment of an agent starts a plan run, and logs a merge or an assignment that does not.
  */
 @Component
 @RequiredArgsConstructor
@@ -101,23 +106,49 @@ public class AgentRunValidator {
     }
 
     /**
-     * Ensures the ticket created fewer PLAN runs in the window than it may.
+     * Ensures the ticket created fewer PLAN runs in the window than it may, counted in any state, so a ticket
+     * that keeps failing or is reassigned in a loop stops spending sessions. The refusal names the wait until the
+     * oldest of them leaves the window, and never less than {@link AgentRunConstant#MIN_RETRY_AFTER}.
      *
-     * @param planRuns    the PLAN runs the ticket created in the window, in any state
-     * @param maxPlanRuns the most it may create
-     * @param retryAfter  how long until the oldest of them leaves the window
      * @param ticketId    the ticket
      * @param agentUserId the agent a run was asked for
+     * @param maxPlanRuns the most PLAN runs the ticket may create in the window
+     * @param window      how far back a PLAN run counts
+     * @param now         the time of the request
      * @throws TooManyRequestsException GEN_API_004 with the wait before a retry in Retry-After
      */
-    public void ensurePlanRunCapNotReached(long planRuns, int maxPlanRuns, Duration retryAfter, UUID ticketId,
-                                           UUID agentUserId) {
+    public void ensurePlanRunLimitNotReached(UUID ticketId, UUID agentUserId, int maxPlanRuns, Duration window,
+                                             Instant now) {
+        Instant since = now.minus(window);
+        long planRuns = agentRunRepository.countByTicketIdAndKindAndCreatedAtAfter(ticketId, AgentRunKind.PLAN,
+                since);
+        // Below its limit the ticket may plan again, and its oldest plan run is not read.
         if (planRuns < maxPlanRuns) {
             return;
         }
-        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.PLAN_RUN_CAP_REACHED,
+        AgentRun oldestPlanRun = agentRunRepository.findFirstByTicketIdAndKindAndCreatedAtAfterOrderByCreatedAtAsc(
+                ticketId, AgentRunKind.PLAN, since).orElse(null);
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.PLAN_RUN_LIMIT_REACHED,
                 ticketId, agentUserId, planRuns);
-        throw new TooManyRequestsException(ExceptionApiError.TOO_MANY_REQUESTS, retryAfter);
+        throw new TooManyRequestsException(ExceptionApiError.TOO_MANY_REQUESTS,
+                buildRetryAfter(oldestPlanRun, window, now));
+    }
+
+    /**
+     * How long a ticket at its plan run limit waits until its oldest PLAN run leaves the window. A run that left the
+     * window meanwhile, or a wait no longer than {@link AgentRunConstant#MIN_RETRY_AFTER}, names that least wait.
+     */
+    private static Duration buildRetryAfter(AgentRun oldestPlanRun, Duration window, Instant now) {
+        // The oldest plan run left the window between the count and this read, so a plan run is free at once.
+        if (oldestPlanRun == null) {
+            return AgentRunConstant.MIN_RETRY_AFTER;
+        }
+        Duration untilTheOldestLeaves = Duration.between(now, oldestPlanRun.getCreatedAt().plus(window));
+        // A wait no longer than the least one names the least one, so a client never retries at once.
+        if (untilTheOldestLeaves.compareTo(AgentRunConstant.MIN_RETRY_AFTER) <= 0) {
+            return AgentRunConstant.MIN_RETRY_AFTER;
+        }
+        return untilTheOldestLeaves;
     }
 
     /**
@@ -870,6 +901,129 @@ public class AgentRunValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_OF_PULL_REQUEST_MISSING,
                 pullRequest.getId(), pullRequest.getAgentRunId());
+        return false;
+    }
+
+    /**
+     * Whether an assignment of an agent was made by a person: only a person's assignment starts an agent, so
+     * agents cannot keep each other busy. An agent's assignment is not refused with an exception, because the
+     * ticket change itself stands and only starts nothing; the skip is logged.
+     *
+     * @param actorKind      the kind of the user who made the assignment
+     * @param organizationId the organization of the ticket, named in the log
+     * @param ticketId       the ticket, named in the log
+     * @param agentUserId    the assigned user, named in the log
+     * @return true for a person's assignment; false otherwise, which is logged
+     */
+    public boolean isAssignedByAPerson(UserKind actorKind, UUID organizationId, UUID ticketId, UUID agentUserId) {
+        // A person's assignment may start the agent.
+        if (actorKind == UserKind.HUMAN) {
+            return true;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunServiceLogConstant.NO_RUN_QUEUED,
+                organizationId, ticketId, agentUserId, AgentRunServiceLogConstant.SKIP_ACTOR_NOT_PERSON);
+        return false;
+    }
+
+    /**
+     * Whether an assigned user is an agent that may be started now, which it is when the routine service found
+     * the owner it runs for. Not refused with an exception, for the same reason as {@link #isAssignedByAPerson}.
+     * Most assignees are people, and the routine service already logged why an agent cannot start, so the skip
+     * is logged at debug.
+     *
+     * @param ownerUserId    the owner the agent runs for; null when it cannot be started now
+     * @param organizationId the organization of the ticket, named in the log
+     * @param ticketId       the ticket, named in the log
+     * @param agentUserId    the assigned user, named in the log
+     * @return true when the agent has an owner to run for; false otherwise, which is logged
+     */
+    public boolean isAssignedAgentStartable(UUID ownerUserId, UUID organizationId, UUID ticketId,
+                                            UUID agentUserId) {
+        // An agent with an owner to run for may be started now.
+        if (ownerUserId != null) {
+            return true;
+        }
+        loggingService.debug(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunServiceLogConstant.NO_RUN_QUEUED,
+                organizationId, ticketId, agentUserId, AgentRunServiceLogConstant.SKIP_NOT_FIREABLE);
+        return false;
+    }
+
+    /**
+     * Whether the person who assigned an agent that cannot be started expected a plan run, and so must be told
+     * why none started. Only a ROUTINE agent's routine is fired, so an assignment never starts an API agent,
+     * which the server runs itself by calling a model; its assigner expects no run. Any other assigned user,
+     * also one that is no agent of the organization, was expected to start.
+     *
+     * @param agent the assigned agent; null when the user is no agent of the organization
+     * @return false for an API agent; true otherwise
+     */
+    public boolean isAssignerExpectingAPlanRun(User agent) {
+        // A user that is no agent of the organization is no API agent, so its assigner is told.
+        if (agent == null) {
+            return true;
+        }
+        return agent.getAgentDetail().getFlow() != AgentFlow.API;
+    }
+
+    /**
+     * Whether the ticket an agent was assigned to is live in the assignment's organization, so a plan run has
+     * something to plan. Not refused with an exception, for the same reason as {@link #isAssignedByAPerson}; the
+     * skip is logged.
+     *
+     * @param ticket         the live ticket; null when it is deleted or of another organization
+     * @param organizationId the organization of the assignment, named in the log
+     * @param ticketId       the ticket, named in the log
+     * @param agentUserId    the assigned agent, named in the log
+     * @return true when the ticket was found; false otherwise, which is logged
+     */
+    public boolean isTicketToPlanFound(AgentTicketView ticket, UUID organizationId, UUID ticketId,
+                                       UUID agentUserId) {
+        // A live ticket of the organization has something to plan.
+        if (ticket != null) {
+            return true;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunServiceLogConstant.NO_RUN_QUEUED,
+                organizationId, ticketId, agentUserId, AgentRunServiceLogConstant.SKIP_TICKET_UNKNOWN);
+        return false;
+    }
+
+    /**
+     * Whether the ticket an agent was assigned to is in TODO, the only stage a plan run starts from: a plan is
+     * made before the work begins. {@link #ensureTicketInTodo} refuses a person's Start in any other stage; an
+     * assignment is not refused, for the same reason as {@link #isAssignedByAPerson}, and the skip is logged.
+     *
+     * @param ticket      the live ticket
+     * @param agentUserId the assigned agent, named in the log
+     * @return true when the ticket is in TODO; false otherwise, which is logged
+     */
+    public boolean isTicketInTodo(AgentTicketView ticket, UUID agentUserId) {
+        // A plan run may start from a TODO ticket.
+        if (ticket.stage() == AgentTicketStage.TODO) {
+            return true;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunServiceLogConstant.NO_RUN_QUEUED,
+                ticket.organizationId(), ticket.id(), agentUserId, AgentRunServiceLogConstant.SKIP_TICKET_NOT_TODO);
+        return false;
+    }
+
+    /**
+     * Whether the ticket an agent was assigned to still waits for a plan: an approved plan is built, not planned
+     * again, and a person retries the build instead. {@link #ensureNoApprovedPlan} refuses a person's Start on
+     * such a ticket; an assignment is not refused, for the same reason as {@link #isAssignedByAPerson}, and the
+     * skip is logged.
+     *
+     * @param approvedPlanExists whether the ticket has an approved plan
+     * @param ticket             the live ticket, named in the log
+     * @param agentUserId        the assigned agent, named in the log
+     * @return true when the ticket has no approved plan; false otherwise, which is logged
+     */
+    public boolean isTicketWaitingForAPlan(boolean approvedPlanExists, AgentTicketView ticket, UUID agentUserId) {
+        // A ticket without an approved plan still waits for one.
+        if (!approvedPlanExists) {
+            return true;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunServiceLogConstant.NO_RUN_QUEUED,
+                ticket.organizationId(), ticket.id(), agentUserId, AgentRunServiceLogConstant.SKIP_PLAN_APPROVED);
         return false;
     }
 

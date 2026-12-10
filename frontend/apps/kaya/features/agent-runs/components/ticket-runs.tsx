@@ -2,12 +2,14 @@
 
 import { useState } from "react";
 import { ExternalLink } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@oba/ui/sky/button";
 import { NativeSelect } from "@oba/ui/sky/field";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
+import { useRuntimeConfig } from "@oba/shared/providers";
 import { KayaApiError } from "@/lib/api/errors";
 
 import { useAgentWork, useStartAgentRun } from "../hooks/use-agent-runs";
@@ -30,7 +32,7 @@ import {
 import { AgentPlanVersions } from "./agent-plan-versions";
 import { AgentRunError } from "./agent-run-error";
 import { AgentRunHistory } from "./agent-run-history";
-import { CI_BADGES, PULL_REQUEST_STATE_LABELS } from "./agent-run-data";
+import { CI_VARIANTS, kazanTicketUrl } from "./agent-run-data";
 
 /**
  * The refusals of a read that a reload does not change: Kaya does not know the
@@ -50,13 +52,17 @@ function StartSection({
   boardId,
   ticketId,
   block,
+  canRetry,
   options,
 }: {
   boardId: string;
   ticketId: string;
   block: StartBlock | null;
+  /** Retry shows on the newest run, so the approved plan's notice may point to it. */
+  canRetry: boolean;
   options: readonly AgentRef[];
 }) {
+  const t = useTranslations("agentRuns");
   const start = useStartAgentRun(boardId, ticketId);
   const [chosen, setChosen] = useState<string>("");
   const agentUserId = chosen !== "" ? chosen : (options[0]?.id ?? "");
@@ -64,15 +70,14 @@ function StartSection({
   if (block === "capReached") {
     return (
       <p className="text-warning-text text-sm" role="status">
-        Not started: an agent makes at most {PLAN_RUN_CAP} plans for a ticket in{" "}
-        {PLAN_RUN_CAP_WINDOW_HOURS} hours. Try again later.
+        {t("start.capReached", { cap: PLAN_RUN_CAP, hours: PLAN_RUN_CAP_WINDOW_HOURS })}
       </p>
     );
   }
   if (block === "planApproved") {
     return (
       <p className="text-muted-foreground text-sm">
-        The plan is approved, so no new plan run starts. Use Retry when the build failed.
+        {t(canRetry ? "planApprovedRetry" : "planApproved")}
       </p>
     );
   }
@@ -80,12 +85,9 @@ function StartSection({
 
   return (
     <section className="flex flex-col gap-2" aria-labelledby="agent-start-title">
-      <h2 id="agent-start-title">Start a plan run</h2>
+      <h2 id="agent-start-title">{t("start.title")}</h2>
       {options.length === 0 ? (
-        <p className="text-muted-foreground text-sm">
-          No agent assigned to this ticket is one you may start. Only an admin or owner of the
-          organization, or the agent&apos;s owner, may start an agent.
-        </p>
+        <p className="text-muted-foreground text-sm">{t("start.noAgents")}</p>
       ) : (
         <form
           className="flex flex-wrap items-end gap-2"
@@ -95,7 +97,7 @@ function StartSection({
           }}
         >
           <label className="flex min-w-56 flex-col gap-1.5 text-sm">
-            <span className="font-medium">Agent</span>
+            <span className="font-medium">{t("start.agent")}</span>
             <NativeSelect
               value={agentUserId}
               onChange={(event) => setChosen(event.target.value)}
@@ -109,14 +111,12 @@ function StartSection({
             </NativeSelect>
           </label>
           <Button type="submit" size="sm" disabled={start.isPending || agentUserId === ""}>
-            Start
+            {t("start.submit")}
           </Button>
         </form>
       )}
-      <p className="text-muted-foreground text-xs">
-        Only an agent assigned to the ticket starts, on a ticket in TODO; Kaya refuses any other.
-      </p>
-      {start.isError && <AgentRunError error={start.error} title="The run was not started." />}
+      <p className="text-muted-foreground text-xs">{t("start.note")}</p>
+      {start.isError && <AgentRunError error={start.error} title={t("start.failed")} />}
     </section>
   );
 }
@@ -126,18 +126,18 @@ function StartSection({
  * on GitHub: the agent's session watches the open pull request itself.
  */
 function PullRequestSection({ pullRequest }: { pullRequest: AgentPullRequestResponse }) {
-  const ci = CI_BADGES[pullRequest.ciState];
+  const t = useTranslations("agentRuns");
   const url = safeHttpsUrl(pullRequest.url);
 
   return (
     <section className="flex flex-col gap-2" aria-labelledby="agent-pull-request-title">
-      <h2 id="agent-pull-request-title">Pull request</h2>
+      <h2 id="agent-pull-request-title">{t("pullRequest.title")}</h2>
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="font-mono text-xs break-all">
           {pullRequest.repositoryFullName} #{pullRequest.number}
         </span>
-        <Badge variant="outline">{PULL_REQUEST_STATE_LABELS[pullRequest.state]}</Badge>
-        <Badge variant={ci.variant}>{ci.label}</Badge>
+        <Badge variant="outline">{t(`pullRequestState.${pullRequest.state}`)}</Badge>
+        <Badge variant={CI_VARIANTS[pullRequest.ciState]}>{t(`ci.${pullRequest.ciState}`)}</Badge>
         {url !== null && (
           <a
             href={url}
@@ -145,15 +145,20 @@ function PullRequestSection({ pullRequest }: { pullRequest: AgentPullRequestResp
             rel="noopener noreferrer"
             className="text-primary inline-flex items-center gap-1 text-xs font-medium hover:underline"
           >
-            Open on GitHub
+            {t("pullRequest.openOnGitHub")}
             <ExternalLink className="size-3" aria-hidden />
           </a>
         )}
       </div>
       <p className="text-muted-foreground text-xs">
-        Branch <code className="font-mono">{pullRequest.headBranch}</code>.
-        {pullRequest.state === "OPEN" &&
-          " Review it on GitHub: the agent's session watches the pull request and acts on new review comments and failed checks."}
+        {t.rich("pullRequest.branch", {
+          branch: pullRequest.headBranch,
+          code: (chunks) => <code className="font-mono">{chunks}</code>,
+        })}
+        {pullRequest.state === "OPEN" && ` ${t("pullRequest.reviewOnGitHub")}`}
+      </p>
+      <p className="text-muted-foreground text-xs">
+        {t("fixPushes", { used: pullRequest.fixRunsUsed, max: pullRequest.maxFixRuns })}
       </p>
     </section>
   );
@@ -171,17 +176,32 @@ function TicketRunsView({
   /** When the work was read; the plan run cap counts back from it. */
   readAt: number;
 }) {
+  const t = useTranslations("agentRuns");
   const title = plansNewestFirst(work.plans).find((plan) => plan.servedTitle)?.servedTitle;
+  const kazanUrl = useRuntimeConfig().appUrls.kazan;
+  const retryFits = canRetry(work);
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
-        title={title ?? "Agent runs of a ticket"}
-        back={{ href: "/runs", label: "Runs" }}
+        title={title ?? t("ticket.title")}
+        back={{ href: "/runs", label: t("ticket.back") }}
         description={
           <p className="text-muted-foreground mt-1 text-sm">
-            Ticket <code className="font-mono text-xs">{ticketId.slice(0, 8)}</code> on board{" "}
-            <code className="font-mono text-xs">{boardId.slice(0, 8)}</code>
+            {t.rich("ticketInKazan", {
+              ticket: work.ticketKey,
+              link: (chunks) => (
+                <a
+                  href={kazanTicketUrl(kazanUrl, work.ticketKey)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-primary inline-flex items-center gap-1 font-mono text-xs font-medium hover:underline"
+                >
+                  {chunks}
+                  <ExternalLink className="size-3" aria-hidden />
+                </a>
+              ),
+            })}
           </p>
         }
       />
@@ -189,13 +209,15 @@ function TicketRunsView({
         boardId={boardId}
         ticketId={ticketId}
         block={startBlock(work, readAt)}
+        canRetry={retryFits}
         options={work.startableAgents}
       />
       <AgentRunHistory
         boardId={boardId}
         ticketId={ticketId}
         runs={work.runs}
-        canRetry={canRetry(work)}
+        canRetry={retryFits}
+        queue={work.queue}
       />
       <AgentPlanVersions plans={work.plans} />
       {work.pullRequest && <PullRequestSection pullRequest={work.pullRequest} />}
@@ -211,6 +233,9 @@ function TicketRunsView({
  */
 export function TicketRuns({ boardId, ticketId }: { boardId: string; ticketId: string }) {
   const work = useAgentWork(boardId, ticketId);
+  const t = useTranslations("agentRuns");
+  const tErrors = useTranslations("agentRuns.errors");
+  const tApi = useTranslations("apiErrors");
   const data = work.data?.data;
   if (work.error !== null && !data) {
     const cannotShow =
@@ -219,23 +244,21 @@ export function TicketRuns({ boardId, ticketId }: { boardId: string; ticketId: s
       CANNOT_SHOW_CODES.has(work.error.code);
     return (
       <div className="flex flex-col gap-4">
-        <PageHeading title="Agent runs of a ticket" back={{ href: "/runs", label: "Runs" }} />
+        <PageHeading title={t("ticket.title")} back={{ href: "/runs", label: t("ticket.back") }} />
         <LoadError
-          title={
-            cannotShow ? "This ticket's runs cannot be shown" : "Could not load the agent runs"
-          }
-          message={agentRunErrorText(work.error)}
+          title={t(cannotShow ? "ticket.cannotShow" : "ticket.loadFailed")}
+          message={agentRunErrorText(tErrors, tApi, work.error)}
           onRetry={() => void work.refetch()}
         />
       </div>
     );
   }
-  if (!data) return <TableLoading label="Loading the agent runs" />;
+  if (!data) return <TableLoading label={t("ticket.loading")} />;
   return (
     <div className="flex flex-col gap-3">
       {work.error !== null && (
         <p className="text-warning-text text-sm" role="status">
-          The latest reload failed, showing the previous data: {agentRunErrorText(work.error)}
+          {t("reloadFailed", { reason: agentRunErrorText(tErrors, tApi, work.error) })}
         </p>
       )}
       <TicketRunsView

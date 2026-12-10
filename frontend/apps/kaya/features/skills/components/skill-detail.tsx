@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { parseAsString, useQueryStates } from "nuqs";
 import { AlertTriangle, Check, ChevronDown, Plus, Search } from "lucide-react";
 
@@ -55,7 +56,6 @@ import {
   type SkillFileGroup,
   type SkillRow,
 } from "./skill-rows";
-import { SKILLS_DESCRIPTION, SKILLS_TITLE } from "./skills-page";
 import { SkillsSource } from "./skills-source";
 
 /** The open file of the skill, kept in the URL so a link opens the same file. */
@@ -81,6 +81,7 @@ function DeleteSkill({
   /** After the one-edit change that deletes them went to review. */
   onSubmitted: (submitted: SubmittedChange) => void;
 }) {
+  const t = useTranslations("skills.detail");
   const remove = useDeleteDraftFile();
   const writer = useChangeWrite(source);
   const removeAll = async (draftId: string) => {
@@ -88,10 +89,14 @@ function DeleteSkill({
       await remove.mutateAsync({ draftId, path: file.path });
     }
   };
-  const count = files.length === 1 ? "file" : `${files.length} files`;
+  const described = {
+    count: files.length,
+    directory: skill.directory,
+    code: (chunks: ReactNode) => <code className="font-mono">{chunks}</code>,
+  };
   const trigger = (
     <Button size="sm" variant="outline" disabled={source.kind === "locked"}>
-      Delete skill
+      {t("deleteSkill")}
     </Button>
   );
 
@@ -107,14 +112,9 @@ function DeleteSkill({
     return (
       <ReasonDialog
         trigger={trigger}
-        title={`Delete ${skill.name}`}
-        description={
-          <p>
-            The {count} under <code className="font-mono">{skill.directory}</code> are removed in a
-            change that goes to review. The released version keeps them until it is approved.
-          </p>
-        }
-        confirmLabel="Submit"
+        title={t("deleteTitle", { name: skill.name })}
+        description={<p>{t.rich("deleteDescription", described)}</p>}
+        confirmLabel={t("submit")}
         onConfirm={async (reason: string) => {
           const submitted = await writer.run(removeAll, reason);
           if (submitted !== null) onSubmitted(submitted);
@@ -125,14 +125,9 @@ function DeleteSkill({
   return (
     <ConfirmDialog
       trigger={trigger}
-      title={`Delete ${skill.name} from your change`}
-      description={
-        <p>
-          The {count} under <code className="font-mono">{skill.directory}</code> are removed from
-          your change. The released version keeps them until the change is approved.
-        </p>
-      }
-      confirmLabel="Delete"
+      title={t("deleteFromChangeTitle", { name: skill.name })}
+      description={<p>{t.rich("deleteFromChangeDescription", described)}</p>}
+      confirmLabel={t("delete")}
       destructive
       onConfirm={async () => {
         await writer.run(removeAll);
@@ -181,6 +176,7 @@ function FileList({
   selected: ScopeFile | null;
   onChoose: (path: string) => void;
 }) {
+  const t = useTranslations("skills.detail");
   const listId = useId();
   const [search, setSearch] = useState("");
   const groups = filterSkillFileGroups(groupSkillFiles(directory, own), search);
@@ -227,8 +223,8 @@ function FileList({
               onChoose(entry.path);
             }
           }}
-          placeholder="Search files"
-          aria-label="Search files"
+          placeholder={t("searchFiles")}
+          aria-label={t("searchFiles")}
           role="combobox"
           aria-expanded
           aria-controls={listId}
@@ -237,11 +233,20 @@ function FileList({
         />
       </div>
       {entries.length === 0 ? (
-        <p className="text-muted-foreground px-3 py-4 text-center text-sm">No file matches</p>
+        <p className="text-muted-foreground px-3 py-4 text-center text-sm">{t("noFileMatches")}</p>
       ) : (
-        <div id={listId} role="listbox" aria-label="Files" className="max-h-72 overflow-y-auto p-1">
+        <div
+          id={listId}
+          role="listbox"
+          aria-label={t("files")}
+          className="max-h-72 overflow-y-auto p-1"
+        >
           {groups.map((group: SkillFileGroup) => (
-            <div key={group.folder ?? ""} role="group" aria-label={group.folder ?? "Skill folder"}>
+            <div
+              key={group.folder ?? ""}
+              role="group"
+              aria-label={group.folder ?? t("skillFolder")}
+            >
               {group.folder !== null && (
                 <div
                   aria-hidden
@@ -296,12 +301,17 @@ function FileChoice({
   selected: ScopeFile | null;
   onChoose: (path: string) => void;
 }) {
+  const t = useTranslations("skills");
   const [listOpen, setListOpen] = useState(false);
   const skillFile = own[0];
   if (!hasFileChoice(own) || skillFile === undefined) return null;
   const onSkillFile = selected === null || selected.path === skillFile.path;
   return (
-    <div role="group" aria-label="Files of the skill" className="flex flex-wrap items-center gap-2">
+    <div
+      role="group"
+      aria-label={t("detail.filesOfSkill")}
+      className="flex flex-wrap items-center gap-2"
+    >
       <Button
         size="sm"
         variant="outline"
@@ -321,7 +331,7 @@ function FileChoice({
               !onSkillFile && "bg-accent text-accent-foreground"
             )}
           >
-            <span className="truncate">{fileListLabel(skill.directory, own, selected)}</span>
+            <span className="truncate">{fileListLabel(t, skill.directory, own, selected)}</span>
             <ChevronDown aria-hidden />
           </Button>
         </PopoverTrigger>
@@ -359,6 +369,7 @@ function SkillView({
   rows: readonly SkillRow[];
   ready: ReadyScope;
 }) {
+  const t = useTranslations("skills");
   const router = useRouter();
   const current = useCurrentQuery();
   const [{ file }, setParams] = useQueryStates(skillFileParams);
@@ -372,7 +383,7 @@ function SkillView({
   const paths = useSkillPaths(skill, own);
   const selected = selectedSkillFile(own, file);
   const editable = target !== null && skill.originOwnerId === target.id;
-  const origin = skillOrigin(skill);
+  const origin = skillOrigin(t, skill);
   const index = rows.findIndex((row: SkillRow) => row.directory === skill.directory);
   const previous = neighbourOf(rows[index - 1]);
   const next = neighbourOf(rows[index + 1]);
@@ -394,7 +405,7 @@ function SkillView({
       <PageHeading
         title={skill.name}
         titleVariant="mono"
-        back={{ href: skillsListHref(current), label: "Back to Skills" }}
+        back={{ href: skillsListHref(current), label: t("detail.back") }}
         linkComponent={GuardedLink}
         description={
           <div className="flex min-w-0 flex-col gap-2">
@@ -416,7 +427,10 @@ function SkillView({
             )}
             {paths && paths.length > 0 && (
               <p className="text-muted-foreground text-xs break-words">
-                Applies to <span className="font-mono">{paths.join(", ")}</span>
+                {t.rich("detail.appliesTo", {
+                  paths: paths.join(", "),
+                  mono: (chunks) => <span className="font-mono">{chunks}</span>,
+                })}
               </p>
             )}
           </div>
@@ -437,7 +451,7 @@ function SkillView({
                     disabled={creating || source.kind === "locked"}
                   >
                     <Plus aria-hidden />
-                    Add file
+                    {t("detail.addFile")}
                   </Button>
                   <DeleteSkill
                     source={source}
@@ -460,7 +474,7 @@ function SkillView({
       )}
       {editable && creating && source !== null && source.kind !== "locked" ? (
         <div className="flex min-w-0 flex-col gap-3">
-          <h2 className="text-sm font-medium">New file</h2>
+          <h2 className="text-sm font-medium">{t("detail.newFile")}</h2>
           <ViewToggle view={view} onChange={(next: EditorView) => void setEditor({ view: next })} />
           <FileEditor
             key="new"
@@ -504,9 +518,7 @@ function SkillView({
               onDeleted={() => (own.length <= 1 ? toList() : void setParams({ file: null }))}
             />
           ) : (
-            <p className="text-muted-foreground text-sm">
-              The skill delivers no file in this scope.
-            </p>
+            <p className="text-muted-foreground text-sm">{t("detail.noFile")}</p>
           )}
         </>
       )}
@@ -516,12 +528,15 @@ function SkillView({
 
 /** The page of a skill the scope does not deliver, such as one removed or not inherited here. */
 function NotDelivered({ directory }: { directory: string }) {
+  const t = useTranslations("skills.detail");
   return (
     <div className="flex flex-col gap-4">
-      <BackLink to={skillsListHref} label="Back to Skills" />
+      <BackLink to={skillsListHref} label={t("back")} />
       <p className="text-muted-foreground text-sm">
-        This scope does not deliver the skill{" "}
-        <code className="font-mono break-all">{directory}</code>.
+        {t.rich("notDelivered", {
+          directory,
+          code: (chunks) => <code className="font-mono break-all">{chunks}</code>,
+        })}
       </p>
     </div>
   );
@@ -529,8 +544,9 @@ function NotDelivered({ directory }: { directory: string }) {
 
 /** A skill's own page, addressed by its folder, in the scope the URL names. */
 export function SkillDetail({ directory }: { directory: string }) {
+  const t = useTranslations("skills");
   return (
-    <ScopePage title={SKILLS_TITLE} description={SKILLS_DESCRIPTION} variant="detail">
+    <ScopePage title={t("title")} description={t("description")} variant="detail">
       {(ready: ReadyScope) => (
         <SkillsSource ready={ready}>
           {(rows: readonly SkillRow[]) => {

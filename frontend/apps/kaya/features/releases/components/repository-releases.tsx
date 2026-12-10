@@ -2,13 +2,14 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
 
 import { FilterPopover, type FilterCategory } from "@oba/ui/sky/filter-popover";
 import { ListToolbar } from "@oba/ui/sky/list-toolbar";
 import { EmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
-import { FILTER_LABELS, ListPagination } from "@/components/common/list-parts";
+import { filterLabels, ListPagination } from "@/components/common/list-parts";
 import { useRepositories } from "@/features/sessions/hooks/use-sessions";
 import { describeError } from "@/lib/api/error-text";
 import { dateTimeText } from "@/lib/format-time";
@@ -36,14 +37,16 @@ export function ReleaseRows({
   repositoryId: string;
   releases: readonly ReleaseResponse[];
 }) {
+  const t = useTranslations("releases");
+  const tTime = useTranslations("time");
   return (
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Release</TableHead>
-          <TableHead>Created</TableHead>
-          <TableHead>Cause</TableHead>
-          <TableHead>Delivered paths</TableHead>
+          <TableHead>{t("columnRelease")}</TableHead>
+          <TableHead>{t("columnCreated")}</TableHead>
+          <TableHead>{t("columnCause")}</TableHead>
+          <TableHead>{t("columnPaths")}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -51,16 +54,18 @@ export function ReleaseRows({
           <TableRow key={release.id}>
             <TableCell className="font-medium">
               <Link href={releaseHref(repositoryId, release.number)} className="hover:underline">
-                Release {release.number}
+                {t("releaseNumber", { number: release.number })}
               </Link>
             </TableCell>
-            <TableCell className="whitespace-nowrap">{dateTimeText(release.createdAt)}</TableCell>
+            <TableCell className="whitespace-nowrap">
+              {dateTimeText(tTime, release.createdAt)}
+            </TableCell>
             <TableCell>
               <Link
                 href={`/changes/${encodeURIComponent(release.causeVersionId)}`}
                 className="hover:underline"
               >
-                The approved version
+                {t("cause")}
               </Link>
             </TableCell>
             <TableCell>{release.fileCount}</TableCell>
@@ -78,6 +83,9 @@ export function ReleaseRows({
  * so the repository is a filter with that default.
  */
 export function RepositoryReleases({ tabs }: { tabs?: ReactNode }) {
+  const t = useTranslations("releases");
+  const tList = useTranslations("listParts");
+  const tApi = useTranslations("apiErrors");
   const [{ repository, releasePage }, setParams] = useQueryStates(releaseParams);
   const repositories = useRepositories();
   const options = scopeOptions(repositories.data?.data ?? [], []).repositories;
@@ -95,7 +103,7 @@ export function RepositoryReleases({ tabs }: { tabs?: ReactNode }) {
     options[0]?.scope.kind === "REPOSITORY" ? options[0].scope.repositoryId : undefined;
   const repositoryCategory: FilterCategory = {
     key: "repository",
-    label: "Repository",
+    label: t("repositoryFilter"),
     mode: "single",
     searchable: true,
     options: options.map((option: ScopeOption) => ({
@@ -119,7 +127,7 @@ export function RepositoryReleases({ tabs }: { tabs?: ReactNode }) {
           <FilterPopover
             categories={[repositoryCategory]}
             onClear={() => void setParams({ repository: null, releasePage: 1 })}
-            labels={FILTER_LABELS}
+            labels={filterLabels(tList)}
           />
         )
       }
@@ -130,8 +138,8 @@ export function RepositoryReleases({ tabs }: { tabs?: ReactNode }) {
       <div className="flex flex-col gap-6">
         {toolbar}
         <LoadError
-          title="Could not load the repositories"
-          message={describeError(repositories.error)}
+          title={t("repositoriesLoadError")}
+          message={describeError(tApi, repositories.error)}
           onRetry={() => void repositories.refetch()}
         />
       </div>
@@ -141,7 +149,7 @@ export function RepositoryReleases({ tabs }: { tabs?: ReactNode }) {
     return (
       <div className="flex flex-col gap-6">
         {toolbar}
-        <TableLoading label="Loading the repositories" />
+        <TableLoading label={t("repositoriesLoading")} />
       </div>
     );
   }
@@ -149,10 +157,7 @@ export function RepositoryReleases({ tabs }: { tabs?: ReactNode }) {
     return (
       <div className="flex flex-col gap-6">
         {toolbar}
-        <EmptyState
-          title="No repository yet"
-          description="A repository appears once it records sessions."
-        />
+        <EmptyState title={t("noRepositoryTitle")} description={t("noRepositoryDescription")} />
       </div>
     );
   }
@@ -161,23 +166,20 @@ export function RepositoryReleases({ tabs }: { tabs?: ReactNode }) {
       {toolbar}
       {releases.error !== null && releases.data === undefined ? (
         <LoadError
-          title="Could not load the releases"
-          message={describeError(releases.error)}
+          title={t("loadError")}
+          message={describeError(tApi, releases.error)}
           onRetry={() => void releases.refetch()}
         />
       ) : releases.data === undefined ? (
-        <TableLoading label="Loading the releases" />
+        <TableLoading label={t("loading")} />
       ) : rows.length === 0 ? (
-        <EmptyState
-          title="No release yet"
-          description="A release is created when the repository's packs are set or a change to one of its packs is approved."
-        />
+        <EmptyState title={t("emptyTitle")} description={t("emptyDescription")} />
       ) : (
         <ReleaseRows repositoryId={repositoryId} releases={rows} />
       )}
       <ListPagination
         pagination={pagination}
-        noun="releases"
+        noun={t("paginationNoun")}
         onPageChange={(page: number) => void setParams({ releasePage: page })}
       />
     </div>

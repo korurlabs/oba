@@ -2,6 +2,8 @@ package com.korur.oba.apps.kaya.agentwork.mapper;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -16,16 +18,21 @@ import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionRef;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentRunSession;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPullRequestResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunListResponse;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunQueueResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
+import com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.embedded.PlanReferenceResponse;
 import com.korur.oba.apps.kaya.plan.enums.PlanFeedbackDecision;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
+import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.identity.entity.User;
@@ -150,7 +157,7 @@ class AgentRunMapperUnitTest {
 
     /**
      * A row of the runs list carries the run's id and creation time, the agent name, the ticket's id, key and board,
-     * the Kaya session with its waiting flag, and the pull request URL.
+     * the Kaya session with its waiting flag, the pull request URL, and why the queued run has not started yet.
      */
     @Test
     void toListResponse_runWithTicketSessionAndPullRequest_carriesThemAll() {
@@ -159,8 +166,10 @@ class AgentRunMapperUnitTest {
         AgentTicketView ticket = new AgentTicketView(run.getTicketId(), "KZN-311", "Title", null,
                 AgentTicketStage.IN_PROGRESS, false, UUID.randomUUID(), run.getOrganizationId(), false);
 
+        AgentRunQueueResponse queue = new AgentRunQueueResponse(RoutineFireStatus.FIRED, 1, null, null);
+
         AgentRunListResponse response = agentRunMapper.toListResponse(run, "Builder", ticket,
-                new AgentRunSession("kaya-session", true), "https://github.com/acme/app/pull/7");
+                new AgentRunSession("kaya-session", true), "https://github.com/acme/app/pull/7", queue);
 
         assertThat(response.id()).isEqualTo(run.getId());
         assertThat(response.agentName()).isEqualTo("Builder");
@@ -171,6 +180,7 @@ class AgentRunMapperUnitTest {
         assertThat(response.waiting()).isTrue();
         assertThat(response.pullRequestUrl()).isEqualTo("https://github.com/acme/app/pull/7");
         assertThat(response.createdAt()).isEqualTo(run.getCreatedAt());
+        assertThat(response.queue()).isEqualTo(queue);
     }
 
     /**
@@ -181,7 +191,7 @@ class AgentRunMapperUnitTest {
     void toListResponse_removedTicketAndNoSession_leavesThemNull() {
         AgentRun run = run(UUID.randomUUID());
 
-        AgentRunListResponse response = agentRunMapper.toListResponse(run, null, null, null, null);
+        AgentRunListResponse response = agentRunMapper.toListResponse(run, null, null, null, null, null);
 
         assertThat(response.ticketKey()).isNull();
         assertThat(response.boardId()).isNull();
@@ -246,5 +256,88 @@ class AgentRunMapperUnitTest {
 
         assertThat(ref.reviewState()).isNull();
         assertThat(ref.feedback()).containsExactly(approval);
+    }
+
+    /**
+     * Why a QUEUED run has not started yet: the answer to its latest fire, the fires counted against its limit, and
+     * the ticket a build is held for.
+     */
+    @Nested
+    @DisplayName("Explaining why a queued run has not started yet")
+    class ToQueueResponse {
+
+        /**
+         * A build held for another ticket names that ticket by id and key, next to its fire answer and count.
+         */
+        @Test
+        @DisplayName("A build held for another ticket names that ticket by key, with the latest fire answer and count")
+        void buildHeldForAnotherTicket_namesThatTicketByKey() {
+            // Arrange
+            // A queued build was rate-limited once and is held for a ticket that changes the same files.
+            AgentRun run = run(UUID.randomUUID());
+            run.setFireStatus(RoutineFireStatus.RATE_LIMITED);
+            run.setFireCount(1);
+            UUID heldForTicketId = UUID.randomUUID();
+            run.setWaitingForTicketId(heldForTicketId);
+            AgentTicketView heldForTicket = new AgentTicketView(heldForTicketId, "KZN-312", "Title", null,
+                    AgentTicketStage.IN_PROGRESS, false, UUID.randomUUID(), UUID.randomUUID(), false);
+
+            // Act: the queue of the run is mapped with the ticket it is held for.
+            AgentRunQueueResponse queue = agentRunMapper.toQueueResponse(run, heldForTicket);
+
+            // Assert: the queue names the fire answer, the count and the ticket by id and key.
+            assertThat(queue.fireStatus()).isEqualTo(RoutineFireStatus.RATE_LIMITED);
+            assertThat(queue.fireCount()).isEqualTo(1);
+            assertThat(queue.waitingForTicketId()).isEqualTo(heldForTicketId);
+            assertThat(queue.waitingForTicketKey()).isEqualTo("KZN-312");
+        }
+
+        /**
+         * A run held for no ticket, and never fired, names no ticket and no fire answer.
+         */
+        @Test
+        @DisplayName("A run held for no ticket and never fired names no ticket and no fire answer")
+        void noWaitingTicket_leavesTheKeyNull() {
+            // Arrange: a queued run that was never fired and waits for no ticket.
+            AgentRun run = run(UUID.randomUUID());
+
+            // Act: the queue of the run is mapped without a ticket.
+            AgentRunQueueResponse queue = agentRunMapper.toQueueResponse(run, null);
+
+            // Assert: no ticket is named, no fire answer is given and no fire was counted.
+            assertThat(queue.waitingForTicketId()).isNull();
+            assertThat(queue.waitingForTicketKey()).isNull();
+            assertThat(queue.fireStatus()).isNull();
+            assertThat(queue.fireCount()).isZero();
+        }
+    }
+
+    /**
+     * The pull request of a ticket's runs, with how many of the pushes it may get were used.
+     */
+    @Nested
+    @DisplayName("Showing the pull request of a ticket's runs")
+    class ToPullRequestResponse {
+
+        /**
+         * The pull request carries the pushes GitHub reported and the configured limit, so a person sees how close
+         * the agent is to handing the ticket back.
+         */
+        @Test
+        @DisplayName("The pull request shows the pushes used and the pushes it may get")
+        void pullRequestWithPushes_showsBothCounts() {
+            // Arrange: a pull request that got three pushes since it was linked.
+            AgentPullRequest pullRequest = AgentPullRequestMocks.openPullRequest(UUID.randomUUID(), UUID.randomUUID(),
+                    UUID.randomUUID());
+            pullRequest.setFixRunsUsed(3);
+
+            // Act: the pull request is mapped with a limit of ten pushes.
+            AgentPullRequestResponse shown = agentRunMapper.toPullRequestResponse(pullRequest, 10);
+
+            // Assert: both counts are shown, next to the pull request itself.
+            assertThat(shown.fixRunsUsed()).isEqualTo(3);
+            assertThat(shown.maxFixRuns()).isEqualTo(10);
+            assertThat(shown.number()).isEqualTo(7);
+        }
     }
 }

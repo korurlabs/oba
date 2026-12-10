@@ -1,6 +1,10 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
 import { KayaApiError } from "@/lib/api/errors";
 
 import type { LessonListResponse } from "../schemas";
@@ -38,8 +42,19 @@ afterAll(() => {
 
 const { SessionLessonsPanel } = await import("./session-lessons-panel");
 
+const messages = { ...sharedMessages, ...appMessages };
+
+/** A static render inside the app's real English messages, as its provider gives them. */
+function markup(node: ReactElement): string {
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
+
 function render(): string {
-  return renderToStaticMarkup(<SessionLessonsPanel sessionId="sess-1" />);
+  return markup(<SessionLessonsPanel sessionId="sess-1" />);
 }
 
 describe("SessionLessonsPanel", () => {

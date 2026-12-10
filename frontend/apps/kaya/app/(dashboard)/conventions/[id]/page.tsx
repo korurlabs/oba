@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { ConventionDetail } from "@/features/conventions/components";
 
-export const metadata: Metadata = {
-  title: "Convention doc",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("pages.titles");
+  return { title: t("conventionDoc") };
+}
 
 type ConventionDocRouteProps = {
   params: Promise<{ id: string }>;

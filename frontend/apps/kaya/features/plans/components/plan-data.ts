@@ -1,30 +1,23 @@
+import type { useTranslations } from "next-intl";
+
 import { scopeValue } from "@/features/scope/components/scope-data";
 
 import type { PlanFilterParams } from "../hooks/use-plan-filter-params";
 import { ALL_REVIEW_STATES } from "../hooks/use-plan-filter-params";
 import { PLANS_PAGE_SIZE } from "../hooks/use-plans";
-import type {
-  PlanKind,
-  PlanQueryRequest,
-  PlanReferenceResponse,
-  PlanReviewState,
-} from "../schemas";
+import type { PlanQueryRequest, PlanReferenceResponse, PlanReviewState } from "../schemas";
 
 type BadgeVariant = "muted" | "warning" | "success" | "error" | "info" | "secondary";
 
-export const KIND_LABELS: Readonly<Record<PlanKind, string>> = {
-  SPEC: "Spec",
-  SESSION: "Session plan",
-  AGENT: "Agent plan",
-};
+/** The translator of the `plans` messages, the words of the plan pages and their helpers. */
+export type PlansTranslator = ReturnType<typeof useTranslations<"plans">>;
 
-export const REVIEW_BADGES: Readonly<
-  Record<PlanReviewState, { label: string; variant: BadgeVariant }>
-> = {
-  OPEN: { label: "Open", variant: "info" },
-  APPROVED: { label: "Approved", variant: "success" },
-  CHANGES_REQUESTED: { label: "Changes requested", variant: "warning" },
-  CLOSED: { label: "Closed", variant: "muted" },
+/** The badge of each review state; its words are `plans.reviewState`. */
+export const REVIEW_VARIANTS: Readonly<Record<PlanReviewState, BadgeVariant>> = {
+  OPEN: "info",
+  APPROVED: "success",
+  CHANGES_REQUESTED: "warning",
+  CLOSED: "muted",
 };
 
 /** The review states in the order the filter offers them. */
@@ -34,9 +27,6 @@ export const REVIEW_FILTERS: readonly PlanReviewState[] = [
   "APPROVED",
   "CLOSED",
 ];
-
-export const EMPTY_PLANS_TEXT =
-  "No plans recorded yet. Plans appear when a session writes a spec or leaves plan mode, or when an agent plans a ticket.";
 
 /** The URL filters as the list request; an unknown page falls back to the first. */
 export function toPlanQuery(filters: PlanFilterParams): PlanQueryRequest {
@@ -77,14 +67,15 @@ export function hasActiveFilter(filters: PlanFilterParams): boolean {
  * text speaks of the filters only.
  */
 export function emptyPlansText(
+  t: PlansTranslator,
   filters: PlanFilterParams,
   organizationHasPlans: boolean | undefined
 ): string {
-  if (organizationHasPlans === false) return EMPTY_PLANS_TEXT;
+  if (organizationHasPlans === false) return t("list.noPlans");
   if (filters.reviewState === "OPEN" && !hasNarrowingFilter(filters)) {
-    return "No plan waits for review.";
+    return t("list.noneWaiting");
   }
-  return "No plan matches these filters.";
+  return t("list.noneMatches");
 }
 
 /** A reference's name, or a short id when the name is no longer known. */

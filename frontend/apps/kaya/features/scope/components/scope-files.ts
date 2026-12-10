@@ -12,6 +12,7 @@ import {
 } from "@/features/versions/schemas";
 
 import type { Owner } from "../schemas";
+import type { ScopeTranslator } from "./scope-source";
 
 export type ScopeFile = {
   path: string;
@@ -135,13 +136,13 @@ export function skillsFromFiles(files: readonly ScopeFile[]): SkillLocation[] {
 
 // ── Rules ───────────────────────────────────────────────────────────
 export const RULE_TABS = [
-  { id: "rules", label: "Rules", prefixes: [".agents/rules/"] },
-  { id: "agents-md", label: "AGENTS.md", prefixes: [] },
-  { id: "roles", label: "Roles", prefixes: [".agents/roles/"] },
-  { id: "subagents", label: "Subagents", prefixes: [".claude/agents/"] },
-  { id: "workflows", label: "Workflows", prefixes: [".agents/workflows/"] },
-  { id: "templates", label: "Templates", prefixes: [".agents/templates/"] },
-  { id: "hooks", label: "Hooks", prefixes: [".agents/hooks/"] },
+  { id: "rules", prefixes: [".agents/rules/"] },
+  { id: "agents-md", prefixes: [] },
+  { id: "roles", prefixes: [".agents/roles/"] },
+  { id: "subagents", prefixes: [".claude/agents/"] },
+  { id: "workflows", prefixes: [".agents/workflows/"] },
+  { id: "templates", prefixes: [".agents/templates/"] },
+  { id: "hooks", prefixes: [".agents/hooks/"] },
 ] as const;
 
 export type RuleTab = (typeof RULE_TABS)[number]["id"];
@@ -191,6 +192,7 @@ export type FileOrigin =
 
 /** The origin of each marked file of a scope, by path; unmarked files are left out. */
 export function fileOrigins(
+  t: ScopeTranslator,
   files: readonly ScopeFile[],
   owners: readonly Owner[]
 ): Map<string, FileOrigin> {
@@ -198,13 +200,16 @@ export function fileOrigins(
     files.flatMap((file: ScopeFile): [string, FileOrigin][] => {
       if (file.overridesPath) {
         const target = file.overridesPath;
-        return [[file.path, { kind: "OVERRIDES", label: `Overrides ${target}`, target }]];
+        return [
+          [file.path, { kind: "OVERRIDES", label: t("origins.overrides", { target }), target }],
+        ];
       }
       if (file.narrowedBy) {
         const by = owners.find((owner: Owner) => owner.id === file.narrowedBy);
-        return [
-          [file.path, { kind: "NARROWED", label: `Narrowed for ${by?.name ?? "a mounted pack"}` }],
-        ];
+        const label = by
+          ? t("origins.narrowedFor", { name: by.name })
+          : t("origins.narrowedForUnknown");
+        return [[file.path, { kind: "NARROWED", label }]];
       }
       return [];
     })
@@ -212,6 +217,6 @@ export function fileOrigins(
 }
 
 // ── Display ─────────────────────────────────────────────────────────
-export function formatBytes(bytes: number): string {
-  return `${bytes.toLocaleString("en-US")} bytes`;
+export function formatBytes(t: ScopeTranslator, bytes: number): string {
+  return t("bytes", { bytes });
 }

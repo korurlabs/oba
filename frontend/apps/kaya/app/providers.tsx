@@ -7,18 +7,11 @@ import { NuqsAdapter } from "nuqs/adapters/next/app";
 import { useState, type ReactNode } from "react";
 
 import type { RuntimeConfig } from "@oba/shared/lib/runtime-config";
-import messages from "@oba/shared/locales/en";
 import { RuntimeConfigProvider } from "@oba/shared/providers/RuntimeConfigProvider";
 import { Toaster } from "@oba/ui/components/sonner";
 
 import { reportAccessLoss } from "@/lib/api/access";
-
-/**
- * Kaya is English only. The shared top bar (organization selector, app
- * switcher, user menu) takes its words from the shared messages, so they are
- * given here without locale routing.
- */
-const LOCALE = "en";
+import { LOCALE, messages } from "@/lib/i18n/messages";
 
 /** One minute: the stream of a later release refreshes sessions sooner; a reload always does. */
 const STALE_TIME_MS = 60_000;

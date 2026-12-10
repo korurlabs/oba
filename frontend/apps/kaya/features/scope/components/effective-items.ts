@@ -10,6 +10,7 @@ import type { VersionDetailResponse } from "@/features/versions/schemas";
 
 import type { EffectiveItemResponse, EffectiveOverrideResponse, Owner } from "../schemas";
 import { filesFromVersion, type ScopeFile } from "./scope-files";
+import type { ScopeTranslator } from "./scope-source";
 
 const SKILLS_PREFIX = ".agents/skills/";
 
@@ -72,15 +73,21 @@ export function withInherited(own: readonly ScopeFile[], inherited: readonly Sco
   );
 }
 
-function packName(owners: readonly Owner[], packId: string): string {
-  return owners.find((owner: Owner) => owner.id === packId)?.name ?? "another pack";
+function packName(t: ScopeTranslator, owners: readonly Owner[], packId: string): string {
+  return owners.find((owner: Owner) => owner.id === packId)?.name ?? t("effective.anotherPack");
 }
 
 /** Why an inherited item cannot be overridden, as its lock's tooltip says it; null when it can. */
-export function lockText(item: EffectiveItemResponse, owners: readonly Owner[]): string | null {
+export function lockText(
+  t: ScopeTranslator,
+  item: EffectiveItemResponse,
+  owners: readonly Owner[]
+): string | null {
   if (!item.locked) return null;
-  const name = packName(owners, item.sourcePackId);
-  return item.locked === "REQUIRED" ? `Required by ${name}` : `Guardrail, set by ${name}`;
+  const name = packName(t, owners, item.sourcePackId);
+  return item.locked === "REQUIRED"
+    ? t("effective.requiredBy", { name })
+    : t("effective.guardrailBy", { name });
 }
 
 /**
@@ -88,38 +95,40 @@ export function lockText(item: EffectiveItemResponse, owners: readonly Owner[]):
  * inherits locked; null when the path is free.
  */
 export function lockRefusal(
+  t: ScopeTranslator,
   path: string,
   effective: ReadonlyMap<string, EffectiveItemResponse>,
   owners: readonly Owner[]
 ): string | null {
   const item = effectiveOf(effective, path.trim());
   if (!item || item.own || !item.locked) return null;
-  const name = packName(owners, item.sourcePackId);
+  const name = packName(t, owners, item.sourcePackId);
   return item.locked === "REQUIRED"
-    ? `The item ${item.path} is locked: pack ${name} is required, so no descendant can override it`
-    : `The item ${item.path} is locked: it is a guardrail of pack ${name}, so no descendant can override it`;
+    ? t("effective.lockedRequired", { path: item.path, name })
+    : t("effective.lockedGuardrail", { path: item.path, name });
 }
 
 /** "Overrides org", the badge of an own item that replaces an ancestor's. */
-export function overridesLabel(override: EffectiveOverrideResponse, owners: readonly Owner[]): string {
-  return `Overrides ${packName(owners, override.basePackId)}`;
+export function overridesLabel(
+  t: ScopeTranslator,
+  override: EffectiveOverrideResponse,
+  owners: readonly Owner[]
+): string {
+  return t("effective.overrides", { name: packName(t, owners, override.basePackId) });
 }
 
 /** What changed above an override, in one sentence; null when nothing did. */
 export function overrideStatusText(
+  t: ScopeTranslator,
   override: EffectiveOverrideResponse,
   owners: readonly Owner[]
 ): string | null {
-  const name = packName(owners, override.basePackId);
-  if (override.status === "PARENT_REMOVED") {
-    return `${name} no longer gives this item. Your pack keeps it as its own item until you decide.`;
-  }
+  const name = packName(t, owners, override.basePackId);
+  if (override.status === "PARENT_REMOVED") return t("effective.parentRemoved", { name });
   if (override.status !== "PARENT_UPDATED") return null;
   const parent = override.parentItemVersion;
   const base = override.baseItemVersion;
-  if (parent != null && base != null) return `${name} updated to v${parent}, you override v${base}.`;
-  if (parent != null) {
-    return `${name} is at v${parent}; the version your override is based on is not known.`;
-  }
-  return `${name} changed this item since your override.`;
+  if (parent != null && base != null) return t("effective.parentUpdated", { name, parent, base });
+  if (parent != null) return t("effective.parentAt", { name, parent });
+  return t("effective.parentChanged", { name });
 }

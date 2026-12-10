@@ -8,8 +8,9 @@ import {
   type LessonFiltersResponse,
   type LessonReferenceResponse,
   type LessonStatus,
+  type LessonsTranslator,
 } from "../schemas";
-import { LESSON_STATUS_BADGES, ORGANIZATION_WIDE_LABEL, referenceName } from "./lesson-data";
+import { referenceName } from "./lesson-data";
 
 /** Every filter of the lesson list cleared, the search included. */
 export const NO_LESSON_FILTERS: Partial<LessonFilterParams> = {
@@ -34,6 +35,7 @@ function referenceOptions(
  * lessons, and "Organization-wide" for the lessons of no repository.
  */
 export function lessonFilterCategories(
+  t: LessonsTranslator,
   filters: LessonFilterParams,
   onChange: (change: Partial<LessonFilterParams>) => void,
   options: LessonFiltersResponse | undefined
@@ -41,11 +43,11 @@ export function lessonFilterCategories(
   return [
     {
       key: "status",
-      label: "Status",
+      label: t("fields.status"),
       mode: "single",
       options: LessonStatusSchema.options.map((status: LessonStatus) => ({
         value: status,
-        label: LESSON_STATUS_BADGES[status].label,
+        label: t(`status.${status}`),
       })),
       value: filters.status,
       onChange: (value: string | null) =>
@@ -53,12 +55,12 @@ export function lessonFilterCategories(
     },
     {
       key: "repositoryId",
-      label: "Repository",
+      label: t("fields.repository"),
       mode: "single",
       searchable: true,
       options: withChosen(
         [
-          { value: ORGANIZATION_WIDE, label: ORGANIZATION_WIDE_LABEL },
+          { value: ORGANIZATION_WIDE, label: t("organizationWide") },
           ...referenceOptions(options?.repositories),
         ],
         filters.repositoryId
@@ -68,7 +70,7 @@ export function lessonFilterCategories(
     },
     {
       key: "userId",
-      label: "User",
+      label: t("fields.user"),
       mode: "single",
       searchable: true,
       options: withChosen(referenceOptions(options?.users), filters.userId),

@@ -1,8 +1,11 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
-import type { ReactNode } from "react";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement, ReactNode } from "react";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
 import type { ReadyScope } from "@/features/scope/components";
 
 import type { EditSource } from "@/features/versions/hooks/use-change-write";
@@ -105,9 +108,20 @@ afterAll(() => {
 
 const { SkillsPage } = await import("./skills-page");
 
+const messages = { ...sharedMessages, ...appMessages };
+
+/** A static render inside the app's real English messages, as its provider gives them. */
+function markup(node: ReactElement): string {
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
+
 function render(search: string): string {
   url = search;
-  return renderToStaticMarkup(
+  return markup(
     <NuqsTestingAdapter searchParams={search}>
       <SkillsPage />
     </NuqsTestingAdapter>

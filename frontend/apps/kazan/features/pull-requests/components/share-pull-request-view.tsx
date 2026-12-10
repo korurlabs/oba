@@ -9,7 +9,7 @@ import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form";
 import { InlineAlert } from "@/components/ui/inline-alert";
-import { memberDisplayName } from "@/features/chat/components/chat-channel-dialog";
+import { memberDisplayName, useCanManageChatChannels } from "@/features/chat/components/chat-channel-dialog";
 import { useChatMembers } from "@/features/chat/hooks/use-chat-messages";
 import { PULL_REQUESTS_PATH } from "@/features/chat/lib/chat-route";
 import { TicketPicker } from "@/features/updates/components/ticket-picker";
@@ -21,9 +21,11 @@ import {
   statusFromGithubState,
   toShareCreateRequest,
   toShareUpdateRequest,
+  toShareUpdateRequestKeepingNote,
   usePullRequestShareForm,
 } from "../hooks/use-pull-request-share-form";
 import { useRelatedTicketSelection, type RelatedTicketSelection } from "../hooks/use-related-ticket-selection";
+import { canManageShare } from "../lib/share-rights";
 import {
   PULL_REQUEST_RELATED_TICKETS_MAX,
   type PullRequestShareFormValues,
@@ -55,11 +57,12 @@ const PULL_REQUEST_CHANNEL_PATH = PULL_REQUESTS_PATH;
 export type SharePullRequestViewProps = { mode?: "create" } | { mode: "edit"; shareId: string };
 
 /**
- * The screen to share a pull request in the PR channel, or to edit one's own
- * share. Create picks the pull request from GitHub; edit shows the pull
- * request as it was shared and changes only status, note, reviewers and
- * related tickets. Only
- * the author can edit: anyone else gets a notice and no editable field.
+ * The screen to share a pull request in the PR channel, or to edit a share.
+ * Create picks the pull request from GitHub; edit shows the pull request as
+ * it was shared and changes only status, note, reviewers and related
+ * tickets. The author edits a share, and an organization admin edits an
+ * agent's share except its note; anyone else gets a notice and no editable
+ * field.
  */
 export function SharePullRequestView(props: SharePullRequestViewProps) {
   if (props.mode === "edit") {
@@ -219,6 +222,7 @@ function CreateShareComposer() {
 
 function EditShareLoader({ shareId }: { shareId: string }) {
   const t = useTranslations("pullRequests");
+  const isOrganizationAdmin = useCanManageChatChannels();
   const shareQuery = usePullRequestShare(shareId);
   const meQuery = useGetMe();
   const me = meQuery.data?.data;
@@ -241,7 +245,7 @@ function EditShareLoader({ shareId }: { shareId: string }) {
   if (!share || !me) {
     return <ScreenState mode="edit" kind="loading" />;
   }
-  if (share.authorId !== me.id) {
+  if (!canManageShare(share, me.id, isOrganizationAdmin)) {
     return (
       <ScreenState
         mode="edit"
@@ -252,10 +256,10 @@ function EditShareLoader({ shareId }: { shareId: string }) {
     );
   }
 
-  return <EditShareForm share={share} />;
+  return <EditShareForm share={share} isAuthor={share.authorId === me.id} />;
 }
 
-function EditShareForm({ share }: { share: PullRequestShareResponse }) {
+function EditShareForm({ share, isAuthor }: { share: PullRequestShareResponse; isAuthor: boolean }) {
   const t = useTranslations("pullRequests.form");
   const router = useRouter();
   const formId = useId();
@@ -275,10 +279,8 @@ function EditShareForm({ share }: { share: PullRequestShareResponse }) {
 
   const editShare = useEditPullRequestShare();
   const handleSubmit = form.handleSubmit((values) => {
-    editShare.mutate(
-      { shareId: share.id, data: toShareUpdateRequest(values) },
-      { onSuccess: () => router.push(PULL_REQUEST_CHANNEL_PATH) },
-    );
+    const data = isAuthor ? toShareUpdateRequest(values) : toShareUpdateRequestKeepingNote(values, share.note);
+    editShare.mutate({ shareId: share.id, data }, { onSuccess: () => router.push(PULL_REQUEST_CHANNEL_PATH) });
   });
 
   return (
@@ -313,6 +315,7 @@ function EditShareForm({ share }: { share: PullRequestShareResponse }) {
                 control={form.control}
                 disabled={editShare.isPending}
                 storedReviewers={share.reviewers}
+                noteReadOnly={!isAuthor}
               />
               <RelatedTicketsCard selection={relatedTickets} disabled={editShare.isPending} />
               <PullRequestSharePreview

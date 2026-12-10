@@ -8,6 +8,7 @@ import type { ApiResponse } from "@oba/shared/schema";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { cn } from "@oba/ui/lib/utils";
 import { Button } from "@/components/ui/button";
+import { useCanManageChatChannels } from "@/features/chat/components/chat-channel-dialog";
 import { useChatCopy } from "@/features/chat/hooks/use-chat-copy";
 import { patchChatMessage, useChatOrganizationId } from "@/features/chat/hooks/use-chat-messages";
 import { pullRequestApprovalPath } from "@/features/pull-request-approvals/lib/pull-request-reference";
@@ -16,6 +17,7 @@ import {
   useApprovePullRequestShare,
   useWithdrawPullRequestShareApproval,
 } from "../hooks/use-pull-request-shares";
+import { canManageShare } from "../lib/share-rights";
 import { PullRequestShareStatus, type PullRequestShareResponse } from "../schemas";
 import { DeletePullRequestShareDialog } from "./delete-pull-request-share-dialog";
 import { pullRequestShareEditPath } from "./pull-request-share-paths";
@@ -54,7 +56,10 @@ interface PullRequestShareContentProps {
   messageId: string;
   /** Who shared the pull request, as the message's header names them. */
   authorName: string;
-  /** The reader. Edit and Delete only for the author, Approve and Withdraw only for a chosen reviewer. */
+  /**
+   * The reader. Edit and Delete for the author, and for an OWNER or ADMIN on a
+   * share an agent posted; Approve and Withdraw only for a chosen reviewer.
+   */
   currentUserId: string | undefined;
 }
 
@@ -76,7 +81,7 @@ export function PullRequestShareContent({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const approval = useShareApproval(messageId);
 
-  const isAuthor = !!currentUserId && currentUserId === share.authorId;
+  const canManage = canManageShare(share, currentUserId, useCanManageChatChannels());
   const myReview = currentUserId ? share.reviewers.find((reviewer) => reviewer.userId === currentUserId) : undefined;
   const actionClass = "h-7 gap-1.5 px-2 text-xs";
 
@@ -182,7 +187,7 @@ export function PullRequestShareContent({
               {t("approve")}
             </Button>
           ))}
-        {isAuthor && (
+        {canManage && (
           <>
             <Button variant="ghost" size="sm" className={actionClass} asChild>
               <Link href={pullRequestShareEditPath(share.id)}>
@@ -203,7 +208,7 @@ export function PullRequestShareContent({
         )}
       </div>
 
-      {isAuthor && <DeletePullRequestShareDialog shareId={share.id} open={deleteOpen} onOpenChange={setDeleteOpen} />}
+      {canManage && <DeletePullRequestShareDialog shareId={share.id} open={deleteOpen} onOpenChange={setDeleteOpen} />}
     </div>
   );
 }

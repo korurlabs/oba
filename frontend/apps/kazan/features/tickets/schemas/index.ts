@@ -526,15 +526,16 @@ export const ticketParentResponseSchema = z.object({
   subTickets: z.array(ticketSubTicketPlacementResponseSchema),
 });
 
+/** A comment on a ticket. An agent author has no last name, so the author's name parts are nullable. */
 export const ticketCommentResponseSchema = z.object({
   id: z.string(),
   createdAt: z.string(),
   updatedAt: z.string(),
   content: z.string(),
   authorId: z.string(),
-  authorEmail: z.string(),
-  authorFirstName: z.string(),
-  authorLastName: z.string(),
+  authorEmail: z.string().nullable(),
+  authorFirstName: z.string().nullable(),
+  authorLastName: z.string().nullable(),
 });
 
 export const ticketListResponseSchema: z.ZodType<TicketListResponseRaw> = z.object({
@@ -675,6 +676,7 @@ export const ticketDetailResponseSchema = z.object({
   playbookId: z.string().nullable().optional(),
   playbookKey: z.string().nullable().optional(),
   playbookTitle: z.string().nullable().optional(),
+  hasAgentRuns: z.boolean(),
 });
 
 // ── Inferred Types ──────────────────────────────────────────────────

@@ -1,22 +1,39 @@
 import { describe, expect, test } from "bun:test";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+
+import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
 
 import { DocumentBody } from "./document-body";
 import { MarkdownPreview } from "./markdown-preview";
 import { ViewToggle } from "./view-toggle";
 
+const messages = { ...sharedMessages, ...appMessages };
+
+/** A static render inside the app's real English messages, as its provider gives them. */
+function markup(node: ReactElement): string {
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
+
 const NOTE =
   "---\nname: core\nalwaysApply: true\n---\n# Core\n\nSee <script>alert(1)</script> and <b>bold</b>.\n";
 
 function body(path: string, view: "edit" | "preview" | "split"): string {
-  return renderToStaticMarkup(
+  return markup(
     <DocumentBody path={path} text={NOTE} view={view} onChange={() => undefined} label="Text" />
   );
 }
 
 describe("ViewToggle", () => {
+  /** ViewToggle offers the three views by name and marks only the chosen one as pressed. */
   test("offers Edit, Preview and Split with the chosen one pressed", () => {
-    const html = renderToStaticMarkup(<ViewToggle view="split" onChange={() => undefined} />);
+    const html = markup(<ViewToggle view="split" onChange={() => undefined} />);
     expect(html).toContain('aria-label="View"');
     for (const label of ["Edit", "Preview", "Split"]) {
       expect(html).toContain(`aria-label="${label}"`);
@@ -56,22 +73,25 @@ describe("DocumentBody", () => {
 });
 
 describe("MarkdownPreview", () => {
+  /** MarkdownPreview shows the frontmatter as a labelled table of its fields. */
   test("shows the frontmatter as a table of its fields", () => {
-    const html = renderToStaticMarkup(<MarkdownPreview text={NOTE} />);
+    const html = markup(<MarkdownPreview text={NOTE} />);
     expect(html).toContain('aria-label="Frontmatter"');
     expect(html).toContain("alwaysApply");
     expect(html).toContain("true");
   });
 
+  /** MarkdownPreview escapes HTML in the file, so a script in a rule never runs. */
   test("HTML in the file stays text", () => {
-    const html = renderToStaticMarkup(<MarkdownPreview text={NOTE} />);
+    const html = markup(<MarkdownPreview text={NOTE} />);
     expect(html).not.toContain("<script");
     expect(html).not.toContain("<b>");
     expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
   });
 
+  /** MarkdownPreview says so when a file has frontmatter but no body. */
   test("a file with no body says so", () => {
-    const html = renderToStaticMarkup(<MarkdownPreview text={"---\nname: x\n---\n"} />);
+    const html = markup(<MarkdownPreview text={"---\nname: x\n---\n"} />);
     expect(html).toContain("The file has no body.");
   });
 });

@@ -21,9 +21,11 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
 import com.korur.oba.apps.kazan.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.kazan.chat.constant.service.ChatServiceLogConstant;
+import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageCreateRequest;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatThreadCreateRequest;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatThreadStatusUpdateRequest;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatThreadUpdateRequest;
+import com.korur.oba.apps.kazan.chat.dto.response.ChatMessageResponse;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatThreadResponse;
 import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
 import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
@@ -37,6 +39,7 @@ import com.korur.oba.apps.kazan.chat.repository.ChatReadStateRepository;
 import com.korur.oba.apps.kazan.chat.repository.ChatThreadMemberRepository;
 import com.korur.oba.apps.kazan.chat.repository.ChatThreadRepository;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
+import com.korur.oba.apps.kazan.chat.service.ChatMessageService;
 import com.korur.oba.apps.kazan.chat.service.ChatThreadService;
 import com.korur.oba.apps.kazan.chat.validator.ChatValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
@@ -77,6 +80,7 @@ public class ChatThreadServiceImpl implements ChatThreadService {
     private final ChatThreadMapperHelper chatThreadMapperHelper;
     private final ChatThreadStatusResolver chatThreadStatusResolver;
     private final ChatChannelQueryService chatChannelQueryService;
+    private final ChatMessageService chatMessageService;
     private final OrganizationMemberQueryService organizationMemberQueryService;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final LoggingService loggingService;
@@ -128,6 +132,26 @@ public class ChatThreadServiceImpl implements ChatThreadService {
                 thread.getId(), root.getId());
 
         return chatThreadMapperHelper.toResponse(thread, user, organizationId);
+    }
+
+    @Override
+    @Transactional
+    public ChatMessageResponse replyInThread(User sender, UUID organizationId, UUID rootMessageId, String content,
+                                             String clientNonce) {
+        // Record who replies under which message, so a reply that never shows can be traced to its request.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_THREAD_REPLYING,
+                rootMessageId, sender.getId());
+        // A message carries at most one thread, so the reply joins the thread on the message or starts it.
+        ChatThread replyThread = findOrStartTheThreadOnTheMessage(sender, organizationId, rootMessageId);
+        // The reply goes into that thread, in the thread's channel, under the sender's key.
+        ChatMessageCreateRequest reply = new ChatMessageCreateRequest(content, replyThread.getChannelId(),
+                replyThread.getId(), null, null, null, clientNonce);
+        // Sent as any reply is sent, so the sender's access, the send rate, the limits and the mentions are checked.
+        ChatMessageResponse postedReply = chatMessageService.postMessage(sender, organizationId, reply, List.of());
+        // Record which reply landed in which thread.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_THREAD_REPLIED,
+                postedReply.id(), replyThread.getId());
+        return postedReply;
     }
 
     @Override
@@ -231,6 +255,33 @@ public class ChatThreadServiceImpl implements ChatThreadService {
         ChatThread thread = chatValidator.ensureThreadExists(organizationId, threadId);
         chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(), thread.getChannelId());
         return thread;
+    }
+
+    /**
+     * The thread on a message: the one it has, or one started in the sender's name. A concurrent request that
+     * starts the thread first makes the start fail with STA_CHAT_THREAD_EXISTS; the thread that request stored
+     * is then read back. Any other refusal of the start goes back to the caller.
+     */
+    private ChatThread findOrStartTheThreadOnTheMessage(User sender, UUID organizationId, UUID rootMessageId) {
+        ChatThread threadOnTheMessage = chatThreadRepository.findByRootMessageId(rootMessageId).orElse(null);
+        // A message that already has a thread keeps it, so the reply joins that thread.
+        if (threadOnTheMessage != null) {
+            return threadOnTheMessage;
+        }
+        // Start the thread with every check a person starting it gets, and read back the row it stored.
+        try {
+            ChatThreadResponse startedThread = createThread(sender, organizationId,
+                    new ChatThreadCreateRequest(rootMessageId, null));
+            return chatValidator.ensureThreadExists(organizationId, startedThread.id());
+        } catch (ConflictException startRefused) {
+            // Only a thread that now exists on the message is recovered from; any other conflict is the caller's.
+            if (!ExceptionDomainKazanError.STA_CHAT_THREAD_EXISTS.getCode().equals(startRefused.getErrorCode())) {
+                throw startRefused;
+            }
+            // The concurrent request committed its thread, so the reply joins it; had it vanished again, the
+            // refusal goes back to the caller.
+            return chatThreadRepository.findByRootMessageId(rootMessageId).orElseThrow(() -> startRefused);
+        }
     }
 
     /**

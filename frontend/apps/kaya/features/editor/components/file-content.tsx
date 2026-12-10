@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 
@@ -17,10 +18,11 @@ import { splitFrontmatter, type FrontmatterField } from "./frontmatter";
  * on a click, so the body starts at the top of the page.
  */
 export function ReadPreview({ text }: { text: string }) {
+  const t = useTranslations("editor.preview");
   const [open, setOpen] = useState(false);
   const { fields, body } = splitFrontmatter(text);
   return (
-    <div className="flex min-w-0 flex-col gap-3 rounded-md border p-4" aria-label="Preview">
+    <div className="flex min-w-0 flex-col gap-3 rounded-md border p-4" aria-label={t("label")}>
       {fields !== null && fields.length > 0 && (
         <div className="flex flex-col gap-2">
           <button
@@ -34,10 +36,10 @@ export function ReadPreview({ text }: { text: string }) {
             ) : (
               <ChevronRight className="size-3.5" aria-hidden />
             )}
-            {frontmatterSummary(fields.length)}
+            {frontmatterSummary(t, fields.length)}
           </button>
           {open && (
-            <table className="w-full text-sm" aria-label="Frontmatter">
+            <table className="w-full text-sm" aria-label={t("frontmatter")}>
               <tbody>
                 {fields.map((field: FrontmatterField) => (
                   <tr key={field.key} className="border-b last:border-0">
@@ -55,7 +57,7 @@ export function ReadPreview({ text }: { text: string }) {
         </div>
       )}
       {body.trim() === "" ? (
-        <p className="text-muted-foreground text-sm">The file has no body.</p>
+        <p className="text-muted-foreground text-sm">{t("noBody")}</p>
       ) : (
         <Markdown source={body} />
       )}

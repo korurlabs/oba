@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { Button } from "@oba/ui/sky/button";
@@ -30,9 +31,11 @@ export type SharedPartGateProps = {
  * them. The part stays editable, and the warning shows above the editor.
  */
 export function SharedPartGate({ file, files, children }: SharedPartGateProps) {
+  const t = useTranslations("editor.sharedPart");
   const part = isSkillPart(file.path);
   const dependencies = useDependencies(part ? dependencyVersionIds(files, file) : [], file.path);
   const warning = sharedPartWarning(
+    t,
     partGate({
       path: file.path,
       dependencies: dependencies.data?.data ?? undefined,
@@ -82,14 +85,14 @@ export function SharedPartGate({ file, files, children }: SharedPartGateProps) {
         >
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Save a shared part</DialogTitle>
+              <DialogTitle>{t("dialogTitle")}</DialogTitle>
               <DialogDescription>{warning}</DialogDescription>
             </DialogHeader>
             <DialogFooter>
               <Button variant="outline" onClick={() => settle(false)}>
-                Cancel
+                {t("cancel")}
               </Button>
-              <Button onClick={() => settle(true)}>Save for all of them</Button>
+              <Button onClick={() => settle(true)}>{t("saveAll")}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

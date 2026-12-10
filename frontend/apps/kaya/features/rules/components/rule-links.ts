@@ -15,6 +15,8 @@ import {
   type ScopeFile,
 } from "@/features/scope/components/scope-files";
 
+import type { RulesTranslator } from "../schemas";
+
 /** The query parameters that keep the scope, release and inherited setting. */
 const KEPT_PARAMS = ["scope", "release", "inherited"] as const;
 
@@ -122,40 +124,21 @@ export type RuleSection = {
   mountedRefusal: string;
 };
 
-/**
- * What each Rules tab creates: the text of its create button and the heading
- * of the page that button opens, so both name the same thing.
- */
-export const RULE_NEW_LABELS: Readonly<Record<RuleTab, string>> = {
-  rules: "New rule",
-  "agents-md": "New AGENTS.md",
-  roles: "New role",
-  subagents: "New subagent",
-  workflows: "New workflow",
-  templates: "New template",
-  hooks: "New hook",
-};
-
-/** What the Rules page lists, under its title. */
-export const RULES_DESCRIPTION =
-  "The rules and agent files a repository's release or a pack delivers.";
-
 /** A Rules tab as a section; every file of the scope is offered to the tab. */
-export function rulesSection(tab: RuleTab): RuleSection {
+export function rulesSection(t: RulesTranslator, tab: RuleTab): RuleSection {
   return {
     tab,
-    title: "Rules",
-    description: RULES_DESCRIPTION,
-    back: "Back to Rules",
-    newTitle: RULE_NEW_LABELS[tab],
+    title: t("title"),
+    description: t("description"),
+    back: t("back"),
+    newTitle: t(`tabs.${tab}.new`),
     files: (files: readonly ScopeFile[]) => files,
     listHref: (current: URLSearchParams) => rulesListHref(tab, current),
     detailHref: (path: string, current: URLSearchParams) => ruleDetailHref(tab, path, current),
     savedHref: (path: string, current: URLSearchParams) =>
       ruleDetailHref(ruleTabOf(path) ?? tab, path, current),
     newStart: (mount: MountRef | null) => newFileStart(tab, mount),
-    mountedRefusal:
-      "A pack mounted in a folder cannot add hooks: they run on every developer's machine, so they stay with the packs at the repository root.",
+    mountedRefusal: t("mountedRefusal"),
   };
 }
 

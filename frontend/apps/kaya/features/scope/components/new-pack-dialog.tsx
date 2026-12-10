@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState, type FormEvent, type ReactNode } from "react";
 
 import { Button } from "@oba/ui/sky/button";
@@ -16,7 +17,7 @@ import { Field, Input, NativeSelect, Textarea } from "@oba/ui/sky/field";
 import { describeError } from "@/lib/api/error-text";
 
 import { useCreatePack } from "../hooks/use-owners";
-import { PACK_LIMITS, packCreateRequestSchema, type Owner } from "../schemas";
+import { PACK_LIMITS, createPackCreateRequestSchema, type Owner } from "../schemas";
 import { ownerById } from "./owners";
 import type { Scope } from "./scope-data";
 
@@ -46,6 +47,9 @@ export function NewPackDialog({
   trigger: ReactNode;
   onCreated: (scope: Scope) => void;
 }) {
+  const t = useTranslations("scope.newPack");
+  const tScope = useTranslations("scope");
+  const tApi = useTranslations("apiErrors");
   const create = useCreatePack();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -65,11 +69,11 @@ export function NewPackDialog({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const parsed = packCreateRequestSchema.safeParse(
+    const parsed = createPackCreateRequestSchema(tScope).safeParse(
       parent ? { name, description, parentPackId: parent.id } : { name, description }
     );
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? "Check the values entered.");
+      setError(parsed.error.issues[0]?.message ?? t("checkValues"));
       return;
     }
     setError(null);
@@ -80,7 +84,7 @@ export function NewPackDialog({
         const pack = response.data;
         if (pack) onCreated({ kind: "PACK", packId: pack.id });
       },
-      onError: (failure: unknown) => setError(describeError(failure)),
+      onError: (failure: unknown) => setError(describeError(tApi, failure)),
     });
   };
 
@@ -96,20 +100,18 @@ export function NewPackDialog({
       <DialogContent>
         <form onSubmit={submit} className="flex flex-col gap-4">
           <DialogHeader>
-            <DialogTitle>New pack</DialogTitle>
+            <DialogTitle>{t("title")}</DialogTitle>
             <DialogDescription>
-              {parent
-                ? `The child pack inherits every item of ${parent.name} and its parents. It starts empty and stores only the items it adds or overrides. Its parent cannot be changed later.`
-                : "A root pack has no parent. It starts empty; a repository that uses it, or one of its child packs, receives its items."}
+              {parent ? t("childDescription", { parent: parent.name }) : t("rootDescription")}
             </DialogDescription>
           </DialogHeader>
-          <Field label="Parent">
+          <Field label={t("parent")}>
             <NativeSelect
               value={parent?.id ?? ""}
               className="font-mono"
               onChange={(event) => setParentId(event.target.value || null)}
             >
-              <option value="">None</option>
+              <option value="">{t("noParent")}</option>
               {[...owners].sort(byName).map((owner: Owner) => (
                 <option key={owner.id} value={owner.id}>
                   {owner.name}
@@ -117,10 +119,7 @@ export function NewPackDialog({
               ))}
             </NativeSelect>
           </Field>
-          <Field
-            label="Name"
-            hint="Lowercase letters, digits and hyphens, unique in the organization."
-          >
+          <Field label={t("name")} hint={t("nameHint")}>
             <Input
               value={name}
               maxLength={PACK_LIMITS.nameMax}
@@ -129,7 +128,7 @@ export function NewPackDialog({
               onChange={(event) => setName(event.target.value)}
             />
           </Field>
-          <Field label="Description">
+          <Field label={t("description")}>
             <Textarea
               value={description}
               maxLength={PACK_LIMITS.descriptionMax}
@@ -149,10 +148,10 @@ export function NewPackDialog({
               onClick={() => setOpen(false)}
               disabled={create.isPending}
             >
-              Cancel
+              {t("cancel")}
             </Button>
             <Button type="submit" disabled={create.isPending}>
-              Create
+              {t("create")}
             </Button>
           </DialogFooter>
         </form>

@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
 import { usePathname, useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { AlertTriangle, LogIn, LogOut, ShieldOff, UserCog, UserX } from "lucide-react";
 
@@ -10,6 +11,7 @@ import { Button } from "@oba/ui/sky/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@oba/ui/sky/card";
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
 import { accessLoss, accessLossOf, subscribeToAccessLoss, type AccessLoss } from "@/lib/api/access";
+import { errorMessage } from "@/lib/api/error-text";
 import { submitLogout } from "@/lib/auth/logout-client";
 import { SESSION_REJECTED, signInUrl } from "@/lib/auth/reauth";
 import { syncMe } from "@/lib/identity/api";
@@ -43,6 +45,7 @@ export const IDENTITY_KEYS = {
  * the same way.
  */
 export function IdentityGate({ children }: { children: ReactNode }) {
+  const tApi = useTranslations("apiErrors");
   const { data: session, status } = useSession();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -54,7 +57,7 @@ export function IdentityGate({ children }: { children: ReactNode }) {
 
   const me = useQuery({
     queryKey: IDENTITY_KEYS.me,
-    queryFn: syncMe,
+    queryFn: () => syncMe(tApi),
     enabled: signedIn,
     staleTime: Infinity,
   });
@@ -97,7 +100,9 @@ export function IdentityGate({ children }: { children: ReactNode }) {
     return <NotMember />;
   }
   if (me.error !== null && !redirecting) {
-    return <IdentityError message={me.error.message} onRetry={() => void me.refetch()} />;
+    return (
+      <IdentityError message={errorMessage(tApi, me.error)} onRetry={() => void me.refetch()} />
+    );
   }
   if (me.data === undefined || redirecting) {
     return <Splash />;
@@ -131,27 +136,24 @@ function GatePage({ children }: { children: ReactNode }) {
  * creates an organization there.
  */
 function NotMember() {
+  const t = useTranslations("identityGate");
   return (
     <GatePage>
       <CardHeader className="justify-items-center">
         <UserX className="text-muted-foreground size-8" aria-hidden />
-        <CardTitle className="text-lg">You are not a member of an organization on Kaya</CardTitle>
-        <CardDescription>
-          Kaya opens the organizations you belong to on Oba. Ask an admin of your organization to
-          invite you, or sign in with another account. Signing in with another account signs you
-          out of every Oba app.
-        </CardDescription>
+        <CardTitle className="text-lg">{t("notMember.title")}</CardTitle>
+        <CardDescription>{t("notMember.description")}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col items-center gap-2">
         <Button variant="outline" asChild>
           <a href={ACCOUNT_LINKS.profile}>
             <UserCog className="size-4" aria-hidden />
-            Open your account
+            {t("openAccount")}
           </a>
         </Button>
         <Button onClick={submitLogout}>
           <LogIn className="size-4" aria-hidden />
-          Sign in with another account
+          {t("signInOther")}
         </Button>
       </CardContent>
     </GatePage>
@@ -167,27 +169,24 @@ function NotMember() {
  * still grants it.
  */
 function NoAppAccess() {
+  const t = useTranslations("identityGate");
   return (
     <GatePage>
       <CardHeader className="justify-items-center">
         <ShieldOff className="text-muted-foreground size-8" aria-hidden />
-        <CardTitle className="text-lg">Kaya is not open to you</CardTitle>
-        <CardDescription>
-          Kaya opens the organizations where an owner or admin granted it to you. Ask them for
-          access, or sign in with another account. Signing in with another account signs you out of
-          every Oba app.
-        </CardDescription>
+        <CardTitle className="text-lg">{t("noApp.title")}</CardTitle>
+        <CardDescription>{t("noApp.description")}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col items-center gap-2">
         <Button variant="outline" asChild>
           <a href={ACCOUNT_LINKS.profile}>
             <UserCog className="size-4" aria-hidden />
-            Open your account
+            {t("openAccount")}
           </a>
         </Button>
         <Button onClick={submitLogout}>
           <LogIn className="size-4" aria-hidden />
-          Sign in with another account
+          {t("signInOther")}
         </Button>
       </CardContent>
     </GatePage>
@@ -202,20 +201,18 @@ function NoAppAccess() {
  * instead of silently bringing the same account back here.
  */
 function Disabled() {
+  const t = useTranslations("identityGate.disabled");
   return (
     <GatePage>
       <CardHeader className="justify-items-center">
         <UserX className="text-muted-foreground size-8" aria-hidden />
-        <CardTitle className="text-lg">Your account is disabled</CardTitle>
-        <CardDescription>
-          An admin of your organization can enable it again. Signing out signs you out of every Oba
-          app.
-        </CardDescription>
+        <CardTitle className="text-lg">{t("title")}</CardTitle>
+        <CardDescription>{t("description")}</CardDescription>
       </CardHeader>
       <CardContent>
         <Button onClick={submitLogout}>
           <LogOut className="size-4" aria-hidden />
-          Sign out
+          {t("signOut")}
         </Button>
       </CardContent>
     </GatePage>
@@ -223,20 +220,24 @@ function Disabled() {
 }
 
 function SignInFailed({ reason }: { reason: string }) {
+  const t = useTranslations("identityGate");
   return (
     <GatePage>
       <CardHeader className="justify-items-center">
         <AlertTriangle className="text-error size-8" aria-hidden />
-        <CardTitle className="text-lg">Signing in failed</CardTitle>
+        <CardTitle className="text-lg">{t("signInFailed.title")}</CardTitle>
         <CardDescription>
-          Keycloak reported <code className="font-mono">{reason}</code>.
+          {t.rich("signInFailed.description", {
+            reason,
+            code: (chunks) => <code className="font-mono">{chunks}</code>,
+          })}
         </CardDescription>
       </CardHeader>
       <CardContent>
         <Button asChild>
           <a href={signInUrl("/")}>
             <LogIn className="size-4" aria-hidden />
-            Try again
+            {t("tryAgain")}
           </a>
         </Button>
       </CardContent>
@@ -250,20 +251,18 @@ function SignInFailed({ reason }: { reason: string }) {
  * for the credentials again rather than reissuing tokens the API refuses.
  */
 function SessionRejected() {
+  const t = useTranslations("identityGate.sessionRejected");
   return (
     <GatePage>
       <CardHeader className="justify-items-center">
         <AlertTriangle className="text-error size-8" aria-hidden />
-        <CardTitle className="text-lg">Kaya did not accept your session</CardTitle>
-        <CardDescription>
-          You signed in, but Kaya&apos;s API refused the session. Sign out and sign in again; if
-          this keeps happening, ask an admin to check the Kaya API.
-        </CardDescription>
+        <CardTitle className="text-lg">{t("title")}</CardTitle>
+        <CardDescription>{t("description")}</CardDescription>
       </CardHeader>
       <CardContent>
         <Button onClick={submitLogout}>
           <LogIn className="size-4" aria-hidden />
-          Sign out and sign in again
+          {t("signOutAndIn")}
         </Button>
       </CardContent>
     </GatePage>
@@ -271,15 +270,16 @@ function SessionRejected() {
 }
 
 function IdentityError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const t = useTranslations("identityGate");
   return (
     <GatePage>
       <CardHeader className="justify-items-center">
         <AlertTriangle className="text-error size-8" aria-hidden />
-        <CardTitle className="text-lg">Kaya could not load your account</CardTitle>
+        <CardTitle className="text-lg">{t("loadFailed")}</CardTitle>
         <CardDescription>{message}</CardDescription>
       </CardHeader>
       <CardContent>
-        <Button onClick={onRetry}>Try again</Button>
+        <Button onClick={onRetry}>{t("tryAgain")}</Button>
       </CardContent>
     </GatePage>
   );

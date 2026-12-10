@@ -1,6 +1,10 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
 import type { PackDetailResponse } from "@/features/scope/schemas";
 import type { OrganizationRole } from "@/lib/identity/schemas";
 import { hasRole } from "@/lib/identity/schemas";
@@ -27,6 +31,17 @@ afterAll(() => {
 
 const { PackRepositories } = await import("./pack-repositories");
 
+const messages = { ...sharedMessages, ...appMessages };
+
+/** A static render inside the app's real English messages, as its provider gives them. */
+function markup(node: ReactElement): string {
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
+
 const pack = (required = false) =>
   ({
     id: "p-1",
@@ -51,9 +66,7 @@ const repositories = [
 
 const render = (viewer: OrganizationRole, required = false) => {
   role = viewer;
-  return renderToStaticMarkup(
-    <PackRepositories pack={pack(required)} repositories={repositories} />
-  );
+  return markup(<PackRepositories pack={pack(required)} repositories={repositories} />);
 };
 
 describe("PackRepositories", () => {

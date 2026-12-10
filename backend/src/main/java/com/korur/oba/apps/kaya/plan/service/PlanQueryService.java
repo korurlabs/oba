@@ -61,7 +61,9 @@ public interface PlanQueryService {
 
     /**
      * Reads one plan with its versions, its feedback, the handoffs of its feature and whether the
-     * user may approve it.
+     * user may approve it. An agent plan also names its ticket's key and board, read through
+     * {@link com.korur.oba.shrine.agent.service.AgentTicketReader#findAllByIds}, so a ticket deleted since
+     * keeps its key.
      *
      * @param user           the signed-in user
      * @param organizationId the organization of the request
