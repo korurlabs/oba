@@ -51,9 +51,27 @@ updates:
           - "@react-native-community/*"
           - "@react-native-segmented-control/*"
           - "eslint-config-expo"
+      # Lists the Expo SDK patterns again as exclusions: without them Dependabot
+      # still placed the mobile native packages in this group, past the versions
+      # the installed SDK pins, and `expo install --check` failed the pull request.
       frontend-minor-patch:
         update-types: [minor, patch]
+        exclude-patterns:
+          - "expo"
+          - "expo-*"
+          - "@expo/*"
+          - "react-native"
+          - "react-native-*"
+          - "@react-native/*"
+          - "@react-native-community/*"
+          - "@react-native-segmented-control/*"
+          - "eslint-config-expo"
     ignore:
+      # eslint-plugin-react supports ESLint up to 9 and crashes on ESLint 10
+      # (`contextOrFilename.getFilename is not a function`); drop this rule once
+      # a release of the plugin lists ESLint 10 in its peer dependencies.
+      - dependency-name: eslint
+        versions: ["10.x"]
       # TypeScript 7.0 ships without the JavaScript compiler API that
       # typescript-eslint loads, so lint crashes on it; typescript-eslint
       # supports TypeScript 7 only from 7.1, which this rule lets through.
