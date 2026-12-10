@@ -61,9 +61,9 @@ public class AgentReviewServiceImpl implements AgentReviewService {
         GithubPullRequestPayload pullRequest = agentReviewValidator.ensurePullRequestExists(repository,
                 request.number());
         agentReviewValidator.ensurePullRequestOpen(pullRequest, repository);
-        // An approval counts toward the merge rule, so it goes only to a pull request of an active member.
-        agentReviewValidator.ensureAuthorIsMemberForApproval(request.event(), pullRequest, organizationId,
-                repository);
+        // A review is public text in the reviewer account's name, so it goes only on a pull request of an active
+        // member.
+        agentReviewValidator.ensureAuthorIsMember(pullRequest, organizationId, repository);
         // The review is about the commit the agent read; a newer head gets its own review.
         agentReviewValidator.ensureHeadCurrent(pullRequest, request.headSha(), repository);
 

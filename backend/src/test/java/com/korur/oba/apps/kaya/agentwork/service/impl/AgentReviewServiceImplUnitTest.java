@@ -63,7 +63,7 @@ class AgentReviewServiceImplUnitTest {
     private final AgentReviewPostRequest request =
             new AgentReviewPostRequest(REQUESTED_REPOSITORY, NUMBER, HEAD_SHA, AgentReviewEvent.APPROVE, BODY);
     private final GithubPullRequestPayload pullRequest = new GithubPullRequestPayload(NUMBER, "Build",
-            GithubPullRequestState.OPEN, "octo-dev", Instant.parse("2026-12-10T08:00:00Z"),
+            GithubPullRequestState.OPEN, "octo-dev", "MEMBER", Instant.parse("2026-12-10T08:00:00Z"),
             "https://github.com/korurlabs/oba/pull/42", "feat/x", "main", HEAD_SHA, LISTED_REPOSITORY, null, "main");
 
     private AgentReviewServiceImpl service;
@@ -100,8 +100,7 @@ class AgentReviewServiceImplUnitTest {
             order.verify(agentReviewValidator).ensureGithubEnabled(organizationId);
             order.verify(agentReviewValidator).ensurePullRequestExists(LISTED_REPOSITORY, NUMBER);
             order.verify(agentReviewValidator).ensurePullRequestOpen(pullRequest, LISTED_REPOSITORY);
-            order.verify(agentReviewValidator).ensureAuthorIsMemberForApproval(AgentReviewEvent.APPROVE, pullRequest,
-                    organizationId, LISTED_REPOSITORY);
+            order.verify(agentReviewValidator).ensureAuthorIsMember(pullRequest, organizationId, LISTED_REPOSITORY);
             order.verify(agentReviewValidator).ensureHeadCurrent(pullRequest, HEAD_SHA, LISTED_REPOSITORY);
             order.verify(githubReviewerClient).createReview(LISTED_REPOSITORY, NUMBER, HEAD_SHA, "APPROVE", BODY);
             assertThat(response).isEqualTo(new AgentReviewResponse(80L, "APPROVED", REVIEW_URL));
@@ -120,6 +119,26 @@ class AgentReviewServiceImplUnitTest {
 
             // Assert: the refusal is the validator's, and the reviewer account posted nothing.
             assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainKayaError.AGW_REVIEW_NOT_REVIEWER_AGENT.getCode());
+            verifyNoInteractions(githubReviewerClient);
+        }
+
+        /** The author check holds for a comment too, so an outsider cannot get the reviewer account to post on it. */
+        @Test
+        @DisplayName("A comment on a pull request whose author is no member is refused and nothing is posted")
+        void commentOnOutsidersPullRequest_isRefusedAndPostsNothing() {
+            // Arrange: a comment on a pull request whose author is no member of the organization.
+            AgentReviewPostRequest comment =
+                    new AgentReviewPostRequest(REQUESTED_REPOSITORY, NUMBER, HEAD_SHA, AgentReviewEvent.COMMENT, BODY);
+            when(agentReviewValidator.ensureRepositoryListed(REQUESTED_REPOSITORY)).thenReturn(LISTED_REPOSITORY);
+            when(agentReviewValidator.ensurePullRequestExists(LISTED_REPOSITORY, NUMBER)).thenReturn(pullRequest);
+            doThrow(new ForbiddenException(ExceptionDomainKayaError.AGW_REVIEW_AUTHOR_NOT_MEMBER))
+                    .when(agentReviewValidator).ensureAuthorIsMember(pullRequest, organizationId, LISTED_REPOSITORY);
+
+            // Act: the agent posts its comment.
+            ForbiddenException refusal = assertThrows(ForbiddenException.class, () -> service.post(agent, comment));
+
+            // Assert: the author rule refused it, and the reviewer account posted nothing.
+            assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainKayaError.AGW_REVIEW_AUTHOR_NOT_MEMBER.getCode());
             verifyNoInteractions(githubReviewerClient);
         }
     }

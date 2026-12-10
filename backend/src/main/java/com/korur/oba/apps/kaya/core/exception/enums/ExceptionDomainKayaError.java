@@ -145,7 +145,7 @@ public enum ExceptionDomainKayaError implements ExceptionDomainError {
     AGW_REVIEW_NOT_REVIEWER_AGENT("KAY_AGW_045", "Only the reviewer agent may post pull request reviews.", ExceptionCategory.SEC),
     AGW_REVIEW_REPOSITORY_NOT_ALLOWED("KAY_AGW_046", "The reviewer agent may not review pull requests in this repository.", ExceptionCategory.VAL),
     AGW_REVIEW_PULL_REQUEST_NOT_OPEN("KAY_AGW_047", "The pull request is closed or merged, so it can no longer be reviewed.", ExceptionCategory.STA),
-    AGW_REVIEW_AUTHOR_NOT_MEMBER("KAY_AGW_048", "The reviewer agent approves only pull requests opened by an active member of its organization. Comment or request changes instead.", ExceptionCategory.SEC),
+    AGW_REVIEW_AUTHOR_NOT_MEMBER("KAY_AGW_048", "The reviewer agent reviews only pull requests opened by an active member of its organization.", ExceptionCategory.SEC),
     AGW_REVIEW_HEAD_MOVED("KAY_AGW_049", "The pull request got new commits since the review was written. Review the current head again.", ExceptionCategory.STA);
 
     // KAY_BRN_001 to KAY_BRN_003 are retired: they refused approvals and cancellations of branch runs, which no longer exist.

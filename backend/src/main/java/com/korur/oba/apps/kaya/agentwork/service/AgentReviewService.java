@@ -22,7 +22,7 @@ public interface AgentReviewService {
      * {@link com.korur.oba.connect.github.client.GithubReviewerClient}, in the name of the reviewer account. The
      * checks of {@link com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator} run in this order: the
      * reviewer agent, the reviewer account's token, the review list, the GitHub integration of the agent's
-     * organization, the pull request and that it is open, for an approval the author's membership, the head.
+     * organization, the pull request and that it is open, the author's membership, the head.
      * Nothing is posted unless every check passes.
      *
      * @param user    the caller, the reviewer agent through its machine token
@@ -31,7 +31,7 @@ public interface AgentReviewService {
      * @return the review GitHub stored
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException
      *         AGW_REVIEW_NOT_REVIEWER_AGENT for any caller but the reviewer agent; AGW_REVIEW_AUTHOR_NOT_MEMBER for
-     *         an approval of a pull request whose author is no active member of the agent's organization
+     *         a pull request whose author is no active member of the agent's organization
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
      *         AGW_REVIEW_REPOSITORY_NOT_ALLOWED naming the repository when it is not in the review list
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException

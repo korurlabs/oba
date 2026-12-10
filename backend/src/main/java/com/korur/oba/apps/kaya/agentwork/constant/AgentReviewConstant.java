@@ -1,5 +1,14 @@
 package com.korur.oba.apps.kaya.agentwork.constant;
 
+// 1. Framework-level
+
+// 2. Third-party
+
+// 3. Java SDK
+import java.util.Set;
+
+// 4. Internal
+
 /**
  * Constants of the reviews the reviewer agent posts on pull requests: the request limits, the configuration
  * prefix and the field names refusals carry.
@@ -38,6 +47,17 @@ public final class AgentReviewConstant {
      * Prefix of the agent review settings in application.properties.
      */
     public static final String PROPERTIES_PREFIX = "oba.kaya.agent-reviews";
+
+    // ── Pull request author ─────────────────────────────────────────────────
+
+    /**
+     * The values of GitHub's author_association that show the author has a history with the repository: its
+     * owner, a member of the organization that owns it, a collaborator, or someone whose commits are already in
+     * it. A first-time contributor, a placeholder account and an account with no relation to the repository are
+     * left out.
+     */
+    public static final Set<String> ACCEPTED_AUTHOR_ASSOCIATIONS =
+            Set.of("OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR");
 
     // ── Error field names ───────────────────────────────────────────────────
 

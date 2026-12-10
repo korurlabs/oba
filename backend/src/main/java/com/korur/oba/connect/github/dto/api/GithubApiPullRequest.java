@@ -23,6 +23,9 @@ import java.time.Instant;
  * @param mergedAt  when it was merged, null when it was not
  * @param updatedAt when it last changed
  * @param user      the account that opened it
+ * @param authorAssociation how that account relates to the repository, as GitHub names it: "OWNER",
+ *                  "MEMBER", "COLLABORATOR", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER",
+ *                  "MANNEQUIN" or "NONE"
  * @param head      the branch with the changes
  * @param base      the branch it merges into
  * @param mergeable whether GitHub can merge the head into the base without conflicts; null in a list,
@@ -37,6 +40,7 @@ public record GithubApiPullRequest(
         @JsonProperty("merged_at") Instant mergedAt,
         @JsonProperty("updated_at") Instant updatedAt,
         @JsonProperty("user") GithubApiUser user,
+        @JsonProperty("author_association") String authorAssociation,
         @JsonProperty("head") GithubApiBranchRef head,
         @JsonProperty("base") GithubApiBranchRef base,
         @JsonProperty("mergeable") Boolean mergeable

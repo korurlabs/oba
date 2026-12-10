@@ -23,8 +23,8 @@ public final class AgentReviewExceptionLogConstant {
     public static final String PULL_REQUEST_NOT_OPEN =
             "Agent review refused, the pull request is not open: repository={}, number={}, state={}";
     public static final String AUTHOR_NOT_MEMBER =
-            "Agent approval refused, the pull request's author is no active member of the organization: "
-                    + "repository={}, number={}, authorLogin={}, organizationId={}";
+            "Agent review refused, the pull request's author is no active member of the organization: "
+                    + "repository={}, number={}, authorLogin={}, authorAssociation={}, organizationId={}";
     public static final String HEAD_MOVED =
             "Agent review refused, the head moved: repository={}, number={}, headSha={}, currentHeadSha={}";
 }

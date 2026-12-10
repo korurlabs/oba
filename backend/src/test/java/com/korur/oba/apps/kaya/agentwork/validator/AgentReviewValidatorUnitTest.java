@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -27,7 +28,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewEvent;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.connect.github.client.GithubClient;
@@ -88,10 +88,18 @@ class AgentReviewValidatorUnitTest {
                 .build();
     }
 
-    /** A pull request as GitHub reports it, opened by the given login. */
+    /** A pull request as GitHub reports it, opened by the given login of a member of the organization. */
     private static GithubPullRequestPayload pullRequest(GithubPullRequestState state, String authorLogin) {
-        return new GithubPullRequestPayload(NUMBER, "Build", state, authorLogin, Instant.parse("2026-12-10T08:00:00Z"),
-                "https://github.com/korurlabs/oba/pull/42", "feat/x", "main", HEAD_SHA, REPOSITORY, null, "main");
+        return new GithubPullRequestPayload(NUMBER, "Build", state, authorLogin, "MEMBER",
+                Instant.parse("2026-12-10T08:00:00Z"), "https://github.com/korurlabs/oba/pull/42", "feat/x", "main",
+                HEAD_SHA, REPOSITORY, null, "main");
+    }
+
+    /** An open pull request as GitHub reports it, opened by the given login with the given association. */
+    private static GithubPullRequestPayload pullRequestOpenedBy(String authorLogin, String authorAssociation) {
+        return new GithubPullRequestPayload(NUMBER, "Build", GithubPullRequestState.OPEN, authorLogin,
+                authorAssociation, Instant.parse("2026-12-10T08:00:00Z"), "https://github.com/korurlabs/oba/pull/42",
+                "feat/x", "main", HEAD_SHA, REPOSITORY, null, "main");
     }
 
     /** A membership holding the author's GitHub login. */
@@ -320,47 +328,36 @@ class AgentReviewValidatorUnitTest {
     }
 
     @Nested
-    @DisplayName("Approving only pull requests of active members")
-    class EnsureAuthorIsMemberForApproval {
+    @DisplayName("Reviewing only pull requests of active members")
+    class EnsureAuthorIsMember {
 
-        /** A comment or a change request may go on any pull request, so no member is looked up. */
+        /** An active MEMBER whom GitHub knows in the repository may get a review of any kind. */
         @ParameterizedTest(name = "{0}")
-        @EnumSource(value = AgentReviewEvent.class, names = {"COMMENT", "REQUEST_CHANGES"})
-        @DisplayName("A comment or a change request passes for any author without a lookup")
-        void notAnApproval_passesWithoutLookup(AgentReviewEvent event) {
-            // Act and Assert: an outsider's pull request passes.
-            assertThatCode(() -> validator.ensureAuthorIsMemberForApproval(event,
-                    pullRequest(GithubPullRequestState.OPEN, "outsider"), organizationId, REPOSITORY))
-                    .doesNotThrowAnyException();
-            verifyNoInteractions(organizationMemberQueryService);
-        }
-
-        /** An active MEMBER's pull request may be approved. */
-        @Test
-        @DisplayName("An approval of an active member's pull request passes")
-        void approvalOfActiveMember_passes() {
+        @ValueSource(strings = {"OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR"})
+        @DisplayName("A pull request of an active member with a history in the repository passes")
+        void activeMemberWithHistory_passes(String authorAssociation) {
             // Arrange: the author's login is on an active membership.
             when(organizationMemberQueryService.findMemberByGithubLogin(organizationId, AUTHOR_LOGIN))
                     .thenReturn(Optional.of(member(OrganizationMemberRole.MEMBER, OrganizationMemberStatus.ACTIVE)));
 
-            // Act and Assert: the approval passes.
-            assertThatCode(() -> validator.ensureAuthorIsMemberForApproval(AgentReviewEvent.APPROVE,
-                    pullRequest(GithubPullRequestState.OPEN, AUTHOR_LOGIN), organizationId, REPOSITORY))
+            // Act and Assert: the review passes.
+            assertThatCode(() -> validator.ensureAuthorIsMember(pullRequestOpenedBy(AUTHOR_LOGIN, authorAssociation),
+                    organizationId, REPOSITORY))
                     .doesNotThrowAnyException();
         }
 
-        /** An outsider's pull request gets no approval. */
+        /** An outsider's pull request gets no review. */
         @Test
-        @DisplayName("An approval of a pull request whose author is no member is refused with KAY_AGW_048")
-        void approvalOfOutsider_isRefused() {
+        @DisplayName("A pull request whose author is no member is refused with KAY_AGW_048")
+        void outsider_isRefused() {
             // Arrange: no membership holds the login.
             when(organizationMemberQueryService.findMemberByGithubLogin(organizationId, AUTHOR_LOGIN))
                     .thenReturn(Optional.empty());
 
-            // Act: the approval is checked.
+            // Act: the author is checked.
             ForbiddenException refusal = assertThrows(ForbiddenException.class,
-                    () -> validator.ensureAuthorIsMemberForApproval(AgentReviewEvent.APPROVE,
-                            pullRequest(GithubPullRequestState.OPEN, AUTHOR_LOGIN), organizationId, REPOSITORY));
+                    () -> validator.ensureAuthorIsMember(pullRequestOpenedBy(AUTHOR_LOGIN, "MEMBER"), organizationId,
+                            REPOSITORY));
 
             // Assert: the refusal names the author rule and nothing else.
             assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainKayaError.AGW_REVIEW_AUTHOR_NOT_MEMBER.getCode());
@@ -369,42 +366,64 @@ class AgentReviewValidatorUnitTest {
 
         /** A disabled membership no longer counts. */
         @Test
-        @DisplayName("An approval of a disabled member's pull request is refused")
-        void approvalOfDisabledMember_isRefused() {
+        @DisplayName("A pull request of a disabled member is refused")
+        void disabledMember_isRefused() {
             // Arrange: the login is on a disabled membership.
             when(organizationMemberQueryService.findMemberByGithubLogin(organizationId, AUTHOR_LOGIN))
                     .thenReturn(Optional.of(member(OrganizationMemberRole.ADMIN, OrganizationMemberStatus.DISABLED)));
 
-            // Act and Assert: the approval is refused.
-            assertThrows(ForbiddenException.class, () -> validator.ensureAuthorIsMemberForApproval(
-                    AgentReviewEvent.APPROVE, pullRequest(GithubPullRequestState.OPEN, AUTHOR_LOGIN), organizationId,
-                    REPOSITORY));
+            // Act and Assert: the review is refused.
+            assertThrows(ForbiddenException.class, () -> validator.ensureAuthorIsMember(
+                    pullRequestOpenedBy(AUTHOR_LOGIN, "MEMBER"), organizationId, REPOSITORY));
         }
 
-        /** A guest is read-only in the organization, so a guest's pull request gets no approval. */
+        /** A guest is read-only in the organization, so a guest's pull request gets no review. */
         @Test
-        @DisplayName("An approval of a guest's pull request is refused")
-        void approvalOfGuest_isRefused() {
+        @DisplayName("A pull request of a guest is refused")
+        void guest_isRefused() {
             // Arrange: the login is on an active guest membership.
             when(organizationMemberQueryService.findMemberByGithubLogin(organizationId, AUTHOR_LOGIN))
                     .thenReturn(Optional.of(member(OrganizationMemberRole.GUEST, OrganizationMemberStatus.ACTIVE)));
 
-            // Act and Assert: the approval is refused.
-            assertThrows(ForbiddenException.class, () -> validator.ensureAuthorIsMemberForApproval(
-                    AgentReviewEvent.APPROVE, pullRequest(GithubPullRequestState.OPEN, AUTHOR_LOGIN), organizationId,
-                    REPOSITORY));
+            // Act and Assert: the review is refused.
+            assertThrows(ForbiddenException.class, () -> validator.ensureAuthorIsMember(
+                    pullRequestOpenedBy(AUTHOR_LOGIN, "MEMBER"), organizationId, REPOSITORY));
         }
 
         /** An author whose GitHub account is gone has no login and is no member. */
         @Test
-        @DisplayName("An approval of a pull request without an author login is refused without a lookup")
-        void approvalWithoutAuthorLogin_isRefusedWithoutLookup() {
-            // Act: the approval is checked for a pull request of a deleted account.
-            assertThrows(ForbiddenException.class, () -> validator.ensureAuthorIsMemberForApproval(
-                    AgentReviewEvent.APPROVE, pullRequest(GithubPullRequestState.OPEN, null), organizationId,
-                    REPOSITORY));
+        @DisplayName("A pull request without an author login is refused without a lookup")
+        void withoutAuthorLogin_isRefusedWithoutLookup() {
+            // Act: the author is checked for a pull request of a deleted account.
+            assertThrows(ForbiddenException.class, () -> validator.ensureAuthorIsMember(
+                    pullRequestOpenedBy(null, "MEMBER"), organizationId, REPOSITORY));
 
             // Assert: no member was looked up for a missing login.
+            verifyNoInteractions(organizationMemberQueryService);
+        }
+
+        /** A new account on a member's freed login has no history in the repository: the login alone proves nothing. */
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"NONE", "FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER", "MANNEQUIN"})
+        @DisplayName("A member's login without a history in the repository is refused without a lookup")
+        void loginWithoutHistory_isRefusedWithoutLookup(String authorAssociation) {
+            // Act: the author is checked for a member's login that GitHub knows no history of.
+            assertThrows(ForbiddenException.class, () -> validator.ensureAuthorIsMember(
+                    pullRequestOpenedBy(AUTHOR_LOGIN, authorAssociation), organizationId, REPOSITORY));
+
+            // Assert: no member was looked up.
+            verifyNoInteractions(organizationMemberQueryService);
+        }
+
+        /** An answer without the association shows no history with the repository either. */
+        @Test
+        @DisplayName("A pull request without an author association is refused without a lookup")
+        void withoutAuthorAssociation_isRefusedWithoutLookup() {
+            // Act: the author is checked for a pull request whose association GitHub left out.
+            assertThrows(ForbiddenException.class, () -> validator.ensureAuthorIsMember(
+                    pullRequestOpenedBy(AUTHOR_LOGIN, null), organizationId, REPOSITORY));
+
+            // Assert: no member was looked up.
             verifyNoInteractions(organizationMemberQueryService);
         }
     }

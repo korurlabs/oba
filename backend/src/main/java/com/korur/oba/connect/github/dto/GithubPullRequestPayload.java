@@ -18,6 +18,8 @@ import com.korur.oba.connect.github.enums.GithubPullRequestState;
  * @param title          the title as GitHub holds it, not shortened
  * @param state          the state, with draft and merged told apart
  * @param authorLogin    the login of the account that opened it
+ * @param authorAssociation how that account relates to the repository, as GitHub names it, such as
+ *                       "MEMBER", "CONTRIBUTOR" or "NONE"; null when GitHub left it out
  * @param updatedAt      when it last changed
  * @param url            "https://github.com/{fullName}/pull/{number}", built, never taken from GitHub
  * @param headRef        the branch with the changes
@@ -37,6 +39,7 @@ public record GithubPullRequestPayload(
         String title,
         GithubPullRequestState state,
         String authorLogin,
+        String authorAssociation,
         Instant updatedAt,
         String url,
         String headRef,

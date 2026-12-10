@@ -14,7 +14,6 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentReviewConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentReviewExceptionLogConstant;
-import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewEvent;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.connect.github.client.GithubClient;
@@ -41,10 +40,10 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * Validator for the reviews the reviewer agent posts through {@link GithubReviewerClient}: the agent, the
  * reviewer account, the review list, the GitHub integration, the pull request, its author and its head.
  *
- * An approval of the reviewer account counts toward the merge rule, so whose pull request may get one is decided
- * here from GitHub's facts and the organization's members, never by what the agent states. The author is matched
- * on the GitHub login on a membership of the agent's organization, which only an administrator of that
- * organization sets.
+ * A review of the reviewer account is public text in that account's name, and an approval counts toward the merge
+ * rule, so whose pull request may get a review is decided here from GitHub's facts and the organization's members,
+ * never by what the agent states. The author is matched on the GitHub login on a membership of the agent's
+ * organization, which only an administrator of that organization sets, and on GitHub's author association.
  *
  * Every refusal here answers a request the agent may not make, an expected 4xx and no server fault, so it is
  * logged at warn. A blank token of the reviewer account is a server fault and is logged at error, the same way
@@ -168,33 +167,25 @@ public class AgentReviewValidator {
     }
 
     /**
-     * Ensures an approval goes only to a pull request opened by an active member of the agent's organization, at
-     * least a MEMBER. An approval counts toward the merge rule, so a pull request of an outsider, a guest or an
-     * author whose GitHub account is gone gets no approval from the reviewer account; a comment or a change
-     * request may go on any pull request.
+     * Ensures a review of any kind goes only on a pull request opened by an active member of the agent's
+     * organization, at least a MEMBER. The review text is public and carries the reviewer account's name, and an
+     * approval counts toward the merge rule, so a pull request of an outsider, a guest or an author whose GitHub
+     * account is gone must not be able to steer the session into posting on it.
      *
-     * @param event          what the review does
-     * @param pullRequest    the pull request as read now, with its author's login
+     * @param pullRequest    the pull request as read now, with its author's login and association
      * @param organizationId the agent's organization
      * @param repository     the repository as the review list spells it
-     * @throws ForbiddenException {@link ExceptionDomainKayaError#AGW_REVIEW_AUTHOR_NOT_MEMBER} for an approval of
-     *                            any other author's pull request
+     * @throws ForbiddenException {@link ExceptionDomainKayaError#AGW_REVIEW_AUTHOR_NOT_MEMBER} for a pull request
+     *                            of any other author
      */
-    public void ensureAuthorIsMemberForApproval(AgentReviewEvent event, GithubPullRequestPayload pullRequest,
-                                                UUID organizationId, String repository) {
-        if (event != AgentReviewEvent.APPROVE) {
-            return;
-        }
-        Optional<OrganizationMember> author = Optional.empty();
-        // GitHub names no login for an author whose account was deleted, and such an author is no member.
-        if (pullRequest.authorLogin() != null) {
-            author = organizationMemberQueryService.findMemberByGithubLogin(organizationId, pullRequest.authorLogin());
-        }
-        if (author.isPresent() && isActiveMember(author.get())) {
+    public void ensureAuthorIsMember(GithubPullRequestPayload pullRequest, UUID organizationId, String repository) {
+        // An active member's pull request may be reviewed.
+        if (isAuthorAnActiveMember(pullRequest, organizationId)) {
             return;
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.AUTHOR_NOT_MEMBER,
-                repository, pullRequest.number(), pullRequest.authorLogin(), organizationId);
+                repository, pullRequest.number(), pullRequest.authorLogin(), pullRequest.authorAssociation(),
+                organizationId);
         throw new ForbiddenException(ExceptionDomainKayaError.AGW_REVIEW_AUTHOR_NOT_MEMBER);
     }
 
@@ -219,9 +210,32 @@ public class AgentReviewValidator {
     }
 
     /**
-     * Tells whether a membership is active and at least a MEMBER, so its pull requests may be approved.
+     * Tells whether the pull request's author is an active member of the organization, at least a MEMBER, whom
+     * GitHub also knows in the repository.
+     *
+     * A GitHub login freed by a rename or a deletion can be claimed by a new account, which has no history with
+     * the repository, so a matching login alone does not prove the person: GitHub's author association must also
+     * be OWNER, MEMBER, COLLABORATOR or CONTRIBUTOR, see {@link AgentReviewConstant#ACCEPTED_AUTHOR_ASSOCIATIONS}.
+     * CONTRIBUTOR is accepted because every membership of the organization on GitHub is private, and a GitHub App
+     * token may then not see MEMBER.
      */
-    private static boolean isActiveMember(OrganizationMember member) {
+    private boolean isAuthorAnActiveMember(GithubPullRequestPayload pullRequest, UUID organizationId) {
+        // GitHub names no login for an author whose account was deleted, and such an author is no member; an
+        // answer without the association shows no history with the repository.
+        if (pullRequest.authorLogin() == null || pullRequest.authorAssociation() == null) {
+            return false;
+        }
+        // A new account on a freed login has no history with the repository.
+        if (!AgentReviewConstant.ACCEPTED_AUTHOR_ASSOCIATIONS.contains(pullRequest.authorAssociation())) {
+            return false;
+        }
+        Optional<OrganizationMember> author = organizationMemberQueryService.findMemberByGithubLogin(organizationId,
+                pullRequest.authorLogin());
+        // A login on no membership of the organization is an outsider.
+        if (author.isEmpty()) {
+            return false;
+        }
+        OrganizationMember member = author.get();
         return member.getStatus() == OrganizationMemberStatus.ACTIVE
                 && member.getRole().isAtLeast(OrganizationMemberRole.MEMBER);
     }

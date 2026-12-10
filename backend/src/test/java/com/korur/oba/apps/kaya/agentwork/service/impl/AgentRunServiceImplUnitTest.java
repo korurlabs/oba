@@ -1599,8 +1599,8 @@ class AgentRunServiceImplUnitTest {
         private void githubHasThePullRequest(String headBranch, String headRepository) {
             githubListsTheRepository();
             when(githubClient.getPullRequest(GITHUB_REPOSITORY, NUMBER)).thenReturn(Optional.of(
-                    new GithubPullRequestPayload(NUMBER, TITLE, GithubPullRequestState.OPEN, AUTHOR_LOGIN, NOW,
-                            GITHUB_URL, headBranch, "main", HEAD_SHA, headRepository, null, "main")));
+                    new GithubPullRequestPayload(NUMBER, TITLE, GithubPullRequestState.OPEN, AUTHOR_LOGIN, "MEMBER",
+                            NOW, GITHUB_URL, headBranch, "main", HEAD_SHA, headRepository, null, "main")));
         }
 
         private void assertNothingStoredAndRunNotEnded() {
@@ -1802,8 +1802,8 @@ class AgentRunServiceImplUnitTest {
         private void githubHasThePullRequestIn(GithubPullRequestState state) {
             githubListsTheRepository();
             when(githubClient.getPullRequest(GITHUB_REPOSITORY, NUMBER)).thenReturn(Optional.of(
-                    new GithubPullRequestPayload(NUMBER, TITLE, state, AUTHOR_LOGIN, NOW, GITHUB_URL, BRANCH, "main",
-                            HEAD_SHA, GITHUB_REPOSITORY, null, "main")));
+                    new GithubPullRequestPayload(NUMBER, TITLE, state, AUTHOR_LOGIN, "MEMBER", NOW, GITHUB_URL, BRANCH,
+                            "main", HEAD_SHA, GITHUB_REPOSITORY, null, "main")));
         }
 
         // A merged pull request leaves the ticket IN_PROGRESS with nothing to review or watch.

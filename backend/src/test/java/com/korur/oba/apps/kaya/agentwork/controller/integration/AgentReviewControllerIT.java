@@ -5,6 +5,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -26,6 +28,7 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewEvent;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
 import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
 import com.korur.oba.connect.github.client.GithubClient;
@@ -90,7 +93,7 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
     }
 
     private void stubPullRequest(GithubPullRequestState state, String authorLogin) {
-        doReturn(Optional.of(new GithubPullRequestPayload(number, "Build", state, authorLogin,
+        doReturn(Optional.of(new GithubPullRequestPayload(number, "Build", state, authorLogin, "MEMBER",
                 Instant.parse("2026-12-10T08:00:00Z"), "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number,
                 "feat/x", "main", HEAD_SHA, APPROVAL_REPOSITORY, null, "main")))
                 .when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
@@ -203,15 +206,16 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
         assertNothingPosted();
     }
 
-    /** An approval counts toward the merge rule, so an outsider's pull request gets none. */
-    @Test
-    @DisplayName("An approval of a pull request whose author is no member answers 403 KAY_AGW_048 and nothing is posted")
-    void post_approvalOfOutsidersPullRequest_answers403AndPostsNothing() throws Exception {
+    /** A review is public text in the reviewer account's name, so an outsider's pull request gets none of any kind. */
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(AgentReviewEvent.class)
+    @DisplayName("A review of a pull request whose author is no member answers 403 KAY_AGW_048 and nothing is posted")
+    void post_reviewOfOutsidersPullRequest_answers403AndPostsNothing(AgentReviewEvent event) throws Exception {
         // Arrange: the pull request was opened by a login no membership holds.
         stubPullRequest(GithubPullRequestState.OPEN, "outsider-" + uniqueSuffix());
 
-        // Act and Assert: the approval is refused.
-        mockMvc.perform(asAgent(machineToken, post(AGENT_REVIEWS), body("APPROVE", HEAD_SHA)))
+        // Act and Assert: the review is refused, whatever its event.
+        mockMvc.perform(asAgent(machineToken, post(AGENT_REVIEWS), body(event.name(), HEAD_SHA)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("KAY_AGW_048"));
         assertNothingPosted();

@@ -166,8 +166,22 @@ public class GithubConfig {
                                                      GithubPayloadMapper payloadMapper) {
         // Say at startup whether agent reviews can be posted, so a missing token shows before the first refusal.
         logReviewerState(properties);
-        return new GithubReviewerClient(githubRestClient(restClientBuilder.clone()), properties, payloadMapper,
+        return new GithubReviewerClient(reviewerRestClient(restClientBuilder.clone()), properties, payloadMapper,
                 loggingService);
+    }
+
+    /**
+     * Builds the client that posts reviews as the reviewer account. It follows no redirect, so the account's
+     * token, which can approve pull requests, never travels to the address a redirect names.
+     *
+     * @param restClientBuilder a REST client builder of its own
+     * @return the reviewer client's REST client
+     */
+    RestClient reviewerRestClient(RestClient.Builder restClientBuilder) {
+        return githubRestClient(restClientBuilder, HttpClientSettings.defaults()
+                .withConnectTimeout(GithubConstant.CONNECT_TIMEOUT)
+                .withReadTimeout(GithubConstant.READ_TIMEOUT)
+                .withRedirects(HttpRedirects.DONT_FOLLOW));
     }
 
     /**

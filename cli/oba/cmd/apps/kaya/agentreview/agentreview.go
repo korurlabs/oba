@@ -27,9 +27,9 @@ const postHelp = "Posts the review in --body-file, or on stdin with --body-file 
 	"--number of --repository, written for its head commit --head-sha. --event is APPROVE, " +
 	"REQUEST_CHANGES or COMMENT. Kaya posts it on GitHub as the reviewer account and refuses it unless " +
 	"the caller is the reviewer agent, the repository is one it reviews, the pull request is open and its " +
-	"head is still --head-sha, and, for APPROVE, the pull request's author is a member of the agent's " +
-	"organization. The flags are checked before anything is sent, and the post is never retried, since a " +
-	"second try could post the review twice. It prints the review's link; with --json the review as Kaya " +
+	"head is still --head-sha, and the pull request's author is a member of the agent's organization, " +
+	"whatever the event. The flags are checked before anything is sent, and the post is never retried, " +
+	"since a second try could post the review twice. It prints the review's link; with --json the review as Kaya " +
 	"sent it.\n\n" +
 	"The call acts as the agent's machine and sends its machine token: " + machine.EnvToken + ", else the " +
 	"one in your Kagi personal environment. In a cloud session it carries no credential of its own: the " +

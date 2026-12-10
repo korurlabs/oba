@@ -113,7 +113,7 @@ class AgentRunPullRequestIT extends AbstractAgentRunIT {
         String branch = "claude/" + jdbcTemplate.queryForObject("SELECT lower(key) FROM kazan.tickets WHERE id = ?::uuid",
                 String.class, build.ticketId());
         doReturn(Optional.of(new GithubPullRequestPayload(number, "Build", GithubPullRequestState.OPEN, "agent-bot",
-                Instant.parse("2026-11-30T08:00:00Z"), url, branch, "main", headSha, headRepository,
+                "MEMBER", Instant.parse("2026-11-30T08:00:00Z"), url, branch, "main", headSha, headRepository,
                 null, "main")))
                 .when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
     }
