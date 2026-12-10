@@ -382,6 +382,24 @@ class DeliveryProposalIT extends AbstractVersionIT {
         assertEquals(changed, contentOf(UUID.fromString(proposalId), SETTINGS));
     }
 
+    @Test
+    void propose_parentPackFileIntoAChildPack_isStoredInTheChildOverTheParentsVersion() throws Exception {
+        UUID child = releaseWithAChildPack();
+
+        String proposalId = read(proposeInto(child, 2, file(".agents/rules/style.md", "---\npaths: \"src/**\"\n---\nChild style\n"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.packId").value(child.toString()))
+                .andReturn(), "$.data.proposalId");
+
+        assertEquals("---\npaths: \"src/**\"\n---\nChild style\n", contentOf(UUID.fromString(proposalId), ".agents/rules/style.md"));
+        Map<String, Object> base = jdbcTemplate.queryForMap(
+                "SELECT base_pack_id, base_version_id FROM kaya.item_overrides WHERE version_id = ?::uuid AND path = ?",
+                proposalId, ".agents/rules/style.md");
+        assertEquals(pack, base.get("base_pack_id"));
+        assertEquals(currentVersion(pack), base.get("base_version_id"));
+        assertEquals(1, count(VERSIONS_OF_ROOT_PACK, pack));
+    }
+
     // --- Refused ---
 
     @Test
@@ -392,6 +410,31 @@ class DeliveryProposalIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.error.errorValues.targetPackId").value(rootPack.toString()))
                 .andExpect(jsonPath("$.error.errorValues.owners['" + pack + "'][0]").value(".agents/rules/style.md"));
         assertEquals(1, count(VERSIONS_OF_ROOT_PACK, rootPack));
+    }
+
+    @Test
+    void propose_overrideOfAParentFileTheParentChangedSinceTheRelease_answers409AndCreatesNothing() throws Exception {
+        UUID child = releaseWithAChildPack();
+        UUID parentV2 = approvedVersion(pack, 2);
+        insertFile(tenant.organization(), parentV2, ".agents/rules/style.md", STYLE + "Parent change\n");
+
+        proposeInto(child, 2, file(".agents/rules/style.md", "---\npaths: \"src/**\"\n---\nChild style\n"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("KAY_CFG_002"))
+                .andExpect(jsonPath("$.error.errorValues.conflicts[0].path").value(".agents/rules/style.md"))
+                .andExpect(jsonPath("$.error.errorValues.conflicts[0].currentChange").value("MODIFIED"));
+        assertEquals(1, count(VERSIONS_OF_ROOT_PACK, child));
+    }
+
+    @Test
+    void propose_overrideOfAParentFileTheParentKeptAtANewVersion_isAccepted() throws Exception {
+        UUID child = releaseWithAChildPack();
+        UUID parentV1 = currentVersion(pack);
+        copyFiles(parentV1, approvedVersion(pack, 2));
+
+        proposeInto(child, 2, file(".agents/rules/style.md", "---\npaths: \"src/**\"\n---\nChild style\n"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.packId").value(child.toString()));
     }
 
     @Test

@@ -44,6 +44,8 @@ public final class DeliveryConstant {
     public static final String FIELD_OWNERS = "owners";
     public static final String FIELD_CANDIDATES = "candidates";
     public static final String FIELD_TARGET_PACK_ID = "targetPackId";
+    public static final String FIELD_CURRENT_VERSION_ID = "currentVersionId";
+    public static final String FIELD_CONFLICTS = "conflicts";
     /** The owners key of new paths that no mounted pack holds: they belong at the repository root. */
     public static final String OWNER_ROOT = "root";
 

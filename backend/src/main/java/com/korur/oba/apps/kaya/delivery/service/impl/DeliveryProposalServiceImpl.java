@@ -162,6 +162,14 @@ public class DeliveryProposalServiceImpl implements DeliveryProposalService {
         // The proposed files at the paths the pack stores them at.
         List<ProposalFileRequest> proposedFilesAtThePathsThePackStoresThem = buildProposedFilesAtThePathsThePackStoresThem(
                 request.files(), pathThePackStoresEachFileAt);
+        // The files the receiving pack overrides from a parent pack, with the parent pack's file each starts from.
+        Map<String, ReleaseEntry> filesTheReceivingPackOverridesFromAParentPack =
+                selectFilesTheReceivingPackOverridesFromAParentPack(request.files(), filesTheReleaseDelivered,
+                        packThatReceivesTheProposal, pathThePackStoresEachFileAt);
+        // A parent pack's file the receiving pack overrides must not have changed since the release, or the
+        // parent pack's newer change would be dropped unseen.
+        deliveryValidator.ensureParentPackHasNotChangedTheOverriddenFilesSinceTheRelease(organizationId, receivingPackId,
+                filesTheReceivingPackOverridesFromAParentPack, proposedFilesAtThePathsThePackStoresThem);
         // A release names each pack by id only; the proposal shows the pack's name.
         String packName = packQueryService.getEntityById(organizationId, packThatReceivesTheProposal).getName();
         // Submit the change for review, compared with the file versions the checkout was edited on.
@@ -358,6 +366,26 @@ public class DeliveryProposalServiceImpl implements DeliveryProposalService {
             }
         }
         return filesThePackDeliveredItself;
+    }
+
+    /**
+     * The proposed files the receiving pack overrides from a parent pack, by the path it stores them at,
+     * with what the release delivered of each: a file the release delivered from another pack than the
+     * one that receives the proposal.
+     */
+    private static Map<String, ReleaseEntry> selectFilesTheReceivingPackOverridesFromAParentPack(
+            List<ProposalFileRequest> files, Map<String, ReleaseEntry> filesTheReleaseDelivered,
+            UUID packThatReceivesTheProposal, Map<String, String> pathThePackStoresEachFileAt) {
+        Map<String, ReleaseEntry> filesItOverrides = new LinkedHashMap<>();
+        // Look at every proposed file in the order it was proposed.
+        for (ProposalFileRequest file : files) {
+            ReleaseEntry deliveredFile = filesTheReleaseDelivered.get(file.path());
+            // Keep a file another pack delivered; a new file overrides nothing.
+            if (deliveredFile != null && !deliveredFile.ownerId().equals(packThatReceivesTheProposal)) {
+                filesItOverrides.put(pathThePackStoresEachFileAt.get(file.path()), deliveredFile);
+            }
+        }
+        return filesItOverrides;
     }
 
     /**

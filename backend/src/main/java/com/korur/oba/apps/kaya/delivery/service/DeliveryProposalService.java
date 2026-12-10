@@ -38,8 +38,10 @@ public interface DeliveryProposalService {
      * refused the same way); the receiving pack inherits every file it would override, that is each
      * file comes from the receiving pack or one of its parent packs; and a mounted receiving pack takes
      * only files inside its own folder, never a new file at the repository root. An overridden path is
-     * checked for a meanwhile change against no file in the receiving pack, and the draft records the
-     * delivering pack's version as the base the reviewer compares with.
+     * checked for a meanwhile change against no file in the receiving pack, and against the parent
+     * pack: the file must be the same in the nearest parent pack's current version as in the version
+     * the release delivered, or the parent pack's newer change would be dropped. The draft records
+     * that current version as the base the reviewer compares with.
      *
      * The machine token chain has already refused a token whose user no longer acts in the
      * organization with the Kaya app, so the user of the token is the proposer. An agent is refused
@@ -58,6 +60,9 @@ public interface DeliveryProposalService {
      *         the paths (errorValues targetPackId and owners, the refused paths by the pack that holds
      *         them now or root), GEN_VAL_001 for a path named twice, and
      *         the refusals of {@link com.korur.oba.apps.kaya.version.service.VersionService#propose}
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_CFG_002 when a
+     *         parent pack of the receiving pack changed an overridden file since the release
+     *         (errorValues conflicts, currentVersionId null)
      */
     DeliveryProposalResponse propose(MachinePrincipal principal, DeliveryProposalRequest request);
 }

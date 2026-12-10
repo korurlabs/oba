@@ -35,4 +35,7 @@ public final class DeliveryExceptionLogConstant {
 
     public static final String PROPOSAL_FILES_OUTSIDE_RECEIVING_PACK_FOLDER =
             "Refused proposal into pack {} on release {} of organization {}: files of {} packs lie outside its folder";
+
+    public static final String PROPOSAL_PARENT_PACK_CHANGED_OVERRIDDEN_FILES =
+            "Refused proposal into pack {} of organization {}: a parent pack changed {} overridden files since the release";
 }

@@ -254,7 +254,7 @@ public class DeliveryController {
                     + "the user is a GUEST; APP_SEC_001: the user has no Kaya access; AGT_SEC_002: the user is an agent"),
             @ApiResponse(responseCode = "404", description = "KAY_NF_001: unknown repository or release number"),
             @ApiResponse(responseCode = "409", description = "KAY_CFG_002 {currentVersionId, conflicts}: the pack "
-                    + "changed a proposed path since the release; KAY_CFG_015: another version of it is in review; "
+                    + "changed a proposed path since the release, or a parent changed a path the target pack overrides; KAY_CFG_015: another version of it is in review; "
                     + "KAY_CFG_016: the files change nothing; KAY_CFG_003: a path given by two packs"),
             @ApiResponse(responseCode = "413", description = "KAY_VAL_012: body over 8 MiB"),
             @ApiResponse(responseCode = "422", description = "KAY_CFG_001 {violations}: a validation rule broken; KAY_CFG_019 "

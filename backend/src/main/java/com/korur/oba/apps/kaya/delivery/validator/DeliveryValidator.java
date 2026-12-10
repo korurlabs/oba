@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,13 +21,21 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.apps.kaya.delivery.constant.DeliveryConstant;
 import com.korur.oba.apps.kaya.delivery.constant.DeliveryExceptionLogConstant;
+import com.korur.oba.apps.kaya.delivery.mapper.DeliveryMapper;
 import com.korur.oba.apps.kaya.pack.entity.Pack;
 import com.korur.oba.apps.kaya.pack.service.PackQueryService;
 import com.korur.oba.apps.kaya.release.dto.embedded.PackVersionEntry;
+import com.korur.oba.apps.kaya.release.dto.embedded.ReleaseEntry;
 import com.korur.oba.apps.kaya.release.entity.Release;
 import com.korur.oba.apps.kaya.validation.helper.MountPaths;
+import com.korur.oba.apps.kaya.validation.helper.PathRules;
+import com.korur.oba.apps.kaya.version.dto.embedded.ItemSource;
+import com.korur.oba.apps.kaya.version.dto.embedded.RebaseConflict;
 import com.korur.oba.apps.kaya.version.dto.request.ProposalFileRequest;
+import com.korur.oba.apps.kaya.version.enums.FileChange;
+import com.korur.oba.apps.kaya.version.service.ItemOverrideQueryService;
 import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -46,6 +55,8 @@ public class DeliveryValidator {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DeliveryValidator.class);
 
     private final PackQueryService packQueryService;
+    private final ItemOverrideQueryService itemOverrideQueryService;
+    private final DeliveryMapper deliveryMapper;
     private final LoggingService loggingService;
 
     /**
@@ -266,6 +277,57 @@ public class DeliveryValidator {
                 Map.of(DeliveryConstant.FIELD_OWNERS, filesEachPackReceives));
     }
 
+    /**
+     * Ensures that no parent pack changed a file the receiving pack overrides since the release the
+     * checkout was edited on. The override is written on the parent pack's file as that release
+     * delivered it, and the draft records the parent pack's current version as the override's base: a
+     * parent pack change made in between would read as already seen and be dropped from the child pack
+     * without anyone reviewing it. The member syncs to a newer release and proposes again.
+     *
+     * Example: oba, child pack of korur, overrides korur's rule style.md from release 4.
+     * - korur approved no change of style.md since release 4: the check passes.
+     * - korur approved a new style.md after release 4: refused, the checkout must sync first.
+     *
+     * @param organizationId                                the organization of the release
+     * @param receivingPackId                               the pack the proposal names; ignored when it
+     *                                                      overrides no file
+     * @param filesTheReceivingPackOverridesFromAParentPack what the release delivered of each proposed
+     *                                                      file a parent pack delivered, by the path the
+     *                                                      receiving pack stores it at; empty when the
+     *                                                      proposal names no pack or overrides nothing
+     * @param proposedFiles                                 the proposed files at the paths the receiving
+     *                                                      pack stores them at
+     * @throws ConflictException {@link ExceptionDomainKayaError#VERSION_REBASE_REQUIRED} with no
+     *         currentVersionId, since the parent packs may stand at several versions, and the conflicts
+     */
+    public void ensureParentPackHasNotChangedTheOverriddenFilesSinceTheRelease(UUID organizationId, UUID receivingPackId,
+                                                                              Map<String, ReleaseEntry> filesTheReceivingPackOverridesFromAParentPack,
+                                                                              List<ProposalFileRequest> proposedFiles) {
+        // A proposal that overrides no file of a parent pack has nothing to compare.
+        if (filesTheReceivingPackOverridesFromAParentPack.isEmpty()) {
+            return;
+        }
+        // The nearest parent pack that delivers each file to the receiving pack now, at its current version.
+        Map<String, ItemSource> parentPackThatDeliversEachFileNow = itemOverrideQueryService.getInheritedSources(
+                organizationId, receivingPackId);
+        // The overridden files the parent pack changed or removed since the release.
+        List<RebaseConflict> overriddenFilesTheParentPackChanged = selectOverriddenFilesTheParentPackChangedSinceTheRelease(
+                organizationId, filesTheReceivingPackOverridesFromAParentPack, proposedFiles,
+                parentPackThatDeliversEachFileNow);
+        // A proposal whose overridden files all stand as the release delivered them passes.
+        if (overriddenFilesTheParentPackChanged.isEmpty()) {
+            return;
+        }
+        // Refuse as for any other file changed meanwhile, with the changed files as conflicts.
+        Map<String, Object> errorValues = new HashMap<>();
+        errorValues.put(DeliveryConstant.FIELD_CURRENT_VERSION_ID, null);
+        errorValues.put(DeliveryConstant.FIELD_CONFLICTS, overriddenFilesTheParentPackChanged);
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                DeliveryExceptionLogConstant.PROPOSAL_PARENT_PACK_CHANGED_OVERRIDDEN_FILES,
+                receivingPackId, organizationId, overriddenFilesTheParentPackChanged.size());
+        throw new ConflictException(ExceptionDomainKayaError.VERSION_REBASE_REQUIRED, errorValues);
+    }
+
     /** The paths named more than once, sorted, so the refusal reads the same on every run. */
     private static Set<String> selectFilesProposedMoreThanOnce(List<ProposalFileRequest> files) {
         Set<String> filesSeen = new HashSet<>();
@@ -387,5 +449,47 @@ public class DeliveryValidator {
             filesOfThePack.add(proposedFile.getKey());
         }
         return filesEachPackReceives;
+    }
+
+    /**
+     * The conflict of each overridden file the nearest parent pack no longer delivers as the release
+     * did, named by the path the checkout holds. The proposal removes or modifies the file; the parent
+     * pack modified it, or removed it when no parent pack delivers the file any more.
+     */
+    private List<RebaseConflict> selectOverriddenFilesTheParentPackChangedSinceTheRelease(UUID organizationId,
+                                                                                         Map<String, ReleaseEntry> filesTheReceivingPackOverridesFromAParentPack,
+                                                                                         List<ProposalFileRequest> proposedFiles,
+                                                                                         Map<String, ItemSource> parentPackThatDeliversEachFileNow) {
+        List<RebaseConflict> overriddenFilesTheParentPackChanged = new ArrayList<>();
+        // Look at every proposed file in the order it was proposed.
+        for (ProposalFileRequest file : proposedFiles) {
+            ReleaseEntry deliveredByTheParentPack = filesTheReceivingPackOverridesFromAParentPack.get(file.path());
+            // A file the receiving pack does not override has no parent pack file to compare.
+            if (deliveredByTheParentPack == null) {
+                continue;
+            }
+            String item = PathRules.itemOf(file.path());
+            ItemSource parentPackNow = parentPackThatDeliversEachFileNow.get(item);
+            FileChange parentPackChange;
+            // No parent pack delivers the file any more: it was removed; the same file passes; else it changed.
+            if (parentPackNow == null) {
+                parentPackChange = FileChange.DELETED;
+            } else if (itemOverrideQueryService.isItemUnchanged(organizationId, deliveredByTheParentPack.versionId(),
+                    parentPackNow.versionId(), item)) {
+                continue;
+            } else {
+                parentPackChange = FileChange.MODIFIED;
+            }
+            FileChange proposedChange;
+            // The proposal removes the file or changes it.
+            if (file.removes()) {
+                proposedChange = FileChange.DELETED;
+            } else {
+                proposedChange = FileChange.MODIFIED;
+            }
+            overriddenFilesTheParentPackChanged.add(deliveryMapper.toConflict(deliveredByTheParentPack.path(),
+                    proposedChange, parentPackChange));
+        }
+        return overriddenFilesTheParentPackChanged;
     }
 }
