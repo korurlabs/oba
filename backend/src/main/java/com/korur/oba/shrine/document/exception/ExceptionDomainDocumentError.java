@@ -12,7 +12,8 @@ import com.korur.oba.dojo.exception.enums.ExceptionDomainError;
 
 /**
  * Domain-specific error codes for documents and document templates (DOC): the designed HTML
- * files of an organization and the PDFs rendered from them.
+ * files of an organization and the PDFs rendered from them, and the folders that file the
+ * documents.
  *
  * Codes are namespaced by ExceptionCategory: DOC_NOT_* for not-found, DOC_STA_* for a state
  * that refuses the action, DOC_VAL_* for a request that breaks a rule. Numeric suffixes are
@@ -24,6 +25,7 @@ public enum ExceptionDomainDocumentError implements ExceptionDomainError {
     // Also the answer for a template of another organization, so an id reveals nothing to another tenant.
     NOT_DOCUMENT_TEMPLATE_FOUND("DOC_NOT_001", "Document template not found.", ExceptionCategory.NOT),
     NOT_DOCUMENT_FOUND("DOC_NOT_002", "Document not found.", ExceptionCategory.NOT),
+    NOT_DOCUMENT_FOLDER_FOUND("DOC_NOT_003", "Document folder not found.", ExceptionCategory.NOT),
 
     // ── State (DOC_STA) ─────────────────────────────────────────────────────
     STA_DOCUMENT_TEMPLATE_NAME_TAKEN("DOC_STA_001",
@@ -31,6 +33,12 @@ public enum ExceptionDomainDocumentError implements ExceptionDomainError {
     // A SIGNATURE template holds other content than the rest, so its files would no longer fit the new type.
     STA_DOCUMENT_TEMPLATE_TYPE_LOCKED("DOC_STA_002",
             "A template with files can not change into or out of the type SIGNATURE.", ExceptionCategory.STA),
+    // Folder names are unique among the folders of one parent, case ignored, as at the root.
+    STA_DOCUMENT_FOLDER_NAME_TAKEN("DOC_STA_003",
+            "The parent folder already has a folder with this name.", ExceptionCategory.STA),
+    // A folder is deleted only when empty, so no document or subfolder is lost with it.
+    STA_DOCUMENT_FOLDER_NOT_EMPTY("DOC_STA_004",
+            "The folder still holds folders or documents.", ExceptionCategory.STA),
 
     // ── Validation (DOC_VAL) ────────────────────────────────────────────────
     VAL_FILE_NOT_HTML_OR_PDF("DOC_VAL_001", "The file is not the HTML or PDF file it should be.", ExceptionCategory.VAL),
@@ -39,7 +47,10 @@ public enum ExceptionDomainDocumentError implements ExceptionDomainError {
     VAL_DOCUMENT_OTHER_RELATION("DOC_VAL_004", "The mail belongs to another relation than the document.",
             ExceptionCategory.VAL),
     VAL_SIGNATURE_HTML_REFUSED("DOC_VAL_005",
-            "The signature HTML has no signature table.", ExceptionCategory.VAL);
+            "The signature HTML has no signature table.", ExceptionCategory.VAL),
+    // Moving a folder into itself or below one of its own subfolders would make a cycle.
+    VAL_DOCUMENT_FOLDER_MOVE_INTO_OWN_SUBTREE("DOC_VAL_006",
+            "A folder can not be moved into itself or one of its own subfolders.", ExceptionCategory.VAL);
 
     private final String code;
     private final String message;
