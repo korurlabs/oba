@@ -40,30 +40,3 @@ export const SECTION_SLUGS: readonly SectionSlug[] = SECTION_GROUPS.flatMap((gro
 export function isSectionSlug(value: string): value is SectionSlug {
   return (SECTION_SLUGS as readonly string[]).includes(value);
 }
-
-/**
- * The title a section's root page gets when an admin sets the section up, in
- * both content locales. Page content is bilingual whatever the interface
- * language is, so these are written out here instead of read from the
- * messages of the viewer's locale.
- */
-export const SECTION_ROOT_TITLES: Record<SectionSlug, { TR: string; EN: string }> = {
-  isms: { TR: "BGYS", EN: "ISMS" },
-  suppliers: { TR: "Tedarikçi", EN: "Supplier" },
-  assets: { TR: "Varlık", EN: "Asset" },
-  risks: { TR: "Risk", EN: "Risk" },
-  access: { TR: "Erişim", EN: "Access" },
-  expirations: { TR: "Süre bitişi", EN: "Expiration" },
-  controls: { TR: "Kontrol", EN: "Control" },
-  policies: { TR: "Politika", EN: "Policy" },
-  evidence: { TR: "Kanıt", EN: "Evidence" },
-  audits: { TR: "Tetkik", EN: "Audit" },
-  "management-reviews": { TR: "Yönetimin gözden geçirmesi", EN: "Management review" },
-  protection: { TR: "Koruma", EN: "Protection" },
-  infrastructure: { TR: "Altyapı", EN: "Infrastructure" },
-  monitoring: { TR: "İzleme", EN: "Monitoring" },
-  guides: { TR: "Rehber", EN: "Guide" },
-  recommendations: { TR: "Öneri", EN: "Recommendation" },
-  laws: { TR: "Yasa", EN: "Law" },
-  incentives: { TR: "Teşvik", EN: "Incentive" },
-};
