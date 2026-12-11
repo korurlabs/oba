@@ -679,7 +679,9 @@
       "newFolder": "Yeni klasör",
       "actions": {
         "menu": "{name} için işlemler",
-        "rename": "Yeniden adlandır"
+        "rename": "Yeniden adlandır",
+        "move": "Taşı",
+        "moveToFolder": "Klasöre taşı"
       },
       "toast": {
         "created": "Klasör oluşturuldu",
@@ -704,6 +706,16 @@
           "nameMax": "Ad en fazla 100 karakter olabilir",
           "nameSlash": "Ad / veya \\ içeremez"
         }
+      },
+      "picker": {
+        "title": "Taşı: {name}",
+        "folderDescription": "Taşınacağı klasörü seçin. Alt klasörleri ve belgeleri de birlikte taşınır.",
+        "documentDescription": "Belgenin konacağı klasörü seçin.",
+        "label": "Hedef klasör",
+        "current": "Şu anki konum",
+        "confirm": "Buraya taşı",
+        "loading": "Klasörler yükleniyor...",
+        "loadError": "Klasörler yüklenemedi"
       }
     }
   },
