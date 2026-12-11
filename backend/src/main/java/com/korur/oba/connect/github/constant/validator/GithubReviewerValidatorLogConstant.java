@@ -18,4 +18,6 @@ public final class GithubReviewerValidatorLogConstant {
             "GitHub review refused: the repository name is not \"owner/name\". Repository: {}";
     public static final String REVIEW_RESPONSE_INCOMPLETE =
             "GitHub answered the review request without an ID. Repository: {}, Number: {}, Head: {}";
+    public static final String AUTO_MERGE_REFUSED =
+            "GitHub did not turn on auto-merge. Repository: {}, Number: {}, Head: {}, Answer: {}";
 }

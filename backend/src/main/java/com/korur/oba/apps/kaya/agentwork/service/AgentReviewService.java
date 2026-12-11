@@ -12,8 +12,8 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentReviewResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * Command service for the reviews the reviewer agent posts on pull requests. Nothing is stored: GitHub holds the
- * review.
+ * Command service for the reviews the reviewer agent posts on pull requests. GitHub holds the review; after an
+ * approval of an agent's pull request that Kaya has cleared, GitHub's auto-merge is turned on as well.
  */
 public interface AgentReviewService {
 
@@ -25,10 +25,18 @@ public interface AgentReviewService {
      * organization, the pull request and that it is open, the author's membership, the head.
      * Nothing is posted unless every check passes.
      *
+     * After GitHub accepted an approval, GitHub's auto-merge is turned on for the approved head when the pull
+     * request is an agent's pull request that Kaya has cleared, as
+     * {@link com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator#isClearedForAutoMerge} decides: Kaya
+     * knows the run that opened it and that run is not the reviewer agent's own, Kaya read the approved head, none of
+     * its guards flagged the pull request, it merges into the default branch, and it is small enough to merge without
+     * a person.
+     * Its outcome is part of the answer and never fails the post.
+     *
      * @param user    the caller, the reviewer agent through its machine token
      * @param request the repository, the pull request number, the head the review was written on, the event and
      *                the text
-     * @return the review GitHub stored
+     * @return the review GitHub stored, with what became of auto-merge
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException
      *         AGW_REVIEW_NOT_REVIEWER_AGENT for any caller but the reviewer agent; AGW_REVIEW_AUTHOR_NOT_MEMBER for
      *         a pull request whose author is no active member of the agent's organization

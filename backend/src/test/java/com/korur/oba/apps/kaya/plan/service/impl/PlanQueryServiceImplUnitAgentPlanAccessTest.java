@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -31,6 +32,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.service.AgentChatInputQueryService;
+import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.identity.mock_data.IdentityMocks;
@@ -49,6 +51,7 @@ import com.korur.oba.apps.kaya.plan.mapper.PlanMapper;
 import com.korur.oba.apps.kaya.plan.repository.PlanFeedbackRepository;
 import com.korur.oba.apps.kaya.plan.repository.PlanRepository;
 import com.korur.oba.apps.kaya.plan.repository.PlanVersionRepository;
+import com.korur.oba.apps.kaya.plan.validator.PlanValidator;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.session.service.SessionQueryService;
 import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
@@ -109,7 +112,8 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
         planQueryService = new PlanQueryServiceImpl(planRepository, planVersionRepository, planFeedbackRepository,
                 sessionQueryService, kayaUserQueryService, repositoryQueryService, packQueryService,
                 organizationAccessQueryService, userAccessHelper, deliveryProposalProperties, planMapper,
-                new LoggingService(), new SortResolver(new LoggingService()), agentTicketReader, agentChatInputQueryService);
+                new LoggingService(), new SortResolver(new LoggingService()), agentTicketReader, agentChatInputQueryService,
+                new PlanValidator(planVersionRepository, new LoggingService()), mock(AgentReviewValidator.class));
         organization = IdentityMocks.organization(OrganizationStatus.ACTIVE);
         reader = IdentityMocks.user("ada@example.com");
     }

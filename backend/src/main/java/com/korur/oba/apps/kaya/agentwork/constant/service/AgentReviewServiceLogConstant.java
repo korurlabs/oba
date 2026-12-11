@@ -12,5 +12,9 @@ public final class AgentReviewServiceLogConstant {
     public static final String REVIEW_POSTING =
             "Posting an agent review: agentUserId={}, repository={}, number={}, event={}, headSha={}";
     public static final String REVIEW_POSTED =
-            "Agent review posted: agentUserId={}, repository={}, number={}, event={}, reviewId={}, state={}";
+            "Agent review posted: agentUserId={}, repository={}, number={}, event={}, reviewId={}, state={}, "
+                    + "autoMerge={}";
+    public static final String AUTO_MERGE_FAILED =
+            "Auto-merge of an approved agent pull request was not turned on; the review stays posted: repository={}, "
+                    + "number={}, headSha={}";
 }

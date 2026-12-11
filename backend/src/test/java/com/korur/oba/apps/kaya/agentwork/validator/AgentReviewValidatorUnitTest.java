@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -28,11 +29,14 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
+import com.korur.oba.connect.github.dto.event.GithubDeliveryContext;
+import com.korur.oba.connect.github.dto.event.GithubPullRequestEvent;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
@@ -68,6 +72,7 @@ class AgentReviewValidatorUnitTest {
     private LoggingService loggingService;
 
     private final UUID reviewerAgentId = UUID.randomUUID();
+    private final UUID openingAgentId = UUID.randomUUID();
     private final UUID organizationId = UUID.randomUUID();
     private AgentReviewProperties properties;
     private AgentReviewValidator validator;
@@ -92,14 +97,49 @@ class AgentReviewValidatorUnitTest {
     private static GithubPullRequestPayload pullRequest(GithubPullRequestState state, String authorLogin) {
         return new GithubPullRequestPayload(NUMBER, "Build", state, authorLogin, "MEMBER",
                 Instant.parse("2026-12-10T08:00:00Z"), "https://github.com/korurlabs/oba/pull/42", "feat/x", "main",
-                HEAD_SHA, REPOSITORY, null, "main");
+                HEAD_SHA, REPOSITORY, null, "main", null, null, null);
     }
 
     /** An open pull request as GitHub reports it, opened by the given login with the given association. */
     private static GithubPullRequestPayload pullRequestOpenedBy(String authorLogin, String authorAssociation) {
         return new GithubPullRequestPayload(NUMBER, "Build", GithubPullRequestState.OPEN, authorLogin,
                 authorAssociation, Instant.parse("2026-12-10T08:00:00Z"), "https://github.com/korurlabs/oba/pull/42",
-                "feat/x", "main", HEAD_SHA, REPOSITORY, null, "main");
+                "feat/x", "main", HEAD_SHA, REPOSITORY, null, "main", null, null, null);
+    }
+
+    /**
+     * A small open pull request at the head, merging into the base branch of a repository with that default branch.
+     */
+    private static GithubPullRequestPayload pullRequestInto(String baseRef, String defaultBranch) {
+        return new GithubPullRequestPayload(NUMBER, "Build", GithubPullRequestState.OPEN, AUTHOR_LOGIN, "MEMBER",
+                Instant.parse("2026-12-10T08:00:00Z"), "https://github.com/korurlabs/oba/pull/42", "feat/x", baseRef,
+                HEAD_SHA, REPOSITORY, null, defaultBranch, null, 120, 30);
+    }
+
+    /** An open pull request at the head into main, the default branch, with the lines GitHub counted for it. */
+    private static GithubPullRequestPayload pullRequestIntoMainChanging(Integer additions, Integer deletions) {
+        return new GithubPullRequestPayload(NUMBER, "Build", GithubPullRequestState.OPEN, AUTHOR_LOGIN, "MEMBER",
+                Instant.parse("2026-12-10T08:00:00Z"), "https://github.com/korurlabs/oba/pull/42", "feat/x", "main",
+                HEAD_SHA, REPOSITORY, null, "main", null, additions, deletions);
+    }
+
+    /** The row Kaya keeps for an agent run's pull request, with the head it last read and no guard finding. */
+    private static AgentPullRequest anAgentPullRequestAt(String recordedHeadSha) {
+        return AgentPullRequest.builder().repositoryFullName(REPOSITORY).number(NUMBER).headSha(recordedHeadSha)
+                .build();
+    }
+
+    /** A pull request delivery of the action in the repository, opened by the author's login as a MEMBER. */
+    private GithubPullRequestEvent aDelivery(String action, String repository, String baseRef, Boolean draft,
+                                             String headRepository) {
+        return new GithubPullRequestEvent(new GithubDeliveryContext(organizationId, "delivery-1", action, repository,
+                AUTHOR_LOGIN, "User"), NUMBER, HEAD_SHA, "feat/x", baseRef, AUTHOR_LOGIN, false, null, "main", draft,
+                "MEMBER", headRepository);
+    }
+
+    /** A delivery of the action for a ready pull request into main, the default branch, from the same repository. */
+    private GithubPullRequestEvent aReadyDelivery(String action) {
+        return aDelivery(action, REPOSITORY, "main", false, REPOSITORY);
     }
 
     /** A membership holding the author's GitHub login. */
@@ -226,6 +266,35 @@ class AgentReviewValidatorUnitTest {
 
             // Act and Assert: the repository is refused.
             assertThrows(ValidationException.class, () -> validator.ensureRepositoryListed(REPOSITORY));
+        }
+    }
+
+    @Nested
+    @DisplayName("Telling whether a repository is on the review list")
+    class IsRepositoryListed {
+
+        /** A webhook delivery names the repository as GitHub spells it, which may differ in case from the list. */
+        @Test
+        @DisplayName("A listed repository in another case is listed")
+        void listedInAnotherCase_isTrue() {
+            // Act and Assert: the repository in lower case is found on the list.
+            assertThat(validator.isRepositoryListed(REPOSITORY)).isTrue();
+        }
+
+        /** A repository off the list is not listed, and nothing is refused, since a delivery has nobody to answer. */
+        @Test
+        @DisplayName("A repository off the list is not listed")
+        void notListed_isFalse() {
+            // Act and Assert: another repository is not on the list.
+            assertThat(validator.isRepositoryListed("korurlabs/other")).isFalse();
+        }
+
+        /** A plan that names no repository any more is on no list, so no reviewer is asked for it. */
+        @Test
+        @DisplayName("No repository is not listed")
+        void noRepository_isFalse() {
+            // Act and Assert: a missing repository is not on the list.
+            assertThat(validator.isRepositoryListed(null)).isFalse();
         }
     }
 
@@ -425,6 +494,321 @@ class AgentReviewValidatorUnitTest {
 
             // Assert: no member was looked up.
             verifyNoInteractions(organizationMemberQueryService);
+        }
+    }
+
+    @Nested
+    @DisplayName("Telling whether a pull request's author is an active member")
+    class IsAuthorAnActiveMember {
+
+        /** The same rule as before a review is posted, answered as a yes or no for a webhook delivery. */
+        @Test
+        @DisplayName("An active member with a history in the repository is an active member")
+        void activeMemberWithHistory_isTrue() {
+            // Arrange: the author's login is on an active membership.
+            when(organizationMemberQueryService.findMemberByGithubLogin(organizationId, AUTHOR_LOGIN))
+                    .thenReturn(Optional.of(member(OrganizationMemberRole.MEMBER, OrganizationMemberStatus.ACTIVE)));
+
+            // Act and Assert: the author counts.
+            assertThat(validator.isAuthorAnActiveMember(AUTHOR_LOGIN, "MEMBER", organizationId)).isTrue();
+        }
+
+        /** An outsider is no member. */
+        @Test
+        @DisplayName("An author on no membership is not an active member")
+        void outsider_isFalse() {
+            // Arrange: no membership holds the login.
+            when(organizationMemberQueryService.findMemberByGithubLogin(organizationId, AUTHOR_LOGIN))
+                    .thenReturn(Optional.empty());
+
+            // Act and Assert: the author does not count.
+            assertThat(validator.isAuthorAnActiveMember(AUTHOR_LOGIN, "MEMBER", organizationId)).isFalse();
+        }
+
+        /** A delivery that names no association shows no history with the repository. */
+        @Test
+        @DisplayName("An author without an association is not an active member, without a lookup")
+        void withoutAssociation_isFalseWithoutLookup() {
+            // Act and Assert: the author does not count.
+            assertThat(validator.isAuthorAnActiveMember(AUTHOR_LOGIN, null, organizationId)).isFalse();
+
+            // Assert: no member was looked up.
+            verifyNoInteractions(organizationMemberQueryService);
+        }
+    }
+
+    @Nested
+    @DisplayName("Telling whether a pull request delivery wants the reviewer agent's review")
+    class IsPullRequestReviewWanted {
+
+        /** Each of these actions brings a head the reviewer agent has not reviewed yet. */
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"opened", "synchronize", "ready_for_review", "reopened"})
+        @DisplayName("A ready pull request into the default branch of a listed repository by an active member wants a "
+                + "review")
+        void readyPullRequestOfAnActiveMember_wantsAReview(String action) {
+            // Arrange: the author's login is on an active membership.
+            when(organizationMemberQueryService.findMemberByGithubLogin(organizationId, AUTHOR_LOGIN))
+                    .thenReturn(Optional.of(member(OrganizationMemberRole.MEMBER, OrganizationMemberStatus.ACTIVE)));
+
+            // Act and Assert: the delivery wants a review.
+            assertThat(validator.isPullRequestReviewWanted(aReadyDelivery(action), reviewerAgentId)).isTrue();
+        }
+
+        /** A closed pull request brings no head to review. */
+        @Test
+        @DisplayName("A closed pull request wants no review, without a member lookup")
+        void closedAction_wantsNoReview() {
+            // Act and Assert: the closing delivery wants no review.
+            assertThat(validator.isPullRequestReviewWanted(aReadyDelivery("closed"), reviewerAgentId)).isFalse();
+
+            // Assert: no member was looked up.
+            verifyNoInteractions(organizationMemberQueryService);
+        }
+
+        /** A draft is not ready; ready_for_review asks for a review when it is. */
+        @Test
+        @DisplayName("A draft pull request wants no review, without a member lookup")
+        void draft_wantsNoReview() {
+            // Act and Assert: an opened draft wants no review.
+            assertThat(validator.isPullRequestReviewWanted(aDelivery("opened", REPOSITORY, "main", true, REPOSITORY),
+                    reviewerAgentId)).isFalse();
+
+            // Assert: no member was looked up.
+            verifyNoInteractions(organizationMemberQueryService);
+        }
+
+        /** Nothing says a pull request without the draft flag is ready, so it counts as a draft. */
+        @Test
+        @DisplayName("A pull request without a draft flag wants no review, without a member lookup")
+        void unknownDraftState_wantsNoReview() {
+            // Act and Assert: a pull request opened without the flag wants no review.
+            assertThat(validator.isPullRequestReviewWanted(aDelivery("opened", REPOSITORY, "main", null, REPOSITORY),
+                    reviewerAgentId)).isFalse();
+
+            // Assert: no member was looked up.
+            verifyNoInteractions(organizationMemberQueryService);
+        }
+
+        /** Only the default branch's rules make the approval count. */
+        @Test
+        @DisplayName("A pull request into another branch wants no review, without a member lookup")
+        void anotherBase_wantsNoReview() {
+            // Act and Assert: a pull request into a release branch wants no review.
+            assertThat(validator.isPullRequestReviewWanted(
+                    aDelivery("opened", REPOSITORY, "release/1.0", false, REPOSITORY), reviewerAgentId)).isFalse();
+
+            // Assert: no member was looked up.
+            verifyNoInteractions(organizationMemberQueryService);
+        }
+
+        /** A fork owner's pushes must not use up the reviewer's hourly fires; a deleted fork names no repository. */
+        @ParameterizedTest(name = "head in {0}")
+        @NullSource
+        @ValueSource(strings = {"outsider/oba"})
+        @DisplayName("A pull request whose head lives in a fork, or in a deleted fork, wants no review, without a "
+                + "member lookup")
+        void headInAnotherRepository_wantsNoReview(String headRepository) {
+            // Act and Assert: a pull request from a fork wants no review.
+            assertThat(validator.isPullRequestReviewWanted(
+                    aDelivery("opened", REPOSITORY, "main", false, headRepository), reviewerAgentId)).isFalse();
+
+            // Assert: no member was looked up.
+            verifyNoInteractions(organizationMemberQueryService);
+        }
+
+        /** Without a configured reviewer agent there is nobody to ask. */
+        @Test
+        @DisplayName("Without a configured reviewer agent no review is wanted, without a member lookup")
+        void noReviewerConfigured_wantsNoReview() {
+            // Act and Assert: with no reviewer agent, the delivery wants no review.
+            assertThat(validator.isPullRequestReviewWanted(aReadyDelivery("opened"), null)).isFalse();
+
+            // Assert: no member was looked up.
+            verifyNoInteractions(organizationMemberQueryService);
+        }
+
+        /** The reviewer agent reviews only the repositories on its list. */
+        @Test
+        @DisplayName("A pull request in a repository off the review list wants no review, without a member lookup")
+        void unlistedRepository_wantsNoReview() {
+            // Act and Assert: a pull request in another repository wants no review.
+            assertThat(validator.isPullRequestReviewWanted(
+                    aDelivery("opened", "korurlabs/other", "main", false, "korurlabs/other"), reviewerAgentId))
+                    .isFalse();
+
+            // Assert: no member was looked up.
+            verifyNoInteractions(organizationMemberQueryService);
+        }
+
+        /** A review is public text in the reviewer account's name, so an outsider's pull request gets none. */
+        @Test
+        @DisplayName("A pull request whose author is no active member wants no review")
+        void nonMemberAuthor_wantsNoReview() {
+            // Arrange: no membership holds the author's login.
+            when(organizationMemberQueryService.findMemberByGithubLogin(organizationId, AUTHOR_LOGIN))
+                    .thenReturn(Optional.empty());
+
+            // Act and Assert: the delivery wants no review.
+            assertThat(validator.isPullRequestReviewWanted(aReadyDelivery("opened"), reviewerAgentId)).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("Telling whether an approved agent pull request may go to auto-merge")
+    class IsClearedForAutoMerge {
+
+        /**
+         * A small pull request whose head Kaya read and none of its guards flagged, into the default branch, may merge
+         * without a person.
+         */
+        @Test
+        @DisplayName("A small pull request into the default branch whose approved head Kaya read and did not flag is "
+                + "cleared")
+        void readAndUnflaggedHeadIntoTheDefaultBranch_isCleared() {
+            // Arrange: Kaya recorded the approved head, in upper case, and flagged nothing.
+            AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA.toUpperCase());
+
+            // Act and Assert: the pull request into main, the default branch, is cleared.
+            assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestInto("main", "main"), HEAD_SHA,
+                    REPOSITORY, openingAgentId)).isTrue();
+        }
+
+        /** A head Kaya has not read yet is one its guards have not checked. */
+        @Test
+        @DisplayName("A pull request whose approved head Kaya has not read yet is not cleared")
+        void headKayaHasNotRead_isNotCleared() {
+            // Arrange: Kaya last recorded an older head.
+            AgentPullRequest agentPullRequest = anAgentPullRequestAt(OLDER_HEAD_SHA);
+
+            // Act and Assert: the approved head is not cleared.
+            assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestInto("main", "main"), HEAD_SHA,
+                    REPOSITORY, openingAgentId)).isFalse();
+        }
+
+        /** A change of agent configuration fails a check run the branch rules do not require. */
+        @Test
+        @DisplayName("A pull request Kaya found changing agent configuration is not cleared")
+        void agentConfigurationChanged_isNotCleared() {
+            // Arrange: Kaya read the approved head, but an earlier head changed agent configuration.
+            AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
+            agentPullRequest.setAgentConfigHeadSha(OLDER_HEAD_SHA);
+
+            // Act and Assert: the pull request is not cleared.
+            assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestInto("main", "main"), HEAD_SHA,
+                    REPOSITORY, openingAgentId)).isFalse();
+        }
+
+        /** A push Kaya did not allow fails a check run the branch rules do not require. */
+        @Test
+        @DisplayName("A pull request that got a push Kaya did not allow is not cleared")
+        void pushNotAllowed_isNotCleared() {
+            // Arrange: Kaya read the approved head, but a head came without an allowance.
+            AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
+            agentPullRequest.setUncheckedPushHeadSha(HEAD_SHA);
+
+            // Act and Assert: the pull request is not cleared.
+            assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestInto("main", "main"), HEAD_SHA,
+                    REPOSITORY, openingAgentId)).isFalse();
+        }
+
+        /** A head Kaya could not check may hide what its guards look for. */
+        @Test
+        @DisplayName("A pull request with a head Kaya could not check is not cleared")
+        void headNotChecked_isNotCleared() {
+            // Arrange: Kaya read the approved head, but could not read its changed files.
+            AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
+            agentPullRequest.setNotCheckedHeadSha(HEAD_SHA);
+
+            // Act and Assert: the pull request is not cleared.
+            assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestInto("main", "main"), HEAD_SHA,
+                    REPOSITORY, openingAgentId)).isFalse();
+        }
+
+        /** Only a merge into the default branch ships; a branch GitHub did not name counts as another branch. */
+        @ParameterizedTest(name = "default branch {0}")
+        @NullSource
+        @ValueSource(strings = {"develop"})
+        @DisplayName("A pull request that does not merge into the default branch is not cleared")
+        void baseNotTheDefaultBranch_isNotCleared(String defaultBranch) {
+            // Arrange: Kaya read the approved head and flagged nothing.
+            AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
+
+            // Act and Assert: a pull request into main, which is not the default branch, is not cleared.
+            assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestInto("main", defaultBranch),
+                    HEAD_SHA, REPOSITORY, openingAgentId)).isFalse();
+        }
+
+        /** An agent's pull request as large as the team keeps a pull request reviewable may still merge alone. */
+        @Test
+        @DisplayName("A pull request with exactly 600 added plus deleted lines is cleared")
+        void exactlyTheLineLimit_isCleared() {
+            // Arrange: Kaya read the approved head and flagged nothing.
+            AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
+
+            // Act and Assert: 450 added and 150 deleted lines are cleared.
+            assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestIntoMainChanging(450, 150),
+                    HEAD_SHA, REPOSITORY, openingAgentId)).isTrue();
+        }
+
+        /** An agent's pull request larger than the team keeps a pull request reviewable waits for a person. */
+        @Test
+        @DisplayName("A pull request with 601 added plus deleted lines is not cleared")
+        void oneLineOverTheLimit_isNotCleared() {
+            // Arrange: Kaya read the approved head and flagged nothing.
+            AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
+
+            // Act and Assert: 451 added and 150 deleted lines are not cleared.
+            assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestIntoMainChanging(451, 150),
+                    HEAD_SHA, REPOSITORY, openingAgentId)).isFalse();
+        }
+
+        /** A size GitHub did not give is unknown, and an unknown size is not small. */
+        @Test
+        @DisplayName("A pull request whose added lines GitHub did not count is not cleared")
+        void addedLinesNotCounted_isNotCleared() {
+            // Arrange: Kaya read the approved head and flagged nothing.
+            AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
+
+            // Act and Assert: a pull request without its added lines is not cleared.
+            assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestIntoMainChanging(null, 150),
+                    HEAD_SHA, REPOSITORY, openingAgentId)).isFalse();
+        }
+
+        /** The reviewer agent's approval stands in for a second person, so its own run's work waits for one. */
+        @Test
+        @DisplayName("A pull request the reviewer agent's own run opened is not cleared")
+        void reviewerAgentsOwnRun_isNotCleared() {
+            // Arrange: Kaya read the approved head and flagged nothing.
+            AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
+
+            // Act and Assert: the pull request the reviewer agent's own run opened is not cleared.
+            assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestInto("main", "main"), HEAD_SHA,
+                    REPOSITORY, reviewerAgentId)).isFalse();
+        }
+
+        /** A run Kaya cannot find names no agent, and work of an unknown agent is not cleared. */
+        @Test
+        @DisplayName("A pull request whose run Kaya cannot find is not cleared")
+        void runNotFound_isNotCleared() {
+            // Arrange: Kaya read the approved head and flagged nothing.
+            AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
+
+            // Act and Assert: without the agent of the run that opened it, the pull request is not cleared.
+            assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestInto("main", "main"), HEAD_SHA,
+                    REPOSITORY, null)).isFalse();
+        }
+
+        /** Only the reviewer agent's own work is held back; another agent's run still merges on its approval. */
+        @Test
+        @DisplayName("A pull request another agent's run opened is cleared")
+        void anotherAgentsRun_isCleared() {
+            // Arrange: Kaya read the approved head and flagged nothing.
+            AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
+
+            // Act and Assert: the pull request another agent's run opened is cleared.
+            assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestInto("main", "main"), HEAD_SHA,
+                    REPOSITORY, openingAgentId)).isTrue();
         }
     }
 

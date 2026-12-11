@@ -16,6 +16,7 @@ import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.kaya.plan.dto.request.PlanFeedbackDeliveryQueryRequest;
 import com.korur.oba.apps.kaya.plan.dto.request.PlanQueryRequest;
 import com.korur.oba.apps.kaya.plan.dto.request.PlanSessionPlansQueryRequest;
+import com.korur.oba.apps.kaya.plan.dto.response.AgentPlanReviewResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanDetailResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackDeliveryResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackResponse;
@@ -109,6 +110,24 @@ public interface PlanQueryService {
     PlanVersionDiffResponse getDiff(User user, UUID organizationId, UUID planId, int number);
 
     /**
+     * One version of an AGENT plan as the reviewer agent reads it before its verdict: the plan text, the ticket it
+     * was written for, the repository it changes, and whether the version is the latest of a plan that is still
+     * OPEN, the only case in which a verdict is taken.
+     *
+     * @param reviewer  the configured reviewer agent, whose organization the plan must belong to
+     * @param planId    the plan
+     * @param versionId the version the review fire named
+     * @return the version with its plan's ticket, repository and review state
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException KAY_AGW_045 when the caller is not the
+     *         configured reviewer agent
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the organization has
+     *         no such plan, the plan is not an AGENT plan, or the plan has no such version
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_AGW_046 when the plan's
+     *         repository is not on the reviewer agent's review list
+     */
+    AgentPlanReviewResponse getAgentPlanReview(User reviewer, UUID planId, UUID versionId);
+
+    /**
      * Resolves a plan within the organization.
      *
      * @param organizationId the organization the plan must belong to
@@ -136,6 +155,17 @@ public interface PlanQueryService {
      * @return the plan, or empty while no run of the ticket submitted one
      */
     Optional<Plan> findAgentPlan(UUID organizationId, UUID ticketId);
+
+    /**
+     * Names the repository a plan changes as GitHub names it, "owner/name", the form of the reviewer agent's review
+     * list.
+     *
+     * @param organizationId the organization of the plan
+     * @param planId         the plan
+     * @return the repository as "owner/name", or null when the organization has no such plan, as after the plan
+     *         was removed with its repository
+     */
+    String findAgentPlanRepository(UUID organizationId, UUID planId);
 
     /**
      * Loads the versions of a plan, oldest first.

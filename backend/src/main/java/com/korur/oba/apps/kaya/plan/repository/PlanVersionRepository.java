@@ -20,6 +20,9 @@ public interface PlanVersionRepository extends JpaRepository<PlanVersion, UUID>,
 
     Optional<PlanVersion> findByPlanIdAndNumber(UUID planId, int number);
 
+    /** A version by its id, only when it belongs to the plan, so an id of another plan's version is not found. */
+    Optional<PlanVersion> findByIdAndPlanId(UUID id, UUID planId);
+
     /** The latest version of a plan, whose hash decides whether a new capture adds a version. */
     Optional<PlanVersion> findFirstByPlanIdOrderByNumberDesc(UUID planId);
 

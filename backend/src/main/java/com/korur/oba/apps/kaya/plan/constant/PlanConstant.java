@@ -77,6 +77,12 @@ public final class PlanConstant {
     public static final String LINE_BOUNDS_ORDER_MESSAGE = "lineEnd must not be before lineStart";
     public static final String LINE_BOUNDS_RANGE_MESSAGE = "The line range ends after the last line of the version";
 
+    // --- The reviewer agent's verdict ---
+    public static final String FIELD_VERSION_ID = "versionId";
+    public static final String PLAN_ID_REQUIRED_MESSAGE = "planId is required";
+    public static final String VERSION_ID_REQUIRED_MESSAGE = "versionId is required";
+    public static final String REVIEWER_COMMENT_SIZE_MESSAGE = "comment must be at most 4000 characters";
+
     // --- Handoffs of a plan's feature ---
     public static final String PLANNING_HANDOFF_FILE = "planning.md";
     public static final String HANDOFF_PATH_SEPARATOR = "/";

@@ -29,4 +29,6 @@ public final class PlanControllerResponseConstant {
     public static final String RESPONSE_FEEDBACK_ACKNOWLEDGED = "Plan feedback acknowledged successfully";
     public static final String RESPONSE_SESSION_PLANS_RETRIEVED = "Session plans retrieved successfully";
     public static final String RESPONSE_SESSION_APPROVAL_RECORDED = "Plan approval recorded successfully";
+    public static final String RESPONSE_AGENT_PLAN_REVIEW_RETRIEVED = "Agent plan version retrieved successfully";
+    public static final String RESPONSE_AGENT_PLAN_REVIEW_RECORDED = "Agent plan verdict recorded successfully";
 }
