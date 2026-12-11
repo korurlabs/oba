@@ -16,4 +16,8 @@ public final class DocumentFolderControllerLogConstant {
     public static final String FOLDER_CREATE_COMPLETED = "Create document folder request completed: folder {}";
     public static final String FOLDER_RENAME_REQUEST = "Received request to rename document folder {}";
     public static final String FOLDER_RENAME_COMPLETED = "Rename document folder request completed: folder {}";
+    public static final String FOLDER_MOVE_REQUEST = "Received request to move document folder {} under parent {}";
+    public static final String FOLDER_MOVE_COMPLETED = "Move document folder request completed: folder {}";
+    public static final String FOLDER_DELETE_REQUEST = "Received request to delete document folder {}";
+    public static final String FOLDER_DELETE_COMPLETED = "Delete document folder request completed: folder {}";
 }

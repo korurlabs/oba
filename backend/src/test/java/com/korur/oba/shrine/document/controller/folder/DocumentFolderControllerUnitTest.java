@@ -10,7 +10,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -31,6 +33,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
 import com.korur.oba.shrine.document.constant.controller.folder.DocumentFolderControllerResponseConstant;
 import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderCreateRequest;
+import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderMoveRequest;
 import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderRenameRequest;
 import com.korur.oba.shrine.document.dto.response.folder.DocumentFolderResponse;
 import com.korur.oba.shrine.document.service.folder.DocumentFolderService;
@@ -123,6 +126,42 @@ class DocumentFolderControllerUnitTest {
             assertThat(access).isNotNull();
             assertThat(access.value()).isEqualTo(OrganizationMemberRole.MEMBER);
         }
+
+        @Test
+        @DisplayName("Move is a PATCH on /{folderId}/parent that needs the MEMBER role, so a GUEST is refused")
+        void moveHandler_isAPatchForMembersAndUp() throws NoSuchMethodException {
+            // Arrange
+            Method handler = DocumentFolderController.class.getMethod("moveDocumentFolder", User.class, UUID.class,
+                    UUID.class, DocumentFolderMoveRequest.class);
+
+            // Act
+            RequiredUserAccess access = handler.getAnnotation(RequiredUserAccess.class);
+
+            // Assert
+            PatchMapping mapping = handler.getAnnotation(PatchMapping.class);
+            assertThat(mapping).isNotNull();
+            assertThat(mapping.value()).containsExactly("/{folderId}/parent");
+            assertThat(access).isNotNull();
+            assertThat(access.value()).isEqualTo(OrganizationMemberRole.MEMBER);
+        }
+
+        @Test
+        @DisplayName("Delete is a DELETE on /{folderId} that needs the MEMBER role, so a GUEST is refused")
+        void deleteHandler_isADeleteForMembersAndUp() throws NoSuchMethodException {
+            // Arrange
+            Method handler = DocumentFolderController.class.getMethod("deleteDocumentFolder", User.class, UUID.class,
+                    UUID.class);
+
+            // Act
+            RequiredUserAccess access = handler.getAnnotation(RequiredUserAccess.class);
+
+            // Assert
+            DeleteMapping mapping = handler.getAnnotation(DeleteMapping.class);
+            assertThat(mapping).isNotNull();
+            assertThat(mapping.value()).containsExactly("/{folderId}");
+            assertThat(access).isNotNull();
+            assertThat(access.value()).isEqualTo(OrganizationMemberRole.MEMBER);
+        }
     }
 
     @Nested
@@ -199,6 +238,53 @@ class DocumentFolderControllerUnitTest {
             assertThat(response.getBody().message())
                     .isEqualTo(DocumentFolderControllerResponseConstant.RESPONSE_FOLDER_RENAMED);
             assertThat(response.getBody().data()).isSameAs(folder);
+        }
+    }
+
+    @Nested
+    @DisplayName("Move a document folder")
+    class MoveDocumentFolder {
+
+        @Test
+        @DisplayName("The moved folder is returned with 200 and the moved message")
+        void moveDocumentFolder_delegatesAndReturns200() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            DocumentFolderMoveRequest request = new DocumentFolderMoveRequest(UUID.randomUUID());
+            DocumentFolderResponse folder = DocumentFolderResponse.builder().id(folderId).name("Contracts").build();
+            when(documentFolderService.move(organizationId, user, folderId, request)).thenReturn(folder);
+
+            // Act
+            ResponseEntity<CustomResponse<DocumentFolderResponse>> response =
+                    controller.moveDocumentFolder(user, organizationId, folderId, request);
+
+            // Assert
+            verify(documentFolderService).move(organizationId, user, folderId, request);
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(response.getBody().message())
+                    .isEqualTo(DocumentFolderControllerResponseConstant.RESPONSE_FOLDER_MOVED);
+            assertThat(response.getBody().data()).isSameAs(folder);
+        }
+    }
+
+    @Nested
+    @DisplayName("Delete a document folder")
+    class DeleteDocumentFolder {
+
+        @Test
+        @DisplayName("A deleted folder answers 204 with no body")
+        void deleteDocumentFolder_delegatesAndReturns204() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+
+            // Act
+            ResponseEntity<CustomResponse<Void>> response =
+                    controller.deleteDocumentFolder(user, organizationId, folderId);
+
+            // Assert
+            verify(documentFolderService).delete(organizationId, user, folderId);
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+            assertThat(response.getBody()).isNull();
         }
     }
 }
