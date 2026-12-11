@@ -73,6 +73,29 @@ public class DocumentFolderMapper {
         return responses;
     }
 
+    /**
+     * Maps one folder to its response, as a create or rename answers it.
+     *
+     * @param folder        the folder, saved and flushed, so updatedAt is set
+     * @param documentCount the number of documents filed directly in it, from the caller's count query
+     * @return the response
+     */
+    public DocumentFolderResponse toResponse(DocumentFolder folder, long documentCount) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentFolderServiceLogConstant.MAPPING_FOLDER,
+                folder.getId());
+
+        // The display name of the user who changed the folder last
+        Map<UUID, String> editorNames = findDisplayNames(List.of(folder.getUpdatedById()));
+
+        // The response, built as in the list
+        List<DocumentFolderResponse> responses = buildResponses(List.of(folder),
+                Map.of(folder.getId(), documentCount), editorNames);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentFolderServiceLogConstant.FOLDER_MAPPED,
+                folder.getId());
+        return responses.getFirst();
+    }
+
     private List<UUID> selectEditorIds(List<DocumentFolder> folders) {
         Set<UUID> editorIds = new LinkedHashSet<>();
         for (DocumentFolder folder : folders) {

@@ -222,4 +222,67 @@ class DocumentFolderMapperUnitTest {
             verifyNoInteractions(userQueryService);
         }
     }
+
+    @Nested
+    @DisplayName("Map one folder to its response")
+    class ToResponse {
+
+        @Test
+        @DisplayName("Every field and the given document count reach the response")
+        void savedFolder_mapsEveryFieldAndTheCount() {
+            // Arrange
+            UUID editorId = UUID.randomUUID();
+            UUID parentId = UUID.randomUUID();
+            Instant updatedAt = Instant.parse("2026-12-11T10:00:00Z");
+            DocumentFolder folder = folder("Contracts", parentId, editorId, updatedAt);
+            when(userQueryService.getUserEntitiesByIds(anyList()))
+                    .thenReturn(List.of(user(editorId, "ada@example.com", "Ada", "Lovelace")));
+
+            // Act
+            DocumentFolderResponse response = mapper.toResponse(folder, 4L);
+
+            // Assert
+            assertThat(response.id()).isEqualTo(folder.getId());
+            assertThat(response.parentId()).isEqualTo(parentId);
+            assertThat(response.name()).isEqualTo("Contracts");
+            assertThat(response.documentCount()).isEqualTo(4L);
+            assertThat(response.updatedAt()).isEqualTo(updatedAt);
+            assertThat(response.updatedBy().id()).isEqualTo(editorId);
+            assertThat(response.updatedBy().displayName()).isEqualTo("Ada Lovelace");
+        }
+
+        @Test
+        @DisplayName("A new folder at the root has no parent and counts zero")
+        void newRootFolder_hasNullParentAndZeroCount() {
+            // Arrange
+            UUID editorId = UUID.randomUUID();
+            DocumentFolder folder = folder("Archive", null, editorId, Instant.now());
+            when(userQueryService.getUserEntitiesByIds(anyList()))
+                    .thenReturn(List.of(user(editorId, "ada@example.com", "Ada", "Lovelace")));
+
+            // Act
+            DocumentFolderResponse response = mapper.toResponse(folder, 0L);
+
+            // Assert
+            assertThat(response.parentId()).isNull();
+            assertThat(response.documentCount()).isZero();
+        }
+
+        @Test
+        @DisplayName("The last editor is looked up once, and shown by email when the profile has no name")
+        void editorWithoutName_isShownByEmail() {
+            // Arrange
+            UUID editorId = UUID.randomUUID();
+            DocumentFolder folder = folder("Archive", null, editorId, Instant.now());
+            when(userQueryService.getUserEntitiesByIds(anyList()))
+                    .thenReturn(List.of(user(editorId, "ada@example.com", null, null)));
+
+            // Act
+            DocumentFolderResponse response = mapper.toResponse(folder, 1L);
+
+            // Assert
+            assertThat(response.updatedBy().displayName()).isEqualTo("ada@example.com");
+            verify(userQueryService, times(1)).getUserEntitiesByIds(anyList());
+        }
+    }
 }

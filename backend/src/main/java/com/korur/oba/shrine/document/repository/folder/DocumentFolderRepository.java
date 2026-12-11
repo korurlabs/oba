@@ -63,4 +63,42 @@ public interface DocumentFolderRepository extends JpaRepository<DocumentFolder, 
             GROUP BY d.folder_id
             """, nativeQuery = true)
     List<DocumentFolderCountProjection> countDocumentsPerFolder(@Param("organizationId") UUID organizationId);
+
+    /**
+     * Counts the documents filed directly in one folder of the organization. Native for the same
+     * reason as {@link #countDocumentsPerFolder}.
+     *
+     * @param organizationId the organization of the request
+     * @param folderId       the folder
+     * @return the number of documents in it, subfolders not counted
+     */
+    @Query(value = """
+            SELECT COUNT(*) FROM shrine.documents d
+            WHERE d.organization_id = :organizationId AND d.folder_id = :folderId
+            """, nativeQuery = true)
+    long countDocumentsInFolder(@Param("organizationId") UUID organizationId, @Param("folderId") UUID folderId);
+
+    /**
+     * Whether a folder under the parent has the name, case ignored. A null parent reads the root
+     * level, because Spring Data turns a null argument into IS NULL.
+     *
+     * @param organizationId the organization of the request
+     * @param parentId       the parent, or null for the root level
+     * @param name           the trimmed name
+     * @return true when a sibling has the name
+     */
+    boolean existsByOrganizationIdAndParentIdAndNameIgnoreCase(UUID organizationId, UUID parentId, String name);
+
+    /**
+     * Whether a folder under the parent other than the given one has the name, case ignored, so a
+     * folder may keep its own name or change only its case.
+     *
+     * @param organizationId the organization of the request
+     * @param parentId       the parent, or null for the root level
+     * @param name           the trimmed name
+     * @param id             the folder that may hold the name
+     * @return true when another sibling has the name
+     */
+    boolean existsByOrganizationIdAndParentIdAndNameIgnoreCaseAndIdNot(UUID organizationId, UUID parentId,
+                                                                      String name, UUID id);
 }

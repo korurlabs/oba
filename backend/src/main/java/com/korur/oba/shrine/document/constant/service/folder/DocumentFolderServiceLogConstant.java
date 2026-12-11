@@ -14,6 +14,8 @@ public final class DocumentFolderServiceLogConstant {
     public static final String FOLDERS_LISTED = "Listed {} document folders";
     public static final String READING_FOLDER = "Reading document folder {}";
     public static final String FOLDER_READ = "Read document folder {}";
+    public static final String MAPPING_FOLDER = "Mapping document folder {}";
+    public static final String FOLDER_MAPPED = "Mapped document folder {}";
     public static final String MAPPING_FOLDERS = "Mapping {} document folders";
     public static final String FOLDERS_MAPPED = "Mapped {} document folders";
 }
