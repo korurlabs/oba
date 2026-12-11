@@ -11,7 +11,10 @@
     "collapse": "{name} sayfalarını gizle",
     "addChild": "Alt sayfa ekle: {name}",
     "newChildName": "Yeni sayfanın adı",
-    "newChildNameMax": "Ad en fazla 200 karakter olabilir."
+    "newChildNameMax": "Ad en fazla 200 karakter olabilir.",
+    "spacesLoading": "Alanlar yükleniyor",
+    "spacesLoadError": "Alanlar yüklenemedi.",
+    "spacesEmpty": "Henüz gösterilecek alan yok."
   },
   "errors": {
     "somethingWentWrong": "Bir şeyler yanlış gitti",

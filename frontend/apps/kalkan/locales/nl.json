@@ -11,7 +11,10 @@
     "collapse": "Pagina's van {name} verbergen",
     "addChild": "Pagina toevoegen onder {name}",
     "newChildName": "Naam van de nieuwe pagina",
-    "newChildNameMax": "De naam mag hoogstens 200 tekens lang zijn."
+    "newChildNameMax": "De naam mag hoogstens 200 tekens lang zijn.",
+    "spacesLoading": "De ruimtes worden geladen",
+    "spacesLoadError": "De ruimtes konden niet worden geladen.",
+    "spacesEmpty": "Nog geen ruimte om te tonen."
   },
   "errors": {
     "somethingWentWrong": "Er is iets misgegaan",

@@ -11,7 +11,10 @@
     "collapse": "Hide the pages of {name}",
     "addChild": "Add a page under {name}",
     "newChildName": "Name of the new page",
-    "newChildNameMax": "The name can be at most 200 characters."
+    "newChildNameMax": "The name can be at most 200 characters.",
+    "spacesLoading": "Loading the spaces",
+    "spacesLoadError": "The spaces could not be loaded.",
+    "spacesEmpty": "No space to show yet."
   },
   "errors": {
     "somethingWentWrong": "Something went wrong",

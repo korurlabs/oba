@@ -8,12 +8,13 @@ import en from "@/locales/en.json";
 import type { PageCreateRequest, PageListItem } from "@/features/pages/schemas";
 
 // The page tree, the user's role in the organization, the create hook and the
-// router are stand-ins. The hook records each request in `calls` and reports
-// success. The menu, the role checks, its tree nodes and field, the sidebar
+// router are stand-ins. The create hook records each request in `calls` and
+// reports success; the tree's refetch records itself there too. The menu, the role checks, its tree nodes and field, the sidebar
 // primitives and the messages are real.
 type Role = "OWNER" | "ADMIN" | "MEMBER" | "GUEST";
 
 let tree: PageListItem[] | undefined;
+let treeFailed: boolean;
 let role: Role;
 let calls: string[];
 let pushed: string[];
@@ -25,7 +26,13 @@ const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation"))
 
 mock.module("@/features/pages/hooks/use-pages", () => ({
   ...actualPages,
-  usePageTree: () => ({ data: tree ? { data: tree } : undefined }),
+  usePageTree: () => ({
+    data: tree ? { data: tree } : undefined,
+    isError: treeFailed,
+    refetch: async () => {
+      calls.push("refetch tree");
+    },
+  }),
   useCreatePage: () => ({
     isPending: false,
     mutate: (
@@ -139,6 +146,7 @@ const nameField = (screen: Screen) => screen.byAttribute("aria-label", en.sideba
 
 beforeEach(() => {
   tree = fullTree();
+  treeFailed = false;
   role = "MEMBER";
   calls = [];
   pushed = [];
@@ -287,18 +295,42 @@ describe("KalkanMenu", () => {
     expect(html).not.toContain("Page first");
   });
 
-  test("shows only Overview while the tree loads", () => {
+  test("shows Overview and skeleton rows while the tree loads", () => {
     tree = undefined;
     const html = markup();
     expect(html).toContain(">Overview<");
-    expect(count(html, "<li")).toBe(1);
+    expect(html).toContain(`aria-busy="true" aria-label="${en.sidebar.spacesLoading}"`);
+    expect(count(html, "animate-pulse")).toBe(3);
+    expect(html).not.toContain(en.sidebar.spacesEmpty);
+  });
+
+  test("says the spaces failed to load and retries the tree on request", async () => {
+    tree = undefined;
+    treeFailed = true;
+    const screen = await renderLive(menu("/isms"));
+    expect(screen.text()).toContain(en.sidebar.spacesLoadError);
+    expect(screen.byAttribute("role", "alert")).toHaveLength(1);
+    expect(screen.text()).not.toContain(en.sidebar.spacesEmpty);
+
+    const retry = screen.byText(en.errors.tryAgain);
+    expect(retry).not.toBeNull();
+    await retry?.click();
+    expect(calls).toEqual(["refetch tree"]);
+  });
+
+  test("keeps the loaded spaces in view when a refetch fails", () => {
+    treeFailed = true;
+    const html = markup();
+    expect(html).toContain("<span>ISMS</span>");
+    expect(html).not.toContain(en.sidebar.spacesLoadError);
   });
 
   for (const admin of ["MEMBER", "OWNER"] as const) {
-    test(`shows only Overview to an organization ${admin} who sees no space`, () => {
+    test(`tells an organization ${admin} who sees no space that there is none`, () => {
       role = admin;
       tree = [];
       const html = markup();
+      expect(html).toContain(en.sidebar.spacesEmpty);
       expect(count(html, "<li")).toBe(1);
       expect(count(html, "Add a page under")).toBe(0);
     });
