@@ -44,6 +44,7 @@ import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
 import com.korur.oba.shrine.document.dto.internal.StoredDocumentFilesInternal;
 import com.korur.oba.shrine.document.dto.request.document.DocumentCreateRequest;
 import com.korur.oba.shrine.document.dto.request.document.DocumentUpdateRequest;
+import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderAssignRequest;
 import com.korur.oba.shrine.document.entity.folder.DocumentFolder;
 import com.korur.oba.shrine.document.entity.document.Document;
 import com.korur.oba.shrine.document.entity.template.DocumentTemplate;
@@ -397,6 +398,133 @@ class DocumentServiceImplUnitTest {
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainDocumentError.NOT_DOCUMENT_FOUND.getCode());
             verifyNoInteractions(resourceAccessQueryService);
+        }
+    }
+
+    @Nested
+    class AssignFolder {
+
+        @Test
+        void folderOfTheOrganization_filesTheDocumentAndRecordsTheCallerAsLastEditor() {
+            // Arrange
+            Document document = stored("https://blob/a.html", "https://blob/a.pdf");
+            UUID folderId = UUID.randomUUID();
+            when(documentFolderQueryService.getEntity(organizationId, folderId))
+                    .thenReturn(DocumentFolder.builder().id(folderId).build());
+            savesWhatItIsGiven();
+
+            // Act
+            service.assignFolder(organizationId, user, documentId, new DocumentFolderAssignRequest(folderId));
+
+            // Assert
+            assertThat(document.getFolderId()).isEqualTo(folderId);
+            assertThat(document.getUpdatedById()).isEqualTo(user.getId());
+            verify(documentRepository).saveAndFlush(document);
+            verify(documentMapperHelper).toDetailResponse(organizationId, document);
+        }
+
+        @Test
+        void checksWriteOnTheOwnerBeforeReadingTheFolder() {
+            // Arrange
+            stored("https://blob/a.html", "https://blob/a.pdf");
+            UUID folderId = UUID.randomUUID();
+            when(documentFolderQueryService.getEntity(organizationId, folderId))
+                    .thenReturn(DocumentFolder.builder().id(folderId).build());
+            savesWhatItIsGiven();
+
+            // Act
+            service.assignFolder(organizationId, user, documentId, new DocumentFolderAssignRequest(folderId));
+
+            // Assert
+            InOrder order = inOrder(resourceAccessQueryService, documentFolderQueryService);
+            order.verify(resourceAccessQueryService).verifyResourceAccess(user, organizationId,
+                    ResourceAccessType.RELATION, relationId, ResourceAccessAction.WRITE);
+            order.verify(documentFolderQueryService).getEntity(organizationId, folderId);
+        }
+
+        @Test
+        void withoutFolder_filesTheDocumentAtTheRootWithoutAFolderLookup() {
+            // Arrange
+            Document document = stored("https://blob/a.html", "https://blob/a.pdf");
+            document.setFolderId(UUID.randomUUID());
+            savesWhatItIsGiven();
+
+            // Act
+            service.assignFolder(organizationId, user, documentId, new DocumentFolderAssignRequest(null));
+
+            // Assert
+            assertThat(document.getFolderId()).isNull();
+            assertThat(document.getUpdatedById()).isEqualTo(user.getId());
+            verifyNoInteractions(documentFolderQueryService);
+        }
+
+        @Test
+        void sameFolderAgain_stillSavesTheDocument() {
+            // Arrange
+            Document document = stored("https://blob/a.html", "https://blob/a.pdf");
+            UUID folderId = UUID.randomUUID();
+            document.setFolderId(folderId);
+            when(documentFolderQueryService.getEntity(organizationId, folderId))
+                    .thenReturn(DocumentFolder.builder().id(folderId).build());
+            savesWhatItIsGiven();
+
+            // Act
+            service.assignFolder(organizationId, user, documentId, new DocumentFolderAssignRequest(folderId));
+
+            // Assert
+            assertThat(document.getFolderId()).isEqualTo(folderId);
+            verify(documentRepository).saveAndFlush(document);
+        }
+
+        @Test
+        void documentOfAnotherOrganization_throwsNotFoundAndReadsNothingElse() {
+            // Arrange
+            when(documentRepository.findByIdAndOrganizationId(documentId, organizationId)).thenReturn(Optional.empty());
+
+            // Act and assert
+            assertThatThrownBy(() -> service.assignFolder(organizationId, user, documentId,
+                    new DocumentFolderAssignRequest(UUID.randomUUID())))
+                    .isInstanceOf(NotFoundException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainDocumentError.NOT_DOCUMENT_FOUND.getCode());
+            verifyNoInteractions(resourceAccessQueryService, documentFolderQueryService);
+            verify(documentRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        void callerWithoutWriteOnTheOwner_isRefusedAndTheDocumentStaysWhereItIs() {
+            // Arrange
+            Document document = stored("https://blob/a.html", "https://blob/a.pdf");
+            UUID oldFolderId = UUID.randomUUID();
+            document.setFolderId(oldFolderId);
+            doThrow(new ForbiddenException()).when(resourceAccessQueryService).verifyResourceAccess(user,
+                    organizationId, ResourceAccessType.RELATION, relationId, ResourceAccessAction.WRITE);
+
+            // Act and assert
+            assertThatThrownBy(() -> service.assignFolder(organizationId, user, documentId,
+                    new DocumentFolderAssignRequest(UUID.randomUUID())))
+                    .isInstanceOf(ForbiddenException.class);
+            assertThat(document.getFolderId()).isEqualTo(oldFolderId);
+            verifyNoInteractions(documentFolderQueryService);
+            verify(documentRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        void folderOfAnotherOrganization_throwsNotFoundAndTheDocumentStaysWhereItIs() {
+            // Arrange
+            Document document = stored("https://blob/a.html", "https://blob/a.pdf");
+            UUID folderId = UUID.randomUUID();
+            when(documentFolderQueryService.getEntity(organizationId, folderId))
+                    .thenThrow(new NotFoundException(ExceptionDomainDocumentError.NOT_DOCUMENT_FOLDER_FOUND));
+
+            // Act and assert
+            assertThatThrownBy(() -> service.assignFolder(organizationId, user, documentId,
+                    new DocumentFolderAssignRequest(folderId)))
+                    .isInstanceOf(NotFoundException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainDocumentError.NOT_DOCUMENT_FOLDER_FOUND.getCode());
+            assertThat(document.getFolderId()).isNull();
+            verify(documentRepository, never()).saveAndFlush(any());
         }
     }
 

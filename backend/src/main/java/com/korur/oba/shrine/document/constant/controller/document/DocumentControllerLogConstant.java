@@ -30,4 +30,7 @@ public final class DocumentControllerLogConstant {
 
     public static final String DOCUMENT_ATTACH_REQUEST = "Received request to attach document";
     public static final String DOCUMENT_ATTACH_COMPLETED = "Attach document request completed";
+
+    public static final String DOCUMENT_FOLDER_REQUEST = "Received request to file document in folder";
+    public static final String DOCUMENT_FOLDER_COMPLETED = "File document in folder request completed";
 }

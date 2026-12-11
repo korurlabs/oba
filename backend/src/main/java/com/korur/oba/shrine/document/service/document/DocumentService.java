@@ -11,6 +11,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.shrine.document.dto.request.document.DocumentCreateRequest;
 import com.korur.oba.shrine.document.dto.request.document.DocumentUpdateRequest;
+import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderAssignRequest;
 import com.korur.oba.shrine.document.dto.response.document.DocumentDetailResponse;
 import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
 import com.korur.oba.shrine.identity.entity.User;
@@ -69,6 +70,24 @@ public interface DocumentService {
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DOC_NOT_002 or LGE_NOT_001
      */
     DocumentDetailResponse update(UUID organizationId, User user, UUID documentId, DocumentUpdateRequest request);
+
+    /**
+     * Files a document in a folder of the organization, or at the root of the library when the
+     * request names no folder. Filing changes the document, so it needs WRITE on the owner, as an
+     * update does, and records the caller as last editor.
+     *
+     * @param organizationId the organization from the checked request header
+     * @param user           the caller, recorded as last editor
+     * @param documentId     the document
+     * @param request        the folder, or null for the root
+     * @return the updated document
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DOC_NOT_002 for the document or
+     *         DOC_NOT_003 for the folder, also when either belongs to another organization
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException when the caller may not write the
+     *         owner (APP_SEC_001, ORG_SEC_003)
+     */
+    DocumentDetailResponse assignFolder(UUID organizationId, User user, UUID documentId,
+                                        DocumentFolderAssignRequest request);
 
     /**
      * Replaces both files of a document and deletes the old blobs afterwards. Snapshots made

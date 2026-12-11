@@ -28,6 +28,7 @@ import com.korur.oba.shrine.document.constant.common.DocumentFileConstant;
 import com.korur.oba.shrine.document.dto.internal.StoredDocumentFilesInternal;
 import com.korur.oba.shrine.document.dto.request.document.DocumentCreateRequest;
 import com.korur.oba.shrine.document.dto.request.document.DocumentUpdateRequest;
+import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderAssignRequest;
 import com.korur.oba.shrine.document.dto.response.document.DocumentDetailResponse;
 import com.korur.oba.shrine.document.entity.document.Document;
 import com.korur.oba.shrine.document.entity.template.DocumentTemplate;
@@ -152,6 +153,40 @@ public class DocumentServiceImpl implements DocumentService {
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DOCUMENT_UPDATED, documentId, organizationId, user.getId());
 
+        return documentMapperHelper.toDetailResponse(organizationId, document);
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * Steps: the document, WRITE on its owner, the folder within the organization, then the new
+     * folder and last editor. Filing it where it already is still saves, so the answer is the same.
+     */
+    @Override
+    @Transactional
+    public DocumentDetailResponse assignFolder(UUID organizationId, User user, UUID documentId,
+                                               DocumentFolderAssignRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ASSIGNING_FOLDER, documentId, request.folderId());
+
+        // The document, only when it belongs to the organization
+        Document document = documentValidator.ensureDocumentExists(organizationId, documentId);
+
+        // Filing changes the document, so the caller needs WRITE on its owner, as for an update
+        verifyOwner(user, organizationId, document.getEntityType(), document.getEntityId(),
+                ResourceAccessAction.WRITE);
+
+        // The folder must be one of the organization; no folder files the document at the root
+        verifyFolder(organizationId, request.folderId());
+
+        // File it and record the caller as last editor
+        document.setFolderId(request.folderId());
+        document.setUpdatedById(user.getId());
+
+        // Flushed here so the response carries the new last-change time
+        document = documentRepository.saveAndFlush(document);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, FOLDER_ASSIGNED, documentId, request.folderId(),
+                user.getId());
         return documentMapperHelper.toDetailResponse(organizationId, document);
     }
 

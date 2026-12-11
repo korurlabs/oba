@@ -11,6 +11,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -32,6 +33,8 @@ import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
 import com.korur.oba.shrine.document.constant.controller.document.DocumentControllerResponseConstant;
 import com.korur.oba.shrine.document.dto.request.document.DocumentAttachRequest;
 import com.korur.oba.shrine.document.dto.request.document.DocumentQueryRequest;
+import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderAssignRequest;
+import com.korur.oba.shrine.document.dto.response.document.DocumentDetailResponse;
 import com.korur.oba.shrine.document.dto.response.document.DocumentListResponse;
 import com.korur.oba.shrine.document.service.document.DocumentQueryService;
 import com.korur.oba.shrine.document.service.document.DocumentService;
@@ -72,7 +75,7 @@ class DocumentControllerUnitTest {
         // Assert
         assertThat(handlers).extracting(Method::getName).containsExactlyInAnyOrder("listDocuments",
                 "createDocument", "getDocument", "updateDocument", "replaceDocumentFiles", "deleteDocument",
-                "attachDocument");
+                "attachDocument", "assignDocumentFolder");
         assertThat(handlers).allSatisfy(method -> {
             assertThat(method.isAnnotationPresent(PreAuthorize.class)).isFalse();
             RequiredUserAccess access = method.getAnnotation(RequiredUserAccess.class);
@@ -124,6 +127,35 @@ class DocumentControllerUnitTest {
         assertThat(response.getBody().message())
                 .isEqualTo(DocumentControllerResponseConstant.RESPONSE_DOCUMENT_ATTACHED);
         assertThat(response.getBody().data()).isSameAs(attachment);
+    }
+
+    @Test
+    void assignDocumentFolder_isAPatchOnTheDocumentFolderPath() throws NoSuchMethodException {
+        // Act
+        Method handler = DocumentController.class.getMethod("assignDocumentFolder", User.class, UUID.class,
+                UUID.class, DocumentFolderAssignRequest.class);
+
+        // Assert
+        assertThat(handler.getAnnotation(PatchMapping.class).value()).containsExactly("/{documentId}/folder");
+    }
+
+    @Test
+    void assignDocumentFolder_delegatesWithTheFolderAndReturns200() {
+        // Arrange
+        UUID documentId = UUID.randomUUID();
+        DocumentFolderAssignRequest request = new DocumentFolderAssignRequest(UUID.randomUUID());
+        DocumentDetailResponse detail = mock(DocumentDetailResponse.class);
+        when(documentService.assignFolder(organizationId, user, documentId, request)).thenReturn(detail);
+
+        // Act
+        ResponseEntity<CustomResponse<DocumentDetailResponse>> response = controller.assignDocumentFolder(user,
+                organizationId, documentId, request);
+
+        // Assert
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().message())
+                .isEqualTo(DocumentControllerResponseConstant.RESPONSE_DOCUMENT_FOLDER_ASSIGNED);
+        assertThat(response.getBody().data()).isSameAs(detail);
     }
 
     @Test

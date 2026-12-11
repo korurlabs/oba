@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -48,6 +49,7 @@ import com.korur.oba.shrine.document.dto.request.document.DocumentAttachRequest;
 import com.korur.oba.shrine.document.dto.request.document.DocumentCreateRequest;
 import com.korur.oba.shrine.document.dto.request.document.DocumentQueryRequest;
 import com.korur.oba.shrine.document.dto.request.document.DocumentUpdateRequest;
+import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderAssignRequest;
 import com.korur.oba.shrine.document.dto.response.document.DocumentDetailResponse;
 import com.korur.oba.shrine.document.dto.response.document.DocumentListResponse;
 import com.korur.oba.shrine.document.service.document.DocumentQueryService;
@@ -259,6 +261,47 @@ public class DocumentController {
                 DocumentControllerLogConstant.DOCUMENT_UPDATE_COMPLETED);
 
         return ResponseUtil.ok(DocumentControllerResponseConstant.RESPONSE_DOCUMENT_UPDATED, response);
+    }
+
+    /**
+     * Files a document in a folder, or at the root of the library.
+     *
+     * Delegates to {@link DocumentService#assignFolder}.
+     *
+     * @param user           the authenticated user, recorded as last editor
+     * @param organizationId the organization from the X-Organization-ID header
+     * @param documentId     the document
+     * @param request        the folder, or null for the root
+     * @return 200 with the updated {@link DocumentDetailResponse}
+     */
+    @PatchMapping("/{documentId}/folder")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "File document in folder",
+            description = "Files the document in the folder folderId of the organization, or at the root of the "
+                    + "library when folderId is null. Needs WRITE on the owner.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "No write access to the owner (APP_SEC_001, "
+                    + "ORG_SEC_003), or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "404", description = "Document (DOC_NOT_002) or folder (DOC_NOT_003) not "
+                    + "found or of another organization"),
+            @ApiResponse(responseCode = "422", description = "Invalid request body (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<DocumentDetailResponse>> assignDocumentFolder(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID documentId,
+            @RequestBody @Valid DocumentFolderAssignRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DocumentControllerLogConstant.DOCUMENT_FOLDER_REQUEST);
+
+        DocumentDetailResponse response = documentService.assignFolder(organizationId, user, documentId, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                DocumentControllerLogConstant.DOCUMENT_FOLDER_COMPLETED);
+
+        return ResponseUtil.ok(DocumentControllerResponseConstant.RESPONSE_DOCUMENT_FOLDER_ASSIGNED, response);
     }
 
     /**
