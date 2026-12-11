@@ -1,0 +1,42 @@
+package com.korur.oba.shrine.document.service.folder;
+
+// 1. Framework-level
+
+// 2. Third-party
+
+// 3. Java SDK
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderCreateRequest;
+import com.korur.oba.shrine.document.dto.response.folder.DocumentFolderResponse;
+import com.korur.oba.shrine.identity.entity.User;
+
+/**
+ * Write side of document folders. Every method runs in one read-write transaction and first
+ * checks Otak access: the role and app that writing a relation needs, because folders file the
+ * documents of relations and have no grants of their own. The organization comes from the checked
+ * X-Organization-ID header, and every folder is read within it, so a folder of another
+ * organization answers 404 like a missing one. Names are stored trimmed and are unique among
+ * their siblings, case ignored.
+ *
+ * Reads live in {@link DocumentFolderQueryService}.
+ */
+public interface DocumentFolderService {
+
+    /**
+     * Creates a folder at the root of the library, or under the given parent. The caller is
+     * recorded as creator and last editor.
+     *
+     * @param organizationId the organization from the checked request header
+     * @param user           the caller
+     * @param request        the name and the optional parent
+     * @return the new folder, with no documents
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException without the role or Otak access
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DOC_NOT_003 when the
+     *         organization has no folder with the parent id
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException DOC_STA_003 when a
+     *         sibling has the name, case ignored
+     */
+    DocumentFolderResponse create(UUID organizationId, User user, DocumentFolderCreateRequest request);
+}

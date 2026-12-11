@@ -1,0 +1,242 @@
+package com.korur.oba.shrine.document.service.folder.impl;
+
+// 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
+import org.mockito.InOrder;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+// 3. Java SDK
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.access.enums.App;
+import com.korur.oba.shrine.access.enums.ResourceAccessAction;
+import com.korur.oba.shrine.access.enums.ResourceAccessType;
+import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderCreateRequest;
+import com.korur.oba.shrine.document.dto.response.folder.DocumentFolderResponse;
+import com.korur.oba.shrine.document.entity.folder.DocumentFolder;
+import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
+import com.korur.oba.shrine.document.mapper.folder.DocumentFolderMapper;
+import com.korur.oba.shrine.document.repository.folder.DocumentFolderRepository;
+import com.korur.oba.shrine.document.validator.folder.DocumentFolderValidator;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.service.OrganizationAccessService;
+
+@ExtendWith(MockitoExtension.class)
+class DocumentFolderServiceImplUnitTest {
+
+    private final UUID organizationId = UUID.randomUUID();
+
+    @Mock
+    private DocumentFolderRepository documentFolderRepository;
+
+    @Mock
+    private DocumentFolderValidator documentFolderValidator;
+
+    @Mock
+    private DocumentFolderMapper documentFolderMapper;
+
+    @Mock
+    private OrganizationAccessService organizationAccessService;
+
+    @Mock
+    private LoggingService loggingService;
+
+    @Captor
+    private ArgumentCaptor<DocumentFolder> folderCaptor;
+
+    private DocumentFolderServiceImpl service;
+
+    private User user;
+
+    @BeforeEach
+    void setUp() {
+        service = new DocumentFolderServiceImpl(documentFolderRepository, documentFolderValidator,
+                documentFolderMapper, organizationAccessService, loggingService);
+        user = User.builder().build();
+        user.setId(UUID.randomUUID());
+    }
+
+    private DocumentFolder savedFolder(UUID id, UUID parentId, String name) {
+        DocumentFolder folder = DocumentFolder.builder()
+                .organizationId(organizationId)
+                .parentId(parentId)
+                .name(name)
+                .createdById(user.getId())
+                .updatedById(user.getId())
+                .build();
+        folder.setId(id);
+        return folder;
+    }
+
+    private void expectSaveReturnsArgument() {
+        when(documentFolderRepository.saveAndFlush(any(DocumentFolder.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+    }
+
+    @Nested
+    @DisplayName("Create a folder")
+    class Create {
+
+        @Test
+        @DisplayName("Writing a folder needs the role that writing a relation needs, with Otak access")
+        void create_checksOtakWriteAccess() {
+            // Arrange
+            expectSaveReturnsArgument();
+
+            // Act
+            service.create(organizationId, user, new DocumentFolderCreateRequest("Contracts", null));
+
+            // Assert
+            verify(organizationAccessService).verifyOrganizationAccess(organizationId, user.getId(),
+                    ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.WRITE), App.OTAK);
+        }
+
+        @Test
+        @DisplayName("Without Otak write access nothing is read or written")
+        void accessRefused_touchesNothing() {
+            // Arrange
+            when(organizationAccessService.verifyOrganizationAccess(organizationId, user.getId(),
+                    ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.WRITE), App.OTAK))
+                    .thenThrow(mock(ForbiddenException.class));
+
+            // Act and assert
+            assertThatThrownBy(() -> service.create(organizationId, user,
+                    new DocumentFolderCreateRequest("Contracts", null))).isInstanceOf(ForbiddenException.class);
+            verifyNoInteractions(documentFolderRepository, documentFolderValidator, documentFolderMapper);
+        }
+
+        @Test
+        @DisplayName("A folder at the root skips the parent check and is saved trimmed with the caller as creator")
+        void rootFolder_savedTrimmedWithCaller() {
+            // Arrange
+            expectSaveReturnsArgument();
+
+            // Act
+            service.create(organizationId, user, new DocumentFolderCreateRequest("  Contracts  ", null));
+
+            // Assert
+            verify(documentFolderValidator, never()).ensureFolderExists(any(), any());
+            verify(documentFolderValidator).ensureNameFree(organizationId, null, "Contracts", null);
+            verify(documentFolderRepository).saveAndFlush(folderCaptor.capture());
+            DocumentFolder saved = folderCaptor.getValue();
+            assertThat(saved.getName()).isEqualTo("Contracts");
+            assertThat(saved.getOrganizationId()).isEqualTo(organizationId);
+            assertThat(saved.getParentId()).isNull();
+            assertThat(saved.getCreatedById()).isEqualTo(user.getId());
+            assertThat(saved.getUpdatedById()).isEqualTo(user.getId());
+        }
+
+        @Test
+        @DisplayName("A folder under a parent checks the parent first, then the name among its children")
+        void folderUnderParent_checksParentThenName() {
+            // Arrange
+            UUID parentId = UUID.randomUUID();
+            expectSaveReturnsArgument();
+
+            // Act
+            service.create(organizationId, user, new DocumentFolderCreateRequest("2026", parentId));
+
+            // Assert
+            InOrder order = inOrder(documentFolderValidator, documentFolderRepository);
+            order.verify(documentFolderValidator).ensureFolderExists(organizationId, parentId);
+            order.verify(documentFolderValidator).ensureNameFree(organizationId, parentId, "2026", null);
+            order.verify(documentFolderRepository).saveAndFlush(folderCaptor.capture());
+            assertThat(folderCaptor.getValue().getParentId()).isEqualTo(parentId);
+        }
+
+        @Test
+        @DisplayName("A missing or foreign parent answers DOC_NOT_003 and saves nothing")
+        void parentMissing_throwsNotFoundAndSavesNothing() {
+            // Arrange
+            UUID parentId = UUID.randomUUID();
+            when(documentFolderValidator.ensureFolderExists(organizationId, parentId))
+                    .thenThrow(new NotFoundException(ExceptionDomainDocumentError.NOT_DOCUMENT_FOLDER_FOUND));
+
+            // Act and assert
+            assertThatThrownBy(() -> service.create(organizationId, user,
+                    new DocumentFolderCreateRequest("2026", parentId))).isInstanceOf(NotFoundException.class);
+            verify(documentFolderRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        @DisplayName("A name a sibling holds answers DOC_STA_003 and saves nothing")
+        void nameTaken_throwsConflictAndSavesNothing() {
+            // Arrange
+            doThrow(new ConflictException(ExceptionDomainDocumentError.STA_DOCUMENT_FOLDER_NAME_TAKEN))
+                    .when(documentFolderValidator).ensureNameFree(organizationId, null, "Contracts", null);
+
+            // Act and assert
+            assertThatThrownBy(() -> service.create(organizationId, user,
+                    new DocumentFolderCreateRequest("Contracts", null))).isInstanceOf(ConflictException.class);
+            verify(documentFolderRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        @DisplayName("A name race that the unique index stops answers DOC_STA_003")
+        void nameRaceOnSave_throwsConflict() {
+            // Arrange
+            DataIntegrityViolationException failure = new DataIntegrityViolationException("duplicate");
+            when(documentFolderRepository.saveAndFlush(any(DocumentFolder.class))).thenThrow(failure);
+            doThrow(new ConflictException(ExceptionDomainDocumentError.STA_DOCUMENT_FOLDER_NAME_TAKEN))
+                    .when(documentFolderValidator).ensureNameFreeOnSave(failure, organizationId, null);
+
+            // Act and assert
+            assertThatThrownBy(() -> service.create(organizationId, user,
+                    new DocumentFolderCreateRequest("Contracts", null))).isInstanceOf(ConflictException.class);
+        }
+
+        @Test
+        @DisplayName("Any other integrity failure of the save is re-thrown")
+        void otherIntegrityFailure_isRethrown() {
+            // Arrange
+            DataIntegrityViolationException failure = new DataIntegrityViolationException("fk");
+            when(documentFolderRepository.saveAndFlush(any(DocumentFolder.class))).thenThrow(failure);
+
+            // Act and assert
+            assertThatThrownBy(() -> service.create(organizationId, user,
+                    new DocumentFolderCreateRequest("Contracts", null))).isSameAs(failure);
+        }
+
+        @Test
+        @DisplayName("The response is the mapped saved folder with a document count of zero")
+        void create_returnsMappedFolderWithZeroDocuments() {
+            // Arrange
+            DocumentFolder saved = savedFolder(UUID.randomUUID(), null, "Contracts");
+            when(documentFolderRepository.saveAndFlush(any(DocumentFolder.class))).thenReturn(saved);
+            DocumentFolderResponse response = DocumentFolderResponse.builder().name("Contracts").build();
+            when(documentFolderMapper.toResponse(saved, 0L)).thenReturn(response);
+
+            // Act
+            DocumentFolderResponse created = service.create(organizationId, user,
+                    new DocumentFolderCreateRequest("Contracts", null));
+
+            // Assert
+            assertThat(created).isSameAs(response);
+            verify(documentFolderRepository, never()).countDocumentsInFolder(any(), any());
+        }
+    }
+}
