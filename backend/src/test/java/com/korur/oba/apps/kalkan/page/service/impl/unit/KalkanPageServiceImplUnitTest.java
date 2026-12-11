@@ -38,6 +38,7 @@ import com.korur.oba.apps.kalkan.page.repository.KalkanPageRevisionRepository;
 import com.korur.oba.apps.kalkan.page.repository.KalkanPageTranslationRepository;
 import com.korur.oba.apps.kalkan.page.service.KalkanPageQueryService;
 import com.korur.oba.apps.kalkan.page.service.impl.KalkanPageServiceImpl;
+import com.korur.oba.apps.kalkan.page.validator.KalkanPageValidator;
 import com.korur.oba.apps.kalkan.permission.enums.KalkanLevel;
 import com.korur.oba.apps.kalkan.permission.service.KalkanAccessQueryService;
 import com.korur.oba.apps.kalkan.permission.service.KalkanPermissionService;
@@ -97,9 +98,11 @@ class KalkanPageServiceImplUnitTest {
 
     @BeforeEach
     void setUp() {
+        KalkanPageMapperHelper mapperHelper = new KalkanPageMapperHelper(userQueryService);
         service = new KalkanPageServiceImpl(kalkanPageRepository, kalkanPageTranslationRepository,
                 kalkanPageRevisionRepository, kalkanPageQueryService, kalkanAccessQueryService,
-                kalkanPermissionService, kalkanPageMapper, new KalkanPageMapperHelper(userQueryService),
+                kalkanPermissionService, kalkanPageMapper, mapperHelper,
+                new KalkanPageValidator(kalkanPageRepository, mapperHelper, loggingService),
                 blobUrlRewriter, loggingService, Clock.fixed(NOW, ZoneOffset.UTC));
         lenient().when(kalkanPageRepository.saveAndFlush(any(KalkanPage.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));

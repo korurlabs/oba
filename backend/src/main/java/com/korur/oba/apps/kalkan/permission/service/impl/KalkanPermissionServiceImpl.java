@@ -99,6 +99,9 @@ public class KalkanPermissionServiceImpl implements KalkanPermissionService {
     @Override
     @Transactional
     public void mergeIntoRoot(User user, KalkanPage formerRoot, KalkanPage targetRoot) {
+        // Record which space joins which, so a later access question can be traced to this move.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, KalkanPagePermissionServiceLogConstant.GRANTS_MERGING,
+                formerRoot.getId(), targetRoot.getId(), user.getId());
         // The grants each side holds today.
         List<KalkanPagePermission> formerGrants =
                 kalkanPagePermissionRepository.findByPage_IdOrderByCreatedAtAsc(formerRoot.getId());

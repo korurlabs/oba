@@ -375,8 +375,10 @@ class KalkanPageControllerIT extends AbstractKalkanIT {
             String deletedId = createdId(admin, lawsId, "old");
             deletePage(admin, deletedId).andExpect(status().isOk());
             User editor = newMember(organization, OrganizationMemberRole.MEMBER);
-            grant(lawsId, member, "VIEW");
-            grant(lawsId, editor, "EDIT");
+            // One call: the endpoint replaces the whole list, so a second grant() would drop the member's VIEW.
+            send(put(PAGES + "/{id}/permissions", lawsId), owner, "[{\"userId\":\"" + admin.getId()
+                    + "\",\"level\":\"MANAGE\"},{\"userId\":\"" + member.getId() + "\",\"level\":\"VIEW\"},"
+                    + "{\"userId\":\"" + editor.getId() + "\",\"level\":\"EDIT\"}]").andExpect(status().isOk());
 
             movePage(admin, lawsId, targetId, 0, 0).andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.rootId").value(targetRootId))

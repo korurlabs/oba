@@ -29,6 +29,7 @@ public final class KalkanPagePermissionServiceLogConstant {
     // --- Writes ---
     public static final String PERMISSIONS_REPLACED = "Replaced the permissions of root {} in organization {} by user {}: {} revoked, {} granted";
     public static final String CREATOR_GRANTED = "Granted MANAGE on new root {} to its creator {}";
+    public static final String GRANTS_MERGING = "Merging the grants of former root {} into root {} by user {}";
     public static final String GRANTS_MERGED = "Merged the grants of former root {} into root {} by user {}: {} revoked, {} granted";
     public static final String PERMISSION_ON_CHILD = "User {} tried to set permissions on non-root page {} in organization {}";
     public static final String INVALID_SUBJECT = "Refused a grant on root {} in organization {}: subject {} {}";
