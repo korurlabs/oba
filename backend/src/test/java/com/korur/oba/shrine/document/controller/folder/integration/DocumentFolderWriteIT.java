@@ -8,6 +8,7 @@ import org.springframework.test.web.servlet.MvcResult;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -19,9 +20,10 @@ import com.korur.oba.apps.otak.support.AbstractOtakDocumentsIT;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
- * Proves, through the real security chain and the database, that POST /document-folders creates
- * folders with a trimmed name that is unique among its siblings with case ignored, and answers 404
- * for a missing or foreign parent and 422 for an invalid name.
+ * Proves, through the real security chain and the database, that POST /document-folders and
+ * PUT /document-folders/{folderId} create and rename folders with a trimmed name that is unique
+ * among its siblings with case ignored, answer 404 for a missing or foreign folder, 422 for an
+ * invalid name, and 403 to a GUEST and to a member without Otak access.
  */
 class DocumentFolderWriteIT extends AbstractOtakDocumentsIT {
 
@@ -53,10 +55,24 @@ class DocumentFolderWriteIT extends AbstractOtakDocumentsIT {
         return "{\"name\":\"" + name + "\",\"parentId\":\"" + parentId + "\"}";
     }
 
+    private String renameBody(String name) {
+        return "{\"name\":\"" + name + "\"}";
+    }
+
     private UUID createFolder(Tenant owner, Person caller, String name, UUID parentId) throws Exception {
         MvcResult result = mockMvc.perform(in(owner, post(FOLDERS_PATH), caller.jwt(), createBody(name, parentId)))
                 .andExpect(status().isCreated()).andReturn();
         return UUID.fromString(read(result, "$.data.id"));
+    }
+
+    private void fileDocumentInFolder(UUID folderId) throws Exception {
+        String legalEntityId = createLegalEntity(tenant, admin, "Korur " + uniqueSuffix().substring(0, 6));
+        String relationId = createRelation(tenant, admin, "Relation " + uniqueSuffix());
+        String body = "{\"entityType\":\"RELATION\",\"entityId\":\"" + relationId + "\",\"legalEntityId\":\""
+                + legalEntityId + "\",\"title\":\"Proposal\",\"type\":\"PROPOSAL\",\"language\":\"EN\"}";
+        String documentId = read(mockMvc.perform(in(tenant, post("/documents"), admin.jwt(), body))
+                .andExpect(status().isCreated()).andReturn(), "$.data.id");
+        jdbcTemplate.update("UPDATE shrine.documents SET folder_id = ? WHERE id = ?::uuid", folderId, documentId);
     }
 
     private String uniqueName(String prefix) {
@@ -226,5 +242,189 @@ class DocumentFolderWriteIT extends AbstractOtakDocumentsIT {
         mockMvc.perform(in(tenant, post(FOLDERS_PATH), admin.jwt(), "{}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
+    }
+
+    // ---- rename ----
+
+    @Test
+    @DisplayName("A member renames a folder; its parent stays and the last editor is the caller")
+    void member_rename_answers200() throws Exception {
+        // Arrange
+        UUID parentId = createFolder(tenant, admin, uniqueName("Parent"), null);
+        UUID folderId = createFolder(tenant, admin, uniqueName("Old"), parentId);
+        String newName = uniqueName("Renamed");
+
+        // Act and assert
+        mockMvc.perform(in(tenant, put(FOLDERS_PATH + "/" + folderId), member.jwt(), renameBody(newName)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("Document folder renamed successfully"))
+                .andExpect(jsonPath("$.data.id").value(folderId.toString()))
+                .andExpect(jsonPath("$.data.name").value(newName))
+                .andExpect(jsonPath("$.data.parentId").value(parentId.toString()))
+                .andExpect(jsonPath("$.data.updatedBy.id").value(member.user().getId().toString()));
+    }
+
+    @Test
+    @DisplayName("A folder may keep its own name")
+    void renameToOwnName_answers200() throws Exception {
+        // Arrange
+        String name = uniqueName("Same");
+        UUID folderId = createFolder(tenant, admin, name, null);
+
+        // Act and assert
+        mockMvc.perform(in(tenant, put(FOLDERS_PATH + "/" + folderId), admin.jwt(), renameBody(name)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value(name));
+    }
+
+    @Test
+    @DisplayName("A folder may change only the case of its name")
+    void renameChangingOnlyCase_answers200() throws Exception {
+        // Arrange
+        String name = uniqueName("Case");
+        UUID folderId = createFolder(tenant, admin, name, null);
+
+        // Act and assert
+        mockMvc.perform(in(tenant, put(FOLDERS_PATH + "/" + folderId), admin.jwt(), renameBody(name.toUpperCase())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value(name.toUpperCase()));
+    }
+
+    @Test
+    @DisplayName("The rename answer carries the direct document count of the folder")
+    void rename_answersCurrentDocumentCount() throws Exception {
+        // Arrange
+        UUID folderId = createFolder(tenant, admin, uniqueName("Counted"), null);
+        fileDocumentInFolder(folderId);
+        fileDocumentInFolder(folderId);
+
+        // Act and assert
+        mockMvc.perform(in(tenant, put(FOLDERS_PATH + "/" + folderId), admin.jwt(), renameBody(uniqueName("After"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.documentCount").value(2));
+    }
+
+    @Test
+    @DisplayName("The name is stored trimmed on rename")
+    void renameWithSurroundingSpaces_storesTrimmedName() throws Exception {
+        // Arrange
+        UUID folderId = createFolder(tenant, admin, uniqueName("Before"), null);
+        String name = uniqueName("Trimmed");
+
+        // Act and assert
+        mockMvc.perform(in(tenant, put(FOLDERS_PATH + "/" + folderId), admin.jwt(), renameBody("  " + name + " ")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value(name));
+    }
+
+    @Test
+    @DisplayName("A name another sibling holds answers 409 DOC_STA_003")
+    void renameToSiblingName_answers409() throws Exception {
+        // Arrange
+        String taken = uniqueName("Taken");
+        createFolder(tenant, admin, taken, null);
+        UUID folderId = createFolder(tenant, admin, uniqueName("Mine"), null);
+
+        // Act and assert
+        mockMvc.perform(in(tenant, put(FOLDERS_PATH + "/" + folderId), admin.jwt(), renameBody(taken.toLowerCase())))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("DOC_STA_003"));
+    }
+
+    @Test
+    @DisplayName("A name that a folder under another parent holds is allowed")
+    void renameToNameUnderAnotherParent_answers200() throws Exception {
+        // Arrange
+        UUID firstParent = createFolder(tenant, admin, uniqueName("First"), null);
+        UUID secondParent = createFolder(tenant, admin, uniqueName("Second"), null);
+        createFolder(tenant, admin, "Shared", firstParent);
+        UUID folderId = createFolder(tenant, admin, "Other", secondParent);
+
+        // Act and assert
+        mockMvc.perform(in(tenant, put(FOLDERS_PATH + "/" + folderId), admin.jwt(), renameBody("Shared")))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("A folder that does not exist answers 404 DOC_NOT_003")
+    void renameMissingFolder_answers404() throws Exception {
+        mockMvc.perform(in(tenant, put(FOLDERS_PATH + "/" + UUID.randomUUID()), admin.jwt(), renameBody("Any")))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("DOC_NOT_003"));
+    }
+
+    @Test
+    @DisplayName("A folder of another organization answers 404 DOC_NOT_003 and keeps its name")
+    void renameForeignFolder_answers404() throws Exception {
+        // Arrange
+        String name = uniqueName("Foreign");
+        UUID foreignId = createFolder(otherTenant, otherAdmin, name, null);
+
+        // Act and assert
+        mockMvc.perform(in(tenant, put(FOLDERS_PATH + "/" + foreignId), admin.jwt(), renameBody("Hijacked")))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("DOC_NOT_003"));
+        String stored = jdbcTemplate.queryForObject("SELECT name FROM shrine.document_folders WHERE id = ?",
+                String.class, foreignId);
+        assertThat(stored).isEqualTo(name);
+    }
+
+    @Test
+    @DisplayName("An invalid name on rename answers 422 GEN_VAL_001")
+    void renameWithInvalidName_answers422() throws Exception {
+        // Arrange
+        UUID folderId = createFolder(tenant, admin, uniqueName("Valid"), null);
+
+        // Act and assert
+        mockMvc.perform(in(tenant, put(FOLDERS_PATH + "/" + folderId), admin.jwt(), renameBody("a/b")))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
+        mockMvc.perform(in(tenant, put(FOLDERS_PATH + "/" + folderId), admin.jwt(), renameBody(" ")))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
+    }
+
+    // ---- access ----
+
+    @Test
+    @DisplayName("A GUEST is refused with 403 on create and on rename")
+    void guest_write_answers403() throws Exception {
+        // Arrange
+        UUID folderId = createFolder(tenant, admin, uniqueName("Guarded"), null);
+
+        // Act and assert
+        mockMvc.perform(in(tenant, post(FOLDERS_PATH), guest.jwt(), createBody("Nope", null)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(in(tenant, put(FOLDERS_PATH + "/" + folderId), guest.jwt(), renameBody("Nope")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("A member without Otak access is refused with 403 and APP_SEC_001 on create and on rename")
+    void memberWithoutOtakAccess_write_answers403() throws Exception {
+        // Arrange
+        UUID folderId = createFolder(tenant, admin, uniqueName("Guarded"), null);
+        jdbcTemplate.update("UPDATE shrine.organization_app_grants SET deleted = TRUE "
+                + "WHERE organization_id = ? AND app = 'OTAK'::shrine_app_grant_app_enum",
+                tenant.organization().getId());
+
+        // Act and assert
+        mockMvc.perform(in(tenant, post(FOLDERS_PATH), member.jwt(), createBody("Nope", null)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("APP_SEC_001"));
+        mockMvc.perform(in(tenant, put(FOLDERS_PATH + "/" + folderId), member.jwt(), renameBody("Nope")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("APP_SEC_001"));
+    }
+
+    @Test
+    @DisplayName("A request without a token answers 401 on create and on rename")
+    void withoutToken_write_answers401() throws Exception {
+        mockMvc.perform(post(FOLDERS_PATH).header("X-Organization-ID", tenant.id())
+                .contentType("application/json").content(createBody("Nope", null)))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(put(FOLDERS_PATH + "/" + UUID.randomUUID()).header("X-Organization-ID", tenant.id())
+                .contentType("application/json").content(renameBody("Nope")))
+                .andExpect(status().isUnauthorized());
     }
 }

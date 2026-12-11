@@ -3,7 +3,9 @@ package com.korur.oba.shrine.document.controller.folder;
 // 1. Framework-level
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -34,6 +36,7 @@ import com.korur.oba.dojo.util.ResponseUtil;
 import com.korur.oba.shrine.document.constant.controller.folder.DocumentFolderControllerLogConstant;
 import com.korur.oba.shrine.document.constant.controller.folder.DocumentFolderControllerResponseConstant;
 import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderCreateRequest;
+import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderRenameRequest;
 import com.korur.oba.shrine.document.dto.response.folder.DocumentFolderResponse;
 import com.korur.oba.shrine.document.service.folder.DocumentFolderQueryService;
 import com.korur.oba.shrine.document.service.folder.DocumentFolderService;
@@ -142,5 +145,49 @@ public class DocumentFolderController {
                 DocumentFolderControllerLogConstant.FOLDER_CREATE_COMPLETED, response.id());
 
         return ResponseUtil.created(DocumentFolderControllerResponseConstant.RESPONSE_FOLDER_CREATED, response);
+    }
+
+    /**
+     * Renames a folder; its parent and documents stay.
+     *
+     * @param user           the authenticated user, resolved by {@link GetUser}
+     * @param organizationId the organization from the X-Organization-ID header
+     * @param folderId       the folder to rename
+     * @param request        the new name
+     * @return 200 with the renamed {@link DocumentFolderResponse}
+     */
+    @PutMapping("/{folderId}")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Rename document folder",
+            description = "Renames a folder in place. The name is trimmed, 1 to 100 characters, without a slash or "
+                    + "backslash, and unique among its siblings with case ignored; the folder may keep its name or "
+                    + "change only its case.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
+            @ApiResponse(responseCode = "403", description = "GUEST role, not a member of the organization, or no "
+                    + "access to Otak"),
+            @ApiResponse(responseCode = "404", description = "Folder not found or of another organization "
+                    + "(DOC_NOT_003)"),
+            @ApiResponse(responseCode = "409", description = "Another sibling has this name, case ignored "
+                    + "(DOC_STA_003)"),
+            @ApiResponse(responseCode = "422", description = "Invalid request body (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<DocumentFolderResponse>> renameDocumentFolder(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID folderId,
+            @RequestBody @Valid DocumentFolderRenameRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DocumentFolderControllerLogConstant.FOLDER_RENAME_REQUEST,
+                folderId);
+
+        DocumentFolderResponse response = documentFolderService.rename(organizationId, user, folderId, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                DocumentFolderControllerLogConstant.FOLDER_RENAME_COMPLETED, folderId);
+
+        return ResponseUtil.ok(DocumentFolderControllerResponseConstant.RESPONSE_FOLDER_RENAMED, response);
     }
 }

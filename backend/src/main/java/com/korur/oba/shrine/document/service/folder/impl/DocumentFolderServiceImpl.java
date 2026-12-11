@@ -19,6 +19,7 @@ import com.korur.oba.shrine.access.enums.ResourceAccessAction;
 import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.document.constant.service.folder.DocumentFolderServiceLogConstant;
 import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderCreateRequest;
+import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderRenameRequest;
 import com.korur.oba.shrine.document.dto.response.folder.DocumentFolderResponse;
 import com.korur.oba.shrine.document.entity.folder.DocumentFolder;
 import com.korur.oba.shrine.document.mapper.folder.DocumentFolderMapper;
@@ -77,6 +78,39 @@ public class DocumentFolderServiceImpl implements DocumentFolderService {
 
         // A new folder holds no documents yet
         return documentFolderMapper.toResponse(folder, 0L);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional
+    public DocumentFolderResponse rename(UUID organizationId, User user, UUID folderId,
+                                         DocumentFolderRenameRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DocumentFolderServiceLogConstant.RENAMING_FOLDER,
+                folderId);
+
+        // Folders follow Otak access: the role and app that writing a relation needs
+        verifyWriteAccess(organizationId, user);
+
+        // The folder, only when it belongs to the organization
+        DocumentFolder folder = documentFolderValidator.ensureFolderExists(organizationId, folderId);
+
+        // The name is stored trimmed and no other sibling may have it, case ignored
+        String name = request.name().trim();
+        documentFolderValidator.ensureNameFree(organizationId, folder.getParentId(), name, folderId);
+
+        // The new name, with the caller as last editor
+        folder.setName(name);
+        folder.setUpdatedById(user.getId());
+        folder = saveFolder(folder);
+
+        // The documents filed directly in it, which a rename leaves where they are
+        long documentCount = documentFolderRepository.countDocumentsInFolder(organizationId, folderId);
+
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DocumentFolderServiceLogConstant.FOLDER_RENAMED,
+                folderId);
+        return documentFolderMapper.toResponse(folder, documentCount);
     }
 
     private void verifyWriteAccess(UUID organizationId, User user) {

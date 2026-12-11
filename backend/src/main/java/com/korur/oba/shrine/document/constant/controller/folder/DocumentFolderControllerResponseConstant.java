@@ -12,4 +12,5 @@ public final class DocumentFolderControllerResponseConstant {
 
     public static final String RESPONSE_FOLDER_LIST_RETRIEVED = "Document folders retrieved successfully";
     public static final String RESPONSE_FOLDER_CREATED = "Document folder created successfully";
+    public static final String RESPONSE_FOLDER_RENAMED = "Document folder renamed successfully";
 }

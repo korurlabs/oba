@@ -16,6 +16,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -36,6 +37,7 @@ import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.enums.ResourceAccessAction;
 import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderCreateRequest;
+import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderRenameRequest;
 import com.korur.oba.shrine.document.dto.response.folder.DocumentFolderResponse;
 import com.korur.oba.shrine.document.entity.folder.DocumentFolder;
 import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
@@ -237,6 +239,135 @@ class DocumentFolderServiceImplUnitTest {
             // Assert
             assertThat(created).isSameAs(response);
             verify(documentFolderRepository, never()).countDocumentsInFolder(any(), any());
+        }
+    }
+
+    @Nested
+    @DisplayName("Rename a folder")
+    class Rename {
+
+        @Test
+        @DisplayName("Renaming needs the role that writing a relation needs, with Otak access")
+        void rename_checksOtakWriteAccess() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            when(documentFolderValidator.ensureFolderExists(organizationId, folderId))
+                    .thenReturn(savedFolder(folderId, null, "Old"));
+            expectSaveReturnsArgument();
+
+            // Act
+            service.rename(organizationId, user, folderId, new DocumentFolderRenameRequest("New"));
+
+            // Assert
+            verify(organizationAccessService).verifyOrganizationAccess(organizationId, user.getId(),
+                    ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.WRITE), App.OTAK);
+        }
+
+        @Test
+        @DisplayName("Without Otak write access nothing is read or written")
+        void accessRefused_touchesNothing() {
+            // Arrange
+            when(organizationAccessService.verifyOrganizationAccess(organizationId, user.getId(),
+                    ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.WRITE), App.OTAK))
+                    .thenThrow(mock(ForbiddenException.class));
+
+            // Act and assert
+            assertThatThrownBy(() -> service.rename(organizationId, user, UUID.randomUUID(),
+                    new DocumentFolderRenameRequest("New"))).isInstanceOf(ForbiddenException.class);
+            verifyNoInteractions(documentFolderRepository, documentFolderValidator, documentFolderMapper);
+        }
+
+        @Test
+        @DisplayName("A missing or foreign folder answers DOC_NOT_003 and saves nothing")
+        void folderMissing_throwsNotFound() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            when(documentFolderValidator.ensureFolderExists(organizationId, folderId))
+                    .thenThrow(new NotFoundException(ExceptionDomainDocumentError.NOT_DOCUMENT_FOLDER_FOUND));
+
+            // Act and assert
+            assertThatThrownBy(() -> service.rename(organizationId, user, folderId,
+                    new DocumentFolderRenameRequest("New"))).isInstanceOf(NotFoundException.class);
+            verify(documentFolderRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        @DisplayName("The name is trimmed, checked among the siblings of the same parent leaving the folder out, and saved with the caller as editor")
+        void rename_savesTrimmedNameKeepingParent() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            UUID parentId = UUID.randomUUID();
+            UUID creatorId = UUID.randomUUID();
+            DocumentFolder folder = savedFolder(folderId, parentId, "Old");
+            folder.setCreatedById(creatorId);
+            when(documentFolderValidator.ensureFolderExists(organizationId, folderId)).thenReturn(folder);
+            expectSaveReturnsArgument();
+
+            // Act
+            service.rename(organizationId, user, folderId, new DocumentFolderRenameRequest("  New  "));
+
+            // Assert
+            verify(documentFolderValidator).ensureNameFree(organizationId, parentId, "New", folderId);
+            verify(documentFolderRepository).saveAndFlush(folderCaptor.capture());
+            DocumentFolder saved = folderCaptor.getValue();
+            assertThat(saved.getName()).isEqualTo("New");
+            assertThat(saved.getParentId()).isEqualTo(parentId);
+            assertThat(saved.getUpdatedById()).isEqualTo(user.getId());
+            assertThat(saved.getCreatedById()).isEqualTo(creatorId);
+        }
+
+        @Test
+        @DisplayName("A name another sibling holds answers DOC_STA_003 and saves nothing")
+        void nameTaken_throwsConflictAndSavesNothing() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            when(documentFolderValidator.ensureFolderExists(organizationId, folderId))
+                    .thenReturn(savedFolder(folderId, null, "Old"));
+            doThrow(new ConflictException(ExceptionDomainDocumentError.STA_DOCUMENT_FOLDER_NAME_TAKEN))
+                    .when(documentFolderValidator).ensureNameFree(organizationId, null, "Taken", folderId);
+
+            // Act and assert
+            assertThatThrownBy(() -> service.rename(organizationId, user, folderId,
+                    new DocumentFolderRenameRequest("Taken"))).isInstanceOf(ConflictException.class);
+            verify(documentFolderRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        @DisplayName("A name race that the unique index stops answers DOC_STA_003")
+        void nameRaceOnSave_throwsConflict() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            when(documentFolderValidator.ensureFolderExists(organizationId, folderId))
+                    .thenReturn(savedFolder(folderId, null, "Old"));
+            DataIntegrityViolationException failure = new DataIntegrityViolationException("duplicate");
+            when(documentFolderRepository.saveAndFlush(any(DocumentFolder.class))).thenThrow(failure);
+            doThrow(new ConflictException(ExceptionDomainDocumentError.STA_DOCUMENT_FOLDER_NAME_TAKEN))
+                    .when(documentFolderValidator).ensureNameFreeOnSave(failure, organizationId, null);
+
+            // Act and assert
+            assertThatThrownBy(() -> service.rename(organizationId, user, folderId,
+                    new DocumentFolderRenameRequest("New"))).isInstanceOf(ConflictException.class);
+        }
+
+        @Test
+        @DisplayName("The response carries the current direct document count of the folder")
+        void rename_returnsMappedFolderWithItsDocumentCount() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            DocumentFolder folder = savedFolder(folderId, null, "Old");
+            when(documentFolderValidator.ensureFolderExists(organizationId, folderId)).thenReturn(folder);
+            when(documentFolderRepository.saveAndFlush(folder)).thenReturn(folder);
+            when(documentFolderRepository.countDocumentsInFolder(organizationId, folderId)).thenReturn(5L);
+            DocumentFolderResponse response = DocumentFolderResponse.builder().name("New").build();
+            when(documentFolderMapper.toResponse(folder, 5L)).thenReturn(response);
+
+            // Act
+            DocumentFolderResponse renamed = service.rename(organizationId, user, folderId,
+                    new DocumentFolderRenameRequest("New"));
+
+            // Assert
+            assertThat(renamed).isSameAs(response);
+            verify(documentFolderMapper).toResponse(folder, 5L);
         }
     }
 }

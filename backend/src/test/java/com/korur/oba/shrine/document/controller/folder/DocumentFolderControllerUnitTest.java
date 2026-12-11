@@ -12,6 +12,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,6 +31,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
 import com.korur.oba.shrine.document.constant.controller.folder.DocumentFolderControllerResponseConstant;
 import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderCreateRequest;
+import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderRenameRequest;
 import com.korur.oba.shrine.document.dto.response.folder.DocumentFolderResponse;
 import com.korur.oba.shrine.document.service.folder.DocumentFolderService;
 import com.korur.oba.shrine.document.service.folder.DocumentFolderQueryService;
@@ -104,6 +106,23 @@ class DocumentFolderControllerUnitTest {
             assertThat(access.value()).isEqualTo(OrganizationMemberRole.MEMBER);
         }
 
+        @Test
+        @DisplayName("Rename is a PUT on /{folderId} that needs the MEMBER role, so a GUEST is refused")
+        void renameHandler_isAPutForMembersAndUp() throws NoSuchMethodException {
+            // Arrange
+            Method handler = DocumentFolderController.class.getMethod("renameDocumentFolder", User.class, UUID.class,
+                    UUID.class, DocumentFolderRenameRequest.class);
+
+            // Act
+            RequiredUserAccess access = handler.getAnnotation(RequiredUserAccess.class);
+
+            // Assert
+            PutMapping mapping = handler.getAnnotation(PutMapping.class);
+            assertThat(mapping).isNotNull();
+            assertThat(mapping.value()).containsExactly("/{folderId}");
+            assertThat(access).isNotNull();
+            assertThat(access.value()).isEqualTo(OrganizationMemberRole.MEMBER);
+        }
     }
 
     @Nested
@@ -152,6 +171,33 @@ class DocumentFolderControllerUnitTest {
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
             assertThat(response.getBody().message())
                     .isEqualTo(DocumentFolderControllerResponseConstant.RESPONSE_FOLDER_CREATED);
+            assertThat(response.getBody().data()).isSameAs(folder);
+        }
+    }
+
+    @Nested
+    @DisplayName("Rename a document folder")
+    class RenameDocumentFolder {
+
+        @Test
+        @DisplayName("The renamed folder is returned with 200 and the renamed message")
+        void renameDocumentFolder_delegatesAndReturns200() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            DocumentFolderRenameRequest request = new DocumentFolderRenameRequest("Signed contracts");
+            DocumentFolderResponse folder = DocumentFolderResponse.builder().id(folderId)
+                    .name("Signed contracts").build();
+            when(documentFolderService.rename(organizationId, user, folderId, request)).thenReturn(folder);
+
+            // Act
+            ResponseEntity<CustomResponse<DocumentFolderResponse>> response =
+                    controller.renameDocumentFolder(user, organizationId, folderId, request);
+
+            // Assert
+            verify(documentFolderService).rename(organizationId, user, folderId, request);
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(response.getBody().message())
+                    .isEqualTo(DocumentFolderControllerResponseConstant.RESPONSE_FOLDER_RENAMED);
             assertThat(response.getBody().data()).isSameAs(folder);
         }
     }
