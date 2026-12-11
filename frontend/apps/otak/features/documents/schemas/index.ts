@@ -39,10 +39,15 @@ export const PICKER_SIZE = 20;
 
 /**
  * The list's query string. The server searches the title and orders by the
- * last change, newest first. Every filter is optional.
+ * last change, newest first. Every filter is optional. `folderId` narrows the
+ * list to the documents filed directly in that folder and `rootOnly` to those
+ * in no folder; without either the list holds every document, and the server
+ * refuses both together.
  */
 export const documentQueryRequestSchema = z.object({
   relationId: z.string().optional(),
+  folderId: z.string().optional(),
+  rootOnly: z.boolean().optional(),
   legalEntityId: z.string().optional(),
   language: DocumentLanguageSchema.optional(),
   type: DocumentTypeSchema.optional(),
@@ -64,6 +69,8 @@ export const documentCreateRequestSchema = z.object({
   type: DocumentTypeSchema,
   language: DocumentLanguageSchema,
   templateId: z.string().nullable(),
+  /** The folder to file the new document in; null or absent files it at the root. */
+  folderId: z.string().nullable().optional(),
 });
 
 /** Replaces every field; the owner and the files stay. */
@@ -166,6 +173,8 @@ export const documentListItemSchema = z.object({
   legalEntityShortName: z.string(),
   /** The template the document was made from; null for a local file or a deleted template. */
   templateId: z.string().nullable(),
+  /** The folder the document is filed in; null at the root. */
+  folderId: z.string().nullable(),
   /** True once both files are stored. */
   ready: z.boolean(),
   /** How many PDF snapshots of the document were attached to mails. */
