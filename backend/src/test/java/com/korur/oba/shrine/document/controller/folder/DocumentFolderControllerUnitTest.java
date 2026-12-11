@@ -1,0 +1,108 @@
+package com.korur.oba.shrine.document.controller.folder;
+
+// 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+// 3. Java SDK
+import java.lang.reflect.Method;
+import java.util.List;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.dojo.dto.CustomResponse;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
+import com.korur.oba.shrine.document.constant.controller.folder.DocumentFolderControllerResponseConstant;
+import com.korur.oba.shrine.document.dto.response.folder.DocumentFolderResponse;
+import com.korur.oba.shrine.document.service.folder.DocumentFolderQueryService;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+
+@ExtendWith(MockitoExtension.class)
+class DocumentFolderControllerUnitTest {
+
+    private final UUID organizationId = UUID.randomUUID();
+
+    @Mock
+    private DocumentFolderQueryService documentFolderQueryService;
+
+    private DocumentFolderController controller;
+
+    private User user;
+
+    @BeforeEach
+    void setUp() {
+        controller = new DocumentFolderController(documentFolderQueryService, new LoggingService());
+        user = User.builder().build();
+        user.setId(UUID.randomUUID());
+    }
+
+    @Nested
+    @DisplayName("Serve the folder endpoints")
+    class Endpoints {
+
+        @Test
+        @DisplayName("The controller is served under the shrine path /document-folders")
+        void controller_servesTheDocumentFoldersPath() {
+            // Act
+            RequestMapping mapping = DocumentFolderController.class.getAnnotation(RequestMapping.class);
+
+            // Assert
+            assertThat(mapping.value()).containsExactly("/document-folders");
+        }
+
+        @Test
+        @DisplayName("The only endpoint is a GET that needs the MEMBER role, so a GUEST is refused")
+        void listHandler_isAGetForMembersAndUp() throws NoSuchMethodException {
+            // Arrange
+            Method handler = DocumentFolderController.class.getMethod("listDocumentFolders", User.class, UUID.class);
+
+            // Act
+            RequiredUserAccess access = handler.getAnnotation(RequiredUserAccess.class);
+
+            // Assert
+            assertThat(handler.isAnnotationPresent(GetMapping.class)).isTrue();
+            assertThat(access).isNotNull();
+            assertThat(access.value()).isEqualTo(OrganizationMemberRole.MEMBER);
+        }
+    }
+
+    @Nested
+    @DisplayName("List document folders")
+    class ListDocumentFolders {
+
+        @Test
+        @DisplayName("The folders of the organization header are returned with 200")
+        void listDocumentFolders_delegatesAndReturns200() {
+            // Arrange
+            DocumentFolderResponse folder = mock(DocumentFolderResponse.class);
+            when(documentFolderQueryService.list(user, organizationId)).thenReturn(List.of(folder));
+
+            // Act
+            ResponseEntity<CustomResponse<List<DocumentFolderResponse>>> response =
+                    controller.listDocumentFolders(user, organizationId);
+
+            // Assert
+            verify(documentFolderQueryService).list(user, organizationId);
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(response.getBody().message())
+                    .isEqualTo(DocumentFolderControllerResponseConstant.RESPONSE_FOLDER_LIST_RETRIEVED);
+            assertThat(response.getBody().data()).containsExactly(folder);
+        }
+    }
+}

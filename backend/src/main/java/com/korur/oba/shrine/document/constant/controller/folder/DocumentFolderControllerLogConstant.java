@@ -1,0 +1,15 @@
+package com.korur.oba.shrine.document.constant.controller.folder;
+
+/**
+ * Log message constants for document folder controller operations.
+ * Kept final with a private constructor to prevent instantiation or extension.
+ */
+public final class DocumentFolderControllerLogConstant {
+
+    private DocumentFolderControllerLogConstant() {
+        // Private constructor to prevent instantiation
+    }
+
+    public static final String FOLDER_LIST_REQUEST = "Received request to list document folders";
+    public static final String FOLDER_LIST_COMPLETED = "List document folders request completed: {} folders";
+}
