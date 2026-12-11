@@ -9,6 +9,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderCreateRequest;
+import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderMoveRequest;
 import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderRenameRequest;
 import com.korur.oba.shrine.document.dto.response.folder.DocumentFolderResponse;
 import com.korur.oba.shrine.identity.entity.User;
@@ -57,4 +58,24 @@ public interface DocumentFolderService {
      *         another sibling has the name, case ignored
      */
     DocumentFolderResponse rename(UUID organizationId, User user, UUID folderId, DocumentFolderRenameRequest request);
+
+    /**
+     * Moves a folder, with its subfolders and documents, under another folder or to the root of
+     * the library. The caller is recorded as last editor. Moving it under its current parent again
+     * is allowed. The tree has no depth limit.
+     *
+     * @param organizationId the organization from the checked request header
+     * @param user           the caller
+     * @param folderId       the folder to move
+     * @param request        the new parent, null for the root
+     * @return the moved folder
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException without the role or Otak access
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DOC_NOT_003 when the
+     *         organization has no folder with the id or the parent id
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException DOC_VAL_006 when the
+     *         new parent is the folder itself or one of its own subfolders
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException DOC_STA_003 when a
+     *         folder under the new parent has its name, case ignored
+     */
+    DocumentFolderResponse move(UUID organizationId, User user, UUID folderId, DocumentFolderMoveRequest request);
 }

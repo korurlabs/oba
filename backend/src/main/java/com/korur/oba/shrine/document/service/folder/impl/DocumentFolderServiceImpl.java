@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
@@ -19,6 +20,7 @@ import com.korur.oba.shrine.access.enums.ResourceAccessAction;
 import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.document.constant.service.folder.DocumentFolderServiceLogConstant;
 import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderCreateRequest;
+import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderMoveRequest;
 import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderRenameRequest;
 import com.korur.oba.shrine.document.dto.response.folder.DocumentFolderResponse;
 import com.korur.oba.shrine.document.entity.folder.DocumentFolder;
@@ -110,6 +112,42 @@ public class DocumentFolderServiceImpl implements DocumentFolderService {
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DocumentFolderServiceLogConstant.FOLDER_RENAMED,
                 folderId);
+        return documentFolderMapper.toResponse(folder, documentCount);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional
+    public DocumentFolderResponse move(UUID organizationId, User user, UUID folderId,
+                                       DocumentFolderMoveRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DocumentFolderServiceLogConstant.MOVING_FOLDER,
+                folderId, request.parentId());
+
+        // Folders follow Otak access: the role and app that writing a relation needs
+        verifyWriteAccess(organizationId, user);
+
+        // The whole folder tree of the organization, locked so no other move or delete changes it meanwhile
+        List<DocumentFolder> folders = documentFolderRepository.findAllOfOrganizationForUpdate(organizationId);
+
+        // The folder and its new parent, when given, only when they belong to the organization
+        DocumentFolder folder = documentFolderValidator.ensureFolderExists(organizationId, folderId);
+        ensureParentExists(organizationId, request.parentId());
+
+        // The new parent is outside the folder's own subtree and has no folder with its name
+        documentFolderValidator.ensureFitsUnder(organizationId, folder, request.parentId(), folders);
+
+        // The new parent, with the caller as last editor; subfolders and documents move with it
+        folder.setParentId(request.parentId());
+        folder.setUpdatedById(user.getId());
+        folder = saveFolder(folder);
+
+        // The documents filed directly in it, which a move leaves in the folder
+        long documentCount = documentFolderRepository.countDocumentsInFolder(organizationId, folderId);
+
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DocumentFolderServiceLogConstant.FOLDER_MOVED,
+                folderId, request.parentId());
         return documentFolderMapper.toResponse(folder, documentCount);
     }
 

@@ -17,6 +17,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -26,17 +28,20 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.enums.ResourceAccessAction;
 import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderCreateRequest;
+import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderMoveRequest;
 import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderRenameRequest;
 import com.korur.oba.shrine.document.dto.response.folder.DocumentFolderResponse;
 import com.korur.oba.shrine.document.entity.folder.DocumentFolder;
@@ -368,6 +373,240 @@ class DocumentFolderServiceImplUnitTest {
             // Assert
             assertThat(renamed).isSameAs(response);
             verify(documentFolderMapper).toResponse(folder, 5L);
+        }
+    }
+
+    @Nested
+    @DisplayName("Move a folder")
+    class Move {
+
+        @Test
+        @DisplayName("Moving needs the role that writing a relation needs, with Otak access")
+        void move_checksOtakWriteAccess() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            when(documentFolderValidator.ensureFolderExists(organizationId, folderId))
+                    .thenReturn(savedFolder(folderId, null, "Contracts"));
+            expectSaveReturnsArgument();
+
+            // Act
+            service.move(organizationId, user, folderId, new DocumentFolderMoveRequest(null));
+
+            // Assert
+            verify(organizationAccessService).verifyOrganizationAccess(organizationId, user.getId(),
+                    ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.WRITE), App.OTAK);
+        }
+
+        @Test
+        @DisplayName("Without Otak write access nothing is read, locked or written")
+        void accessRefused_touchesNothing() {
+            // Arrange
+            when(organizationAccessService.verifyOrganizationAccess(organizationId, user.getId(),
+                    ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.WRITE), App.OTAK))
+                    .thenThrow(mock(ForbiddenException.class));
+
+            // Act and assert
+            assertThatThrownBy(() -> service.move(organizationId, user, UUID.randomUUID(),
+                    new DocumentFolderMoveRequest(null))).isInstanceOf(ForbiddenException.class);
+            verifyNoInteractions(documentFolderRepository, documentFolderValidator, documentFolderMapper);
+        }
+
+        @Test
+        @DisplayName("The tree is locked before the folder is looked up")
+        void move_locksTreeBeforeLookup() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            when(documentFolderValidator.ensureFolderExists(organizationId, folderId))
+                    .thenReturn(savedFolder(folderId, null, "Contracts"));
+            expectSaveReturnsArgument();
+
+            // Act
+            service.move(organizationId, user, folderId, new DocumentFolderMoveRequest(null));
+
+            // Assert
+            InOrder order = inOrder(documentFolderRepository, documentFolderValidator);
+            order.verify(documentFolderRepository).findAllOfOrganizationForUpdate(organizationId);
+            order.verify(documentFolderValidator).ensureFolderExists(organizationId, folderId);
+        }
+
+        @Test
+        @DisplayName("A missing or foreign folder answers DOC_NOT_003 and saves nothing")
+        void folderMissing_throwsNotFound() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            when(documentFolderValidator.ensureFolderExists(organizationId, folderId))
+                    .thenThrow(new NotFoundException(ExceptionDomainDocumentError.NOT_DOCUMENT_FOLDER_FOUND));
+
+            // Act and assert
+            assertThatThrownBy(() -> service.move(organizationId, user, folderId,
+                    new DocumentFolderMoveRequest(null))).isInstanceOf(NotFoundException.class);
+            verify(documentFolderRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        @DisplayName("A missing or foreign new parent answers DOC_NOT_003 and saves nothing")
+        void parentMissing_throwsNotFound() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            UUID parentId = UUID.randomUUID();
+            when(documentFolderValidator.ensureFolderExists(organizationId, folderId))
+                    .thenReturn(savedFolder(folderId, null, "Contracts"));
+            when(documentFolderValidator.ensureFolderExists(organizationId, parentId))
+                    .thenThrow(new NotFoundException(ExceptionDomainDocumentError.NOT_DOCUMENT_FOLDER_FOUND));
+
+            // Act and assert
+            assertThatThrownBy(() -> service.move(organizationId, user, folderId,
+                    new DocumentFolderMoveRequest(parentId))).isInstanceOf(NotFoundException.class);
+            verify(documentFolderValidator, never()).ensureFitsUnder(any(), any(), any(), any());
+            verify(documentFolderRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        @DisplayName("A move to the root looks up no parent")
+        void moveToRoot_looksUpNoParent() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            when(documentFolderValidator.ensureFolderExists(organizationId, folderId))
+                    .thenReturn(savedFolder(folderId, UUID.randomUUID(), "Contracts"));
+            expectSaveReturnsArgument();
+
+            // Act
+            service.move(organizationId, user, folderId, new DocumentFolderMoveRequest(null));
+
+            // Assert
+            verify(documentFolderValidator).ensureFolderExists(organizationId, folderId);
+            verify(documentFolderValidator, never()).ensureFolderExists(eq(organizationId), isNull());
+            verify(documentFolderRepository).saveAndFlush(folderCaptor.capture());
+            assertThat(folderCaptor.getValue().getParentId()).isNull();
+        }
+
+        @Test
+        @DisplayName("The locked tree is the list the subtree check walks")
+        void move_passesLockedTreeToSubtreeCheck() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            UUID parentId = UUID.randomUUID();
+            DocumentFolder folder = savedFolder(folderId, null, "Contracts");
+            List<DocumentFolder> tree = List.of(folder, savedFolder(parentId, null, "Archive"));
+            when(documentFolderRepository.findAllOfOrganizationForUpdate(organizationId)).thenReturn(tree);
+            when(documentFolderValidator.ensureFolderExists(organizationId, folderId)).thenReturn(folder);
+            expectSaveReturnsArgument();
+
+            // Act
+            service.move(organizationId, user, folderId, new DocumentFolderMoveRequest(parentId));
+
+            // Assert
+            verify(documentFolderValidator).ensureFitsUnder(organizationId, folder, parentId, tree);
+        }
+
+        @Test
+        @DisplayName("A move into its own subtree answers DOC_VAL_006 and saves nothing")
+        void intoOwnSubtree_throwsValidationAndSavesNothing() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            UUID childId = UUID.randomUUID();
+            DocumentFolder folder = savedFolder(folderId, null, "Contracts");
+            when(documentFolderValidator.ensureFolderExists(organizationId, folderId)).thenReturn(folder);
+            doThrow(new ValidationException(ExceptionDomainDocumentError.VAL_DOCUMENT_FOLDER_MOVE_INTO_OWN_SUBTREE))
+                    .when(documentFolderValidator).ensureFitsUnder(any(), any(), any(), any());
+
+            // Act and assert
+            assertThatThrownBy(() -> service.move(organizationId, user, folderId,
+                    new DocumentFolderMoveRequest(childId))).isInstanceOf(ValidationException.class);
+            verify(documentFolderRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        @DisplayName("A name taken under the new parent answers DOC_STA_003 and saves nothing")
+        void nameTaken_throwsConflictAndSavesNothing() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            when(documentFolderValidator.ensureFolderExists(organizationId, folderId))
+                    .thenReturn(savedFolder(folderId, null, "Contracts"));
+            doThrow(new ConflictException(ExceptionDomainDocumentError.STA_DOCUMENT_FOLDER_NAME_TAKEN))
+                    .when(documentFolderValidator).ensureFitsUnder(any(), any(), any(), any());
+
+            // Act and assert
+            assertThatThrownBy(() -> service.move(organizationId, user, folderId,
+                    new DocumentFolderMoveRequest(null))).isInstanceOf(ConflictException.class);
+            verify(documentFolderRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        @DisplayName("The new parent and the caller as last editor are saved, the creator is kept")
+        void move_savesNewParentAndEditor() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            UUID parentId = UUID.randomUUID();
+            UUID creatorId = UUID.randomUUID();
+            DocumentFolder folder = savedFolder(folderId, null, "Contracts");
+            folder.setCreatedById(creatorId);
+            when(documentFolderValidator.ensureFolderExists(organizationId, folderId)).thenReturn(folder);
+            expectSaveReturnsArgument();
+
+            // Act
+            service.move(organizationId, user, folderId, new DocumentFolderMoveRequest(parentId));
+
+            // Assert
+            verify(documentFolderRepository).saveAndFlush(folderCaptor.capture());
+            DocumentFolder saved = folderCaptor.getValue();
+            assertThat(saved.getParentId()).isEqualTo(parentId);
+            assertThat(saved.getUpdatedById()).isEqualTo(user.getId());
+            assertThat(saved.getCreatedById()).isEqualTo(creatorId);
+            assertThat(saved.getName()).isEqualTo("Contracts");
+        }
+
+        @Test
+        @DisplayName("A name race that the unique index stops answers DOC_STA_003")
+        void nameRaceOnSave_throwsConflict() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            UUID parentId = UUID.randomUUID();
+            when(documentFolderValidator.ensureFolderExists(organizationId, folderId))
+                    .thenReturn(savedFolder(folderId, null, "Contracts"));
+            DataIntegrityViolationException failure = new DataIntegrityViolationException("duplicate");
+            when(documentFolderRepository.saveAndFlush(any(DocumentFolder.class))).thenThrow(failure);
+            doThrow(new ConflictException(ExceptionDomainDocumentError.STA_DOCUMENT_FOLDER_NAME_TAKEN))
+                    .when(documentFolderValidator).ensureNameFreeOnSave(failure, organizationId, parentId);
+
+            // Act and assert
+            assertThatThrownBy(() -> service.move(organizationId, user, folderId,
+                    new DocumentFolderMoveRequest(parentId))).isInstanceOf(ConflictException.class);
+        }
+
+        @Test
+        @DisplayName("Another integrity failure of the save is re-thrown")
+        void otherIntegrityFailure_isRethrown() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            when(documentFolderValidator.ensureFolderExists(organizationId, folderId))
+                    .thenReturn(savedFolder(folderId, null, "Contracts"));
+            DataIntegrityViolationException failure = new DataIntegrityViolationException("other");
+            when(documentFolderRepository.saveAndFlush(any(DocumentFolder.class))).thenThrow(failure);
+
+            // Act and assert
+            assertThatThrownBy(() -> service.move(organizationId, user, folderId,
+                    new DocumentFolderMoveRequest(null))).isSameAs(failure);
+        }
+
+        @Test
+        @DisplayName("The response carries the current direct document count of the moved folder")
+        void move_returnsMappedFolderWithItsDocumentCount() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            DocumentFolder folder = savedFolder(folderId, null, "Contracts");
+            when(documentFolderValidator.ensureFolderExists(organizationId, folderId)).thenReturn(folder);
+            when(documentFolderRepository.saveAndFlush(folder)).thenReturn(folder);
+            when(documentFolderRepository.countDocumentsInFolder(organizationId, folderId)).thenReturn(4L);
+            DocumentFolderResponse response = DocumentFolderResponse.builder().name("Contracts").build();
+            when(documentFolderMapper.toResponse(folder, 4L)).thenReturn(response);
+
+            // Act
+            DocumentFolderResponse moved = service.move(organizationId, user, folderId,
+                    new DocumentFolderMoveRequest(null));
+
+            // Assert
+            assertThat(moved).isSameAs(response);
         }
     }
 }

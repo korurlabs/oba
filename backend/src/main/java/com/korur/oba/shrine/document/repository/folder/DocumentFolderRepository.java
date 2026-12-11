@@ -3,11 +3,13 @@ package com.korur.oba.shrine.document.repository.folder;
 // 1. Framework-level
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 // 2. Third-party
+import jakarta.persistence.LockModeType;
 
 // 3. Java SDK
 import java.util.List;
@@ -48,6 +50,24 @@ public interface DocumentFolderRepository extends JpaRepository<DocumentFolder, 
             ORDER BY LOWER(f.name), f.id
             """)
     List<DocumentFolder> findAllOfOrganization(@Param("organizationId") UUID organizationId);
+
+    /**
+     * Locks and reads every folder of the organization, in id order so two callers never wait on
+     * each other in a cycle. A move and a delete take these locks first, so two moves can not each
+     * pass the subtree check against the other's old tree and together make a loop, and a delete
+     * sees a subfolder that a concurrent move put into it. Creating a folder is not blocked, since
+     * its parent reference only needs a key share lock.
+     *
+     * @param organizationId the organization of the request
+     * @return the folders, locked until the transaction ends
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT f FROM DocumentFolder f
+            WHERE f.organizationId = :organizationId
+            ORDER BY f.id
+            """)
+    List<DocumentFolder> findAllOfOrganizationForUpdate(@Param("organizationId") UUID organizationId);
 
     /**
      * Counts the documents filed directly in each folder of the organization, in one grouped
