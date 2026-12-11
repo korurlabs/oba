@@ -36,6 +36,8 @@ public interface DocumentQueryService {
      *         filter that does not exist
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException APP_SEC_002 for a relation filter
      *         of another organization
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DOC_NOT_003 for a folder filter
+     *         that the organization does not have
      */
     Page<DocumentListResponse> list(User user, UUID organizationId, DocumentQueryRequest request);
 

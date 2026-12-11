@@ -107,16 +107,20 @@ public class DocumentController {
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "List documents",
             description = "One page of the organization's documents by last change, newest first, with optional "
-                    + "relationId, legalEntityId, language, type and a search on title. The order is fixed; "
-                    + "sortBy and sortDirection are ignored.")
+                    + "relationId, legalEntityId, language, type, a search on title, and folderId (documents filed "
+                    + "directly in that folder) or rootOnly=true (documents outside every folder). Without folderId "
+                    + "and rootOnly every document is listed. The order is fixed; sortBy and sortDirection are "
+                    + "ignored.")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
             @ApiResponse(responseCode = "403", description = "No Otak access (APP_SEC_001), relation filter of "
                     + "another organization (APP_SEC_002), GUEST role (ORG_SEC_003), or membership or organization "
                     + "disabled (ORG_SEC_001, ORG_SEC_005)"),
-            @ApiResponse(responseCode = "404", description = "Relation filter not found (OTK_NOT_001)"),
-            @ApiResponse(responseCode = "422", description = "Invalid paging or filter (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "404", description = "Relation filter not found (OTK_NOT_001), or folder "
+                    + "filter not found or of another organization (DOC_NOT_003)"),
+            @ApiResponse(responseCode = "422", description = "Invalid paging or filter, among them folderId together "
+                    + "with rootOnly=true (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<DocumentListResponse>>> listDocuments(

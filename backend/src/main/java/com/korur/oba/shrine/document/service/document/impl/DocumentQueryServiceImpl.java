@@ -31,6 +31,7 @@ import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
 import com.korur.oba.shrine.document.mapper.document.DocumentMapperHelper;
 import com.korur.oba.shrine.document.repository.document.DocumentRepository;
 import com.korur.oba.shrine.document.service.document.DocumentQueryService;
+import com.korur.oba.shrine.document.service.folder.DocumentFolderQueryService;
 import com.korur.oba.shrine.document.specification.document.DocumentSpecification;
 import com.korur.oba.shrine.document.validator.document.DocumentValidator;
 import com.korur.oba.shrine.identity.entity.User;
@@ -55,13 +56,15 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
     private final OrganizationAccessService organizationAccessService;
     private final LoggingService loggingService;
     private final SortResolver sortResolver;
+    private final DocumentFolderQueryService documentFolderQueryService;
 
     /**
      * {@inheritDoc}
      *
      * Relations are the only owner kind and have no per-user visibility, so one check covers
      * the page: READ on the relation filter, which refuses a relation of another organization, or
-     * else the role and app of a relation read in the organization.
+     * else the role and app of a relation read in the organization. A folder filter is checked
+     * after access, so a caller without Otak access learns nothing about folder ids.
      */
     @Override
     public Page<DocumentListResponse> list(User user, UUID organizationId, DocumentQueryRequest request) {
@@ -75,6 +78,8 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
             organizationAccessService.verifyOrganizationAccess(organizationId, user.getId(),
                     ownerAccess.minimumRole(ResourceAccessAction.READ), ownerAccess.getApp());
         }
+        // A folder filter must name a folder of the organization, so a foreign id answers 404, not an empty page
+        verifyFolderFilter(organizationId, request.getFolderId());
 
         Pageable pageable = sortResolver.toPageable(request);
         Page<Document> documents = documentRepository.findAll(DocumentSpecification.filterBy(organizationId, request),
@@ -111,5 +116,15 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
     @Override
     public boolean existsByLegalEntity(UUID organizationId, UUID legalEntityId) {
         return documentRepository.existsByOrganizationIdAndLegalEntityId(organizationId, legalEntityId);
+    }
+
+    /**
+     * Checks that the folder filter, when given, is a folder of the organization.
+     */
+    private void verifyFolderFilter(UUID organizationId, UUID folderId) {
+        if (folderId == null) {
+            return;
+        }
+        documentFolderQueryService.getEntity(organizationId, folderId);
     }
 }

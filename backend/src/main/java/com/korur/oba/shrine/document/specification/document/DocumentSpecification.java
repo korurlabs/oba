@@ -69,6 +69,21 @@ public final class DocumentSpecification {
         return (root, query, cb) -> cb.equal(root.get(DocumentConstant.FIELD_TYPE), type);
     }
 
+    private static Specification<Document> folderSpecification(UUID folderId) {
+        if (folderId == null) {
+            return noOp();
+        }
+        // Direct contents only: documents in a subfolder belong to that subfolder's page.
+        return (root, query, cb) -> cb.equal(root.get(DocumentConstant.FIELD_FOLDER_ID), folderId);
+    }
+
+    private static Specification<Document> rootOnlySpecification(Boolean rootOnly) {
+        if (!Boolean.TRUE.equals(rootOnly)) {
+            return noOp();
+        }
+        return (root, query, cb) -> cb.isNull(root.get(DocumentConstant.FIELD_FOLDER_ID));
+    }
+
     private static Specification<Document> searchSpecification(String keyword) {
         if (keyword == null || keyword.isBlank()) {
             return noOp();
@@ -89,6 +104,8 @@ public final class DocumentSpecification {
                 .and(legalEntitySpecification(request.getLegalEntityId()))
                 .and(languageSpecification(request.getLanguage()))
                 .and(typeSpecification(request.getType()))
+                .and(folderSpecification(request.getFolderId()))
+                .and(rootOnlySpecification(request.getRootOnly()))
                 .and(searchSpecification(request.getSearch()));
     }
 }
