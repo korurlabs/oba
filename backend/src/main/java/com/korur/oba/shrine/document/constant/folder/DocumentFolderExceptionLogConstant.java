@@ -25,4 +25,9 @@ public final class DocumentFolderExceptionLogConstant {
      */
     public static final String FOLDER_MOVE_INTO_OWN_SUBTREE =
             "Document folder {} can not move under {} of organization {}: its own subtree";
+
+    /**
+     * Log message for a delete of a folder that still holds folders or documents.
+     */
+    public static final String FOLDER_NOT_EMPTY = "Document folder {} of organization {} is not empty";
 }

@@ -216,6 +216,49 @@ class DocumentQueryServiceImplUnitTest {
     }
 
     @Nested
+    class ExistsInFolder {
+
+        @Test
+        void documentFiledInTheFolder_returnsTrue() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            when(documentRepository.existsByOrganizationIdAndFolderId(organizationId, folderId)).thenReturn(true);
+
+            // Act
+            boolean inUse = service.existsInFolder(organizationId, folderId);
+
+            // Assert
+            assertThat(inUse).isTrue();
+        }
+
+        @Test
+        void noDocumentInTheFolder_returnsFalse() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            when(documentRepository.existsByOrganizationIdAndFolderId(organizationId, folderId)).thenReturn(false);
+
+            // Act
+            boolean inUse = service.existsInFolder(organizationId, folderId);
+
+            // Assert
+            assertThat(inUse).isFalse();
+        }
+
+        @Test
+        void asksOnlyTheDocumentsOfTheGivenOrganization_andChecksNoAccess() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+
+            // Act
+            service.existsInFolder(organizationId, folderId);
+
+            // Assert
+            verify(documentRepository).existsByOrganizationIdAndFolderId(organizationId, folderId);
+            verifyNoInteractions(organizationAccessService, resourceAccessQueryService, documentFolderQueryService);
+        }
+    }
+
+    @Nested
     class Get {
 
         @Test

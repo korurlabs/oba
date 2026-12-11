@@ -26,6 +26,7 @@ import com.korur.oba.shrine.document.dto.response.folder.DocumentFolderResponse;
 import com.korur.oba.shrine.document.entity.folder.DocumentFolder;
 import com.korur.oba.shrine.document.mapper.folder.DocumentFolderMapper;
 import com.korur.oba.shrine.document.repository.folder.DocumentFolderRepository;
+import com.korur.oba.shrine.document.service.document.DocumentQueryService;
 import com.korur.oba.shrine.document.service.folder.DocumentFolderService;
 import com.korur.oba.shrine.document.validator.folder.DocumentFolderValidator;
 import com.korur.oba.shrine.identity.entity.User;
@@ -43,6 +44,7 @@ public class DocumentFolderServiceImpl implements DocumentFolderService {
     private final DocumentFolderRepository documentFolderRepository;
     private final DocumentFolderValidator documentFolderValidator;
     private final DocumentFolderMapper documentFolderMapper;
+    private final DocumentQueryService documentQueryService;
     private final OrganizationAccessService organizationAccessService;
     private final LoggingService loggingService;
 
@@ -151,6 +153,35 @@ public class DocumentFolderServiceImpl implements DocumentFolderService {
         return documentFolderMapper.toResponse(folder, documentCount);
     }
 
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional
+    public void delete(UUID organizationId, User user, UUID folderId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DocumentFolderServiceLogConstant.DELETING_FOLDER,
+                folderId);
+
+        // Folders follow Otak access: the role and app that writing a relation needs
+        verifyWriteAccess(organizationId, user);
+
+        // The whole folder tree of the organization, locked so no move puts a folder into this one meanwhile
+        documentFolderRepository.findAllOfOrganizationForUpdate(organizationId);
+
+        // The folder, only when it belongs to the organization
+        DocumentFolder folder = documentFolderValidator.ensureFolderExists(organizationId, folderId);
+
+        // Only an empty folder is deleted: no subfolder and no document filed in it
+        boolean holdsDocuments = documentQueryService.existsInFolder(organizationId, folderId);
+        documentFolderValidator.ensureFolderEmpty(organizationId, folderId, holdsDocuments);
+
+        // The folder is removed for good; the library has no recycle bin
+        deleteFolder(folder);
+
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DocumentFolderServiceLogConstant.FOLDER_DELETED,
+                folderId);
+    }
+
     private void verifyWriteAccess(UUID organizationId, User user) {
         ResourceAccessType ownerAccess = ResourceAccessType.RELATION;
         organizationAccessService.verifyOrganizationAccess(organizationId, user.getId(),
@@ -175,6 +206,20 @@ public class DocumentFolderServiceImpl implements DocumentFolderService {
             return documentFolderRepository.saveAndFlush(folder);
         } catch (DataIntegrityViolationException exception) {
             documentFolderValidator.ensureNameFreeOnSave(exception, folder.getOrganizationId(), folder.getParentId());
+            throw exception;
+        }
+    }
+
+    /**
+     * Deletes and flushes the folder, so a document or subfolder filed in it after the emptiness
+     * check hits its foreign key now and the caller gets 409 instead of 500 at commit.
+     */
+    private void deleteFolder(DocumentFolder folder) {
+        try {
+            documentFolderRepository.delete(folder);
+            documentFolderRepository.flush();
+        } catch (DataIntegrityViolationException exception) {
+            documentFolderValidator.ensureFolderEmptyOnDelete(exception, folder.getOrganizationId(), folder.getId());
             throw exception;
         }
     }

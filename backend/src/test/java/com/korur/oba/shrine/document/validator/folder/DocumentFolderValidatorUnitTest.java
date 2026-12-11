@@ -357,4 +357,103 @@ class DocumentFolderValidatorUnitTest {
                     List.of(folder, first, second))).doesNotThrowAnyException();
         }
     }
+
+    @Nested
+    @DisplayName("Ensure a folder is empty before it is deleted")
+    class EnsureFolderEmpty {
+
+        @Test
+        @DisplayName("A folder that holds a document answers DOC_STA_004 without reading subfolders")
+        void holdsDocument_throwsConflict() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+
+            // Act and assert
+            assertThatThrownBy(() -> validator.ensureFolderEmpty(organizationId, folderId, true))
+                    .isInstanceOfSatisfying(ConflictException.class, (ConflictException conflict) ->
+                            assertThat(conflict.getErrorCode()).isEqualTo("DOC_STA_004"));
+            verifyNoInteractions(documentFolderRepository);
+        }
+
+        @Test
+        @DisplayName("A folder that holds a subfolder answers DOC_STA_004")
+        void holdsSubfolder_throwsConflict() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            when(documentFolderRepository.existsByOrganizationIdAndParentId(organizationId, folderId))
+                    .thenReturn(true);
+
+            // Act and assert
+            assertThatThrownBy(() -> validator.ensureFolderEmpty(organizationId, folderId, false))
+                    .isInstanceOf(ConflictException.class);
+        }
+
+        @Test
+        @DisplayName("A folder with no document and no subfolder passes")
+        void empty_passes() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            when(documentFolderRepository.existsByOrganizationIdAndParentId(organizationId, folderId))
+                    .thenReturn(false);
+
+            // Act and assert
+            assertThatCode(() -> validator.ensureFolderEmpty(organizationId, folderId, false))
+                    .doesNotThrowAnyException();
+        }
+    }
+
+    @Nested
+    @DisplayName("Turn a delete refused by a foreign key into the not-empty refusal")
+    class EnsureFolderEmptyOnDelete {
+
+        @Test
+        @DisplayName("A subfolder filed in the meantime, stopped by the parent foreign key, answers DOC_STA_004")
+        void parentForeignKey_throwsConflict() {
+            // Arrange
+            DataIntegrityViolationException exception = new DataIntegrityViolationException("fk",
+                    new ConstraintViolationException("fk", new SQLException("fk"),
+                            DocumentFolderConstant.PARENT_FOREIGN_KEY));
+
+            // Act and assert
+            assertThatThrownBy(() -> validator.ensureFolderEmptyOnDelete(exception, organizationId,
+                    UUID.randomUUID())).isInstanceOfSatisfying(ConflictException.class,
+                    (ConflictException conflict) -> assertThat(conflict.getErrorCode()).isEqualTo("DOC_STA_004"));
+        }
+
+        @Test
+        @DisplayName("A document filed in the meantime, stopped by the document foreign key, answers DOC_STA_004")
+        void documentForeignKey_throwsConflict() {
+            // Arrange
+            DataIntegrityViolationException exception = new DataIntegrityViolationException("fk",
+                    new ConstraintViolationException("fk", new SQLException("fk"),
+                            DocumentFolderConstant.DOCUMENT_FOLDER_FOREIGN_KEY.toUpperCase()));
+
+            // Act and assert
+            assertThatThrownBy(() -> validator.ensureFolderEmptyOnDelete(exception, organizationId,
+                    UUID.randomUUID())).isInstanceOf(ConflictException.class);
+        }
+
+        @Test
+        @DisplayName("Another constraint is left to the caller")
+        void otherConstraint_isIgnored() {
+            // Arrange
+            DataIntegrityViolationException exception = new DataIntegrityViolationException("other",
+                    new ConstraintViolationException("other", new SQLException("other"), "some_other_fk"));
+
+            // Act and assert
+            assertThatCode(() -> validator.ensureFolderEmptyOnDelete(exception, organizationId, UUID.randomUUID()))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A failure without a constraint violation is left to the caller")
+        void noConstraint_isIgnored() {
+            // Arrange
+            DataIntegrityViolationException exception = new DataIntegrityViolationException("plain");
+
+            // Act and assert
+            assertThatCode(() -> validator.ensureFolderEmptyOnDelete(exception, organizationId, UUID.randomUUID()))
+                    .doesNotThrowAnyException();
+        }
+    }
 }

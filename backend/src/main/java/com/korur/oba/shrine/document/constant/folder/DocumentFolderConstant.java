@@ -25,6 +25,18 @@ public final class DocumentFolderConstant {
      */
     public static final String NAME_UNIQUE_INDEX = "document_folders_organization_id_parent_id_name_uk";
 
+    /**
+     * The foreign key from a folder to its parent. A delete that loses a race against a new
+     * subfolder fails on it.
+     */
+    public static final String PARENT_FOREIGN_KEY = "document_folders_parent_id_organization_id_fk";
+
+    /**
+     * The foreign key from a document to its folder. A delete that loses a race against a
+     * document filed in the folder fails on it.
+     */
+    public static final String DOCUMENT_FOLDER_FOREIGN_KEY = "documents_folder_id_organization_id_fk";
+
     // -------------Patterns-----------//
 
     /**

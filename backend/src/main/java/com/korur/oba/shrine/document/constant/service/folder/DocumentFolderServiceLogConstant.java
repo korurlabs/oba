@@ -20,6 +20,8 @@ public final class DocumentFolderServiceLogConstant {
     public static final String FOLDER_RENAMED = "Renamed document folder {}";
     public static final String MOVING_FOLDER = "Moving document folder {} under parent {}";
     public static final String FOLDER_MOVED = "Moved document folder {} under parent {}";
+    public static final String DELETING_FOLDER = "Deleting document folder {}";
+    public static final String FOLDER_DELETED = "Deleted document folder {}";
     public static final String MAPPING_FOLDER = "Mapping document folder {}";
     public static final String FOLDER_MAPPED = "Mapped document folder {}";
     public static final String MAPPING_FOLDERS = "Mapping {} document folders";

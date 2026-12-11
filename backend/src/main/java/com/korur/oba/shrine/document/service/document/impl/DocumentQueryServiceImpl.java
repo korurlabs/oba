@@ -119,6 +119,20 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
     }
 
     /**
+     * {@inheritDoc}
+     */
+    @Override
+    public boolean existsInFolder(UUID organizationId, UUID folderId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, CHECKING_FOLDER_IN_USE, folderId);
+
+        // Whether at least one document of the organization is filed directly in the folder
+        boolean inUse = documentRepository.existsByOrganizationIdAndFolderId(organizationId, folderId);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, FOLDER_IN_USE_CHECKED, folderId, inUse);
+        return inUse;
+    }
+
+    /**
      * Checks that the folder filter, when given, is a folder of the organization.
      */
     private void verifyFolderFilter(UUID organizationId, UUID folderId) {

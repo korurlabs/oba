@@ -78,4 +78,19 @@ public interface DocumentFolderService {
      *         folder under the new parent has its name, case ignored
      */
     DocumentFolderResponse move(UUID organizationId, User user, UUID folderId, DocumentFolderMoveRequest request);
+
+    /**
+     * Deletes an empty folder. A folder that still holds a subfolder or a document is refused, so
+     * nothing is lost with it.
+     *
+     * @param organizationId the organization from the checked request header
+     * @param user           the caller
+     * @param folderId       the folder to delete
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException without the role or Otak access
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DOC_NOT_003 when the
+     *         organization has no folder with the id
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException DOC_STA_004 when the
+     *         folder holds a subfolder or a document
+     */
+    void delete(UUID organizationId, User user, UUID folderId);
 }

@@ -53,4 +53,15 @@ public interface DocumentRepository extends JpaRepository<Document, UUID>, JpaSp
      * @return true when at least one document names it
      */
     boolean existsByOrganizationIdAndLegalEntityId(UUID organizationId, UUID legalEntityId);
+
+    /**
+     * Tells whether a document of the organization is filed directly in the folder, so the
+     * folder's delete can be refused with a clear code before the foreign key would refuse it.
+     * Served by documents_folder_id_idx.
+     *
+     * @param organizationId the organization
+     * @param folderId       the folder
+     * @return true when at least one document is filed in it
+     */
+    boolean existsByOrganizationIdAndFolderId(UUID organizationId, UUID folderId);
 }

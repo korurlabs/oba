@@ -70,6 +70,15 @@ public interface DocumentFolderRepository extends JpaRepository<DocumentFolder, 
     List<DocumentFolder> findAllOfOrganizationForUpdate(@Param("organizationId") UUID organizationId);
 
     /**
+     * Whether the organization has a folder directly under the given one.
+     *
+     * @param organizationId the organization of the request
+     * @param parentId       the folder
+     * @return true when the folder holds at least one subfolder
+     */
+    boolean existsByOrganizationIdAndParentId(UUID organizationId, UUID parentId);
+
+    /**
      * Counts the documents filed directly in each folder of the organization, in one grouped
      * query. A folder without documents has no row. Native, because the count is an aggregate
      * over shrine.documents; served by documents_folder_id_idx.
