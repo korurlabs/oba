@@ -1,10 +1,12 @@
 package shrine
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
 
+	"github.com/korurlabs/oba-cli/internal/dojo/client"
 	"github.com/korurlabs/oba-cli/internal/dojo/clitest"
 )
 
@@ -75,5 +77,144 @@ func TestDocumentFolderListTakesNoArguments(t *testing.T) {
 	}
 	if calls := api.Calls(); len(calls) != 0 {
 		t.Errorf("calls = %v", calls)
+	}
+}
+
+func folderURL(id string) string { return foldersURL + "/" + id }
+
+func TestDocumentFolderCreateAtTheRoot(t *testing.T) {
+	api := documentAPI(t)
+	api.Respond("POST "+foldersURL, http.StatusCreated, `{"data":`+folderJSON(idFolderLegal, "null", "Legal", "0")+`}`)
+	out, _, err := runCLI(t, "", "document", "folder", "create", "  Legal ")
+	if err != nil || out != `Created document folder "Legal" (`+idFolderLegal+")\n" {
+		t.Fatalf("out %q err %v", out, err)
+	}
+	if body := api.Request("POST " + foldersURL).Body; body != `{"name":"Legal","parentId":null}` {
+		t.Errorf("body = %s", body)
+	}
+	if org := api.Request("POST " + foldersURL).Org; org != clitest.OrgIDAcme {
+		t.Errorf("X-Organization-ID = %q", org)
+	}
+}
+
+func TestDocumentFolderCreateUnderAParent(t *testing.T) {
+	api := documentAPI(t)
+	api.Respond("POST "+foldersURL, http.StatusCreated,
+		`{"data":`+folderJSON(idFolderNDA, `"`+idFolderLegal+`"`, "NDA", "0")+`}`)
+	if _, _, err := runCLI(t, "", "document", "folder", "create", "NDA", "--parent", idFolderLegal); err != nil {
+		t.Fatal(err)
+	}
+	want := `{"name":"NDA","parentId":"` + idFolderLegal + `"}`
+	if body := api.Request("POST " + foldersURL).Body; body != want {
+		t.Errorf("body = %s", body)
+	}
+}
+
+func TestDocumentFolderWritesRefuseBadInputWithoutACall(t *testing.T) {
+	cases := [][]string{
+		{"create", " "},
+		{"create", "a/b"},
+		{"create", "NDA", "--parent", "Legal"},
+		{"rename", "Legal", "NDA"},
+		{"rename", idFolderLegal, `a\b`},
+		{"delete", "Legal", "--yes"},
+	}
+	for _, args := range cases {
+		api := documentAPI(t)
+		if _, _, err := runCLI(t, "", append([]string{"document", "folder"}, args...)...); err == nil {
+			t.Errorf("%v: want an error", args)
+		}
+		if calls := api.Calls(); len(calls) != 0 {
+			t.Errorf("%v: calls = %v", args, calls)
+		}
+	}
+}
+
+func TestDocumentFolderCreateReportsNameTaken(t *testing.T) {
+	api := documentAPI(t)
+	api.Respond("POST "+foldersURL, http.StatusConflict, `{"error":{"code":"DOC_STA_003","message":"Folder name taken"}}`)
+	_, _, err := runCLI(t, "", "document", "folder", "create", "Legal")
+	if err == nil || !strings.Contains(err.Error(), "DOC_STA_003") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestDocumentFolderRename(t *testing.T) {
+	api := documentAPI(t)
+	api.Respond("PUT "+folderURL(idFolderLegal), http.StatusOK, `{"data":`+folderJSON(idFolderLegal, "null", "Contracts", "2")+`}`)
+	out, _, err := runCLI(t, "", "document", "folder", "rename", idFolderLegal, " Contracts ")
+	if err != nil || out != `Renamed document folder "Contracts" (`+idFolderLegal+")\n" {
+		t.Fatalf("out %q err %v", out, err)
+	}
+	if body := api.Request("PUT " + folderURL(idFolderLegal)).Body; body != `{"name":"Contracts"}` {
+		t.Errorf("body = %s", body)
+	}
+	if calls := api.Calls(); len(calls) != 1 {
+		t.Errorf("calls = %v", calls)
+	}
+}
+
+func TestDocumentFolderDeleteWithoutTerminalDoesNotAsk(t *testing.T) {
+	api := documentAPI(t)
+	clitest.FakeTerminal(t, &stdinIsTerminal, false)
+	api.Respond("DELETE "+folderURL(idFolderNDA), http.StatusNoContent, ``)
+	out, _, err := runCLI(t, "", "document", "folder", "delete", idFolderNDA)
+	if err != nil || out != "Deleted document folder "+idFolderNDA+"\n" {
+		t.Errorf("out %q err %v", out, err)
+	}
+	if calls := api.Calls(); len(calls) != 1 || calls[0] != "DELETE "+folderURL(idFolderNDA) {
+		t.Errorf("calls = %v", calls)
+	}
+}
+
+func TestDocumentFolderDeleteAsksAndDeletes(t *testing.T) {
+	api := documentAPI(t)
+	clitest.FakeTerminal(t, &stdinIsTerminal, true)
+	api.Respond("GET "+foldersURL, http.StatusOK, `{"data":[`+folderJSON(idFolderNDA, "null", "NDA", "0")+`]}`)
+	api.Respond("DELETE "+folderURL(idFolderNDA), http.StatusNoContent, ``)
+	out, _, err := runCLI(t, "y\n", "document", "folder", "delete", idFolderNDA)
+	label := `"NDA" (` + idFolderNDA + ")"
+	if err != nil || !strings.Contains(out, "Delete document folder "+label+"?") ||
+		!strings.HasSuffix(out, "Deleted document folder "+label+"\n") {
+		t.Errorf("out %q err %v", out, err)
+	}
+	api.Request("DELETE " + folderURL(idFolderNDA))
+}
+
+func TestDocumentFolderDeleteAsksAndCancels(t *testing.T) {
+	api := documentAPI(t)
+	clitest.FakeTerminal(t, &stdinIsTerminal, true)
+	api.Respond("GET "+foldersURL, http.StatusOK, `{"data":[`+folderJSON(idFolderNDA, "null", "NDA", "0")+`]}`)
+	out, _, err := runCLI(t, "n\n", "document", "folder", "delete", idFolderNDA)
+	if err != nil || !strings.HasSuffix(out, "Cancelled.\n") {
+		t.Errorf("out %q err %v", out, err)
+	}
+	if calls := api.Calls(); len(calls) != 1 || calls[0] != "GET "+foldersURL {
+		t.Errorf("calls = %v", calls)
+	}
+}
+
+func TestDocumentFolderDeleteUnknownFolderIsNotFound(t *testing.T) {
+	api := documentAPI(t)
+	clitest.FakeTerminal(t, &stdinIsTerminal, true)
+	api.Respond("GET "+foldersURL, http.StatusOK, `{"data":[`+folderJSON(idFolderLegal, "null", "Legal", "0")+`]}`)
+	_, _, err := runCLI(t, "y\n", "document", "folder", "delete", idFolderNDA)
+	var apiErr *client.APIError
+	if !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound ||
+		apiErr.Message != "document folder "+idFolderNDA+" not found in this organization" {
+		t.Errorf("err = %v", err)
+	}
+	if calls := api.Calls(); len(calls) != 1 {
+		t.Errorf("calls = %v", calls)
+	}
+}
+
+func TestDocumentFolderDeleteReportsNotEmpty(t *testing.T) {
+	api := documentAPI(t)
+	api.Respond("DELETE "+folderURL(idFolderLegal), http.StatusConflict,
+		`{"error":{"code":"DOC_STA_004","message":"Folder is not empty"}}`)
+	_, _, err := runCLI(t, "", "document", "folder", "delete", idFolderLegal, "--yes")
+	if err == nil || !strings.Contains(err.Error(), "DOC_STA_004") {
+		t.Errorf("err = %v", err)
 	}
 }
