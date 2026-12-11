@@ -1,8 +1,6 @@
 package com.korur.oba.shrine.storage.enums.common;
 
 // 2. Third-party
-import lombok.AllArgsConstructor;
-import lombok.Getter;
 
 // 3. Java SDK
 import java.util.Optional;
@@ -30,7 +28,6 @@ import com.korur.oba.shrine.access.enums.ResourceAccessType;
  * without one would have no rule that could tie its files to an organization,
  * so its attachments are refused.
  */
-@AllArgsConstructor
 public enum StorageEntityType {
     TICKET("TICKET", true, false, ResourceAccessType.TICKET),
     CHAT_MESSAGE("CHAT_MESSAGE", false, false, ResourceAccessType.CHAT_MESSAGE),
@@ -42,13 +39,39 @@ public enum StorageEntityType {
     // Files of a compliance evidence item, guarded by the evidence access rules of its organization.
     EVIDENCE("EVIDENCE", false, true, ResourceAccessType.EVIDENCE);
 
-    @Getter
     private final String type;
-    @Getter
     private final boolean uniqueContentAcrossType;
-    @Getter
     private final boolean uniqueContentPerEntity;
     private final ResourceAccessType resourceAccessType;
+
+    StorageEntityType(String type, boolean uniqueContentAcrossType, boolean uniqueContentPerEntity,
+            ResourceAccessType resourceAccessType) {
+        this.type = type;
+        this.uniqueContentAcrossType = uniqueContentAcrossType;
+        this.uniqueContentPerEntity = uniqueContentPerEntity;
+        this.resourceAccessType = resourceAccessType;
+    }
+
+    /**
+     * @return the name under which attachments of this entity type are stored and requested
+     */
+    public String getType() {
+        return type;
+    }
+
+    /**
+     * @return true when an upload is refused because the same content is already attached to any entity of this type
+     */
+    public boolean isUniqueContentAcrossType() {
+        return uniqueContentAcrossType;
+    }
+
+    /**
+     * @return true when an upload is refused because the same content is already attached to the same entity
+     */
+    public boolean isUniqueContentPerEntity() {
+        return uniqueContentPerEntity;
+    }
 
     /**
      * The access type whose rules guard the attachments of this entity type.
