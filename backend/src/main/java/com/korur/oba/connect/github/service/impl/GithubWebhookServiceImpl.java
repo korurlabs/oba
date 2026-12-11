@@ -121,9 +121,15 @@ public class GithubWebhookServiceImpl implements GithubWebhookService {
         if (pullRequest.user() != null) {
             authorLogin = pullRequest.user().login();
         }
+        String headRepository = null;
+        // The head of a pull request from a deleted fork names no repository; the event then names none.
+        if (pullRequest.head().repo() != null) {
+            headRepository = pullRequest.head().repo().fullName();
+        }
         return new GithubPullRequestEvent(context, pullRequest.number(), pullRequest.head().sha(),
                 pullRequest.head().ref(), pullRequest.base().ref(), authorLogin, pullRequest.mergedAt() != null,
-                delivery.before(), defaultBranch);
+                delivery.before(), defaultBranch, pullRequest.draft(), pullRequest.authorAssociation(),
+                headRepository);
     }
 
     private GithubPullRequestReviewEvent reviewEvent(GithubDeliveryContext context, GithubApiDelivery delivery) {

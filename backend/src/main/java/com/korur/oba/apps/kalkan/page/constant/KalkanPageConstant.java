@@ -37,7 +37,6 @@ public final class KalkanPageConstant {
     // --- Move refusal reasons ---
     public static final String REASON_OWN_SUBTREE = "OWN_SUBTREE";
     public static final String REASON_TOO_DEEP = "TOO_DEEP";
-    public static final String REASON_ROOT_UNDER_PAGE = "ROOT_UNDER_PAGE";
     public static final String REASON_PAGE_TO_TOP = "PAGE_TO_TOP";
 
     // --- Slugs and paths ---

@@ -14,11 +14,14 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentReviewConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentReviewExceptionLogConstant;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
+import com.korur.oba.connect.github.dto.event.GithubDeliveryContext;
+import com.korur.oba.connect.github.dto.event.GithubPullRequestEvent;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
@@ -46,7 +49,9 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * organization, which only an administrator of that organization sets, and on GitHub's author association.
  *
  * Every refusal here answers a request the agent may not make, an expected 4xx and no server fault, so it is
- * logged at warn. A blank token of the reviewer account is a server fault and is logged at error, the same way
+ * logged at warn. An auto-merge withheld after a posted approval is no refusal and is logged at info. A webhook
+ * delivery that asks for no review has nobody to answer, so it is refused nothing, and only a missing reviewer agent
+ * is logged, at debug. A blank token of the reviewer account is a server fault and is logged at error, the same way
  * the pull request approvals log a missing key of their GitHub App.
  */
 @Component
@@ -103,15 +108,31 @@ public class AgentReviewValidator {
      *                             repository
      */
     public String ensureRepositoryListed(String repository) {
-        for (String listed : agentReviewProperties.getRepositories()) {
-            if (listed.trim().equalsIgnoreCase(repository.trim())) {
-                return listed.trim();
-            }
+        String listed = findListedSpelling(repository);
+        // A listed repository goes on as the list spells it.
+        if (listed != null) {
+            return listed;
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.REPOSITORY_NOT_ALLOWED,
                 repository);
         throw new ValidationException(ExceptionDomainKayaError.AGW_REVIEW_REPOSITORY_NOT_ALLOWED,
                 Map.of(AgentReviewConstant.FIELD_REPOSITORY, repository));
+    }
+
+    /**
+     * Tells whether the repository is in the review list, compared as {@link #ensureRepositoryListed} compares it.
+     * A webhook delivery and a new version of an agent's plan use it to decide whether to ask the reviewer agent at
+     * all, where a refusal would have nobody to answer.
+     *
+     * @param repository the repository as "owner/name", null when a plan names none any more
+     * @return true when the reviewer agent may review the repository; false for a null repository
+     */
+    public boolean isRepositoryListed(String repository) {
+        // A plan that names no repository any more is on no list.
+        if (repository == null) {
+            return false;
+        }
+        return findListedSpelling(repository) != null;
     }
 
     /**
@@ -180,7 +201,7 @@ public class AgentReviewValidator {
      */
     public void ensureAuthorIsMember(GithubPullRequestPayload pullRequest, UUID organizationId, String repository) {
         // An active member's pull request may be reviewed.
-        if (isAuthorAnActiveMember(pullRequest, organizationId)) {
+        if (isAuthorAnActiveMember(pullRequest.authorLogin(), pullRequest.authorAssociation(), organizationId)) {
             return;
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.AUTHOR_NOT_MEMBER,
@@ -218,19 +239,28 @@ public class AgentReviewValidator {
      * be OWNER, MEMBER, COLLABORATOR or CONTRIBUTOR, see {@link AgentReviewConstant#ACCEPTED_AUTHOR_ASSOCIATIONS}.
      * CONTRIBUTOR is accepted because every membership of the organization on GitHub is private, and a GitHub App
      * token may then not see MEMBER.
+     *
+     * {@link #ensureAuthorIsMember} uses it before a review is posted, and a webhook delivery before the reviewer
+     * agent is asked for one, so both apply the same rule.
+     *
+     * @param authorLogin       the GitHub login of the account that opened the pull request, null when GitHub
+     *                          named none
+     * @param authorAssociation GitHub's author association of that account, null when GitHub left it out
+     * @param organizationId    the organization whose members count
+     * @return true when the author is an active member, at least a MEMBER, with a history in the repository
      */
-    private boolean isAuthorAnActiveMember(GithubPullRequestPayload pullRequest, UUID organizationId) {
+    public boolean isAuthorAnActiveMember(String authorLogin, String authorAssociation, UUID organizationId) {
         // GitHub names no login for an author whose account was deleted, and such an author is no member; an
         // answer without the association shows no history with the repository.
-        if (pullRequest.authorLogin() == null || pullRequest.authorAssociation() == null) {
+        if (authorLogin == null || authorAssociation == null) {
             return false;
         }
         // A new account on a freed login has no history with the repository.
-        if (!AgentReviewConstant.ACCEPTED_AUTHOR_ASSOCIATIONS.contains(pullRequest.authorAssociation())) {
+        if (!AgentReviewConstant.ACCEPTED_AUTHOR_ASSOCIATIONS.contains(authorAssociation)) {
             return false;
         }
         Optional<OrganizationMember> author = organizationMemberQueryService.findMemberByGithubLogin(organizationId,
-                pullRequest.authorLogin());
+                authorLogin);
         // A login on no membership of the organization is an outsider.
         if (author.isEmpty()) {
             return false;
@@ -238,5 +268,160 @@ public class AgentReviewValidator {
         OrganizationMember member = author.get();
         return member.getStatus() == OrganizationMemberStatus.ACTIVE
                 && member.getRole().isAtLeast(OrganizationMemberRole.MEMBER);
+    }
+
+    /**
+     * Tells whether a GitHub pull request delivery brings a head the reviewer agent should review, so the reviewer
+     * agent spends its fires only on pull requests its review can count for. The checks that need no lookup run
+     * first, so most deliveries never reach the member lookup. A delivery has nobody to answer, so nothing is refused
+     * here.
+     *
+     * @param event               the delivery
+     * @param reviewerAgentUserId the reviewer agent configured for this server, null when none is
+     * @return true when the action brings a head to review, the pull request is no draft, it merges into the default
+     *         branch, its head branch lives in the same repository, a reviewer agent is configured, the repository is
+     *         in the review list, and its author is an active member by {@link #isAuthorAnActiveMember}
+     */
+    public boolean isPullRequestReviewWanted(GithubPullRequestEvent event, UUID reviewerAgentUserId) {
+        GithubDeliveryContext context = event.context();
+        // Only a new pull request, a push, a reopened one or one that left draft brings a head to review.
+        if (!AgentReviewConstant.PULL_REQUEST_REVIEW_ACTIONS.contains(context.action())) {
+            return false;
+        }
+        // A draft is not ready; GitHub sends ready_for_review when it is. A delivery without the flag counts as a
+        // draft, because nothing says it is ready.
+        if (!Boolean.FALSE.equals(event.draft())) {
+            return false;
+        }
+        // Only a merge into the default branch ships, and that branch's rules are the ones the approval counts for.
+        if (!isMergingIntoTheDefaultBranch(event.baseRef(), event.defaultBranch())) {
+            return false;
+        }
+        // A fork owner's pushes would otherwise fire the reviewer and use up its hourly fires, so only a head in the
+        // base repository is reviewed. A deleted fork names no head repository and counts as another one.
+        if (event.headRepository() == null || !event.headRepository().equalsIgnoreCase(context.repositoryFullName())) {
+            return false;
+        }
+        // Without a configured reviewer agent there is nobody to ask.
+        if (reviewerAgentUserId == null) {
+            loggingService.debug(LOG_PREFIX, LogLayer.VALIDATOR,
+                    AgentReviewExceptionLogConstant.REVIEW_SKIPPED_NO_REVIEWER, context.deliveryId(),
+                    context.repositoryFullName(), event.number());
+            return false;
+        }
+        // The reviewer agent reviews only the repositories on the review list.
+        if (!isRepositoryListed(context.repositoryFullName())) {
+            return false;
+        }
+        // A review is public text in the reviewer account's name, so only an active member's pull request gets one.
+        return isAuthorAnActiveMember(event.authorLogin(), event.authorAssociation(), context.organizationId());
+    }
+
+    /**
+     * Tells whether an approved pull request an agent run opened may be handed to GitHub's auto-merge, so the merge
+     * queue merges it without a person.
+     *
+     * Kaya's agent configuration and push guards only post check runs that the branch rules do not require, so the
+     * merge queue would merge past them. An approval must therefore never hand the merge queue a head that Kaya
+     * flagged, or a head Kaya has not read yet: such a pull request waits for a person. Only a merge into the
+     * default branch ships, so a pull request into any other branch waits for a person too. An agent's pull request
+     * also merges without a person only while it is as small as the team keeps a pull request reviewable, see
+     * {@link AgentReviewConstant#AUTO_MERGE_MAX_CHANGED_LINES}; a larger one, or one whose size GitHub did not give,
+     * waits for a person.
+     *
+     * The reviewer agent's approval stands in for a second person, so it never clears the work of the reviewer
+     * agent's own run, the same way a plan an agent wrote is never that agent's to decide, see
+     * {@link com.korur.oba.apps.kaya.plan.validator.PlanValidator#ensureNotOwnAgentDecision}. A pull request whose
+     * run Kaya cannot find names no agent, so it is not cleared either.
+     *
+     * The review is already posted when this is asked, so a withheld auto-merge is no refusal and is logged at info
+     * with its reason.
+     *
+     * @param agentPullRequest      the row Kaya keeps for the pull request, with the head it last read and its guard
+     *                              findings
+     * @param pullRequest           the pull request as read from GitHub before the review was posted
+     * @param approvedHeadSha       the head commit the approval was given on
+     * @param repository            the repository as the review list spells it
+     * @param openingRunAgentUserId the agent whose run opened the pull request, null when that run is not found
+     * @return true when Kaya knows the run that opened the pull request and it is not the reviewer agent's, Kaya read
+     *         the approved head, none of its guards flagged the pull request, it merges into the default branch, and
+     *         GitHub counted at most {@link AgentReviewConstant#AUTO_MERGE_MAX_CHANGED_LINES} added plus deleted
+     *         lines
+     */
+    public boolean isClearedForAutoMerge(AgentPullRequest agentPullRequest, GithubPullRequestPayload pullRequest,
+                                         String approvedHeadSha, String repository, UUID openingRunAgentUserId) {
+        // A pull request whose run Kaya cannot find names no agent, and work of an unknown agent is not cleared.
+        if (openingRunAgentUserId == null) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    AgentReviewExceptionLogConstant.AUTO_MERGE_RUN_NOT_FOUND, repository, pullRequest.number(),
+                    agentPullRequest.getAgentRunId());
+            return false;
+        }
+        // The reviewer agent's approval of its own run's work would merge it with no second reviewer.
+        if (openingRunAgentUserId.equals(agentReviewProperties.getAgentUserId())) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    AgentReviewExceptionLogConstant.AUTO_MERGE_REVIEWER_AGENT_RUN, repository, pullRequest.number(),
+                    openingRunAgentUserId);
+            return false;
+        }
+        // Kaya checks each head it reads from GitHub's deliveries; a head it has not recorded yet is one its guards
+        // have not checked.
+        if (!approvedHeadSha.equalsIgnoreCase(agentPullRequest.getHeadSha())) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    AgentReviewExceptionLogConstant.AUTO_MERGE_HEAD_NOT_READ, repository, pullRequest.number(),
+                    approvedHeadSha, agentPullRequest.getHeadSha());
+            return false;
+        }
+        // A pull request that changed agent configuration, got a push Kaya did not allow, or has a head Kaya could
+        // not check fails a check run the branch rules do not require, so only a person may merge it.
+        if (agentPullRequest.getAgentConfigHeadSha() != null || agentPullRequest.getUncheckedPushHeadSha() != null
+                || agentPullRequest.getNotCheckedHeadSha() != null) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.AUTO_MERGE_HEAD_FLAGGED,
+                    repository, pullRequest.number(), agentPullRequest.getAgentConfigHeadSha(),
+                    agentPullRequest.getUncheckedPushHeadSha(), agentPullRequest.getNotCheckedHeadSha());
+            return false;
+        }
+        // Only a merge into the default branch ships; a branch GitHub did not name counts as another branch.
+        if (!isMergingIntoTheDefaultBranch(pullRequest.baseRef(), pullRequest.defaultBranch())) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    AgentReviewExceptionLogConstant.AUTO_MERGE_BASE_NOT_DEFAULT_BRANCH, repository,
+                    pullRequest.number(), pullRequest.baseRef(), pullRequest.defaultBranch());
+            return false;
+        }
+        // Only a pull request small enough to review merges without a person; a size GitHub did not give is unknown
+        // and counts as too large.
+        Integer additions = pullRequest.additions();
+        Integer deletions = pullRequest.deletions();
+        if (additions == null || deletions == null
+                || additions + deletions > AgentReviewConstant.AUTO_MERGE_MAX_CHANGED_LINES) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.AUTO_MERGE_TOO_LARGE,
+                    repository, pullRequest.number(), additions, deletions,
+                    AgentReviewConstant.AUTO_MERGE_MAX_CHANGED_LINES);
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Tells whether a pull request merges into its repository's default branch, the only merge that ships. A default
+     * branch GitHub did not name counts as another branch.
+     */
+    private static boolean isMergingIntoTheDefaultBranch(String baseRef, String defaultBranch) {
+        return defaultBranch != null && defaultBranch.equals(baseRef);
+    }
+
+    /**
+     * Finds the review list's spelling of the repository. GitHub names are compared ignoring case, as GitHub does.
+     *
+     * @return the repository as the list spells it, or null when it is not listed
+     */
+    private String findListedSpelling(String repository) {
+        // Look at every listed repository until one matches.
+        for (String listed : agentReviewProperties.getRepositories()) {
+            if (listed.trim().equalsIgnoreCase(repository.trim())) {
+                return listed.trim();
+            }
+        }
+        return null;
     }
 }

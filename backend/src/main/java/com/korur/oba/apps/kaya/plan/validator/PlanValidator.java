@@ -41,6 +41,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * {@link PlanReviewState#OPEN}. On any plan: a decision on a version that does not exist or is no longer the latest,
  * and a feedback without the comment it needs or with lines its version does not have. From a session's terminal:
  * an approval by anyone but the plan's own user in the session that wrote it, or of a plan no longer waiting for it.
+ * From the reviewer agent: a plan that is not an AGENT plan, and a version that is not one of the plan's.
  * Each refusal is logged before it is thrown.
  */
 @Component
@@ -154,6 +155,50 @@ public class PlanValidator {
             return new NotFoundException(ExceptionDomainKayaError.NOT_PLAN_FOUND,
                     Map.of(PlanConstant.FIELD_PLAN_ID, plan.getId().toString(),
                             PlanConstant.FIELD_VERSION_NUMBER, versionNumber));
+        });
+    }
+
+    /**
+     * Ensures the plan is an {@link PlanKind#AGENT} plan, the only kind the reviewer agent reads or decides. A
+     * person's {@link PlanKind#SPEC} or {@link PlanKind#SESSION} plan answers as not found, so the reviewer agent
+     * learns nothing of the plans people write.
+     *
+     * @param userId the reviewer agent
+     * @param plan   the plan the reviewer agent names
+     * @throws NotFoundException {@link ExceptionDomainKayaError#NOT_PLAN_FOUND} naming the plan
+     */
+    public void ensureAgentPlan(UUID userId, Plan plan) {
+        // An agent's plan is the one the reviewer agent reviews.
+        if (plan.getKind() == PlanKind.AGENT) {
+            return;
+        }
+        // Record which plan the reviewer agent named and its kind, to explain the refusal.
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, PlanExceptionLogConstant.REVIEWER_AGENT_NOT_AGENT_PLAN,
+                userId, plan.getId(), plan.getKind());
+        // Answer as if the plan did not exist, the same answer a plan of another organization gets.
+        throw new NotFoundException(ExceptionDomainKayaError.NOT_PLAN_FOUND,
+                Map.of(PlanConstant.FIELD_PLAN_ID, plan.getId().toString()));
+    }
+
+    /**
+     * Ensures the plan has the version the caller names by its id, and returns it. The reviewer agent names the
+     * version its review fire carried, so its verdict lands on the content it read; an id of another plan's version
+     * answers as not found rather than landing on that plan.
+     *
+     * @param userId    the caller
+     * @param plan      the plan
+     * @param versionId the id of the version the caller names
+     * @return the version
+     * @throws NotFoundException {@link ExceptionDomainKayaError#NOT_PLAN_FOUND} naming the plan and the version id
+     */
+    public PlanVersion ensureVersionOfThePlan(UUID userId, Plan plan, UUID versionId) {
+        // Read the version only when it belongs to the plan; any other id is refused as not found.
+        return planVersionRepository.findByIdAndPlanId(versionId, plan.getId()).orElseThrow(() -> {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                    PlanExceptionLogConstant.REVIEWER_AGENT_VERSION_NOT_FOUND, userId, versionId, plan.getId());
+            return new NotFoundException(ExceptionDomainKayaError.NOT_PLAN_FOUND,
+                    Map.of(PlanConstant.FIELD_PLAN_ID, plan.getId().toString(),
+                            PlanConstant.FIELD_VERSION_ID, versionId.toString()));
         });
     }
 

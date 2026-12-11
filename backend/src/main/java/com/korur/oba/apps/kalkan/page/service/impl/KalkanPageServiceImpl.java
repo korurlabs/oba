@@ -45,6 +45,7 @@ import com.korur.oba.apps.kalkan.page.repository.KalkanPageRevisionRepository;
 import com.korur.oba.apps.kalkan.page.repository.KalkanPageTranslationRepository;
 import com.korur.oba.apps.kalkan.page.service.KalkanPageQueryService;
 import com.korur.oba.apps.kalkan.page.service.KalkanPageService;
+import com.korur.oba.apps.kalkan.page.validator.KalkanPageValidator;
 import com.korur.oba.apps.kalkan.permission.enums.KalkanLevel;
 import com.korur.oba.apps.kalkan.permission.service.KalkanAccessQueryService;
 import com.korur.oba.apps.kalkan.permission.service.KalkanPermissionService;
@@ -79,6 +80,7 @@ public class KalkanPageServiceImpl implements KalkanPageService {
     private final KalkanPermissionService kalkanPermissionService;
     private final KalkanPageMapper kalkanPageMapper;
     private final KalkanPageMapperHelper kalkanPageMapperHelper;
+    private final KalkanPageValidator kalkanPageValidator;
     private final BlobUrlRewriter blobUrlRewriter;
     private final LoggingService loggingService;
     private final Clock clock;
@@ -150,32 +152,48 @@ public class KalkanPageServiceImpl implements KalkanPageService {
     public KalkanPageDetailResponse movePage(User user, UUID organizationId, UUID pageId,
                                              KalkanPageMoveRequest request) {
         KalkanPage page = kalkanPageQueryService.getEntity(organizationId, pageId);
+        // A root moved under a page stops being a space; its grants join the target root.
+        if (page.getParent() == null && request.parentId() != null) {
+            // The caller manages the tree that moves; checked first, so a hidden root answers 404.
+            kalkanAccessQueryService.verifyLevel(organizationId, page, user, KalkanLevel.MANAGE);
+            // The caller may decide which spaces exist.
+            kalkanAccessQueryService.requireRootCreate(organizationId, user);
+            // The move is based on the stored version of the root.
+            requireVersion(organizationId, page, request.version());
+            // The caller manages the tree that receives the root.
+            KalkanPage newParent = kalkanPageQueryService.getEntity(organizationId, request.parentId());
+            KalkanLevel targetLevel = kalkanAccessQueryService.verifyLevel(organizationId, newParent, user,
+                    KalkanLevel.MANAGE);
+            // The root fits under the target: not into its own tree, not too deep, its slug free there.
+            kalkanPageValidator.ensureFitsUnder(organizationId, page, newParent);
+            // The root whose grants govern the target, found from its loaded ancestors without a query.
+            KalkanPage targetRoot = findTreeRoot(newParent);
+            // Every read is done; from here on the page, its descendants and the grants change.
+            kalkanPageMapperHelper.setParent(page, newParent);
+            page.setPosition(request.position());
+            writePage(page, List.of(), user.getId());
+            int movedDescendants = kalkanPageRepository.updateDescendantRoot(page.getId(), page.getRootId());
+            // Every user of the former root keeps at least the level held there, now on the target root.
+            kalkanPermissionService.mergeIntoRoot(user, page, targetRoot);
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.PAGE_MOVED,
+                    page.getId(), request.parentId(), request.position(), organizationId, user.getId(),
+                    movedDescendants, page.getRootId());
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.ROOT_MOVED_UNDER_PAGE,
+                    page.getId(), newParent.getId(), organizationId, user.getId(), targetRoot.getId());
+            return kalkanPageQueryService.toDetailResponse(page, targetLevel);
+        }
         KalkanLevel level = kalkanAccessQueryService.verifyLevel(organizationId, page, user, KalkanLevel.EDIT);
         requireVersion(organizationId, page, request.version());
 
         KalkanPage target = null;
-        if (page.getParent() == null) {
-            // A root stays a root: its permissions would otherwise govern a page inside another tree.
-            if (request.parentId() != null) {
-                throw invalidMove(organizationId, page, request.parentId(), KalkanPageConstant.REASON_ROOT_UNDER_PAGE);
-            }
-        } else {
+        if (page.getParent() != null) {
             // Only an ADMIN creates a root, so a page cannot become one by a move.
             if (request.parentId() == null) {
                 throw invalidMove(organizationId, page, null, KalkanPageConstant.REASON_PAGE_TO_TOP);
             }
             target = kalkanPageQueryService.getEntity(organizationId, request.parentId());
             kalkanAccessQueryService.verifyLevel(organizationId, target, user, KalkanLevel.EDIT);
-            for (KalkanPage ancestor = target; ancestor != null; ancestor = ancestor.getParent()) {
-                if (ancestor.getId().equals(page.getId())) {
-                    throw invalidMove(organizationId, page, target.getId(), KalkanPageConstant.REASON_OWN_SUBTREE);
-                }
-            }
-            int depth = kalkanPageMapperHelper.depthOf(target) + kalkanPageRepository.findSubtreeHeight(page.getId());
-            if (depth > KalkanPageConstant.MAX_DEPTH) {
-                throw invalidMove(organizationId, page, target.getId(), KalkanPageConstant.REASON_TOO_DEEP);
-            }
-            requireSlugFree(organizationId, target, page.getSlug(), page.getId());
+            kalkanPageValidator.ensureFitsUnder(organizationId, page, target);
         }
 
         // Every read is done; from here on the page changes.
@@ -295,6 +313,20 @@ public class KalkanPageServiceImpl implements KalkanPageService {
             current = child.get();
         }
         return updateByPath(user, organizationId, current, request, dryRun);
+    }
+
+    // ---- Move ----
+
+    /**
+     * The root of a live page. Its ancestors are loaded with the page, so this runs no query.
+     */
+    private static KalkanPage findTreeRoot(KalkanPage page) {
+        KalkanPage root = page;
+        // Climb the ancestors until the page without a parent, which is the root that holds the grants.
+        while (root.getParent() != null) {
+            root = root.getParent();
+        }
+        return root;
     }
 
     // ---- Upsert ----
@@ -559,9 +591,6 @@ public class KalkanPageServiceImpl implements KalkanPageService {
         Map<String, Object> errorValues = new HashMap<>();
         errorValues.put(KalkanPageConstant.FIELD_PAGE_ID, page.getId().toString());
         errorValues.put(KalkanPageConstant.FIELD_REASON, reason);
-        if (KalkanPageConstant.REASON_TOO_DEEP.equals(reason)) {
-            errorValues.put(KalkanPageConstant.FIELD_MAX_DEPTH, KalkanPageConstant.MAX_DEPTH);
-        }
         return new ValidationException(ExceptionDomainKalkanError.VAL_MOVE_INVALID, errorValues);
     }
 

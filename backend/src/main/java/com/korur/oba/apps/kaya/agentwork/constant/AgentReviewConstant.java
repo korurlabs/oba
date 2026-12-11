@@ -10,8 +10,9 @@ import java.util.Set;
 // 4. Internal
 
 /**
- * Constants of the reviews the reviewer agent posts on pull requests: the request limits, the configuration
- * prefix and the field names refusals carry.
+ * Constants of the reviews of the reviewer agent: the request limits of its pull request reviews, the size limit of an
+ * auto-merge, the configuration prefix, the fire texts that ask for a plan or a pull request review, and the field
+ * names refusals carry.
  *
  * Kept final with a private constructor to prevent instantiation or extension.
  */
@@ -41,12 +42,35 @@ public final class AgentReviewConstant {
             "Repository must be at most " + MAX_REPOSITORY_LENGTH + " characters";
     public static final String BODY_SIZE_MESSAGE = "Body must be at most " + MAX_BODY_LENGTH + " characters";
 
+    // ── Auto-merge ──────────────────────────────────────────────────────────
+
+    /**
+     * Most added plus deleted lines an approved agent pull request may have to be handed to GitHub's auto-merge.
+     *
+     * The team keeps a pull request reviewable at 600 changed lines. A person's pull request may be larger, but an
+     * agent's pull request merges without a person only when it is that small. GitHub's count includes whitespace
+     * and every file, so it is stricter than a count that leaves those out.
+     */
+    public static final int AUTO_MERGE_MAX_CHANGED_LINES = 600;
+
     // ── Configuration ───────────────────────────────────────────────────────
 
     /**
      * Prefix of the agent review settings in application.properties.
      */
     public static final String PROPERTIES_PREFIX = "oba.kaya.agent-reviews";
+
+    // ── Plan review fire ────────────────────────────────────────────────────
+
+    /**
+     * Version of the plan review fire text format.
+     */
+    public static final int PLAN_REVIEW_FIRE_TEXT_VERSION = 1;
+
+    /**
+     * The kind a plan review fire text names, so the reviewer's routine tells it from a pull request review.
+     */
+    public static final String PLAN_REVIEW_FIRE_KIND = "PLAN_REVIEW";
 
     // ── Pull request author ─────────────────────────────────────────────────
 
@@ -58,6 +82,25 @@ public final class AgentReviewConstant {
      */
     public static final Set<String> ACCEPTED_AUTHOR_ASSOCIATIONS =
             Set.of("OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR");
+
+    // ── Asking for a review ─────────────────────────────────────────────────
+
+    /**
+     * The pull_request actions that bring a head the reviewer agent has not reviewed yet: a new pull request, a
+     * push, a reopened one and one that left draft. Every other action, such as closed or labeled, fires nothing.
+     */
+    public static final Set<String> PULL_REQUEST_REVIEW_ACTIONS =
+            Set.of("opened", "synchronize", "ready_for_review", "reopened");
+
+    /**
+     * Format version of {@link com.korur.oba.apps.kaya.agentwork.dto.AgentPullRequestReviewFireText}.
+     */
+    public static final int PULL_REQUEST_REVIEW_FIRE_TEXT_VERSION = 1;
+
+    /**
+     * The kind a fire text names when it asks for the review of a pull request.
+     */
+    public static final String PULL_REQUEST_REVIEW_FIRE_KIND = "PR_REVIEW";
 
     // ── Error field names ───────────────────────────────────────────────────
 

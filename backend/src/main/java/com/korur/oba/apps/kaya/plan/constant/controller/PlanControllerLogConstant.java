@@ -42,4 +42,10 @@ public final class PlanControllerLogConstant {
     public static final String SESSION_PLANS_COMPLETED = "Returned {} plans of session {} to machine {}";
     public static final String SESSION_APPROVAL_REQUEST = "Request of machine {} to approve plan {} version {} from session {}";
     public static final String SESSION_APPROVAL_COMPLETED = "Plan {} is {} after the approval of machine {}";
+
+    // --- The reviewer agent ---
+    public static final String AGENT_PLAN_REVIEW_READ_REQUEST = "Request of reviewer agent {} for plan {} version {}";
+    public static final String AGENT_PLAN_REVIEW_READ_COMPLETED = "Returned plan {} version {} to reviewer agent {}; latest {}, review state {}";
+    public static final String AGENT_PLAN_REVIEW_DECISION_REQUEST = "Request of reviewer agent {} to give {} on plan {} version {}";
+    public static final String AGENT_PLAN_REVIEW_DECISION_COMPLETED = "Recorded {} of reviewer agent {} on plan {} as feedback {}";
 }

@@ -33,6 +33,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
@@ -45,6 +46,7 @@ import com.korur.oba.apps.kaya.plan.enums.PlanKind;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 import com.korur.oba.apps.kaya.plan.enums.PlanVersionSource;
 import com.korur.oba.apps.kaya.plan.event.AgentPlanReviewedEvent;
+import com.korur.oba.apps.kaya.plan.event.AgentPlanSubmittedEvent;
 import com.korur.oba.apps.kaya.plan.mapper.PlanMapper;
 import com.korur.oba.apps.kaya.plan.repository.PlanFeedbackRepository;
 import com.korur.oba.apps.kaya.plan.repository.PlanRepository;
@@ -99,7 +101,8 @@ class PlanServiceImplUnitAgentPlanTest {
         planService = new PlanServiceImpl(planRepository, planVersionRepository, planFeedbackRepository,
                 mock(PlanQueryService.class), mock(SessionQueryService.class), mock(KayaUserQueryService.class),
                 userAccessHelper, agentValidator,
-                new PlanValidator(planVersionRepository, loggingService), planMapper, loggingService,
+                new PlanValidator(planVersionRepository, loggingService), mock(AgentReviewValidator.class),
+                planMapper, loggingService,
                 applicationEventPublisher, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -495,6 +498,31 @@ class PlanServiceImplUnitAgentPlanTest {
             assertEquals("Second try", existing.getTitle());
             assertEquals(NOW, existing.getLastChangedAt());
             verify(planRepository).save(existing);
+        }
+
+        /**
+         * A stored version publishes the submitted event for its plan and version, so the reviewer agent is asked for
+         * its verdict once the version commits.
+         */
+        @Test
+        void newVersion_publishesTheSubmittedEvent() {
+            Plan existing = agentPlan(PlanReviewState.OPEN, 1);
+            when(planRepository.findByOrganizationIdAndTicketIdAndKind(organizationId, ticketId, PlanKind.AGENT))
+                    .thenReturn(Optional.of(existing));
+            when(planRepository.findByIdAndOrganizationIdForUpdate(existing.getId(), organizationId))
+                    .thenReturn(Optional.of(existing));
+            when(planVersionRepository.save(any(PlanVersion.class)))
+                    .thenAnswer((org.mockito.invocation.InvocationOnMock call) -> {
+                        PlanVersion saved = call.getArgument(0);
+                        saved.setId(UUID.randomUUID());
+                        return saved;
+                    });
+
+            PlanVersion version = planService.submitAgentVersion(organizationId, ticketId, agentUserId,
+                    repositoryId, "t", "c");
+
+            verify(applicationEventPublisher).publishEvent(
+                    new AgentPlanSubmittedEvent(organizationId, ticketId, existing.getId(), version.getId()));
         }
 
         /**

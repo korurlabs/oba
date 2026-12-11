@@ -48,4 +48,16 @@ public interface KalkanPermissionService {
      * @param userId the creator
      */
     void grantCreator(KalkanPage root, UUID userId);
+
+    /**
+     * Moves the live grants of a root that became a child onto its new root; each user keeps the
+     * higher level. Every live grant of the former root is revoked; a user whom the target root
+     * gives a lower level, or none, gets the former level there. Grants are carried as they are,
+     * in the transaction of the move, which has already checked the caller.
+     *
+     * @param user       the caller, recorded as revoker and granter
+     * @param formerRoot the page that was a root until this move
+     * @param targetRoot the root it now belongs to
+     */
+    void mergeIntoRoot(User user, KalkanPage formerRoot, KalkanPage targetRoot);
 }

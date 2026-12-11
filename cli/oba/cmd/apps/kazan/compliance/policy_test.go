@@ -240,3 +240,34 @@ func TestPolicyDeleteResolvesExactlyThenDeletes(t *testing.T) {
 		t.Errorf("calls = %v", calls)
 	}
 }
+
+// The policy pages have no fixed place in Kalkan, so the import refuses to guess one.
+func TestPolicyImportWithoutFromIsAUsageError(t *testing.T) {
+	api := newAPI(t)
+	_, _, err := runCLI(t, "", "kazan", "compliance", "policy", "import", "--dry-run")
+	if err == nil || !strings.Contains(err.Error(), `required flag(s) "from" not set`) {
+		t.Fatalf("err = %v", err)
+	}
+	if calls := api.Calls(); len(calls) != 0 {
+		t.Errorf("calls = %v", calls)
+	}
+}
+
+func TestPolicyImportReadsBelowTheFromPage(t *testing.T) {
+	api := newAPI(t)
+	api.Respond("GET /kalkan/pages", http.StatusOK, `{"data":[]}`)
+	_, _, err := runCLI(t, "", "kazan", "compliance", "policy", "import", "--from", "/isms/policies/", "--dry-run")
+	if client.ExitCode(err) != 2 || !strings.Contains(err.Error(), "No Kalkan page at isms/policies") {
+		t.Fatalf("err = %v, exit %d", err, client.ExitCode(err))
+	}
+}
+
+func TestPolicyImportBadFromPathFailsBeforeAnyCall(t *testing.T) {
+	api := newAPI(t)
+	if _, _, err := runCLI(t, "", "kazan", "compliance", "policy", "import", "--from", "a//b", "--dry-run"); err == nil {
+		t.Fatal("no error")
+	}
+	if calls := api.Calls(); len(calls) != 0 {
+		t.Errorf("calls = %v", calls)
+	}
+}
