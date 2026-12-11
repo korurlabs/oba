@@ -104,4 +104,10 @@ public final class TicketExceptionLogConstant {
      */
     public static final String TICKET_CONTROL_NOT_FOUND =
             "Ticket control is no control of the organization: controlId={}, organizationId={}";
+
+    /**
+     * Log message for when a ticket names a vulnerability that is unknown, deleted or of another organization.
+     */
+    public static final String TICKET_VULNERABILITY_NOT_FOUND =
+            "Ticket vulnerability is no live vulnerability of the organization: vulnerabilityId={}, organizationId={}";
 }
