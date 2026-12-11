@@ -322,6 +322,7 @@ public class KalkanPageServiceImpl implements KalkanPageService {
      */
     private static KalkanPage findTreeRoot(KalkanPage page) {
         KalkanPage root = page;
+        // Climb the ancestors until the page without a parent, which is the root that holds the grants.
         while (root.getParent() != null) {
             root = root.getParent();
         }

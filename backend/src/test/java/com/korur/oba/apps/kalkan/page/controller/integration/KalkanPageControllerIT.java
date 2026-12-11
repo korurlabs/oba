@@ -1,8 +1,10 @@
 package com.korur.oba.apps.kalkan.page.controller.integration;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.web.servlet.ResultActions;
 
 // 2. Third-party
 import com.jayway.jsonpath.JsonPath;
@@ -364,10 +366,14 @@ class KalkanPageControllerIT extends AbstractKalkanIT {
     }
 
     @Nested
+    @DisplayName("Moving a root page under a page of another tree")
     class MoveRoot {
 
         @Test
-        void movePage_rootUnderPage_mergesGrantsAndKeepsSubtreeReadable() throws Exception {
+        @DisplayName("The moved tree joins the target root, its grants merge there, and its pages stay readable")
+        void rootUnderPage_mergesGrantsAndKeepsSubtreeReadable() throws Exception {
+            // Arrange
+            // A target tree company/legal, a tree laws with a page and a deleted page, and a second member.
             String targetRootId = createdId(admin, null, "company");
             String targetId = createdId(admin, targetRootId, "legal");
             String lawsId = createdId(admin, null, "laws");
@@ -380,13 +386,18 @@ class KalkanPageControllerIT extends AbstractKalkanIT {
                     + "\",\"level\":\"MANAGE\"},{\"userId\":\"" + member.getId() + "\",\"level\":\"VIEW\"},"
                     + "{\"userId\":\"" + editor.getId() + "\",\"level\":\"EDIT\"}]").andExpect(status().isOk());
 
-            movePage(admin, lawsId, targetId, 0, 0).andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.rootId").value(targetRootId))
-                    .andExpect(jsonPath("$.data.path").value("company/legal/laws"));
+            // Act: the admin moves the laws root under company/legal.
+            ResultActions move = movePage(admin, lawsId, targetId, 0, 0);
 
+            // Assert
+            // The moved tree now hangs from the company root.
+            move.andExpect(status().isOk()).andExpect(jsonPath("$.data.rootId").value(targetRootId))
+                    .andExpect(jsonPath("$.data.path").value("company/legal/laws"));
+            // The member still reads the moved page with VIEW, under its new path.
             getPage(member, leafId).andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.level").value("VIEW"))
                     .andExpect(jsonPath("$.data.path").value("company/legal/laws/act"));
+            // The former root keeps no grant and no grant list, and the editor's EDIT now sits on the target root.
             assertEquals(0, rowCount("SELECT count(*) FROM kalkan.page_permissions WHERE page_id = ?::uuid "
                     + "AND deleted = FALSE", lawsId));
             assertEquals(1, rowCount("SELECT count(*) FROM kalkan.page_permissions WHERE page_id = ?::uuid "
@@ -395,19 +406,25 @@ class KalkanPageControllerIT extends AbstractKalkanIT {
             send(get(PAGES + "/{id}/permissions", lawsId), admin, null)
                     .andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.error.code").value("KLK_VAL_006"));
+            // A page deleted before the move comes back inside the target tree.
             restorePage(admin, deletedId).andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.rootId").value(targetRootId));
         }
 
         @Test
-        void movePage_rootUnderPageAsManagerWhoIsNotAdmin_returns403RoleAdmin() throws Exception {
+        @DisplayName("Only an organization admin may move a root, even a member who manages both trees")
+        void managerWhoIsNotAdmin_isRefusedWithRoleAdmin() throws Exception {
+            // Arrange: the member manages both roots but is not an organization admin.
             String targetRootId = createdId(admin, null, "company");
             String lawsId = createdId(admin, null, "laws");
             grant(lawsId, member, "MANAGE");
             grant(targetRootId, member, "MANAGE");
 
-            movePage(member, lawsId, targetRootId, 0, 0)
-                    .andExpect(status().isForbidden())
+            // Act: the member tries to move the laws root under the company root.
+            ResultActions move = movePage(member, lawsId, targetRootId, 0, 0);
+
+            // Assert: the move is refused with 403, naming the ADMIN role it needs.
+            move.andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.error.code").value("KLK_SEC_001"))
                     .andExpect(jsonPath("$.error.errorValues.role").value("ADMIN"));
         }
