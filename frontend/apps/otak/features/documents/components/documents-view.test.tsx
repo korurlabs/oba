@@ -37,6 +37,9 @@ const actualFolderForm = {
 const actualFolderPicker = {
   ...(await import("@/features/document-folders/components/folder-picker-dialog")),
 };
+const actualFolderDelete = {
+  ...(await import("@/features/document-folders/components/folder-delete-dialog")),
+};
 const actualMenu = { ...(await import("@oba/ui/sky/dropdown-menu")) };
 
 const query = (state: Query) => ({
@@ -99,6 +102,10 @@ mock.module("@/features/document-folders/components/folder-picker-dialog", () =>
   ...actualFolderPicker,
   FolderPickerDialog: () => null,
 }));
+mock.module("@/features/document-folders/components/folder-delete-dialog", () => ({
+  ...actualFolderDelete,
+  FolderDeleteDialog: () => null,
+}));
 mock.module("@oba/ui/sky/dropdown-menu", () => ({
   ...actualMenu,
   DropdownMenu: ({ children }: { children: ReactNode }) => <div>{children}</div>,
@@ -121,6 +128,10 @@ afterAll(() => {
   mock.module(
     "@/features/document-folders/components/folder-picker-dialog",
     () => actualFolderPicker
+  );
+  mock.module(
+    "@/features/document-folders/components/folder-delete-dialog",
+    () => actualFolderDelete
   );
   mock.module("@oba/ui/sky/dropdown-menu", () => actualMenu);
 });
@@ -267,7 +278,7 @@ describe("DocumentsView", () => {
     expect(createDialog).toMatchObject({ open: true, folderId: "f-offers" });
   });
 
-  test("a folder row offers Rename and Move, a document row Move to folder", async () => {
+  test("a folder row offers Rename, Move and Delete, a document row Move to folder", async () => {
     const screen = await render();
 
     const menus = screen.byAttribute("aria-label", "Actions for Sales");
@@ -275,6 +286,7 @@ describe("DocumentsView", () => {
     expect(screen.byAttribute("aria-label", "Actions for Offer 2026")).toHaveLength(1);
     expect(rowTexts(screen)[0]).toContain(tr.folders.actions.rename);
     expect(rowTexts(screen)[0]).toContain(tr.folders.actions.move);
+    expect(rowTexts(screen)[0]).toContain(tr.folders.actions.delete);
     expect(rowTexts(screen)[0]).not.toContain(tr.folders.actions.moveToFolder);
     expect(rowTexts(screen)[1]).not.toContain(tr.folders.actions.rename);
     expect(rowTexts(screen)[1]).toContain(tr.folders.actions.moveToFolder);

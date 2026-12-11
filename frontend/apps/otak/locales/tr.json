@@ -681,7 +681,8 @@
         "menu": "{name} için işlemler",
         "rename": "Yeniden adlandır",
         "move": "Taşı",
-        "moveToFolder": "Klasöre taşı"
+        "moveToFolder": "Klasöre taşı",
+        "delete": "Sil"
       },
       "toast": {
         "created": "Klasör oluşturuldu",
@@ -716,6 +717,12 @@
         "confirm": "Buraya taşı",
         "loading": "Klasörler yükleniyor...",
         "loadError": "Klasörler yüklenemedi"
+      },
+      "delete": {
+        "title": "{name} klasörünü sil",
+        "description": "Klasör boş ve herkes için silinir. Bu işlem geri alınamaz.",
+        "notEmpty": "Bu klasörde hâlâ {folders, plural, =0 {klasör yok} other {# klasör}} ve {documents, plural, =0 {belge yok} other {# belge}} var. Önce bunları taşıyın veya silin.",
+        "confirm": "Klasörü sil"
       }
     }
   },

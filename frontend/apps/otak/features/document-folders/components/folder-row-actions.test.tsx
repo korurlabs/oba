@@ -7,16 +7,19 @@ import type { DocumentFolder } from "../schemas";
 import type { DocumentListItem } from "@/features/documents/schemas";
 import type { FolderFormDialogProps } from "./folder-form-dialog";
 import type { FolderPickerDialogProps } from "./folder-picker-dialog";
+import type { FolderDeleteDialogProps } from "./folder-delete-dialog";
 
 // The menu is a Radix portal that needs a browser, so its items render in
 // place and an item is pressed through its onSelect. The folder dialog and
-// the picker are stand-ins that keep the props they were last rendered with.
+// the picker and the delete dialog are stand-ins that keep the props they were last rendered with.
 let dialog: FolderFormDialogProps | null;
 let picker: FolderPickerDialogProps | null;
+let deleting: FolderDeleteDialogProps | null;
 
 const actualMenu = { ...(await import("@oba/ui/sky/dropdown-menu")) };
 const actualDialog = { ...(await import("./folder-form-dialog")) };
 const actualPicker = { ...(await import("./folder-picker-dialog")) };
+const actualDelete = { ...(await import("./folder-delete-dialog")) };
 mock.module("@oba/ui/sky/dropdown-menu", () => ({
   ...actualMenu,
   DropdownMenu: ({ children }: { children: ReactNode }) => <div>{children}</div>,
@@ -40,15 +43,24 @@ mock.module("./folder-picker-dialog", () => ({
     return null;
   },
 }));
+mock.module("./folder-delete-dialog", () => ({
+  ...actualDelete,
+  FolderDeleteDialog: (props: FolderDeleteDialogProps) => {
+    deleting = props;
+    return null;
+  },
+}));
 afterAll(() => {
   mock.module("@oba/ui/sky/dropdown-menu", () => actualMenu);
   mock.module("./folder-form-dialog", () => actualDialog);
   mock.module("./folder-picker-dialog", () => actualPicker);
+  mock.module("./folder-delete-dialog", () => actualDelete);
 });
 afterEach(cleanup);
 beforeEach(() => {
   dialog = null;
   picker = null;
+  deleting = null;
 });
 
 const { FolderRowActions } = await import("./folder-row-actions");
@@ -91,6 +103,15 @@ describe("FolderRowActions", () => {
     await screen.byText(tr.folders.actions.move)?.click();
 
     expect(picker).toMatchObject({ open: true, target: { kind: "folder", folder: SALES } });
+  });
+
+  test("Delete opens the delete dialog on that folder", async () => {
+    const screen = await render(<FolderRowActions folder={SALES} />);
+    expect(deleting).toMatchObject({ open: false });
+
+    await screen.byText(tr.folders.actions.delete)?.click();
+
+    expect(deleting).toMatchObject({ open: true, folder: SALES });
   });
 });
 
