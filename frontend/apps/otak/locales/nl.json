@@ -681,7 +681,8 @@
         "menu": "Acties voor {name}",
         "rename": "Naam wijzigen",
         "move": "Verplaatsen",
-        "moveToFolder": "Naar map verplaatsen"
+        "moveToFolder": "Naar map verplaatsen",
+        "delete": "Verwijderen"
       },
       "toast": {
         "created": "Map aangemaakt",
@@ -716,6 +717,12 @@
         "confirm": "Hierheen verplaatsen",
         "loading": "Mappen laden...",
         "loadError": "De mappen konden niet worden geladen"
+      },
+      "delete": {
+        "title": "{name} verwijderen",
+        "description": "De map is leeg en wordt voor iedereen verwijderd. Dit kan niet ongedaan worden gemaakt.",
+        "notEmpty": "Deze map bevat nog {folders, plural, =0 {geen mappen} one {# map} other {# mappen}} en {documents, plural, =0 {geen documenten} one {# document} other {# documenten}}. Verplaats of verwijder ze eerst.",
+        "confirm": "Map verwijderen"
       }
     }
   },

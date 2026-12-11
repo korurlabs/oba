@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { FolderInput, MoreHorizontal, Pencil } from "lucide-react";
+import { FolderInput, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@oba/ui/sky/button";
 import {
   DropdownMenu,
@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "@oba/ui/sky/dropdown-menu";
 import type { DocumentFolder } from "../schemas";
+import { FolderDeleteDialog } from "./folder-delete-dialog";
 import { FolderFormDialog } from "./folder-form-dialog";
 import { FolderPickerDialog } from "./folder-picker-dialog";
 
@@ -23,6 +24,7 @@ export function FolderRowActions({ folder }: { folder: DocumentFolder }) {
   const t = useTranslations("documents");
   const [renameOpen, setRenameOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   return (
     <div className="flex justify-end" onClick={(event) => event.stopPropagation()}>
@@ -45,6 +47,10 @@ export function FolderRowActions({ folder }: { folder: DocumentFolder }) {
             <FolderInput aria-hidden="true" />
             {t("folders.actions.move")}
           </DropdownMenuItem>
+          <DropdownMenuItem variant="destructive" onSelect={() => setDeleteOpen(true)}>
+            <Trash2 aria-hidden="true" />
+            {t("folders.actions.delete")}
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <FolderFormDialog open={renameOpen} onOpenChange={setRenameOpen} folder={folder} />
@@ -53,6 +59,7 @@ export function FolderRowActions({ folder }: { folder: DocumentFolder }) {
         onOpenChange={setMoveOpen}
         target={{ kind: "folder", folder }}
       />
+      <FolderDeleteDialog open={deleteOpen} onOpenChange={setDeleteOpen} folder={folder} />
     </div>
   );
 }

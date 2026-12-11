@@ -19,6 +19,8 @@ interface ConfirmDialogProps {
   cancelLabel: string;
   /** A destructive action gets the red button. */
   destructive?: boolean;
+  /** Holds the confirm button back, while the action runs or when it cannot run. */
+  confirmDisabled?: boolean;
   onConfirm: () => void;
 }
 
@@ -34,6 +36,7 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel,
   destructive = false,
+  confirmDisabled = false,
   onConfirm,
 }: ConfirmDialogProps) {
   return (
@@ -47,7 +50,11 @@ export function ConfirmDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {cancelLabel}
           </Button>
-          <Button variant={destructive ? "destructive" : "default"} onClick={onConfirm}>
+          <Button
+            variant={destructive ? "destructive" : "default"}
+            disabled={confirmDisabled}
+            onClick={onConfirm}
+          >
             {confirmLabel}
           </Button>
         </DialogFooter>

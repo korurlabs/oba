@@ -681,7 +681,8 @@
         "menu": "Actions for {name}",
         "rename": "Rename",
         "move": "Move",
-        "moveToFolder": "Move to folder"
+        "moveToFolder": "Move to folder",
+        "delete": "Delete"
       },
       "toast": {
         "created": "Folder created",
@@ -716,6 +717,12 @@
         "confirm": "Move here",
         "loading": "Loading folders...",
         "loadError": "The folders could not be loaded"
+      },
+      "delete": {
+        "title": "Delete {name}",
+        "description": "The folder is empty and is deleted for everyone. This cannot be undone.",
+        "notEmpty": "This folder still holds {folders, plural, =0 {no folders} one {# folder} other {# folders}} and {documents, plural, =0 {no documents} one {# document} other {# documents}}. Move or delete them first.",
+        "confirm": "Delete folder"
       }
     }
   },
