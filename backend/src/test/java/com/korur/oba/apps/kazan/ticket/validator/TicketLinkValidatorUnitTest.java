@@ -32,6 +32,10 @@ import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.constant.TicketExceptionLogConstant;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
+import com.korur.oba.apps.kazan.vulnerability.dto.response.VulnerabilitySummaryResponse;
+import com.korur.oba.apps.kazan.vulnerability.enums.VulnerabilitySeverity;
+import com.korur.oba.apps.kazan.vulnerability.enums.VulnerabilityStatus;
+import com.korur.oba.apps.kazan.vulnerability.service.VulnerabilityQueryService;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -62,6 +66,10 @@ class TicketLinkValidatorUnitTest {
     @Mock
     private ComplianceControlQueryService controlQueryService;
 
+    // Answers the live vulnerabilities of the organization.
+    @Mock
+    private VulnerabilityQueryService vulnerabilityQueryService;
+
     // Answers the live playbooks of the organization.
     @Mock
     private PlaybookQueryService playbookQueryService;
@@ -75,7 +83,8 @@ class TicketLinkValidatorUnitTest {
 
     @BeforeEach
     void setUp() {
-        validator = new TicketLinkValidator(controlQueryService, playbookQueryService, loggingService);
+        validator = new TicketLinkValidator(controlQueryService, vulnerabilityQueryService, playbookQueryService,
+                loggingService);
     }
 
     @Nested
@@ -136,6 +145,72 @@ class TicketLinkValidatorUnitTest {
             // Assert
             verify(loggingService).error(any(LogPrefix.class), eq(LogLayer.VALIDATOR),
                     eq(TicketExceptionLogConstant.TICKET_CONTROL_NOT_FOUND), eq(controlId), eq(organizationId));
+        }
+    }
+
+    @Nested
+    @DisplayName("Ensuring a vulnerability is linkable")
+    class EnsureVulnerabilityLinkable {
+
+        @Test
+        @DisplayName("A live vulnerability of the organization passes")
+        void liveVulnerabilityOfOrganization_passes() {
+            // Arrange: the vulnerability domain knows the vulnerability as live in the organization.
+            UUID vulnerabilityId = UUID.randomUUID();
+            VulnerabilitySummaryResponse summary = new VulnerabilitySummaryResponse(vulnerabilityId, "KVE-01",
+                    "Outdated OpenSSL", VulnerabilitySeverity.HIGH, VulnerabilityStatus.OPEN);
+            when(vulnerabilityQueryService.getSummariesByIds(organizationId, List.of(vulnerabilityId)))
+                    .thenReturn(Map.of(vulnerabilityId, summary));
+
+            // Act and Assert
+            assertThatCode(() -> validator.ensureVulnerabilityLinkable(organizationId, vulnerabilityId))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A ticket without a vulnerability passes without asking the vulnerability domain")
+        void noVulnerability_passesWithoutARead() {
+            // Act and Assert
+            assertThatCode(() -> validator.ensureVulnerabilityLinkable(organizationId, null))
+                    .doesNotThrowAnyException();
+            verifyNoInteractions(vulnerabilityQueryService);
+        }
+
+        @Test
+        @DisplayName("An unknown, foreign or deleted vulnerability is refused with KAZ_VAL_104 naming its ID")
+        void missingVulnerability_throwsValidationException() {
+            // Arrange: the vulnerability domain, which leaves foreign and deleted ones out, finds nothing.
+            UUID vulnerabilityId = UUID.randomUUID();
+            when(vulnerabilityQueryService.getSummariesByIds(organizationId, List.of(vulnerabilityId)))
+                    .thenReturn(Map.of());
+
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensureVulnerabilityLinkable(organizationId, vulnerabilityId))
+                    .isInstanceOfSatisfying(ValidationException.class, ex -> {
+                        assertThat(ex.getErrorCode())
+                                .isEqualTo(ExceptionDomainKazanError.VAL_TICKET_VULNERABILITY_NOT_FOUND.getCode());
+                        assertThat(ex.getErrorCode()).isEqualTo("KAZ_VAL_104");
+                        assertThat(ex.getErrorValues())
+                                .containsEntry(TicketConstant.FIELD_VULNERABILITY_ID, vulnerabilityId);
+                    });
+        }
+
+        @Test
+        @DisplayName("The refusal is logged before it is thrown")
+        void missingVulnerability_logsTheRefusal() {
+            // Arrange
+            UUID vulnerabilityId = UUID.randomUUID();
+            when(vulnerabilityQueryService.getSummariesByIds(organizationId, List.of(vulnerabilityId)))
+                    .thenReturn(Map.of());
+
+            // Act
+            assertThatThrownBy(() -> validator.ensureVulnerabilityLinkable(organizationId, vulnerabilityId))
+                    .isInstanceOf(ValidationException.class);
+
+            // Assert
+            verify(loggingService).error(any(LogPrefix.class), eq(LogLayer.VALIDATOR),
+                    eq(TicketExceptionLogConstant.TICKET_VULNERABILITY_NOT_FOUND), eq(vulnerabilityId),
+                    eq(organizationId));
         }
     }
 

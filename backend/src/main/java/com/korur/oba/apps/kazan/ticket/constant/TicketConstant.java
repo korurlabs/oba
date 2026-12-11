@@ -133,6 +133,11 @@ public final class TicketConstant {
     public static final String FIELD_CONTROL_ID = "controlId";
 
     /**
+     * Field name constant for the vulnerability a ticket fixes.
+     */
+    public static final String FIELD_VULNERABILITY_ID = "vulnerabilityId";
+
+    /**
      * The longest key the key filter of the ticket list accepts; a stored key is at most 50 characters.
      */
     public static final int KEY_FILTER_MAX_LENGTH = 50;
