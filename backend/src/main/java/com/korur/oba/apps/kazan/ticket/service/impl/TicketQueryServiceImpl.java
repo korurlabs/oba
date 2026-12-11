@@ -138,7 +138,7 @@ public class TicketQueryServiceImpl implements TicketQueryService {
     private final Clock clock;
     private final BusinessCalendar businessCalendar;
     private final SortResolver sortResolver;
-    // Reads the control summaries a ticket response shows, once per answer.
+    // Reads the control and vulnerability summaries a ticket response shows, once per answer.
     private final TicketComplianceLinkReader ticketComplianceLinkReader;
     // Asks Kaya whether agents ever ran on a ticket, so the detail links to the ticket's runs there.
     private final AgentTicketRunReader agentTicketRunReader;
@@ -149,7 +149,7 @@ public class TicketQueryServiceImpl implements TicketQueryService {
 
         // Validate ticket exists and map to detail response.
         Ticket ticket = ticketValidator.ensureTicketExists(boardId, ticketId);
-        // Read the controls the ticket and its sub-tickets implement, as far as the user may see them.
+        // Read the controls and vulnerabilities of the ticket and its sub-tickets, as far as the user may see them.
         TicketComplianceLinksInternal complianceLinks = ticketComplianceLinkReader.readLinks(organizationId,
                 user.getId(), List.of(ticket));
         return toDetailResponse(ticket, complianceLinks);
@@ -286,7 +286,7 @@ public class TicketQueryServiceImpl implements TicketQueryService {
         final Specification<Ticket> spec = TicketSpecification.filterBy(boardIds,
                 backlogIds, queryRequest);
         List<Ticket> tickets = ticketRepository.findAll(spec, sortResolver.toSort(queryRequest));
-        // Read the controls of the whole list, sub-tickets included, in one call.
+        // Read the controls and vulnerabilities of the whole list, sub-tickets included, one call each.
         TicketComplianceLinksInternal complianceLinks = ticketComplianceLinkReader.readLinks(organizationId,
                 user.getId(), tickets);
         return buildTicketList(tickets, complianceLinks);
