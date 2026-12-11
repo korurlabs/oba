@@ -42,7 +42,6 @@ mock.module("../hooks/use-pages", () => ({
 }));
 mock.module("@/hooks/use-is-organization-admin", () => ({
   ...actualRoles,
-  useIsOrganizationAdmin: () => false,
   useIsOrganizationMember: () => isMember,
 }));
 mock.module("@oba/shared/libs/i18n/navigation", () => ({

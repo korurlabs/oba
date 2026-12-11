@@ -5,7 +5,6 @@ import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiError } from "@oba/shared/api/axios";
 import en from "@/locales/en.json";
-import { pageErrorText } from "@/features/pages/lib/page-error";
 import type { PageListItem, PageTrashItem } from "@/features/pages/schemas";
 
 // The page tree, the trash and the roles are fixed values; the view, its
@@ -183,18 +182,6 @@ describe("section without a live root", () => {
     root = ROOT;
     render();
     expect(trashEnabled).toBe(false);
-  });
-});
-
-describe("a refused set-up", () => {
-  test("shows the server's text for a second root", () => {
-    const error = new ApiError("The section already has a root page.", {
-      status: 409,
-      code: "KLK_STA_004",
-    });
-    expect(pageErrorText(error, (key) => key, "toast.sectionSetUpError")).toBe(
-      "The section already has a root page."
-    );
   });
 });
 

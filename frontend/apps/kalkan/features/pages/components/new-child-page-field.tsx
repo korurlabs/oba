@@ -2,28 +2,19 @@
 
 import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { toast } from "sonner";
 import { useRouter } from "@oba/shared/libs/i18n/navigation";
 import { OPS_GRID_HIGHLIGHT, OPS_GRID_SURFACE } from "@oba/ui/components/ops-grid";
 import { Input } from "@oba/ui/sky/field";
 import { pageEditHref } from "@/lib/routes";
-import type { SectionSlug } from "@/lib/sections";
 import { cn } from "@/lib/utils";
 import { useCreatePage } from "../hooks/use-pages";
-import { useSetUpSection } from "../hooks/use-section-root";
 import { contentLocaleOf } from "../lib/page-tree";
 import type { PageCreateRequest } from "../schemas";
 import { createChildPageNameSchema, uniqueChildSlug } from "../schemas/page-form";
 
-/**
- * Where the new page goes: under an existing page, or under the root page of
- * a section that has none yet, which the field then creates first.
- */
-type NewChildPageParent =
-  | { parentId: string; setUpSection?: never }
-  | { parentId: null; setUpSection: SectionSlug };
-
-export type NewChildPageFieldProps = NewChildPageParent & {
+export type NewChildPageFieldProps = {
+  /** The page the new page goes under. */
+  parentId: string;
   /** The slugs the parent's children already hold, so the new slug avoids them. */
   siblingSlugs: readonly string[];
   /** Closes the field without creating a page: Escape, or Enter on an empty name. */
@@ -38,15 +29,9 @@ export type NewChildPageFieldProps = NewChildPageParent & {
  * body and a slug made from the title, then opens its editor. A refused
  * create keeps the field and the name, so the user can correct it; the
  * create hook shows why in a toast.
- *
- * In a section that is not set up yet the field first sets the section up,
- * as the section page does, and then adds the page under the new root. A
- * refused set-up leaves nothing behind. A refused page after a set-up keeps
- * the section set up, and the next Enter adds only the page.
  */
 export function NewChildPageField({
   parentId,
-  setUpSection,
   siblingSlugs,
   onCancel,
   onCreated,
@@ -54,15 +39,10 @@ export function NewChildPageField({
   const t = useTranslations("sidebar");
   const locale = useLocale();
   const router = useRouter();
-  const tPages = useTranslations("pages");
   const createPage = useCreatePage();
-  const setUp = useSetUpSection();
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
-  // The root this field created, until the refetched tree hands it in as
-  // `parentId`: a second Enter in between must not set the section up again.
-  const [createdRootId, setCreatedRootId] = useState<string | null>(null);
-  const isPending = createPage.isPending || setUp.isPending;
+  const isPending = createPage.isPending;
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -79,44 +59,19 @@ export function NewChildPageField({
     }
     const title = parsed.data;
 
-    const createChild = (parent: string, slugsTaken: readonly string[]) => {
-      const request: PageCreateRequest = {
-        parentId: parent,
-        slug: uniqueChildSlug(title, slugsTaken),
-        position: null,
-        compliance: false,
-        translations: [{ locale: contentLocaleOf(locale), title, body: "" }],
-      };
-      createPage.mutate(request, {
-        onSuccess: (response) => {
-          onCreated(parent);
-          if (response.data) {
-            router.push(pageEditHref(response.data.id));
-          }
-        },
-      });
+    const request: PageCreateRequest = {
+      parentId,
+      slug: uniqueChildSlug(title, siblingSlugs),
+      position: null,
+      compliance: false,
+      translations: [{ locale: contentLocaleOf(locale), title, body: "" }],
     };
-
-    if (parentId !== null) {
-      createChild(parentId, siblingSlugs);
-      return;
-    }
-    if (createdRootId !== null) {
-      createChild(createdRootId, []);
-      return;
-    }
-    setUp.mutate(setUpSection, {
+    createPage.mutate(request, {
       onSuccess: (response) => {
-        const rootId = response.data?.id;
-        if (!rootId) {
-          // The section is set up, but without the root's id the page cannot
-          // go under it; the refetched tree brings the root for a retry.
-          toast.error(tPages("toast.createError"));
-          return;
+        onCreated(parentId);
+        if (response.data) {
+          router.push(pageEditHref(response.data.id));
         }
-        setCreatedRootId(rootId);
-        // A new root has no children, so no slug is taken yet.
-        createChild(rootId, []);
       },
     });
   };

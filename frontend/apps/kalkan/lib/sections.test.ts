@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import enMessages from "@/locales/en.json";
-import { SECTION_GROUPS, SECTION_ROOT_TITLES, SECTION_SLUGS, isSectionSlug } from "./sections";
+import { SECTION_GROUPS, SECTION_SLUGS, isSectionSlug } from "./sections";
 
 describe("sections", () => {
   test("lists the approved sections in sidebar order", () => {
@@ -33,13 +32,5 @@ describe("sections", () => {
     expect(isSectionSlug("policy")).toBe(false);
     expect(isSectionSlug("pages")).toBe(false);
     expect(isSectionSlug("")).toBe(false);
-  });
-
-  test("names every section in the messages and in both content locales", () => {
-    for (const slug of SECTION_SLUGS) {
-      expect(enMessages.sidebar.sections[slug]).toBeString();
-      expect(SECTION_ROOT_TITLES[slug].TR).not.toBe("");
-      expect(SECTION_ROOT_TITLES[slug].EN).toBe(enMessages.sidebar.sections[slug]);
-    }
   });
 });

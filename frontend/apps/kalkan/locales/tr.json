@@ -63,12 +63,6 @@
   "sections": {
     "loading": "Bölüm yükleniyor",
     "loadError": "Bölüm yüklenemedi",
-    "notSetUp": {
-      "title": "Bu bölüm henüz kurulmadı",
-      "description": "Kurması için bir organizasyon yöneticisine başvurun.",
-      "adminDescription": "Sayfalarını eklemeye başlamak için bölümü kurun.",
-      "action": "Bölümü kur"
-    },
     "inTrash": {
       "title": "Bu bölüm çöp kutusunda",
       "description": "Bölümün sayfası, altındaki tüm sayfalarla birlikte {date} tarihinde {name} tarafından silindi. Bölümü geri getirmek için geri yükleyin.",
@@ -96,9 +90,7 @@
       "restored": "Sayfa geri yüklendi",
       "restoreError": "Sayfa geri yüklenemedi",
       "permissionsSaved": "Erişim kaydedildi",
-      "permissionsError": "Erişim kaydedilemedi",
-      "sectionSetUp": "Bölüm kuruldu",
-      "sectionSetUpError": "Bölüm kurulamadı"
+      "permissionsError": "Erişim kaydedilemedi"
     },
     "errors": {
       "levelTooLow": "Bu işlem için bu sayfadaki erişim düzeyiniz yetersiz.",
@@ -125,7 +117,6 @@
     "loadError": "Bölümler yüklenemedi",
     "sectionsLabel": "Bölümler",
     "pageCount": "{count, plural, =0 {Henüz sayfa yok} other {# sayfa}}",
-    "notSetUp": "Kurulmadı",
     "recentTitle": "Son değişiklikler",
     "recentLoading": "Son değişiklikler yükleniyor",
     "recentLoadError": "Son değişiklikler yüklenemedi",

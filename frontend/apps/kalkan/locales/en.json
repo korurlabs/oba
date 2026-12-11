@@ -63,12 +63,6 @@
   "sections": {
     "loading": "Loading the section",
     "loadError": "The section could not be loaded",
-    "notSetUp": {
-      "title": "This section is not set up yet",
-      "description": "Ask an organization admin to set it up.",
-      "adminDescription": "Set it up to start adding its pages.",
-      "action": "Set up section"
-    },
     "inTrash": {
       "title": "This section is in the trash",
       "description": "Its page was deleted {date} by {name}, with every page below it. Restore it to bring the section back.",
@@ -96,9 +90,7 @@
       "restored": "Page restored",
       "restoreError": "The page could not be restored",
       "permissionsSaved": "Access saved",
-      "permissionsError": "The access could not be saved",
-      "sectionSetUp": "Section set up",
-      "sectionSetUpError": "The section could not be set up"
+      "permissionsError": "The access could not be saved"
     },
     "errors": {
       "levelTooLow": "Your access to this page is too low for this action.",
@@ -125,7 +117,6 @@
     "loadError": "The sections could not be loaded",
     "sectionsLabel": "Sections",
     "pageCount": "{count, plural, =0 {No pages yet} one {# page} other {# pages}}",
-    "notSetUp": "Not set up",
     "recentTitle": "Recent changes",
     "recentLoading": "Loading the recent changes",
     "recentLoadError": "The recent changes could not be loaded",
