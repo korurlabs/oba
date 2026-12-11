@@ -674,6 +674,8 @@
       "notFoundTitle": "Map niet gevonden",
       "notFoundDescription": "Deze map bestaat niet of is verwijderd.",
       "backToRoot": "Terug naar documenten",
+      "newMenu": "Nieuw",
+      "newFolder": "Nieuwe map",
       "toast": {
         "created": "Map aangemaakt",
         "renamed": "Map hernoemd",
@@ -685,6 +687,13 @@
         "deleteError": "De map kon niet worden verwijderd"
       },
       "form": {
+        "createTitle": "Nieuwe map",
+        "createDescription": "De map wordt gemaakt in de map die je open hebt.",
+        "renameTitle": "Map hernoemen",
+        "renameDescription": "De map houdt zijn plek en zijn documenten.",
+        "name": "Naam",
+        "create": "Map aanmaken",
+        "save": "Naam opslaan",
         "errors": {
           "nameRequired": "Naam is verplicht",
           "nameMax": "Naam mag maximaal 100 tekens bevatten",

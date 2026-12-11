@@ -8,8 +8,10 @@ import type { DocumentFolder } from "@/features/document-folders/schemas";
 import type { DocumentFilterParams } from "../lib/document-filters";
 import type { DocumentListItem } from "../schemas";
 
-// The library page with real columns, table, breadcrumb and messages. The
-// queries, the URL state, the router and the create dialog are stand-ins.
+// The library page with real columns, table, breadcrumb, menus and messages.
+// The queries, the URL state, the router and the dialogs are stand-ins; the
+// menus are Radix portals that need a browser, so their items render in place
+// and an item is pressed through its onSelect.
 type Query = { data?: { data: unknown[] }; isError: boolean; error: unknown };
 
 let filters: DocumentFilterParams;
@@ -17,6 +19,8 @@ let documents: Query;
 let folders: Query;
 const filterUpdates: unknown[][] = [];
 const pushed: string[] = [];
+/** The props the create dialog was last rendered with. */
+let createDialog: { open: boolean; folderId: string | null } | null = null;
 
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
 const actualDocuments = { ...(await import("../hooks/use-documents")) };
@@ -27,6 +31,10 @@ const actualFilterParams = { ...(await import("../hooks/use-document-filter-para
 const actualLegalEntities = { ...(await import("../hooks/use-legal-entities")) };
 const actualRelationOptions = { ...(await import("../hooks/use-relation-options")) };
 const actualCreateDialog = { ...(await import("./document-create-dialog")) };
+const actualFolderForm = {
+  ...(await import("@/features/document-folders/components/folder-form-dialog")),
+};
+const actualMenu = { ...(await import("@oba/ui/sky/dropdown-menu")) };
 
 const query = (state: Query) => ({
   ...state,
@@ -75,7 +83,23 @@ mock.module("../hooks/use-relation-options", () => ({
 }));
 mock.module("./document-create-dialog", () => ({
   ...actualCreateDialog,
-  DocumentCreateDialog: () => null,
+  DocumentCreateDialog: (props: { open: boolean; folderId: string | null }) => {
+    createDialog = props;
+    return null;
+  },
+}));
+mock.module("@/features/document-folders/components/folder-form-dialog", () => ({
+  ...actualFolderForm,
+  FolderFormDialog: () => null,
+}));
+mock.module("@oba/ui/sky/dropdown-menu", () => ({
+  ...actualMenu,
+  DropdownMenu: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  DropdownMenuTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,
+  DropdownMenuContent: ({ children }: { children: ReactNode }) => <ul>{children}</ul>,
+  DropdownMenuItem: ({ children, onSelect }: { children: ReactNode; onSelect?: () => void }) => (
+    <li onClick={() => onSelect?.()}>{children}</li>
+  ),
 }));
 
 afterAll(() => {
@@ -86,6 +110,8 @@ afterAll(() => {
   mock.module("../hooks/use-legal-entities", () => actualLegalEntities);
   mock.module("../hooks/use-relation-options", () => actualRelationOptions);
   mock.module("./document-create-dialog", () => actualCreateDialog);
+  mock.module("@/features/document-folders/components/folder-form-dialog", () => actualFolderForm);
+  mock.module("@oba/ui/sky/dropdown-menu", () => actualMenu);
 });
 
 const { DocumentsView } = await import("./documents-view");
@@ -143,6 +169,7 @@ beforeEach(() => {
   folders = { data: { data: FOLDERS }, isError: false, error: null };
   filterUpdates.length = 0;
   pushed.length = 0;
+  createDialog = null;
 });
 
 afterEach(async () => {
@@ -213,6 +240,20 @@ describe("DocumentsView", () => {
 
     expect(screen.text()).toContain(tr.folders.empty);
     expect(screen.text()).not.toContain(tr.empty);
+  });
+
+  test("the empty folder's New document creates the document in that folder", async () => {
+    filters = { ...filters, folder: "f-offers" };
+    documents = { data: { data: [] }, isError: false, error: null };
+    const screen = await render();
+
+    const newDocumentItems = screen.byTag("li").filter((item) => item.text === tr.new);
+    // One menu in the toolbar, one in the empty state.
+    expect(newDocumentItems).toHaveLength(2);
+    expect(screen.text()).toContain(tr.folders.newFolder);
+    await newDocumentItems[1]?.click();
+
+    expect(createDialog).toMatchObject({ open: true, folderId: "f-offers" });
   });
 
   test("a folder the list does not hold shows the not-found state with a link to the root", async () => {

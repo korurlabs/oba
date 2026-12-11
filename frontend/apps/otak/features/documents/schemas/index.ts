@@ -251,8 +251,14 @@ export function emptyDocumentCreateFormValues(
   };
 }
 
-/** The request a new document sends; its owner is the picked relation. */
-export function toDocumentCreateRequest(values: DocumentCreateFormValues): DocumentCreateRequest {
+/**
+ * The request a new document sends; its owner is the picked relation.
+ * `folderId` files it in that folder; null, the default, at the root.
+ */
+export function toDocumentCreateRequest(
+  values: DocumentCreateFormValues,
+  folderId: string | null = null
+): DocumentCreateRequest {
   return {
     entityType: DocumentEntityType.RELATION,
     entityId: values.relationId,
@@ -261,6 +267,7 @@ export function toDocumentCreateRequest(values: DocumentCreateFormValues): Docum
     type: values.type,
     language: values.language,
     templateId: values.templateId === "" ? null : values.templateId,
+    folderId,
   };
 }
 

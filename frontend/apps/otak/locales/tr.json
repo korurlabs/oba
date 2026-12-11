@@ -674,6 +674,8 @@
       "notFoundTitle": "Klasör bulunamadı",
       "notFoundDescription": "Bu klasör mevcut değil veya silindi.",
       "backToRoot": "Belgelere dön",
+      "newMenu": "Yeni",
+      "newFolder": "Yeni klasör",
       "toast": {
         "created": "Klasör oluşturuldu",
         "renamed": "Klasör yeniden adlandırıldı",
@@ -685,6 +687,13 @@
         "deleteError": "Klasör silinemedi"
       },
       "form": {
+        "createTitle": "Yeni klasör",
+        "createDescription": "Klasör, açık olan klasörün içinde oluşturulur.",
+        "renameTitle": "Klasörü yeniden adlandır",
+        "renameDescription": "Klasör yerini ve belgelerini korur.",
+        "name": "Ad",
+        "create": "Klasör oluştur",
+        "save": "Adı kaydet",
         "errors": {
           "nameRequired": "Ad zorunludur",
           "nameMax": "Ad en fazla 100 karakter olabilir",

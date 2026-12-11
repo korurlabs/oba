@@ -117,7 +117,13 @@ describe("new document form", () => {
       type: "PROPOSAL",
       language: "NL",
       templateId: null,
+      folderId: null,
     });
+  });
+
+  test("a document created in a folder sends the folder", () => {
+    const values = { ...emptyDocumentCreateFormValues("rel-1", "le-1"), title: "Offer" };
+    expect(toDocumentCreateRequest(values, "f-sales").folderId).toBe("f-sales");
   });
 
   test("a picked template is sent", () => {

@@ -38,11 +38,13 @@ export interface DocumentCreateDialogProps {
   onOpenChange: (open: boolean) => void;
   /** The relation to preselect, such as the one the list is narrowed to. */
   relationId: string | null;
+  /** The folder the document is filed in, such as the open one; null files it at the root. */
+  folderId: string | null;
 }
 
 /**
  * Creates a document of a relation, issued by a legal entity, optionally
- * from a template whose files the server copies. Its content is edited
+ * from a template whose files the server copies, in the given folder. Its content is edited
  * afterwards with the CLI, so the dialog opens the new document's page once
  * the server has stored it.
  */
@@ -50,6 +52,7 @@ export function DocumentCreateDialog({
   open,
   onOpenChange,
   relationId,
+  folderId,
 }: DocumentCreateDialogProps) {
   const t = useTranslations("documents");
   const tErrors = useTranslations("errors");
@@ -64,7 +67,7 @@ export function DocumentCreateDialog({
     values: DocumentCreateFormValues,
     form: UseFormReturn<DocumentCreateFormValues>
   ) => {
-    createDocument.mutate(toDocumentCreateRequest(values), {
+    createDocument.mutate(toDocumentCreateRequest(values, folderId), {
       onSuccess: (response) => {
         onOpenChange(false);
         const id = response.data?.id;
