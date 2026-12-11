@@ -548,7 +548,8 @@
       "type": "Type",
       "language": "Language",
       "updatedAt": "Edited",
-      "snapshotCount": "Sent copies"
+      "snapshotCount": "Sent copies",
+      "actions": "Actions"
     },
     "filters": {
       "searchLabel": "Search documents",
@@ -676,6 +677,10 @@
       "backToRoot": "Back to documents",
       "newMenu": "New",
       "newFolder": "New folder",
+      "actions": {
+        "menu": "Actions for {name}",
+        "rename": "Rename"
+      },
       "toast": {
         "created": "Folder created",
         "renamed": "Folder renamed",

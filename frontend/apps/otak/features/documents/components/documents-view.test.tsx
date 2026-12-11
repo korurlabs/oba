@@ -256,6 +256,15 @@ describe("DocumentsView", () => {
     expect(createDialog).toMatchObject({ open: true, folderId: "f-offers" });
   });
 
+  test("a folder row offers Rename in its menu, a document row no menu", async () => {
+    const screen = await render();
+
+    const menus = screen.byAttribute("aria-label", "Actions for Sales");
+    expect(menus).toHaveLength(1);
+    expect(rowTexts(screen)[0]).toContain(tr.folders.actions.rename);
+    expect(rowTexts(screen)[1]).not.toContain(tr.folders.actions.rename);
+  });
+
   test("a folder the list does not hold shows the not-found state with a link to the root", async () => {
     filters = { ...filters, folder: "f-gone" };
     const screen = await render();
