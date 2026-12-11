@@ -18,7 +18,8 @@ const documentCreateHelp = `Creates a document of a relation from exactly one of
 --relation, --legal-entity, --title, --type and --language are required. --type is PROPOSAL,
 NDA, TERMS, CONTRACT, REPORT, SERVICE_SHEET, PRESENTATION or OTHER; --language is nl, tr, en,
 or us (English). A file is read and rendered before anything is sent. A template bound to
-another legal entity is refused (DOC_VAL_002).
+another legal entity is refused (DOC_VAL_002). --folder files the new document in a folder by its
+ID ('oba document folder list'); without it, or with root, it sits at the root.
 
 A document is never created again by a retry: to change its content later, use
 'oba document upload <id> <file.html>'.
@@ -70,5 +71,6 @@ func newDocumentCreateCmd() *cobra.Command {
 	fl.StringVar(&in.Language, "language", "", "nl, tr, en or us (English) (required)")
 	fl.StringVar(&in.TemplateID, "template", "", "the document template to copy the files from")
 	fl.StringVar(&in.File, "file", "", "the local .html file to render and upload")
+	fl.StringVar(&in.Folder, "folder", "", "ID of the folder to file it in, or root (the default)")
 	return cmd
 }

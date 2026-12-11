@@ -12,15 +12,15 @@ it is.
 The commands act in the current organization ('oba org use'), or the one --org names. They
 need the MEMBER role and access to Otak; attaching to a mail needs the ADMIN role.`
 
-// newDocumentCmd builds oba document with its list, create, download, upload and attach-to-mail
-// subcommands and the template and folder groups.
+// newDocumentCmd builds oba document with its list, create, download, upload, move and
+// attach-to-mail subcommands and the template and folder groups.
 func newDocumentCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "document",
-		Short: "List, create, download, upload and attach the documents of the organization",
+		Short: "List, create, download, upload, move and attach the documents of the organization",
 		Long:  documentHelp,
 	}
 	cmd.AddCommand(newDocumentListCmd(), newDocumentCreateCmd(), newDocumentDownloadCmd(),
-		newDocumentUploadCmd(), newDocumentAttachCmd(), newDocumentTemplateCmd(), newDocumentFolderCmd())
+		newDocumentUploadCmd(), newDocumentMoveCmd(), newDocumentAttachCmd(), newDocumentTemplateCmd(), newDocumentFolderCmd())
 	return cmd
 }

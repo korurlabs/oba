@@ -81,3 +81,43 @@ func (c *Client) DeleteDocumentFolder(id string) error {
 	_, err := c.Delete(documentFolderPath(id))
 	return err
 }
+
+// documentFolderMoveRequest is the body of PATCH /document-folders/{folderId}/parent; a nil
+// ParentID moves the folder to the root.
+type documentFolderMoveRequest struct {
+	ParentID *string `json:"parentId"`
+}
+
+// MoveDocumentFolder puts folder id under parentID, the root when nil, and returns it as stored.
+// The API refuses a parent inside the folder's own subtree.
+func (c *Client) MoveDocumentFolder(id string, parentID *string) (DocumentFolder, error) {
+	body, err := c.Patch(documentFolderPath(id)+"/parent", documentFolderMoveRequest{ParentID: parentID})
+	if err != nil {
+		return DocumentFolder{}, err
+	}
+	moved, err := parseData[DocumentFolder](body, "the moved document folder")
+	if err != nil {
+		return DocumentFolder{}, fmt.Errorf("document folder %s was moved, but the response could not be read: %w", id, err)
+	}
+	return moved, nil
+}
+
+// documentFolderAssignRequest is the body of PATCH /documents/{documentId}/folder; a nil
+// FolderID files the document at the root.
+type documentFolderAssignRequest struct {
+	FolderID *string `json:"folderId"`
+}
+
+// MoveDocument files document documentID in folderID, the root when nil, and returns the
+// document as stored.
+func (c *Client) MoveDocument(documentID string, folderID *string) (Document, error) {
+	body, err := c.Patch(documentPath(documentID)+"/folder", documentFolderAssignRequest{FolderID: folderID})
+	if err != nil {
+		return Document{}, err
+	}
+	moved, err := parseData[Document](body, "document "+documentID)
+	if err != nil {
+		return Document{}, fmt.Errorf("document %s was moved, but the response could not be read: %w", documentID, err)
+	}
+	return moved, nil
+}

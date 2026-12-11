@@ -8,10 +8,12 @@ import (
 
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 	"github.com/korurlabs/oba-cli/internal/dojo/docfile"
+	"github.com/korurlabs/oba-cli/internal/shrine/documentfolder"
 )
 
 // CreateInput is one create: the owner relation, the legal entity, title, type and language, and
-// exactly one source, a template (TemplateID) or a local .html file (File).
+// exactly one source, a template (TemplateID) or a local .html file (File). Folder is the folder
+// to file it in by id; empty or the root keyword files it at the root.
 type CreateInput struct {
 	RelationID    string
 	LegalEntityID string
@@ -20,6 +22,7 @@ type CreateInput struct {
 	Language      string
 	TemplateID    string
 	File          string
+	Folder        string
 }
 
 // CreateResult is the document after the create and whether its files came from the local file.
@@ -74,6 +77,11 @@ func (in CreateInput) request() (client.DocumentCreateRequest, error) {
 			return client.DocumentCreateRequest{}, err
 		}
 		req.TemplateID = &templateID
+	}
+	if strings.TrimSpace(in.Folder) != "" {
+		if req.FolderID, err = documentfolder.ParseTarget("--folder", in.Folder); err != nil {
+			return client.DocumentCreateRequest{}, err
+		}
 	}
 	return req, nil
 }

@@ -411,3 +411,92 @@ func TestDocumentAttachToSentMailShowsAPIError(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestDocumentMoveToAFolderAndToTheRoot(t *testing.T) {
+	const folderID = "f0000000-0000-4000-8000-000000000001"
+	for _, tt := range []struct {
+		folder, folderJSON, wantOut string
+	}{
+		{folderID, `"` + folderID + `"`, "to folder " + folderID},
+		{"root", "null", "to the root"},
+	} {
+		api := documentAPI(t)
+		moveURL := documentURL + "/folder"
+		api.Respond("PATCH "+moveURL, http.StatusOK, `{"data":`+documentJSON("NDA Acme", true, `,"folderId":`+tt.folderJSON)+`}`)
+		out, _, err := runCLI(t, "", "document", "move", idDocument, "--folder", tt.folder)
+		if err != nil || out != `Moved document "NDA Acme" (`+idDocument+") "+tt.wantOut+"\n" {
+			t.Fatalf("%s: out %q err %v", tt.folder, out, err)
+		}
+		if body := api.Request("PATCH " + moveURL).Body; body != `{"folderId":`+tt.folderJSON+`}` {
+			t.Errorf("%s: body = %s", tt.folder, body)
+		}
+		if calls := api.Calls(); len(calls) != 1 {
+			t.Errorf("%s: calls = %v", tt.folder, calls)
+		}
+		if org := api.Request("PATCH " + moveURL).Org; org != clitest.OrgIDAcme {
+			t.Errorf("X-Organization-ID = %q", org)
+		}
+	}
+}
+
+func TestDocumentMoveReportsAMissingFolder(t *testing.T) {
+	api := documentAPI(t)
+	api.Respond("PATCH "+documentURL+"/folder", http.StatusNotFound,
+		`{"error":{"code":"DOC_NOT_003","message":"Document folder not found"}}`)
+	_, _, err := runCLI(t, "", "document", "move", idDocument, "--folder", "f0000000-0000-4000-8000-000000000009")
+	if err == nil || !strings.Contains(err.Error(), "DOC_NOT_003") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestDocumentFolderFlagsRefuseBadInputBeforeAnyCall(t *testing.T) {
+	api := documentAPI(t)
+	for _, tt := range []struct {
+		args    []string
+		wantErr string
+	}{
+		{[]string{"move", "nda", "--folder", "root"}, `invalid document ID "nda"`},
+		{[]string{"move", idDocument}, "--folder is required: a folder ID or root"},
+		{[]string{"move", idDocument, "--folder", "Legal"}, `--folder: invalid document folder ID "Legal"`},
+		{[]string{"list", "--folder", "Legal"}, `--folder: invalid document folder ID "Legal"`},
+		{append(createArgs()[1:], "--template", idDocTemplate, "--folder", "Legal"), `--folder: invalid document folder ID "Legal"`},
+	} {
+		_, _, err := runCLI(t, "", append([]string{"document"}, tt.args...)...)
+		if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+			t.Errorf("%v: err = %v, want %q", tt.args, err, tt.wantErr)
+		}
+	}
+	if calls := api.Calls(); len(calls) != 0 {
+		t.Errorf("calls = %v", calls)
+	}
+}
+
+func TestDocumentListByFolder(t *testing.T) {
+	const folderID = "f0000000-0000-4000-8000-000000000001"
+	for folder, want := range map[string]string{folderID: "folderId=" + folderID, "root": "rootOnly=true"} {
+		api := documentAPI(t)
+		var query string
+		api.Handle("GET "+documentsURL, func(w http.ResponseWriter, r *http.Request) {
+			query = r.URL.RawQuery
+			clitest.WriteJSON(w, `{"data":[],"pagination":{"currentPage":1,"last":true}}`)
+		})
+		if _, _, err := runCLI(t, "", "document", "list", "--folder", folder); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(query, want) || strings.Contains(query, "rootOnly") == strings.Contains(query, "folderId") {
+			t.Errorf("%s: query = %q, want %q", folder, query, want)
+		}
+	}
+}
+
+func TestDocumentCreateInAFolder(t *testing.T) {
+	const folderID = "f0000000-0000-4000-8000-000000000001"
+	api := documentAPI(t)
+	api.Respond("POST "+documentsURL, http.StatusCreated, `{"data":`+documentJSON("NDA Acme", true, `,"folderId":"`+folderID+`"`)+`}`)
+	if _, _, err := runCLI(t, "", append(createArgs(), "--template", idDocTemplate, "--folder", folderID)...); err != nil {
+		t.Fatal(err)
+	}
+	if got := decodeObject(t, api.Request("POST "+documentsURL).Body)["folderId"]; got != folderID {
+		t.Errorf("folderId = %v", got)
+	}
+}

@@ -17,7 +17,8 @@ const DocumentEntityTypeRelation = "RELATION"
 // (DocumentListResponse) returns the fields up to CreatedAt; the detail (DocumentDetailResponse),
 // which get, create and the files upload return, adds the signed file URLs, nil without files,
 // and the mails it was attached to. TemplateID names the template it was made from, nil when it
-// was made from a file or the template is gone.
+// was made from a file or the template is gone. FolderID names the folder it is filed in, nil at
+// the root.
 type Document struct {
 	ID                   string             `json:"id"`
 	Title                string             `json:"title"`
@@ -30,6 +31,7 @@ type Document struct {
 	LegalEntityID        string             `json:"legalEntityId"`
 	LegalEntityShortName *string            `json:"legalEntityShortName"`
 	TemplateID           *string            `json:"templateId"`
+	FolderID             *string            `json:"folderId"`
 	Ready                bool               `json:"ready"`
 	SnapshotCount        int                `json:"snapshotCount"`
 	UpdatedBy            *DocumentAuthor    `json:"updatedBy"`
@@ -57,7 +59,7 @@ type DocumentSnapshot struct {
 
 // DocumentCreateRequest is the body of POST /documents. With a ready TemplateID the API copies the
 // template's files to the new document; without one the document has no files until they are
-// uploaded.
+// uploaded. A nil FolderID files the document at the root and is left out of the body.
 type DocumentCreateRequest struct {
 	EntityType    string  `json:"entityType"`
 	EntityID      string  `json:"entityId"`
@@ -66,6 +68,7 @@ type DocumentCreateRequest struct {
 	Type          string  `json:"type"`
 	Language      string  `json:"language"`
 	TemplateID    *string `json:"templateId"`
+	FolderID      *string `json:"folderId,omitempty"`
 }
 
 // documentAttachRequest is the body of POST /documents/{id}/attachments.

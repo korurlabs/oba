@@ -5,20 +5,24 @@ import (
 	"io"
 	"net/url"
 	"strconv"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 	"github.com/korurlabs/oba-cli/internal/dojo/dates"
 	"github.com/korurlabs/oba-cli/internal/dojo/docfile"
+	"github.com/korurlabs/oba-cli/internal/shrine/documentfolder"
 )
 
-// ListQuery is the filter of a document list; an empty value does not filter.
+// ListQuery is the filter of a document list; an empty value does not filter. Folder is a folder
+// id, whose direct documents are listed, or the root keyword for the documents without a folder.
 type ListQuery struct {
 	RelationID    string
 	LegalEntityID string
 	Type          string
 	Language      string
 	Search        string
+	Folder        string
 }
 
 // query checks the filter values and turns them into the API's query, before any call.
@@ -54,6 +58,17 @@ func (q ListQuery) query() (url.Values, error) {
 	}
 	if q.Search != "" {
 		values.Set("search", q.Search)
+	}
+	if strings.TrimSpace(q.Folder) != "" {
+		folderID, err := documentfolder.ParseTarget("--folder", q.Folder)
+		if err != nil {
+			return nil, err
+		}
+		if folderID == nil {
+			values.Set("rootOnly", "true")
+		} else {
+			values.Set("folderId", *folderID)
+		}
 	}
 	return values, nil
 }

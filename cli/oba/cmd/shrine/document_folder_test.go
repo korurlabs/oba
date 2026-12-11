@@ -218,3 +218,59 @@ func TestDocumentFolderDeleteReportsNotEmpty(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestDocumentFolderMoveUnderAParentAndToTheRoot(t *testing.T) {
+	for _, tt := range []struct {
+		parent, parentJSON, wantOut string
+	}{
+		{idFolderLegal, `"` + idFolderLegal + `"`, "to folder " + idFolderLegal},
+		{"Root", "null", "to the root"},
+	} {
+		api := documentAPI(t)
+		moveURL := folderURL(idFolderNDA) + "/parent"
+		api.Respond("PATCH "+moveURL, http.StatusOK, `{"data":`+folderJSON(idFolderNDA, tt.parentJSON, "NDA", "1")+`}`)
+		out, _, err := runCLI(t, "", "document", "folder", "move", idFolderNDA, "--parent", tt.parent)
+		if err != nil || out != `Moved document folder "NDA" (`+idFolderNDA+") "+tt.wantOut+"\n" {
+			t.Fatalf("%s: out %q err %v", tt.parent, out, err)
+		}
+		if body := api.Request("PATCH " + moveURL).Body; body != `{"parentId":`+tt.parentJSON+`}` {
+			t.Errorf("%s: body = %s", tt.parent, body)
+		}
+		if calls := api.Calls(); len(calls) != 1 {
+			t.Errorf("%s: calls = %v", tt.parent, calls)
+		}
+		if org := api.Request("PATCH " + moveURL).Org; org != clitest.OrgIDAcme {
+			t.Errorf("X-Organization-ID = %q", org)
+		}
+	}
+}
+
+func TestDocumentFolderMoveRefusesBadInputWithoutACall(t *testing.T) {
+	for _, tt := range []struct {
+		args    []string
+		wantErr string
+	}{
+		{[]string{"Legal", "--parent", "root"}, `invalid document folder ID "Legal"`},
+		{[]string{idFolderNDA}, "--parent is required: a folder ID or root"},
+		{[]string{idFolderNDA, "--parent", "Legal"}, `--parent: invalid document folder ID "Legal"`},
+	} {
+		api := documentAPI(t)
+		_, _, err := runCLI(t, "", append([]string{"document", "folder", "move"}, tt.args...)...)
+		if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+			t.Errorf("%v: err = %v, want %q", tt.args, err, tt.wantErr)
+		}
+		if calls := api.Calls(); len(calls) != 0 {
+			t.Errorf("%v: calls = %v", tt.args, calls)
+		}
+	}
+}
+
+func TestDocumentFolderMoveIntoItsOwnSubtreeIsRefused(t *testing.T) {
+	api := documentAPI(t)
+	api.Respond("PATCH "+folderURL(idFolderLegal)+"/parent", http.StatusUnprocessableEntity,
+		`{"error":{"code":"DOC_VAL_006","message":"A folder can not move into its own subtree"}}`)
+	_, _, err := runCLI(t, "", "document", "folder", "move", idFolderLegal, "--parent", idFolderNDA)
+	if err == nil || !strings.Contains(err.Error(), "DOC_VAL_006") {
+		t.Errorf("err = %v", err)
+	}
+}

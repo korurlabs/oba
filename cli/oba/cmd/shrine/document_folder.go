@@ -9,18 +9,19 @@ of its own. A folder's name is unique among its siblings, case ignored.
 Folders follow Otak access: the commands need the MEMBER role and access to Otak, and every
 member sees and files into every folder.`
 
-// newDocumentFolderCmd builds oba document folder with its list, create, rename and delete
-// subcommands.
+// newDocumentFolderCmd builds oba document folder with its list, create, rename, move and
+// delete subcommands.
 func newDocumentFolderCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "folder",
-		Short: "List, create, rename and delete the document folders of the organization",
+		Short: "List, create, rename, move and delete the document folders of the organization",
 		Long:  documentFolderHelp,
 	}
 	cmd.AddCommand(
 		newDocumentFolderListCmd(),
 		newDocumentFolderCreateCmd(),
 		newDocumentFolderRenameCmd(),
+		newDocumentFolderMoveCmd(),
 		newDocumentFolderDeleteCmd(),
 	)
 	return cmd
