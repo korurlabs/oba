@@ -32,10 +32,12 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentReviewPostRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentReviewResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewAutoMerge;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewEvent;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapperImpl;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
+import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
@@ -69,6 +71,8 @@ class AgentReviewServiceImplUnitTest {
     @Mock
     private AgentPullRequestRepository agentPullRequestRepository;
     @Mock
+    private AgentRunRepository agentRunRepository;
+    @Mock
     private AgentPullRequestService agentPullRequestService;
     @Mock
     private LoggingService loggingService;
@@ -83,15 +87,19 @@ class AgentReviewServiceImplUnitTest {
             "https://github.com/korurlabs/oba/pull/42", "feat/x", "main", HEAD_SHA, LISTED_REPOSITORY, null, "main",
             NODE_ID, 120, 30);
 
+    private final UUID openingRunId = UUID.randomUUID();
+    private final UUID openingAgentId = UUID.randomUUID();
+    private final AgentRun openingRun = AgentRun.builder().id(openingRunId).organizationId(organizationId)
+            .agentUserId(openingAgentId).build();
     private final AgentPullRequest agentPullRequest = AgentPullRequest.builder().organizationId(organizationId)
-            .repositoryFullName(LISTED_REPOSITORY).number(NUMBER).headSha(HEAD_SHA).build();
+            .agentRunId(openingRunId).repositoryFullName(LISTED_REPOSITORY).number(NUMBER).headSha(HEAD_SHA).build();
 
     private AgentReviewServiceImpl service;
 
     @BeforeEach
     void setUp() {
         service = new AgentReviewServiceImpl(agentReviewValidator, githubReviewerClient, agentPullRequestRepository,
-                agentPullRequestService, new AgentRunMapperImpl(), loggingService);
+                agentRunRepository, agentPullRequestService, new AgentRunMapperImpl(), loggingService);
     }
 
     /** Every check passes, and GitHub stores the review with the event and in the state given. */
@@ -105,17 +113,21 @@ class AgentReviewServiceImplUnitTest {
 
     /** An agent run's pull request whose head Kaya has not checked yet, as a run links it before the sweep. */
     private AgentPullRequest anAgentPullRequestNotCheckedYet() {
-        return AgentPullRequest.builder().id(UUID.randomUUID()).organizationId(organizationId)
+        return AgentPullRequest.builder().id(UUID.randomUUID()).organizationId(organizationId).agentRunId(openingRunId)
                 .repositoryFullName(LISTED_REPOSITORY).number(NUMBER).headSha(HEAD_SHA).notCheckedHeadSha(HEAD_SHA)
                 .build();
     }
 
-    /** An agent run opened the pull request, and Kaya cleared its approved head for auto-merge. */
+    /**
+     * A run of another agent than the reviewer opened the pull request, and Kaya cleared its approved head for
+     * auto-merge.
+     */
     private void anAgentPullRequestKayaHasCleared() {
         when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
                 .thenReturn(Optional.of(agentPullRequest));
-        when(agentReviewValidator.isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA, LISTED_REPOSITORY))
-                .thenReturn(true);
+        when(agentRunRepository.findById(openingRunId)).thenReturn(Optional.of(openingRun));
+        when(agentReviewValidator.isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA, LISTED_REPOSITORY,
+                openingAgentId)).thenReturn(true);
     }
 
     @Nested
@@ -214,8 +226,9 @@ class AgentReviewServiceImplUnitTest {
             everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
             when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
                     .thenReturn(Optional.of(agentPullRequest));
+            when(agentRunRepository.findById(openingRunId)).thenReturn(Optional.of(openingRun));
             when(agentReviewValidator.isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA,
-                    LISTED_REPOSITORY)).thenReturn(false);
+                    LISTED_REPOSITORY, openingAgentId)).thenReturn(false);
 
             // Act: the agent posts its approval.
             AgentReviewResponse response = service.post(agent, request);
@@ -224,6 +237,52 @@ class AgentReviewServiceImplUnitTest {
             assertThat(response.reviewId()).isEqualTo(80L);
             assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.NOT_REQUESTED);
             verify(githubReviewerClient, never()).enableAutoMerge(any(), anyInt(), any(), any());
+        }
+
+        /**
+         * The reviewer agent never clears its own run's work, so the agent of the run that opened the pull request is
+         * what the clearance is judged on; a run Kaya cannot find names no agent.
+         */
+        @Test
+        @DisplayName("An approval of an agent's pull request whose run Kaya cannot find is judged without an agent "
+                + "and does not ask for auto-merge")
+        void approvalOfPullRequestWhoseRunIsGone_isJudgedWithoutAnAgent() {
+            // Arrange: GitHub stores the approval of an agent's pull request, but its run is gone.
+            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+            when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
+                    .thenReturn(Optional.of(agentPullRequest));
+            when(agentRunRepository.findById(openingRunId)).thenReturn(Optional.empty());
+
+            // Act: the agent posts its approval.
+            AgentReviewResponse response = service.post(agent, request);
+
+            // Assert: the clearance was asked without an agent, and auto-merge was not asked for.
+            verify(agentReviewValidator).isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA,
+                    LISTED_REPOSITORY, null);
+            assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.NOT_REQUESTED);
+            verify(githubReviewerClient, never()).enableAutoMerge(any(), anyInt(), any(), any());
+        }
+
+        /** A row that names no run has no agent to look up, so no run is read. */
+        @Test
+        @DisplayName("An approval of an agent's pull request whose row names no run is judged without an agent and "
+                + "without a run lookup")
+        void approvalOfPullRequestNamingNoRun_isJudgedWithoutALookup() {
+            // Arrange: GitHub stores the approval of an agent's pull request whose row names no run.
+            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+            AgentPullRequest namingNoRun = AgentPullRequest.builder().organizationId(organizationId)
+                    .repositoryFullName(LISTED_REPOSITORY).number(NUMBER).headSha(HEAD_SHA).build();
+            when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
+                    .thenReturn(Optional.of(namingNoRun));
+
+            // Act: the agent posts its approval.
+            AgentReviewResponse response = service.post(agent, request);
+
+            // Assert: no run was read, the clearance was asked without an agent, and auto-merge was not asked for.
+            verifyNoInteractions(agentRunRepository);
+            verify(agentReviewValidator).isClearedForAutoMerge(namingNoRun, pullRequest, HEAD_SHA, LISTED_REPOSITORY,
+                    null);
+            assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.NOT_REQUESTED);
         }
 
         /**
@@ -239,8 +298,9 @@ class AgentReviewServiceImplUnitTest {
             AgentPullRequest notCheckedYet = anAgentPullRequestNotCheckedYet();
             when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
                     .thenReturn(Optional.of(notCheckedYet), Optional.of(agentPullRequest));
+            when(agentRunRepository.findById(openingRunId)).thenReturn(Optional.of(openingRun));
             when(agentReviewValidator.isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA,
-                    LISTED_REPOSITORY)).thenReturn(true);
+                    LISTED_REPOSITORY, openingAgentId)).thenReturn(true);
 
             // Act: the agent posts its approval.
             AgentReviewResponse response = service.post(agent, request);
@@ -261,8 +321,9 @@ class AgentReviewServiceImplUnitTest {
             AgentPullRequest stillNotChecked = anAgentPullRequestNotCheckedYet();
             when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
                     .thenReturn(Optional.of(notCheckedYet), Optional.of(stillNotChecked));
+            when(agentRunRepository.findById(openingRunId)).thenReturn(Optional.of(openingRun));
             when(agentReviewValidator.isClearedForAutoMerge(stillNotChecked, pullRequest, HEAD_SHA,
-                    LISTED_REPOSITORY)).thenReturn(false);
+                    LISTED_REPOSITORY, openingAgentId)).thenReturn(false);
 
             // Act: the agent posts its approval.
             AgentReviewResponse response = service.post(agent, request);

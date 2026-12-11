@@ -70,6 +70,7 @@ class AgentReviewValidatorUnitTest {
     private LoggingService loggingService;
 
     private final UUID reviewerAgentId = UUID.randomUUID();
+    private final UUID openingAgentId = UUID.randomUUID();
     private final UUID organizationId = UUID.randomUUID();
     private AgentReviewProperties properties;
     private AgentReviewValidator validator;
@@ -530,7 +531,7 @@ class AgentReviewValidatorUnitTest {
 
             // Act and Assert: the pull request into main, the default branch, is cleared.
             assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestInto("main", "main"), HEAD_SHA,
-                    REPOSITORY)).isTrue();
+                    REPOSITORY, openingAgentId)).isTrue();
         }
 
         /** A head Kaya has not read yet is one its guards have not checked. */
@@ -542,7 +543,7 @@ class AgentReviewValidatorUnitTest {
 
             // Act and Assert: the approved head is not cleared.
             assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestInto("main", "main"), HEAD_SHA,
-                    REPOSITORY)).isFalse();
+                    REPOSITORY, openingAgentId)).isFalse();
         }
 
         /** A change of agent configuration fails a check run the branch rules do not require. */
@@ -555,7 +556,7 @@ class AgentReviewValidatorUnitTest {
 
             // Act and Assert: the pull request is not cleared.
             assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestInto("main", "main"), HEAD_SHA,
-                    REPOSITORY)).isFalse();
+                    REPOSITORY, openingAgentId)).isFalse();
         }
 
         /** A push Kaya did not allow fails a check run the branch rules do not require. */
@@ -568,7 +569,7 @@ class AgentReviewValidatorUnitTest {
 
             // Act and Assert: the pull request is not cleared.
             assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestInto("main", "main"), HEAD_SHA,
-                    REPOSITORY)).isFalse();
+                    REPOSITORY, openingAgentId)).isFalse();
         }
 
         /** A head Kaya could not check may hide what its guards look for. */
@@ -581,7 +582,7 @@ class AgentReviewValidatorUnitTest {
 
             // Act and Assert: the pull request is not cleared.
             assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestInto("main", "main"), HEAD_SHA,
-                    REPOSITORY)).isFalse();
+                    REPOSITORY, openingAgentId)).isFalse();
         }
 
         /** Only a merge into the default branch ships; a branch GitHub did not name counts as another branch. */
@@ -595,7 +596,7 @@ class AgentReviewValidatorUnitTest {
 
             // Act and Assert: a pull request into main, which is not the default branch, is not cleared.
             assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestInto("main", defaultBranch),
-                    HEAD_SHA, REPOSITORY)).isFalse();
+                    HEAD_SHA, REPOSITORY, openingAgentId)).isFalse();
         }
 
         /** An agent's pull request as large as the team keeps a pull request reviewable may still merge alone. */
@@ -607,7 +608,7 @@ class AgentReviewValidatorUnitTest {
 
             // Act and Assert: 450 added and 150 deleted lines are cleared.
             assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestIntoMainChanging(450, 150),
-                    HEAD_SHA, REPOSITORY)).isTrue();
+                    HEAD_SHA, REPOSITORY, openingAgentId)).isTrue();
         }
 
         /** An agent's pull request larger than the team keeps a pull request reviewable waits for a person. */
@@ -619,7 +620,7 @@ class AgentReviewValidatorUnitTest {
 
             // Act and Assert: 451 added and 150 deleted lines are not cleared.
             assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestIntoMainChanging(451, 150),
-                    HEAD_SHA, REPOSITORY)).isFalse();
+                    HEAD_SHA, REPOSITORY, openingAgentId)).isFalse();
         }
 
         /** A size GitHub did not give is unknown, and an unknown size is not small. */
@@ -631,7 +632,43 @@ class AgentReviewValidatorUnitTest {
 
             // Act and Assert: a pull request without its added lines is not cleared.
             assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestIntoMainChanging(null, 150),
-                    HEAD_SHA, REPOSITORY)).isFalse();
+                    HEAD_SHA, REPOSITORY, openingAgentId)).isFalse();
+        }
+
+        /** The reviewer agent's approval stands in for a second person, so its own run's work waits for one. */
+        @Test
+        @DisplayName("A pull request the reviewer agent's own run opened is not cleared")
+        void reviewerAgentsOwnRun_isNotCleared() {
+            // Arrange: Kaya read the approved head and flagged nothing.
+            AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
+
+            // Act and Assert: the pull request the reviewer agent's own run opened is not cleared.
+            assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestInto("main", "main"), HEAD_SHA,
+                    REPOSITORY, reviewerAgentId)).isFalse();
+        }
+
+        /** A run Kaya cannot find names no agent, and work of an unknown agent is not cleared. */
+        @Test
+        @DisplayName("A pull request whose run Kaya cannot find is not cleared")
+        void runNotFound_isNotCleared() {
+            // Arrange: Kaya read the approved head and flagged nothing.
+            AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
+
+            // Act and Assert: without the agent of the run that opened it, the pull request is not cleared.
+            assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestInto("main", "main"), HEAD_SHA,
+                    REPOSITORY, null)).isFalse();
+        }
+
+        /** Only the reviewer agent's own work is held back; another agent's run still merges on its approval. */
+        @Test
+        @DisplayName("A pull request another agent's run opened is cleared")
+        void anotherAgentsRun_isCleared() {
+            // Arrange: Kaya read the approved head and flagged nothing.
+            AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
+
+            // Act and Assert: the pull request another agent's run opened is cleared.
+            assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestInto("main", "main"), HEAD_SHA,
+                    REPOSITORY, openingAgentId)).isTrue();
         }
     }
 

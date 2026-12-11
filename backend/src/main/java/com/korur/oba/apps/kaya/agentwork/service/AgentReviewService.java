@@ -28,8 +28,9 @@ public interface AgentReviewService {
      * After GitHub accepted an approval, GitHub's auto-merge is turned on for the approved head when the pull
      * request is an agent's pull request that Kaya has cleared, as
      * {@link com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator#isClearedForAutoMerge} decides: Kaya
-     * read the approved head, none of its guards flagged the pull request, it merges into the default branch, and it
-     * is small enough to merge without a person.
+     * knows the run that opened it and that run is not the reviewer agent's own, Kaya read the approved head, none of
+     * its guards flagged the pull request, it merges into the default branch, and it is small enough to merge without
+     * a person.
      * Its outcome is part of the answer and never fails the post.
      *
      * @param user    the caller, the reviewer agent through its machine token

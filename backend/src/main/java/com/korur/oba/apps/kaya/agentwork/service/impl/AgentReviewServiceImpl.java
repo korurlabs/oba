@@ -17,10 +17,12 @@ import com.korur.oba.apps.kaya.agentwork.constant.service.AgentReviewServiceLogC
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentReviewPostRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentReviewResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewAutoMerge;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewEvent;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
+import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentReviewService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
@@ -48,6 +50,7 @@ public class AgentReviewServiceImpl implements AgentReviewService {
     private final AgentReviewValidator agentReviewValidator;
     private final GithubReviewerClient githubReviewerClient;
     private final AgentPullRequestRepository agentPullRequestRepository;
+    private final AgentRunRepository agentRunRepository;
     private final AgentPullRequestService agentPullRequestService;
     private final AgentRunMapper agentRunMapper;
     private final LoggingService loggingService;
@@ -99,8 +102,10 @@ public class AgentReviewServiceImpl implements AgentReviewService {
      * Kaya's agent configuration and push guards only post check runs that the branch rules do not require, so the
      * merge queue would merge past them. An approval therefore hands the merge queue only a head that Kaya has read
      * and none of its guards flagged, only a pull request into the default branch, the only merge that ships, and
-     * only a pull request small enough to merge without a person; {@link AgentReviewValidator#isClearedForAutoMerge}
-     * decides that. Any other pull request waits for a person.
+     * only a pull request small enough to merge without a person. The reviewer agent's approval stands in for a
+     * second person, so it never hands over the work of the reviewer agent's own run, nor of a run Kaya cannot find;
+     * {@link AgentReviewValidator#isClearedForAutoMerge} decides all of that. Any other pull request waits for a
+     * person.
      * A head Kaya has not checked yet is read on GitHub first through {@link AgentPullRequestService#reconcile},
      * the pass the sweep runs, so an approval that comes before the sweep is not withheld for good.
      *
@@ -128,10 +133,21 @@ public class AgentReviewServiceImpl implements AgentReviewService {
             if (agentPullRequest.isEmpty()) {
                 return AgentReviewAutoMerge.NOT_REQUESTED;
             }
-            // A head Kaya flagged or has not read yet, a pull request into another branch, or a pull request too
-            // large to merge without a person, waits for a person.
+            // The agent whose run opened the pull request is read, so the reviewer agent never clears its own run's
+            // work; a row that names no run names no agent.
+            UUID openingRunAgentUserId = null;
+            if (agentPullRequest.get().getAgentRunId() != null) {
+                AgentRun openingRun = agentRunRepository.findById(agentPullRequest.get().getAgentRunId()).orElse(null);
+                // A run Kaya cannot find names no agent either.
+                if (openingRun != null) {
+                    openingRunAgentUserId = openingRun.getAgentUserId();
+                }
+            }
+            // A pull request of the reviewer agent's own run or of a run Kaya cannot find, a head Kaya flagged or has
+            // not read yet, a pull request into another branch, or a pull request too large to merge without a
+            // person, waits for a person.
             if (!agentReviewValidator.isClearedForAutoMerge(agentPullRequest.get(), pullRequest, request.headSha(),
-                    repository)) {
+                    repository, openingRunAgentUserId)) {
                 return AgentReviewAutoMerge.NOT_REQUESTED;
             }
             githubReviewerClient.enableAutoMerge(repository, request.number(), pullRequest.nodeId(),

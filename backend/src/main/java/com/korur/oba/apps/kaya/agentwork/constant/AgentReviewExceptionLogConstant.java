@@ -27,6 +27,12 @@ public final class AgentReviewExceptionLogConstant {
                     + "repository={}, number={}, authorLogin={}, authorAssociation={}, organizationId={}";
     public static final String HEAD_MOVED =
             "Agent review refused, the head moved: repository={}, number={}, headSha={}, currentHeadSha={}";
+    public static final String AUTO_MERGE_RUN_NOT_FOUND =
+            "Auto-merge not requested, Kaya has no run that opened the agent pull request: "
+                    + "repository={}, number={}, agentRunId={}";
+    public static final String AUTO_MERGE_REVIEWER_AGENT_RUN =
+            "Auto-merge not requested, the reviewer agent's own run opened the agent pull request: "
+                    + "repository={}, number={}, agentUserId={}";
     public static final String AUTO_MERGE_HEAD_NOT_READ =
             "Auto-merge not requested, Kaya has not read the approved head of the agent pull request yet: "
                     + "repository={}, number={}, approvedHeadSha={}, recordedHeadSha={}";

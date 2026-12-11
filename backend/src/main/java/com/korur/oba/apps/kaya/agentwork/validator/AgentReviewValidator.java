@@ -275,20 +275,41 @@ public class AgentReviewValidator {
      * {@link AgentReviewConstant#AUTO_MERGE_MAX_CHANGED_LINES}; a larger one, or one whose size GitHub did not give,
      * waits for a person.
      *
+     * The reviewer agent's approval stands in for a second person, so it never clears the work of the reviewer
+     * agent's own run, the same way a plan an agent wrote is never that agent's to decide, see
+     * {@link com.korur.oba.apps.kaya.plan.validator.PlanValidator#ensureNotOwnAgentDecision}. A pull request whose
+     * run Kaya cannot find names no agent, so it is not cleared either.
+     *
      * The review is already posted when this is asked, so a withheld auto-merge is no refusal and is logged at info
      * with its reason.
      *
-     * @param agentPullRequest the row Kaya keeps for the pull request, with the head it last read and its guard
-     *                         findings
-     * @param pullRequest      the pull request as read from GitHub before the review was posted
-     * @param approvedHeadSha  the head commit the approval was given on
-     * @param repository       the repository as the review list spells it
-     * @return true when Kaya read the approved head, none of its guards flagged the pull request, it merges into
-     *         the default branch, and GitHub counted at most {@link AgentReviewConstant#AUTO_MERGE_MAX_CHANGED_LINES}
-     *         added plus deleted lines
+     * @param agentPullRequest      the row Kaya keeps for the pull request, with the head it last read and its guard
+     *                              findings
+     * @param pullRequest           the pull request as read from GitHub before the review was posted
+     * @param approvedHeadSha       the head commit the approval was given on
+     * @param repository            the repository as the review list spells it
+     * @param openingRunAgentUserId the agent whose run opened the pull request, null when that run is not found
+     * @return true when Kaya knows the run that opened the pull request and it is not the reviewer agent's, Kaya read
+     *         the approved head, none of its guards flagged the pull request, it merges into the default branch, and
+     *         GitHub counted at most {@link AgentReviewConstant#AUTO_MERGE_MAX_CHANGED_LINES} added plus deleted
+     *         lines
      */
     public boolean isClearedForAutoMerge(AgentPullRequest agentPullRequest, GithubPullRequestPayload pullRequest,
-                                         String approvedHeadSha, String repository) {
+                                         String approvedHeadSha, String repository, UUID openingRunAgentUserId) {
+        // A pull request whose run Kaya cannot find names no agent, and work of an unknown agent is not cleared.
+        if (openingRunAgentUserId == null) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    AgentReviewExceptionLogConstant.AUTO_MERGE_RUN_NOT_FOUND, repository, pullRequest.number(),
+                    agentPullRequest.getAgentRunId());
+            return false;
+        }
+        // The reviewer agent's approval of its own run's work would merge it with no second reviewer.
+        if (openingRunAgentUserId.equals(agentReviewProperties.getAgentUserId())) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    AgentReviewExceptionLogConstant.AUTO_MERGE_REVIEWER_AGENT_RUN, repository, pullRequest.number(),
+                    openingRunAgentUserId);
+            return false;
+        }
         // Kaya checks each head it reads from GitHub's deliveries; a head it has not recorded yet is one its guards
         // have not checked.
         if (!approvedHeadSha.equalsIgnoreCase(agentPullRequest.getHeadSha())) {
