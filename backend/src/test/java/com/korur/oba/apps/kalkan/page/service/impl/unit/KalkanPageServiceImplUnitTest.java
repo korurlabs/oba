@@ -2,6 +2,7 @@ package com.korur.oba.apps.kalkan.page.service.impl.unit;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,6 +28,7 @@ import com.korur.oba.apps.kalkan.page.dto.request.KalkanPageMoveRequest;
 import com.korur.oba.apps.kalkan.page.dto.request.KalkanPageTranslationRequest;
 import com.korur.oba.apps.kalkan.page.dto.request.KalkanPageUpdateRequest;
 import com.korur.oba.apps.kalkan.page.dto.request.KalkanPageUpsertRequest;
+import com.korur.oba.apps.kalkan.page.constant.KalkanPageConstant;
 import com.korur.oba.apps.kalkan.page.entity.KalkanPage;
 import com.korur.oba.apps.kalkan.page.entity.KalkanPageTranslation;
 import com.korur.oba.apps.kalkan.page.enums.KalkanLocale;
@@ -447,6 +449,7 @@ class KalkanPageServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("Moving a space root under a page of another space")
     class MoveRootUnderPage {
 
         private final KalkanPage isms = KalkanMocks.root(organizationId, "isms");
@@ -463,18 +466,27 @@ class KalkanPageServiceImplUnitTest {
                     eq(KalkanLevel.MANAGE))).thenReturn(KalkanLevel.MANAGE);
         }
 
-        private void moveUnder(UUID parentId) {
-            service.movePage(user, organizationId, moved.getId(), new KalkanPageMoveRequest(parentId, 2, 0L));
+        private void moveUnder(UUID parentId, long version) {
+            service.movePage(user, organizationId, moved.getId(), new KalkanPageMoveRequest(parentId, 2, version));
+        }
+
+        private void assertNothingChanged() {
+            verify(kalkanPageRepository, never()).saveAndFlush(any());
+            verify(kalkanPermissionService, never()).mergeIntoRoot(any(), any(), any());
         }
 
         @Test
+        @DisplayName("A root moved under a page joins the target tree and its grants merge into the target root")
         void rootUnderPage_setsParentAndRootAndMergesGrantsIntoTargetRoot() {
+            // Arrange: the caller manages both spaces and the moved root has a subtree one level deep.
             bothFound();
             allowManage();
             when(kalkanPageRepository.findSubtreeHeight(moved.getId())).thenReturn(1);
 
-            moveUnder(target.getId());
+            // Act: the root is moved under the target page at position 2.
+            moveUnder(target.getId(), 0L);
 
+            // Assert: the root hangs under the target, belongs to the target space and its grants moved over.
             assertEquals(target, moved.getParent());
             assertEquals(isms.getId(), moved.getRootId());
             assertEquals(2, moved.getPosition());
@@ -483,43 +495,113 @@ class KalkanPageServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("Only an administrator may turn a space into a page, so a lower role is refused before any write")
         void callerBelowAdmin_isRefusedBeforeAnyWrite() {
+            // Arrange: the caller manages the root but is not an administrator.
             bothFound();
             when(kalkanAccessQueryService.verifyLevel(organizationId, moved, user, KalkanLevel.MANAGE))
                     .thenReturn(KalkanLevel.MANAGE);
             doThrow(new ForbiddenException(ExceptionDomainKalkanError.SEC_LEVEL_TOO_LOW, Map.of("role", "ADMIN")))
                     .when(kalkanAccessQueryService).requireRootCreate(organizationId, user);
 
-            assertThrows(ForbiddenException.class, () -> moveUnder(target.getId()));
-
-            verify(kalkanPageRepository, never()).saveAndFlush(any());
-            verify(kalkanPermissionService, never()).mergeIntoRoot(any(), any(), any());
+            // Act and Assert: the move is refused and nothing is saved or merged.
+            assertThrows(ForbiddenException.class, () -> moveUnder(target.getId(), 0L));
+            assertNothingChanged();
         }
 
         @Test
+        @DisplayName("A root the caller cannot see answers not found before the role is revealed")
         void movedRootHidden_isRefusedBeforeTheAdminCheck() {
+            // Arrange: the caller has no grant on the moved root.
             bothFound();
             when(kalkanAccessQueryService.verifyLevel(organizationId, moved, user, KalkanLevel.MANAGE))
                     .thenThrow(new NotFoundException(ExceptionDomainKalkanError.NOT_PAGE_FOUND, Map.of()));
 
-            assertThrows(NotFoundException.class, () -> moveUnder(target.getId()));
-
+            // Act and Assert: the move answers not found and the administrator check never runs.
+            assertThrows(NotFoundException.class, () -> moveUnder(target.getId(), 0L));
             verify(kalkanAccessQueryService, never()).requireRootCreate(any(), any());
-            verify(kalkanPageRepository, never()).saveAndFlush(any());
+            assertNothingChanged();
         }
 
         @Test
+        @DisplayName("The caller must manage the receiving tree, so a lower level there is refused before any write")
         void targetRootBelowManage_isRefusedBeforeAnyWrite() {
+            // Arrange: the caller manages the moved root but holds less than MANAGE on the target tree.
             bothFound();
             when(kalkanAccessQueryService.verifyLevel(organizationId, moved, user, KalkanLevel.MANAGE))
                     .thenReturn(KalkanLevel.MANAGE);
             when(kalkanAccessQueryService.verifyLevel(organizationId, target, user, KalkanLevel.MANAGE))
                     .thenThrow(new ForbiddenException(ExceptionDomainKalkanError.SEC_LEVEL_TOO_LOW, Map.of()));
 
-            assertThrows(ForbiddenException.class, () -> moveUnder(target.getId()));
+            // Act and Assert: the move is refused and nothing is saved or merged.
+            assertThrows(ForbiddenException.class, () -> moveUnder(target.getId(), 0L));
+            assertNothingChanged();
+        }
 
-            verify(kalkanPageRepository, never()).saveAndFlush(any());
-            verify(kalkanPermissionService, never()).mergeIntoRoot(any(), any(), any());
+        @Test
+        @DisplayName("A root cannot move under one of its own pages, which would cut the tree loose")
+        void targetInsideMovedSubtree_isRefusedAsOwnSubtree() {
+            // Arrange: the target page is a descendant of the moved root.
+            KalkanPage inner = KalkanMocks.child(moved, "inner");
+            when(kalkanPageQueryService.getEntity(organizationId, inner.getId())).thenReturn(inner);
+            bothFound();
+            allowManage();
+
+            // Act: the root is moved under its own descendant.
+            ValidationException thrown = assertThrows(ValidationException.class, () -> moveUnder(inner.getId(), 0L));
+
+            // Assert: the refusal names the own-subtree reason and nothing is saved or merged.
+            assertEquals("OWN_SUBTREE", thrown.getErrorValues().get("reason"));
+            assertNothingChanged();
+        }
+
+        @Test
+        @DisplayName("A root cannot move where its deepest page would pass the depth limit")
+        void resultTooDeep_isRefusedAsTooDeep() {
+            // Arrange: the moved subtree is as tall as the whole depth limit.
+            bothFound();
+            allowManage();
+            when(kalkanPageRepository.findSubtreeHeight(moved.getId())).thenReturn(KalkanPageConstant.MAX_DEPTH);
+
+            // Act: the root is moved under a page that is already two levels deep.
+            ValidationException thrown = assertThrows(ValidationException.class, () -> moveUnder(target.getId(), 0L));
+
+            // Assert: the refusal names the depth reason and nothing is saved or merged.
+            assertEquals("TOO_DEEP", thrown.getErrorValues().get("reason"));
+            assertNothingChanged();
+        }
+
+        @Test
+        @DisplayName("A move based on an old version of the root is refused so a newer edit is not overwritten")
+        void staleVersion_isRefusedAsVersionOutdated() {
+            // Arrange: the stored root has a newer version than the one the caller saw.
+            bothFound();
+            allowManage();
+
+            // Act: the move carries a version that is not the stored one.
+            ConflictException thrown = assertThrows(ConflictException.class,
+                    () -> moveUnder(target.getId(), moved.getVersion() + 1));
+
+            // Assert: the refusal reports the outdated version and nothing is saved or merged.
+            assertEquals("KLK_STA_002", thrown.getErrorCode());
+            assertNothingChanged();
+        }
+
+        @Test
+        @DisplayName("A root cannot move under a page that already has a child with its slug")
+        void slugTakenUnderTarget_isRefusedAsSlugTaken() {
+            // Arrange: a sibling under the target page already uses the slug of the moved root.
+            bothFound();
+            allowManage();
+            when(kalkanPageRepository.existsChildSlug(target.getId(), moved.getSlug(), moved.getId()))
+                    .thenReturn(true);
+
+            // Act: the root is moved under the target page.
+            ConflictException thrown = assertThrows(ConflictException.class, () -> moveUnder(target.getId(), 0L));
+
+            // Assert: the refusal reports the taken slug and nothing is saved or merged.
+            assertEquals("KLK_STA_001", thrown.getErrorCode());
+            assertNothingChanged();
         }
     }
 
