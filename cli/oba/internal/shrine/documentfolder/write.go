@@ -99,14 +99,15 @@ func Delete(c *client.Client, id string) error {
 }
 
 // Find reads folder id from the organization's folder list, which is the only read the API
-// offers. The lookup stays out of --json, and a missing id answers 404 as the API would.
+// offers. Ids are compared with case ignored, since ParseID accepts an upper-case id that the API
+// would accept too. The lookup stays out of --json, and a missing id answers 404 as the API would.
 func Find(c *client.Client, id string) (client.DocumentFolder, error) {
 	folders, err := c.Unrecorded().ListDocumentFolders()
 	if err != nil {
 		return client.DocumentFolder{}, err
 	}
 	for _, f := range folders {
-		if f.ID == id {
+		if strings.EqualFold(f.ID, id) {
 			return f, nil
 		}
 	}

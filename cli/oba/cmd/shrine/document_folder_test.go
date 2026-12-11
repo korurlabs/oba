@@ -181,6 +181,22 @@ func TestDocumentFolderDeleteAsksAndDeletes(t *testing.T) {
 	api.Request("DELETE " + folderURL(idFolderNDA))
 }
 
+// An id typed in upper case names the same folder on a terminal as it does in a script.
+func TestDocumentFolderDeleteAsksForAnUpperCaseID(t *testing.T) {
+	api := documentAPI(t)
+	clitest.FakeTerminal(t, &stdinIsTerminal, true)
+	upper := strings.ToUpper(idFolderNDA)
+	api.Respond("GET "+foldersURL, http.StatusOK, `{"data":[`+folderJSON(idFolderNDA, "null", "NDA", "0")+`]}`)
+	api.Respond("DELETE "+folderURL(upper), http.StatusNoContent, ``)
+	out, _, err := runCLI(t, "y\n", "document", "folder", "delete", upper)
+	label := `"NDA" (` + idFolderNDA + ")"
+	if err != nil || !strings.Contains(out, "Delete document folder "+label+"?") ||
+		!strings.HasSuffix(out, "Deleted document folder "+label+"\n") {
+		t.Errorf("out %q err %v", out, err)
+	}
+	api.Request("DELETE " + folderURL(upper))
+}
+
 func TestDocumentFolderDeleteAsksAndCancels(t *testing.T) {
 	api := documentAPI(t)
 	clitest.FakeTerminal(t, &stdinIsTerminal, true)
