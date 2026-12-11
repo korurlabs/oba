@@ -13,6 +13,9 @@ import { Card, CardContent, CardHeader } from "@oba/ui/sky/card";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { EmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { FolderBreadcrumb } from "@/features/document-folders/components/folder-breadcrumb";
+import { useDocumentFolders } from "@/features/document-folders/hooks/use-document-folders";
+import { documentFolderHref } from "@/features/document-folders/lib/folder-tree";
 import { DocumentTemplatePreviewContent } from "@/features/document-templates/components/document-template-preview-dialog";
 import { useDocumentTemplate } from "@/features/document-templates/hooks/use-document-templates";
 import { useDeleteDocument, useDocument } from "../hooks/use-documents";
@@ -28,7 +31,7 @@ export function documentDownloadCommand(documentId: string): string {
 }
 
 /**
- * One document: its PDF large, and beside it the relation, the legal entity,
+ * One document, below the way to it through the folders: its PDF large, and beside it the relation, the legal entity,
  * the type, the language, the source template and the last change; the CLI
  * command to edit its content; and the mails a PDF copy of it went out with.
  * Every member with Otak access edits, replaces the files of and deletes a
@@ -81,22 +84,27 @@ function DocumentDetailContent({ document }: { document: DocumentDetail }) {
   const { formatDateTime } = useDateFormat();
   const editedText = useEditedText();
   const deleteDocument = useDeleteDocument();
+  const folders = useDocumentFolders();
   const [editOpen, setEditOpen] = useState(false);
   const [filesOpen, setFilesOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const handleDelete = () => {
     deleteDocument.mutate(document.id, {
-      onSuccess: () => router.replace("/documents"),
+      onSuccess: () => router.replace(documentFolderHref(document.folderId)),
     });
   };
 
   return (
     <div className="flex flex-col gap-6">
+      {/* Until the folders load, or if they fail to, the trail holds the root alone; the page does not depend on them. */}
+      <FolderBreadcrumb
+        folders={folders.data?.data ?? []}
+        folderId={document.folderId}
+        current={document.title}
+      />
       <PageHeading
         title={document.title}
-        back={{ href: "/documents", label: t("detail.back") }}
-        linkComponent={Link}
         description={
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="secondary">{tTemplates(`types.${document.type}`)}</Badge>
