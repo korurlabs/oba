@@ -1,0 +1,154 @@
+import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import type { ReactNode } from "react";
+import { NextIntlClientProvider } from "next-intl";
+import { cleanup, renderLive, type Screen } from "@oba/shared/testing/live-render";
+import en from "@/locales/en.json";
+import type { DocumentFolder } from "@/features/document-folders/schemas";
+import type { DocumentDetail } from "../schemas";
+
+// The detail page with the real breadcrumb and messages. The queries, the
+// router and the edit and files dialogs are stand-ins.
+let stored: DocumentDetail;
+let folders: DocumentFolder[] | undefined;
+
+const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
+const actualDocuments = { ...(await import("../hooks/use-documents")) };
+const actualFolders = {
+  ...(await import("@/features/document-folders/hooks/use-document-folders")),
+};
+const actualTemplates = {
+  ...(await import("@/features/document-templates/hooks/use-document-templates")),
+};
+const actualEditDialog = { ...(await import("./document-edit-dialog")) };
+const actualFilesDialog = { ...(await import("./document-files-dialog")) };
+
+mock.module("@oba/shared/libs/i18n/navigation", () => ({
+  ...actualNavigation,
+  Link: ({ href, children }: { href: string; children: ReactNode }) => (
+    <a href={href}>{children}</a>
+  ),
+  useRouter: () => ({ push: () => undefined, replace: () => undefined }),
+}));
+mock.module("../hooks/use-documents", () => ({
+  ...actualDocuments,
+  useDocument: () => ({ data: { data: stored }, isError: false, error: null }),
+  useDeleteDocument: () => ({ isPending: false, mutate: () => undefined }),
+}));
+mock.module("@/features/document-folders/hooks/use-document-folders", () => ({
+  ...actualFolders,
+  useDocumentFolders: () => ({ data: folders === undefined ? undefined : { data: folders } }),
+}));
+mock.module("@/features/document-templates/hooks/use-document-templates", () => ({
+  ...actualTemplates,
+  useDocumentTemplate: () => ({ data: undefined, isError: false }),
+}));
+mock.module("./document-edit-dialog", () => ({
+  ...actualEditDialog,
+  DocumentEditDialog: () => null,
+}));
+mock.module("./document-files-dialog", () => ({
+  ...actualFilesDialog,
+  DocumentFilesDialog: () => null,
+}));
+
+afterAll(() => {
+  mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
+  mock.module("../hooks/use-documents", () => actualDocuments);
+  mock.module("@/features/document-folders/hooks/use-document-folders", () => actualFolders);
+  mock.module("@/features/document-templates/hooks/use-document-templates", () => actualTemplates);
+  mock.module("./document-edit-dialog", () => actualEditDialog);
+  mock.module("./document-files-dialog", () => actualFilesDialog);
+});
+
+const { DocumentDetailView } = await import("./document-detail-view");
+
+const tr = en.documents;
+
+function folder(id: string, name: string, parentId: string | null): DocumentFolder {
+  return {
+    id,
+    parentId,
+    name,
+    documentCount: 1,
+    updatedBy: { id: "user-1", displayName: "Merthan Tukus" },
+    updatedAt: "2026-12-01T09:00:00Z",
+  };
+}
+
+beforeEach(() => {
+  stored = {
+    id: "d-1",
+    title: "Offer 2026",
+    type: "PROPOSAL",
+    language: "EN",
+    entityType: "RELATION",
+    entityId: "rel-1",
+    relationId: "rel-1",
+    relationName: "Acme BV",
+    legalEntityId: "le-1",
+    legalEntityShortName: "Korur",
+    templateId: null,
+    folderId: "f-offers",
+    ready: false,
+    snapshotCount: 0,
+    updatedBy: null,
+    updatedAt: "2026-12-02T09:00:00Z",
+    createdAt: "2026-12-01T09:00:00Z",
+    htmlUrl: null,
+    pdfUrl: null,
+    snapshots: [],
+  };
+  folders = [folder("f-sales", "Sales", null), folder("f-offers", "Offers", "f-sales")];
+});
+
+afterEach(async () => {
+  await cleanup();
+});
+
+function render(): Promise<Screen> {
+  return renderLive(
+    <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+      <DocumentDetailView documentId="d-1" />
+    </NextIntlClientProvider>
+  );
+}
+
+/** The trail's links as label and href, in order, and its last crumb. */
+function trail(screen: Screen): { links: [string, string | null][]; page: string | undefined } {
+  const nav = screen.byAttribute("aria-label", tr.folders.breadcrumb);
+  expect(nav).toHaveLength(1);
+  const links = screen
+    .byTag("a")
+    .filter((link) => ["Documents", "Sales", "Offers"].includes(link.text))
+    .map((link): [string, string | null] => [link.text, link.attribute("href")]);
+  return { links, page: screen.byAttribute("aria-current", "page")[0]?.text };
+}
+
+describe("DocumentDetailView breadcrumb", () => {
+  test("leads from the library through the document's folders to the document", async () => {
+    const screen = await render();
+
+    expect(trail(screen)).toEqual({
+      links: [
+        ["Documents", "/documents"],
+        ["Sales", "/documents?folder=f-sales"],
+        ["Offers", "/documents?folder=f-offers"],
+      ],
+      page: "Offer 2026",
+    });
+  });
+
+  test("a document at the root sits directly under the library", async () => {
+    stored = { ...stored, folderId: null };
+    const screen = await render();
+
+    expect(trail(screen)).toEqual({ links: [["Documents", "/documents"]], page: "Offer 2026" });
+  });
+
+  test("while the folders load, the trail holds the library alone", async () => {
+    folders = undefined;
+    const screen = await render();
+
+    expect(trail(screen)).toEqual({ links: [["Documents", "/documents"]], page: "Offer 2026" });
+  });
+});
