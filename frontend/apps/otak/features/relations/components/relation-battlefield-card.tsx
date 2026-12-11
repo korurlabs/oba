@@ -61,7 +61,7 @@ export function RelationBattlefieldCard({
       }
       onDragEnd={isLead ? onDragEnd : undefined}
       className={cn(
-        "bg-card space-y-2 rounded-lg border p-3 shadow-xs transition-shadow hover:shadow-md",
+        "bg-card flex flex-col gap-2 rounded-lg border p-2.5 shadow-xs transition-shadow hover:shadow-md",
         isLead && "md:cursor-grab",
         isDragging && "opacity-50"
       )}
@@ -70,12 +70,14 @@ export function RelationBattlefieldCard({
         id={battlefieldCardLinkId(relation.id)}
         href={`/relations/${relation.id}`}
         draggable={false}
-        className="text-foreground focus-visible:ring-ring block truncate rounded-sm text-sm font-medium hover:underline focus-visible:ring-2 focus-visible:outline-none"
+        // Two lines hold most names; the tooltip shows one that is longer.
+        title={relation.name}
+        className="text-foreground focus-visible:ring-ring line-clamp-2 rounded-sm text-sm font-medium break-words hover:underline focus-visible:ring-2 focus-visible:outline-none"
       >
         {relation.name}
       </Link>
       <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-        <span className="truncate">{relation.owner?.name ?? t("noOwner")}</span>
+        <span className="min-w-0 truncate">{relation.owner?.name ?? t("noOwner")}</span>
         {relation.expectedValue !== null && (
           <span className="tabular-nums">
             {format.number(relation.expectedValue, { style: "currency", currency: "EUR" })}
