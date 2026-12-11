@@ -57,6 +57,24 @@ func TestPostSendsTheReviewAndPrintsItsLink(t *testing.T) {
 	}
 }
 
+// TestPostPrintsAutoMergeWhenKayaReportsIt checks that the success line ends with the auto-merge
+// result when Kaya's answer carries one; without it, as an older Kaya answers, the line is
+// unchanged (see TestPostSendsTheReviewAndPrintsItsLink).
+func TestPostPrintsAutoMergeWhenKayaReportsIt(t *testing.T) {
+	api := newAPI(t)
+	api.Respond(reviewsRoute, http.StatusCreated, `{"success":true,"data":{"reviewId":77,"state":"APPROVED","url":"`+
+		reviewURL+`","autoMerge":"ENABLED"}}`)
+
+	out, _, err := run(t, "Looks right.", "--repository", "korurlabs/sandbox", "--number", "12", "--head-sha", headSHA,
+		"--event", "APPROVE", "--body-file", "-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "Review 77 posted (APPROVED): " + reviewURL + " auto-merge: ENABLED\n"; out != want {
+		t.Errorf("output = %q, want %q", out, want)
+	}
+}
+
 // TestPostReadsTheBodyFromStdin checks that --body-file - sends the text piped on stdin.
 func TestPostReadsTheBodyFromStdin(t *testing.T) {
 	api := newAPI(t)
@@ -97,7 +115,7 @@ func TestPostStopsWhenThePullRequestMovedOn(t *testing.T) {
 func TestPostTreatsARefusedCallerAsRefusedNotStale(t *testing.T) {
 	api := newAPI(t)
 	api.Respond(reviewsRoute, http.StatusForbidden, `{"success":false,"error":{"code":"KAY_AGW_045",`+
-		`"message":"Only the reviewer agent may post pull request reviews."}}`)
+		`"message":"Only the reviewer agent may review plans and pull requests."}}`)
 
 	_, _, err := run(t, "Looks right.", "--repository", "korurlabs/sandbox", "--number", "12",
 		"--head-sha", headSHA, "--event", "REQUEST_CHANGES", "--body-file", "-")
@@ -152,11 +170,17 @@ func newAPI(t *testing.T) *clitest.MockAPI {
 // run runs "oba kaya agent-review post" with args and stdin.
 func run(t *testing.T, stdin string, args ...string) (string, string, error) {
 	t.Helper()
+	return runAgentReview(t, stdin, append([]string{"post"}, args...)...)
+}
+
+// runAgentReview runs "oba kaya agent-review" with args and stdin.
+func runAgentReview(t *testing.T, stdin string, args ...string) (string, string, error) {
+	t.Helper()
 	group := &cobra.Command{Use: "kaya"}
 	group.AddCommand(NewCmd())
 	root := &cobra.Command{Use: "oba", SilenceUsage: true, SilenceErrors: true}
 	root.AddCommand(group)
-	return clitest.RunCLI(t, root, stdin, append([]string{"kaya", "agent-review", "post"}, args...)...)
+	return clitest.RunCLI(t, root, stdin, append([]string{"kaya", "agent-review"}, args...)...)
 }
 
 // writeFile writes content to name in a new temporary folder and returns its path.

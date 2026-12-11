@@ -14,6 +14,9 @@ import org.springframework.web.client.RestClientResponseException;
 // 4. Internal
 import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.dto.GithubReviewPayload;
+import com.korur.oba.connect.github.dto.api.GithubApiAutoMergeRequest;
+import com.korur.oba.connect.github.dto.api.GithubApiAutoMergeVariables;
+import com.korur.oba.connect.github.dto.api.GithubApiGraphqlAnswer;
 import com.korur.oba.connect.github.dto.api.GithubApiReview;
 import com.korur.oba.connect.github.dto.api.GithubApiReviewRequest;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
@@ -23,6 +26,7 @@ import com.korur.oba.connect.github.mapper.GithubPayloadMapper;
 import com.korur.oba.connect.github.properties.GithubReviewerProperties;
 import com.korur.oba.connect.github.validator.GithubReviewerValidator;
 import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
+import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -41,6 +45,8 @@ import static com.korur.oba.connect.github.constant.client.GithubReviewerClientL
  * the token, the repository name and GitHub's answer, live in {@link GithubReviewerValidator}. A failure is
  * logged and thrown as a GHB error (see {@link GithubErrorTranslator}). Posting a review is not idempotent, so a
  * post is never repeated, and one without a definite answer throws {@link GithubOutcomeUnknownException}.
+ *
+ * After an approval it can also turn on GitHub's auto-merge for the pull request (see {@link #enableAutoMerge}).
  */
 public class GithubReviewerClient {
 
@@ -117,6 +123,40 @@ public class GithubReviewerClient {
     }
 
     /**
+     * Turns on GitHub's auto-merge for a pull request the reviewer account has just approved, so GitHub merges it,
+     * or puts it in the merge queue where the base branch requires one, once the branch rules pass.
+     *
+     * It signs in with the reviewer account's token, because GitHub lets only people with write access to the
+     * repository turn on auto-merge; the App installation tokens of {@link GithubClient} only read. The mutation
+     * names the approved commit as expectedHeadOid, the head GitHub expects the pull request to have, so the merge
+     * is asked for that commit and not for one pushed after the approval. It names no merge method: a merge queue
+     * ignores one and merges by its own, and without a queue GitHub's default applies.
+     *
+     * GitHub answers a refused mutation with status 200 and an errors list, so such an answer fails as a non-2xx
+     * answer does. Turning auto-merge on twice changes nothing, so no failure here is an unknown outcome.
+     *
+     * @param fullName          the repository's "owner/name", for the log
+     * @param number            the pull request number, for the log
+     * @param pullRequestNodeId GitHub's global node ID of the pull request
+     * @param expectedHeadSha   the approved commit
+     * @throws InternalServerErrorException {@link ExceptionDomainGithubError#INT_GITHUB_NOT_CONFIGURED} when the
+     *                                      token is blank, before anything is sent
+     * @throws ApplicationException         a GHB error when GitHub refused the call, answered with an error, or
+     *                                      gave no answer
+     */
+    public void enableAutoMerge(String fullName, int number, String pullRequestNodeId, String expectedHeadSha) {
+        // Without the token nothing can be sent, so nothing is sent.
+        githubReviewerValidator.ensureTokenSet(fullName, number);
+        // Ask GitHub to merge the pull request at the approved head once its rules pass.
+        GithubApiGraphqlAnswer answer = postAutoMerge(fullName, number, new GithubApiAutoMergeRequest(
+                GithubConstant.ENABLE_AUTO_MERGE_MUTATION,
+                new GithubApiAutoMergeVariables(pullRequestNodeId, expectedHeadSha)));
+        // A refused mutation still answers 200, so the answer's errors decide.
+        githubReviewerValidator.ensureAutoMergeEnabled(answer, fullName, number, expectedHeadSha);
+        loggingService.info(LOG_PREFIX, LogLayer.CLIENT, AUTO_MERGE_ENABLED, number, fullName, expectedHeadSha);
+    }
+
+    /**
      * Sends the review with the reviewer account's token. Only an answer in the 4xx range proves GitHub stored
      * no review; a server error or a call without an answer may have stored one.
      */
@@ -141,6 +181,29 @@ public class GithubReviewerClient {
         } catch (RestClientException exception) {
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_FAILED_IO, exception, fullName, number);
             throw new GithubOutcomeUnknownException();
+        }
+    }
+
+    /**
+     * Sends the auto-merge mutation with the reviewer account's token. A non-2xx answer is translated as GitHub's
+     * other answers are, and a call without an answer is unreachable.
+     */
+    private GithubApiGraphqlAnswer postAutoMerge(String fullName, int number, GithubApiAutoMergeRequest request) {
+        try {
+            return restClient.post()
+                    .uri(GithubConstant.PATH_GRAPHQL)
+                    .headers((HttpHeaders headers) -> headers.setBearerAuth(properties.getToken().trim()))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(request)
+                    .retrieve()
+                    .body(GithubApiGraphqlAnswer.class);
+        } catch (RestClientResponseException exception) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_FAILED_STATUS, exception, fullName, number,
+                    exception.getStatusCode().value());
+            throw GithubErrorTranslator.fromResponse(exception);
+        } catch (RestClientException exception) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_FAILED_IO, exception, fullName, number);
+            throw GithubErrorTranslator.unreachable();
         }
     }
 }

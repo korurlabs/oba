@@ -12,8 +12,8 @@ import java.util.regex.Pattern;
 // 4. Internal
 
 /**
- * GitHub REST API addresses, headers, limits and token lifetimes of the GitHub App, and the headers,
- * signature and events of its webhook.
+ * GitHub REST API addresses, headers, limits and token lifetimes of the GitHub App, the GraphQL mutation the
+ * reviewer account sends, and the headers, signature and events of its webhook.
  * Kept final with a private constructor to prevent instantiation or extension.
  */
 public final class GithubConstant {
@@ -58,6 +58,17 @@ public final class GithubConstant {
     public static final String PATH_WORKFLOW_RUN_JOBS = "/repos/{owner}/{repo}/actions/runs/{runId}/jobs";
     // Answers 302 with a Location that serves the plain text log for one minute.
     public static final String PATH_JOB_LOGS = "/repos/{owner}/{repo}/actions/jobs/{jobId}/logs";
+    // GitHub's GraphQL API; auto-merge can be turned on only through it.
+    public static final String PATH_GRAPHQL = "/graphql";
+
+    // ── GraphQL ─────────────────────────────────────────────────────────────
+    // Turns on auto-merge for one pull request, naming the head GitHub must expect
+    // (https://docs.github.com/en/graphql/reference/pulls). It names no merge method: a merge queue ignores one,
+    // and without a queue GitHub's default, a merge commit, applies. The selection is the smallest one the
+    // mutation's payload allows; only the errors of the answer are read.
+    public static final String ENABLE_AUTO_MERGE_MUTATION = "mutation($pullRequestId: ID!, $expectedHeadOid: "
+            + "GitObjectID!) { enablePullRequestAutoMerge(input: {pullRequestId: $pullRequestId, "
+            + "expectedHeadOid: $expectedHeadOid}) { clientMutationId } }";
 
     // Only a GitHub App may create a check run; it needs Checks write
     // (https://docs.github.com/en/rest/checks/runs#create-a-check-run).

@@ -11,8 +11,10 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
+import com.korur.oba.apps.kaya.plan.dto.request.AgentPlanReviewDecisionRequest;
 import com.korur.oba.apps.kaya.plan.dto.request.PlanFeedbackRequest;
 import com.korur.oba.apps.kaya.plan.dto.request.PlanSessionApprovalRequest;
+import com.korur.oba.apps.kaya.plan.dto.response.AgentPlanReviewDecisionResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanVerdictResponse;
 import com.korur.oba.apps.kaya.plan.entity.PlanVersion;
@@ -51,6 +53,27 @@ public interface PlanService {
      *         APPROVE or REQUEST_CHANGES on an AGENT plan that is already decided
      */
     PlanFeedbackResponse giveFeedback(User user, UUID organizationId, UUID planId, PlanFeedbackRequest request);
+
+    /**
+     * Records the reviewer agent's verdict on the latest version of an AGENT plan, in the place of an ADMIN's
+     * decision: the verdict is stored as the feedback an ADMIN gives, sets the plan APPROVED or CHANGES_REQUESTED,
+     * and queues the agent's next run once it commits, the build after an APPROVE and the next plan run after a
+     * REQUEST_CHANGES. The plan's open feedback count rises by one.
+     *
+     * @param reviewer the configured reviewer agent, whose organization the plan must belong to
+     * @param request  the plan, the version the reviewer read, the verdict and its comment
+     * @return the stored verdict
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException KAY_AGW_045 when the caller is not the
+     *         configured reviewer agent; GEN_SEC_003 when the reviewer agent is the plan's own agent
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the organization has
+     *         no such plan, the plan is not an AGENT plan, or the plan has no such version
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_AGW_046 when the plan's
+     *         repository is not on the reviewer agent's review list; KAY_PLN_002 for a REQUEST_CHANGES without a
+     *         comment
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_PLN_001 when the version is not
+     *         the latest; KAY_PLN_005 when the plan is already decided
+     */
+    AgentPlanReviewDecisionResponse decideAsReviewerAgent(User reviewer, AgentPlanReviewDecisionRequest request);
 
     /**
      * Withdraws the reviewer's own feedback while no session has received it. The open feedback
@@ -120,7 +143,9 @@ public interface PlanService {
      * Stores the plan an agent's PLAN run submitted as the next version of the ticket's AGENT plan,
      * creating the plan with its first version. The new version is open for review again, and the
      * plan follows the repository the version names. The caller holds the ticket row, so two submits
-     * of one ticket never store one number twice.
+     * of one ticket never store one number twice. It publishes an
+     * {@link com.korur.oba.apps.kaya.plan.event.AgentPlanSubmittedEvent}, so the reviewer agent is asked for its
+     * verdict once the version has committed.
      *
      * @param organizationId the organization of the run
      * @param ticketId       the ticket the run plans

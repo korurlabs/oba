@@ -66,6 +66,11 @@ public final class PlanServiceLogConstant {
     public static final String AGENT_PLAN_CREATED = "Agent plan {} created for ticket {} of organization {} by agent {}";
     public static final String AGENT_VERSION_ADDED = "Version {} of agent plan {} stored for ticket {} by agent {}";
 
+    // --- The reviewer agent ---
+    public static final String REVIEWER_AGENT_READING = "Reviewer agent {} reads plan {} version {}";
+    public static final String REVIEWER_AGENT_DECIDING = "Reviewer agent {} gives {} on plan {} version {}";
+    public static final String REVIEWER_AGENT_DECIDED = "Reviewer agent {} gave {} on plan {} version {}; review state {}";
+
     // --- Pack matching ---
     public static final String PLAN_PACK_UNMATCHED = "Plans directory {} names no pack that repository {} uses; spec of session {} stored without a pack";
 }

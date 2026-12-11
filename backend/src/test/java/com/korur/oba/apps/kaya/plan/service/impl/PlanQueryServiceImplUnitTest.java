@@ -14,6 +14,7 @@ import org.springframework.data.domain.Sort;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -28,6 +29,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentChatInputRef;
 import com.korur.oba.apps.kaya.agentwork.service.AgentChatInputQueryService;
+import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.identity.mock_data.IdentityMocks;
@@ -45,6 +47,7 @@ import com.korur.oba.apps.kaya.plan.mapper.PlanMapper;
 import com.korur.oba.apps.kaya.plan.repository.PlanFeedbackRepository;
 import com.korur.oba.apps.kaya.plan.repository.PlanRepository;
 import com.korur.oba.apps.kaya.plan.repository.PlanVersionRepository;
+import com.korur.oba.apps.kaya.plan.validator.PlanValidator;
 import com.korur.oba.apps.kaya.repository.enums.RepositoryStatus;
 import com.korur.oba.apps.kaya.repository.mock_data.RepositoryMocks;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
@@ -105,7 +108,8 @@ class PlanQueryServiceImplUnitTest {
                 sessionQueryService, kayaUserQueryService, repositoryQueryService, packQueryService,
                 organizationAccessQueryService, userAccessHelper, new DeliveryProposalProperties("https://kaya.example.com/"),
                 Mappers.getMapper(PlanMapper.class), new LoggingService(), new SortResolver(new LoggingService()),
-                agentTicketReader, agentChatInputQueryService);
+                agentTicketReader, agentChatInputQueryService,
+                new PlanValidator(planVersionRepository, new LoggingService()), mock(AgentReviewValidator.class));
     }
 
     /** The terminal's question for the plans of its session, without a sort of its own, as the CLI sends it. */

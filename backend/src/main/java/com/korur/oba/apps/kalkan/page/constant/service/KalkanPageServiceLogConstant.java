@@ -34,6 +34,7 @@ public final class KalkanPageServiceLogConstant {
     public static final String PAGE_CREATED = "Created page {} under parent {} in organization {} by user {}";
     public static final String PAGE_UPDATED = "Updated page {} in organization {} by user {} to version {}: {} translations changed";
     public static final String PAGE_MOVED = "Moved page {} under parent {} at position {} in organization {} by user {}; {} descendants moved to root {}";
+    public static final String ROOT_MOVED_UNDER_PAGE = "Root {} became a page under {} in organization {} by user {}; its grants joined root {}";
     public static final String PAGE_DELETED = "Deleted page {} in organization {} by user {}: {} pages, {} translations";
     public static final String PAGE_RESTORED = "Restored page {} in organization {} by user {}: {} pages, {} translations";
     public static final String PAGE_UPSERTED = "Upserted path {} in organization {} by user {}: {}, dry run {}";

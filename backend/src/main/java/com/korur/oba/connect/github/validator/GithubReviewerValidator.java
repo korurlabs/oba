@@ -11,11 +11,13 @@ import lombok.RequiredArgsConstructor;
 // 4. Internal
 import com.korur.oba.connect.github.client.GithubReviewerClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
+import com.korur.oba.connect.github.dto.api.GithubApiGraphqlAnswer;
 import com.korur.oba.connect.github.dto.api.GithubApiReview;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.connect.github.exception.GithubOutcomeUnknownException;
 import com.korur.oba.connect.github.properties.GithubReviewerProperties;
 import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -26,7 +28,7 @@ import static com.korur.oba.connect.github.constant.validator.GithubReviewerVali
 /**
  * Checks around a review that {@link GithubReviewerClient} posts as the reviewer account: before the post, that
  * the account's token is set and that the repository name holds an owner and a name; after it, that GitHub's
- * answer names the stored review.
+ * answer names the stored review. After auto-merge is turned on, that GitHub's answer holds no error.
  *
  * Each failure is a server fault, not a refused request: the caller has already checked the agent, the
  * repository and the pull request. So every failure is logged at error. The token is never logged.
@@ -89,6 +91,27 @@ public class GithubReviewerValidator {
             loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, REVIEW_RESPONSE_INCOMPLETE, fullName, number,
                     headSha);
             throw new GithubOutcomeUnknownException();
+        }
+    }
+
+    /**
+     * Ensures GitHub turned auto-merge on. GitHub answers a refused GraphQL mutation with status 200 and an
+     * errors list, so the list decides; an answer without a body proves nothing and counts as refused.
+     *
+     * @param answer   GitHub's answer, null when it had no body
+     * @param fullName the repository's "owner/name", for the log
+     * @param number   the pull request number, for the log
+     * @param headSha  the approved head, for the log
+     * @throws BadGatewayException {@link ExceptionDomainGithubError#UPS_GITHUB_UNREACHABLE} when the answer is
+     *                             missing or holds an error
+     */
+    public void ensureAutoMergeEnabled(GithubApiGraphqlAnswer answer, String fullName, int number, String headSha) {
+        // The answer is logged whole, because its errors name what GitHub refused, such as auto-merge being off for
+        // the repository.
+        if (answer == null || (answer.errors() != null && !answer.errors().isEmpty())) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, AUTO_MERGE_REFUSED, fullName, number, headSha,
+                    answer);
+            throw new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE);
         }
     }
 

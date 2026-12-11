@@ -1,5 +1,5 @@
 // Package page builds oba kalkan page: list the tree of pages, and read, write and delete one
-// page by its path.
+// page by its path, and move a page under another or reorder the root pages.
 package page
 
 import (
@@ -19,10 +19,10 @@ var stdinIsTerminal = terminal.StdinIsTerminal
 func NewCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "page",
-		Short: "List, read, write and delete Kalkan pages",
-		Long: "Lists the pages you can see as a tree, and reads, writes and deletes one page by its path.\n\n" +
+		Short: "List, read, write, move and delete Kalkan pages",
+		Long: "Lists the pages you can see as a tree, and reads, writes, moves and deletes one page by its path.\n\n" +
 			pagePathHelp,
 	}
-	cmd.AddCommand(newListCmd(), newGetCmd(), newPutCmd(), newDeleteCmd())
+	cmd.AddCommand(newListCmd(), newGetCmd(), newPutCmd(), newMoveCmd(), newDeleteCmd())
 	return cmd
 }

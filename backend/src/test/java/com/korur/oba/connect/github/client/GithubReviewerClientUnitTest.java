@@ -54,6 +54,8 @@ class GithubReviewerClientUnitTest {
     private static final String BODY = "backend/src/Foo.java:12 the null check is missing";
     private static final String REVIEWS_URL = "https://api.github.com/repos/korurlabs/sandbox/pulls/42/reviews";
     private static final String REVIEW_URL = "https://github.com/korurlabs/sandbox/pull/42#pullrequestreview-80";
+    private static final String GRAPHQL_URL = "https://api.github.com/graphql";
+    private static final String NODE_ID = "PR_kwDOAbc42";
 
     @Mock
     private LoggingService loggingService;
@@ -82,6 +84,14 @@ class GithubReviewerClientUnitTest {
         return "{\"id\":80,\"user\":{\"login\":\"reviewer-agent-1\",\"type\":\"User\"},\"body\":\"" + BODY + "\","
                 + "\"state\":\"APPROVED\",\"commit_id\":\"" + HEAD_SHA + "\",\"html_url\":\"" + REVIEW_URL + "\","
                 + "\"submitted_at\":\"2026-12-10T10:00:00Z\"}";
+    }
+
+    /** The body GitHub's GraphQL API must receive to turn on auto-merge at the head, with no merge method. */
+    private static String expectedAutoMergeBody() {
+        return "{\"query\":\"mutation($pullRequestId: ID!, $expectedHeadOid: GitObjectID!) { "
+                + "enablePullRequestAutoMerge(input: {pullRequestId: $pullRequestId, expectedHeadOid: $expectedHeadOid})"
+                + " { clientMutationId } }\",\"variables\":{\"pullRequestId\":\"" + NODE_ID + "\","
+                + "\"expectedHeadOid\":\"" + HEAD_SHA + "\"}}";
     }
 
     @Nested
@@ -239,6 +249,101 @@ class GithubReviewerClientUnitTest {
             // Act and Assert: the outcome is unknown.
             assertThrows(GithubOutcomeUnknownException.class,
                     () -> client.createReview(FULL_NAME, NUMBER, HEAD_SHA, "APPROVE", BODY));
+            server.verify();
+        }
+    }
+
+    @Nested
+    @DisplayName("Turning on auto-merge")
+    class EnableAutoMerge {
+
+        /** The mutation goes to GitHub once, for the pull request's node at the approved head. */
+        @Test
+        @DisplayName("Auto-merge is asked for once at the approved head with the reviewer token and no merge method")
+        void validInput_sendsTheMutationAtTheApprovedHead() {
+            // Arrange: GitHub turns auto-merge on.
+            server.expect(once(), requestTo(GRAPHQL_URL))
+                    .andExpect(method(HttpMethod.POST))
+                    .andExpect(header("Authorization", "Bearer " + TOKEN))
+                    .andExpect(content().json(expectedAutoMergeBody(), JsonCompareMode.STRICT))
+                    .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON)
+                            .body("{\"data\":{\"enablePullRequestAutoMerge\":{\"clientMutationId\":null}}}"));
+
+            // Act: auto-merge is turned on.
+            client.enableAutoMerge(FULL_NAME, NUMBER, NODE_ID, HEAD_SHA);
+
+            // Assert: the one mutation was sent.
+            server.verify();
+        }
+
+        /** GitHub refuses a mutation with status 200 and an errors list, which must not pass as success. */
+        @Test
+        @DisplayName("A 200 answer with GraphQL errors answers unreachable")
+        void answerWithErrors_throwsUnreachable() {
+            // Arrange: GitHub refuses, for example because auto-merge is off for the repository.
+            server.expect(once(), requestTo(GRAPHQL_URL))
+                    .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON)
+                            .body("{\"data\":{\"enablePullRequestAutoMerge\":null},\"errors\":[{\"type\":"
+                                    + "\"UNPROCESSABLE\",\"message\":\"Auto merge is not allowed for this "
+                                    + "repository\"}]}"));
+
+            // Act: auto-merge is turned on.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.enableAutoMerge(FULL_NAME, NUMBER, NODE_ID, HEAD_SHA));
+
+            // Assert: the refusal names GitHub as unreachable and the mutation was sent once.
+            assertThat(exception.getErrorCode()).isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
+            server.verify();
+        }
+
+        /** A server error left auto-merge off as far as anyone knows, so it is reported as unreachable. */
+        @Test
+        @DisplayName("A server error answers unreachable")
+        void serverError_throwsUnreachable() {
+            // Arrange: GitHub answers with a server error.
+            server.expect(once(), requestTo(GRAPHQL_URL)).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+
+            // Act: auto-merge is turned on.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.enableAutoMerge(FULL_NAME, NUMBER, NODE_ID, HEAD_SHA));
+
+            // Assert: the refusal names GitHub as unreachable.
+            assertThat(exception.getErrorCode()).isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
+            server.verify();
+        }
+
+        /** A refused token is reported as refused credentials and never carried in the refusal. */
+        @Test
+        @DisplayName("A token GitHub refuses answers refused credentials without the token in the refusal")
+        void unauthorized_throwsCredentialsRefusedWithoutTheToken() {
+            // Arrange: GitHub refuses the token.
+            server.expect(once(), requestTo(GRAPHQL_URL)).andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+
+            // Act: auto-merge is turned on.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.enableAutoMerge(FULL_NAME, NUMBER, NODE_ID, HEAD_SHA));
+
+            // Assert: the refusal names refused credentials and holds no token.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_CREDENTIALS_REFUSED.getCode());
+            assertThat(String.valueOf(exception.getMessage())).doesNotContain(TOKEN);
+            server.verify();
+        }
+
+        /** Without a token nothing reaches GitHub. */
+        @Test
+        @DisplayName("A blank token answers not configured and sends nothing")
+        void blankToken_throwsNotConfiguredWithoutRequest() {
+            // Arrange: the environment set only spaces.
+            properties.setToken(" ");
+
+            // Act: auto-merge is turned on.
+            InternalServerErrorException exception = assertThrows(InternalServerErrorException.class,
+                    () -> client.enableAutoMerge(FULL_NAME, NUMBER, NODE_ID, HEAD_SHA));
+
+            // Assert: the refusal names the missing configuration, and no request was sent.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.INT_GITHUB_NOT_CONFIGURED.getCode());
             server.verify();
         }
     }

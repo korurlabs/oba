@@ -78,6 +78,25 @@ public interface AgentPullRequestRepository extends JpaRepository<AgentPullReque
                             @Param("number") int number);
 
     /**
+     * Reads the row of a pull request, matched as {@link #findIdOf} matches it, with the head and the guard
+     * findings Kaya recorded for it. It takes no lock, for a caller that only reads.
+     *
+     * @param organizationId     organization that owns the GitHub integration
+     * @param repositoryFullName repository as "owner/name", in any case
+     * @param number             pull request number
+     * @return the row, or empty when no agent run opened the pull request
+     */
+    @Query("""
+            SELECT p FROM AgentPullRequest p
+            WHERE p.organizationId = :organizationId
+              AND lower(p.repositoryFullName) = lower(:repositoryFullName)
+              AND p.number = :number
+            """)
+    Optional<AgentPullRequest> findByRepositoryAndNumber(@Param("organizationId") UUID organizationId,
+                                                         @Param("repositoryFullName") String repositoryFullName,
+                                                         @Param("number") int number);
+
+    /**
      * Finds the rows of the pull requests in a state whose head is a commit.
      *
      * @param organizationId     organization that owns the GitHub integration

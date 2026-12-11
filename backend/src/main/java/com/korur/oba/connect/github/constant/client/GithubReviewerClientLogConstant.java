@@ -15,4 +15,5 @@ public final class GithubReviewerClientLogConstant {
     public static final String CALL_FAILED_IO =
             "GitHub reviewer call failed without an answer. Repository: {}, Number: {}";
     public static final String REVIEW_CREATED = "Posted the review {} with event {} on {} of pull request {} in {}";
+    public static final String AUTO_MERGE_ENABLED = "Turned on auto-merge of pull request {} in {} at head {}";
 }

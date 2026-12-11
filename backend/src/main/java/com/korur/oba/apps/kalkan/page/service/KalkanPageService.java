@@ -51,7 +51,9 @@ public interface KalkanPageService {
 
     /**
      * Moves a page under a new parent, or reorders a root page; needs EDIT on the source and the
-     * target root and the current version.
+     * target root and the current version. A root may move under a page of another tree: that needs
+     * the ADMIN role and MANAGE on both roots, and its grants join the target root, each user keeping
+     * the higher of the two levels.
      *
      * @param user           the caller
      * @param organizationId the organization of the request

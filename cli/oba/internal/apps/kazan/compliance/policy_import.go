@@ -13,9 +13,6 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/guardrail"
 )
 
-// KalkanPoliciesPath is the Kalkan page the policy pages sit directly below.
-const KalkanPoliciesPath = "policies"
-
 // Imported policies start with the owner role of the ISMS policy set: the CISO owns them. Their
 // controls are linked afterwards, since Kalkan holds no mapping to import.
 const importedPolicyOwnerRole = "CISO"
@@ -28,7 +25,7 @@ var kalkanPolicySlugPattern = regexp.MustCompile(`^POL-([0-9]+)$`)
 var kalkanPolicyTitlePrefix = regexp.MustCompile(`^\s*POL-[0-9]+\s*[:.|\x{2013}\x{2014}-]?\s*`)
 
 // kalkanPolicyReference is a POL key in the text of a Kalkan page, as a word of its own or in a
-// link to policies/POL-09; KPOL-09 is not one.
+// link to a policy page such as isms/policies/POL-09; KPOL-09 is not one.
 var kalkanPolicyReference = regexp.MustCompile(`\bPOL-([0-9]+)\b`)
 
 // PolicyImportItem is what the import does to one Kalkan policy page: create the policy, or leave
@@ -159,8 +156,8 @@ func ValidatePolicyImport(d PolicyImportData) (PolicyImportPlan, error) {
 	for _, pg := range pages {
 		n, ok := kalkanPolicyNumber(pg.Slug)
 		if !ok {
-			problems = append(problems, fmt.Sprintf("%s is not a policy page, such as %s/POL-09",
-				guardrail.OneLine(pg.Path), KalkanPoliciesPath))
+			problems = append(problems, fmt.Sprintf("%s is not a policy page: its slug is not a POL key, such as POL-09",
+				guardrail.OneLine(pg.Path)))
 			continue
 		}
 		numbers[pg.ID] = n
@@ -299,11 +296,11 @@ func policyReferences(others []KalkanOtherPage, items []PolicyImportItem) []Poli
 	return refs
 }
 
-// LoadPolicyImport reads, out of --json, the Kalkan page tree, each page below KalkanPoliciesPath
-// whose slug is a POL key, and every other page for the references to them; then the policies and
-// the policy key prefix. A tree without the policies page is refused as not found, as a page the
-// caller cannot see.
-func LoadPolicyImport(c *client.Client, deleteKalkan bool) (PolicyImportPlan, error) {
+// LoadPolicyImport reads, out of --json, the Kalkan page tree, each page directly below the page at
+// the normalized path from whose slug is a POL key, and every other page for the references to
+// them; then the policies and the policy key prefix. A tree without the page at from is refused as
+// not found, as a page the caller cannot see.
+func LoadPolicyImport(c *client.Client, from string, deleteKalkan bool) (PolicyImportPlan, error) {
 	lookup := c.Unrecorded()
 	tree, err := lookup.ListKalkanPages()
 	if err != nil {
@@ -311,13 +308,13 @@ func LoadPolicyImport(c *client.Client, deleteKalkan bool) (PolicyImportPlan, er
 	}
 	var root *client.KalkanPageListItem
 	for i := range tree {
-		if tree[i].Path == KalkanPoliciesPath {
+		if tree[i].Path == from {
 			root = &tree[i]
 		}
 	}
 	if root == nil {
 		return PolicyImportPlan{}, &client.APIError{Status: http.StatusNotFound, Code: client.CodeKalkanPageNotFound,
-			Message: fmt.Sprintf("No Kalkan page at %s, or you have no access to it.", KalkanPoliciesPath)}
+			Message: fmt.Sprintf("No Kalkan page at %s, or you have no access to it.", from)}
 	}
 	d := PolicyImportData{DeleteKalkan: deleteKalkan}
 	policyPages := map[string]bool{}

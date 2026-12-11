@@ -1,8 +1,9 @@
 package com.korur.oba.apps.kaya.agentwork.constant;
 
 /**
- * Log messages written just before an agent review is refused. They carry ids, names and states only, never the
- * review text or a token.
+ * Log messages written just before an agent review is refused, before auto-merge of an approved agent pull request is
+ * withheld, or when a pull request delivery asks for no review because no reviewer agent is configured. They carry
+ * ids, names and states only, never the review text or a token.
  * Kept final with a private constructor to prevent instantiation or extension.
  */
 public final class AgentReviewExceptionLogConstant {
@@ -27,4 +28,25 @@ public final class AgentReviewExceptionLogConstant {
                     + "repository={}, number={}, authorLogin={}, authorAssociation={}, organizationId={}";
     public static final String HEAD_MOVED =
             "Agent review refused, the head moved: repository={}, number={}, headSha={}, currentHeadSha={}";
+    public static final String REVIEW_SKIPPED_NO_REVIEWER =
+            "No pull request review asked: no reviewer agent is configured. deliveryId={}, repository={}, number={}";
+    public static final String AUTO_MERGE_RUN_NOT_FOUND =
+            "Auto-merge not requested, Kaya has no run that opened the agent pull request: "
+                    + "repository={}, number={}, agentRunId={}";
+    public static final String AUTO_MERGE_REVIEWER_AGENT_RUN =
+            "Auto-merge not requested, the reviewer agent's own run opened the agent pull request: "
+                    + "repository={}, number={}, agentUserId={}";
+    public static final String AUTO_MERGE_HEAD_NOT_READ =
+            "Auto-merge not requested, Kaya has not read the approved head of the agent pull request yet: "
+                    + "repository={}, number={}, approvedHeadSha={}, recordedHeadSha={}";
+    public static final String AUTO_MERGE_HEAD_FLAGGED =
+            "Auto-merge not requested, Kaya flagged a head of the agent pull request or could not check it: "
+                    + "repository={}, number={}, agentConfigHeadSha={}, uncheckedPushHeadSha={}, "
+                    + "notCheckedHeadSha={}";
+    public static final String AUTO_MERGE_BASE_NOT_DEFAULT_BRANCH =
+            "Auto-merge not requested, the agent pull request does not merge into the default branch: "
+                    + "repository={}, number={}, baseRef={}, defaultBranch={}";
+    public static final String AUTO_MERGE_TOO_LARGE =
+            "Auto-merge not requested, the agent pull request changes more lines than may merge without a person, "
+                    + "or GitHub did not count them: repository={}, number={}, additions={}, deletions={}, limit={}";
 }

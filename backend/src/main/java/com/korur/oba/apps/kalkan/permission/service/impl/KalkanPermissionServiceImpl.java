@@ -96,6 +96,73 @@ public class KalkanPermissionServiceImpl implements KalkanPermissionService {
                 root.getId(), userId);
     }
 
+    @Override
+    @Transactional
+    public void mergeIntoRoot(User user, KalkanPage formerRoot, KalkanPage targetRoot) {
+        // Record which space joins which, so a later access question can be traced to this move.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, KalkanPagePermissionServiceLogConstant.GRANTS_MERGING,
+                formerRoot.getId(), targetRoot.getId(), user.getId());
+        // The grants each side holds today.
+        List<KalkanPagePermission> formerGrants =
+                kalkanPagePermissionRepository.findByPage_IdOrderByCreatedAtAsc(formerRoot.getId());
+        Map<UUID, KalkanPagePermission> targetGrants = findGrantsByUser(targetRoot);
+        // Every former grant goes, and so does a target grant that a former one outranks.
+        List<UUID> revokedIds = selectRevokedGrants(formerGrants, targetGrants);
+        // A user the target root gives less than the former root gets the former level there.
+        List<KalkanPagePermission> granted = buildRaisedGrants(user, targetRoot, formerGrants, targetGrants);
+        // Revokes come first: a user and a root hold one live grant at most.
+        revokeGrants(revokedIds, user);
+        kalkanPagePermissionRepository.saveAllAndFlush(granted);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, KalkanPagePermissionServiceLogConstant.GRANTS_MERGED,
+                formerRoot.getId(), targetRoot.getId(), user.getId(), revokedIds.size(), granted.size());
+    }
+
+    private Map<UUID, KalkanPagePermission> findGrantsByUser(KalkanPage root) {
+        Map<UUID, KalkanPagePermission> grants = new HashMap<>();
+        // Each live grant of the root is keyed by its user, who holds one at most.
+        for (KalkanPagePermission live : kalkanPagePermissionRepository.findByPage_IdOrderByCreatedAtAsc(root.getId())) {
+            grants.put(live.getUserId(), live);
+        }
+        return grants;
+    }
+
+    private static List<UUID> selectRevokedGrants(List<KalkanPagePermission> formerGrants,
+                                                  Map<UUID, KalkanPagePermission> targetGrants) {
+        List<UUID> revoked = new ArrayList<>();
+        // Every grant of the former root goes, because that page is no longer a root.
+        for (KalkanPagePermission former : formerGrants) {
+            revoked.add(former.getId());
+            KalkanPagePermission held = targetGrants.get(former.getUserId());
+            // A target grant below the former level is replaced, so it is revoked as well.
+            if (held != null && !held.getLevel().isAtLeast(former.getLevel())) {
+                revoked.add(held.getId());
+            }
+        }
+        return revoked;
+    }
+
+    private List<KalkanPagePermission> buildRaisedGrants(User user, KalkanPage targetRoot,
+                                                         List<KalkanPagePermission> formerGrants,
+                                                         Map<UUID, KalkanPagePermission> targetGrants) {
+        List<KalkanPagePermission> raised = new ArrayList<>();
+        // Each user of the former root keeps at least the level they had over the moved pages.
+        for (KalkanPagePermission former : formerGrants) {
+            KalkanPagePermission held = targetGrants.get(former.getUserId());
+            // A user without a target grant, or with a lower one, gets the former level on the target root.
+            if (held == null || !held.getLevel().isAtLeast(former.getLevel())) {
+                raised.add(newGrant(targetRoot, former.getUserId(), former.getLevel(), user.getId()));
+            }
+        }
+        return raised;
+    }
+
+    // An empty list would make an empty IN clause, so nothing is sent then.
+    private void revokeGrants(List<UUID> revokedIds, User user) {
+        if (!revokedIds.isEmpty()) {
+            kalkanPagePermissionRepository.softDeleteByIds(revokedIds, user.getId(), Instant.now(clock));
+        }
+    }
+
     /**
      * Checks every grant of a replacement list and returns the level per member.
      *

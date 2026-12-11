@@ -31,6 +31,7 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentTicketRef;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentChatInput;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewAutoMerge;
 import com.korur.oba.connect.github.dto.GithubReviewPayload;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.identity.constant.UserConstant;
@@ -148,12 +149,14 @@ public interface AgentRunMapper {
     /**
      * Maps the review GitHub stored for the reviewer agent to the answer of its post.
      *
-     * @param review the review as {@link com.korur.oba.connect.github.client.GithubReviewerClient} returned it
+     * @param review    the review as {@link com.korur.oba.connect.github.client.GithubReviewerClient} returned it
+     * @param autoMerge what became of GitHub's auto-merge after the review
      */
-    @Mapping(target = "reviewId", source = "id")
-    @Mapping(target = "state", source = "state")
-    @Mapping(target = "url", source = "htmlUrl")
-    AgentReviewResponse toReviewResponse(GithubReviewPayload review);
+    @Mapping(target = "reviewId", source = "review.id")
+    @Mapping(target = "state", source = "review.state")
+    @Mapping(target = "url", source = "review.htmlUrl")
+    @Mapping(target = "autoMerge", source = "autoMerge")
+    AgentReviewResponse toReviewResponse(GithubReviewPayload review, AgentReviewAutoMerge autoMerge);
 
     // -------------Ticket runs-----------//
 

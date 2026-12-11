@@ -2,6 +2,7 @@ package com.korur.oba.apps.kalkan.permission.service.impl.unit;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -173,6 +174,103 @@ class KalkanPermissionServiceImplUnitTest {
             assertEquals(1, saved.size());
             assertEquals(added.getId(), saved.get(0).getUserId());
         }
+    }
+
+    @Nested
+    @DisplayName("Merging the grants of a root moved under a page into the target root")
+    class MergeIntoRoot {
+
+        private final KalkanPage targetRoot = KalkanMocks.root(organizationId, "company");
+
+        private KalkanPagePermission heldOn(KalkanPage page, User user, KalkanLevel level) {
+            KalkanPagePermission permission = live(user, level);
+            permission.setPage(page);
+            return permission;
+        }
+
+        private void grantsOn(KalkanPage page, KalkanPagePermission... grants) {
+            when(kalkanPagePermissionRepository.findByPage_IdOrderByCreatedAtAsc(page.getId()))
+                    .thenReturn(List.of(grants));
+        }
+
+        @Test
+        @DisplayName("A user who already holds a higher level on the target keeps it and loses the former grant")
+        void targetHoldsHigherLevel_revokesFormerGrantAndKeepsTarget() {
+            // Arrange: the user has VIEW on the former root and EDIT on the target root.
+            User member = KalkanMocks.user();
+            KalkanPagePermission former = heldOn(root, member, KalkanLevel.VIEW);
+            grantsOn(root, former);
+            grantsOn(targetRoot, heldOn(targetRoot, member, KalkanLevel.EDIT));
+
+            // Act: the grants of the former root are merged into the target root.
+            service.mergeIntoRoot(caller, root, targetRoot);
+
+            // Assert: only the former grant is revoked and no new grant is written.
+            verify(kalkanPagePermissionRepository).softDeleteByIds(eq(List.of(former.getId())), eq(caller.getId()),
+                    eq(NOW));
+            assertTrue(savedGrants().isEmpty());
+        }
+
+        @Test
+        @DisplayName("A user who held more on the former root gets that higher level on the target root")
+        void targetHoldsLowerLevel_revokesBothAndInsertsTheHigherOne() {
+            // Arrange: the user has EDIT on the former root and VIEW on the target root.
+            User member = KalkanMocks.user();
+            KalkanPagePermission former = heldOn(root, member, KalkanLevel.EDIT);
+            KalkanPagePermission held = heldOn(targetRoot, member, KalkanLevel.VIEW);
+            grantsOn(root, former);
+            grantsOn(targetRoot, held);
+
+            // Act: the grants of the former root are merged into the target root.
+            service.mergeIntoRoot(caller, root, targetRoot);
+
+            // Assert: both old grants are revoked and one EDIT grant is written on the target root.
+            ArgumentCaptor<List<UUID>> revoked = ArgumentCaptor.forClass(List.class);
+            verify(kalkanPagePermissionRepository).softDeleteByIds(revoked.capture(), eq(caller.getId()), eq(NOW));
+            assertEquals(List.of(former.getId(), held.getId()), revoked.getValue());
+            List<KalkanPagePermission> saved = savedGrants();
+            assertEquals(1, saved.size());
+            assertEquals(targetRoot, saved.get(0).getPage());
+            assertEquals(member.getId(), saved.get(0).getUserId());
+            assertEquals(KalkanLevel.EDIT, saved.get(0).getLevel());
+        }
+
+        @Test
+        @DisplayName("A user with no grant on the target root keeps the level held on the former root")
+        void targetHoldsNothing_revokesFormerGrantAndInsertsItOnTarget() {
+            // Arrange: the user has VIEW on the former root and nothing on the target root.
+            User member = KalkanMocks.user();
+            KalkanPagePermission former = heldOn(root, member, KalkanLevel.VIEW);
+            grantsOn(root, former);
+            grantsOn(targetRoot);
+
+            // Act: the grants of the former root are merged into the target root.
+            service.mergeIntoRoot(caller, root, targetRoot);
+
+            // Assert: the former grant is revoked and the same level is written on the target root.
+            verify(kalkanPagePermissionRepository).softDeleteByIds(eq(List.of(former.getId())), eq(caller.getId()),
+                    eq(NOW));
+            List<KalkanPagePermission> saved = savedGrants();
+            assertEquals(1, saved.size());
+            assertEquals(KalkanLevel.VIEW, saved.get(0).getLevel());
+            assertEquals(targetRoot, saved.get(0).getPage());
+        }
+
+        @Test
+        @DisplayName("A former root without grants changes nothing on the target root")
+        void formerRootWithoutGrants_writesNothing() {
+            // Arrange: the former root has no grants and the target root has one.
+            grantsOn(root);
+            grantsOn(targetRoot, heldOn(targetRoot, KalkanMocks.user(), KalkanLevel.EDIT));
+
+            // Act: the grants of the former root are merged into the target root.
+            service.mergeIntoRoot(caller, root, targetRoot);
+
+            // Assert: nothing is revoked and nothing is written.
+            verify(kalkanPagePermissionRepository, never()).softDeleteByIds(anyList(), any(), any());
+            assertTrue(savedGrants().isEmpty());
+        }
+
     }
 
     @Nested

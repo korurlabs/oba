@@ -27,4 +27,6 @@ public final class PlanExceptionLogConstant {
     public static final String DECISION_VERSION_NOT_LATEST = "{} on plan {} version {} by user {} refused; the latest version is {}";
     public static final String SESSION_APPROVAL_NOT_OWN_PLAN = "Refused approval by user {} of plan {} from session {}: the plan's user is {} and its latest version came from session row {}";
     public static final String SESSION_APPROVAL_NOT_OPEN = "Refused approval by user {} of plan {} from session {}: the plan is {}";
+    public static final String REVIEWER_AGENT_NOT_AGENT_PLAN = "Refused the reviewer agent {} on plan {}: the plan is a {} plan";
+    public static final String REVIEWER_AGENT_VERSION_NOT_FOUND = "Refused the reviewer agent {} on version {} of plan {}: no such version";
 }

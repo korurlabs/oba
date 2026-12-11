@@ -95,7 +95,7 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
     private void stubPullRequest(GithubPullRequestState state, String authorLogin) {
         doReturn(Optional.of(new GithubPullRequestPayload(number, "Build", state, authorLogin, "MEMBER",
                 Instant.parse("2026-12-10T08:00:00Z"), "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number,
-                "feat/x", "main", HEAD_SHA, APPROVAL_REPOSITORY, null, "main")))
+                "feat/x", "main", HEAD_SHA, APPROVAL_REPOSITORY, null, "main", null, null, null)))
                 .when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
     }
 
@@ -117,9 +117,11 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.reviewId").value(80))
                 .andExpect(jsonPath("$.data.state").value("APPROVED"))
-                .andExpect(jsonPath("$.data.url").value(REVIEW_URL));
+                .andExpect(jsonPath("$.data.url").value(REVIEW_URL))
+                .andExpect(jsonPath("$.data.autoMerge").value("NOT_REQUESTED"));
 
-        // Assert: the review went to GitHub on the head, with the event and the text.
+        // Assert: the review went to GitHub on the head, with the event and the text; no agent run opened the pull
+        // request, so auto-merge was not asked for.
         verify(githubReviewerClient).createReview(APPROVAL_REPOSITORY, number, HEAD_SHA, "APPROVE",
                 "src/App.java:3 looks right");
     }

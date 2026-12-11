@@ -4,15 +4,35 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 )
 
 // agentReviewsPath is where the reviewer agent's machine posts a review of a pull request; the
 // machine token alone opens it, and Kaya posts the review on GitHub as the reviewer account.
 const agentReviewsPath = "/kaya/delivery/agent-reviews"
 
+// agentPlanReviewsPath is where the reviewer agent's machine reads a version of an agent's plan
+// and decides it; the machine token alone opens it, and only for the configured reviewer agent.
+const agentPlanReviewsPath = "/kaya/delivery/agent-plan-reviews"
+
 // PostAgentReview sends payload as the review to post and returns the data of the answer as Kaya
 // sent it (see NextAgentRun). It is sent once: a second try could post the review twice.
 func (c *Client) PostAgentReview(ctx context.Context, payload any) (json.RawMessage, error) {
 	var data json.RawMessage
 	return data, c.doJSON(ctx, http.MethodPost, agentReviewsPath, payload, &data)
+}
+
+// AgentPlanReview returns the version versionID of plan planID, with its ticket and the plan's
+// review state, as Kaya sent it (see NextAgentRun).
+func (c *Client) AgentPlanReview(ctx context.Context, planID, versionID string) (json.RawMessage, error) {
+	var data json.RawMessage
+	path := agentPlanReviewsPath + "/" + url.PathEscape(planID) + "/versions/" + url.PathEscape(versionID)
+	return data, c.doJSON(ctx, http.MethodGet, path, nil, &data)
+}
+
+// PostAgentPlanReview sends payload as the decision on a plan version and returns the data of the
+// answer as Kaya sent it (see NextAgentRun).
+func (c *Client) PostAgentPlanReview(ctx context.Context, payload any) (json.RawMessage, error) {
+	var data json.RawMessage
+	return data, c.doJSON(ctx, http.MethodPost, agentPlanReviewsPath, payload, &data)
 }

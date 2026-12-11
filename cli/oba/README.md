@@ -501,6 +501,8 @@ oba kalkan page get isms/policies                      # every translation under
 oba kalkan page get isms/policies --lang tr > policies.tr.md   # one body, raw Markdown
 oba kalkan page put engineering/plans --lang en --title "Plans" --file plans.md
 cat notes.md | oba kalkan page put engineering/notes --title Notes --file - --compliance
+oba kalkan page move laws --to company/legal           # last under the new parent; a root brings its grants
+oba kalkan page move isms --position 0                 # reorder a root page
 oba kalkan page delete engineering/old-plans --yes
 ```
 
@@ -831,6 +833,29 @@ Exit status of `agent-run`, for every subcommand:
 - 2: the API answered 404, such as `KAY_AGW_012` for no such run in the organization.
 - 3: the API answered 403, such as `KAY_AGW_001` for a run of another agent.
 - 1: any other error: a 409 with another code, a 401 (the machine token or the network secret is refused), a 3xx answer in a cloud run, a missing flag, an unreadable or oversize `--file` or `--scope-file`, no machine token, a plain-http API address, and a failed connection.
+
+## Kaya agent reviews
+
+```sh
+oba kaya agent-review post --repository org/repo --number 12 --head-sha <sha> --event APPROVE --body-file review.md
+oba kaya agent-review plan show --plan <uuid> --version <uuid>
+oba kaya agent-review plan decide --plan <uuid> --version <uuid> --event REQUEST_CHANGES --body-file comment.md
+```
+
+`agent-review` holds the commands the reviewer agent's session works with. Kaya answers them only for the reviewer agent it is configured with; every other caller gets a 403. They send the machine token as `agent-run` does (see Kaya agent runs), in a cloud run through the egress proxy, and the flags are checked before any call. A post or decision is sent once and never retried.
+
+- `post` sends `POST /kaya/delivery/agent-reviews` with `repository`, `number`, `headSha`, `event` (`APPROVE` or `REQUEST_CHANGES`) and `body`, the text of `--body-file`, or of stdin with `--body-file -`, at most 65536 UTF-16 code units and not blank. Kaya posts it on GitHub as the reviewer account. It prints `Review <id> posted (<state>): <url>`, followed by ` auto-merge: <value>` when the answer carries `autoMerge`: `ENABLED` when Kaya turned on auto-merge after an approval of a pull request an agent run opened, `FAILED` when GitHub refused that, else `NOT_REQUESTED`. An older Kaya sends no `autoMerge`, and the line then ends after the link.
+- `plan show` sends `GET /kaya/delivery/agent-plan-reviews/{planId}/versions/{versionId}` and prints the answer's data as indented JSON: `planId`, `versionId`, `latest`, `reviewState`, the `ticket` with its `key`, `title` and `description`, the `repository` (`owner/name` or null) and `content`, the version's full plan text.
+- `plan decide` sends `POST /kaya/delivery/agent-plan-reviews` with `planId`, `versionId`, `decision` (`--event`: `APPROVE` or `REQUEST_CHANGES`) and `comment`, the text of `--body-file` or stdin, at most 4000 UTF-16 code units. `REQUEST_CHANGES` needs a comment that is not blank; `APPROVE` sends `"comment": ""` when `--body-file` is missing or blank. Kaya takes it only on the latest version of an agent's plan of its organization that the caller did not write and that is still open, records it as the plan's verdict and queues the agent's next run, as an admin's decision does. It prints `Plan <planId> version <versionId>: <decision> (feedback <feedbackId>)`.
+- With `--json` each prints the data of Kaya's answer.
+
+Exit status of `agent-review`, for every subcommand:
+
+- 0: the call succeeded.
+- 4: `post` got a 409 with an agent work code (`KAY_AGW_...`): the pull request moved on from `--head-sha` or closed, so review its new head or stop. `plan decide` got a 409 with a plan code (`KAY_PLN_...`) or an agent work code: a newer version came or the plan was decided already, so stop. stderr prints `Error: <code>: <message>`.
+- 2: the API answered 404.
+- 3: the API answered 403, such as a caller that is not the reviewer agent.
+- 1: any other error, a bad or missing flag and an unreadable, blank or oversize body file included.
 
 ## Kazan compliance
 
