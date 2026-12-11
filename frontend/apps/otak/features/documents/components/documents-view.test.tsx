@@ -1,0 +1,246 @@
+import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import type { ReactNode } from "react";
+import { NextIntlClientProvider } from "next-intl";
+import { ApiError } from "@oba/shared/api/axios";
+import { cleanup, renderLive, type Screen } from "@oba/shared/testing/live-render";
+import en from "@/locales/en.json";
+import type { DocumentFolder } from "@/features/document-folders/schemas";
+import type { DocumentFilterParams } from "../lib/document-filters";
+import type { DocumentListItem } from "../schemas";
+
+// The library page with real columns, table, breadcrumb and messages. The
+// queries, the URL state, the router and the create dialog are stand-ins.
+type Query = { data?: { data: unknown[] }; isError: boolean; error: unknown };
+
+let filters: DocumentFilterParams;
+let documents: Query;
+let folders: Query;
+const filterUpdates: unknown[][] = [];
+const pushed: string[] = [];
+
+const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
+const actualDocuments = { ...(await import("../hooks/use-documents")) };
+const actualFolders = {
+  ...(await import("@/features/document-folders/hooks/use-document-folders")),
+};
+const actualFilterParams = { ...(await import("../hooks/use-document-filter-params")) };
+const actualLegalEntities = { ...(await import("../hooks/use-legal-entities")) };
+const actualRelationOptions = { ...(await import("../hooks/use-relation-options")) };
+const actualCreateDialog = { ...(await import("./document-create-dialog")) };
+
+const query = (state: Query) => ({
+  ...state,
+  isFetching: false,
+  isPlaceholderData: false,
+  refetch: () => Promise.resolve(),
+});
+
+mock.module("@oba/shared/libs/i18n/navigation", () => ({
+  ...actualNavigation,
+  Link: ({ href, children }: { href: string; children: ReactNode }) => (
+    <a href={href}>{children}</a>
+  ),
+  useRouter: () => ({ push: (href: string) => pushed.push(href), replace: () => undefined }),
+}));
+mock.module("../hooks/use-documents", () => ({
+  ...actualDocuments,
+  useDocuments: () => query(documents),
+}));
+mock.module("@/features/document-folders/hooks/use-document-folders", () => ({
+  ...actualFolders,
+  useDocumentFolders: () => query(folders),
+}));
+mock.module("../hooks/use-document-filter-params", () => ({
+  ...actualFilterParams,
+  useDocumentFilterParams: () => [
+    filters,
+    (...update: unknown[]) => {
+      filterUpdates.push(update);
+      return Promise.resolve();
+    },
+  ],
+}));
+mock.module("../hooks/use-legal-entities", () => ({
+  ...actualLegalEntities,
+  useLegalEntities: () => ({ data: { data: [] }, isPending: false, isError: false }),
+}));
+mock.module("../hooks/use-relation-options", () => ({
+  ...actualRelationOptions,
+  useRelationOptions: () => ({
+    options: [],
+    isLoading: false,
+    onSearchChange: () => undefined,
+    error: null,
+  }),
+}));
+mock.module("./document-create-dialog", () => ({
+  ...actualCreateDialog,
+  DocumentCreateDialog: () => null,
+}));
+
+afterAll(() => {
+  mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
+  mock.module("../hooks/use-documents", () => actualDocuments);
+  mock.module("@/features/document-folders/hooks/use-document-folders", () => actualFolders);
+  mock.module("../hooks/use-document-filter-params", () => actualFilterParams);
+  mock.module("../hooks/use-legal-entities", () => actualLegalEntities);
+  mock.module("../hooks/use-relation-options", () => actualRelationOptions);
+  mock.module("./document-create-dialog", () => actualCreateDialog);
+});
+
+const { DocumentsView } = await import("./documents-view");
+
+const tr = en.documents;
+
+function folder(id: string, name: string, parentId: string | null, count = 0): DocumentFolder {
+  return {
+    id,
+    parentId,
+    name,
+    documentCount: count,
+    updatedBy: { id: "user-1", displayName: "Merthan Tukus" },
+    updatedAt: "2026-12-01T09:00:00Z",
+  };
+}
+
+const OFFER: DocumentListItem = {
+  id: "d-1",
+  title: "Offer 2026",
+  type: "PROPOSAL",
+  language: "EN",
+  entityType: "RELATION",
+  entityId: "rel-1",
+  relationId: "rel-1",
+  relationName: "Acme BV",
+  legalEntityId: "le-1",
+  legalEntityShortName: "Korur",
+  templateId: null,
+  folderId: null,
+  ready: true,
+  snapshotCount: 4,
+  updatedBy: null,
+  updatedAt: "2026-12-02T09:00:00Z",
+  createdAt: "2026-12-01T09:00:00Z",
+};
+
+const FOLDERS = [folder("f-sales", "Sales", null, 3), folder("f-offers", "Offers", "f-sales")];
+
+beforeEach(() => {
+  filters = {
+    folder: null,
+    search: null,
+    relation: null,
+    legalEntity: null,
+    language: null,
+    type: null,
+    page: 1,
+  };
+  documents = {
+    data: { data: [OFFER] },
+    isError: false,
+    error: null,
+  };
+  folders = { data: { data: FOLDERS }, isError: false, error: null };
+  filterUpdates.length = 0;
+  pushed.length = 0;
+});
+
+afterEach(async () => {
+  await cleanup();
+});
+
+function render(): Promise<Screen> {
+  return renderLive(
+    <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+      <DocumentsView />
+    </NextIntlClientProvider>
+  );
+}
+
+/** The body rows of the table, as their text. */
+function rowTexts(screen: Screen): string[] {
+  return screen
+    .byTag("tr")
+    .slice(1)
+    .map((row) => row.text);
+}
+
+describe("DocumentsView", () => {
+  test("at the root the folders come first, with their count and the document columns blank", async () => {
+    const screen = await render();
+
+    const [folderRow, documentRow] = rowTexts(screen);
+    expect(rowTexts(screen)).toHaveLength(2);
+    expect(folderRow).toContain("Sales");
+    expect(folderRow).toContain("3 documents");
+    expect(folderRow).toContain("by Merthan Tukus");
+    expect(folderRow).not.toContain("Acme BV");
+    expect(folderRow).not.toContain("4");
+    expect(documentRow).toContain("Offer 2026");
+    expect(documentRow).toContain("Acme BV");
+    expect(screen.byText("Sales")?.attribute("href")).toBe("/documents?folder=f-sales");
+    expect(screen.byTag("h1")[0]?.text).toBe(tr.title);
+    expect(screen.byAttribute("aria-label", tr.folders.breadcrumb)).toHaveLength(0);
+  });
+
+  test("a click on a folder row opens it in place, on page 1 with the search cleared", async () => {
+    const screen = await render();
+
+    await screen.byTag("tr")[1]?.click();
+    await screen.byTag("tr")[2]?.click();
+
+    expect(filterUpdates).toEqual([
+      [{ folder: "f-sales", page: 1, search: null }, { history: "push" }],
+    ]);
+    expect(pushed).toEqual(["/documents/d-1"]);
+  });
+
+  test("an open folder shows its name as title, the way back and its own subfolders", async () => {
+    filters = { ...filters, folder: "f-sales" };
+    const screen = await render();
+
+    expect(screen.byTag("h1")[0]?.text).toBe("Sales");
+    expect(screen.byAttribute("aria-label", tr.folders.breadcrumb)).toHaveLength(1);
+    expect(screen.byText(tr.title)?.attribute("href")).toBe("/documents");
+    expect(rowTexts(screen)[0]).toContain("Offers");
+    expect(screen.text()).not.toContain(tr.subtitle);
+  });
+
+  test("an empty folder says so", async () => {
+    filters = { ...filters, folder: "f-offers" };
+    documents = { data: { data: [] }, isError: false, error: null };
+    const screen = await render();
+
+    expect(screen.text()).toContain(tr.folders.empty);
+    expect(screen.text()).not.toContain(tr.empty);
+  });
+
+  test("a folder the list does not hold shows the not-found state with a link to the root", async () => {
+    filters = { ...filters, folder: "f-gone" };
+    const screen = await render();
+
+    expect(screen.text()).toContain(tr.folders.notFoundTitle);
+    expect(screen.byText(tr.folders.backToRoot)?.attribute("href")).toBe("/documents");
+    expect(screen.byTag("table")).toHaveLength(0);
+  });
+
+  test("a folder the server does not know shows the not-found state before the folders load", async () => {
+    filters = { ...filters, folder: "f-foreign" };
+    folders = { isError: false, error: null };
+    documents = {
+      isError: true,
+      error: new ApiError("not found", { status: 404, code: "DOC_NOT_003" }),
+    };
+    const screen = await render();
+
+    expect(screen.text()).toContain(tr.folders.notFoundTitle);
+  });
+
+  test("a failed folder list shows the load error", async () => {
+    folders = { isError: true, error: new Error("Network Error") };
+    const screen = await render();
+
+    expect(screen.text()).toContain(tr.loadError);
+    expect(screen.byTag("table")).toHaveLength(0);
+  });
+});

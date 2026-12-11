@@ -2,13 +2,14 @@
 
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import { AlertTriangle, Plus } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Plus } from "lucide-react";
+import { isApiError } from "@oba/shared/api/axios";
 import { SearchInput } from "@oba/ui/sky/search-input";
-import { useRouter } from "@oba/shared/libs/i18n/navigation";
+import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@oba/ui/sky/button";
 import { FilterPopover, type FilterCategory } from "@oba/ui/sky/filter-popover";
 import { ListToolbar } from "@oba/ui/sky/list-toolbar";
-import { ListEmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
+import { EmptyState, ListEmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { TablePagination } from "@oba/ui/sky/table-pagination";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { DataTable } from "@/components/data-table";
@@ -18,6 +19,9 @@ import {
   DOCUMENT_TYPES,
   DocumentTypeSchema,
 } from "@/features/document-templates/schemas";
+import { FolderBreadcrumb } from "@/features/document-folders/components/folder-breadcrumb";
+import { useDocumentFolders } from "@/features/document-folders/hooks/use-document-folders";
+import { documentFolderHref } from "@/features/document-folders/lib/folder-tree";
 import { relationErrorText } from "@/features/relations/lib/relation-error";
 import { useDocumentColumns } from "../hooks/use-document-columns";
 import { useDocumentFilterParams } from "../hooks/use-document-filter-params";
@@ -26,7 +30,11 @@ import { useLegalEntities } from "../hooks/use-legal-entities";
 import { useRelationOptions } from "../hooks/use-relation-options";
 import { documentErrorText } from "../lib/document-error";
 import { hasActiveDocumentFilter, toDocumentQuery } from "../lib/document-filters";
-import type { DocumentListItem } from "../schemas";
+import {
+  buildDocumentLibraryRows,
+  documentLibraryRowId,
+  type DocumentLibraryRow,
+} from "../lib/document-library-rows";
 import { DocumentCreateDialog } from "./document-create-dialog";
 
 /** Every filter cleared; the list goes back to its first page. */
@@ -49,10 +57,13 @@ const CLEARED_POPOVER_FILTERS = {
 };
 
 /**
- * Every document of the organization, last changed first, with a search on
- * the title, filters on relation, legal entity, language and type, and
- * paging in the URL. Every member with Otak access opens, creates and edits
- * documents; the server checks access to the owning relation.
+ * The organization's document library, one folder at a time as a file
+ * library shows it: the open folder's subfolders, then its documents last
+ * changed first. The folder, a search on the title, filters on relation,
+ * legal entity, language and type, and paging live in the URL. A folder opens
+ * in place, with the way back above its name. Every member with Otak access
+ * opens, creates and edits documents; the server checks access to the owning
+ * relation.
  */
 export function DocumentsView() {
   const t = useTranslations("documents");
@@ -65,6 +76,7 @@ export function DocumentsView() {
   const [filters, setFilters] = useDocumentFilterParams();
   const query = useMemo(() => toDocumentQuery(filters), [filters]);
   const documents = useDocuments(query);
+  const folders = useDocumentFolders();
   const legalEntities = useLegalEntities();
   const relations = useRelationOptions(filters.relation);
   const [createOpen, setCreateOpen] = useState(false);
@@ -146,12 +158,30 @@ export function DocumentsView() {
     },
   ];
 
+  const folderList = folders.data?.data;
   const rows = useMemo(
-    (): DocumentListItem[] => documents.data?.data ?? [],
-    [documents.data?.data]
+    (): DocumentLibraryRow[] =>
+      buildDocumentLibraryRows(folderList ?? [], documents.data?.data ?? [], filters),
+    [folderList, documents.data?.data, filters]
   );
   const pagination = documents.data?.pagination;
   const isFiltered = hasActiveDocumentFilter(filters);
+  const currentFolder = folderList?.find((folder) => folder.id === filters.folder);
+  // A folder of another organization, or one deleted since the link was made.
+  const folderMissing =
+    filters.folder !== null &&
+    ((folderList !== undefined && currentFolder === undefined) ||
+      isApiError(documents.error, "DOC_NOT_003"));
+  const listError =
+    documents.isError && documents.data === undefined
+      ? documents.error
+      : folders.isError && folderList === undefined
+        ? folders.error
+        : null;
+
+  const openFolder = (folderId: string) =>
+    // Pushed, so the browser's back button returns to the folder before.
+    void setFilters({ folder: folderId, page: 1, search: null }, { history: "push" });
 
   const newButton = (
     <Button onClick={() => setCreateOpen(true)}>
@@ -162,7 +192,13 @@ export function DocumentsView() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeading title={t("title")} description={t("subtitle")} />
+      {filters.folder !== null && (
+        <FolderBreadcrumb folders={folderList ?? []} folderId={filters.folder} />
+      )}
+      <PageHeading
+        title={currentFolder?.name ?? t("title")}
+        description={filters.folder === null ? t("subtitle") : undefined}
+      />
 
       <ListToolbar
         search={
@@ -184,14 +220,30 @@ export function DocumentsView() {
         create={newButton}
       />
 
-      {documents.isError && documents.data === undefined ? (
+      {folderMissing ? (
+        <EmptyState
+          title={t("folders.notFoundTitle")}
+          description={t("folders.notFoundDescription")}
+          action={
+            <Button asChild variant="outline">
+              <Link href={documentFolderHref(null)}>
+                <ArrowLeft aria-hidden="true" />
+                {t("folders.backToRoot")}
+              </Link>
+            </Button>
+          }
+        />
+      ) : listError !== null ? (
         <LoadError
           title={t("loadError")}
-          message={documentErrorText(documents.error, t, "errors.loadHint")}
+          message={documentErrorText(listError, t, "errors.loadHint")}
           retryLabel={tErrors("tryAgain")}
-          onRetry={() => void documents.refetch()}
+          onRetry={() => {
+            if (documents.isError) void documents.refetch();
+            if (folders.isError) void folders.refetch();
+          }}
         />
-      ) : documents.data === undefined ? (
+      ) : documents.data === undefined || folderList === undefined ? (
         <TableLoading label={t("loading")} />
       ) : rows.length === 0 ? (
         <ListEmptyState
@@ -199,8 +251,8 @@ export function DocumentsView() {
           onClearFilters={() => void setFilters(CLEARED_FILTERS)}
           create={newButton}
           labels={{
-            emptyTitle: t("empty"),
-            emptyDescription: t("emptyHint"),
+            emptyTitle: filters.folder === null ? t("empty") : t("folders.empty"),
+            emptyDescription: filters.folder === null ? t("emptyHint") : t("folders.emptyHint"),
             filteredTitle: t("emptyFiltered"),
             filteredDescription: t("emptyFilteredHint"),
             clearFilters: t("filters.clear"),
@@ -208,19 +260,23 @@ export function DocumentsView() {
         />
       ) : (
         <>
-          {documents.isError && (
+          {(documents.isError || folders.isError) && (
             <p className="text-warning-text flex items-start gap-2 text-sm" role="status">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
               {t("reloadError")}
             </p>
           )}
-          <DataTable<DocumentListItem>
+          <DataTable<DocumentLibraryRow>
             label={t("tableLabel")}
             columns={columns}
             data={rows}
             isFetching={documents.isFetching && documents.isPlaceholderData}
-            getRowId={(document) => document.id}
-            onRowClick={(document) => router.push(`/documents/${document.id}`)}
+            getRowId={documentLibraryRowId}
+            onRowClick={(row) =>
+              row.kind === "folder"
+                ? openFolder(row.folder.id)
+                : router.push(`/documents/${row.document.id}`)
+            }
           />
           {pagination && pagination.totalPages > 1 && (
             <TablePagination

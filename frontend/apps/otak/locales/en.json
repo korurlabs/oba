@@ -622,7 +622,11 @@
       "noOtakAccess": "You do not have access to Otak.",
       "forbidden": "You do not have permission to do this.",
       "validation": "Check the highlighted fields.",
-      "loadHint": "Check your connection and try again."
+      "loadHint": "Check your connection and try again.",
+      "folderNotFound": "This folder no longer exists.",
+      "folderNameTaken": "A folder with this name already exists here.",
+      "folderNotEmpty": "This folder still holds folders or documents. Move or delete them first.",
+      "folderIntoOwnSubtree": "A folder cannot move into itself or one of its subfolders."
     },
     "detail": {
       "title": "Document",
@@ -661,6 +665,32 @@
       "snapshots": "Sent copies ({count})",
       "noSnapshots": "No PDF copy of this document has been sent with a mail yet.",
       "mailWithoutOutreach": "Mail without outreach"
+    },
+    "folders": {
+      "breadcrumb": "Folder path",
+      "documentCount": "{count, plural, =0 {No documents} one {# document} other {# documents}}",
+      "empty": "This folder is empty",
+      "emptyHint": "Nothing is filed in this folder yet.",
+      "notFoundTitle": "Folder not found",
+      "notFoundDescription": "This folder does not exist or was deleted.",
+      "backToRoot": "Back to documents",
+      "toast": {
+        "created": "Folder created",
+        "renamed": "Folder renamed",
+        "moved": "Folder moved",
+        "deleted": "Folder deleted",
+        "documentMoved": "Document moved",
+        "saveError": "The folder could not be saved",
+        "moveError": "The move failed",
+        "deleteError": "The folder could not be deleted"
+      },
+      "form": {
+        "errors": {
+          "nameRequired": "Name is required",
+          "nameMax": "Name must be at most 100 characters",
+          "nameSlash": "Name may not contain / or \\"
+        }
+      }
     }
   },
   "documentTemplates": {
