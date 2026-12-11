@@ -1,21 +1,24 @@
 "use client";
 
 import { useMemo } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { Link } from "@oba/shared/libs/i18n/navigation";
+import { usePageTree } from "@/features/pages/hooks/use-pages";
 import type { PageRecentItem } from "@/features/pages/schemas";
 import { pageHref } from "@/lib/routes";
-import { listedPageTitle, sectionOfRootSlug } from "../lib/page-label";
+import { listedPageTitle, spaceLabel } from "../lib/page-label";
 
 /**
  * The recent list: the page takes the free width and links to it, then its
- * section, when it changed and who changed it.
+ * space, named from the page tree the sidebar already reads, when it changed
+ * and who changed it.
  */
 export function useRecentColumns() {
   const t = useTranslations("recent");
-  const tSidebar = useTranslations("sidebar");
+  const locale = useLocale();
+  const pages = usePageTree().data?.data;
   const { formatDate, formatDateTime } = useDateFormat();
 
   return useMemo<ColumnDef<PageRecentItem, unknown>[]>(
@@ -42,14 +45,11 @@ export function useRecentColumns() {
         id: "section",
         header: t("columns.section"),
         size: 160,
-        cell: ({ row }) => {
-          const section = sectionOfRootSlug(row.original.rootSlug);
-          return (
-            <span className="text-muted-foreground block truncate text-sm">
-              {section ? tSidebar(`sections.${section}`) : row.original.rootSlug}
-            </span>
-          );
-        },
+        cell: ({ row }) => (
+          <span className="text-muted-foreground block truncate text-sm">
+            {spaceLabel(pages ?? [], row.original.rootSlug, locale)}
+          </span>
+        ),
       },
       {
         id: "updatedAt",
@@ -75,6 +75,6 @@ export function useRecentColumns() {
         ),
       },
     ],
-    [t, tSidebar, formatDate, formatDateTime]
+    [t, pages, locale, formatDate, formatDateTime]
   );
 }

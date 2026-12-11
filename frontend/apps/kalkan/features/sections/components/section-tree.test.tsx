@@ -6,22 +6,19 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import messages from "@/locales/en.json";
 import type { PageListItem } from "@/features/pages/schemas";
 
-// The section's data, the role, the writes and the search in the address are
+// The page tree, the role, the writes and the search in the address are
 // replaced by fixed values; the
 // tree, the view and the messages are real. Links render as plain anchors, so the
 // test reads where each one leads.
 type SectionState = {
   isPending: boolean;
   isError: boolean;
-  section: { root: PageListItem | null; children: PageListItem[] } | undefined;
   pages: PageListItem[];
 };
 
 let state: SectionState;
-let isAdmin: boolean;
 let isMember: boolean;
 
-const actualSectionRoot = { ...(await import("@/features/pages/hooks/use-section-root")) };
 const actualPages = { ...(await import("@/features/pages/hooks/use-pages")) };
 const actualRoles = { ...(await import("@/hooks/use-is-organization-admin")) };
 const actualMove = { ...(await import("../hooks/use-move-section-page")) };
@@ -30,27 +27,21 @@ const actualNuqs = { ...(await import("nuqs")) };
 
 const idleMutation = { mutate: () => undefined, isPending: false };
 
-mock.module("@/features/pages/hooks/use-section-root", () => ({
-  ...actualSectionRoot,
-  useSectionRoot: () => ({
+mock.module("@/features/pages/hooks/use-pages", () => ({
+  ...actualPages,
+  usePageTree: () => ({
     isPending: state.isPending,
     isError: state.isError,
     error: null,
     refetch: async () => undefined,
-    section: state.section,
-    data: { data: state.pages },
+    data: state.isPending ? undefined : { data: state.pages },
   }),
-  useSetUpSection: () => idleMutation,
-}));
-mock.module("@/features/pages/hooks/use-pages", () => ({
-  ...actualPages,
   useDeletePage: () => idleMutation,
   useRestorePage: () => idleMutation,
   useTrash: () => ({ data: { data: [] }, isError: false }),
 }));
 mock.module("@/hooks/use-is-organization-admin", () => ({
   ...actualRoles,
-  useIsOrganizationAdmin: () => isAdmin,
   useIsOrganizationMember: () => isMember,
 }));
 mock.module("../hooks/use-move-section-page", () => ({
@@ -85,7 +76,6 @@ mock.module("nuqs", () => ({
 }));
 
 afterAll(() => {
-  mock.module("@/features/pages/hooks/use-section-root", () => actualSectionRoot);
   mock.module("@/features/pages/hooks/use-pages", () => actualPages);
   mock.module("@/hooks/use-is-organization-admin", () => actualRoles);
   mock.module("../hooks/use-move-section-page", () => actualMove);
@@ -133,14 +123,8 @@ function render(node: ReactNode): string {
 }
 
 beforeEach(() => {
-  isAdmin = false;
   isMember = true;
-  state = {
-    isPending: false,
-    isError: false,
-    section: { root: ROOT, children: [ACCESS, BACKUP] },
-    pages: TREE,
-  };
+  state = { isPending: false, isError: false, pages: TREE };
 });
 
 describe("section tree", () => {
@@ -195,27 +179,22 @@ describe("section tree", () => {
 
 describe("section view", () => {
   test("shows the outline while the tree loads", () => {
-    state = { ...state, isPending: true, section: undefined };
+    state = { ...state, isPending: true };
     expect(render(<SectionView slug="policies" />)).toContain('aria-label="Loading the section"');
   });
 
-  test("offers an admin to set up a section that has no root yet", () => {
-    isAdmin = true;
-    state = { ...state, section: { root: null, children: [] }, pages: [] };
-    const html = render(<SectionView slug="policies" />);
-    expect(html).toContain("Set up section");
-    expect(html).not.toContain("Section page");
+  test("shows the not-found view for a slug no visible root carries", () => {
+    const html = render(<SectionView slug="unknown" />);
+    expect(html).toContain("Page not found");
+    expect(html).not.toContain('role="tree"');
   });
 
-  test("tells anyone else to ask an admin", () => {
-    state = { ...state, section: { root: null, children: [] }, pages: [] };
-    const html = render(<SectionView slug="policies" />);
-    expect(html).toContain("Ask an organization admin to set it up.");
-    expect(html).not.toContain("Set up section");
+  test("is named by its root page's title", () => {
+    expect(render(<SectionView slug="POLICIES" />)).toContain("Title policies");
   });
 
   test("invites an editor to add the first page of an empty section", () => {
-    state = { ...state, section: { root: ROOT, children: [] }, pages: [ROOT] };
+    state = { ...state, pages: [ROOT] };
     const html = render(<SectionView slug="policies" />);
     expect(html).toContain("No pages yet");
     expect(html).toContain('href="/pages/new?parent=root"');
@@ -223,7 +202,7 @@ describe("section view", () => {
 
   test("shows a reader an empty section without the new page action", () => {
     const readOnlyRoot = { ...ROOT, level: "VIEW" as const };
-    state = { ...state, section: { root: readOnlyRoot, children: [] }, pages: [readOnlyRoot] };
+    state = { ...state, pages: [readOnlyRoot] };
     const html = render(<SectionView slug="policies" />);
     expect(html).toContain("Pages added to this section appear here.");
     expect(html).not.toContain("/pages/new");

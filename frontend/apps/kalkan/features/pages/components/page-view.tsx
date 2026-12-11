@@ -23,7 +23,6 @@ import {
   pagePermissionsHref,
   sectionHref,
 } from "@/lib/routes";
-import { isSectionSlug } from "@/lib/sections";
 import { useDeletePage, usePage, usePageTree, useRestorePage, useTrash } from "../hooks/use-pages";
 import { pageErrorText } from "../lib/page-error";
 import { contentLocaleOf } from "../lib/page-tree";
@@ -155,16 +154,10 @@ function PageContent({ page }: { page: PageDetail }) {
     isMember &&
     isLevelAtLeast(page.level, page.parentId === null ? KalkanLevel.MANAGE : KalkanLevel.EDIT);
 
-  // After a delete the reader goes back to the section, else to the parent page.
-  const rootSlug = pages
-    .find((candidate) => candidate.id === (page.rootId ?? page.id))
-    ?.slug.toLowerCase();
+  // After a delete the reader goes back to the space, else to the parent page.
+  const rootSlug = pages.find((candidate) => candidate.id === (page.rootId ?? page.id))?.slug;
   const afterDeleteHref =
-    page.parentId === null
-      ? "/"
-      : rootSlug && isSectionSlug(rootSlug)
-        ? sectionHref(rootSlug)
-        : pageHref(page.parentId);
+    page.parentId === null ? "/" : rootSlug ? sectionHref(rootSlug) : pageHref(page.parentId);
 
   const confirmDelete = () => {
     deletePage.mutate(page.id, {

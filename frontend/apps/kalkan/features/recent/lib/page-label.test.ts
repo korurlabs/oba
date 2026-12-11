@@ -1,14 +1,27 @@
 import { describe, expect, test } from "bun:test";
-import { listedPageTitle, sectionOfRootSlug } from "./page-label";
+import type { PageListItem } from "@/features/pages/schemas";
+import { listedPageTitle, spaceLabel } from "./page-label";
 
-describe("sectionOfRootSlug", () => {
-  test("names the section of a reserved root slug in any case", () => {
-    expect(sectionOfRootSlug("policies")).toBe("policies");
-    expect(sectionOfRootSlug("Policies")).toBe("policies");
+const ROOT: PageListItem = {
+  id: "root",
+  parentId: null,
+  rootId: null,
+  slug: "isms",
+  path: "isms",
+  position: 0,
+  compliance: false,
+  titles: { EN: "ISMS", TR: "BGYS" },
+  level: "VIEW",
+};
+
+describe("spaceLabel", () => {
+  test("names a space by its root's title, matching the slug in any case", () => {
+    expect(spaceLabel([ROOT], "ISMS", "en")).toBe("ISMS");
+    expect(spaceLabel([ROOT], "isms", "tr")).toBe("BGYS");
   });
 
-  test("returns null for a root outside the sidebar", () => {
-    expect(sectionOfRootSlug("drafts")).toBeNull();
+  test("falls back to the slug for a root the tree does not hold", () => {
+    expect(spaceLabel([ROOT], "drafts", "en")).toBe("drafts");
   });
 });
 

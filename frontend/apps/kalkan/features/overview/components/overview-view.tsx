@@ -11,8 +11,8 @@ import { RecentChangesCard } from "./recent-changes-card";
 import { SectionCards } from "./section-cards";
 
 /**
- * The start page: every section with its page count, counted from the page
- * tree the sidebar already reads, and the latest changes.
+ * The start page: every space the user can see with its page count, counted
+ * from the page tree the sidebar already reads, and the latest changes.
  */
 export function OverviewView() {
   const t = useTranslations("overview");

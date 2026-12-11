@@ -9,6 +9,7 @@ import {
   findSectionRoot,
   pageIdFromPathname,
   pageTitle,
+  spaceRoots,
 } from "./page-tree";
 
 function page(overrides: Partial<PageListItem> & Pick<PageListItem, "id" | "slug">): PageListItem {
@@ -120,5 +121,22 @@ describe("page tree", () => {
     expect(pageIdFromPathname("/sections/policies")).toBeNull();
     expect(pageIdFromPathname("/")).toBeNull();
     expect(pageIdFromPathname("/pages")).toBeNull();
+  });
+});
+
+describe("spaceRoots", () => {
+  test("lists only the roots, in position order, whatever the tree order", () => {
+    const late = page({ id: "r3", slug: "late", position: 2 });
+    const early = page({ id: "r4", slug: "early", position: 0 });
+    const roots = spaceRoots([late, SECOND, early, GRANDCHILD, FIRST]);
+    expect(roots.map((root) => root.id)).toEqual(["r4", "r3"]);
+  });
+
+  test("lists nothing for an empty tree or a tree without roots, and does not reorder its input", () => {
+    expect(spaceRoots([])).toEqual([]);
+    expect(spaceRoots([FIRST, SECOND])).toEqual([]);
+    const input = [page({ id: "x", slug: "x", position: 1 }), page({ id: "y", slug: "y" })];
+    spaceRoots(input);
+    expect(input.map((root) => root.id)).toEqual(["x", "y"]);
   });
 });

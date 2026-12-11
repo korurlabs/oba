@@ -8,7 +8,7 @@ import en from "@/locales/en.json";
 import { pageErrorText } from "@/features/pages/lib/page-error";
 import type { PageListItem, PageTrashItem } from "@/features/pages/schemas";
 
-// The section's tree, the trash and the roles are fixed values; the view, its
+// The page tree, the trash and the roles are fixed values; the view, its
 // states and the messages are real. The tree is a stand-in with its own
 // tests, and the search reads a fixed value instead of the address.
 type TrashState = { data?: PageTrashItem[]; error?: unknown };
@@ -17,12 +17,10 @@ let root: PageListItem | null;
 let children: PageListItem[];
 let trashState: TrashState;
 let trashEnabled: boolean | undefined;
-let isAdmin: boolean;
 let isMember: boolean;
 let search: string | null;
 let treeProps: { visibleIds?: ReadonlySet<string> } | undefined;
 
-const actualSectionRoot = { ...(await import("@/features/pages/hooks/use-section-root")) };
 const actualPages = { ...(await import("@/features/pages/hooks/use-pages")) };
 const actualRoles = { ...(await import("@/hooks/use-is-organization-admin")) };
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
@@ -31,20 +29,15 @@ const actualNuqs = { ...(await import("nuqs")) };
 
 const idleMutation = { mutate: () => undefined, isPending: false, error: null };
 
-mock.module("@/features/pages/hooks/use-section-root", () => ({
-  ...actualSectionRoot,
-  useSectionRoot: () => ({
-    section: { root, children: root ? children : [] },
+mock.module("@/features/pages/hooks/use-pages", () => ({
+  ...actualPages,
+  usePageTree: () => ({
     data: { data: root ? [root, ...children] : [] },
     isPending: false,
     isError: false,
     error: null,
     refetch: async () => undefined,
   }),
-  useSetUpSection: () => idleMutation,
-}));
-mock.module("@/features/pages/hooks/use-pages", () => ({
-  ...actualPages,
   useTrash: ({ enabled }: { enabled?: boolean } = {}) => {
     trashEnabled = enabled;
     return {
@@ -58,7 +51,6 @@ mock.module("@/features/pages/hooks/use-pages", () => ({
 }));
 mock.module("@/hooks/use-is-organization-admin", () => ({
   ...actualRoles,
-  useIsOrganizationAdmin: () => isAdmin,
   useIsOrganizationMember: () => isMember,
 }));
 mock.module("@oba/shared/libs/i18n/navigation", () => ({
@@ -82,7 +74,6 @@ mock.module("nuqs", () => ({
 }));
 
 afterAll(() => {
-  mock.module("@/features/pages/hooks/use-section-root", () => actualSectionRoot);
   mock.module("@/features/pages/hooks/use-pages", () => actualPages);
   mock.module("@/hooks/use-is-organization-admin", () => actualRoles);
   mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
@@ -141,7 +132,6 @@ beforeEach(() => {
   root = null;
   trashState = { data: [] };
   trashEnabled = undefined;
-  isAdmin = true;
   isMember = true;
   search = null;
   treeProps = undefined;
@@ -149,32 +139,29 @@ beforeEach(() => {
 });
 
 describe("section without a live root", () => {
-  test("a root in the trash is offered for restore, not set up again", () => {
+  test("a root in the trash is offered for restore, under the root's title", () => {
     trashState = { data: [DELETED_ROOT] };
     const html = render();
     expect(html).toContain("This section is in the trash");
+    expect(html).toContain(">Policies<");
     expect(html).toContain("Ayla Demir");
     expect(html).toContain("Restore section");
     expect(html).not.toContain('href="/trash"');
-    expect(html).not.toContain("Set up section");
+    expect(html).not.toContain("Page not found");
   });
 
-  test("a deleted page below another section's root does not count", () => {
+  test("a deleted page below another space's root does not count", () => {
     trashState = { data: [{ ...DELETED_ROOT, id: "other", path: "policies-old" }] };
     const html = render();
-    expect(html).toContain("Set up section");
+    expect(html).toContain("Page not found");
     expect(html).not.toContain("This section is in the trash");
-  });
-
-  test("an admin whose trash does not hold the root may set the section up", () => {
-    expect(render()).toContain("Set up section");
   });
 
   test("nothing is offered while the trash loads", () => {
     trashState = {};
     const html = render();
     expect(html).toContain('aria-label="Loading the section"');
-    expect(html).not.toContain("Set up section");
+    expect(html).not.toContain("Page not found");
   });
 
   test("a trash that fails to load is shown with a retry", () => {
@@ -182,15 +169,14 @@ describe("section without a live root", () => {
     const html = render();
     expect(html).toContain("The trash could not be loaded");
     expect(html).toContain("Try again");
-    expect(html).not.toContain("Set up section");
+    expect(html).not.toContain("Page not found");
   });
 
   test("a guest is not sent to the trash it may not read", () => {
-    isAdmin = false;
     isMember = false;
     const html = render();
     expect(trashEnabled).toBe(false);
-    expect(html).toContain("This section is not set up yet");
+    expect(html).toContain("Page not found");
   });
 
   test("a section with a live root does not read the trash for its root", () => {
@@ -243,7 +229,6 @@ describe("section with a live root", () => {
   });
 
   test("a guest with MANAGE on the root is not offered the access screen", () => {
-    isAdmin = false;
     isMember = false;
     const html = render();
     expect(html).toContain('href="/pages/root/history"');

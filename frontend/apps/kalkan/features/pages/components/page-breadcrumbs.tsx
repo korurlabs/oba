@@ -13,7 +13,6 @@ import {
 } from "@oba/ui/components/breadcrumb";
 import { ancestorsOf } from "@/features/sections/lib/tree-moves";
 import { pageHref, sectionHref } from "@/lib/routes";
-import { isSectionSlug } from "@/lib/sections";
 import { pageTitle } from "../lib/page-tree";
 import type { PageDetail, PageListItem } from "../schemas";
 
@@ -21,9 +20,9 @@ import type { PageDetail, PageListItem } from "../schemas";
 type Crumb = { id: string; label: string; href: string };
 
 /**
- * The way from the page's section down to the page, read from the shared
- * page tree. A section root is named and linked as its section, so the trail
- * starts where the sidebar does; any other page links to its own view. Until
+ * The way from the page's space down to the page, read from the shared page
+ * tree. A root page is named by its title and linked as its space, so the
+ * trail starts where the sidebar does; any other page links to its own view. Until
  * the tree has loaded the trail holds the page alone.
  */
 export function PageBreadcrumbs({
@@ -36,19 +35,16 @@ export function PageBreadcrumbs({
   pages: readonly PageListItem[];
 }) {
   const t = useTranslations("pageView");
-  const tSidebar = useTranslations("sidebar");
   const locale = useLocale();
 
   const crumbOf = (candidate: Pick<PageListItem, "id" | "parentId" | "slug" | "titles">): Crumb => {
-    const slug = candidate.slug.toLowerCase();
-    if (candidate.parentId === null && isSectionSlug(slug)) {
-      return { id: candidate.id, label: tSidebar(`sections.${slug}`), href: sectionHref(slug) };
-    }
-    return { id: candidate.id, label: pageTitle(candidate, locale), href: pageHref(candidate.id) };
+    const label = pageTitle(candidate, locale);
+    const href = candidate.parentId === null ? sectionHref(candidate.slug) : pageHref(candidate.id);
+    return { id: candidate.id, label, href };
   };
 
   const crumbs = ancestorsOf(pages, page.id).map(crumbOf);
-  // A section's root page sits below its section in the trail.
+  // A root page sits below its space in the trail.
   if (page.parentId === null) {
     const self = pages.find((candidate) => candidate.id === page.id);
     const sectionCrumb = self ? crumbOf(self) : null;
