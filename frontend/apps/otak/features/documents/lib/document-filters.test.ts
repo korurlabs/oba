@@ -2,11 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { DOCUMENT_LIMITS, DOCUMENTS_PAGE_SIZE } from "../schemas";
 import {
   hasActiveDocumentFilter,
+  hasPopoverDocumentFilter,
   toDocumentQuery,
   type DocumentFilterParams,
 } from "./document-filters";
 
 const NO_FILTERS: DocumentFilterParams = {
+  folder: null,
   search: null,
   relation: null,
   legalEntity: null,
@@ -16,13 +18,24 @@ const NO_FILTERS: DocumentFilterParams = {
 };
 
 describe("toDocumentQuery", () => {
-  test("an unfiltered list asks for the first page only", () => {
-    expect(toDocumentQuery(NO_FILTERS)).toEqual({ page: 1, amount: DOCUMENTS_PAGE_SIZE });
+  test("an unfiltered list asks for the first page of the root", () => {
+    expect(toDocumentQuery(NO_FILTERS)).toEqual({
+      rootOnly: true,
+      page: 1,
+      amount: DOCUMENTS_PAGE_SIZE,
+    });
+  });
+
+  test("an open folder asks for its own documents, not the root's", () => {
+    const query = toDocumentQuery({ ...NO_FILTERS, folder: "f-1" });
+    expect(query.folderId).toBe("f-1");
+    expect(query).not.toHaveProperty("rootOnly");
   });
 
   test("every filter maps to its query parameter", () => {
     expect(
       toDocumentQuery({
+        folder: "f-1",
         search: " offer ",
         relation: "rel-1",
         legalEntity: "le-1",
@@ -31,6 +44,7 @@ describe("toDocumentQuery", () => {
         page: 3,
       })
     ).toEqual({
+      folderId: "f-1",
       search: "offer",
       relationId: "rel-1",
       legalEntityId: "le-1",
@@ -60,6 +74,10 @@ describe("hasActiveDocumentFilter", () => {
     expect(hasActiveDocumentFilter({ ...NO_FILTERS, page: 4 })).toBe(false);
   });
 
+  test("the open folder is no filter", () => {
+    expect(hasActiveDocumentFilter({ ...NO_FILTERS, folder: "f-1" })).toBe(false);
+  });
+
   test("a blank search is no filter", () => {
     expect(hasActiveDocumentFilter({ ...NO_FILTERS, search: "  " })).toBe(false);
   });
@@ -72,5 +90,20 @@ describe("hasActiveDocumentFilter", () => {
     ["type", { type: "NDA" as const }],
   ])("a %s narrows the list", (_, filter) => {
     expect(hasActiveDocumentFilter({ ...NO_FILTERS, ...filter })).toBe(true);
+  });
+});
+
+describe("hasPopoverDocumentFilter", () => {
+  test("a search or a folder is no popover filter", () => {
+    expect(hasPopoverDocumentFilter({ ...NO_FILTERS, search: "offer", folder: "f-1" })).toBe(false);
+  });
+
+  test.each([
+    ["relation", { relation: "rel-1" }],
+    ["legal entity", { legalEntity: "le-1" }],
+    ["language", { language: "TR" as const }],
+    ["type", { type: "NDA" as const }],
+  ])("a %s is a popover filter", (_, filter) => {
+    expect(hasPopoverDocumentFilter({ ...NO_FILTERS, ...filter })).toBe(true);
   });
 });
