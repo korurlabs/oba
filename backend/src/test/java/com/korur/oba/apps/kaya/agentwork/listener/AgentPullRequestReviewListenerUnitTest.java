@@ -6,9 +6,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.NullSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -20,7 +17,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -73,41 +69,30 @@ class AgentPullRequestReviewListenerUnitTest {
                 loggingService);
     }
 
-    /** A delivery of the action for a pull request into the given base, with the given draft flag. */
-    private GithubPullRequestEvent pullRequest(String action, String baseRef, Boolean draft) {
-        return new GithubPullRequestEvent(context(organizationId, action), NUMBER, HEAD_SHA, "feat/loop", baseRef,
-                AUTHOR_LOGIN, false, null, "main", draft, "MEMBER", REPOSITORY);
-    }
-
-    /** An opened, ready pull request into the default branch whose head branch lives in the given repository. */
-    private GithubPullRequestEvent pullRequestWithHeadIn(String headRepository) {
+    /** An opened, ready pull request into the default branch whose head branch lives in the repository itself. */
+    private GithubPullRequestEvent anOpenedPullRequest() {
         return new GithubPullRequestEvent(context(organizationId, "opened"), NUMBER, HEAD_SHA, "feat/loop", "main",
-                AUTHOR_LOGIN, false, null, "main", false, "MEMBER", headRepository);
-    }
-
-    /** The repository is listed and the author is an active member. */
-    private void listedRepositoryOfAnActiveMember() {
-        when(agentReviewValidator.isRepositoryListed(REPOSITORY)).thenReturn(true);
-        when(agentReviewValidator.isAuthorAnActiveMember(AUTHOR_LOGIN, "MEMBER", organizationId)).thenReturn(true);
+                AUTHOR_LOGIN, false, null, "main", false, "MEMBER", REPOSITORY);
     }
 
     @Nested
     @DisplayName("Asking the reviewer agent to review a pull request")
     class OnPullRequest {
 
-        /** Each of these actions brings a head the reviewer agent has not reviewed yet. */
-        @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"opened", "synchronize", "ready_for_review", "reopened"})
-        @DisplayName("A ready pull request into the default branch of a listed repository by a member fires a review")
-        void reviewableAction_firesTheReviewerWithTheHead(String action) {
-            // Arrange: the repository is listed, the author is a member, and the routine starts.
-            listedRepositoryOfAnActiveMember();
+        /** A delivery the reviewer agent's review can count for asks the reviewer to review the delivered head. */
+        @Test
+        @DisplayName("A delivery that wants a review fires the reviewer's routine once with the repository, the number "
+                + "and the head")
+        void reviewWanted_firesTheReviewerWithTheHead() {
+            // Arrange: the delivery wants a review from the configured reviewer agent, and the routine starts.
+            GithubPullRequestEvent delivery = anOpenedPullRequest();
+            when(agentReviewValidator.isPullRequestReviewWanted(delivery, reviewerAgentUserId)).thenReturn(true);
             when(agentRoutineService.fire(eq(organizationId), eq(reviewerAgentUserId), anyString()))
                     .thenReturn(Optional.of(new RoutineFireResult(RoutineFireStatus.FIRED, 200, "session_01AbC",
                             "https://claude.ai/code/session_01AbC")));
 
             // Act: the delivery arrives.
-            listener.onPullRequest(pullRequest(action, "main", false));
+            listener.onPullRequest(delivery);
 
             // Assert: the reviewer's routine was fired once with exactly the repository, the number and the head.
             ArgumentCaptor<String> fireText = ArgumentCaptor.forClass(String.class);
@@ -117,105 +102,32 @@ class AgentPullRequestReviewListenerUnitTest {
                     "number", NUMBER, "headSha", HEAD_SHA));
         }
 
-        /** A draft is not ready for a review; ready_for_review asks for one when it is. */
+        /** A delivery the review could not count for, or one with nobody to review it, uses up no fire. */
         @Test
-        @DisplayName("A draft pull request fires nothing")
-        void draft_firesNothing() {
-            // Act: a draft is opened.
-            listener.onPullRequest(pullRequest("opened", "main", true));
+        @DisplayName("A delivery that wants no review fires nothing")
+        void reviewNotWanted_firesNothing() {
+            // Arrange: the delivery wants no review.
+            GithubPullRequestEvent delivery = anOpenedPullRequest();
+            when(agentReviewValidator.isPullRequestReviewWanted(delivery, reviewerAgentUserId)).thenReturn(false);
 
-            // Assert: nothing was looked up or fired.
-            verifyNoInteractions(agentReviewValidator, agentRoutineService);
+            // Act: the delivery arrives.
+            listener.onPullRequest(delivery);
+
+            // Assert: nothing was fired.
+            verifyNoInteractions(agentRoutineService);
         }
 
-        /** Nothing says a pull request without the draft flag is ready, so it is not reviewed. */
+        /** The validator is asked with no reviewer agent when none is configured, so it can say nobody is asked. */
         @Test
-        @DisplayName("A pull request without a draft flag fires nothing")
-        void unknownDraftState_firesNothing() {
-            // Act: a pull request without the flag is opened.
-            listener.onPullRequest(pullRequest("opened", "main", null));
-
-            // Assert: nothing was looked up or fired.
-            verifyNoInteractions(agentReviewValidator, agentRoutineService);
-        }
-
-        /** Only the default branch's rules make the approval count. */
-        @Test
-        @DisplayName("A pull request into another branch fires nothing")
-        void anotherBase_firesNothing() {
-            // Act: a pull request into a release branch is opened.
-            listener.onPullRequest(pullRequest("opened", "release/1.0", false));
-
-            // Assert: nothing was looked up or fired.
-            verifyNoInteractions(agentReviewValidator, agentRoutineService);
-        }
-
-        /** A fork owner's pushes must not use up the reviewer's hourly fires; a deleted fork names no repository. */
-        @ParameterizedTest(name = "head in {0}")
-        @NullSource
-        @ValueSource(strings = {"outsider/loop-it"})
-        @DisplayName("A pull request whose head lives in a fork, or in a deleted fork, fires nothing")
-        void headInAnotherRepository_firesNothing(String headRepository) {
-            // Act: a pull request from a fork is opened.
-            listener.onPullRequest(pullRequestWithHeadIn(headRepository));
-
-            // Assert: nothing was looked up or fired.
-            verifyNoInteractions(agentReviewValidator, agentRoutineService);
-        }
-
-        /** A closed pull request brings no head to review. */
-        @Test
-        @DisplayName("A closed pull request fires nothing")
-        void closedAction_firesNothing() {
-            // Act: a pull request is closed.
-            listener.onPullRequest(pullRequest("closed", "main", false));
-
-            // Assert: nothing was looked up or fired.
-            verifyNoInteractions(agentReviewValidator, agentRoutineService);
-        }
-
-        /** Without a configured reviewer there is nobody to ask, which is logged at debug only. */
-        @Test
-        @DisplayName("Without a configured reviewer agent nothing fires and the skip is logged at debug")
-        void noReviewerConfigured_firesNothing() {
-            // Arrange: no reviewer agent is configured.
+        @DisplayName("Without a configured reviewer agent the validator is asked without one and nothing fires")
+        void noReviewerConfigured_asksTheValidatorWithoutOneAndFiresNothing() {
+            // Arrange: no reviewer agent is configured, and the delivery then wants no review.
             properties.setAgentUserId(null);
+            GithubPullRequestEvent delivery = anOpenedPullRequest();
+            when(agentReviewValidator.isPullRequestReviewWanted(delivery, null)).thenReturn(false);
 
-            // Act: a pull request is opened.
-            listener.onPullRequest(pullRequest("opened", "main", false));
-
-            // Assert: nothing was fired, and the skip was logged at debug.
-            verifyNoInteractions(agentRoutineService);
-            verify(loggingService).debug(any(), eq(LogLayer.HANDLER),
-                    eq(AgentPullRequestReviewListenerLogConstant.REVIEW_SKIPPED_NO_REVIEWER), any(), any(), any());
-        }
-
-        /** The reviewer agent reviews only the repositories on its list. */
-        @Test
-        @DisplayName("A pull request in a repository off the review list fires nothing")
-        void unlistedRepository_firesNothing() {
-            // Arrange: the repository is not listed.
-            when(agentReviewValidator.isRepositoryListed(REPOSITORY)).thenReturn(false);
-
-            // Act: a pull request is opened.
-            listener.onPullRequest(pullRequest("opened", "main", false));
-
-            // Assert: the author was not looked up and nothing was fired.
-            verify(agentReviewValidator, never()).isAuthorAnActiveMember(any(), any(), any());
-            verifyNoInteractions(agentRoutineService);
-        }
-
-        /** A review is public text in the reviewer account's name, so an outsider's pull request gets none. */
-        @Test
-        @DisplayName("A pull request whose author is no active member fires nothing")
-        void nonMemberAuthor_firesNothing() {
-            // Arrange: the repository is listed, but the author is no active member.
-            when(agentReviewValidator.isRepositoryListed(REPOSITORY)).thenReturn(true);
-            when(agentReviewValidator.isAuthorAnActiveMember(AUTHOR_LOGIN, "MEMBER", organizationId))
-                    .thenReturn(false);
-
-            // Act: a pull request is opened.
-            listener.onPullRequest(pullRequest("opened", "main", false));
+            // Act: the delivery arrives.
+            listener.onPullRequest(delivery);
 
             // Assert: nothing was fired.
             verifyNoInteractions(agentRoutineService);
@@ -225,13 +137,14 @@ class AgentPullRequestReviewListenerUnitTest {
         @Test
         @DisplayName("A reviewer without a usable routine is logged at debug")
         void noRoutine_logsAtDebug() {
-            // Arrange: the delivery passes every check, but the reviewer has no usable routine.
-            listedRepositoryOfAnActiveMember();
+            // Arrange: the delivery wants a review, but the reviewer has no usable routine.
+            GithubPullRequestEvent delivery = anOpenedPullRequest();
+            when(agentReviewValidator.isPullRequestReviewWanted(delivery, reviewerAgentUserId)).thenReturn(true);
             when(agentRoutineService.fire(eq(organizationId), eq(reviewerAgentUserId), anyString()))
                     .thenReturn(Optional.empty());
 
-            // Act: a pull request is opened.
-            listener.onPullRequest(pullRequest("opened", "main", false));
+            // Act: the delivery arrives.
+            listener.onPullRequest(delivery);
 
             // Assert: the skip was logged at debug, and nothing else was logged.
             verify(loggingService).debug(any(), eq(LogLayer.HANDLER),
@@ -244,13 +157,14 @@ class AgentPullRequestReviewListenerUnitTest {
         @Test
         @DisplayName("A fire the vendor did not start is logged at error with its status")
         void fireNotStarted_logsAtErrorWithTheStatus() {
-            // Arrange: the delivery passes every check, but the vendor rate-limits the fire.
-            listedRepositoryOfAnActiveMember();
+            // Arrange: the delivery wants a review, but the vendor rate-limits the fire.
+            GithubPullRequestEvent delivery = anOpenedPullRequest();
+            when(agentReviewValidator.isPullRequestReviewWanted(delivery, reviewerAgentUserId)).thenReturn(true);
             when(agentRoutineService.fire(eq(organizationId), eq(reviewerAgentUserId), anyString()))
                     .thenReturn(Optional.of(new RoutineFireResult(RoutineFireStatus.RATE_LIMITED, 429, null, null)));
 
-            // Act: a pull request is opened.
-            listener.onPullRequest(pullRequest("opened", "main", false));
+            // Act: the delivery arrives.
+            listener.onPullRequest(delivery);
 
             // Assert: the error names the status.
             verify(loggingService).error(any(), eq(LogLayer.HANDLER),

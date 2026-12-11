@@ -10,8 +10,6 @@ public final class AgentPullRequestReviewListenerLogConstant {
     private AgentPullRequestReviewListenerLogConstant() {
     }
 
-    public static final String REVIEW_SKIPPED_NO_REVIEWER =
-            "No pull request review asked: no reviewer agent is configured. deliveryId={}, repository={}, number={}";
     public static final String REVIEW_SKIPPED_NO_ROUTINE =
             "No pull request review asked: the reviewer agent has no usable routine. deliveryId={}, agentUserId={}, "
                     + "repository={}, number={}";

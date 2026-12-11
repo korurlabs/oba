@@ -35,6 +35,8 @@ import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
+import com.korur.oba.connect.github.dto.event.GithubDeliveryContext;
+import com.korur.oba.connect.github.dto.event.GithubPullRequestEvent;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
@@ -125,6 +127,19 @@ class AgentReviewValidatorUnitTest {
     private static AgentPullRequest anAgentPullRequestAt(String recordedHeadSha) {
         return AgentPullRequest.builder().repositoryFullName(REPOSITORY).number(NUMBER).headSha(recordedHeadSha)
                 .build();
+    }
+
+    /** A pull request delivery of the action in the repository, opened by the author's login as a MEMBER. */
+    private GithubPullRequestEvent aDelivery(String action, String repository, String baseRef, Boolean draft,
+                                             String headRepository) {
+        return new GithubPullRequestEvent(new GithubDeliveryContext(organizationId, "delivery-1", action, repository,
+                AUTHOR_LOGIN, "User"), NUMBER, HEAD_SHA, "feat/x", baseRef, AUTHOR_LOGIN, false, null, "main", draft,
+                "MEMBER", headRepository);
+    }
+
+    /** A delivery of the action for a ready pull request into main, the default branch, from the same repository. */
+    private GithubPullRequestEvent aReadyDelivery(String action) {
+        return aDelivery(action, REPOSITORY, "main", false, REPOSITORY);
     }
 
     /** A membership holding the author's GitHub login. */
@@ -272,6 +287,14 @@ class AgentReviewValidatorUnitTest {
         void notListed_isFalse() {
             // Act and Assert: another repository is not on the list.
             assertThat(validator.isRepositoryListed("korurlabs/other")).isFalse();
+        }
+
+        /** A plan that names no repository any more is on no list, so no reviewer is asked for it. */
+        @Test
+        @DisplayName("No repository is not listed")
+        void noRepository_isFalse() {
+            // Act and Assert: a missing repository is not on the list.
+            assertThat(validator.isRepositoryListed(null)).isFalse();
         }
     }
 
@@ -511,6 +534,123 @@ class AgentReviewValidatorUnitTest {
 
             // Assert: no member was looked up.
             verifyNoInteractions(organizationMemberQueryService);
+        }
+    }
+
+    @Nested
+    @DisplayName("Telling whether a pull request delivery wants the reviewer agent's review")
+    class IsPullRequestReviewWanted {
+
+        /** Each of these actions brings a head the reviewer agent has not reviewed yet. */
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"opened", "synchronize", "ready_for_review", "reopened"})
+        @DisplayName("A ready pull request into the default branch of a listed repository by an active member wants a "
+                + "review")
+        void readyPullRequestOfAnActiveMember_wantsAReview(String action) {
+            // Arrange: the author's login is on an active membership.
+            when(organizationMemberQueryService.findMemberByGithubLogin(organizationId, AUTHOR_LOGIN))
+                    .thenReturn(Optional.of(member(OrganizationMemberRole.MEMBER, OrganizationMemberStatus.ACTIVE)));
+
+            // Act and Assert: the delivery wants a review.
+            assertThat(validator.isPullRequestReviewWanted(aReadyDelivery(action), reviewerAgentId)).isTrue();
+        }
+
+        /** A closed pull request brings no head to review. */
+        @Test
+        @DisplayName("A closed pull request wants no review, without a member lookup")
+        void closedAction_wantsNoReview() {
+            // Act and Assert: the closing delivery wants no review.
+            assertThat(validator.isPullRequestReviewWanted(aReadyDelivery("closed"), reviewerAgentId)).isFalse();
+
+            // Assert: no member was looked up.
+            verifyNoInteractions(organizationMemberQueryService);
+        }
+
+        /** A draft is not ready; ready_for_review asks for a review when it is. */
+        @Test
+        @DisplayName("A draft pull request wants no review, without a member lookup")
+        void draft_wantsNoReview() {
+            // Act and Assert: an opened draft wants no review.
+            assertThat(validator.isPullRequestReviewWanted(aDelivery("opened", REPOSITORY, "main", true, REPOSITORY),
+                    reviewerAgentId)).isFalse();
+
+            // Assert: no member was looked up.
+            verifyNoInteractions(organizationMemberQueryService);
+        }
+
+        /** Nothing says a pull request without the draft flag is ready, so it counts as a draft. */
+        @Test
+        @DisplayName("A pull request without a draft flag wants no review, without a member lookup")
+        void unknownDraftState_wantsNoReview() {
+            // Act and Assert: a pull request opened without the flag wants no review.
+            assertThat(validator.isPullRequestReviewWanted(aDelivery("opened", REPOSITORY, "main", null, REPOSITORY),
+                    reviewerAgentId)).isFalse();
+
+            // Assert: no member was looked up.
+            verifyNoInteractions(organizationMemberQueryService);
+        }
+
+        /** Only the default branch's rules make the approval count. */
+        @Test
+        @DisplayName("A pull request into another branch wants no review, without a member lookup")
+        void anotherBase_wantsNoReview() {
+            // Act and Assert: a pull request into a release branch wants no review.
+            assertThat(validator.isPullRequestReviewWanted(
+                    aDelivery("opened", REPOSITORY, "release/1.0", false, REPOSITORY), reviewerAgentId)).isFalse();
+
+            // Assert: no member was looked up.
+            verifyNoInteractions(organizationMemberQueryService);
+        }
+
+        /** A fork owner's pushes must not use up the reviewer's hourly fires; a deleted fork names no repository. */
+        @ParameterizedTest(name = "head in {0}")
+        @NullSource
+        @ValueSource(strings = {"outsider/oba"})
+        @DisplayName("A pull request whose head lives in a fork, or in a deleted fork, wants no review, without a "
+                + "member lookup")
+        void headInAnotherRepository_wantsNoReview(String headRepository) {
+            // Act and Assert: a pull request from a fork wants no review.
+            assertThat(validator.isPullRequestReviewWanted(
+                    aDelivery("opened", REPOSITORY, "main", false, headRepository), reviewerAgentId)).isFalse();
+
+            // Assert: no member was looked up.
+            verifyNoInteractions(organizationMemberQueryService);
+        }
+
+        /** Without a configured reviewer agent there is nobody to ask. */
+        @Test
+        @DisplayName("Without a configured reviewer agent no review is wanted, without a member lookup")
+        void noReviewerConfigured_wantsNoReview() {
+            // Act and Assert: with no reviewer agent, the delivery wants no review.
+            assertThat(validator.isPullRequestReviewWanted(aReadyDelivery("opened"), null)).isFalse();
+
+            // Assert: no member was looked up.
+            verifyNoInteractions(organizationMemberQueryService);
+        }
+
+        /** The reviewer agent reviews only the repositories on its list. */
+        @Test
+        @DisplayName("A pull request in a repository off the review list wants no review, without a member lookup")
+        void unlistedRepository_wantsNoReview() {
+            // Act and Assert: a pull request in another repository wants no review.
+            assertThat(validator.isPullRequestReviewWanted(
+                    aDelivery("opened", "korurlabs/other", "main", false, "korurlabs/other"), reviewerAgentId))
+                    .isFalse();
+
+            // Assert: no member was looked up.
+            verifyNoInteractions(organizationMemberQueryService);
+        }
+
+        /** A review is public text in the reviewer account's name, so an outsider's pull request gets none. */
+        @Test
+        @DisplayName("A pull request whose author is no active member wants no review")
+        void nonMemberAuthor_wantsNoReview() {
+            // Arrange: no membership holds the author's login.
+            when(organizationMemberQueryService.findMemberByGithubLogin(organizationId, AUTHOR_LOGIN))
+                    .thenReturn(Optional.empty());
+
+            // Act and Assert: the delivery wants no review.
+            assertThat(validator.isPullRequestReviewWanted(aReadyDelivery("opened"), reviewerAgentId)).isFalse();
         }
     }
 

@@ -125,17 +125,18 @@ class AgentPlanSubmittedListenerUnitTest {
         }
 
         @Test
-        @DisplayName("A plan that names no repository any more fires nothing and the review list is not checked")
+        @DisplayName("A plan that names no repository any more fires nothing and its ticket is not read")
         void noRepository_firesNothing() {
-            // Arrange: a configured reviewer agent, and a plan removed since with its repository.
+            // Arrange: a configured reviewer agent, and a plan removed since with its repository, which is on no list.
             agentReviewProperties.setAgentUserId(reviewerAgentUserId);
             when(planQueryService.findAgentPlanRepository(organizationId, planId)).thenReturn(null);
+            when(agentReviewValidator.isRepositoryListed(null)).thenReturn(false);
 
             // Act: the new version has committed.
             listener.onAgentPlanSubmitted(new AgentPlanSubmittedEvent(organizationId, ticketId, planId, versionId));
 
-            // Assert: the list is not checked, and no routine is fired and no ticket is read.
-            verifyNoInteractions(agentReviewValidator, agentRoutineService, agentTicketReader);
+            // Assert: no routine is fired and no ticket is read.
+            verifyNoInteractions(agentRoutineService, agentTicketReader);
         }
 
         @Test

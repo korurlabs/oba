@@ -98,7 +98,7 @@ public class AgentPlanSubmittedListener {
         // The reviewer agent decides plans only for the repositories whose pull requests it reviews; a plan for any
         // other repository, or one that names none any more, waits for an admin.
         String repository = planQueryService.findAgentPlanRepository(event.organizationId(), event.planId());
-        if (repository == null || !agentReviewValidator.isRepositoryListed(repository)) {
+        if (!agentReviewValidator.isRepositoryListed(repository)) {
             loggingService.debug(LOG_PREFIX, LogLayer.HANDLER,
                     AgentRunListenerLogConstant.PLAN_REVIEW_SKIPPED_REPOSITORY_NOT_LISTED, event.planId(),
                     event.versionId(), repository);

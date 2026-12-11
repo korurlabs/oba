@@ -20,6 +20,8 @@ import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
+import com.korur.oba.connect.github.dto.event.GithubDeliveryContext;
+import com.korur.oba.connect.github.dto.event.GithubPullRequestEvent;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
@@ -47,9 +49,10 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * organization, which only an administrator of that organization sets, and on GitHub's author association.
  *
  * Every refusal here answers a request the agent may not make, an expected 4xx and no server fault, so it is
- * logged at warn. An auto-merge withheld after a posted approval is no refusal and is logged at info. A blank
- * token of the reviewer account is a server fault and is logged at error, the same way the pull request approvals
- * log a missing key of their GitHub App.
+ * logged at warn. An auto-merge withheld after a posted approval is no refusal and is logged at info. A webhook
+ * delivery that asks for no review has nobody to answer, so it is refused nothing, and only a missing reviewer agent
+ * is logged, at debug. A blank token of the reviewer account is a server fault and is logged at error, the same way
+ * the pull request approvals log a missing key of their GitHub App.
  */
 @Component
 @RequiredArgsConstructor
@@ -121,10 +124,14 @@ public class AgentReviewValidator {
      * A webhook delivery and a new version of an agent's plan use it to decide whether to ask the reviewer agent at
      * all, where a refusal would have nobody to answer.
      *
-     * @param repository the repository as "owner/name"
-     * @return true when the reviewer agent may review the repository
+     * @param repository the repository as "owner/name", null when a plan names none any more
+     * @return true when the reviewer agent may review the repository; false for a null repository
      */
     public boolean isRepositoryListed(String repository) {
+        // A plan that names no repository any more is on no list.
+        if (repository == null) {
+            return false;
+        }
         return findListedSpelling(repository) != null;
     }
 
@@ -264,6 +271,53 @@ public class AgentReviewValidator {
     }
 
     /**
+     * Tells whether a GitHub pull request delivery brings a head the reviewer agent should review, so the reviewer
+     * agent spends its fires only on pull requests its review can count for. The checks that need no lookup run
+     * first, so most deliveries never reach the member lookup. A delivery has nobody to answer, so nothing is refused
+     * here.
+     *
+     * @param event               the delivery
+     * @param reviewerAgentUserId the reviewer agent configured for this server, null when none is
+     * @return true when the action brings a head to review, the pull request is no draft, it merges into the default
+     *         branch, its head branch lives in the same repository, a reviewer agent is configured, the repository is
+     *         in the review list, and its author is an active member by {@link #isAuthorAnActiveMember}
+     */
+    public boolean isPullRequestReviewWanted(GithubPullRequestEvent event, UUID reviewerAgentUserId) {
+        GithubDeliveryContext context = event.context();
+        // Only a new pull request, a push, a reopened one or one that left draft brings a head to review.
+        if (!AgentReviewConstant.PULL_REQUEST_REVIEW_ACTIONS.contains(context.action())) {
+            return false;
+        }
+        // A draft is not ready; GitHub sends ready_for_review when it is. A delivery without the flag counts as a
+        // draft, because nothing says it is ready.
+        if (!Boolean.FALSE.equals(event.draft())) {
+            return false;
+        }
+        // Only a merge into the default branch ships, and that branch's rules are the ones the approval counts for.
+        if (!isMergingIntoTheDefaultBranch(event.baseRef(), event.defaultBranch())) {
+            return false;
+        }
+        // A fork owner's pushes would otherwise fire the reviewer and use up its hourly fires, so only a head in the
+        // base repository is reviewed. A deleted fork names no head repository and counts as another one.
+        if (event.headRepository() == null || !event.headRepository().equalsIgnoreCase(context.repositoryFullName())) {
+            return false;
+        }
+        // Without a configured reviewer agent there is nobody to ask.
+        if (reviewerAgentUserId == null) {
+            loggingService.debug(LOG_PREFIX, LogLayer.VALIDATOR,
+                    AgentReviewExceptionLogConstant.REVIEW_SKIPPED_NO_REVIEWER, context.deliveryId(),
+                    context.repositoryFullName(), event.number());
+            return false;
+        }
+        // The reviewer agent reviews only the repositories on the review list.
+        if (!isRepositoryListed(context.repositoryFullName())) {
+            return false;
+        }
+        // A review is public text in the reviewer account's name, so only an active member's pull request gets one.
+        return isAuthorAnActiveMember(event.authorLogin(), event.authorAssociation(), context.organizationId());
+    }
+
+    /**
      * Tells whether an approved pull request an agent run opened may be handed to GitHub's auto-merge, so the merge
      * queue merges it without a person.
      *
@@ -328,7 +382,7 @@ public class AgentReviewValidator {
             return false;
         }
         // Only a merge into the default branch ships; a branch GitHub did not name counts as another branch.
-        if (pullRequest.defaultBranch() == null || !pullRequest.defaultBranch().equals(pullRequest.baseRef())) {
+        if (!isMergingIntoTheDefaultBranch(pullRequest.baseRef(), pullRequest.defaultBranch())) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
                     AgentReviewExceptionLogConstant.AUTO_MERGE_BASE_NOT_DEFAULT_BRANCH, repository,
                     pullRequest.number(), pullRequest.baseRef(), pullRequest.defaultBranch());
@@ -346,6 +400,14 @@ public class AgentReviewValidator {
             return false;
         }
         return true;
+    }
+
+    /**
+     * Tells whether a pull request merges into its repository's default branch, the only merge that ships. A default
+     * branch GitHub did not name counts as another branch.
+     */
+    private static boolean isMergingIntoTheDefaultBranch(String baseRef, String defaultBranch) {
+        return defaultBranch != null && defaultBranch.equals(baseRef);
     }
 
     /**
