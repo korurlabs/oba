@@ -134,6 +134,16 @@ public class AllTicketQueryRequest extends QuerySortRequest {
     private UUID controlId;
 
     /**
+     * Filter tickets by the vulnerability they fix, so the remediation work of one
+     * vulnerability can be listed. Every matching ticket, sub-tickets included, is listed
+     * on its own row.
+     * Null means no vulnerability filter applied.
+     */
+    @Schema(description = "Filter tickets by the identifier of the vulnerability they fix (sub-tickets included, "
+            + "each on its own row)", example = "5b2e7c9a-1d3f-4a6b-8c0d-2e4f6a8b0c1d")
+    private UUID vulnerabilityId;
+
+    /**
      * Filter tickets by label identifiers.
      * Null means no label filter applied.
      */
