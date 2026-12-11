@@ -13,9 +13,12 @@ uploaded yet; SENT counts the mails it was attached to.
 
 Every filter is optional: --relation, --legal-entity, --type (PROPOSAL, NDA, TERMS, CONTRACT,
 REPORT, SERVICE_SHEET, PRESENTATION, OTHER; case ignored, service-sheet works too), --language
-(nl, tr, en, or us for English) and --search (part of the title, case ignored).
+(nl, tr, en, or us for English), --search (part of the title, case ignored) and --folder (the
+documents filed directly in that folder, or with root those in no folder; without it the list
+holds every document, whatever its folder).
 
   oba document list --relation <relationId>
+  oba document list --folder root
   oba document list --type contract --language nl`
 
 func newDocumentListCmd() *cobra.Command {
@@ -46,5 +49,6 @@ func newDocumentListCmd() *cobra.Command {
 	fl.StringVar(&query.Type, "type", "", "only documents of this type")
 	fl.StringVar(&query.Language, "language", "", "only documents in this language: nl, tr, en or us")
 	fl.StringVar(&query.Search, "search", "", "only documents whose title contains this text")
+	fl.StringVar(&query.Folder, "folder", "", "only the documents filed directly in this folder ID, or root for those in none")
 	return cmd
 }
