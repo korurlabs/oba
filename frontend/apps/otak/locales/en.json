@@ -679,7 +679,9 @@
       "newFolder": "New folder",
       "actions": {
         "menu": "Actions for {name}",
-        "rename": "Rename"
+        "rename": "Rename",
+        "move": "Move",
+        "moveToFolder": "Move to folder"
       },
       "toast": {
         "created": "Folder created",
@@ -704,6 +706,16 @@
           "nameMax": "Name must be at most 100 characters",
           "nameSlash": "Name may not contain / or \\"
         }
+      },
+      "picker": {
+        "title": "Move {name}",
+        "folderDescription": "Pick the folder it moves into. Its subfolders and documents move along.",
+        "documentDescription": "Pick the folder the document is filed in.",
+        "label": "Destination folder",
+        "current": "Current location",
+        "confirm": "Move here",
+        "loading": "Loading folders...",
+        "loadError": "The folders could not be loaded"
       }
     }
   },

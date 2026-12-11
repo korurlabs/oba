@@ -679,7 +679,9 @@
       "newFolder": "Nieuwe map",
       "actions": {
         "menu": "Acties voor {name}",
-        "rename": "Naam wijzigen"
+        "rename": "Naam wijzigen",
+        "move": "Verplaatsen",
+        "moveToFolder": "Naar map verplaatsen"
       },
       "toast": {
         "created": "Map aangemaakt",
@@ -704,6 +706,16 @@
           "nameMax": "Naam mag maximaal 100 tekens bevatten",
           "nameSlash": "Naam mag geen / of \\ bevatten"
         }
+      },
+      "picker": {
+        "title": "{name} verplaatsen",
+        "folderDescription": "Kies de map waarin deze map komt. De submappen en documenten gaan mee.",
+        "documentDescription": "Kies de map waarin het document wordt opgeborgen.",
+        "label": "Doelmap",
+        "current": "Huidige locatie",
+        "confirm": "Hierheen verplaatsen",
+        "loading": "Mappen laden...",
+        "loadError": "De mappen konden niet worden geladen"
       }
     }
   },

@@ -4,15 +4,19 @@ import { NextIntlClientProvider } from "next-intl";
 import { cleanup, renderLive, type Screen } from "@oba/shared/testing/live-render";
 import en from "@/locales/en.json";
 import type { DocumentFolder } from "../schemas";
+import type { DocumentListItem } from "@/features/documents/schemas";
 import type { FolderFormDialogProps } from "./folder-form-dialog";
+import type { FolderPickerDialogProps } from "./folder-picker-dialog";
 
 // The menu is a Radix portal that needs a browser, so its items render in
-// place and an item is pressed through its onSelect. The folder dialog is a
-// stand-in that keeps the props it was last rendered with.
+// place and an item is pressed through its onSelect. The folder dialog and
+// the picker are stand-ins that keep the props they were last rendered with.
 let dialog: FolderFormDialogProps | null;
+let picker: FolderPickerDialogProps | null;
 
 const actualMenu = { ...(await import("@oba/ui/sky/dropdown-menu")) };
 const actualDialog = { ...(await import("./folder-form-dialog")) };
+const actualPicker = { ...(await import("./folder-picker-dialog")) };
 mock.module("@oba/ui/sky/dropdown-menu", () => ({
   ...actualMenu,
   DropdownMenu: ({ children }: { children: ReactNode }) => <div>{children}</div>,
@@ -29,16 +33,26 @@ mock.module("./folder-form-dialog", () => ({
     return null;
   },
 }));
+mock.module("./folder-picker-dialog", () => ({
+  ...actualPicker,
+  FolderPickerDialog: (props: FolderPickerDialogProps) => {
+    picker = props;
+    return null;
+  },
+}));
 afterAll(() => {
   mock.module("@oba/ui/sky/dropdown-menu", () => actualMenu);
   mock.module("./folder-form-dialog", () => actualDialog);
+  mock.module("./folder-picker-dialog", () => actualPicker);
 });
 afterEach(cleanup);
 beforeEach(() => {
   dialog = null;
+  picker = null;
 });
 
 const { FolderRowActions } = await import("./folder-row-actions");
+const { DocumentRowActions } = await import("./document-row-actions");
 
 const tr = en.documents;
 
@@ -50,21 +64,44 @@ function render(element: ReactNode): Promise<Screen> {
   );
 }
 
+const SALES: DocumentFolder = {
+  id: "f-sales",
+  parentId: null,
+  name: "Sales",
+  documentCount: 2,
+  updatedBy: { id: "user-1", displayName: "Merthan Tukus" },
+  updatedAt: "2026-12-01T09:00:00Z",
+};
+
 describe("FolderRowActions", () => {
   test("Rename opens the folder dialog on that folder", async () => {
-    const folder: DocumentFolder = {
-      id: "f-sales",
-      parentId: null,
-      name: "Sales",
-      documentCount: 2,
-      updatedBy: { id: "user-1", displayName: "Merthan Tukus" },
-      updatedAt: "2026-12-01T09:00:00Z",
-    };
+    const folder = SALES;
     const screen = await render(<FolderRowActions folder={folder} />);
     expect(screen.byAttribute("aria-label", "Actions for Sales")).toHaveLength(1);
 
     await screen.byText(tr.folders.actions.rename)?.click();
 
     expect(dialog).toMatchObject({ open: true, folder });
+  });
+
+  test("Move opens the picker on that folder", async () => {
+    const screen = await render(<FolderRowActions folder={SALES} />);
+    expect(picker).toMatchObject({ open: false });
+
+    await screen.byText(tr.folders.actions.move)?.click();
+
+    expect(picker).toMatchObject({ open: true, target: { kind: "folder", folder: SALES } });
+  });
+});
+
+describe("DocumentRowActions", () => {
+  test("Move to folder opens the picker on that document", async () => {
+    const document = { id: "d-1", title: "Offer 2026", folderId: null } as DocumentListItem;
+    const screen = await render(<DocumentRowActions document={document} />);
+    expect(screen.byAttribute("aria-label", "Actions for Offer 2026")).toHaveLength(1);
+
+    await screen.byText(tr.folders.actions.moveToFolder)?.click();
+
+    expect(picker).toMatchObject({ open: true, target: { kind: "document", document } });
   });
 });

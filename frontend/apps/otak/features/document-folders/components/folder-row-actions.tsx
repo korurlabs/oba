@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { MoreHorizontal, Pencil } from "lucide-react";
+import { FolderInput, MoreHorizontal, Pencil } from "lucide-react";
 import { Button } from "@oba/ui/sky/button";
 import {
   DropdownMenu,
@@ -12,6 +12,7 @@ import {
 } from "@oba/ui/sky/dropdown-menu";
 import type { DocumentFolder } from "../schemas";
 import { FolderFormDialog } from "./folder-form-dialog";
+import { FolderPickerDialog } from "./folder-picker-dialog";
 
 /**
  * The menu of a folder row. React passes events from the menu and the
@@ -21,6 +22,7 @@ import { FolderFormDialog } from "./folder-form-dialog";
 export function FolderRowActions({ folder }: { folder: DocumentFolder }) {
   const t = useTranslations("documents");
   const [renameOpen, setRenameOpen] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
 
   return (
     <div className="flex justify-end" onClick={(event) => event.stopPropagation()}>
@@ -39,9 +41,18 @@ export function FolderRowActions({ folder }: { folder: DocumentFolder }) {
             <Pencil aria-hidden="true" />
             {t("folders.actions.rename")}
           </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setMoveOpen(true)}>
+            <FolderInput aria-hidden="true" />
+            {t("folders.actions.move")}
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <FolderFormDialog open={renameOpen} onOpenChange={setRenameOpen} folder={folder} />
+      <FolderPickerDialog
+        open={moveOpen}
+        onOpenChange={setMoveOpen}
+        target={{ kind: "folder", folder }}
+      />
     </div>
   );
 }
