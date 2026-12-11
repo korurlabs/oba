@@ -98,8 +98,9 @@ public class AgentReviewServiceImpl implements AgentReviewService {
      *
      * Kaya's agent configuration and push guards only post check runs that the branch rules do not require, so the
      * merge queue would merge past them. An approval therefore hands the merge queue only a head that Kaya has read
-     * and none of its guards flagged, and only a pull request into the default branch, the only merge that ships;
-     * {@link AgentReviewValidator#isClearedForAutoMerge} decides that. Any other pull request waits for a person.
+     * and none of its guards flagged, only a pull request into the default branch, the only merge that ships, and
+     * only a pull request small enough to merge without a person; {@link AgentReviewValidator#isClearedForAutoMerge}
+     * decides that. Any other pull request waits for a person.
      * A head Kaya has not checked yet is read on GitHub first through {@link AgentPullRequestService#reconcile},
      * the pass the sweep runs, so an approval that comes before the sweep is not withheld for good.
      *
@@ -127,7 +128,8 @@ public class AgentReviewServiceImpl implements AgentReviewService {
             if (agentPullRequest.isEmpty()) {
                 return AgentReviewAutoMerge.NOT_REQUESTED;
             }
-            // A head Kaya flagged or has not read yet, or a pull request into another branch, waits for a person.
+            // A head Kaya flagged or has not read yet, a pull request into another branch, or a pull request too
+            // large to merge without a person, waits for a person.
             if (!agentReviewValidator.isClearedForAutoMerge(agentPullRequest.get(), pullRequest, request.headSha(),
                     repository)) {
                 return AgentReviewAutoMerge.NOT_REQUESTED;

@@ -13,7 +13,7 @@ import java.time.Instant;
 
 /**
  * A pull request as GET /repos/{owner}/{repo}/pulls and GET /repos/{owner}/{repo}/pulls/{number}
- * return it. The list leaves out some detail fields; of the ones read here only mergeable.
+ * return it. The list leaves out some detail fields; of the ones read here: mergeable, additions and deletions.
  *
  * It is not one of oba's request or response DTOs, so the DTO naming convention's names, such as
  * {Entity}DetailResponse, do not fit it. Like every record in this package, it carries the GithubApi prefix
@@ -38,6 +38,8 @@ import java.time.Instant;
  *                  and null in the detail while GitHub still computes it after a push
  * @param nodeId    GitHub's global node ID of the pull request, which its GraphQL API takes as the pull
  *                  request's ID
+ * @param additions the lines the pull request adds, over every file and whitespace included; null in a list
+ * @param deletions the lines the pull request deletes, counted the same way; null in a list
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record GithubApiPullRequest(
@@ -52,6 +54,8 @@ public record GithubApiPullRequest(
         @JsonProperty("head") GithubApiBranchRef head,
         @JsonProperty("base") GithubApiBranchRef base,
         @JsonProperty("mergeable") Boolean mergeable,
-        @JsonProperty("node_id") String nodeId
+        @JsonProperty("node_id") String nodeId,
+        @JsonProperty("additions") Integer additions,
+        @JsonProperty("deletions") Integer deletions
 ) {
 }

@@ -114,7 +114,7 @@ class AgentRunPullRequestIT extends AbstractAgentRunIT {
                 String.class, build.ticketId());
         doReturn(Optional.of(new GithubPullRequestPayload(number, "Build", GithubPullRequestState.OPEN, "agent-bot",
                 "MEMBER", Instant.parse("2026-11-30T08:00:00Z"), url, branch, "main", headSha, headRepository,
-                null, "main", null)))
+                null, "main", null, null, null)))
                 .when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
     }
 

@@ -37,4 +37,7 @@ public final class AgentReviewExceptionLogConstant {
     public static final String AUTO_MERGE_BASE_NOT_DEFAULT_BRANCH =
             "Auto-merge not requested, the agent pull request does not merge into the default branch: "
                     + "repository={}, number={}, baseRef={}, defaultBranch={}";
+    public static final String AUTO_MERGE_TOO_LARGE =
+            "Auto-merge not requested, the agent pull request changes more lines than may merge without a person, "
+                    + "or GitHub did not count them: repository={}, number={}, additions={}, deletions={}, limit={}";
 }

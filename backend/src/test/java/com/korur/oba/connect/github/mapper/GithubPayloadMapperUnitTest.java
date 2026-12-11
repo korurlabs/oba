@@ -41,7 +41,7 @@ class GithubPayloadMapperUnitTest {
         return new GithubApiPullRequest(379, "Mobile menu", state, draft, mergedAt, UPDATED_AT,
                 new GithubApiUser("ada-dev", "User"), "MEMBER",
                 new GithubApiBranchRef("feature/ACME-241-mobile-menu", "head-sha", repository),
-                new GithubApiBranchRef("main", "base-sha", repository), false, NODE_ID);
+                new GithubApiBranchRef("main", "base-sha", repository), false, NODE_ID, 412, 188);
     }
 
     private GithubApiIssue apiIssue(String state, Boolean draft, GithubApiIssuePullRequest pullRequest) {
@@ -123,7 +123,7 @@ class GithubPayloadMapperUnitTest {
             GithubPullRequestPayload pullRequest = new GithubPullRequestPayload(379, "Mobile menu",
                     GithubPullRequestState.CLOSED, "ada-dev", "MEMBER", UPDATED_AT,
                     "https://github.com/senseylabs/fabrikam/pull/379", "feature/x", "main",
-                    "0123456789abcdef0123456789abcdef01234567", FULL_NAME, null, "main", null);
+                    "0123456789abcdef0123456789abcdef01234567", FULL_NAME, null, "main", null, null, null);
 
             // Act
             GithubPullRequestSummaryPayload result = mapper.toSummaryPayload(pullRequest);
@@ -140,8 +140,9 @@ class GithubPayloadMapperUnitTest {
 
         /**
          * The detail of a draft pull request maps to DRAFT with its branches, head commit, head repository,
-         * the link built from the repository name, and GitHub's mergeable answer, which the sweep reads to
-         * find merge conflicts.
+         * the link built from the repository name, GitHub's mergeable answer, which the sweep reads to
+         * find merge conflicts, and its added and deleted lines, which decide whether an agent's pull request
+         * may merge without a person.
          */
         @Test
         void detailPullRequest_carriesTheBranchesAndTheBuiltLink() {
@@ -160,6 +161,8 @@ class GithubPayloadMapperUnitTest {
             assertThat(result.url()).isEqualTo("https://github.com/senseylabs/fabrikam/pull/379");
             assertThat(result.mergeable()).isFalse();
             assertThat(result.nodeId()).isEqualTo(NODE_ID);
+            assertThat(result.additions()).isEqualTo(412);
+            assertThat(result.deletions()).isEqualTo(188);
         }
 
         @Test
@@ -184,7 +187,8 @@ class GithubPayloadMapperUnitTest {
             GithubApiPullRequest full = apiPullRequest("closed", false, MERGED_AT);
             GithubApiPullRequest pullRequest = new GithubApiPullRequest(full.number(), full.title(), full.state(),
                     full.draft(), full.mergedAt(), full.updatedAt(), full.user(), full.authorAssociation(), full.head(),
-                    new GithubApiBranchRef("main", "base-sha", null), full.mergeable(), full.nodeId());
+                    new GithubApiBranchRef("main", "base-sha", null), full.mergeable(), full.nodeId(),
+                    full.additions(), full.deletions());
 
             // Act: map its detail.
             GithubPullRequestPayload pullRequestDetail = mapper.toPullRequestPayload(pullRequest, FULL_NAME);

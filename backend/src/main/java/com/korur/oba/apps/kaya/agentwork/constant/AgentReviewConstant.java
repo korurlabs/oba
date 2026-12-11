@@ -10,8 +10,9 @@ import java.util.Set;
 // 4. Internal
 
 /**
- * Constants of the reviews of the reviewer agent: the request limits of its pull request reviews, the configuration
- * prefix, the fire texts that ask for a plan or a pull request review, and the field names refusals carry.
+ * Constants of the reviews of the reviewer agent: the request limits of its pull request reviews, the size limit of an
+ * auto-merge, the configuration prefix, the fire texts that ask for a plan or a pull request review, and the field
+ * names refusals carry.
  *
  * Kept final with a private constructor to prevent instantiation or extension.
  */
@@ -40,6 +41,17 @@ public final class AgentReviewConstant {
     public static final String REPOSITORY_SIZE_MESSAGE =
             "Repository must be at most " + MAX_REPOSITORY_LENGTH + " characters";
     public static final String BODY_SIZE_MESSAGE = "Body must be at most " + MAX_BODY_LENGTH + " characters";
+
+    // ── Auto-merge ──────────────────────────────────────────────────────────
+
+    /**
+     * Most added plus deleted lines an approved agent pull request may have to be handed to GitHub's auto-merge.
+     *
+     * The team keeps a pull request reviewable at 600 changed lines. A person's pull request may be larger, but an
+     * agent's pull request merges without a person only when it is that small. GitHub's count includes whitespace
+     * and every file, so it is stricter than a count that leaves those out.
+     */
+    public static final int AUTO_MERGE_MAX_CHANGED_LINES = 600;
 
     // ── Configuration ───────────────────────────────────────────────────────
 

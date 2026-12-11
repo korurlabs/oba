@@ -119,6 +119,8 @@ public interface GithubPayloadMapper {
     @Mapping(target = "mergeable", source = "pullRequest.mergeable")
     @Mapping(target = "defaultBranch", source = "pullRequest.base.repo.defaultBranch")
     @Mapping(target = "nodeId", source = "pullRequest.nodeId")
+    @Mapping(target = "additions", source = "pullRequest.additions")
+    @Mapping(target = "deletions", source = "pullRequest.deletions")
     GithubPullRequestPayload toPullRequestPayload(GithubApiPullRequest pullRequest, @Context String fullName);
 
     /**

@@ -94,21 +94,30 @@ class AgentReviewValidatorUnitTest {
     private static GithubPullRequestPayload pullRequest(GithubPullRequestState state, String authorLogin) {
         return new GithubPullRequestPayload(NUMBER, "Build", state, authorLogin, "MEMBER",
                 Instant.parse("2026-12-10T08:00:00Z"), "https://github.com/korurlabs/oba/pull/42", "feat/x", "main",
-                HEAD_SHA, REPOSITORY, null, "main", null);
+                HEAD_SHA, REPOSITORY, null, "main", null, null, null);
     }
 
     /** An open pull request as GitHub reports it, opened by the given login with the given association. */
     private static GithubPullRequestPayload pullRequestOpenedBy(String authorLogin, String authorAssociation) {
         return new GithubPullRequestPayload(NUMBER, "Build", GithubPullRequestState.OPEN, authorLogin,
                 authorAssociation, Instant.parse("2026-12-10T08:00:00Z"), "https://github.com/korurlabs/oba/pull/42",
-                "feat/x", "main", HEAD_SHA, REPOSITORY, null, "main", null);
+                "feat/x", "main", HEAD_SHA, REPOSITORY, null, "main", null, null, null);
     }
 
-    /** An open pull request at the head, merging into the base branch of a repository with that default branch. */
+    /**
+     * A small open pull request at the head, merging into the base branch of a repository with that default branch.
+     */
     private static GithubPullRequestPayload pullRequestInto(String baseRef, String defaultBranch) {
         return new GithubPullRequestPayload(NUMBER, "Build", GithubPullRequestState.OPEN, AUTHOR_LOGIN, "MEMBER",
                 Instant.parse("2026-12-10T08:00:00Z"), "https://github.com/korurlabs/oba/pull/42", "feat/x", baseRef,
-                HEAD_SHA, REPOSITORY, null, defaultBranch, null);
+                HEAD_SHA, REPOSITORY, null, defaultBranch, null, 120, 30);
+    }
+
+    /** An open pull request at the head into main, the default branch, with the lines GitHub counted for it. */
+    private static GithubPullRequestPayload pullRequestIntoMainChanging(Integer additions, Integer deletions) {
+        return new GithubPullRequestPayload(NUMBER, "Build", GithubPullRequestState.OPEN, AUTHOR_LOGIN, "MEMBER",
+                Instant.parse("2026-12-10T08:00:00Z"), "https://github.com/korurlabs/oba/pull/42", "feat/x", "main",
+                HEAD_SHA, REPOSITORY, null, "main", null, additions, deletions);
     }
 
     /** The row Kaya keeps for an agent run's pull request, with the head it last read and no guard finding. */
@@ -508,9 +517,13 @@ class AgentReviewValidatorUnitTest {
     @DisplayName("Telling whether an approved agent pull request may go to auto-merge")
     class IsClearedForAutoMerge {
 
-        /** A head Kaya read and none of its guards flagged, into the default branch, may merge without a person. */
+        /**
+         * A small pull request whose head Kaya read and none of its guards flagged, into the default branch, may merge
+         * without a person.
+         */
         @Test
-        @DisplayName("A pull request into the default branch whose approved head Kaya read and did not flag is cleared")
+        @DisplayName("A small pull request into the default branch whose approved head Kaya read and did not flag is "
+                + "cleared")
         void readAndUnflaggedHeadIntoTheDefaultBranch_isCleared() {
             // Arrange: Kaya recorded the approved head, in upper case, and flagged nothing.
             AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA.toUpperCase());
@@ -582,6 +595,42 @@ class AgentReviewValidatorUnitTest {
 
             // Act and Assert: a pull request into main, which is not the default branch, is not cleared.
             assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestInto("main", defaultBranch),
+                    HEAD_SHA, REPOSITORY)).isFalse();
+        }
+
+        /** An agent's pull request as large as the team keeps a pull request reviewable may still merge alone. */
+        @Test
+        @DisplayName("A pull request with exactly 600 added plus deleted lines is cleared")
+        void exactlyTheLineLimit_isCleared() {
+            // Arrange: Kaya read the approved head and flagged nothing.
+            AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
+
+            // Act and Assert: 450 added and 150 deleted lines are cleared.
+            assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestIntoMainChanging(450, 150),
+                    HEAD_SHA, REPOSITORY)).isTrue();
+        }
+
+        /** An agent's pull request larger than the team keeps a pull request reviewable waits for a person. */
+        @Test
+        @DisplayName("A pull request with 601 added plus deleted lines is not cleared")
+        void oneLineOverTheLimit_isNotCleared() {
+            // Arrange: Kaya read the approved head and flagged nothing.
+            AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
+
+            // Act and Assert: 451 added and 150 deleted lines are not cleared.
+            assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestIntoMainChanging(451, 150),
+                    HEAD_SHA, REPOSITORY)).isFalse();
+        }
+
+        /** A size GitHub did not give is unknown, and an unknown size is not small. */
+        @Test
+        @DisplayName("A pull request whose added lines GitHub did not count is not cleared")
+        void addedLinesNotCounted_isNotCleared() {
+            // Arrange: Kaya read the approved head and flagged nothing.
+            AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
+
+            // Act and Assert: a pull request without its added lines is not cleared.
+            assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestIntoMainChanging(null, 150),
                     HEAD_SHA, REPOSITORY)).isFalse();
         }
     }

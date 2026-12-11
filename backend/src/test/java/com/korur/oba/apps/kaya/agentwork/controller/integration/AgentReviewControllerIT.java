@@ -95,7 +95,7 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
     private void stubPullRequest(GithubPullRequestState state, String authorLogin) {
         doReturn(Optional.of(new GithubPullRequestPayload(number, "Build", state, authorLogin, "MEMBER",
                 Instant.parse("2026-12-10T08:00:00Z"), "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number,
-                "feat/x", "main", HEAD_SHA, APPROVAL_REPOSITORY, null, "main", null)))
+                "feat/x", "main", HEAD_SHA, APPROVAL_REPOSITORY, null, "main", null, null, null)))
                 .when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
     }
 

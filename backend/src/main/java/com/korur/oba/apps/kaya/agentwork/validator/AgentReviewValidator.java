@@ -270,7 +270,10 @@ public class AgentReviewValidator {
      * Kaya's agent configuration and push guards only post check runs that the branch rules do not require, so the
      * merge queue would merge past them. An approval must therefore never hand the merge queue a head that Kaya
      * flagged, or a head Kaya has not read yet: such a pull request waits for a person. Only a merge into the
-     * default branch ships, so a pull request into any other branch waits for a person too.
+     * default branch ships, so a pull request into any other branch waits for a person too. An agent's pull request
+     * also merges without a person only while it is as small as the team keeps a pull request reviewable, see
+     * {@link AgentReviewConstant#AUTO_MERGE_MAX_CHANGED_LINES}; a larger one, or one whose size GitHub did not give,
+     * waits for a person.
      *
      * The review is already posted when this is asked, so a withheld auto-merge is no refusal and is logged at info
      * with its reason.
@@ -280,8 +283,9 @@ public class AgentReviewValidator {
      * @param pullRequest      the pull request as read from GitHub before the review was posted
      * @param approvedHeadSha  the head commit the approval was given on
      * @param repository       the repository as the review list spells it
-     * @return true when Kaya read the approved head, none of its guards flagged the pull request, and it merges
-     *         into the default branch
+     * @return true when Kaya read the approved head, none of its guards flagged the pull request, it merges into
+     *         the default branch, and GitHub counted at most {@link AgentReviewConstant#AUTO_MERGE_MAX_CHANGED_LINES}
+     *         added plus deleted lines
      */
     public boolean isClearedForAutoMerge(AgentPullRequest agentPullRequest, GithubPullRequestPayload pullRequest,
                                          String approvedHeadSha, String repository) {
@@ -307,6 +311,17 @@ public class AgentReviewValidator {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
                     AgentReviewExceptionLogConstant.AUTO_MERGE_BASE_NOT_DEFAULT_BRANCH, repository,
                     pullRequest.number(), pullRequest.baseRef(), pullRequest.defaultBranch());
+            return false;
+        }
+        // Only a pull request small enough to review merges without a person; a size GitHub did not give is unknown
+        // and counts as too large.
+        Integer additions = pullRequest.additions();
+        Integer deletions = pullRequest.deletions();
+        if (additions == null || deletions == null
+                || additions + deletions > AgentReviewConstant.AUTO_MERGE_MAX_CHANGED_LINES) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.AUTO_MERGE_TOO_LARGE,
+                    repository, pullRequest.number(), additions, deletions,
+                    AgentReviewConstant.AUTO_MERGE_MAX_CHANGED_LINES);
             return false;
         }
         return true;
