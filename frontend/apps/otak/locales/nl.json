@@ -622,7 +622,11 @@
       "noOtakAccess": "Je hebt geen toegang tot Otak.",
       "forbidden": "Je hebt geen toestemming om dit te doen.",
       "validation": "Controleer de gemarkeerde velden.",
-      "loadHint": "Controleer je verbinding en probeer het opnieuw."
+      "loadHint": "Controleer je verbinding en probeer het opnieuw.",
+      "folderNotFound": "Deze map bestaat niet meer.",
+      "folderNameTaken": "Hier bestaat al een map met deze naam.",
+      "folderNotEmpty": "Deze map bevat nog mappen of documenten. Verplaats of verwijder die eerst.",
+      "folderIntoOwnSubtree": "Een map kan niet naar zichzelf of een van zijn submappen worden verplaatst."
     },
     "detail": {
       "title": "Document",
@@ -661,6 +665,32 @@
       "snapshots": "Verstuurde kopieën ({count})",
       "noSnapshots": "Er is nog geen PDF-kopie van dit document met een mail verstuurd.",
       "mailWithoutOutreach": "Mail zonder outreach"
+    },
+    "folders": {
+      "breadcrumb": "Mappad",
+      "documentCount": "{count, plural, =0 {Geen documenten} one {# document} other {# documenten}}",
+      "empty": "Deze map is leeg",
+      "emptyHint": "In deze map staat nog niets.",
+      "notFoundTitle": "Map niet gevonden",
+      "notFoundDescription": "Deze map bestaat niet of is verwijderd.",
+      "backToRoot": "Terug naar documenten",
+      "toast": {
+        "created": "Map aangemaakt",
+        "renamed": "Map hernoemd",
+        "moved": "Map verplaatst",
+        "deleted": "Map verwijderd",
+        "documentMoved": "Document verplaatst",
+        "saveError": "De map kon niet worden opgeslagen",
+        "moveError": "Het verplaatsen is mislukt",
+        "deleteError": "De map kon niet worden verwijderd"
+      },
+      "form": {
+        "errors": {
+          "nameRequired": "Naam is verplicht",
+          "nameMax": "Naam mag maximaal 100 tekens bevatten",
+          "nameSlash": "Naam mag geen / of \\ bevatten"
+        }
+      }
     }
   },
   "documentTemplates": {
