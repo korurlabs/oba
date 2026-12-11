@@ -12,6 +12,10 @@ describe("documentErrorText", () => {
   test.each([
     ["DOC_NOT_002", "t:errors.notFound"],
     ["DOC_NOT_001", "t:errors.templateNotFound"],
+    ["DOC_NOT_003", "t:errors.folderNotFound"],
+    ["DOC_STA_003", "t:errors.folderNameTaken"],
+    ["DOC_STA_004", "t:errors.folderNotEmpty"],
+    ["DOC_VAL_006", "t:errors.folderIntoOwnSubtree"],
     ["DOC_VAL_001", "t:errors.fileNotHtmlOrPdf"],
     ["DOC_VAL_002", "t:errors.templateOfOtherLegalEntity"],
     ["LGE_NOT_001", "t:errors.legalEntityNotFound"],
@@ -57,6 +61,22 @@ describe("documentFieldErrors", () => {
     expect(documentFieldErrors(apiError("OTK_NOT_001"), t)).toEqual({
       relationId: "t:errors.relationNotFound",
     });
+  });
+
+  test("a folder name a sibling has is shown on the name field", () => {
+    expect(documentFieldErrors(apiError("DOC_STA_003"), t)).toEqual({
+      name: "t:errors.folderNameTaken",
+    });
+  });
+
+  test("a parent inside the folder's own subtree is shown on the parent field", () => {
+    expect(documentFieldErrors(apiError("DOC_VAL_006"), t)).toEqual({
+      parentId: "t:errors.folderIntoOwnSubtree",
+    });
+  });
+
+  test("a folder that is gone names no field", () => {
+    expect(documentFieldErrors(apiError("DOC_NOT_003"), t)).toEqual({});
   });
 
   test("a refused file part is shown on its file field", () => {

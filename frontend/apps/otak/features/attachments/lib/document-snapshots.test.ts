@@ -32,6 +32,7 @@ function document(id: string, ready: boolean): DocumentListItem {
     legalEntityId: "le-1",
     legalEntityShortName: "Korur B.V.",
     templateId: null,
+    folderId: null,
     ready,
     snapshotCount: 0,
     updatedBy: { id: "user-1", displayName: "Merthan Tukus" },
