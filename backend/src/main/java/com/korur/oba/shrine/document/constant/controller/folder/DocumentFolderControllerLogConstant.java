@@ -12,4 +12,6 @@ public final class DocumentFolderControllerLogConstant {
 
     public static final String FOLDER_LIST_REQUEST = "Received request to list document folders";
     public static final String FOLDER_LIST_COMPLETED = "List document folders request completed: {} folders";
+    public static final String FOLDER_CREATE_REQUEST = "Received request to create a document folder under parent {}";
+    public static final String FOLDER_CREATE_COMPLETED = "Create document folder request completed: folder {}";
 }

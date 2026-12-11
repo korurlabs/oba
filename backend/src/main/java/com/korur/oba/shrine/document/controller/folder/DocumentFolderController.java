@@ -3,6 +3,8 @@ package com.korur.oba.shrine.document.controller.folder;
 // 1. Framework-level
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -13,6 +15,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
@@ -30,8 +33,10 @@ import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
 import com.korur.oba.dojo.util.ResponseUtil;
 import com.korur.oba.shrine.document.constant.controller.folder.DocumentFolderControllerLogConstant;
 import com.korur.oba.shrine.document.constant.controller.folder.DocumentFolderControllerResponseConstant;
+import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderCreateRequest;
 import com.korur.oba.shrine.document.dto.response.folder.DocumentFolderResponse;
 import com.korur.oba.shrine.document.service.folder.DocumentFolderQueryService;
+import com.korur.oba.shrine.document.service.folder.DocumentFolderService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
@@ -45,7 +50,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * Otak access, as for the documents themselves. Every lookup is scoped to the checked
  * organization, so a folder of another organization answers 404 like a missing one.
  *
- * Each method only logs, delegates to {@link DocumentFolderQueryService} and wraps the result in
+ * Each method only logs, delegates to {@link DocumentFolderQueryService} or
+ * {@link DocumentFolderService} and wraps the result in
  * a {@link CustomResponse} through {@link ResponseUtil}. Errors are turned into the error response
  * by {@link com.korur.oba.dojo.exception.handler.mvc_layer.GlobalExceptionHandler}.
  *
@@ -60,6 +66,7 @@ public class DocumentFolderController {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DocumentFolderController.class);
 
     private final DocumentFolderQueryService documentFolderQueryService;
+    private final DocumentFolderService documentFolderService;
     private final LoggingService loggingService;
 
     /**
@@ -94,5 +101,46 @@ public class DocumentFolderController {
                 DocumentFolderControllerLogConstant.FOLDER_LIST_COMPLETED, response.size());
 
         return ResponseUtil.ok(DocumentFolderControllerResponseConstant.RESPONSE_FOLDER_LIST_RETRIEVED, response);
+    }
+
+    /**
+     * Creates a folder at the root of the library, or under the given parent.
+     *
+     * @param user           the authenticated user, resolved by {@link GetUser}
+     * @param organizationId the organization from the X-Organization-ID header
+     * @param request        the name and the optional parent
+     * @return 201 with the new {@link DocumentFolderResponse}
+     */
+    @PostMapping
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Create document folder",
+            description = "Creates a folder at the root of the library, or under parentId. The name is trimmed, "
+                    + "1 to 100 characters, without a slash or backslash, and unique among its siblings with "
+                    + "case ignored.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "201", description = "Resource created successfully"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
+            @ApiResponse(responseCode = "403", description = "GUEST role, not a member of the organization, or no "
+                    + "access to Otak"),
+            @ApiResponse(responseCode = "404", description = "Parent folder not found or of another organization "
+                    + "(DOC_NOT_003)"),
+            @ApiResponse(responseCode = "409", description = "A sibling has this name, case ignored (DOC_STA_003)"),
+            @ApiResponse(responseCode = "422", description = "Invalid request body (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<DocumentFolderResponse>> createDocumentFolder(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @RequestBody @Valid DocumentFolderCreateRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DocumentFolderControllerLogConstant.FOLDER_CREATE_REQUEST,
+                request.parentId());
+
+        DocumentFolderResponse response = documentFolderService.create(organizationId, user, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                DocumentFolderControllerLogConstant.FOLDER_CREATE_COMPLETED, response.id());
+
+        return ResponseUtil.created(DocumentFolderControllerResponseConstant.RESPONSE_FOLDER_CREATED, response);
     }
 }
