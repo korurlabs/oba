@@ -102,6 +102,11 @@ public record TicketCreateRequest(
                 nullable = true, example = "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c")
         UUID controlId,
 
+        // Vulnerability the ticket fixes; it must be a live vulnerability of this organization.
+        @Schema(description = "Id of the vulnerability the ticket fixes; it must be a live vulnerability of this "
+                + "organization", nullable = true, example = "5b2e7c9a-1d3f-4a6b-8c0d-2e4f6a8b0c1d")
+        UUID vulnerabilityId,
+
         // Playbook the incident is worked by; only an INCIDENT ticket takes one.
         @Schema(description = "Id of the playbook the incident is worked by; only for type INCIDENT, and it must "
                 + "be a playbook of this organization", nullable = true,
