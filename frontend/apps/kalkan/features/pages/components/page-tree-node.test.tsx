@@ -176,7 +176,7 @@ describe("PageTreeNode plus", () => {
     expect(plus(screen, "Policy")?.attribute("aria-expanded")).toBe("false");
   });
 
-  test("is absent for a guest or any reader without EDIT on the section", async () => {
+  test("is absent for a guest or any reader without EDIT on the space", async () => {
     const screen = await show({ pages: [ROOT], canEdit: false });
     expect(plus(screen, "Policy")).toBeUndefined();
   });
@@ -260,7 +260,7 @@ describe("PageTreeNode plus", () => {
 });
 
 describe("PageTreeNode row", () => {
-  test("a section root links to the section's route with its label", async () => {
+  test("a space root links to the space's route with its label", async () => {
     const screen = await show({ pages: [ROOT] });
     expect(screen.byAttribute("href", "/policies")).not.toHaveLength(0);
     expect(screen.text()).toContain("Policy");

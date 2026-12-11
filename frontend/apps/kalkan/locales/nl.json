@@ -5,38 +5,16 @@
   "sidebar": {
     "language": "Taal",
     "overview": "Overzicht",
-    "groups": {
-      "isms": "ISMS",
-      "technology": "Technologie",
-      "legal": "Juridisch"
-    },
-    "sections": {
-      "isms": "ISMS",
-      "suppliers": "Leverancier",
-      "assets": "Bedrijfsmiddel",
-      "risks": "Risico",
-      "access": "Toegang",
-      "expirations": "Vervaldatum",
-      "controls": "Beheersmaatregel",
-      "policies": "Beleid",
-      "evidence": "Bewijs",
-      "audits": "Audit",
-      "management-reviews": "Directiebeoordeling",
-      "protection": "Bescherming",
-      "infrastructure": "Infrastructuur",
-      "monitoring": "Monitoring",
-      "guides": "Handleiding",
-      "recommendations": "Aanbeveling",
-      "laws": "Wet",
-      "incentives": "Subsidie"
-    },
     "recent": "Recente wijzigingen",
     "trash": "Prullenbak",
     "expand": "Pagina's van {name} tonen",
     "collapse": "Pagina's van {name} verbergen",
     "addChild": "Pagina toevoegen onder {name}",
     "newChildName": "Naam van de nieuwe pagina",
-    "newChildNameMax": "De naam mag hoogstens 200 tekens lang zijn."
+    "newChildNameMax": "De naam mag hoogstens 200 tekens lang zijn.",
+    "spacesLoading": "De ruimtes worden geladen",
+    "spacesLoadError": "De ruimtes konden niet worden geladen.",
+    "spacesEmpty": "Nog geen ruimte om te tonen."
   },
   "errors": {
     "somethingWentWrong": "Er is iets misgegaan",
@@ -61,13 +39,13 @@
     "action": "Open je account"
   },
   "sections": {
-    "loading": "Sectie laden",
-    "loadError": "De sectie kon niet worden geladen",
+    "loading": "Ruimte laden",
+    "loadError": "De ruimte kon niet worden geladen",
     "inTrash": {
-      "title": "Deze sectie ligt in de prullenbak",
-      "description": "Haar pagina is op {date} door {name} verwijderd, met alle pagina's eronder. Herstel haar om de sectie terug te brengen.",
-      "descriptionUnknown": "Haar pagina is op {date} verwijderd, met alle pagina's eronder. Herstel haar om de sectie terug te brengen.",
-      "restore": "Sectie herstellen",
+      "title": "Deze ruimte ligt in de prullenbak",
+      "description": "Haar pagina is op {date} door {name} verwijderd, met alle pagina's eronder. Herstel haar om de ruimte terug te brengen.",
+      "descriptionUnknown": "Haar pagina is op {date} verwijderd, met alle pagina's eronder. Herstel haar om de ruimte terug te brengen.",
+      "restore": "Ruimte herstellen",
       "loadError": "De prullenbak kon niet worden geladen"
     }
   },
@@ -112,11 +90,13 @@
   },
   "overview": {
     "title": "Overzicht",
-    "subtitle": "De secties van je compliancewiki en wat het laatst is gewijzigd.",
-    "loading": "De secties worden geladen",
-    "loadError": "De secties konden niet worden geladen",
-    "sectionsLabel": "Secties",
+    "subtitle": "De ruimtes van je compliancewiki en wat het laatst is gewijzigd.",
+    "loading": "De ruimtes worden geladen",
+    "loadError": "De ruimtes konden niet worden geladen",
+    "sectionsLabel": "Ruimtes",
     "pageCount": "{count, plural, =0 {Nog geen pagina's} one {# pagina} other {# pagina's}}",
+    "empty": "Nog geen ruimte om te tonen.",
+    "emptyHint": "Ruimtes waar je toegang toe hebt, staan hier.",
     "recentTitle": "Recente wijzigingen",
     "recentLoading": "De recente wijzigingen worden geladen",
     "recentLoadError": "De recente wijzigingen konden niet worden geladen",

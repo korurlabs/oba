@@ -121,6 +121,19 @@ describe("OverviewView", () => {
     expect(html).toContain("recentEmpty");
   });
 
+  test("says no space is visible and shows no card when the tree is empty", () => {
+    tree = loaded([]);
+    recent = loaded([]);
+
+    const html = renderToStaticMarkup(<OverviewView />);
+
+    // The translator prints its key, so the key stands for the en.overview.empty text.
+    expect(html).toContain(">empty<");
+    expect(html).toContain(">emptyHint<");
+    expect(html).not.toContain("pageCount");
+    expect(html).not.toContain("<a ");
+  });
+
   test("lists the recent changes with space, time and author, linking to each page", () => {
     tree = loaded([treePage("root-policies", "policies", null)]);
     recent = loaded([

@@ -5,38 +5,16 @@
   "sidebar": {
     "language": "Dil",
     "overview": "Genel bakış",
-    "groups": {
-      "isms": "BGYS",
-      "technology": "Teknoloji",
-      "legal": "Hukuk"
-    },
-    "sections": {
-      "isms": "BGYS",
-      "suppliers": "Tedarikçi",
-      "assets": "Varlık",
-      "risks": "Risk",
-      "access": "Erişim",
-      "expirations": "Süre bitişi",
-      "controls": "Kontrol",
-      "policies": "Politika",
-      "evidence": "Kanıt",
-      "audits": "Tetkik",
-      "management-reviews": "Yönetimin gözden geçirmesi",
-      "protection": "Koruma",
-      "infrastructure": "Altyapı",
-      "monitoring": "İzleme",
-      "guides": "Rehber",
-      "recommendations": "Öneri",
-      "laws": "Yasa",
-      "incentives": "Teşvik"
-    },
     "recent": "Son değişiklikler",
     "trash": "Çöp kutusu",
     "expand": "{name} sayfalarını göster",
     "collapse": "{name} sayfalarını gizle",
     "addChild": "Alt sayfa ekle: {name}",
     "newChildName": "Yeni sayfanın adı",
-    "newChildNameMax": "Ad en fazla 200 karakter olabilir."
+    "newChildNameMax": "Ad en fazla 200 karakter olabilir.",
+    "spacesLoading": "Alanlar yükleniyor",
+    "spacesLoadError": "Alanlar yüklenemedi.",
+    "spacesEmpty": "Henüz gösterilecek alan yok."
   },
   "errors": {
     "somethingWentWrong": "Bir şeyler yanlış gitti",
@@ -61,13 +39,13 @@
     "action": "Hesabınızı açın"
   },
   "sections": {
-    "loading": "Bölüm yükleniyor",
-    "loadError": "Bölüm yüklenemedi",
+    "loading": "Alan yükleniyor",
+    "loadError": "Alan yüklenemedi",
     "inTrash": {
-      "title": "Bu bölüm çöp kutusunda",
-      "description": "Bölümün sayfası, altındaki tüm sayfalarla birlikte {date} tarihinde {name} tarafından silindi. Bölümü geri getirmek için geri yükleyin.",
-      "descriptionUnknown": "Bölümün sayfası, altındaki tüm sayfalarla birlikte {date} tarihinde silindi. Bölümü geri getirmek için geri yükleyin.",
-      "restore": "Bölümü geri yükle",
+      "title": "Bu alan çöp kutusunda",
+      "description": "Alanın sayfası, altındaki tüm sayfalarla birlikte {date} tarihinde {name} tarafından silindi. Alanı geri getirmek için geri yükleyin.",
+      "descriptionUnknown": "Alanın sayfası, altındaki tüm sayfalarla birlikte {date} tarihinde silindi. Alanı geri getirmek için geri yükleyin.",
+      "restore": "Alanı geri yükle",
       "loadError": "Çöp kutusu yüklenemedi"
     }
   },
@@ -112,11 +90,13 @@
   },
   "overview": {
     "title": "Genel bakış",
-    "subtitle": "Uyum vikinizin bölümleri ve son değişiklikler.",
-    "loading": "Bölümler yükleniyor",
-    "loadError": "Bölümler yüklenemedi",
-    "sectionsLabel": "Bölümler",
+    "subtitle": "Uyum vikinizin alanları ve son değişiklikler.",
+    "loading": "Alanlar yükleniyor",
+    "loadError": "Alanlar yüklenemedi",
+    "sectionsLabel": "Alanlar",
     "pageCount": "{count, plural, =0 {Henüz sayfa yok} other {# sayfa}}",
+    "empty": "Henüz gösterilecek alan yok.",
+    "emptyHint": "Erişiminiz olan alanlar burada görünür.",
     "recentTitle": "Son değişiklikler",
     "recentLoading": "Son değişiklikler yükleniyor",
     "recentLoadError": "Son değişiklikler yüklenemedi",

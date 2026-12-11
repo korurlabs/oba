@@ -180,7 +180,7 @@ describe("section tree", () => {
 describe("section view", () => {
   test("shows the outline while the tree loads", () => {
     state = { ...state, isPending: true };
-    expect(render(<SectionView slug="policies" />)).toContain('aria-label="Loading the section"');
+    expect(render(<SectionView slug="policies" />)).toContain('aria-label="Loading the space"');
   });
 
   test("shows the not-found view for a slug no visible root carries", () => {

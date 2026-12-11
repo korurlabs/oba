@@ -43,7 +43,7 @@ export type PageTreeNodeProps = {
   page: PageListItem;
   /** The organization's whole tree, flat, as `usePageTree` gives it. */
   pages: readonly PageListItem[];
-  /** Whether the reader may add pages in this section: a member with EDIT on its root. */
+  /** Whether the reader may add pages in this space: a member with EDIT on its root. */
   canEdit: boolean;
   /** The pages whose children show. */
   openIds: ReadonlySet<string>;
@@ -52,7 +52,7 @@ export type PageTreeNodeProps = {
   pathname: string;
   link: ComponentType<SkyLinkProps>;
   /**
-   * Set on a section's root page: the row is then the section's menu link,
+   * Set on a space's root page: the row is then the space's menu link,
    * with its icon and route, in place of the page's own link.
    */
   section?: SkyNavItem;
@@ -62,7 +62,7 @@ export type PageTreeNodeProps = {
  * One page of the menu's tree with the pages under it, to any depth. A
  * chevron folds the children open and shut, and a "+" opens a name field
  * under the row that adds a child page. The "+" shows only to a reader who
- * may edit the section, and not on a page at the deepest level the server
+ * may edit the space, and not on a page at the deepest level the server
  * allows.
  */
 export function PageTreeNode({
