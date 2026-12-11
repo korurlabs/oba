@@ -88,6 +88,14 @@ public class Document extends BaseEntity {
     private UUID templateId;
 
     /**
+     * Folder of the organization the document is filed in; null files it at the root of the
+     * library. The composite foreign key on (folder_id, organization_id) keeps it in a folder of
+     * its own organization.
+     */
+    @Column(name = "folder_id")
+    private UUID folderId;
+
+    /**
      * Title shown in lists, stored trimmed; also the file name of its PDF snapshots.
      */
     @Column(name = "title", length = 200, nullable = false)

@@ -51,7 +51,8 @@ public interface DocumentService {
      * @param request        the owner, legal entity, fields and optional template
      * @return the created document
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException the owner's not found
-     *         (OTK_NOT_001 for a relation), LGE_NOT_001 or DOC_NOT_001 for the template
+     *         (OTK_NOT_001 for a relation), LGE_NOT_001, DOC_NOT_001 for the template or DOC_NOT_003 for
+     *         the folder
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException when the caller may not write the
      *         owner (APP_SEC_001, ORG_SEC_003) or the owner belongs to another organization (APP_SEC_002)
      */

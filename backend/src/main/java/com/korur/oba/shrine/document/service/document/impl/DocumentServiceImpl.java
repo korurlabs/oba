@@ -36,6 +36,7 @@ import com.korur.oba.shrine.document.helper.common.DocumentFileStorage;
 import com.korur.oba.shrine.document.mapper.document.DocumentMapperHelper;
 import com.korur.oba.shrine.document.repository.document.DocumentRepository;
 import com.korur.oba.shrine.document.service.document.DocumentService;
+import com.korur.oba.shrine.document.service.folder.DocumentFolderQueryService;
 import com.korur.oba.shrine.document.service.template.DocumentTemplateQueryService;
 import com.korur.oba.shrine.document.validator.document.DocumentValidator;
 import com.korur.oba.shrine.document.validator.template.DocumentTemplateValidator;
@@ -75,12 +76,13 @@ public class DocumentServiceImpl implements DocumentService {
     private final MailQueryService mailQueryService;
     private final AttachmentService attachmentService;
     private final LoggingService loggingService;
+    private final DocumentFolderQueryService documentFolderQueryService;
 
     /**
      * {@inheritDoc}
      *
-     * Steps: WRITE on the owner, the legal entity, the template and whether it serves that legal
-     * entity (all before any blob), copy the template's files when it has both, save and flush
+     * Steps: WRITE on the owner, the legal entity, the folder, the template and whether it serves
+     * that legal entity (all before any blob), copy the template's files when it has both, save and flush
      * the row, and remove the copies again if that write fails.
      */
     @Override
@@ -88,6 +90,7 @@ public class DocumentServiceImpl implements DocumentService {
     public DocumentDetailResponse create(UUID organizationId, User user, DocumentCreateRequest request) {
         verifyOwner(user, organizationId, request.entityType(), request.entityId(), ResourceAccessAction.WRITE);
         legalEntityQueryService.getEntity(organizationId, request.legalEntityId());
+        verifyFolder(organizationId, request.folderId());
         DocumentTemplate template = request.templateId() == null
                 ? null
                 : documentTemplateQueryService.getEntity(organizationId, request.templateId());
@@ -108,6 +111,7 @@ public class DocumentServiceImpl implements DocumentService {
                 .entityId(request.entityId())
                 .legalEntityId(request.legalEntityId())
                 .templateId(request.templateId())
+                .folderId(request.folderId())
                 .title(request.title().trim())
                 .type(request.type())
                 .language(request.language())
@@ -268,6 +272,17 @@ public class DocumentServiceImpl implements DocumentService {
                              ResourceAccessAction action) {
         resourceAccessQueryService.verifyResourceAccess(user, organizationId, entityType.getResourceAccessType(),
                 entityId, action);
+    }
+
+    /**
+     * Checks that a folder to file a document in, when given, is a folder of the organization; a
+     * folder of another organization answers 404 like a missing one.
+     */
+    private void verifyFolder(UUID organizationId, UUID folderId) {
+        if (folderId == null) {
+            return;
+        }
+        documentFolderQueryService.getEntity(organizationId, folderId);
     }
 
     /**

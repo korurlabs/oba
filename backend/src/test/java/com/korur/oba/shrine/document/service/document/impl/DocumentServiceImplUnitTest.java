@@ -44,6 +44,7 @@ import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
 import com.korur.oba.shrine.document.dto.internal.StoredDocumentFilesInternal;
 import com.korur.oba.shrine.document.dto.request.document.DocumentCreateRequest;
 import com.korur.oba.shrine.document.dto.request.document.DocumentUpdateRequest;
+import com.korur.oba.shrine.document.entity.folder.DocumentFolder;
 import com.korur.oba.shrine.document.entity.document.Document;
 import com.korur.oba.shrine.document.entity.template.DocumentTemplate;
 import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
@@ -54,6 +55,7 @@ import com.korur.oba.shrine.document.helper.common.DocumentFileStorage;
 import com.korur.oba.shrine.document.mapper.document.DocumentMapperHelper;
 import com.korur.oba.shrine.document.repository.document.DocumentRepository;
 import com.korur.oba.shrine.document.repository.template.DocumentTemplateRepository;
+import com.korur.oba.shrine.document.service.folder.DocumentFolderQueryService;
 import com.korur.oba.shrine.document.service.template.DocumentTemplateQueryService;
 import com.korur.oba.shrine.document.validator.document.DocumentValidator;
 import com.korur.oba.shrine.document.validator.template.DocumentTemplateValidator;
@@ -101,6 +103,9 @@ class DocumentServiceImplUnitTest {
     private AttachmentService attachmentService;
 
     @Mock
+    private DocumentFolderQueryService documentFolderQueryService;
+
+    @Mock
     private LoggingService loggingService;
 
     @Mock
@@ -117,7 +122,7 @@ class DocumentServiceImplUnitTest {
         // The real validators run over the mocked repositories, so the error codes are the production ones.
         service = new DocumentServiceImpl(documentRepository, new DocumentValidator(documentRepository, loggingService),
                 new DocumentTemplateValidator(documentTemplateRepository, loggingService), documentMapperHelper, documentFileStorage, documentTemplateQueryService, legalEntityQueryService,
-                resourceAccessQueryService, mailQueryService, attachmentService, loggingService);
+                resourceAccessQueryService, mailQueryService, attachmentService, loggingService, documentFolderQueryService);
         user = User.builder().build();
         user.setId(UUID.randomUUID());
     }
@@ -148,7 +153,12 @@ class DocumentServiceImplUnitTest {
 
     private DocumentCreateRequest createRequest(UUID templateId) {
         return new DocumentCreateRequest(DocumentEntityType.RELATION, relationId, legalEntityId, "  Proposal  ",
-                DocumentType.PROPOSAL, DocumentLanguage.EN, templateId);
+                DocumentType.PROPOSAL, DocumentLanguage.EN, templateId, null);
+    }
+
+    private DocumentCreateRequest createRequestInFolder(UUID folderId) {
+        return new DocumentCreateRequest(DocumentEntityType.RELATION, relationId, legalEntityId, "Proposal",
+                DocumentType.PROPOSAL, DocumentLanguage.EN, null, folderId);
     }
 
     @Nested
@@ -285,6 +295,67 @@ class DocumentServiceImplUnitTest {
             assertThatThrownBy(() -> service.create(organizationId, user, createRequest(templateId)))
                     .isInstanceOf(DataIntegrityViolationException.class);
             verify(documentFileStorage).deleteQuietly("https://blob/copy.html", "https://blob/copy.pdf");
+        }
+
+        @Test
+        void withFolder_storesTheFolderAfterCheckingItBelongsToTheOrganization() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            when(documentFolderQueryService.getEntity(organizationId, folderId))
+                    .thenReturn(DocumentFolder.builder().id(folderId).build());
+            savesWhatItIsGiven();
+
+            // Act
+            service.create(organizationId, user, createRequestInFolder(folderId));
+
+            // Assert
+            ArgumentCaptor<Document> captor = ArgumentCaptor.forClass(Document.class);
+            verify(documentRepository).saveAndFlush(captor.capture());
+            assertThat(captor.getValue().getFolderId()).isEqualTo(folderId);
+            verify(documentFolderQueryService).getEntity(organizationId, folderId);
+        }
+
+        @Test
+        void withoutFolder_storesTheDocumentAtTheRootWithoutAFolderLookup() {
+            // Arrange
+            savesWhatItIsGiven();
+
+            // Act
+            service.create(organizationId, user, createRequestInFolder(null));
+
+            // Assert
+            ArgumentCaptor<Document> captor = ArgumentCaptor.forClass(Document.class);
+            verify(documentRepository).saveAndFlush(captor.capture());
+            assertThat(captor.getValue().getFolderId()).isNull();
+            verifyNoInteractions(documentFolderQueryService);
+        }
+
+        @Test
+        void folderOfAnotherOrganization_throwsNotFoundBeforeAnyBlobOrRow() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            when(documentFolderQueryService.getEntity(organizationId, folderId))
+                    .thenThrow(new NotFoundException(ExceptionDomainDocumentError.NOT_DOCUMENT_FOLDER_FOUND));
+
+            // Act and assert
+            assertThatThrownBy(() -> service.create(organizationId, user, createRequestInFolder(folderId)))
+                    .isInstanceOf(NotFoundException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainDocumentError.NOT_DOCUMENT_FOLDER_FOUND.getCode());
+            verifyNoInteractions(documentFileStorage, documentTemplateQueryService);
+            verify(documentRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        void callerWithoutWriteOnTheOwner_isRefusedBeforeTheFolderIsRead() {
+            // Arrange
+            doThrow(new ForbiddenException()).when(resourceAccessQueryService).verifyResourceAccess(user,
+                    organizationId, ResourceAccessType.RELATION, relationId, ResourceAccessAction.WRITE);
+
+            // Act and assert
+            assertThatThrownBy(() -> service.create(organizationId, user, createRequestInFolder(UUID.randomUUID())))
+                    .isInstanceOf(ForbiddenException.class);
+            verifyNoInteractions(documentFolderQueryService);
         }
     }
 
