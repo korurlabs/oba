@@ -140,7 +140,7 @@ public class TicketServiceImpl implements TicketService {
     private final MilestoneValidator milestoneValidator;
     // Checks that the control a ticket links to is a control of its organization.
     private final TicketLinkValidator ticketLinkValidator;
-    // Reads the control summaries a ticket response shows, once per answer.
+    // Reads the control and vulnerability summaries a ticket response shows, once per answer.
     private final TicketComplianceLinkReader ticketComplianceLinkReader;
 
     private final TicketMapper ticketMapper;
@@ -1215,7 +1215,7 @@ public class TicketServiceImpl implements TicketService {
      * come from the query service, which every read and write of a ticket answers through.
      */
     private TicketDetailResponse buildDetailResponse(UUID organizationId, User user, Ticket ticket) {
-        // Read the controls the ticket and its sub-tickets implement, as far as the user may see them.
+        // Read the controls and vulnerabilities of the ticket and its sub-tickets, as far as the user may see them.
         TicketComplianceLinksInternal complianceLinks = ticketComplianceLinkReader.readLinks(organizationId,
                 user.getId(), List.of(ticket));
         return ticketQueryService.toDetailResponse(ticket, complianceLinks);

@@ -31,6 +31,10 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
 import com.korur.oba.apps.kazan.ticket.dto.internal.TicketComplianceLinksInternal;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.apps.kazan.vulnerability.dto.response.VulnerabilitySummaryResponse;
+import com.korur.oba.apps.kazan.vulnerability.enums.VulnerabilitySeverity;
+import com.korur.oba.apps.kazan.vulnerability.enums.VulnerabilityStatus;
+import com.korur.oba.apps.kazan.vulnerability.service.VulnerabilityQueryService;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
@@ -64,6 +68,10 @@ class TicketComplianceLinkReaderUnitTest {
     @Mock
     private ComplianceControlQueryService controlQueryService;
 
+    // Answers the summaries of the organization's vulnerabilities.
+    @Mock
+    private VulnerabilityQueryService vulnerabilityQueryService;
+
     // Answers the role of the reader in the organization.
     @Mock
     private OrganizationMemberQueryService organizationMemberQueryService;
@@ -73,7 +81,8 @@ class TicketComplianceLinkReaderUnitTest {
 
     @BeforeEach
     void setUp() {
-        reader = new TicketComplianceLinkReader(controlQueryService, organizationMemberQueryService);
+        reader = new TicketComplianceLinkReader(controlQueryService, vulnerabilityQueryService,
+                organizationMemberQueryService);
     }
 
     private static Ticket aTicket(UUID controlId) {
@@ -93,6 +102,24 @@ class TicketComplianceLinkReaderUnitTest {
         ArgumentCaptor<Collection<UUID>> captor = ArgumentCaptor.forClass(Collection.class);
         verify(controlQueryService, times(1)).getSummariesByIds(eq(organizationId), captor.capture());
         return captor.getValue();
+    }
+
+    private static Ticket aTicketFixing(UUID vulnerabilityId) {
+        Ticket ticket = aTicket(null);
+        ticket.setVulnerabilityId(vulnerabilityId);
+        return ticket;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Collection<UUID> vulnerabilityIdsAsked() {
+        ArgumentCaptor<Collection<UUID>> captor = ArgumentCaptor.forClass(Collection.class);
+        verify(vulnerabilityQueryService, times(1)).getSummariesByIds(eq(organizationId), captor.capture());
+        return captor.getValue();
+    }
+
+    private static VulnerabilitySummaryResponse aVulnerabilitySummary(UUID vulnerabilityId) {
+        return new VulnerabilitySummaryResponse(vulnerabilityId, "KVE-01", "Outdated OpenSSL",
+                VulnerabilitySeverity.HIGH, VulnerabilityStatus.OPEN);
     }
 
     private static ComplianceRequirementControlResponse aSummary(UUID controlId) {
@@ -206,7 +233,8 @@ class TicketComplianceLinkReaderUnitTest {
 
             // Assert
             assertThat(links.controls()).isEmpty();
-            verifyNoInteractions(controlQueryService);
+            assertThat(links.vulnerabilities()).isEmpty();
+            verifyNoInteractions(controlQueryService, vulnerabilityQueryService);
         }
 
         @Test
@@ -233,7 +261,49 @@ class TicketComplianceLinkReaderUnitTest {
 
             // Assert
             assertThat(links.controls()).isEmpty();
-            verifyNoInteractions(controlQueryService, organizationMemberQueryService);
+            verifyNoInteractions(controlQueryService, vulnerabilityQueryService, organizationMemberQueryService);
+        }
+    
+        @Test
+        @DisplayName("The vulnerabilities of tickets and sub-tickets are read in one call, each ID once")
+        void ticketsFixingVulnerabilities_readsOnceWithEveryLinkedId() {
+            // Arrange: a root ticket and its sub-ticket fix one vulnerability, a grandchild fixes another.
+            UUID sharedVulnerability = UUID.randomUUID();
+            UUID grandchildVulnerability = UUID.randomUUID();
+            Ticket root = aTicketFixing(sharedVulnerability);
+            Ticket child = aTicketFixing(sharedVulnerability);
+            Ticket grandchild = aTicketFixing(grandchildVulnerability);
+            root.getSubTickets().add(child);
+            child.getSubTickets().add(grandchild);
+            givenReaderHasRole(OrganizationMemberRole.MEMBER);
+            VulnerabilitySummaryResponse summary = aVulnerabilitySummary(sharedVulnerability);
+            when(vulnerabilityQueryService.getSummariesByIds(eq(organizationId), any()))
+                    .thenReturn(Map.of(sharedVulnerability, summary));
+
+            // Act: a page with one root ticket three levels deep is read.
+            TicketComplianceLinksInternal links = reader.readLinks(organizationId, readerId, List.of(root));
+
+            // Assert: one call asked for each vulnerability once, and the answer carries what came back.
+            assertThat(vulnerabilityIdsAsked()).containsExactlyInAnyOrder(sharedVulnerability,
+                    grandchildVulnerability);
+            assertThat(links.vulnerabilities()).containsEntry(sharedVulnerability, summary);
+        }
+
+        @Test
+        @DisplayName("A foreign or deleted vulnerability, which its domain does not return, has no summary")
+        void foreignOrDeletedVulnerability_hasNoSummary() {
+            // Arrange: the ticket names a vulnerability that is not live in the organization.
+            UUID goneVulnerability = UUID.randomUUID();
+            givenReaderHasRole(OrganizationMemberRole.MEMBER);
+            when(vulnerabilityQueryService.getSummariesByIds(eq(organizationId), any())).thenReturn(Map.of());
+
+            // Act
+            TicketComplianceLinksInternal links = reader.readLinks(organizationId, readerId,
+                    List.of(aTicketFixing(goneVulnerability)));
+
+            // Assert: the ID was asked for, and the answer holds no summary for it.
+            assertThat(vulnerabilityIdsAsked()).containsExactly(goneVulnerability);
+            assertThat(links.vulnerabilities()).doesNotContainKey(goneVulnerability);
         }
     }
 }

@@ -15,6 +15,7 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementCon
 import com.korur.oba.apps.kazan.label.dto.response.LabelResponse;
 import com.korur.oba.apps.kazan.project.dto.response.ProjectListResponse;
 import com.korur.oba.apps.kazan.ticket.enums.MissionRank;
+import com.korur.oba.apps.kazan.vulnerability.dto.response.VulnerabilitySummaryResponse;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
@@ -102,6 +103,12 @@ public record TicketListResponse(
         @Schema(description = "Control the ticket implements; null without a link, when the control is deleted, "
                 + "or for a guest, who may not see compliance data", nullable = true)
         ComplianceRequirementControlResponse control,
+
+        // Vulnerability the ticket fixes; null without a link, once the vulnerability is deleted, or for a reader
+        // who may not see vulnerabilities, such as a guest.
+        @Schema(description = "Vulnerability the ticket fixes; null without a link, when the vulnerability is "
+                + "deleted, or for a guest, who may not see vulnerabilities", nullable = true)
+        VulnerabilitySummaryResponse vulnerability,
 
         // Board the ticket belongs to.
         @Schema(description = "Board", nullable = true)
