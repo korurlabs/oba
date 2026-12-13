@@ -26,6 +26,10 @@ by; it resolves to exactly one playbook of the organization or exits 2 before an
 created, and the agent reads it with 'oba kazan playbook get'. Only INCIDENT and DRILL tickets
 take it.
 
+--vulnerability (a vulnerability key, such as KVE-07, or its id) names the vulnerability the
+ticket fixes; a key resolves to exactly one vulnerability of the organization or exits 2 before
+anything is created. 'oba kazan vulnerability get' lists the tickets that fix it.
+
 A DRILL ticket needs --drill-type. A PROCEDURE_TEST needs --runbook (a runbook key, such as
 KRBK-01, or its id), which resolves like --playbook; the agent working the ticket reads its
 steps with 'oba kazan runbook get'. A RESPONSE_EXERCISE needs --playbook, the response it
@@ -81,6 +85,7 @@ func newCreateCmd() *cobra.Command {
 	f.StringVar(&in.Backlog, "backlog", "", "backlog id")
 	f.StringVar(&in.Milestone, "milestone", "", "milestone id or name, on this board or a related board")
 	f.StringVar(&in.Control, "control", "", "compliance control the ticket implements: its key (such as KCTL-01), name or id")
+	f.StringVar(&in.Vulnerability, "vulnerability", "", "vulnerability the ticket fixes: its key (such as KVE-07) or id")
 	f.IntVar(&storyPoints, "story-points", 0, "story points (weight)")
 	f.StringVar(&in.DueDate, "due-date", "", "due date (YYYY-MM-DD, local midnight, or an RFC 3339 timestamp)")
 	f.StringVar(&in.Parent, "parent", "", "parent ticket key or id; a sub-ticket lives on its parent's board")

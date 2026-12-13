@@ -33,6 +33,7 @@ type CreateInput struct {
 	Project        string
 	Milestone      string
 	Control        string
+	Vulnerability  string
 	Playbook       string
 	Sprint         string
 	Backlog        string
@@ -167,6 +168,13 @@ func Create(c *client.Client, r *Resolver, p PreparedCreate, warn io.Writer) (Cr
 	}
 	if req.ControlID, err = controlID(r, p.in.Control); err != nil {
 		return Created{}, err
+	}
+	fixes, err := resolveVulnerability(r, p.in.Vulnerability)
+	if err != nil {
+		return Created{}, err
+	}
+	if fixes != nil {
+		req.VulnerabilityID = &fixes.ID
 	}
 	// A sub-ticket takes its parent's sprint or backlog, and the API refuses a request that also
 	// names one, so its placement is left out.

@@ -4,9 +4,6 @@ package com.korur.oba.shrine.identity.dto;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
 
 // 3. Java SDK
 import java.util.List;
@@ -19,9 +16,6 @@ import com.korur.oba.shrine.identity.enums.UserPosition;
 import com.korur.oba.shrine.identity.enums.UserPreferredLanguage;
 import com.korur.oba.shrine.identity.enums.UserStatus;
 
-@Getter
-@Setter
-@NoArgsConstructor
 public class UserQueryRequest extends QueryRequest {
 
     @Schema(description = "User statuses")
@@ -38,6 +32,46 @@ public class UserQueryRequest extends QueryRequest {
 
     @Schema(description = "Search keyword")
     private String search;
+
+    public List<UserStatus> getUserStatuses() {
+        return userStatuses;
+    }
+
+    public void setUserStatuses(List<UserStatus> userStatuses) {
+        this.userStatuses = userStatuses;
+    }
+
+    public UserPosition getUserPosition() {
+        return userPosition;
+    }
+
+    public void setUserPosition(UserPosition userPosition) {
+        this.userPosition = userPosition;
+    }
+
+    public UserGender getUserGender() {
+        return userGender;
+    }
+
+    public void setUserGender(UserGender userGender) {
+        this.userGender = userGender;
+    }
+
+    public UserPreferredLanguage getUserPreferredLanguage() {
+        return userPreferredLanguage;
+    }
+
+    public void setUserPreferredLanguage(UserPreferredLanguage userPreferredLanguage) {
+        this.userPreferredLanguage = userPreferredLanguage;
+    }
+
+    public String getSearch() {
+        return search;
+    }
+
+    public void setSearch(String search) {
+        this.search = search;
+    }
 
     @Override
     protected Class<?> getSortEntityClass() {
