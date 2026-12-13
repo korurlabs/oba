@@ -66,10 +66,24 @@ type Ticket struct {
 	// ticket without a control and to a guest, who may not read compliance, and leaves it out of
 	// the list of every board.
 	Control *ComplianceItemControl `json:"control"`
+	// Vulnerability is the vulnerability the ticket fixes. The API sends null both for a ticket
+	// without one and to a guest, who may not read vulnerabilities, and leaves it out of the list
+	// of every board.
+	Vulnerability *TicketVulnerability `json:"vulnerability"`
 	// Percentage is the ticket's progress, 0 to 100.
 	Percentage int `json:"percentage"`
 	// SubTickets are the sub-tickets nested under the ticket in the list.
 	SubTickets []Ticket `json:"subTickets,omitempty"`
+}
+
+// TicketVulnerability is the vulnerability a ticket fixes, as the ticket shows it
+// (VulnerabilitySummaryResponse).
+type TicketVulnerability struct {
+	ID       string `json:"id"`
+	Key      string `json:"key"`
+	Title    string `json:"title"`
+	Severity string `json:"severity"`
+	Status   string `json:"status"`
 }
 
 // TicketDetail is one ticket as GET /kazan/boards/{boardId}/tickets/{id} returns it.
@@ -161,6 +175,9 @@ type TicketCreateRequest struct {
 	DueDate        *string `json:"dueDate,omitempty"`
 	// Drill is sent with type DRILL only; the API refuses it on any other type.
 	Drill *TicketDrillRequest `json:"drill,omitempty"`
+	// VulnerabilityID is the vulnerability the ticket fixes; the API refuses one that is not a
+	// live vulnerability of the organization (KAZ_VAL_104).
+	VulnerabilityID *string `json:"vulnerabilityId,omitempty"`
 }
 
 // TicketUpdateRequest is the body of PUT /kazan/boards/{boardId}/tickets/{id}; a nil field is
@@ -193,6 +210,10 @@ type TicketUpdateRequest struct {
 	LabelIDs       []string `json:"labelIds,omitempty"`
 	// Drill replaces the stored drill as a whole.
 	Drill *TicketDrillRequest `json:"drill,omitempty"`
+	// VulnerabilityID is the vulnerability the ticket fixes; ClearVulnerability detaches it and
+	// wins over the id.
+	VulnerabilityID    *string `json:"vulnerabilityId,omitempty"`
+	ClearVulnerability *bool   `json:"clearVulnerability,omitempty"`
 }
 
 // TicketMoveRequest is the body of a move of one ticket within its own board: exactly one of

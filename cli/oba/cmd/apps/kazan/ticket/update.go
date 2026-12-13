@@ -10,8 +10,9 @@ import (
 )
 
 const updateHelp = `Changes only the fields whose flags are given; every other field keeps its value. --milestone ""
-detaches the ticket from its milestone, --parent "" from its parent ticket and --clear-control
-from its compliance control. The sprint or backlog is changed with 'oba kazan ticket move'.
+detaches the ticket from its milestone, --parent "" from its parent ticket, --clear-control from
+its compliance control and --clear-vulnerability from the vulnerability it fixes. The sprint or
+backlog is changed with 'oba kazan ticket move'.
 
 --playbook sets and --clear-playbook detaches the playbook of an INCIDENT ticket, or of the drill
 of a DRILL ticket. --type, else any other drill flag, else the ticket's own type says which; any
@@ -31,8 +32,8 @@ drill, and a type other than INCIDENT the incident's playbook.
   oba kazan ticket update OPS-42 --status IN_REVIEW --reviewer b@example.com`
 
 func newUpdateCmd() *cobra.Command {
-	var title, description, typ, status, priority, rank, project, milestone, control, assignee, reviewer, label string
-	var clearControl, clearPlaybook bool
+	var title, description, typ, status, priority, rank, project, milestone, control, vulnerability, assignee, reviewer, label string
+	var clearControl, clearVulnerability, clearPlaybook bool
 	var dueDate, rca, lessons, parent, sprintRetired, backlogRetired string
 	var drill drillFlags
 	var storyPoints, percentage int
@@ -46,28 +47,30 @@ func newUpdateCmd() *cobra.Command {
 				return ticket.ErrUpdatePlacement
 			}
 			in := ticket.UpdateInput{
-				Title:          changed(cmd, "title", title),
-				Description:    changed(cmd, "description", description),
-				Type:           changed(cmd, "type", typ),
-				Status:         changed(cmd, "status", status),
-				Priority:       changed(cmd, "priority", priority),
-				MissionRank:    changed(cmd, "mission-rank", rank),
-				Project:        changed(cmd, "project", project),
-				Milestone:      changed(cmd, "milestone", milestone),
-				Control:        changed(cmd, "control", control),
-				ClearControl:   clearControl,
-				Playbook:       changed(cmd, "playbook", drill.playbook),
-				ClearPlaybook:  clearPlaybook,
-				Assignee:       changed(cmd, "assignee", assignee),
-				Reviewer:       changed(cmd, "reviewer", reviewer),
-				Label:          changed(cmd, "label", label),
-				DueDate:        changed(cmd, "due-date", dueDate),
-				RCA:            changed(cmd, "rca", rca),
-				LessonsLearned: changed(cmd, "lessons-learned", lessons),
-				Parent:         changed(cmd, "parent", parent),
-				StoryPoints:    changedInt(cmd, "story-points", storyPoints),
-				Percentage:     changedInt(cmd, "percentage", percentage),
-				Drill:          drill.input(cmd),
+				Title:              changed(cmd, "title", title),
+				Description:        changed(cmd, "description", description),
+				Type:               changed(cmd, "type", typ),
+				Status:             changed(cmd, "status", status),
+				Priority:           changed(cmd, "priority", priority),
+				MissionRank:        changed(cmd, "mission-rank", rank),
+				Project:            changed(cmd, "project", project),
+				Milestone:          changed(cmd, "milestone", milestone),
+				Control:            changed(cmd, "control", control),
+				ClearControl:       clearControl,
+				Vulnerability:      changed(cmd, "vulnerability", vulnerability),
+				ClearVulnerability: clearVulnerability,
+				Playbook:           changed(cmd, "playbook", drill.playbook),
+				ClearPlaybook:      clearPlaybook,
+				Assignee:           changed(cmd, "assignee", assignee),
+				Reviewer:           changed(cmd, "reviewer", reviewer),
+				Label:              changed(cmd, "label", label),
+				DueDate:            changed(cmd, "due-date", dueDate),
+				RCA:                changed(cmd, "rca", rca),
+				LessonsLearned:     changed(cmd, "lessons-learned", lessons),
+				Parent:             changed(cmd, "parent", parent),
+				StoryPoints:        changedInt(cmd, "story-points", storyPoints),
+				Percentage:         changedInt(cmd, "percentage", percentage),
+				Drill:              drill.input(cmd),
 			}
 			return runUpdate(cmd, args, in)
 		},
@@ -83,6 +86,8 @@ func newUpdateCmd() *cobra.Command {
 	f.StringVar(&milestone, "milestone", "", `milestone id or name ("" detaches the ticket)`)
 	f.StringVar(&control, "control", "", "compliance control the ticket implements: its key (such as KCTL-01), name or id")
 	f.BoolVar(&clearControl, "clear-control", false, "detach the ticket from its compliance control")
+	f.StringVar(&vulnerability, "vulnerability", "", "vulnerability the ticket fixes: its key (such as KVE-07) or id")
+	f.BoolVar(&clearVulnerability, "clear-vulnerability", false, "detach the ticket from the vulnerability it fixes")
 	f.StringVar(&assignee, "assignee", "", "assignee emails, user ids or agent names (comma separated)")
 	f.StringVar(&reviewer, "reviewer", "", "reviewer emails or user ids (comma separated)")
 	f.StringVar(&label, "label", "", "label ids (comma separated)")
