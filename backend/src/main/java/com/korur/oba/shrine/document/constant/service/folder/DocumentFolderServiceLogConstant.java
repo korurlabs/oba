@@ -39,6 +39,11 @@ public final class DocumentFolderServiceLogConstant {
     public static final String READING_FOLDER = "Reading document folder {}";
     public static final String FOLDER_READ = "Read document folder {}";
 
+    // Logged when a folder create starts and ends; both carry the parent id (null at the root),
+    // the end line also the new folder id, never the name.
+    public static final String CREATING_FOLDER = "Creating document folder under parent {}";
+    public static final String FOLDER_CREATED = "Created document folder {} under parent {}";
+
     // Logged when the mapper starts and ends building the response of one folder; both carry the folder id.
     public static final String MAPPING_FOLDER = "Mapping document folder {}";
     public static final String FOLDER_MAPPED = "Mapped document folder {}";
