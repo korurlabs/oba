@@ -44,6 +44,10 @@ public final class DocumentFolderServiceLogConstant {
     public static final String CREATING_FOLDER = "Creating document folder under parent {}";
     public static final String FOLDER_CREATED = "Created document folder {} under parent {}";
 
+    // Logged when a folder rename starts and ends; both carry the folder id, never the name.
+    public static final String RENAMING_FOLDER = "Renaming document folder {}";
+    public static final String FOLDER_RENAMED = "Renamed document folder {}";
+
     // Logged when the mapper starts and ends building the response of one folder; both carry the folder id.
     public static final String MAPPING_FOLDER = "Mapping document folder {}";
     public static final String FOLDER_MAPPED = "Mapped document folder {}";
