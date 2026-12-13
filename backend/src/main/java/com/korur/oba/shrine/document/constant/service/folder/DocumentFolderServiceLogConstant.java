@@ -39,6 +39,10 @@ public final class DocumentFolderServiceLogConstant {
     public static final String READING_FOLDER = "Reading document folder {}";
     public static final String FOLDER_READ = "Read document folder {}";
 
+    // Logged when the mapper starts and ends building the response of one folder; both carry the folder id.
+    public static final String MAPPING_FOLDER = "Mapping document folder {}";
+    public static final String FOLDER_MAPPED = "Mapped document folder {}";
+
     // Logged when the mapper starts and ends building folder responses; both carry the count.
     public static final String MAPPING_FOLDERS = "Mapping {} document folders";
     public static final String FOLDERS_MAPPED = "Mapped {} document folders";

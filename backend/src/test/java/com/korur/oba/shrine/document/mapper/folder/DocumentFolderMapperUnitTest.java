@@ -34,9 +34,9 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
 
 /**
  * Purpose:
- * Proves that the folder mapper carries every field into the response, keeps the given order,
- * counts a folder without documents as zero and shows the last editor by name, by email or by id
- * alone.
+ * Proves that the folder mapper carries every field into the response, for a list and for one
+ * folder, keeps the given order, counts a folder without documents as zero and shows the last
+ * editor by name, by email or by id alone.
  *
  * Bigger picture:
  * The folder rows, the breadcrumb and the folder picker all show these responses, and the editors
@@ -395,6 +395,118 @@ class DocumentFolderMapperUnitTest {
             // Assert
             assertThat(responses).isEmpty();
             verifyNoInteractions(userQueryService);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Groups the tests of mapping one folder to its response.
+     *
+     * Bigger picture:
+     * A create or rename answers with this response, so it must match a row of the list.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     */
+    @Nested
+    @DisplayName("Map one folder to its response")
+    class ToResponse {
+
+        /**
+         * Purpose:
+         * Proves that every field of the folder and the given document count reach the response.
+         *
+         * Bigger picture:
+         * The client replaces the folder row with this response, so no field may be lost.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        @DisplayName("Every field and the given document count reach the response")
+        void savedFolder_mapsEveryFieldAndTheCount() {
+            // Arrange
+            UUID editorId = UUID.randomUUID();
+            UUID parentId = UUID.randomUUID();
+            Instant updatedAt = Instant.parse("2026-12-11T10:00:00Z");
+            DocumentFolder folder = folder("Contracts", parentId, editorId, updatedAt);
+            when(userQueryService.getUserEntitiesByIds(anyList()))
+                    .thenReturn(List.of(user(editorId, "ada@example.com", "Ada", "Lovelace")));
+
+            // Act
+            DocumentFolderResponse response = mapper.toResponse(folder, 4L);
+
+            // Assert
+            assertThat(response.id()).isEqualTo(folder.getId());
+            assertThat(response.parentId()).isEqualTo(parentId);
+            assertThat(response.name()).isEqualTo("Contracts");
+            assertThat(response.documentCount()).isEqualTo(4L);
+            assertThat(response.updatedAt()).isEqualTo(updatedAt);
+            assertThat(response.updatedBy().id()).isEqualTo(editorId);
+            assertThat(response.updatedBy().displayName()).isEqualTo("Ada Lovelace");
+        }
+
+        /**
+         * Purpose:
+         * Proves that a new folder at the root has no parent and a count of zero.
+         *
+         * Bigger picture:
+         * The client places a folder without a parent at the top of the library tree.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        @DisplayName("A new folder at the root has no parent and counts zero")
+        void newRootFolder_hasNullParentAndZeroCount() {
+            // Arrange
+            UUID editorId = UUID.randomUUID();
+            DocumentFolder folder = folder("Archive", null, editorId, Instant.now());
+            when(userQueryService.getUserEntitiesByIds(anyList()))
+                    .thenReturn(List.of(user(editorId, "ada@example.com", "Ada", "Lovelace")));
+
+            // Act
+            DocumentFolderResponse response = mapper.toResponse(folder, 0L);
+
+            // Assert
+            assertThat(response.parentId()).isNull();
+            assertThat(response.documentCount()).isZero();
+        }
+
+        /**
+         * Purpose:
+         * Proves that the last editor is looked up once and shown by email when the profile has no
+         * name.
+         *
+         * Bigger picture:
+         * One folder must show its editor as the list does, without extra user lookups.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        @DisplayName("The last editor is looked up once, and shown by email when the profile has no name")
+        void editorWithoutName_isShownByEmail() {
+            // Arrange
+            UUID editorId = UUID.randomUUID();
+            DocumentFolder folder = folder("Archive", null, editorId, Instant.now());
+            when(userQueryService.getUserEntitiesByIds(anyList()))
+                    .thenReturn(List.of(user(editorId, "ada@example.com", null, null)));
+
+            // Act
+            DocumentFolderResponse response = mapper.toResponse(folder, 1L);
+
+            // Assert
+            assertThat(response.updatedBy().displayName()).isEqualTo("ada@example.com");
+            verify(userQueryService, times(1)).getUserEntitiesByIds(anyList());
         }
     }
 }

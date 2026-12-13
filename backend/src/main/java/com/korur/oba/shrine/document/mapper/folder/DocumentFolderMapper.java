@@ -89,6 +89,37 @@ public class DocumentFolderMapper {
 
     /**
      * Purpose:
+     * Maps one folder to its response, as a create or rename answers it.
+     *
+     * Bigger picture:
+     * Builds the response the way the list does, so a changed folder looks the same in both places.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     * @param folder        the folder, saved and flushed, so updatedAt is set
+     * @param documentCount the number of documents filed directly in it, from the caller's count query
+     * @return the response
+     */
+    public DocumentFolderResponse toResponse(DocumentFolder folder, long documentCount) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentFolderServiceLogConstant.MAPPING_FOLDER,
+                folder.getId());
+
+        // The display name of the user who changed the folder last
+        Map<UUID, String> editorNames = findDisplayNames(List.of(folder.getUpdatedById()));
+
+        // The response, built as in the list
+        List<DocumentFolderResponse> responses = buildResponses(List.of(folder),
+                Map.of(folder.getId(), documentCount), editorNames);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentFolderServiceLogConstant.FOLDER_MAPPED,
+                folder.getId());
+        return responses.getFirst();
+    }
+
+    /**
+     * Purpose:
      * Collects the last editor of every folder, each user once, in the order first seen.
      *
      * Bigger picture:
