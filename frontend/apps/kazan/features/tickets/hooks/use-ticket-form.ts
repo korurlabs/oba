@@ -19,6 +19,7 @@ import {
   TICKET_NO_CONTROL_VALUE,
   TICKET_NO_PLAYBOOK_VALUE,
   TICKET_NO_MILESTONE_VALUE,
+  TICKET_NO_VULNERABILITY_VALUE,
 } from "../schemas";
 import {
   EMPTY_TICKET_DRILL_FORM_VALUES,
@@ -51,8 +52,10 @@ import {
   isControlRejected,
   isMissionRankRejected,
   isPlaybookRejected,
+  isVulnerabilityRejected,
 } from "../lib/ticket-errors";
 import { controlIdForCreate, controlLinkUpdate } from "../lib/control-link";
+import { vulnerabilityIdForCreate, vulnerabilityLinkUpdate } from "../lib/vulnerability-link";
 import { playbookIdForCreate, playbookLinkUpdate } from "../lib/playbook-link";
 import { requiresIncidentClose, useIncidentCloseGuard } from "./use-incident-close-guard";
 import type {
@@ -730,6 +733,7 @@ export function useTicketForm({
         projectId: ticket.project?.id ?? undefined,
         milestoneId: ticket.milestone?.id ?? TICKET_NO_MILESTONE_VALUE,
         controlId: ticket.control?.id ?? TICKET_NO_CONTROL_VALUE,
+        vulnerabilityId: ticket.vulnerability?.id ?? TICKET_NO_VULNERABILITY_VALUE,
         playbookId: ticket.playbookId ?? TICKET_NO_PLAYBOOK_VALUE,
         parentId: ticket.parentTicketId ?? "none",
         sprintId: currentPlacement,
@@ -752,6 +756,7 @@ export function useTicketForm({
       projectId: undefined,
       milestoneId: TICKET_NO_MILESTONE_VALUE,
       controlId: TICKET_NO_CONTROL_VALUE,
+      vulnerabilityId: TICKET_NO_VULNERABILITY_VALUE,
       playbookId: TICKET_NO_PLAYBOOK_VALUE,
       parentId: activeParentId ?? "none",
       // Create-mode placement is a real field now, so it opens on the
@@ -1338,6 +1343,7 @@ export function useTicketForm({
                 ? data.milestoneId
                 : undefined,
             controlId: controlIdForCreate(data.controlId),
+            vulnerabilityId: vulnerabilityIdForCreate(data.vulnerabilityId),
             ...playbookIdForCreate(data.type, data.playbookId),
             ...ticketDrillRequestFields(data),
           },
@@ -1521,6 +1527,10 @@ export function useTicketForm({
             : undefined;
         const clearMilestone = wantsNoMilestone && !!currentMilestoneId ? true : undefined;
         const controlLink = controlLinkUpdate(data.controlId, ticket?.control?.id);
+        const vulnerabilityLink = vulnerabilityLinkUpdate(
+          data.vulnerabilityId,
+          ticket?.vulnerability?.id,
+        );
         const playbookLink = playbookLinkUpdate(data.type, data.playbookId, ticket?.playbookId);
 
         // A top-level ticket sitting in the backlog is always TODO on the
@@ -1713,6 +1723,7 @@ export function useTicketForm({
             milestoneId: submittedMilestoneId,
             clearMilestone,
             ...controlLink,
+            ...vulnerabilityLink,
             ...playbookLink,
             ...ticketDrillRequestFields(data, ticket?.drill),
           },
@@ -1821,15 +1832,18 @@ export function useTicketForm({
     } catch (error) {
       // Only a rejected ticket mutation reaches this catch, and its hook's
       // `onError` has already shown the error toast; a create refused for its
-      // missing rank, or any save refused for its control or playbook, also
-      // marks the field here, so the user sees what to fix. A drill names its
-      // playbook in the drill section, an incident in its own field.
+      // missing rank, or any save refused for its control, vulnerability or
+      // playbook, also marks the field here, so the user sees what to fix. A
+      // drill names its playbook in the drill section, an incident in its own field.
       devError("Failed to save ticket:", error);
       if (mode === "create" && isMissionRankRejected(error)) {
         form.setError("missionRank", { message: "ticket.fields.missionRankRequired" }, { shouldFocus: true });
       }
       if (isControlRejected(error)) {
         form.setError("controlId", { message: "ticket.fields.controlNotFound" });
+      }
+      if (isVulnerabilityRejected(error)) {
+        form.setError("vulnerabilityId", { message: "ticket.fields.vulnerabilityNotFound" });
       }
       if (isPlaybookRejected(error)) {
         form.setError(form.getValues("type") === TicketType.DRILL ? "drillPlaybookId" : "playbookId", {

@@ -29,12 +29,17 @@ export { VULNERABILITY_KEYS };
 /**
  * One page of the organization's vulnerabilities. While the next page or
  * filter loads, the previous page stays on screen instead of a blank table.
+ * Idle while `enabled` is false, as for a guest, whom the server refuses.
  */
-export function useVulnerabilities(params: VulnerabilityListParams) {
+export function useVulnerabilities(
+  params: VulnerabilityListParams,
+  options?: { enabled?: boolean }
+) {
   return useQuery({
     queryKey: VULNERABILITY_KEYS.list(params),
     queryFn: () => listVulnerabilities(params),
     placeholderData: keepPreviousData,
+    enabled: options?.enabled ?? true,
   });
 }
 

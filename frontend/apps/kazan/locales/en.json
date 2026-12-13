@@ -308,6 +308,10 @@
       "noControl": "No control",
       "openControl": "Open {key}",
       "controlNotFound": "This control no longer exists. Choose another control.",
+      "vulnerability": "Vulnerability",
+      "noVulnerability": "No vulnerability",
+      "openVulnerability": "Open {key}",
+      "vulnerabilityNotFound": "This vulnerability no longer exists. Choose another vulnerability.",
       "playbook": "Playbook",
       "noPlaybook": "No playbook",
       "openPlaybook": "Open {key}",
@@ -993,6 +997,7 @@
         "backlogStatusNotAllowed": "A ticket in the backlog can only be To Do. Move it to a sprint first, then change its status.",
         "incidentCloseRequiresRca": "An incident can only be set to Done once its root cause analysis (RCA) and lessons learned are filled in.",
         "controlNotFound": "The control is not a control of this organization. It may have been deleted; choose another control.",
+        "vulnerabilityNotFound": "The vulnerability is not a vulnerability of this organization. It may have been deleted; choose another vulnerability.",
         "playbookNotFound": "The playbook is not a live playbook of this organization. It may have been deleted; choose another playbook.",
         "playbookNotAllowed": "Only an incident ticket names a playbook this way. Change the type to Incident, or remove the playbook.",
         "movedToBoard": "Ticket moved to {key}"

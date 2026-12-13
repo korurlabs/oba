@@ -291,6 +291,10 @@
       "noControl": "Geen beheersmaatregel",
       "openControl": "{key} openen",
       "controlNotFound": "Deze beheersmaatregel bestaat niet meer. Kies een andere beheersmaatregel.",
+      "vulnerability": "Kwetsbaarheid",
+      "noVulnerability": "Geen kwetsbaarheid",
+      "openVulnerability": "{key} openen",
+      "vulnerabilityNotFound": "Deze kwetsbaarheid bestaat niet meer. Kies een andere kwetsbaarheid.",
       "playbook": "Playbook",
       "noPlaybook": "Geen playbook",
       "openPlaybook": "{key} openen",
@@ -993,6 +997,7 @@
         "backlogStatusNotAllowed": "Een ticket in de backlog kan alleen op Te Doen staan. Verplaats het eerst naar een sprint en wijzig daarna de status.",
         "incidentCloseRequiresRca": "Een incident kan pas op Klaar worden gezet als de oorzaakanalyse (RCA) en de geleerde lessen zijn ingevuld.",
         "controlNotFound": "De beheersmaatregel hoort niet bij deze organisatie. Mogelijk is hij verwijderd; kies een andere beheersmaatregel.",
+        "vulnerabilityNotFound": "De kwetsbaarheid hoort niet bij deze organisatie. Mogelijk is ze verwijderd; kies een andere kwetsbaarheid.",
         "playbookNotFound": "Het playbook is geen actief playbook van deze organisatie. Mogelijk is het verwijderd; kies een ander playbook.",
         "playbookNotAllowed": "Alleen een incidentticket noemt op deze manier een playbook. Wijzig het type in Incident, of verwijder het playbook.",
         "movedToBoard": "Ticket verplaatst naar {key}"
