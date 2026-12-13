@@ -26,11 +26,13 @@ import com.korur.oba.shrine.document.enums.common.DocumentType;
 import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
 
 /**
+ * Purpose:
  * Entity representing a document, a row of shrine.documents: a living business document (a
  * proposal, an NDA, a report, a contract) of one owner, issued by a legal entity of the
  * organization. Like a template it holds a designed HTML file and the PDF rendered from it,
  * which people replace as often as they like.
  *
+ * Bigger picture:
  * Owner. entityType and entityId name the owner without a foreign key, as on attachments;
  * access to the document is access to the owner (see {@link DocumentEntityType}).
  *
@@ -49,6 +51,10 @@ import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
  * {@link com.korur.oba.shrine.document.service.document.impl.DocumentServiceImpl} once the
  * row no longer points at them.
  *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-22
+ * @updated 2026-12-11
  * @see com.korur.oba.shrine.document.service.document.DocumentQueryService
  */
 @Entity
@@ -86,6 +92,14 @@ public class Document extends BaseEntity {
      */
     @Column(name = "template_id", updatable = false)
     private UUID templateId;
+
+    /**
+     * Folder of the organization the document is filed in; null files it at the root of the
+     * library. The composite foreign key on (folder_id, organization_id) keeps it in a folder of
+     * its own organization.
+     */
+    @Column(name = "folder_id")
+    private UUID folderId;
 
     /**
      * Title shown in lists, stored trimmed; also the file name of its PDF snapshots.

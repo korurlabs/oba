@@ -36,6 +36,7 @@ import com.korur.oba.shrine.document.helper.common.DocumentFileStorage;
 import com.korur.oba.shrine.document.mapper.document.DocumentMapperHelper;
 import com.korur.oba.shrine.document.repository.document.DocumentRepository;
 import com.korur.oba.shrine.document.service.document.DocumentService;
+import com.korur.oba.shrine.document.service.folder.DocumentFolderQueryService;
 import com.korur.oba.shrine.document.service.template.DocumentTemplateQueryService;
 import com.korur.oba.shrine.document.validator.document.DocumentValidator;
 import com.korur.oba.shrine.document.validator.template.DocumentTemplateValidator;
@@ -47,15 +48,21 @@ import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
 import com.korur.oba.shrine.storage.service.attachment.AttachmentService;
 
 /**
+ * Purpose:
  * Implements the writes to documents. The contract is on {@link DocumentService}; this class
  * documents how each write is carried out.
  *
- * Every refusal (owner access, legal entity, template) happens before a blob is uploaded, so a
+ * Bigger picture:
+ * Every refusal (owner access, legal entity, folder, template) happens before a blob is uploaded, so a
  * refused request changes neither the database nor Blob Storage. Blob Storage takes no part
  * in the transaction, so files follow the fixed order of the template service: upload new
  * blobs, write and flush the row, delete the new blobs again if that write fails, and delete
  * the old blobs only once no row points at them.
  *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-22
+ * @updated 2026-12-11
  * @see com.korur.oba.shrine.document.service.document.DocumentQueryService
  */
 @Service
@@ -75,19 +82,32 @@ public class DocumentServiceImpl implements DocumentService {
     private final MailQueryService mailQueryService;
     private final AttachmentService attachmentService;
     private final LoggingService loggingService;
+    private final DocumentFolderQueryService documentFolderQueryService;
 
     /**
-     * {@inheritDoc}
+     * Purpose:
+     * Creates the document after checking the owner, the legal entity, the folder and the template.
      *
-     * Steps: WRITE on the owner, the legal entity, the template and whether it serves that legal
-     * entity (all before any blob), copy the template's files when it has both, save and flush
-     * the row, and remove the copies again if that write fails.
+     * Bigger picture:
+     * Steps: WRITE on the owner, the legal entity, the folder, the template and whether it serves
+     * that legal entity (all before any blob), copy the template's files when it has both, save
+     * and flush the row, and remove the copies again if that write fails.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-22
+     * @updated 2026-12-11
+     * @param organizationId the organization from the checked request header
+     * @param user           the caller, recorded as creator and last editor
+     * @param request        the owner, legal entity, fields, optional template and optional folder
+     * @return the created document
      */
     @Override
     @Transactional
     public DocumentDetailResponse create(UUID organizationId, User user, DocumentCreateRequest request) {
         verifyOwner(user, organizationId, request.entityType(), request.entityId(), ResourceAccessAction.WRITE);
         legalEntityQueryService.getEntity(organizationId, request.legalEntityId());
+        verifyFolder(organizationId, request.folderId());
         DocumentTemplate template = request.templateId() == null
                 ? null
                 : documentTemplateQueryService.getEntity(organizationId, request.templateId());
@@ -108,6 +128,7 @@ public class DocumentServiceImpl implements DocumentService {
                 .entityId(request.entityId())
                 .legalEntityId(request.legalEntityId())
                 .templateId(request.templateId())
+                .folderId(request.folderId())
                 .title(request.title().trim())
                 .type(request.type())
                 .language(request.language())
@@ -268,6 +289,29 @@ public class DocumentServiceImpl implements DocumentService {
                              ResourceAccessAction action) {
         resourceAccessQueryService.verifyResourceAccess(user, organizationId, entityType.getResourceAccessType(),
                 entityId, action);
+    }
+
+    /**
+     * Purpose:
+     * Checks that a folder to file a document in, when given, is a folder of the organization.
+     *
+     * Bigger picture:
+     * A folder of another organization answers 404 like a missing one, so no guessed id leaks.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     * @param organizationId the organization of the request
+     * @param folderId       the folder, or null for the root of the library
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DOC_NOT_003 for a
+     *         missing folder or one of another organization
+     */
+    private void verifyFolder(UUID organizationId, UUID folderId) {
+        if (folderId == null) {
+            return;
+        }
+        documentFolderQueryService.getEntity(organizationId, folderId);
     }
 
     /**

@@ -18,17 +18,23 @@ import com.korur.oba.shrine.document.enums.common.DocumentType;
 import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
 
 /**
+ * Purpose:
  * Body of POST /documents: the owner, the issuing legal entity and the fields of a new
  * document, optionally made from a template.
  *
+ * Bigger picture:
  * The organization comes from the checked X-Organization-ID header, never from the body.
  * Checked by the service, because the rules need the database: WRITE on the owner, a legal
- * entity of the organization, and a template of the organization when one is given. With a
- * template, its files are copied to new blobs; without one the document starts without files
+ * entity of the organization, and a template and a folder of the organization when given. With
+ * a template, its files are copied to new blobs; without one the document starts without files
  * and receives them through PUT /documents/{documentId}/files.
  *
  * Consumed by {@link com.korur.oba.shrine.document.service.document.DocumentService#create}.
  *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-22
+ * @updated 2026-12-11
  * @param entityType    the kind of owner
  * @param entityId      the owner
  * @param legalEntityId the legal entity of the organization that issues the document
@@ -36,6 +42,7 @@ import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
  * @param type          the kind of document
  * @param language      the language of the content
  * @param templateId    the template whose files are copied, or null
+ * @param folderId      the folder of the organization to file it in, or null for the root
  */
 @Schema(description = "Document create request")
 public record DocumentCreateRequest(
@@ -70,6 +77,10 @@ public record DocumentCreateRequest(
 
         @Schema(description = "Template whose files are copied to the new document; null to start without files",
                 nullable = true, example = "8b3e1f2a-4c5d-4e6f-9a0b-1c2d3e4f5a6b")
-        UUID templateId
+        UUID templateId,
+
+        @Schema(description = "Folder to file the document in; null files it at the root of the library",
+                nullable = true, example = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d")
+        UUID folderId
 ) {
 }

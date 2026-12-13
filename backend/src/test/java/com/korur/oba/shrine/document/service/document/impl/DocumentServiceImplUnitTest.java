@@ -44,6 +44,7 @@ import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
 import com.korur.oba.shrine.document.dto.internal.StoredDocumentFilesInternal;
 import com.korur.oba.shrine.document.dto.request.document.DocumentCreateRequest;
 import com.korur.oba.shrine.document.dto.request.document.DocumentUpdateRequest;
+import com.korur.oba.shrine.document.entity.folder.DocumentFolder;
 import com.korur.oba.shrine.document.entity.document.Document;
 import com.korur.oba.shrine.document.entity.template.DocumentTemplate;
 import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
@@ -54,6 +55,7 @@ import com.korur.oba.shrine.document.helper.common.DocumentFileStorage;
 import com.korur.oba.shrine.document.mapper.document.DocumentMapperHelper;
 import com.korur.oba.shrine.document.repository.document.DocumentRepository;
 import com.korur.oba.shrine.document.repository.template.DocumentTemplateRepository;
+import com.korur.oba.shrine.document.service.folder.DocumentFolderQueryService;
 import com.korur.oba.shrine.document.service.template.DocumentTemplateQueryService;
 import com.korur.oba.shrine.document.validator.document.DocumentValidator;
 import com.korur.oba.shrine.document.validator.template.DocumentTemplateValidator;
@@ -65,6 +67,20 @@ import com.korur.oba.shrine.storage.dto.response.attachment.AttachmentResponse;
 import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
 import com.korur.oba.shrine.storage.service.attachment.AttachmentService;
 
+/**
+ * Purpose:
+ * Proves the writes of documents: owner access, the legal entity, the folder and the template are checked
+ * before any blob or row, and blobs follow the row.
+ *
+ * Bigger picture:
+ * The document service is the only write path of documents, so its order of checks keeps refused requests
+ * free of side effects.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-11
+ * @updated 2026-12-11
+ */
 @ExtendWith(MockitoExtension.class)
 class DocumentServiceImplUnitTest {
 
@@ -101,6 +117,9 @@ class DocumentServiceImplUnitTest {
     private AttachmentService attachmentService;
 
     @Mock
+    private DocumentFolderQueryService documentFolderQueryService;
+
+    @Mock
     private LoggingService loggingService;
 
     @Mock
@@ -112,12 +131,24 @@ class DocumentServiceImplUnitTest {
     private DocumentServiceImpl service;
     private User user;
 
+    /**
+     * Purpose:
+     * Builds the service on its mocks with the real validators and a caller with an id.
+     *
+     * Bigger picture:
+     * The real validators keep the error codes the production ones.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     */
     @BeforeEach
     void setUp() {
         // The real validators run over the mocked repositories, so the error codes are the production ones.
         service = new DocumentServiceImpl(documentRepository, new DocumentValidator(documentRepository, loggingService),
                 new DocumentTemplateValidator(documentTemplateRepository, loggingService), documentMapperHelper, documentFileStorage, documentTemplateQueryService, legalEntityQueryService,
-                resourceAccessQueryService, mailQueryService, attachmentService, loggingService);
+                resourceAccessQueryService, mailQueryService, attachmentService, loggingService, documentFolderQueryService);
         user = User.builder().build();
         user.setId(UUID.randomUUID());
     }
@@ -146,11 +177,57 @@ class DocumentServiceImplUnitTest {
         return document;
     }
 
+    /**
+     * Purpose:
+     * Builds a create request at the root of the library with an optional template.
+     *
+     * Bigger picture:
+     * Most create tests are about the template, not the folder.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     * @param templateId the template, or null
+     * @return the request
+     */
     private DocumentCreateRequest createRequest(UUID templateId) {
         return new DocumentCreateRequest(DocumentEntityType.RELATION, relationId, legalEntityId, "  Proposal  ",
-                DocumentType.PROPOSAL, DocumentLanguage.EN, templateId);
+                DocumentType.PROPOSAL, DocumentLanguage.EN, templateId, null);
     }
 
+    /**
+     * Purpose:
+     * Builds a create request without a template, filed in the given folder.
+     *
+     * Bigger picture:
+     * Lets the folder tests vary only the folder.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     * @param folderId the folder, or null for the root
+     * @return the request
+     */
+    private DocumentCreateRequest createRequestInFolder(UUID folderId) {
+        return new DocumentCreateRequest(DocumentEntityType.RELATION, relationId, legalEntityId, "Proposal",
+                DocumentType.PROPOSAL, DocumentLanguage.EN, null, folderId);
+    }
+
+    /**
+     * Purpose:
+     * Groups the tests of creating a document.
+     *
+     * Bigger picture:
+     * A create checks the owner, the legal entity, the folder and the template before it touches Blob
+     * Storage.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     */
     @Nested
     class Create {
 
@@ -285,6 +362,116 @@ class DocumentServiceImplUnitTest {
             assertThatThrownBy(() -> service.create(organizationId, user, createRequest(templateId)))
                     .isInstanceOf(DataIntegrityViolationException.class);
             verify(documentFileStorage).deleteQuietly("https://blob/copy.html", "https://blob/copy.pdf");
+        }
+
+        /**
+         * Purpose:
+         * Proves that a document created with a folder stores the folder after checking it belongs to the
+         * organization.
+         *
+         * Bigger picture:
+         * A document must never be filed in a folder of another organization.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        void withFolder_storesTheFolderAfterCheckingItBelongsToTheOrganization() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            when(documentFolderQueryService.getEntity(organizationId, folderId))
+                    .thenReturn(DocumentFolder.builder().id(folderId).build());
+            savesWhatItIsGiven();
+
+            // Act
+            service.create(organizationId, user, createRequestInFolder(folderId));
+
+            // Assert
+            ArgumentCaptor<Document> captor = ArgumentCaptor.forClass(Document.class);
+            verify(documentRepository).saveAndFlush(captor.capture());
+            assertThat(captor.getValue().getFolderId()).isEqualTo(folderId);
+            verify(documentFolderQueryService).getEntity(organizationId, folderId);
+        }
+
+        /**
+         * Purpose:
+         * Proves that a document created without a folder is stored at the root without a folder lookup.
+         *
+         * Bigger picture:
+         * The root of the library needs no folder, so no query is spent on it.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        void withoutFolder_storesTheDocumentAtTheRootWithoutAFolderLookup() {
+            // Arrange
+            savesWhatItIsGiven();
+
+            // Act
+            service.create(organizationId, user, createRequestInFolder(null));
+
+            // Assert
+            ArgumentCaptor<Document> captor = ArgumentCaptor.forClass(Document.class);
+            verify(documentRepository).saveAndFlush(captor.capture());
+            assertThat(captor.getValue().getFolderId()).isNull();
+            verifyNoInteractions(documentFolderQueryService);
+        }
+
+        /**
+         * Purpose:
+         * Proves that a folder of another organization answers DOC_NOT_003 before any blob or row is written.
+         *
+         * Bigger picture:
+         * A refused create must leave Blob Storage and the database untouched.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        void folderOfAnotherOrganization_throwsNotFoundBeforeAnyBlobOrRow() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            when(documentFolderQueryService.getEntity(organizationId, folderId))
+                    .thenThrow(new NotFoundException(ExceptionDomainDocumentError.NOT_DOCUMENT_FOLDER_FOUND));
+
+            // Act and assert
+            assertThatThrownBy(() -> service.create(organizationId, user, createRequestInFolder(folderId)))
+                    .isInstanceOf(NotFoundException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainDocumentError.NOT_DOCUMENT_FOLDER_FOUND.getCode());
+            verifyNoInteractions(documentFileStorage, documentTemplateQueryService);
+            verify(documentRepository, never()).saveAndFlush(any());
+        }
+
+        /**
+         * Purpose:
+         * Proves that a caller without WRITE on the owner is refused before the folder is read.
+         *
+         * Bigger picture:
+         * A refused caller must not learn which folder ids exist.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        void callerWithoutWriteOnTheOwner_isRefusedBeforeTheFolderIsRead() {
+            // Arrange
+            doThrow(new ForbiddenException()).when(resourceAccessQueryService).verifyResourceAccess(user,
+                    organizationId, ResourceAccessType.RELATION, relationId, ResourceAccessAction.WRITE);
+
+            // Act and assert
+            assertThatThrownBy(() -> service.create(organizationId, user, createRequestInFolder(UUID.randomUUID())))
+                    .isInstanceOf(ForbiddenException.class);
+            verifyNoInteractions(documentFolderQueryService);
         }
     }
 
