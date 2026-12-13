@@ -1624,6 +1624,10 @@
       "impactScoreFormat": "Enter a number with at most one decimal, such as 9.7.",
       "impactScoreRange": "The impact score is from 0.0 to 10.0."
     },
+    "remediation": {
+      "title": "Remediation tickets",
+      "empty": "No tickets fix this vulnerability yet."
+    },
     "noAccess": {
       "title": "Vulnerabilities are for organization members",
       "description": "You are a guest in {organization}, and guests do not see its vulnerabilities. An owner or admin of the organization can make you a member in Ulak."
