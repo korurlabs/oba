@@ -130,7 +130,8 @@ public class DocumentFolderValidator {
      *         (DOC_STA_003) when the unique index refused the name
      */
     public void ensureNameFreeOnSave(DataIntegrityViolationException exception, UUID organizationId, UUID parentId) {
-        if (isNameIndexViolation(exception)) {
+        String constraintName = findViolatedConstraint(exception);
+        if (DocumentFolderConstant.NAME_UNIQUE_INDEX.equalsIgnoreCase(constraintName)) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DocumentFolderExceptionLogConstant.FOLDER_NAME_TAKEN,
                     parentId, organizationId);
             throw new ConflictException(ExceptionDomainDocumentError.STA_DOCUMENT_FOLDER_NAME_TAKEN);
@@ -171,6 +172,62 @@ public class DocumentFolderValidator {
 
         // No folder under the new parent may have its name
         ensureNameFree(organizationId, parentId, folder.getName(), folder.getId());
+    }
+
+    /**
+     * Purpose:
+     * Ensures the folder holds no subfolder and no document, so a delete never loses either.
+     *
+     * Bigger picture:
+     * A delete that races past this check is stopped by a foreign key, see
+     * {@link #ensureFolderEmptyOnDelete}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     * @param organizationId the organization the caller acts in
+     * @param folderId       the folder to delete
+     * @param holdsDocuments whether a document is filed directly in the folder
+     * @throws ConflictException {@link ExceptionDomainDocumentError#STA_DOCUMENT_FOLDER_NOT_EMPTY}
+     *         (DOC_STA_004) when the folder holds a subfolder or a document
+     */
+    public void ensureFolderEmpty(UUID organizationId, UUID folderId, boolean holdsDocuments) {
+        if (holdsDocuments || documentFolderRepository.existsByOrganizationIdAndParentId(organizationId, folderId)) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DocumentFolderExceptionLogConstant.FOLDER_NOT_EMPTY,
+                    folderId, organizationId);
+            throw new ConflictException(ExceptionDomainDocumentError.STA_DOCUMENT_FOLDER_NOT_EMPTY);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Turns a delete that failed on a foreign key into the same refusal as
+     * {@link #ensureFolderEmpty}, and leaves any other failure to the caller, which re-throws it.
+     *
+     * Bigger picture:
+     * Covers another request that filed a document or a subfolder in the folder between the check
+     * and the delete.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     * @param exception      the failure of the delete
+     * @param organizationId the organization the caller acts in
+     * @param folderId       the folder being deleted
+     * @throws ConflictException {@link ExceptionDomainDocumentError#STA_DOCUMENT_FOLDER_NOT_EMPTY}
+     *         (DOC_STA_004) when a subfolder or a document still references the folder
+     */
+    public void ensureFolderEmptyOnDelete(DataIntegrityViolationException exception, UUID organizationId,
+                                          UUID folderId) {
+        String constraintName = findViolatedConstraint(exception);
+        if (DocumentFolderConstant.PARENT_FOREIGN_KEY.equalsIgnoreCase(constraintName)
+                || DocumentFolderConstant.DOCUMENT_FOLDER_FOREIGN_KEY.equalsIgnoreCase(constraintName)) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DocumentFolderExceptionLogConstant.FOLDER_NOT_EMPTY,
+                    folderId, organizationId);
+            throw new ConflictException(ExceptionDomainDocumentError.STA_DOCUMENT_FOLDER_NOT_EMPTY);
+        }
     }
 
     /**
@@ -236,27 +293,28 @@ public class DocumentFolderValidator {
 
     /**
      * Purpose:
-     * Tells whether a save failed on the sibling name index, read from the first constraint
-     * violation among the causes.
+     * Finds the constraint that refused a write: the first constraint violation among the causes
+     * names it.
      *
      * Bigger picture:
-     * Keeps a failure on any other constraint from being reported as a taken name.
+     * Lets the name and the empty-folder checks each recognise only their own constraint, so a
+     * failure on any other constraint is never reported as theirs.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-11
      * @updated 2026-12-11
-     * @param exception the failure of the save
-     * @return true when the sibling name index refused the save
+     * @param exception the failure of the write
+     * @return the constraint name, or null when no cause names a constraint
      */
-    private static boolean isNameIndexViolation(DataIntegrityViolationException exception) {
+    private static String findViolatedConstraint(DataIntegrityViolationException exception) {
         Throwable cause = exception;
         while (cause != null) {
             if (cause instanceof ConstraintViolationException violation) {
-                return DocumentFolderConstant.NAME_UNIQUE_INDEX.equalsIgnoreCase(violation.getConstraintName());
+                return violation.getConstraintName();
             }
             cause = cause.getCause();
         }
-        return false;
+        return null;
     }
 }

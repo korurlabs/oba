@@ -82,4 +82,22 @@ public interface DocumentQueryService {
      * @return true when at least one document names it
      */
     boolean existsByLegalEntity(UUID organizationId, UUID legalEntityId);
+
+    /**
+     * Purpose:
+     * Tells whether a document of the organization is filed directly in the folder.
+     *
+     * Bigger picture:
+     * Called by the folder service, which refuses to delete a folder that still holds documents
+     * and reaches documents only through this service.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     * @param organizationId the organization
+     * @param folderId       the folder
+     * @return true when at least one document is filed in it
+     */
+    boolean existsInFolder(UUID organizationId, UUID folderId);
 }

@@ -53,8 +53,8 @@ import com.korur.oba.dojo.dto.SortResolver;
 
 /**
  * Purpose:
- * Proves the reads of documents: access is checked once per page before any lookup, and a folder filter must
- * name a folder of the organization.
+ * Proves the reads of documents: access is checked once per page before any lookup, a folder
+ * filter must name a folder of the organization, and a folder in use is told apart from an empty one.
  *
  * Bigger picture:
  * The query service is the only read path of documents, so tenant isolation of every filter is proven here.
@@ -309,6 +309,97 @@ class DocumentQueryServiceImplUnitTest {
 
             // Assert
             verifyNoInteractions(documentFolderQueryService);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Groups the tests of telling whether a folder holds documents.
+     *
+     * Bigger picture:
+     * The folder delete relies on this answer to refuse a folder that is not empty.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     */
+    @Nested
+    class ExistsInFolder {
+
+        /**
+         * Purpose:
+         * Proves that a document filed in the folder makes the answer true.
+         *
+         * Bigger picture:
+         * A folder with documents must never be deleted.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        void documentFiledInTheFolder_returnsTrue() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            when(documentRepository.existsByOrganizationIdAndFolderId(organizationId, folderId)).thenReturn(true);
+
+            // Act
+            boolean inUse = service.existsInFolder(organizationId, folderId);
+
+            // Assert
+            assertThat(inUse).isTrue();
+        }
+
+        /**
+         * Purpose:
+         * Proves that a folder without documents makes the answer false.
+         *
+         * Bigger picture:
+         * An empty folder must be deletable.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        void noDocumentInTheFolder_returnsFalse() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            when(documentRepository.existsByOrganizationIdAndFolderId(organizationId, folderId)).thenReturn(false);
+
+            // Act
+            boolean inUse = service.existsInFolder(organizationId, folderId);
+
+            // Assert
+            assertThat(inUse).isFalse();
+        }
+
+        /**
+         * Purpose:
+         * Proves that only the documents of the given organization are asked and no access is checked.
+         *
+         * Bigger picture:
+         * The folder service has checked access already, and another organization never counts.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        void asksOnlyTheDocumentsOfTheGivenOrganization_andChecksNoAccess() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+
+            // Act
+            service.existsInFolder(organizationId, folderId);
+
+            // Assert
+            verify(documentRepository).existsByOrganizationIdAndFolderId(organizationId, folderId);
+            verifyNoInteractions(organizationAccessService, resourceAccessQueryService, documentFolderQueryService);
         }
     }
 

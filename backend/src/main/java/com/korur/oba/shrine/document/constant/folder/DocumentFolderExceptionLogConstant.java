@@ -43,4 +43,8 @@ public final class DocumentFolderExceptionLogConstant {
     // id, the refused parent id and the organization id.
     public static final String FOLDER_MOVE_INTO_OWN_SUBTREE =
             "Document folder {} can not move under {} of organization {}: its own subtree";
+
+    // Logged when a delete meets a folder that still holds folders or documents; carries the
+    // folder id and the organization id.
+    public static final String FOLDER_NOT_EMPTY = "Document folder {} of organization {} is not empty";
 }

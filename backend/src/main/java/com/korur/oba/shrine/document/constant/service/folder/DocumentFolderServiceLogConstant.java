@@ -53,6 +53,10 @@ public final class DocumentFolderServiceLogConstant {
     public static final String MOVING_FOLDER = "Moving document folder {} under parent {}";
     public static final String FOLDER_MOVED = "Moved document folder {} under parent {}";
 
+    // Logged when a folder delete starts and ends; both carry the folder id.
+    public static final String DELETING_FOLDER = "Deleting document folder {}";
+    public static final String FOLDER_DELETED = "Deleted document folder {}";
+
     // Logged when the mapper starts and ends building the response of one folder; both carry the folder id.
     public static final String MAPPING_FOLDER = "Mapping document folder {}";
     public static final String FOLDER_MAPPED = "Mapped document folder {}";

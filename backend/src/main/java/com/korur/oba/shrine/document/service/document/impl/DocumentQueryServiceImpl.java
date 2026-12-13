@@ -140,6 +140,32 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
 
     /**
      * Purpose:
+     * Tells whether a document of the organization is filed directly in the folder.
+     *
+     * Bigger picture:
+     * One exists query, so the delete check of a folder never reads the documents themselves.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     * @param organizationId the organization
+     * @param folderId       the folder
+     * @return true when at least one document is filed in it
+     */
+    @Override
+    public boolean existsInFolder(UUID organizationId, UUID folderId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, CHECKING_FOLDER_IN_USE, folderId);
+
+        // Whether at least one document of the organization is filed directly in the folder
+        boolean inUse = documentRepository.existsByOrganizationIdAndFolderId(organizationId, folderId);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, FOLDER_IN_USE_CHECKED, folderId, inUse);
+        return inUse;
+    }
+
+    /**
+     * Purpose:
      * Checks that the folder filter, when given, is a folder of the organization.
      *
      * Bigger picture:
