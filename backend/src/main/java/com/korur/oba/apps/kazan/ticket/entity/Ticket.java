@@ -106,6 +106,19 @@ public class Ticket extends SoftDeleteBaseEntity {
     private UUID controlId;
 
     /**
+     * The vulnerability of the organization that this ticket fixes, or null when it fixes
+     * none. It makes the remediation of a vulnerability traceable from the vulnerability
+     * register to the board; several tickets may fix the same vulnerability.
+     *
+     * A plain id rather than a relation: the ticket reads the vulnerability only through the
+     * vulnerability query service, and both sides are soft deleted, which would force an
+     * eager join on every ticket query. A soft deleted vulnerability keeps its id here and
+     * shows as no link; a hard delete makes the database clear the id.
+     */
+    @Column(name = "vulnerability_id", nullable = true)
+    private UUID vulnerabilityId;
+
+    /**
      * The moment the ticket last reached DONE, or null while it is not DONE. The home
      * dashboard reads it to place finished work on a day, so it is kept by
      * {@link #syncCompletedAt()} on every write of the entity. A bulk UPDATE of status
