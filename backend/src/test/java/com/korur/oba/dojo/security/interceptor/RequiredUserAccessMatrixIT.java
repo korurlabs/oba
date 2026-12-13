@@ -70,12 +70,15 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
      * because everything they list belongs to records of that app. Listing documents without a
      * relation filter needs Otak access, since every document is owned by an Otak relation and
      * relations have no per-user visibility. Listing document folders needs the same Otak access,
-     * since folders file the documents of relations and have no grants of their own. Keyed by
+     * since folders file the documents of relations and have no grants of their own. Moving or
+     * deleting a document folder checks Otak access before it reads the folder. Keyed by
      * controller simple name and method name.
      */
     private static final Map<String, App> APP_CHECKED_BY_THE_SERVICE = Map.of(
             "DocumentController#listDocuments", App.OTAK,
-            "DocumentFolderController#listDocumentFolders", App.OTAK);
+            "DocumentFolderController#listDocumentFolders", App.OTAK,
+            "DocumentFolderController#moveDocumentFolder", App.OTAK,
+            "DocumentFolderController#deleteDocumentFolder", App.OTAK);
     private static final AntPathMatcher PATH_MATCHER = new AntPathMatcher();
     private static final Configuration NULL_WHEN_MISSING =
             Configuration.defaultConfiguration().addOptions(Option.DEFAULT_PATH_LEAF_TO_NULL);
