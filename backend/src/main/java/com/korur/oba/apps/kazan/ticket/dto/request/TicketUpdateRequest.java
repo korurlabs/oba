@@ -69,6 +69,17 @@ public record TicketUpdateRequest(
         @Schema(description = "Detach the control; wins over controlId", nullable = true, example = "false")
         Boolean clearControl,
 
+        // Vulnerability the ticket fixes; it must be a live vulnerability of the organization. A null
+        // vulnerabilityId alone keeps the stored link.
+        @Schema(description = "Id of the vulnerability the ticket fixes; null keeps the current link",
+                nullable = true, example = "5b2e7c9a-1d3f-4a6b-8c0d-2e4f6a8b0c1d")
+        UUID vulnerabilityId,
+
+        // True detaches the vulnerability; wins over vulnerabilityId.
+        @Schema(description = "Detach the vulnerability; wins over vulnerabilityId", nullable = true,
+                example = "false")
+        Boolean clearVulnerability,
+
         // Playbook the incident is worked by; only an INCIDENT ticket takes one. A null playbookId alone keeps the
         // stored playbook.
         @Schema(description = "Id of the playbook the incident is worked by; only for type INCIDENT. Null keeps "

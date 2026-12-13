@@ -82,7 +82,8 @@ public class TicketController {
                     + "the caller is not a member of it, or ticket not found (KAZ_NOT_001, KAZ_NOT_002, "
                     + "KAZ_NOT_004)"),
             @ApiResponse(responseCode = "422", description = "The control is no control of this organization "
-                    + "(KAZ_VAL_090, errorValues.controlId)"),
+                    + "(KAZ_VAL_090, errorValues.controlId), or the vulnerability is no live vulnerability of it "
+                    + "(KAZ_VAL_104, errorValues.vulnerabilityId)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<TicketDetailResponse>> createTicket(
@@ -206,7 +207,8 @@ public class TicketController {
                     + "the caller is not a member of it, or ticket not found (KAZ_NOT_001, KAZ_NOT_002, "
                     + "KAZ_NOT_004)"),
             @ApiResponse(responseCode = "422", description = "The control is no control of this organization "
-                    + "(KAZ_VAL_090, errorValues.controlId)"),
+                    + "(KAZ_VAL_090, errorValues.controlId), or the vulnerability is no live vulnerability of it "
+                    + "(KAZ_VAL_104, errorValues.vulnerabilityId)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<TicketDetailResponse>> updateTicket(

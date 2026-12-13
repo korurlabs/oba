@@ -186,6 +186,9 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // ISO/IEC 27001 9.2: internal auditors are objective and impartial, so no member who holds INTERNAL_AUDITOR approves a treatment or accepts a residual risk; errorValues reviewerIds lists those reviewers.
     VAL_COMPLIANCE_RISK_REVIEW_INTERNAL_AUDITOR("KAZ_VAL_103", "An internal auditor cannot take part in a review that approves the risk or accepts its residual risk.", ExceptionCategory.VAL),
 
+    // A ticket may only name a live vulnerability of its own organization as the one it fixes; errorValues vulnerabilityId names it.
+    VAL_TICKET_VULNERABILITY_NOT_FOUND("KAZ_VAL_104", "The vulnerability must be a live vulnerability of this organization.", ExceptionCategory.VAL),
+
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),
     NOT_BOARD_MEMBER_FOUND("KAZ_NOT_002", "Board member not found.", ExceptionCategory.NOT),

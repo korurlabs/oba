@@ -18,6 +18,7 @@ import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.constant.TicketExceptionLogConstant;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
+import com.korur.oba.apps.kazan.vulnerability.service.VulnerabilityQueryService;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -26,12 +27,14 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 /**
  * Purpose:
  * Checks the records of other domains that a ticket links to: the control whose work it
- * carries out must be a control of the ticket's organization, and the playbook an incident is
- * worked by a live playbook of it, named on an INCIDENT ticket only.
+ * carries out must be a control of the ticket's organization, the vulnerability it fixes a
+ * live vulnerability of it, and the playbook an incident is worked by a live playbook of it,
+ * named on an INCIDENT ticket only.
  *
  * Bigger picture:
- * The ticket stores the control as a plain ID with no organization of its own, so this
- * check is the only guard against a ticket pointing at another organization's control.
+ * The ticket stores the control and the vulnerability as plain IDs with no organization of
+ * their own, so this check is the only guard against a ticket pointing at another
+ * organization's record.
  * It is kept apart from {@link TicketValidator} on purpose: the ticket query service
  * uses {@link TicketValidator}, and compliance reads tickets through that query service,
  * so the compliance dependency stays on the ticket write path only.
@@ -39,7 +42,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-09
- * @updated 2026-12-09
+ * @updated 2026-12-11
  */
 @Component
 @RequiredArgsConstructor
@@ -50,6 +53,9 @@ public class TicketLinkValidator {
 
     // Reads the organization's controls across the domain boundary, never its repository.
     private final ComplianceControlQueryService controlQueryService;
+
+    // Reads the organization's live vulnerabilities across the domain boundary, never its repository.
+    private final VulnerabilityQueryService vulnerabilityQueryService;
 
     // Reads the organization's live playbooks across the domain boundary, never their repository.
     private final PlaybookQueryService playbookQueryService;
@@ -82,6 +88,34 @@ public class TicketLinkValidator {
         boolean linkable = isLinkableControl(organizationId, controlId);
         // Refuse the write when the control is unknown, deleted or of another organization.
         refuseWhenControlIsMissing(organizationId, controlId, linkable);
+    }
+
+    /**
+     * Purpose:
+     * Ensures the vulnerability a ticket should fix is a live vulnerability of the
+     * organization. A ticket without a vulnerability passes.
+     *
+     * Bigger picture:
+     * Called on ticket create and update before the link is stored, so the remediation of a
+     * vulnerability never points at a foreign or deleted record. The vulnerability is read
+     * through {@link VulnerabilityQueryService#getSummariesByIds}, which leaves foreign and
+     * deleted vulnerabilities out. The check holds for every writer of the ticket, whether
+     * or not they may read vulnerabilities, because it only answers whether the ID is valid.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     * @param organizationId  organization of the request
+     * @param vulnerabilityId the vulnerability the ticket should fix, or null for none
+     * @throws ValidationException with {@link ExceptionDomainKazanError#VAL_TICKET_VULNERABILITY_NOT_FOUND}
+     *         if the ID is no live vulnerability of the organization, naming the ID under {@code vulnerabilityId}
+     */
+    public void ensureVulnerabilityLinkable(UUID organizationId, UUID vulnerabilityId) {
+        // Read whether the named vulnerability is live in the organization; no vulnerability needs no read.
+        boolean linkable = isLinkableVulnerability(organizationId, vulnerabilityId);
+        // Refuse the write when the vulnerability is unknown, deleted or of another organization.
+        refuseWhenVulnerabilityIsMissing(organizationId, vulnerabilityId, linkable);
     }
 
     /**
@@ -180,5 +214,42 @@ public class TicketLinkValidator {
                 controlId, organizationId);
         throw new ValidationException(ExceptionDomainKazanError.VAL_TICKET_CONTROL_NOT_FOUND,
                 Map.of(TicketConstant.FIELD_CONTROL_ID, controlId));
+    }
+
+    /**
+     * True when the ticket names no vulnerability, or one that is a live vulnerability of
+     * the organization.
+     *
+     * @param organizationId  organization of the request
+     * @param vulnerabilityId the vulnerability, or null for none
+     * @return whether the vulnerability may be linked
+     */
+    private boolean isLinkableVulnerability(UUID organizationId, UUID vulnerabilityId) {
+        // A ticket without a vulnerability links nothing, so the vulnerability domain is not asked.
+        if (vulnerabilityId == null) {
+            return true;
+        }
+        // A foreign or deleted vulnerability has no summary, so only a live one of the organization is found.
+        return vulnerabilityQueryService.getSummariesByIds(organizationId, List.of(vulnerabilityId))
+                .containsKey(vulnerabilityId);
+    }
+
+    /**
+     * Throws the refusal that names the vulnerability, when it may not be linked.
+     *
+     * @param organizationId  organization of the request, for the log
+     * @param vulnerabilityId the vulnerability the ticket names
+     * @param linkable        whether it may be linked
+     * @throws ValidationException if it may not be linked
+     */
+    private void refuseWhenVulnerabilityIsMissing(UUID organizationId, UUID vulnerabilityId, boolean linkable) {
+        // A linkable vulnerability lets the write go ahead.
+        if (linkable) {
+            return;
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, TicketExceptionLogConstant.TICKET_VULNERABILITY_NOT_FOUND,
+                vulnerabilityId, organizationId);
+        throw new ValidationException(ExceptionDomainKazanError.VAL_TICKET_VULNERABILITY_NOT_FOUND,
+                Map.of(TicketConstant.FIELD_VULNERABILITY_ID, vulnerabilityId));
     }
 }

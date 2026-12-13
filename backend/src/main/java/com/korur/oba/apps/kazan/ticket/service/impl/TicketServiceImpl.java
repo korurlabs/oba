@@ -240,6 +240,10 @@ public class TicketServiceImpl implements TicketService {
         ticketLinkValidator.ensureControlLinkable(organizationId, request.controlId());
         ticket.setControlId(request.controlId());
 
+        // Link the vulnerability the ticket fixes, once it is known as a live vulnerability of the organization.
+        ticketLinkValidator.ensureVulnerabilityLinkable(organizationId, request.vulnerabilityId());
+        ticket.setVulnerabilityId(request.vulnerabilityId());
+
         // Name the playbook the incident is worked by, checked above.
         setIncidentPlaybook(ticket, request.playbookId());
 
@@ -492,6 +496,10 @@ public class TicketServiceImpl implements TicketService {
         // Like the milestone, a null controlId keeps the stored control because partial updates omit it;
         // clearControl removes it and wins over controlId.
         updateControlLink(organizationId, ticket, request);
+
+        // The vulnerability follows the same rule: a null vulnerabilityId keeps it, clearVulnerability removes it
+        // and wins over vulnerabilityId.
+        updateVulnerabilityLink(organizationId, ticket, request);
 
         // clearParent wins over parentTicketId so a client can never reparent and unparent at once.
         // A sub-ticket is planned on its own, so neither changes the placement of the ticket or of
@@ -1207,6 +1215,26 @@ public class TicketServiceImpl implements TicketService {
         // Refuse a control that is unknown, deleted or of another organization before it is stored.
         ticketLinkValidator.ensureControlLinkable(organizationId, request.controlId());
         ticket.setControlId(request.controlId());
+    }
+
+    /**
+     * Applies the vulnerability link of a partial update. A null ID keeps the stored link,
+     * clearVulnerability removes it and wins over an ID, and a new ID replaces it once it is
+     * a live vulnerability of the organization. Several tickets may fix the same vulnerability.
+     */
+    private void updateVulnerabilityLink(UUID organizationId, Ticket ticket, TicketUpdateRequest request) {
+        // clearVulnerability wins, so a client can never attach and clear at once.
+        if (Boolean.TRUE.equals(request.clearVulnerability())) {
+            ticket.setVulnerabilityId(null);
+            return;
+        }
+        // A null vulnerabilityId keeps the stored vulnerability.
+        if (request.vulnerabilityId() == null) {
+            return;
+        }
+        // Refuse a vulnerability that is unknown, deleted or of another organization before it is stored.
+        ticketLinkValidator.ensureVulnerabilityLinkable(organizationId, request.vulnerabilityId());
+        ticket.setVulnerabilityId(request.vulnerabilityId());
     }
 
     /**
