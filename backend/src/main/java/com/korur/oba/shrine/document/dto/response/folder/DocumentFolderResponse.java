@@ -26,12 +26,6 @@ import com.korur.oba.shrine.document.dto.response.document.embedded.DocumentUser
  * @author Merthan Tukus
  * @since 2026-12-11
  * @updated 2026-12-11
- * @param id           the folder id
- * @param parentId      the folder above it; null at the root of the library
- * @param name          the name, unique among its siblings, case ignored
- * @param documentCount the documents filed directly in it, subfolders not counted
- * @param updatedBy     the user who created, renamed or moved it last
- * @param updatedAt     when it was created, renamed or moved last
  */
 @Builder
 @Schema(description = "A folder of the organization's document library")
