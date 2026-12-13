@@ -2,6 +2,7 @@ package com.korur.oba.shrine.document.controller.folder;
 
 // 1. Framework-level
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -262,5 +263,52 @@ public class DocumentFolderController {
                 DocumentFolderControllerLogConstant.FOLDER_MOVE_COMPLETED, folderId);
 
         return ResponseUtil.ok(DocumentFolderControllerResponseConstant.RESPONSE_FOLDER_MOVED, response);
+    }
+
+    /**
+     * Purpose:
+     * Deletes an empty folder for good.
+     *
+     * Bigger picture:
+     * The service checks access, the folder and that no subfolder or document is left in it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     * @param user           the authenticated user, resolved by {@link GetUser}
+     * @param organizationId the organization from the X-Organization-ID header
+     * @param folderId       the folder to delete
+     * @return an empty 204
+     */
+    @DeleteMapping("/{folderId}")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Delete document folder",
+            description = "Deletes a folder for good. Only an empty folder is deleted: one that holds subfolders or "
+                    + "documents is refused.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "204", description = "Deleted"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
+            @ApiResponse(responseCode = "403", description = "GUEST role, not a member of the organization, or no "
+                    + "access to Otak"),
+            @ApiResponse(responseCode = "404", description = "Folder not found or of another organization "
+                    + "(DOC_NOT_003)"),
+            @ApiResponse(responseCode = "409", description = "The folder holds subfolders or documents (DOC_STA_004)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<Void>> deleteDocumentFolder(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID folderId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DocumentFolderControllerLogConstant.FOLDER_DELETE_REQUEST,
+                folderId);
+
+        documentFolderService.delete(organizationId, user, folderId);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                DocumentFolderControllerLogConstant.FOLDER_DELETE_COMPLETED, folderId);
+
+        return ResponseUtil.noContent();
     }
 }

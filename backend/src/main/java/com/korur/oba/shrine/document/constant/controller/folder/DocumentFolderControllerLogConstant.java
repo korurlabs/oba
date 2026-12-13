@@ -49,4 +49,8 @@ public final class DocumentFolderControllerLogConstant {
     // folder and the new parent id, the end line the folder id.
     public static final String FOLDER_MOVE_REQUEST = "Received request to move document folder {} under parent {}";
     public static final String FOLDER_MOVE_COMPLETED = "Move document folder request completed: folder {}";
+
+    // Logged when a folder delete request arrives and when it is answered; both carry the folder id.
+    public static final String FOLDER_DELETE_REQUEST = "Received request to delete document folder {}";
+    public static final String FOLDER_DELETE_COMPLETED = "Delete document folder request completed: folder {}";
 }

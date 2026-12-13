@@ -10,6 +10,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -239,6 +240,36 @@ class DocumentFolderControllerUnitTest {
             assertThat(access).isNotNull();
             assertThat(access.value()).isEqualTo(OrganizationMemberRole.MEMBER);
         }
+
+        /**
+         * Purpose:
+         * Proves that the delete handler is a DELETE on /{folderId} that needs the MEMBER role.
+         *
+         * Bigger picture:
+         * A GUEST may read the library but must never remove a folder from it.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        @DisplayName("Delete is a DELETE on /{folderId} that needs the MEMBER role, so a GUEST is refused")
+        void deleteHandler_isADeleteForMembersAndUp() throws NoSuchMethodException {
+            // Arrange
+            Method handler = DocumentFolderController.class.getMethod("deleteDocumentFolder", User.class, UUID.class,
+                    UUID.class);
+
+            // Act
+            RequiredUserAccess access = handler.getAnnotation(RequiredUserAccess.class);
+
+            // Assert
+            DeleteMapping mapping = handler.getAnnotation(DeleteMapping.class);
+            assertThat(mapping).isNotNull();
+            assertThat(mapping.value()).containsExactly("/{folderId}");
+            assertThat(access).isNotNull();
+            assertThat(access.value()).isEqualTo(OrganizationMemberRole.MEMBER);
+        }
     }
 
     /**
@@ -437,6 +468,51 @@ class DocumentFolderControllerUnitTest {
             assertThat(response.getBody().message())
                     .isEqualTo(DocumentFolderControllerResponseConstant.RESPONSE_FOLDER_MOVED);
             assertThat(response.getBody().data()).isSameAs(folder);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Groups the tests of the delete handler.
+     *
+     * Bigger picture:
+     * The handler only delegates, so its test pins the status and the empty body.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     */
+    @Nested
+    @DisplayName("Delete a document folder")
+    class DeleteDocumentFolder {
+
+        /**
+         * Purpose:
+         * Proves that a deleted folder answers 204 with no body.
+         *
+         * Bigger picture:
+         * Clients drop the folder from their tree on a 204 and expect nothing to read.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        @DisplayName("A deleted folder answers 204 with no body")
+        void deleteDocumentFolder_delegatesAndReturns204() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+
+            // Act
+            ResponseEntity<CustomResponse<Void>> response =
+                    controller.deleteDocumentFolder(user, organizationId, folderId);
+
+            // Assert
+            verify(documentFolderService).delete(organizationId, user, folderId);
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+            assertThat(response.getBody()).isNull();
         }
     }
 }
