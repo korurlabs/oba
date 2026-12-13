@@ -21,6 +21,10 @@ public final class DocumentServiceLogConstant {
     public static final String DOCUMENTS_DELETED_BY_ENTITY = "Documents deleted with their owner: count={}, "
             + "entityType={}, entityId={}";
     public static final String LISTING_DOCUMENTS = "Listing documents: organizationId={}, request={}";
+    public static final String ASSIGNING_FOLDER = "Filing document in folder: id={}, folderId={}";
+    public static final String FOLDER_ASSIGNED = "Document filed in folder: id={}, folderId={}, updatedBy={}";
+    public static final String CHECKING_FOLDER_IN_USE = "Checking whether folder {} holds documents";
+    public static final String FOLDER_IN_USE_CHECKED = "Folder {} holds documents: {}";
     public static final String READING_DOCUMENT = "Reading document: id={}, organizationId={}";
 
     public static final String FILE_SAVE_FAILED_CLEANUP =
