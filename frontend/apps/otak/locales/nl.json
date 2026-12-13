@@ -548,7 +548,8 @@
       "type": "Type",
       "language": "Taal",
       "updatedAt": "Bewerkt",
-      "snapshotCount": "Verstuurde kopieën"
+      "snapshotCount": "Verstuurde kopieën",
+      "actions": "Acties"
     },
     "filters": {
       "searchLabel": "Documenten zoeken",
@@ -676,6 +677,10 @@
       "backToRoot": "Terug naar documenten",
       "newMenu": "Nieuw",
       "newFolder": "Nieuwe map",
+      "actions": {
+        "menu": "Acties voor {name}",
+        "rename": "Naam wijzigen"
+      },
       "toast": {
         "created": "Map aangemaakt",
         "renamed": "Map hernoemd",

@@ -6,6 +6,7 @@ import type { CellContext, ColumnDef } from "@tanstack/react-table";
 import { FileText, Folder } from "lucide-react";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { Link } from "@oba/shared/libs/i18n/navigation";
+import { FolderRowActions } from "@/features/document-folders/components/folder-row-actions";
 import { documentFolderHref } from "@/features/document-folders/lib/folder-tree";
 import type { DocumentLibraryRow } from "../lib/document-library-rows";
 import type { DocumentListItem } from "../schemas";
@@ -26,8 +27,8 @@ const NAME_LINK_CLASS = "text-foreground min-w-0 truncate text-sm font-medium ho
  * its icon and how many documents it holds, linking into the folder, or a
  * document linking to its page. Then, for documents only, the relation, the
  * legal entity that issues it, the type and the language; for both the last
- * change and who made it; and for documents how many times a PDF copy of it
- * went out with a mail.
+ * change and who made it; for documents how many times a PDF copy of it
+ * went out with a mail; and the menu of a folder.
  */
 export function useDocumentColumns() {
   const t = useTranslations("documents");
@@ -134,6 +135,13 @@ export function useDocumentColumns() {
         cell: documentCell((document) => (
           <span className="block text-right text-sm tabular-nums">{document.snapshotCount}</span>
         )),
+      },
+      {
+        id: "actions",
+        header: () => <span className="sr-only">{t("columns.actions")}</span>,
+        size: 52,
+        cell: ({ row }) =>
+          row.original.kind === "folder" ? <FolderRowActions folder={row.original.folder} /> : null,
       },
     ],
     [t, tTemplates, formatDateTime, editedText]

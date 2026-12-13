@@ -548,7 +548,8 @@
       "type": "Tür",
       "language": "Dil",
       "updatedAt": "Düzenlendi",
-      "snapshotCount": "Gönderilen kopyalar"
+      "snapshotCount": "Gönderilen kopyalar",
+      "actions": "İşlemler"
     },
     "filters": {
       "searchLabel": "Belgelerde ara",
@@ -676,6 +677,10 @@
       "backToRoot": "Belgelere dön",
       "newMenu": "Yeni",
       "newFolder": "Yeni klasör",
+      "actions": {
+        "menu": "{name} için işlemler",
+        "rename": "Yeniden adlandır"
+      },
       "toast": {
         "created": "Klasör oluşturuldu",
         "renamed": "Klasör yeniden adlandırıldı",
