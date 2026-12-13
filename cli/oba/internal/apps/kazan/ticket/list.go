@@ -13,13 +13,14 @@ import (
 
 // ListInput is what ticket list reads on one board: the filters, the sprint named by the
 // arguments ("sprint" for the running one, empty for the backlog), a project, a milestone, a
-// compliance control and whether the related parent and child boards count too.
+// compliance control, a vulnerability and whether the related parent and child boards count too.
 type ListInput struct {
 	Filters
 	Sprint             string
 	Project            string
 	Milestone          string
 	Control            string
+	Vulnerability      string
 	IncludeChildBoards bool
 }
 
@@ -30,7 +31,7 @@ type Listed struct {
 }
 
 // List reads the tickets of the selected board: those of the sprint in.Sprint names, else those
-// of the milestone in.Milestone or the control in.Control names wherever they sit on the board,
+// of the milestone, the control or the vulnerability in names wherever they sit on the board,
 // sub-tickets included, else the backlog's. c records the list for --json; r makes the lookups.
 func List(c *client.Client, r *Resolver, in ListInput) (Listed, error) {
 	q, err := in.query(r.Client())
@@ -65,14 +66,22 @@ func List(c *client.Client, r *Resolver, in ListInput) (Listed, error) {
 		q.Set("controlId", control.ID)
 		linkHeaders = append(linkHeaders, fmt.Sprintf("Control: %s %s", control.Key, cell(control.Name)))
 	}
+	fixes, err := resolveVulnerability(r, in.Vulnerability)
+	if err != nil {
+		return Listed{}, err
+	}
+	if fixes != nil {
+		q.Set("vulnerabilityId", fixes.ID)
+		linkHeaders = append(linkHeaders, "Vulnerability: "+fixes.Label)
+	}
 	linkHeader := strings.Join(linkHeaders, ", ")
 
 	sprintName := strings.TrimSpace(in.Sprint)
 	switch {
 	case sprintName == "" && linkHeader != "":
-		// The board list needs a sprint or a backlog, so a milestone or a control alone goes to
-		// the list of every board, narrowed to this one, where its tickets span sprints and
-		// backlog.
+		// The board list needs a sprint or a backlog, so a milestone, a control or a
+		// vulnerability alone goes to the list of every board, narrowed to this one, where its
+		// tickets span sprints and backlog.
 		q.Set("boardIds", boardID)
 		tickets, err := c.ListTickets(q)
 		return Listed{Header: linkHeader, Tickets: tickets}, listFailed(err)
@@ -100,17 +109,20 @@ func List(c *client.Client, r *Resolver, in ListInput) (Listed, error) {
 }
 
 // AcrossInput is what ticket all and mine read: the filters, the boards to keep (names, key
-// prefixes or ids, comma separated) and, for all, a milestone and a compliance control.
+// prefixes or ids, comma separated) and, for all, a milestone, a compliance control and a
+// vulnerability.
 type AcrossInput struct {
 	Filters
-	Boards    string
-	Milestone string
-	Control   string
+	Boards        string
+	Milestone     string
+	Control       string
+	Vulnerability string
 }
 
 // ListAll reads the tickets of every board the user is a member of, or of the boards in.Boards
 // names. A milestone id is sent as given; a name is resolved on the selected board. A control
-// is resolved to exactly one control of the organization.
+// is resolved to exactly one control of the organization, a vulnerability key to exactly one
+// vulnerability.
 func ListAll(c *client.Client, r *Resolver, in AcrossInput) ([]client.Ticket, error) {
 	q, err := in.query(r.Client())
 	if err != nil {
@@ -140,6 +152,13 @@ func ListAll(c *client.Client, r *Resolver, in AcrossInput) ([]client.Ticket, er
 	}
 	if control != nil {
 		q.Set("controlId", *control)
+	}
+	fixes, err := resolveVulnerability(r, in.Vulnerability)
+	if err != nil {
+		return nil, err
+	}
+	if fixes != nil {
+		q.Set("vulnerabilityId", fixes.ID)
 	}
 	tickets, err := c.ListTickets(q)
 	return tickets, listFailed(err)

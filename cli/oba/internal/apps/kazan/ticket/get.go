@@ -59,6 +59,9 @@ func PrintDetails(out io.Writer, t client.TicketDetail) {
 	if ctl := t.Control; ctl != nil {
 		line("Control: ", fmt.Sprintf("%s %s (id %s, %s)", ctl.Key, cell(ctl.Name), ctl.ID, ctl.Outcome))
 	}
+	if v := t.Vulnerability; v != nil {
+		line("Vulnerability:", fmt.Sprintf("%s %s (id %s, %s, %s)", cell(v.Key), cell(v.Title), v.ID, v.Severity, v.Status))
+	}
 	if t.PlaybookID != nil {
 		line("Playbook:", linkLabel(*t.PlaybookID, t.PlaybookKey, t.PlaybookTitle))
 	}
