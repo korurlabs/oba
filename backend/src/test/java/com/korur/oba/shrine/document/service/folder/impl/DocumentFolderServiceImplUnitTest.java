@@ -48,14 +48,15 @@ import com.korur.oba.shrine.document.entity.folder.DocumentFolder;
 import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
 import com.korur.oba.shrine.document.mapper.folder.DocumentFolderMapper;
 import com.korur.oba.shrine.document.repository.folder.DocumentFolderRepository;
+import com.korur.oba.shrine.document.service.document.DocumentQueryService;
 import com.korur.oba.shrine.document.validator.folder.DocumentFolderValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.service.OrganizationAccessService;
 
 /**
  * Purpose:
- * Proves that folder create, rename and move check Otak write access, the folder, the parent and
- * the name, save with the caller, and answer 403, 404, 409 or 422 without saving.
+ * Proves that folder create, rename, move and delete check Otak write access, the folder, the
+ * parent, the name and emptiness, and answer 403, 404, 409 or 422 without writing.
  *
  * Bigger picture:
  * The folder service is the only write path of folders, so these rules hold for every client.
@@ -78,6 +79,9 @@ class DocumentFolderServiceImplUnitTest {
 
     @Mock
     private DocumentFolderMapper documentFolderMapper;
+
+    @Mock
+    private DocumentQueryService documentQueryService;
 
     @Mock
     private OrganizationAccessService organizationAccessService;
@@ -107,7 +111,7 @@ class DocumentFolderServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new DocumentFolderServiceImpl(documentFolderRepository, documentFolderValidator,
-                documentFolderMapper, organizationAccessService, loggingService);
+                documentFolderMapper, documentQueryService, organizationAccessService, loggingService);
         user = User.builder().build();
         user.setId(UUID.randomUUID());
     }
@@ -1046,6 +1050,275 @@ class DocumentFolderServiceImplUnitTest {
 
             // Assert
             assertThat(moved).isSameAs(response);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Groups the tests of deleting a folder.
+     *
+     * Bigger picture:
+     * A delete is final, so its checks guard against losing subfolders or documents.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     */
+    @Nested
+    @DisplayName("Delete a folder")
+    class Delete {
+
+        /**
+         * Purpose:
+         * Proves that a delete checks the role and app that writing a relation needs in Otak.
+         *
+         * Bigger picture:
+         * Folders have no grants of their own and follow the access of the relations they file.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        @DisplayName("Deleting needs the role that writing a relation needs, with Otak access")
+        void delete_checksOtakWriteAccess() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            when(documentFolderValidator.ensureFolderExists(organizationId, folderId))
+                    .thenReturn(savedFolder(folderId, null, "Contracts"));
+
+            // Act
+            service.delete(organizationId, user, folderId);
+
+            // Assert
+            verify(organizationAccessService).verifyOrganizationAccess(organizationId, user.getId(),
+                    ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.WRITE), App.OTAK);
+        }
+
+        /**
+         * Purpose:
+         * Proves that without Otak write access nothing is read, locked or deleted.
+         *
+         * Bigger picture:
+         * A refused caller must not learn which folders exist or hold any lock.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        @DisplayName("Without Otak write access nothing is read, locked or deleted")
+        void accessRefused_touchesNothing() {
+            // Arrange
+            when(organizationAccessService.verifyOrganizationAccess(organizationId, user.getId(),
+                    ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.WRITE), App.OTAK))
+                    .thenThrow(mock(ForbiddenException.class));
+
+            // Act and assert
+            assertThatThrownBy(() -> service.delete(organizationId, user, UUID.randomUUID()))
+                    .isInstanceOf(ForbiddenException.class);
+            verifyNoInteractions(documentFolderRepository, documentFolderValidator, documentQueryService);
+        }
+
+        /**
+         * Purpose:
+         * Proves that the folder tree is locked before the folder is looked up.
+         *
+         * Bigger picture:
+         * A concurrent move must not put a folder into this one after the check.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        @DisplayName("The tree is locked before the folder is looked up")
+        void delete_locksTreeBeforeLookup() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            when(documentFolderValidator.ensureFolderExists(organizationId, folderId))
+                    .thenReturn(savedFolder(folderId, null, "Contracts"));
+
+            // Act
+            service.delete(organizationId, user, folderId);
+
+            // Assert
+            InOrder order = inOrder(documentFolderRepository, documentFolderValidator);
+            order.verify(documentFolderRepository).findAllOfOrganizationForUpdate(organizationId);
+            order.verify(documentFolderValidator).ensureFolderExists(organizationId, folderId);
+        }
+
+        /**
+         * Purpose:
+         * Proves that a missing or foreign folder answers DOC_NOT_003 and deletes nothing.
+         *
+         * Bigger picture:
+         * A folder of another organization must look the same as a missing one.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        @DisplayName("A missing or foreign folder answers DOC_NOT_003 and deletes nothing")
+        void folderMissing_throwsNotFound() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            when(documentFolderValidator.ensureFolderExists(organizationId, folderId))
+                    .thenThrow(new NotFoundException(ExceptionDomainDocumentError.NOT_DOCUMENT_FOLDER_FOUND));
+
+            // Act and assert
+            assertThatThrownBy(() -> service.delete(organizationId, user, folderId))
+                    .isInstanceOf(NotFoundException.class);
+            verify(documentFolderRepository, never()).delete(any(DocumentFolder.class));
+        }
+
+        /**
+         * Purpose:
+         * Proves that the document query service tells whether the folder holds documents and the validator
+         * gets the answer.
+         *
+         * Bigger picture:
+         * The folder domain reaches documents only through their service.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        @DisplayName("Whether the folder holds a document comes from the document query service and is passed to the validator")
+        void delete_passesDocumentPresenceToValidator() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            when(documentFolderValidator.ensureFolderExists(organizationId, folderId))
+                    .thenReturn(savedFolder(folderId, null, "Contracts"));
+            when(documentQueryService.existsInFolder(organizationId, folderId)).thenReturn(true);
+
+            // Act
+            service.delete(organizationId, user, folderId);
+
+            // Assert
+            verify(documentFolderValidator).ensureFolderEmpty(organizationId, folderId, true);
+        }
+
+        /**
+         * Purpose:
+         * Proves that a folder that is not empty answers DOC_STA_004 and is not deleted.
+         *
+         * Bigger picture:
+         * A delete must never lose subfolders or documents.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        @DisplayName("A folder that is not empty answers DOC_STA_004 and is not deleted")
+        void notEmpty_throwsConflictAndDeletesNothing() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            when(documentFolderValidator.ensureFolderExists(organizationId, folderId))
+                    .thenReturn(savedFolder(folderId, null, "Contracts"));
+            doThrow(new ConflictException(ExceptionDomainDocumentError.STA_DOCUMENT_FOLDER_NOT_EMPTY))
+                    .when(documentFolderValidator).ensureFolderEmpty(organizationId, folderId, false);
+
+            // Act and assert
+            assertThatThrownBy(() -> service.delete(organizationId, user, folderId))
+                    .isInstanceOf(ConflictException.class);
+            verify(documentFolderRepository, never()).delete(any(DocumentFolder.class));
+            verify(documentFolderRepository, never()).flush();
+        }
+
+        /**
+         * Purpose:
+         * Proves that an empty folder is deleted and flushed.
+         *
+         * Bigger picture:
+         * The flush makes a late foreign key failure surface inside the request.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        @DisplayName("An empty folder is deleted and flushed")
+        void empty_deletesAndFlushes() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            DocumentFolder folder = savedFolder(folderId, null, "Contracts");
+            when(documentFolderValidator.ensureFolderExists(organizationId, folderId)).thenReturn(folder);
+
+            // Act
+            service.delete(organizationId, user, folderId);
+
+            // Assert
+            InOrder order = inOrder(documentFolderRepository);
+            order.verify(documentFolderRepository).delete(folder);
+            order.verify(documentFolderRepository).flush();
+        }
+
+        /**
+         * Purpose:
+         * Proves that a document or subfolder filed after the check and stopped by a foreign key answers
+         * DOC_STA_004.
+         *
+         * Bigger picture:
+         * The loser of a race gets the same answer as a plain non-empty folder, never 500.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        @DisplayName("A document or subfolder filed after the check, stopped by a foreign key, answers DOC_STA_004")
+        void foreignKeyRace_throwsConflict() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            DocumentFolder folder = savedFolder(folderId, null, "Contracts");
+            when(documentFolderValidator.ensureFolderExists(organizationId, folderId)).thenReturn(folder);
+            DataIntegrityViolationException failure = new DataIntegrityViolationException("fk");
+            doThrow(failure).when(documentFolderRepository).flush();
+            doThrow(new ConflictException(ExceptionDomainDocumentError.STA_DOCUMENT_FOLDER_NOT_EMPTY))
+                    .when(documentFolderValidator).ensureFolderEmptyOnDelete(failure, organizationId, folderId);
+
+            // Act and assert
+            assertThatThrownBy(() -> service.delete(organizationId, user, folderId))
+                    .isInstanceOf(ConflictException.class);
+        }
+
+        /**
+         * Purpose:
+         * Proves that another integrity failure of the delete is re-thrown unchanged.
+         *
+         * Bigger picture:
+         * Only the folder foreign keys mean a non-empty folder; other failures must stay visible.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        @DisplayName("Another integrity failure of the delete is re-thrown")
+        void otherIntegrityFailure_isRethrown() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            DocumentFolder folder = savedFolder(folderId, null, "Contracts");
+            when(documentFolderValidator.ensureFolderExists(organizationId, folderId)).thenReturn(folder);
+            DataIntegrityViolationException failure = new DataIntegrityViolationException("other");
+            doThrow(failure).when(documentFolderRepository).flush();
+
+            // Act and assert
+            assertThatThrownBy(() -> service.delete(organizationId, user, folderId)).isSameAs(failure);
         }
     }
 }
