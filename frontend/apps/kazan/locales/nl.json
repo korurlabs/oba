@@ -1624,6 +1624,10 @@
       "impactScoreFormat": "Vul een getal in met hoogstens één decimaal, zoals 9,7.",
       "impactScoreRange": "De impactscore ligt tussen 0,0 en 10,0."
     },
+    "remediation": {
+      "title": "Hersteltickets",
+      "empty": "Nog geen tickets verhelpen deze kwetsbaarheid."
+    },
     "noAccess": {
       "title": "Kwetsbaarheden zijn voor leden van de organisatie",
       "description": "Je bent gast in {organization}, en gasten zien de kwetsbaarheden niet. Een eigenaar of beheerder van de organisatie kan je in Ulak lid maken."
