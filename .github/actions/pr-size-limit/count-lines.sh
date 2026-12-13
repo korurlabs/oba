@@ -29,8 +29,10 @@ export GIT_CONFIG_NOSYSTEM=1
 export GIT_CONFIG_GLOBAL=/dev/null
 
 # Files whose diff no person reads line by line: lockfiles, snapshots, minified and map files,
-# vendored code, and the agent configuration Kaya delivers as a signed release. A repository
-# takes a path back out of this list with -linguist-generated or -linguist-vendored on main.
+# vendored code, and the agent configuration Kaya delivers as a signed release. Tests and their
+# fixtures count 0 as well, so that the limit measures the code a change ships and a feature
+# keeps its tests in the same pull request. A repository takes a path back out of this list
+# with -linguist-generated or -linguist-vendored on main.
 BUILT_IN_EXCLUDES=(
   '**/package-lock.json'
   '**/npm-shrinkwrap.json'
@@ -54,6 +56,27 @@ BUILT_IN_EXCLUDES=(
   '.agents/**'
   '.claude/**'
   '.kaya/**'
+  # Tests: Maven and Gradle source sets, Go, JavaScript and TypeScript, Swift, Python, and the
+  # directories that hold tests, test data and fixtures.
+  '**/src/test/**'
+  '**/src/androidTest/**'
+  '**/*_test.go'
+  '**/*.test.ts'
+  '**/*.test.tsx'
+  '**/*.test.js'
+  '**/*.test.jsx'
+  '**/*.spec.ts'
+  '**/*.spec.tsx'
+  '**/*.spec.js'
+  '**/*.spec.jsx'
+  '**/__tests__/**'
+  '**/*Tests.swift'
+  '**/*Tests/**'
+  '**/test_*.py'
+  '**/*_test.py'
+  '**/tests/**'
+  '**/testdata/**'
+  '**/fixtures/**'
 )
 
 # Translates a glob in GitHub's `paths:` syntax into an anchored POSIX extended regex:

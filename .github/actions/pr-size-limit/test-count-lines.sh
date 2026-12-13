@@ -74,6 +74,21 @@ lines bar 1 > x/bar.txt
 lines bar 1 > x/bartxt
 lines space 2 > 'with space.txt'
 lines newline 3 > $'new\nline.txt'
+# Tests count 0; names that only resemble a test still count.
+mkdir -p backend/src/test/java backend/src/testing web/__tests__ App/AppTests tests pkg/testdata
+lines test 7 > backend/src/test/java/FooTest.java
+lines test 7 > pkg/x_test.go
+lines test 7 > pkg/testdata/input.json
+lines test 7 > web/a.test.ts
+lines test 7 > web/b.spec.tsx
+lines test 7 > web/__tests__/c.js
+lines test 7 > App/AppTests/D.swift
+lines test 7 > App/ETests.swift
+lines test 7 > tests/test_f.py
+lines test 7 > tests/conftest.py
+lines code 1 > backend/src/testing/Helper.java
+lines code 1 > pkg/contest.go
+lines code 1 > web/latest.ts
 git add -A
 git commit -q -m 'pull request'
 HEAD_COMMIT="$(git rev-parse HEAD)"
@@ -143,6 +158,19 @@ expect x/bar.txt 0 'input: x/bar.?txt'
 expect x/bartxt 0 'input: x/bar.?txt'
 expect 'with space.txt' 2 ''
 expect $'new\nline.txt' 3 ''
+expect backend/src/test/java/FooTest.java 0 'built-in: **/src/test/**'
+expect pkg/x_test.go 0 'built-in: **/*_test.go'
+expect pkg/testdata/input.json 0 'built-in: **/testdata/**'
+expect web/a.test.ts 0 'built-in: **/*.test.ts'
+expect web/b.spec.tsx 0 'built-in: **/*.spec.tsx'
+expect web/__tests__/c.js 0 'built-in: **/__tests__/**'
+expect App/AppTests/D.swift 0 'built-in: **/*Tests/**'
+expect App/ETests.swift 0 'built-in: **/*Tests.swift'
+expect tests/test_f.py 0 'built-in: **/test_*.py'
+expect tests/conftest.py 0 'built-in: **/tests/**'
+expect backend/src/testing/Helper.java 1 ''
+expect pkg/contest.go 1 ''
+expect web/latest.ts 1 ''
 
 if [ "$(jq '[.[] | select(.path == "image.bin")][0].binary' "$WORK/files.json")" != 'true' ]; then
   echo "FAIL: image.bin is expected to be reported as binary" >&2
@@ -151,8 +179,8 @@ fi
 
 TOTAL="$(jq '[.[].lines] | add' "$WORK/files.json")"
 FILES="$(jq 'length' "$WORK/files.json")"
-if [ "$TOTAL" != 44 ] || [ "$FILES" != 21 ]; then
-  echo "FAIL: expected 44 counted lines over 21 files, got ${TOTAL} over ${FILES}" >&2
+if [ "$TOTAL" != 47 ] || [ "$FILES" != 34 ]; then
+  echo "FAIL: expected 47 counted lines over 34 files, got ${TOTAL} over ${FILES}" >&2
   FAILURES=$((FAILURES + 1))
 fi
 
