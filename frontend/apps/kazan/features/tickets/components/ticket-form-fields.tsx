@@ -69,6 +69,7 @@ import { useBoardRole } from "@/features/boards/hooks/use-board-role";
 import { useMemo, useCallback, type ReactNode } from "react";
 import { PANEL_CONTROL_CLASS, PanelSection } from "./ticket-panel-section";
 import { TicketDrillSection } from "./ticket-drill-section";
+import { TicketVulnerabilityField } from "./ticket-vulnerability-field";
 import { useLabels, useCreateLabel } from "@/features/labels/hooks/use-labels";
 import { useProjects, useCreateProject } from "@/features/projects/hooks/use-projects";
 import { useSprints } from "@/features/sprints/hooks/use-sprints";
@@ -1025,6 +1026,11 @@ export function TicketFormFields({
       <PanelSection title={t("ticket.sections.planning")}>
         {milestoneField}
         {controlField}
+        <TicketVulnerabilityField
+          control={control}
+          current={ticket?.vulnerability ?? null}
+          disabled={isReadOnly}
+        />
         {dueDateField}
         {weightField}
         {missionRankField}

@@ -291,6 +291,10 @@
       "noControl": "Kontrol yok",
       "openControl": "{key} kontrolünü aç",
       "controlNotFound": "Bu kontrol artık yok. Başka bir kontrol seçin.",
+      "vulnerability": "Güvenlik açığı",
+      "noVulnerability": "Güvenlik açığı yok",
+      "openVulnerability": "{key} güvenlik açığını aç",
+      "vulnerabilityNotFound": "Bu güvenlik açığı artık yok. Başka bir güvenlik açığı seçin.",
       "playbook": "Playbook",
       "noPlaybook": "Playbook yok",
       "openPlaybook": "{key} aç",
@@ -993,6 +997,7 @@
         "backlogStatusNotAllowed": "Backlog'daki bir bilet yalnızca Yapılacak durumunda olabilir. Önce bir sprinte taşıyın, sonra durumunu değiştirin.",
         "incidentCloseRequiresRca": "Bir olay, kök neden analizi (RCA) ve çıkarılan dersler doldurulmadan Tamamlandı durumuna alınamaz.",
         "controlNotFound": "Kontrol bu kuruluşa ait değil. Silinmiş olabilir; başka bir kontrol seçin.",
+        "vulnerabilityNotFound": "Güvenlik açığı bu kuruluşa ait değil. Silinmiş olabilir; başka bir güvenlik açığı seçin.",
         "playbookNotFound": "Playbook bu organizasyonun etkin bir playbook'u değil. Silinmiş olabilir; başka bir playbook seçin.",
         "playbookNotAllowed": "Bir playbook'u bu şekilde yalnızca olay bileti adlandırır. Türü Olay yapın veya playbook'u kaldırın.",
         "movedToBoard": "Bilet {key} olarak taşındı"

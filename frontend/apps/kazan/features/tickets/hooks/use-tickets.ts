@@ -36,6 +36,7 @@ import {
   isMissionRankRejected,
   isPlaybookNotAllowed,
   isPlaybookRejected,
+  isVulnerabilityRejected,
 } from "../lib/ticket-errors";
 import { invalidateRelatedQueries } from "@/hooks/invalidate-related-queries";
 import { TICKET_KEYS } from "./query-keys";
@@ -132,7 +133,8 @@ export const INCIDENT_CLOSE_REQUIRES_RCA_CODE = "KAZ_VAL_063";
 /**
  * The toast text for a failed ticket write: the translated status rule for
  * {@link TICKET_BACKLOG_STATUS_CODE} and {@link INCIDENT_CLOSE_REQUIRES_RCA_CODE},
- * the translated reason for a control or playbook of another organization,
+ * the translated reason for a control, playbook or vulnerability of another
+ * organization (or a deleted one),
  * for a playbook on a ticket that is not an incident, for an
  * assignee or reviewer without Kazan access and for an agent refusal (an
  * agent as reviewer, an agent closing or deleting a ticket), else the server
@@ -150,6 +152,9 @@ export function ticketErrorMessage(error: Error, t: (key: string) => string): st
   }
   if (isPlaybookRejected(error)) {
     return t("tickets.messages.playbookNotFound");
+  }
+  if (isVulnerabilityRejected(error)) {
+    return t("tickets.messages.vulnerabilityNotFound");
   }
   if (isPlaybookNotAllowed(error)) {
     return t("tickets.messages.playbookNotAllowed");

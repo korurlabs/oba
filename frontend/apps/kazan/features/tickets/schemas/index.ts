@@ -3,6 +3,10 @@ import { type LabelResponse } from "@/features/labels/schemas";
 import { projectListResponseSchema, type ProjectListResponse } from "@/features/projects/schemas";
 import { MilestoneStatusSchema } from "@/features/milestones/schemas";
 import { linkedControlSchema } from "@/features/compliance/schemas";
+import {
+  VulnerabilitySeveritySchema,
+  VulnerabilityStatusSchema,
+} from "@/features/vulnerabilities/schemas";
 import { userKindFieldsSchema } from "@oba/shared/features/users/schema";
 
 // ── Enum Schemas ───────────────────────────────────────────────────
@@ -108,6 +112,11 @@ export const TICKET_ERROR_CODES = {
   playbookNotFound: "KAZ_VAL_095",
   /** A playbook was sent on a ticket that is not an INCIDENT (422). */
   playbookNotAllowed: "KAZ_VAL_096",
+  /**
+   * The ticket's vulnerability is not a live vulnerability of this
+   * organization (422). `errorValues.vulnerabilityId` names the refused id.
+   */
+  vulnerabilityNotFound: "KAZ_VAL_104",
 } as const;
 
 // ── Drill limits (mirror `TicketDrillRequest` and the ticket requests) ──
@@ -168,6 +177,8 @@ export const ticketCreateRequestSchema = z.object({
   milestoneId: z.string().optional(),
   /** The compliance control this ticket implements; for a drill, the control it exercises. */
   controlId: z.string().optional(),
+  /** The vulnerability this ticket fixes. */
+  vulnerabilityId: z.string().optional(),
   /** The playbook an incident follows; the server refuses it on any other type (422 `KAZ_VAL_096`). */
   playbookId: z.string().optional(),
   assigneeIds: z.array(z.string()).optional(),
@@ -195,6 +206,10 @@ export const ticketUpdateRequestSchema = z.object({
   controlId: z.string().optional(),
   /** Detaches the control; wins over `controlId` when both are sent. */
   clearControl: z.boolean().optional(),
+  /** Omitted keeps the current vulnerability link. */
+  vulnerabilityId: z.string().optional(),
+  /** Detaches the vulnerability; wins over `vulnerabilityId` when both are sent. */
+  clearVulnerability: z.boolean().optional(),
   /** Absent keeps the incident's stored playbook; sent, it replaces it. */
   playbookId: z.string().optional(),
   /** Detaches the playbook; wins over `playbookId` when both are sent. */
@@ -266,6 +281,8 @@ export const ticketFormSchema = z
   milestoneId: z.string().optional(),
   /** A control id, or `TICKET_NO_CONTROL_VALUE` for "no control". */
   controlId: z.string().optional(),
+  /** A vulnerability id, or `TICKET_NO_VULNERABILITY_VALUE` for "no vulnerability". */
+  vulnerabilityId: z.string().optional(),
   /** An INCIDENT's playbook id, or `TICKET_NO_PLAYBOOK_VALUE` for "no playbook". */
   playbookId: z.string().optional(),
   labelIds: z.array(z.string()).optional(),
@@ -371,6 +388,12 @@ export const TICKET_NO_MILESTONE_VALUE = "__none__";
 export const TICKET_NO_CONTROL_VALUE = "__none__";
 
 /**
+ * `vulnerabilityId` form value meaning "no vulnerability", for the same reason
+ * as `TICKET_NO_MILESTONE_VALUE`. Vulnerability ids are UUIDs, so it cannot collide.
+ */
+export const TICKET_NO_VULNERABILITY_VALUE = "__none__";
+
+/**
  * `playbookId` form value meaning "no playbook", for the same reason as
  * `TICKET_NO_MILESTONE_VALUE`. Playbook ids are UUIDs, so it cannot collide.
  */
@@ -428,6 +451,7 @@ export const ticketQueryRequestSchema = z.object({
   projectId: z.string().optional(),
   milestoneId: z.string().optional(),
   controlId: z.string().optional(),
+  vulnerabilityId: z.string().optional(),
   labelIds: z.array(z.string()).optional(),
   dueDateStart: z.string().optional(),
   dueDateEnd: z.string().optional(),
@@ -485,6 +509,19 @@ export const ticketBoardResponseSchema = z.object({
  * (a guest), so null never proves that the ticket has no control.
  */
 export const ticketControlResponseSchema = linkedControlSchema;
+
+/**
+ * The vulnerability a ticket fixes. The server sends null for a ticket without
+ * one, once the vulnerability is deleted, and to a guest, who may not read
+ * vulnerabilities, so null never proves that the ticket fixes none.
+ */
+export const ticketVulnerabilityResponseSchema = z.object({
+  id: z.string(),
+  key: z.string(),
+  title: z.string(),
+  severity: VulnerabilitySeveritySchema,
+  status: VulnerabilityStatusSchema,
+});
 
 export const ticketMilestoneResponseSchema = z.object({
   id: z.string(),
@@ -558,6 +595,7 @@ export const ticketListResponseSchema: z.ZodType<TicketListResponseRaw> = z.obje
   project: projectListResponseSchema.nullable().optional(),
   milestone: ticketMilestoneResponseSchema.nullable().optional(),
   control: ticketControlResponseSchema.nullable().optional(),
+  vulnerability: ticketVulnerabilityResponseSchema.nullable().optional(),
   board: ticketBoardResponseSchema.nullable().optional(),
   parentTicketId: z.string().nullable().optional(),
   subTickets: z.lazy(() => z.array(ticketListResponseSchema)).nullable().optional(),
@@ -591,6 +629,7 @@ type TicketListResponseRaw = {
   project?: ProjectListResponse | null;
   milestone?: z.infer<typeof ticketMilestoneResponseSchema> | null;
   control?: z.infer<typeof ticketControlResponseSchema> | null;
+  vulnerability?: z.infer<typeof ticketVulnerabilityResponseSchema> | null;
   board?: z.infer<typeof ticketBoardResponseSchema> | null;
   parentTicketId?: string | null;
   subTickets?: TicketListResponseRaw[] | null;
@@ -654,6 +693,7 @@ export const ticketDetailResponseSchema = z.object({
   project: projectListResponseSchema.nullable().optional(),
   milestone: ticketMilestoneResponseSchema.nullable().optional(),
   control: ticketControlResponseSchema.nullable().optional(),
+  vulnerability: ticketVulnerabilityResponseSchema.nullable().optional(),
   board: ticketBoardResponseSchema.nullable().optional(),
   parentTicketId: z.string().nullable().optional(),
   subTickets: z.array(ticketListResponseSchema).nullable().optional(),
@@ -688,6 +728,7 @@ export type TicketBulkMoveRequest = z.infer<typeof ticketBulkMoveRequestSchema>;
 export type TicketBulkMoveResponse = z.infer<typeof ticketBulkMoveResponseSchema>;
 export type TicketMilestoneResponse = z.infer<typeof ticketMilestoneResponseSchema>;
 export type TicketControlResponse = z.infer<typeof ticketControlResponseSchema>;
+export type TicketVulnerabilityResponse = z.infer<typeof ticketVulnerabilityResponseSchema>;
 export type TicketOrderUpdateRequest = z.infer<
   typeof ticketOrderUpdateRequestSchema
 >;

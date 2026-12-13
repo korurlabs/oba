@@ -26,3 +26,12 @@ export function isPlaybookRejected(error: unknown): boolean {
 export function isPlaybookNotAllowed(error: unknown): boolean {
   return isApiError(error, TICKET_ERROR_CODES.playbookNotAllowed);
 }
+
+/**
+ * True when the server refused a write because its vulnerability is not a
+ * live vulnerability of this organization, as when it was deleted while the
+ * form was open.
+ */
+export function isVulnerabilityRejected(error: unknown): boolean {
+  return isApiError(error, TICKET_ERROR_CODES.vulnerabilityNotFound);
+}
