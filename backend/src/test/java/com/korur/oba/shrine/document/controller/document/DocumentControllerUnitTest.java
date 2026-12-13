@@ -11,6 +11,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -32,6 +33,8 @@ import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
 import com.korur.oba.shrine.document.constant.controller.document.DocumentControllerResponseConstant;
 import com.korur.oba.shrine.document.dto.request.document.DocumentAttachRequest;
 import com.korur.oba.shrine.document.dto.request.document.DocumentQueryRequest;
+import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderAssignRequest;
+import com.korur.oba.shrine.document.dto.response.document.DocumentDetailResponse;
 import com.korur.oba.shrine.document.dto.response.document.DocumentListResponse;
 import com.korur.oba.shrine.document.service.document.DocumentQueryService;
 import com.korur.oba.shrine.document.service.document.DocumentService;
@@ -40,6 +43,18 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.storage.dto.response.attachment.AttachmentResponse;
 import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
 
+/**
+ * Purpose:
+ * Proves the paths, the roles and the delegation of the document controller.
+ *
+ * Bigger picture:
+ * The web app, the oba CLI and the access coverage rely on these paths and roles.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-11
+ * @updated 2026-12-11
+ */
 @ExtendWith(MockitoExtension.class)
 class DocumentControllerUnitTest {
 
@@ -62,6 +77,18 @@ class DocumentControllerUnitTest {
         user.setId(UUID.randomUUID());
     }
 
+    /**
+     * Purpose:
+     * Proves that every handler, filing in a folder included, needs the MEMBER role and no method security.
+     *
+     * Bigger picture:
+     * The owner of a document decides the rest, so the role is the only gate here.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     */
     @Test
     void endpoints_everyHandlerRequiresMemberAndTheOwnerDecidesTheRest() {
         // Act
@@ -72,7 +99,7 @@ class DocumentControllerUnitTest {
         // Assert
         assertThat(handlers).extracting(Method::getName).containsExactlyInAnyOrder("listDocuments",
                 "createDocument", "getDocument", "updateDocument", "replaceDocumentFiles", "deleteDocument",
-                "attachDocument");
+                "attachDocument", "assignDocumentFolder");
         assertThat(handlers).allSatisfy(method -> {
             assertThat(method.isAnnotationPresent(PreAuthorize.class)).isFalse();
             RequiredUserAccess access = method.getAnnotation(RequiredUserAccess.class);
@@ -124,6 +151,59 @@ class DocumentControllerUnitTest {
         assertThat(response.getBody().message())
                 .isEqualTo(DocumentControllerResponseConstant.RESPONSE_DOCUMENT_ATTACHED);
         assertThat(response.getBody().data()).isSameAs(attachment);
+    }
+
+    /**
+     * Purpose:
+     * Proves that filing a document is a PATCH on /{documentId}/folder.
+     *
+     * Bigger picture:
+     * Clients file documents through this exact path.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     */
+    @Test
+    void assignDocumentFolder_isAPatchOnTheDocumentFolderPath() throws NoSuchMethodException {
+        // Act
+        Method handler = DocumentController.class.getMethod("assignDocumentFolder", User.class, UUID.class,
+                UUID.class, DocumentFolderAssignRequest.class);
+
+        // Assert
+        assertThat(handler.getAnnotation(PatchMapping.class).value()).containsExactly("/{documentId}/folder");
+    }
+
+    /**
+     * Purpose:
+     * Proves that filing delegates with the folder and returns the document with 200 and the filed message.
+     *
+     * Bigger picture:
+     * Clients replace the document in their view with the one in the body.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     */
+    @Test
+    void assignDocumentFolder_delegatesWithTheFolderAndReturns200() {
+        // Arrange
+        UUID documentId = UUID.randomUUID();
+        DocumentFolderAssignRequest request = new DocumentFolderAssignRequest(UUID.randomUUID());
+        DocumentDetailResponse detail = mock(DocumentDetailResponse.class);
+        when(documentService.assignFolder(organizationId, user, documentId, request)).thenReturn(detail);
+
+        // Act
+        ResponseEntity<CustomResponse<DocumentDetailResponse>> response = controller.assignDocumentFolder(user,
+                organizationId, documentId, request);
+
+        // Assert
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().message())
+                .isEqualTo(DocumentControllerResponseConstant.RESPONSE_DOCUMENT_FOLDER_ASSIGNED);
+        assertThat(response.getBody().data()).isSameAs(detail);
     }
 
     @Test
