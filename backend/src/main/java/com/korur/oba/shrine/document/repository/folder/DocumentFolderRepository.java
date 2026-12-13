@@ -19,16 +19,33 @@ import com.korur.oba.shrine.document.dto.projection.folder.DocumentFolderCountPr
 import com.korur.oba.shrine.document.entity.folder.DocumentFolder;
 
 /**
- * Spring Data repository of shrine.document_folders. Every read is scoped to an organization,
- * so a folder of another organization is a missing one.
+ * Purpose:
+ * Spring Data repository of shrine.document_folders.
+ *
+ * Bigger picture:
+ * Every read is scoped to an organization, so a folder of another organization is a missing one
+ * and can not leak through a guessed id.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-11
+ * @updated 2026-12-11
  */
 @Repository
 public interface DocumentFolderRepository extends JpaRepository<DocumentFolder, UUID>,
         JpaSpecificationExecutor<DocumentFolder> {
 
     /**
-     * The single lookup of one folder, scoped to the organization.
+     * Purpose:
+     * Finds one folder by id within the organization of the request.
      *
+     * Bigger picture:
+     * The single lookup of one folder, so no caller can read a folder of another organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
      * @param id             the folder
      * @param organizationId the organization of the request
      * @return the folder, or empty
@@ -36,9 +53,17 @@ public interface DocumentFolderRepository extends JpaRepository<DocumentFolder, 
     Optional<DocumentFolder> findByIdAndOrganizationId(UUID id, UUID organizationId);
 
     /**
-     * Every folder of the organization, flat, by name with case ignored and then by id, so the
-     * order is stable between calls. The library is read whole and the client builds the tree.
+     * Purpose:
+     * Reads every folder of the organization, flat, by name with case ignored and then by id, so
+     * the order is stable between calls.
      *
+     * Bigger picture:
+     * The library is read whole and the client builds the tree from parentId.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
      * @param organizationId the organization of the request
      * @return the folders
      */
@@ -50,10 +75,18 @@ public interface DocumentFolderRepository extends JpaRepository<DocumentFolder, 
     List<DocumentFolder> findAllOfOrganization(@Param("organizationId") UUID organizationId);
 
     /**
+     * Purpose:
      * Counts the documents filed directly in each folder of the organization, in one grouped
-     * query. A folder without documents has no row. Native, because the count is an aggregate
-     * over shrine.documents; served by documents_folder_id_idx.
+     * query. A folder without documents has no row.
      *
+     * Bigger picture:
+     * Gives every folder row its count without a query per folder. Native, because the count is
+     * an aggregate over shrine.documents; served by documents_folder_id_idx.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
      * @param organizationId the organization of the request
      * @return one row per folder that holds at least one document
      */
