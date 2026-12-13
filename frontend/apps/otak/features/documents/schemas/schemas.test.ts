@@ -26,6 +26,7 @@ const LIST_ITEM = {
   legalEntityId: "le-1",
   legalEntityShortName: "Korur B.V.",
   templateId: null,
+  folderId: null,
   ready: true,
   snapshotCount: 2,
   updatedBy: { id: "user-1", displayName: "Merthan Tukus" },
@@ -50,6 +51,18 @@ const DETAIL: DocumentDetail = {
 describe("document responses", () => {
   test("a list item parses", () => {
     expect(documentListItemSchema.safeParse(LIST_ITEM).success).toBe(true);
+  });
+
+  test("a list item filed in a folder parses", () => {
+    expect(documentListItemSchema.safeParse({ ...LIST_ITEM, folderId: "folder-1" }).success).toBe(
+      true
+    );
+  });
+
+  test("a list item without its folder is refused", () => {
+    expect(documentListItemSchema.safeParse({ ...LIST_ITEM, folderId: undefined }).success).toBe(
+      false
+    );
   });
 
   test("a list item of a deleted relation and user parses", () => {
