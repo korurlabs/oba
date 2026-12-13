@@ -1,5 +1,5 @@
 name: 'Pull Request Size Limit'
-description: 'Fail a pull request that changes more lines than a reviewer can review well. Counts added plus deleted lines between the merge base and the head, without whitespace-only changes, binary files, renames without edits and generated, vendored or excluded files. A label applied by someone other than the author overrides the limit.'
+description: 'Fail a pull request that changes more lines than a reviewer can review well. Counts added plus deleted lines between the merge base and the head, without whitespace-only changes, binary files, renames without edits, tests and generated, vendored or excluded files. A label applied by someone other than the author overrides the limit.'
 
 # A copy of actions/pr-size-limit of korurlabs/global-pipeline, which this public repository cannot
 # call because that repository is private. Carry a fix over in both directions.
@@ -19,7 +19,7 @@ inputs:
     required: false
     default: '600'
   exclude-paths:
-    description: 'Globs in the syntax of a workflow paths filter, one per line, whose files count 0 lines, on top of the built-in list of lockfiles, snapshots, minified, map and vendored files and the Kaya agent configuration. `*` stays within a directory, `**` crosses directories, `?` makes the preceding character optional (zero or one of it); every other character is literal.'
+    description: 'Globs in the syntax of a workflow paths filter, one per line, whose files count 0 lines, on top of the built-in list of lockfiles, snapshots, minified, map and vendored files, tests and their fixtures, and the Kaya agent configuration. `*` stays within a directory, `**` crosses directories, `?` makes the preceding character optional (zero or one of it); every other character is literal.'
     required: false
     default: ''
   override-label:
