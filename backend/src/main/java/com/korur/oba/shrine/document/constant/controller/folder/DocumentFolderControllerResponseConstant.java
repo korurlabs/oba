@@ -32,4 +32,7 @@ public final class DocumentFolderControllerResponseConstant {
 
     // Message of a successful folder list response.
     public static final String RESPONSE_FOLDER_LIST_RETRIEVED = "Document folders retrieved successfully";
+
+    // Message of a successful folder create response.
+    public static final String RESPONSE_FOLDER_CREATED = "Document folder created successfully";
 }

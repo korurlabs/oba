@@ -34,4 +34,9 @@ public final class DocumentFolderControllerLogConstant {
     // Logged when a folder list request arrives and when it is answered; the end line carries the count.
     public static final String FOLDER_LIST_REQUEST = "Received request to list document folders";
     public static final String FOLDER_LIST_COMPLETED = "List document folders request completed: {} folders";
+
+    // Logged when a folder create request arrives and when it is answered; the start line carries
+    // the parent id, the end line the new folder id, never the name.
+    public static final String FOLDER_CREATE_REQUEST = "Received request to create a document folder under parent {}";
+    public static final String FOLDER_CREATE_COMPLETED = "Create document folder request completed: folder {}";
 }
