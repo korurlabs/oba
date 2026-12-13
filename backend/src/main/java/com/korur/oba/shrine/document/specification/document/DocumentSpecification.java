@@ -31,6 +31,16 @@ public final class DocumentSpecification {
     }
 
     /**
+     * Purpose:
+     * Joins the organization filter with every filter the request gives, folder filters included.
+     *
+     * Bigger picture:
+     * The only way the document list builds its query, so tenant isolation holds for every filter.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-22
+     * @updated 2026-12-11
      * @param organizationId the organization of the request
      * @return the documents of that organization
      */
@@ -69,6 +79,49 @@ public final class DocumentSpecification {
         return (root, query, cb) -> cb.equal(root.get(DocumentConstant.FIELD_TYPE), type);
     }
 
+    /**
+     * Purpose:
+     * Matches the documents filed directly in the folder, or every document without one.
+     *
+     * Bigger picture:
+     * Documents in a subfolder belong to that subfolder's page, so the library shows one level.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     * @param folderId the folder filter, or null for none
+     * @return the folder condition, or a no-op
+     */
+    private static Specification<Document> folderSpecification(UUID folderId) {
+        if (folderId == null) {
+            return noOp();
+        }
+        // Direct contents only: documents in a subfolder belong to that subfolder's page.
+        return (root, query, cb) -> cb.equal(root.get(DocumentConstant.FIELD_FOLDER_ID), folderId);
+    }
+
+    /**
+     * Purpose:
+     * Matches the documents outside every folder when rootOnly is true, or every document.
+     *
+     * Bigger picture:
+     * Gives the root level of the library its own page beside the folders.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     * @param rootOnly true for the root level only; null or false for none
+     * @return the root condition, or a no-op
+     */
+    private static Specification<Document> rootOnlySpecification(Boolean rootOnly) {
+        if (!Boolean.TRUE.equals(rootOnly)) {
+            return noOp();
+        }
+        return (root, query, cb) -> cb.isNull(root.get(DocumentConstant.FIELD_FOLDER_ID));
+    }
+
     private static Specification<Document> searchSpecification(String keyword) {
         if (keyword == null || keyword.isBlank()) {
             return noOp();
@@ -79,6 +132,16 @@ public final class DocumentSpecification {
     }
 
     /**
+     * Purpose:
+     * Joins the organization filter with every filter the request gives, folder filters included.
+     *
+     * Bigger picture:
+     * The only way the document list builds its query, so tenant isolation holds for every filter.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-22
+     * @updated 2026-12-11
      * @param organizationId the organization of the request
      * @param request        the optional filters
      * @return the organization filter and every given filter, joined with and
@@ -89,6 +152,8 @@ public final class DocumentSpecification {
                 .and(legalEntitySpecification(request.getLegalEntityId()))
                 .and(languageSpecification(request.getLanguage()))
                 .and(typeSpecification(request.getType()))
+                .and(folderSpecification(request.getFolderId()))
+                .and(rootOnlySpecification(request.getRootOnly()))
                 .and(searchSpecification(request.getSearch()));
     }
 }
