@@ -21,6 +21,7 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -29,6 +30,7 @@ import org.hibernate.exception.ConstraintViolationException;
 
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.document.constant.folder.DocumentFolderConstant;
 import com.korur.oba.shrine.document.entity.folder.DocumentFolder;
@@ -39,7 +41,8 @@ import com.korur.oba.shrine.document.repository.folder.DocumentFolderRepository;
  * Purpose:
  * Proves that the folder validator returns a folder of the organization, answers DOC_NOT_003 for
  * a missing folder and for a folder of another organization alike, and answers DOC_STA_003 for a
- * name a sibling holds, whether the check or the unique index finds it.
+ * name a sibling holds, whether the check or the unique index finds it, and DOC_VAL_006 for a
+ * move into the own subtree.
  *
  * Bigger picture:
  * The validator holds the single lookup of one folder by id, so this is where tenant isolation
@@ -398,6 +401,253 @@ class DocumentFolderValidatorUnitTest {
             assertThatCode(() -> validator.ensureNameFreeOnSave(exception, organizationId, null))
                     .doesNotThrowAnyException();
             verifyNoInteractions(documentFolderRepository);
+        }
+    }
+
+    private DocumentFolder folderOf(UUID id, UUID parentId, String name) {
+        return DocumentFolder.builder().id(id).organizationId(organizationId).parentId(parentId).name(name).build();
+    }
+
+    /**
+     * Purpose:
+     * Groups the tests of ensuring a folder fits under a new parent.
+     *
+     * Bigger picture:
+     * Every move goes through this rule, which keeps the tree free of loops.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     */
+    @Nested
+    @DisplayName("Ensure a folder fits under its new parent")
+    class EnsureFitsUnder {
+
+        /**
+         * Purpose:
+         * Proves that a move into the folder itself answers DOC_VAL_006.
+         *
+         * Bigger picture:
+         * A folder that is its own parent no longer reaches the root.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        @DisplayName("A folder moved into itself answers DOC_VAL_006 and the name is not checked")
+        void intoItself_throwsValidation() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            DocumentFolder folder = folderOf(folderId, null, "Contracts");
+
+            // Act and assert
+            assertThatThrownBy(() -> validator.ensureFitsUnder(organizationId, folder, folderId, List.of(folder)))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException refusal) ->
+                            assertThat(refusal.getErrorCode()).isEqualTo("DOC_VAL_006"));
+            verifyNoInteractions(documentFolderRepository);
+        }
+
+        /**
+         * Purpose:
+         * Proves that a move into a direct child answers DOC_VAL_006.
+         *
+         * Bigger picture:
+         * The child would become its own ancestor.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        @DisplayName("A folder moved into its own child answers DOC_VAL_006")
+        void intoChild_throwsValidation() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            UUID childId = UUID.randomUUID();
+            DocumentFolder folder = folderOf(folderId, null, "Contracts");
+            DocumentFolder child = folderOf(childId, folderId, "2026");
+
+            // Act and assert
+            assertThatThrownBy(() -> validator.ensureFitsUnder(organizationId, folder, childId,
+                    List.of(folder, child))).isInstanceOf(ValidationException.class);
+        }
+
+        /**
+         * Purpose:
+         * Proves that a move into a deeper descendant answers DOC_VAL_006.
+         *
+         * Bigger picture:
+         * The walk must follow every ancestor, not only the parent.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        @DisplayName("A folder moved into a deeper descendant answers DOC_VAL_006, whatever the list order")
+        void intoDeeperDescendant_throwsValidation() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            UUID childId = UUID.randomUUID();
+            UUID grandchildId = UUID.randomUUID();
+            DocumentFolder folder = folderOf(folderId, null, "Contracts");
+            DocumentFolder child = folderOf(childId, folderId, "2026");
+            DocumentFolder grandchild = folderOf(grandchildId, childId, "Q1");
+
+            // Act and assert
+            assertThatThrownBy(() -> validator.ensureFitsUnder(organizationId, folder, grandchildId,
+                    List.of(grandchild, child, folder))).isInstanceOf(ValidationException.class);
+        }
+
+        /**
+         * Purpose:
+         * Proves that a move to the root checks the name among the root folders.
+         *
+         * Bigger picture:
+         * Root folders are siblings, so their names must be unique as well.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        @DisplayName("A folder moved to the root is checked only for a name clash at the root")
+        void toRoot_checksNameAtRoot() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            DocumentFolder folder = folderOf(folderId, UUID.randomUUID(), "Contracts");
+            when(documentFolderRepository.existsByOrganizationIdAndParentIdAndNameIgnoreCaseAndIdNot(organizationId,
+                    null, "Contracts", folderId)).thenReturn(false);
+
+            // Act
+            validator.ensureFitsUnder(organizationId, folder, null, List.of(folder));
+
+            // Assert
+            verify(documentFolderRepository).existsByOrganizationIdAndParentIdAndNameIgnoreCaseAndIdNot(
+                    organizationId, null, "Contracts", folderId);
+        }
+
+        /**
+         * Purpose:
+         * Proves that a move into the subtree of a sibling passes.
+         *
+         * Bigger picture:
+         * Only the own subtree is refused, so ordinary moves stay possible.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        @DisplayName("A folder moved into a sibling subtree passes when the name is free there")
+        void intoSiblingSubtree_passes() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            UUID siblingId = UUID.randomUUID();
+            UUID siblingChildId = UUID.randomUUID();
+            DocumentFolder folder = folderOf(folderId, null, "Contracts");
+            DocumentFolder sibling = folderOf(siblingId, null, "Invoices");
+            DocumentFolder siblingChild = folderOf(siblingChildId, siblingId, "2026");
+            when(documentFolderRepository.existsByOrganizationIdAndParentIdAndNameIgnoreCaseAndIdNot(organizationId,
+                    siblingChildId, "Contracts", folderId)).thenReturn(false);
+
+            // Act and assert
+            assertThatCode(() -> validator.ensureFitsUnder(organizationId, folder, siblingChildId,
+                    List.of(folder, sibling, siblingChild))).doesNotThrowAnyException();
+        }
+
+        /**
+         * Purpose:
+         * Proves that a name taken under the new parent answers DOC_STA_003.
+         *
+         * Bigger picture:
+         * Two siblings with one name would make the folder path ambiguous.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        @DisplayName("A name that a folder under the new parent holds answers DOC_STA_003")
+        void nameTakenUnderNewParent_throwsConflict() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            UUID parentId = UUID.randomUUID();
+            DocumentFolder folder = folderOf(folderId, null, "Contracts");
+            DocumentFolder parent = folderOf(parentId, null, "Archive");
+            when(documentFolderRepository.existsByOrganizationIdAndParentIdAndNameIgnoreCaseAndIdNot(organizationId,
+                    parentId, "Contracts", folderId)).thenReturn(true);
+
+            // Act and assert
+            assertThatThrownBy(() -> validator.ensureFitsUnder(organizationId, folder, parentId,
+                    List.of(folder, parent))).isInstanceOfSatisfying(ConflictException.class,
+                    (ConflictException conflict) -> assertThat(conflict.getErrorCode()).isEqualTo("DOC_STA_003"));
+        }
+
+        /**
+         * Purpose:
+         * Proves that a move under the current parent again passes.
+         *
+         * Bigger picture:
+         * A repeated request gets the same answer as the first one.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        @DisplayName("Moving under the current parent leaves the folder out of the name check and passes")
+        void sameParent_passes() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            UUID parentId = UUID.randomUUID();
+            DocumentFolder folder = folderOf(folderId, parentId, "Contracts");
+            DocumentFolder parent = folderOf(parentId, null, "Archive");
+            when(documentFolderRepository.existsByOrganizationIdAndParentIdAndNameIgnoreCaseAndIdNot(organizationId,
+                    parentId, "Contracts", folderId)).thenReturn(false);
+
+            // Act and assert
+            assertThatCode(() -> validator.ensureFitsUnder(organizationId, folder, parentId,
+                    List.of(folder, parent))).doesNotThrowAnyException();
+        }
+
+        /**
+         * Purpose:
+         * Proves that a loop already in the data does not hang the check.
+         *
+         * Bigger picture:
+         * Bad data must fail a request, never block a thread.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        @DisplayName("A loop already in the data ends the walk instead of hanging the request")
+        void loopInData_doesNotHang() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            UUID firstId = UUID.randomUUID();
+            UUID secondId = UUID.randomUUID();
+            DocumentFolder folder = folderOf(folderId, null, "Contracts");
+            DocumentFolder first = folderOf(firstId, secondId, "A");
+            DocumentFolder second = folderOf(secondId, firstId, "B");
+            when(documentFolderRepository.existsByOrganizationIdAndParentIdAndNameIgnoreCaseAndIdNot(organizationId,
+                    firstId, "Contracts", folderId)).thenReturn(false);
+
+            // Act and assert
+            assertThatCode(() -> validator.ensureFitsUnder(organizationId, folder, firstId,
+                    List.of(folder, first, second))).doesNotThrowAnyException();
         }
     }
 }

@@ -9,11 +9,15 @@ import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
 
 // 3. Java SDK
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -131,6 +135,77 @@ public class DocumentFolderValidator {
                     parentId, organizationId);
             throw new ConflictException(ExceptionDomainDocumentError.STA_DOCUMENT_FOLDER_NAME_TAKEN);
         }
+    }
+
+    /**
+     * Purpose:
+     * Ensures the folder fits under the new parent: the parent is not the folder itself or one of
+     * its own subfolders, and no folder under the new parent has its name, case ignored.
+     *
+     * Bigger picture:
+     * A move into the own subtree would make a loop that no longer reaches the root. The tree has
+     * no depth limit, and the parent, when given, is already known to be a folder of the organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     * @param organizationId the organization the caller acts in
+     * @param folder         the folder to move
+     * @param parentId       the new parent; null for the root level
+     * @param folders        every folder of the organization, read in the caller's transaction
+     * @throws ValidationException {@link ExceptionDomainDocumentError#VAL_DOCUMENT_FOLDER_MOVE_INTO_OWN_SUBTREE}
+     *         (DOC_VAL_006) when the new parent is the folder or lies inside its subtree
+     * @throws ConflictException {@link ExceptionDomainDocumentError#STA_DOCUMENT_FOLDER_NAME_TAKEN}
+     *         (DOC_STA_003) when a folder under the new parent has the name
+     */
+    public void ensureFitsUnder(UUID organizationId, DocumentFolder folder, UUID parentId,
+                                List<DocumentFolder> folders) {
+        // A folder can not move into itself or below one of its own subfolders
+        if (isInsideSubtree(folder.getId(), parentId, folders)) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    DocumentFolderExceptionLogConstant.FOLDER_MOVE_INTO_OWN_SUBTREE, folder.getId(), parentId,
+                    organizationId);
+            throw new ValidationException(ExceptionDomainDocumentError.VAL_DOCUMENT_FOLDER_MOVE_INTO_OWN_SUBTREE);
+        }
+
+        // No folder under the new parent may have its name
+        ensureNameFree(organizationId, parentId, folder.getName(), folder.getId());
+    }
+
+    /**
+     * Purpose:
+     * Tells whether the target lies on or below the folder, by walking from the target up through
+     * its ancestors; the root level (null) lies below no folder.
+     *
+     * Bigger picture:
+     * The walk stops after as many steps as there are folders, so a loop already in the data can
+     * not hang the request.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     * @param folderId the folder to move
+     * @param targetId the new parent, or null for the root level
+     * @param folders  every folder of the organization
+     * @return true when the target is the folder or one of its subfolders
+     */
+    private static boolean isInsideSubtree(UUID folderId, UUID targetId, List<DocumentFolder> folders) {
+        Map<UUID, UUID> parentOfFolder = new HashMap<>();
+        for (DocumentFolder candidate : folders) {
+            parentOfFolder.put(candidate.getId(), candidate.getParentId());
+        }
+        UUID ancestorId = targetId;
+        int steps = 0;
+        while (ancestorId != null && steps <= folders.size()) {
+            if (ancestorId.equals(folderId)) {
+                return true;
+            }
+            ancestorId = parentOfFolder.get(ancestorId);
+            steps++;
+        }
+        return false;
     }
 
     /**
