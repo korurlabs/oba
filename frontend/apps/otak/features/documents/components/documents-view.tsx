@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import { AlertTriangle, ArrowLeft, Plus } from "lucide-react";
+import { AlertTriangle, ArrowLeft } from "lucide-react";
 import { isApiError } from "@oba/shared/api/axios";
 import { SearchInput } from "@oba/ui/sky/search-input";
 import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
@@ -19,6 +19,7 @@ import {
   DOCUMENT_TYPES,
   DocumentTypeSchema,
 } from "@/features/document-templates/schemas";
+import { DocumentNewMenu } from "@/features/document-folders/components/document-new-menu";
 import { FolderBreadcrumb } from "@/features/document-folders/components/folder-breadcrumb";
 import { useDocumentFolders } from "@/features/document-folders/hooks/use-document-folders";
 import { documentFolderHref } from "@/features/document-folders/lib/folder-tree";
@@ -183,11 +184,8 @@ export function DocumentsView() {
     // Pushed, so the browser's back button returns to the folder before.
     void setFilters({ folder: folderId, page: 1, search: null }, { history: "push" });
 
-  const newButton = (
-    <Button onClick={() => setCreateOpen(true)}>
-      <Plus aria-hidden="true" />
-      {t("new")}
-    </Button>
+  const newMenu = (
+    <DocumentNewMenu folderId={filters.folder} onNewDocument={() => setCreateOpen(true)} />
   );
 
   return (
@@ -217,7 +215,7 @@ export function DocumentsView() {
             labels={filterLabels}
           />
         }
-        create={newButton}
+        create={newMenu}
       />
 
       {folderMissing ? (
@@ -249,7 +247,7 @@ export function DocumentsView() {
         <ListEmptyState
           filtered={isFiltered}
           onClearFilters={() => void setFilters(CLEARED_FILTERS)}
-          create={newButton}
+          create={newMenu}
           labels={{
             emptyTitle: filters.folder === null ? t("empty") : t("folders.empty"),
             emptyDescription: filters.folder === null ? t("emptyHint") : t("folders.emptyHint"),
@@ -300,6 +298,7 @@ export function DocumentsView() {
         open={createOpen}
         onOpenChange={setCreateOpen}
         relationId={filters.relation}
+        folderId={filters.folder}
       />
     </div>
   );

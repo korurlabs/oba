@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { auth } from "@oba/shared/libs/auth";
 import { makeQueryClient } from "@oba/shared/providers/query-client";
+import { prefetchDocumentFolders } from "@/features/document-folders/lib/prefetch";
 import { DocumentDetailView } from "@/features/documents/components/document-detail-view";
 import { prefetchDocument } from "@/features/documents/lib/prefetch";
 
@@ -14,8 +15,9 @@ export async function generateMetadata(): Promise<Metadata> {
 /**
  * Document Detail Page
  *
- * Server-prefetches the document with its snapshots, so its heading, PDF and
- * details render with data in the first HTML payload. The source template's
+ * Server-prefetches the document with its snapshots and the folders of the
+ * library, so its heading, folder path, PDF and details render with data in
+ * the first HTML payload. The source template's
  * name loads on mount, as its signed detail is fetched again whenever shown.
  * The dashboard layout gates auth.
  */
@@ -26,7 +28,10 @@ export default async function DocumentDetailPage({ params }: { params: Promise<{
   const queryClient = makeQueryClient();
 
   if (organizationId) {
-    await prefetchDocument(queryClient, organizationId, id);
+    await Promise.all([
+      prefetchDocument(queryClient, organizationId, id),
+      prefetchDocumentFolders(queryClient, organizationId),
+    ]);
   }
 
   return (

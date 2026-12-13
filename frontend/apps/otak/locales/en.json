@@ -674,6 +674,8 @@
       "notFoundTitle": "Folder not found",
       "notFoundDescription": "This folder does not exist or was deleted.",
       "backToRoot": "Back to documents",
+      "newMenu": "New",
+      "newFolder": "New folder",
       "toast": {
         "created": "Folder created",
         "renamed": "Folder renamed",
@@ -685,6 +687,13 @@
         "deleteError": "The folder could not be deleted"
       },
       "form": {
+        "createTitle": "New folder",
+        "createDescription": "The folder is created in the folder you have open.",
+        "renameTitle": "Rename folder",
+        "renameDescription": "The folder keeps its place and its documents.",
+        "name": "Name",
+        "create": "Create folder",
+        "save": "Save name",
         "errors": {
           "nameRequired": "Name is required",
           "nameMax": "Name must be at most 100 characters",
