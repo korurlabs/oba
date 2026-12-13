@@ -1,11 +1,7 @@
 package com.korur.oba.shrine.identity.enums;
 
 // 2. Third-party
-import lombok.AllArgsConstructor;
-import lombok.Getter;
 
-@Getter
-@AllArgsConstructor
 public enum UserGender {
     MALE,
     FEMALE,

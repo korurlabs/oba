@@ -14,31 +14,34 @@ import (
 
 // UpdateInput is the flags of ticket update; a nil field was not given and is left unchanged.
 // An empty Milestone or Parent detaches the ticket from it; ClearControl detaches it from its
-// control, which an empty Control does not. Playbook and ClearPlaybook set or detach the playbook
-// of an INCIDENT ticket, or of the drill of a DRILL ticket.
+// control, which an empty Control does not, and ClearVulnerability from the vulnerability it
+// fixes. Playbook and ClearPlaybook set or detach the playbook of an INCIDENT ticket, or of the
+// drill of a DRILL ticket.
 type UpdateInput struct {
-	Title          *string
-	Description    *string
-	Type           *string
-	Status         *string
-	Priority       *string
-	MissionRank    *string
-	Project        *string
-	Milestone      *string
-	Control        *string
-	ClearControl   bool
-	Playbook       *string
-	ClearPlaybook  bool
-	Assignee       *string
-	Reviewer       *string
-	Label          *string
-	DueDate        *string
-	RCA            *string
-	LessonsLearned *string
-	Parent         *string
-	StoryPoints    *int
-	Percentage     *int
-	Drill          DrillInput
+	Title              *string
+	Description        *string
+	Type               *string
+	Status             *string
+	Priority           *string
+	MissionRank        *string
+	Project            *string
+	Milestone          *string
+	Control            *string
+	ClearControl       bool
+	Vulnerability      *string
+	ClearVulnerability bool
+	Playbook           *string
+	ClearPlaybook      bool
+	Assignee           *string
+	Reviewer           *string
+	Label              *string
+	DueDate            *string
+	RCA                *string
+	LessonsLearned     *string
+	Parent             *string
+	StoryPoints        *int
+	Percentage         *int
+	Drill              DrillInput
 }
 
 // ErrUpdatePlacement refuses --sprint or --backlog on ticket update: the update cannot change a
@@ -53,6 +56,14 @@ var ErrEmptyControl = errors.New("--control needs a control key, name or id; use
 // ErrControlAndClear refuses --control with --clear-control: the API would clear the control and
 // drop the one named, which is not what either flag asks for.
 var ErrControlAndClear = errors.New("--control and --clear-control cannot be used together")
+
+// ErrEmptyVulnerability refuses an empty --vulnerability on update: a detach is said with
+// --clear-vulnerability, so that an unset variable in a script cannot remove the link by accident.
+var ErrEmptyVulnerability = errors.New("--vulnerability needs a vulnerability key or id; use --clear-vulnerability to detach the ticket from its vulnerability")
+
+// ErrVulnerabilityAndClear refuses --vulnerability with --clear-vulnerability: the API would clear
+// the link and drop the vulnerability named, which is not what either flag asks for.
+var ErrVulnerabilityAndClear = errors.New("--vulnerability and --clear-vulnerability cannot be used together")
 
 // ErrPlaybookAndClear refuses --playbook with --clear-playbook, which ask for opposite things.
 var ErrPlaybookAndClear = errors.New("--playbook and --clear-playbook cannot be used together")
@@ -101,6 +112,16 @@ func PrepareUpdate(in UpdateInput) (PreparedUpdate, error) {
 	if in.ClearControl {
 		detach := true
 		req.ClearControl = &detach
+	}
+	if in.Vulnerability != nil && in.ClearVulnerability {
+		return PreparedUpdate{}, ErrVulnerabilityAndClear
+	}
+	if in.Vulnerability != nil && strings.TrimSpace(*in.Vulnerability) == "" {
+		return PreparedUpdate{}, ErrEmptyVulnerability
+	}
+	if in.ClearVulnerability {
+		detach := true
+		req.ClearVulnerability = &detach
 	}
 	if in.Type != nil {
 		typ, retired, err := TypeValue(*in.Type)
@@ -165,12 +186,12 @@ func PrepareUpdate(in UpdateInput) (PreparedUpdate, error) {
 func (p PreparedUpdate) changes() bool {
 	in := p.in
 	for _, v := range []*string{in.Title, in.Description, in.Type, in.Status, in.Priority, in.MissionRank, in.Project,
-		in.Milestone, in.Control, in.Assignee, in.Reviewer, in.Label, in.DueDate, in.RCA, in.LessonsLearned, in.Parent} {
+		in.Milestone, in.Control, in.Vulnerability, in.Assignee, in.Reviewer, in.Label, in.DueDate, in.RCA, in.LessonsLearned, in.Parent} {
 		if v != nil {
 			return true
 		}
 	}
-	return in.ClearControl || in.StoryPoints != nil || in.Percentage != nil || in.Drill.given() ||
+	return in.ClearControl || in.ClearVulnerability || in.StoryPoints != nil || in.Percentage != nil || in.Drill.given() ||
 		in.Playbook != nil || in.ClearPlaybook
 }
 
@@ -286,6 +307,13 @@ func Update(c *client.Client, r *Resolver, ref string, p PreparedUpdate) (client
 		if req.ControlID, err = controlID(r, *in.Control); err != nil {
 			return client.Ticket{}, err
 		}
+	}
+	if in.Vulnerability != nil {
+		fixes, err := resolveVulnerability(r, *in.Vulnerability)
+		if err != nil {
+			return client.Ticket{}, err
+		}
+		req.VulnerabilityID = &fixes.ID
 	}
 	if in.Assignee != nil {
 		if req.AssigneeIDs, err = assigneeIDs(r.Client(), target.BoardID, *in.Assignee); err != nil {
