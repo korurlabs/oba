@@ -21,6 +21,8 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementCon
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
 import com.korur.oba.apps.kazan.ticket.dto.internal.TicketComplianceLinksInternal;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.apps.kazan.vulnerability.dto.response.VulnerabilitySummaryResponse;
+import com.korur.oba.apps.kazan.vulnerability.service.VulnerabilityQueryService;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
@@ -28,53 +30,60 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 /**
  * Purpose:
  * Reads the summaries of the controls that a set of tickets, and all their sub-tickets,
- * implement, for a reader allowed to see compliance data.
+ * implement and of the vulnerabilities they fix, for a reader allowed to see compliance
+ * data.
  *
  * Bigger picture:
  * A ticket response shows the control it implements and nests its sub-tickets, which
- * show theirs. Reading them per ticket would cost a query per row, so this reader
- * collects every linked control ID first and asks the compliance domain once, through
- * its query service. Compliance data is open to members and above only, while guests
- * may read tickets: a guest gets no control summaries, so a control name never reaches
- * an outside party through the board. Shared by the ticket read and write services, so
+ * show theirs, and likewise the vulnerability it fixes. Reading them per ticket would
+ * cost a query per row, so this reader collects every linked control and vulnerability
+ * ID first and asks each domain once, through its query service. Compliance data and
+ * vulnerabilities are open to members and above only, while guests may read tickets: a
+ * guest gets no control or vulnerability summaries, so neither a control name nor a
+ * weakness of the organization reaches an outside party through the board. Shared by the ticket read and write services, so
  * it is a component and not a private method.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-09
- * @updated 2026-12-09
+ * @updated 2026-12-11
  */
 @Component
 @RequiredArgsConstructor
 public class TicketComplianceLinkReader {
 
-    // The lowest organization role that may read compliance data, the role of the compliance endpoints.
+    // The lowest organization role that may read compliance data, the role of the compliance and vulnerability
+    // endpoints.
     private static final OrganizationMemberRole COMPLIANCE_READER_ROLE = OrganizationMemberRole.MEMBER;
 
     // Reads the summaries of the organization's controls across the domain boundary, never its repository.
     private final ComplianceControlQueryService controlQueryService;
+
+    // Reads the summaries of the organization's vulnerabilities across the domain boundary, never its repository.
+    private final VulnerabilityQueryService vulnerabilityQueryService;
 
     // Reads the reader's role in the organization, which decides whether compliance data is shown.
     private final OrganizationMemberQueryService organizationMemberQueryService;
 
     /**
      * Purpose:
-     * Reads the control summaries of these tickets and of every ticket nested under them,
-     * in one call, when the reader may see compliance data.
+     * Reads the control and vulnerability summaries of these tickets and of every ticket
+     * nested under them, one call per domain, when the reader may see compliance data.
      *
      * Bigger picture:
-     * Feeds the ticket mapper, which fills the control of each response from the result.
-     * A control of another organization has no summary, and a reader below member gets no
-     * summaries at all, so the ticket shows no control while its ID stays stored.
+     * Feeds the ticket mapper, which fills the control and the vulnerability of each
+     * response from the result. A control or vulnerability of another organization, or a
+     * deleted vulnerability, has no summary, and a reader below member gets no summaries at
+     * all, so the ticket shows no link while its ID stays stored.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-09
-     * @updated 2026-12-09
+     * @updated 2026-12-11
      * @param organizationId the organization of the request
      * @param readerId       the user the answer is for
      * @param tickets        the tickets of the answer
-     * @return the control summaries per linked control ID
+     * @return the control and vulnerability summaries per linked ID
      */
     public TicketComplianceLinksInternal readLinks(UUID organizationId, UUID readerId, Collection<Ticket> tickets) {
         // Find out whether the reader's role in the organization opens compliance data.
@@ -86,7 +95,12 @@ public class TicketComplianceLinkReader {
         // Read those controls in one call, or none for a reader who may not see them.
         Map<UUID, ComplianceRequirementControlResponse> controls = findControlSummaries(organizationId,
                 controlsImplemented, complianceReader);
-        return new TicketComplianceLinksInternal(controls);
+        // Note each vulnerability the shown tickets fix, once.
+        Set<UUID> vulnerabilitiesFixed = selectVulnerabilitiesFixed(ticketsShown);
+        // Read those vulnerabilities in one call, or none for a reader who may not see them.
+        Map<UUID, VulnerabilitySummaryResponse> vulnerabilities = findVulnerabilitySummaries(organizationId,
+                vulnerabilitiesFixed, complianceReader);
+        return new TicketComplianceLinksInternal(controls, vulnerabilities);
     }
 
     /**
@@ -164,5 +178,40 @@ public class TicketComplianceLinkReader {
             return new LinkedHashMap<>();
         }
         return controlQueryService.getSummariesByIds(organizationId, controlsImplemented);
+    }
+
+    /**
+     * Picks the IDs of the vulnerabilities these tickets fix, each once.
+     *
+     * @param tickets the tickets shown
+     * @return the vulnerability IDs
+     */
+    private static Set<UUID> selectVulnerabilitiesFixed(Collection<Ticket> tickets) {
+        Set<UUID> vulnerabilitiesFixed = new LinkedHashSet<>();
+        // A ticket that fixes no vulnerability adds nothing.
+        for (Ticket ticket : tickets) {
+            if (ticket.getVulnerabilityId() != null) {
+                vulnerabilitiesFixed.add(ticket.getVulnerabilityId());
+            }
+        }
+        return vulnerabilitiesFixed;
+    }
+
+    /**
+     * Reads the summaries of these vulnerabilities for a reader who may see them, and none
+     * for any other reader, without asking the vulnerability domain.
+     *
+     * @param organizationId       the organization of the request
+     * @param vulnerabilitiesFixed the vulnerabilities the shown tickets fix
+     * @param vulnerabilityReader  whether the reader may see vulnerabilities
+     * @return the vulnerability summaries per vulnerability ID; empty for a reader who may not see them
+     */
+    private Map<UUID, VulnerabilitySummaryResponse> findVulnerabilitySummaries(UUID organizationId,
+            Set<UUID> vulnerabilitiesFixed, boolean vulnerabilityReader) {
+        // A guest may read the ticket but not the vulnerabilities, so the vulnerability domain is not asked.
+        if (!vulnerabilityReader) {
+            return new LinkedHashMap<>();
+        }
+        return vulnerabilityQueryService.getSummariesByIds(organizationId, vulnerabilitiesFixed);
     }
 }

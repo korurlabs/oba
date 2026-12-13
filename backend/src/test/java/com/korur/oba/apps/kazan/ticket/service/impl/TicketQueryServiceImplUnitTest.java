@@ -1004,7 +1004,7 @@ class TicketQueryServiceImplUnitTest {
             when(ticketRepository.findById(previousId)).thenReturn(Optional.of(previous));
             when(ticketRepository.findFirstByDrill_PreviousTicketId(ticket.getId())).thenReturn(Optional.of(next));
             when(ticketMapper.toDrillResponse(drill, runbook, null, previous, next)).thenReturn(drillResponse);
-            TicketComplianceLinksInternal complianceLinks = new TicketComplianceLinksInternal(Map.of());
+            TicketComplianceLinksInternal complianceLinks = new TicketComplianceLinksInternal(Map.of(), Map.of());
             when(ticketMapper.toDetailResponse(ticket, drillResponse, null, false, complianceLinks))
                     .thenReturn(expected);
 
@@ -1030,7 +1030,7 @@ class TicketQueryServiceImplUnitTest {
             when(ticketRepository.findFirstByDrill_PreviousTicketId(ticket.getId())).thenReturn(Optional.empty());
 
             // Act
-            ticketQueryServiceImpl.toDetailResponse(ticket, new TicketComplianceLinksInternal(Map.of()));
+            ticketQueryServiceImpl.toDetailResponse(ticket, new TicketComplianceLinksInternal(Map.of(), Map.of()));
 
             // Assert
             verify(ticketMapper).toDrillResponse(drill, null, null, null, null);
@@ -1051,7 +1051,7 @@ class TicketQueryServiceImplUnitTest {
             when(ticketRepository.findFirstByDrill_PreviousTicketId(ticket.getId())).thenReturn(Optional.empty());
 
             // Act
-            ticketQueryServiceImpl.toDetailResponse(ticket, new TicketComplianceLinksInternal(Map.of()));
+            ticketQueryServiceImpl.toDetailResponse(ticket, new TicketComplianceLinksInternal(Map.of(), Map.of()));
 
             // Assert: the drill is mapped without a runbook, and the runbook domain is never asked.
             verify(ticketMapper).toDrillResponse(drill, null, null, null, null);
@@ -1075,7 +1075,7 @@ class TicketQueryServiceImplUnitTest {
             when(ticketRepository.findFirstByDrill_PreviousTicketId(ticket.getId())).thenReturn(Optional.empty());
 
             // Act
-            ticketQueryServiceImpl.toDetailResponse(ticket, new TicketComplianceLinksInternal(Map.of()));
+            ticketQueryServiceImpl.toDetailResponse(ticket, new TicketComplianceLinksInternal(Map.of(), Map.of()));
 
             // Assert: the drill is mapped with its playbook, and the runbook domain is never asked.
             verify(ticketMapper).toDrillResponse(drill, null, playbook, null, null);
@@ -1094,7 +1094,7 @@ class TicketQueryServiceImplUnitTest {
             Playbook playbook = Playbook.builder().key("KPBK-01").title("Ransomware").build();
             when(playbookQueryService.getEntitiesByIds(organizationId, List.of(playbookId)))
                     .thenReturn(Map.of(playbookId, playbook));
-            TicketComplianceLinksInternal complianceLinks = new TicketComplianceLinksInternal(Map.of());
+            TicketComplianceLinksInternal complianceLinks = new TicketComplianceLinksInternal(Map.of(), Map.of());
 
             // Act
             ticketQueryServiceImpl.toDetailResponse(ticket, complianceLinks);
@@ -1116,7 +1116,7 @@ class TicketQueryServiceImplUnitTest {
             Ticket ticket = Ticket.builder().key("B-2").type(TicketType.INCIDENT).board(board)
                     .incident(TicketIncident.builder().playbookId(playbookId).build()).build();
             when(playbookQueryService.getEntitiesByIds(organizationId, List.of(playbookId))).thenReturn(Map.of());
-            TicketComplianceLinksInternal complianceLinks = new TicketComplianceLinksInternal(Map.of());
+            TicketComplianceLinksInternal complianceLinks = new TicketComplianceLinksInternal(Map.of(), Map.of());
 
             // Act
             ticketQueryServiceImpl.toDetailResponse(ticket, complianceLinks);
@@ -1132,7 +1132,7 @@ class TicketQueryServiceImplUnitTest {
             // Arrange
             Ticket ticket = Ticket.builder().key("B-1").type(TicketType.BUG).build();
 
-            TicketComplianceLinksInternal complianceLinks = new TicketComplianceLinksInternal(Map.of());
+            TicketComplianceLinksInternal complianceLinks = new TicketComplianceLinksInternal(Map.of(), Map.of());
 
             // Act
             ticketQueryServiceImpl.toDetailResponse(ticket, complianceLinks);
@@ -1153,7 +1153,7 @@ class TicketQueryServiceImplUnitTest {
             Ticket ticket = Ticket.builder().key("B-1").type(TicketType.FEATURE).build();
             ticket.setId(UUID.randomUUID());
             when(agentTicketRunReader.hasRuns(ticket.getId())).thenReturn(true);
-            TicketComplianceLinksInternal complianceLinks = new TicketComplianceLinksInternal(Map.of());
+            TicketComplianceLinksInternal complianceLinks = new TicketComplianceLinksInternal(Map.of(), Map.of());
 
             // Act: the ticket's detail is built.
             ticketQueryServiceImpl.toDetailResponse(ticket, complianceLinks);

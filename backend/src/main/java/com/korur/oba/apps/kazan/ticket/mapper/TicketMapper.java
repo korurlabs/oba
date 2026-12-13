@@ -38,6 +38,7 @@ import com.korur.oba.apps.kazan.ticket.dto.response.TicketParentResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketSubTicketPlacementResponse;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
+import com.korur.oba.apps.kazan.vulnerability.dto.response.VulnerabilitySummaryResponse;
 import com.korur.oba.connect.azure.service.BlobUrlRewriterMapper;
 import com.korur.oba.shrine.identity.mapper.UserMapper;
 
@@ -89,6 +90,7 @@ public interface TicketMapper {
     @Mapping(source = "lessonsLearned", target = "incident.lessonsLearned")
     @Mapping(target = "drill", ignore = true)
     @Mapping(target = "controlId", ignore = true)
+    @Mapping(target = "vulnerabilityId", ignore = true)
     Ticket toEntity(TicketCreateRequest request);
 
     /**
@@ -98,22 +100,26 @@ public interface TicketMapper {
      * <p>
      * The control the ticket implements comes from the summaries read once for the whole
      * answer, sub-tickets included, so a list costs no query per row. A control deleted
-     * since, or one the reader may not see, maps to null.
+     * since, or one the reader may not see, maps to null. The vulnerability the ticket
+     * fixes is filled the same way.
      */
     @Mapping(source = "parentTicket.id", target = "parentTicketId")
     @Mapping(source = "ticketLabels", target = "labels")
     @Mapping(source = "controlId", target = "control", qualifiedByName = "toLinkedControl")
+    @Mapping(source = "vulnerabilityId", target = "vulnerability", qualifiedByName = "toLinkedVulnerability")
     TicketListResponse toListResponse(Ticket ticket, @Context TicketComplianceLinksInternal complianceLinks);
 
     /**
-     * Maps a ticket entity to a list response DTO without its control, for the answers
-     * that do not show it: the backlog detail and the sub-tickets of the cross-board list.
+     * Maps a ticket entity to a list response DTO without its control and vulnerability,
+     * for the answers that do not show them: the backlog detail and the sub-tickets of the
+     * cross-board list.
      */
     @Named("toListResponseWithoutLinks")
     @Mapping(source = "parentTicket.id", target = "parentTicketId")
     @Mapping(source = "ticketLabels", target = "labels")
     @Mapping(target = "subTickets", qualifiedByName = "toListResponseWithoutLinks")
     @Mapping(target = "control", ignore = true)
+    @Mapping(target = "vulnerability", ignore = true)
     TicketListResponse toListResponseWithoutLinks(Ticket ticket);
 
     /**
@@ -165,8 +171,9 @@ public interface TicketMapper {
      * The drill details of a DRILL ticket come in already built, because they name the runbook and the
      * neighbouring drill tickets, which the ticket does not hold.
      * <p>
-     * The control of the ticket and of its sub-tickets comes from the summaries read once
-     * for the answer; one deleted since, or one the reader may not see, maps to null.
+     * The control and the vulnerability of the ticket and of its sub-tickets come from the
+     * summaries read once for the answer; one deleted since, or one the reader may not see,
+     * maps to null.
      * <p>
      * The playbook an INCIDENT ticket is worked by comes in already read, as the live playbook
      * of the organization; one deleted since is null and named by its id alone. Its fields
@@ -190,6 +197,7 @@ public interface TicketMapper {
     @Mapping(source = "incidentPlaybook.key", target = "playbookKey")
     @Mapping(source = "incidentPlaybook.title", target = "playbookTitle")
     @Mapping(source = "ticket.controlId", target = "control", qualifiedByName = "toLinkedControl")
+    @Mapping(source = "ticket.vulnerabilityId", target = "vulnerability", qualifiedByName = "toLinkedVulnerability")
     @Mapping(source = "drill", target = "drill")
     @Mapping(source = "hasAgentRuns", target = "hasAgentRuns")
     TicketDetailResponse toDetailResponse(Ticket ticket, TicketDrillResponse drill, Playbook incidentPlaybook,
@@ -269,6 +277,7 @@ public interface TicketMapper {
     @Mapping(source = "lessonsLearned", target = "incident.lessonsLearned")
     @Mapping(target = "drill", ignore = true)
     @Mapping(target = "controlId", ignore = true)
+    @Mapping(target = "vulnerabilityId", ignore = true)
     @BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     void updateEntity(@MappingTarget Ticket ticket, TicketUpdateRequest request);
 
@@ -293,5 +302,21 @@ public interface TicketMapper {
         }
         // A readable control has a summary; any other shows as no link.
         return complianceLinks.controls().get(controlId);
+    }
+
+    /**
+     * Finds the summary of the vulnerability a ticket fixes among the summaries read for
+     * the answer. No link, a vulnerability deleted since, or a reader who may not see
+     * vulnerabilities gives null.
+     */
+    @Named("toLinkedVulnerability")
+    default VulnerabilitySummaryResponse toLinkedVulnerability(UUID vulnerabilityId,
+                                                               @Context TicketComplianceLinksInternal complianceLinks) {
+        // A ticket that fixes no vulnerability shows none.
+        if (vulnerabilityId == null) {
+            return null;
+        }
+        // A readable vulnerability has a summary; any other shows as no link.
+        return complianceLinks.vulnerabilities().get(vulnerabilityId);
     }
 }
