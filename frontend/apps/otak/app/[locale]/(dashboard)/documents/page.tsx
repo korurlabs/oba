@@ -1,6 +1,7 @@
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { auth } from "@oba/shared/libs/auth";
 import { makeQueryClient } from "@oba/shared/providers/query-client";
+import { prefetchDocumentFolders } from "@/features/document-folders/lib/prefetch";
 import { DocumentsView } from "@/features/documents/components/documents-view";
 import { relationPickerQuery } from "@/features/documents/lib/picker-queries";
 import {
@@ -15,10 +16,10 @@ import { prefetchRelation, prefetchRelations } from "@/features/relations/lib/pr
  *
  * Thin async server component. It parses the URL with the parsers the view
  * uses and server-prefetches, under the keys the client hooks build, the
- * page of documents, the legal entities and the first relations of the
- * filters, and the relation the list is narrowed to, so the table and its
- * filters render with data in the first HTML payload. The dashboard layout
- * gates auth.
+ * page of documents, the folders of the library, the legal entities and
+ * the first relations of the filters, and the relation the list is narrowed
+ * to, so the table and its filters render with data in the first HTML
+ * payload. The dashboard layout gates auth.
  */
 export default async function DocumentsPage({
   searchParams,
@@ -34,6 +35,7 @@ export default async function DocumentsPage({
   if (organizationId) {
     await Promise.all([
       prefetchDocuments(queryClient, organizationId, toDocumentQuery(filters)),
+      prefetchDocumentFolders(queryClient, organizationId),
       prefetchLegalEntities(queryClient, organizationId),
       prefetchRelations(queryClient, organizationId, relationPickerQuery("")),
       filters.relation
