@@ -21,6 +21,19 @@ func TestListQuery(t *testing.T) {
 	}
 }
 
+func TestListQueryFolder(t *testing.T) {
+	const folderID = "f0000000-0000-4000-8000-000000000001"
+	for folder, want := range map[string]string{folderID: "folderId=" + folderID, "root": "rootOnly=true", " ": ""} {
+		values, err := ListQuery{Folder: folder}.query()
+		if err != nil || values.Encode() != want {
+			t.Errorf("%q: query = %q, err %v, want %q", folder, values.Encode(), err, want)
+		}
+	}
+	if err := (ListQuery{Folder: "Legal"}).Check(); err == nil || !strings.Contains(err.Error(), `--folder: invalid document folder ID "Legal"`) {
+		t.Errorf("err = %v", err)
+	}
+}
+
 func TestPrintListMarksMissingValues(t *testing.T) {
 	var out bytes.Buffer
 	if err := PrintList(&out, []client.Document{{ID: "d1", Title: "NDA", Type: "NDA", Language: "NL"}}); err != nil {
