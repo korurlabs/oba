@@ -11,6 +11,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,7 +29,9 @@ import com.korur.oba.dojo.dto.CustomResponse;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
 import com.korur.oba.shrine.document.constant.controller.folder.DocumentFolderControllerResponseConstant;
+import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderCreateRequest;
 import com.korur.oba.shrine.document.dto.response.folder.DocumentFolderResponse;
+import com.korur.oba.shrine.document.service.folder.DocumentFolderService;
 import com.korur.oba.shrine.document.service.folder.DocumentFolderQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
@@ -53,6 +56,9 @@ class DocumentFolderControllerUnitTest {
     @Mock
     private DocumentFolderQueryService documentFolderQueryService;
 
+    @Mock
+    private DocumentFolderService documentFolderService;
+
     private DocumentFolderController controller;
 
     private User user;
@@ -71,7 +77,8 @@ class DocumentFolderControllerUnitTest {
      */
     @BeforeEach
     void setUp() {
-        controller = new DocumentFolderController(documentFolderQueryService, new LoggingService());
+        controller = new DocumentFolderController(documentFolderQueryService, documentFolderService,
+                new LoggingService());
         user = User.builder().build();
         user.setId(UUID.randomUUID());
     }
@@ -127,7 +134,7 @@ class DocumentFolderControllerUnitTest {
          * @updated 2026-12-11
          */
         @Test
-        @DisplayName("The only endpoint is a GET that needs the MEMBER role, so a GUEST is refused")
+        @DisplayName("The list endpoint is a GET that needs the MEMBER role, so a GUEST is refused")
         void listHandler_isAGetForMembersAndUp() throws NoSuchMethodException {
             // Arrange
             Method handler = DocumentFolderController.class.getMethod("listDocumentFolders", User.class, UUID.class);
@@ -137,6 +144,34 @@ class DocumentFolderControllerUnitTest {
 
             // Assert
             assertThat(handler.isAnnotationPresent(GetMapping.class)).isTrue();
+            assertThat(access).isNotNull();
+            assertThat(access.value()).isEqualTo(OrganizationMemberRole.MEMBER);
+        }
+
+        /**
+         * Purpose:
+         * Proves that the create handler is a POST that needs the MEMBER role.
+         *
+         * Bigger picture:
+         * A GUEST may read the library but must never change it.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        @DisplayName("Create is a POST that needs the MEMBER role, so a GUEST is refused")
+        void createHandler_isAPostForMembersAndUp() throws NoSuchMethodException {
+            // Arrange
+            Method handler = DocumentFolderController.class.getMethod("createDocumentFolder", User.class, UUID.class,
+                    DocumentFolderCreateRequest.class);
+
+            // Act
+            RequiredUserAccess access = handler.getAnnotation(RequiredUserAccess.class);
+
+            // Assert
+            assertThat(handler.isAnnotationPresent(PostMapping.class)).isTrue();
             assertThat(access).isNotNull();
             assertThat(access.value()).isEqualTo(OrganizationMemberRole.MEMBER);
         }
@@ -187,6 +222,56 @@ class DocumentFolderControllerUnitTest {
             assertThat(response.getBody().message())
                     .isEqualTo(DocumentFolderControllerResponseConstant.RESPONSE_FOLDER_LIST_RETRIEVED);
             assertThat(response.getBody().data()).containsExactly(folder);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Groups the tests of the create handler.
+     *
+     * Bigger picture:
+     * The handler only delegates, so its tests pin the status and the message.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     */
+    @Nested
+    @DisplayName("Create a document folder")
+    class CreateDocumentFolder {
+
+        /**
+         * Purpose:
+         * Proves that the created folder is returned with 201 and the created message.
+         *
+         * Bigger picture:
+         * Clients read the new folder from the body and rely on the 201 status.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        @DisplayName("The created folder is returned with 201 and the created message")
+        void createDocumentFolder_delegatesAndReturns201() {
+            // Arrange
+            DocumentFolderCreateRequest request = new DocumentFolderCreateRequest("Contracts", null);
+            DocumentFolderResponse folder = DocumentFolderResponse.builder().id(UUID.randomUUID())
+                    .name("Contracts").build();
+            when(documentFolderService.create(organizationId, user, request)).thenReturn(folder);
+
+            // Act
+            ResponseEntity<CustomResponse<DocumentFolderResponse>> response =
+                    controller.createDocumentFolder(user, organizationId, request);
+
+            // Assert
+            verify(documentFolderService).create(organizationId, user, request);
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+            assertThat(response.getBody().message())
+                    .isEqualTo(DocumentFolderControllerResponseConstant.RESPONSE_FOLDER_CREATED);
+            assertThat(response.getBody().data()).isSameAs(folder);
         }
     }
 }
