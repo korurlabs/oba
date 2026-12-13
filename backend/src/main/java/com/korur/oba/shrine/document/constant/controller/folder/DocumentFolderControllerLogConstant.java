@@ -1,0 +1,37 @@
+package com.korur.oba.shrine.document.constant.controller.folder;
+
+/**
+ * Purpose:
+ * Holds the log messages of the document folder controller.
+ *
+ * Bigger picture:
+ * One place for the wording keeps the request and completion lines of each folder endpoint
+ * consistent, so a log search finds them all. Final with a private constructor, since it only
+ * holds constants.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-11
+ * @updated 2026-12-11
+ */
+public final class DocumentFolderControllerLogConstant {
+
+    /**
+     * Purpose:
+     * Prevents instantiation of this constants holder.
+     *
+     * Bigger picture:
+     * The class is only ever read through its static fields.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     */
+    private DocumentFolderControllerLogConstant() {
+    }
+
+    // Logged when a folder list request arrives and when it is answered; the end line carries the count.
+    public static final String FOLDER_LIST_REQUEST = "Received request to list document folders";
+    public static final String FOLDER_LIST_COMPLETED = "List document folders request completed: {} folders";
+}
