@@ -52,9 +52,11 @@ public final class SecurityLogConstant {
     public static final String MACHINE_NOT_ACTIVE = "KAYA_MACHINE token {} refused: machine {} of organization {} is not ACTIVE";
 
     // --- Alertmanager webhook filter: one line per call with the method, the URI, the remote address and
-    // the outcome; the bearer token is never part of it ---
+    // the outcome, which names the external token when that one matched; the bearer token is never part
+    // of it ---
     public static final String WEBHOOK_AUTHENTICATION = "Alertmanager webhook {} {} from {}: {}";
     public static final String OUTCOME_AUTHENTICATED = "AUTHENTICATED";
+    public static final String OUTCOME_AUTHENTICATED_EXTERNAL = "AUTHENTICATED_EXTERNAL";
     public static final String OUTCOME_REJECTED = "REJECTED";
 
     // --- GitHub webhook filter: one line per delivery with the method, the URI, the remote address, the

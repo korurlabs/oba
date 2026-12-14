@@ -8,6 +8,7 @@ package com.korur.oba.connect.alertmanager.dto;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.alertmanager.enums.AlertmanagerSender;
 
 /**
  * The caller of the Alertmanager webhook: an Alertmanager whose bearer token
@@ -15,6 +16,7 @@ import java.util.UUID;
  * notification never chooses the organization its alerts land in.
  *
  * @param organizationId the organization bound to the matched token
+ * @param sender         which configured token matched
  */
-public record AlertmanagerPrincipal(UUID organizationId) {
+public record AlertmanagerPrincipal(UUID organizationId, AlertmanagerSender sender) {
 }

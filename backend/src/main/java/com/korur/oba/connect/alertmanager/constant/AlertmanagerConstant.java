@@ -23,7 +23,12 @@ public final class AlertmanagerConstant {
 
     // Refuses startup: a token without its organization would file alerts in no known organization.
     public static final String TOKEN_WITHOUT_ORGANIZATION =
-            "oba.integrations.alertmanager.token is set, but oba.integrations.alertmanager.organization-id is not";
+            "oba.integrations.alertmanager.token or external-token is set, "
+                    + "but oba.integrations.alertmanager.organization-id is not";
+
+    // Refuses startup: one value for both tokens could not be revoked for one sender alone.
+    public static final String EXTERNAL_TOKEN_EQUALS_TOKEN =
+            "oba.integrations.alertmanager.external-token must differ from oba.integrations.alertmanager.token";
 
     public static final String STATUS_FIRING = "firing";
 

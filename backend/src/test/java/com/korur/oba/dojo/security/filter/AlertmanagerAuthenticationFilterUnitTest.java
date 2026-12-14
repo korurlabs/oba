@@ -27,6 +27,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.alertmanager.dto.AlertmanagerPrincipal;
+import com.korur.oba.connect.alertmanager.enums.AlertmanagerSender;
 import com.korur.oba.connect.alertmanager.validator.AlertmanagerTokenValidator;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -77,14 +78,15 @@ class AlertmanagerAuthenticationFilterUnitTest {
 
     @Test
     void doFilter_tokenMatches_setsPrincipalWithBoundOrganization() throws Exception {
-        when(tokenValidator.resolveOrganizationId(HEADER)).thenReturn(Optional.of(organizationId));
+        AlertmanagerPrincipal principal = new AlertmanagerPrincipal(organizationId, AlertmanagerSender.IN_CLUSTER);
+        when(tokenValidator.resolvePrincipal(HEADER)).thenReturn(Optional.of(principal));
 
         filter.doFilter(request, response, chain);
 
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         assertThat(authentication).isNotNull();
         assertThat(authentication.isAuthenticated()).isTrue();
-        assertThat(authentication.getPrincipal()).isEqualTo(new AlertmanagerPrincipal(organizationId));
+        assertThat(authentication.getPrincipal()).isEqualTo(principal);
         assertThat(authentication.getAuthorities())
                 .extracting(Object::toString)
                 .containsExactly(SecurityConstant.AUTHORITY_INTEGRATION_ALERTMANAGER);
@@ -93,8 +95,24 @@ class AlertmanagerAuthenticationFilterUnitTest {
     }
 
     @Test
+    void doFilter_externalTokenMatches_setsExternalPrincipalAndLogsExternalOutcome() throws Exception {
+        AlertmanagerPrincipal principal = new AlertmanagerPrincipal(organizationId, AlertmanagerSender.EXTERNAL);
+        when(tokenValidator.resolvePrincipal(HEADER)).thenReturn(Optional.of(principal));
+
+        filter.doFilter(request, response, chain);
+
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        assertThat(authentication).isNotNull();
+        assertThat(authentication.getPrincipal()).isEqualTo(principal);
+        assertThat(authentication.getAuthorities())
+                .extracting(Object::toString)
+                .containsExactly(SecurityConstant.AUTHORITY_INTEGRATION_ALERTMANAGER);
+        assertLoggedOutcome(SecurityLogConstant.OUTCOME_AUTHENTICATED_EXTERNAL);
+    }
+
+    @Test
     void doFilter_tokenDoesNotMatch_leavesContextEmptyAndContinuesChain() throws Exception {
-        when(tokenValidator.resolveOrganizationId(HEADER)).thenReturn(Optional.empty());
+        when(tokenValidator.resolvePrincipal(HEADER)).thenReturn(Optional.empty());
 
         filter.doFilter(request, response, chain);
 
