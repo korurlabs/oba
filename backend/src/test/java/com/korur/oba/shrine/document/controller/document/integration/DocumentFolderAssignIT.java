@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MvcResult;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -20,8 +21,9 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
  * Purpose:
- * Proves that a document is created in a folder, sits at the root without one, and that a folder
- * of another organization answers 404.
+ * Proves that the document list filters by folderId (direct contents only) and rootOnly, refuses
+ * both together with 422 and answers 404 for a foreign folder, and that a document is created in
+ * a folder.
  *
  * Bigger picture:
  * Runs through the real security chain and database, so the composite foreign key is real too.
@@ -126,6 +128,27 @@ class DocumentFolderAssignIT extends AbstractOtakDocumentsIT {
 
     /**
      * Purpose:
+     * Creates a document through the API, filed in the given folder or at the root.
+     *
+     * Bigger picture:
+     * The list tests then read documents made the way clients make them.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     * @param folderId the folder, or null for the root
+     * @return the id of the new document
+     * @throws Exception when the request fails
+     */
+    private String createDocument(String folderId) throws Exception {
+        MvcResult result = mockMvc.perform(in(tenant, post(DOCUMENTS_PATH), admin.jwt(), documentBody(folderId)))
+                .andExpect(status().isCreated()).andReturn();
+        return read(result, "$.data.id");
+    }
+
+    /**
+     * Purpose:
      * Reads the folder id stored on a document row.
      *
      * Bigger picture:
@@ -159,6 +182,185 @@ class DocumentFolderAssignIT extends AbstractOtakDocumentsIT {
      */
     private String uniqueName(String prefix) {
         return prefix + " " + uniqueSuffix();
+    }
+
+    // ---- list filter ----
+
+    /**
+     * Purpose:
+     * Proves that the list with folderId returns only the documents filed directly in that folder.
+     *
+     * Bigger picture:
+     * Documents in a subfolder belong to that subfolder, so the library shows one level.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     */
+    @Test
+    @DisplayName("The list with folderId returns only the documents filed directly in that folder")
+    void list_withFolderId_returnsOnlyItsDirectDocuments() throws Exception {
+        // Arrange
+        String folderId = createFolder(tenant, admin, uniqueName("Contracts"), null);
+        String subfolderId = createFolder(tenant, admin, uniqueName("2026"), folderId);
+        String inFolder = createDocument(folderId);
+        createDocument(subfolderId);
+        createDocument(null);
+
+        // Act and assert
+        mockMvc.perform(in(tenant, get(DOCUMENTS_PATH).param("folderId", folderId), member.jwt(), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].id").value(inFolder))
+                .andExpect(jsonPath("$.data[0].folderId").value(folderId));
+    }
+
+    /**
+     * Purpose:
+     * Proves that the list with rootOnly=true returns only the documents outside every folder.
+     *
+     * Bigger picture:
+     * The root level of the library is a page of its own.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     */
+    @Test
+    @DisplayName("The list with rootOnly=true returns only the documents outside every folder")
+    void list_withRootOnly_returnsOnlyRootDocuments() throws Exception {
+        // Arrange
+        String folderId = createFolder(tenant, admin, uniqueName("Contracts"), null);
+        createDocument(folderId);
+        String atRoot = createDocument(null);
+
+        // Act and assert
+        mockMvc.perform(in(tenant, get(DOCUMENTS_PATH).param("rootOnly", "true"), member.jwt(), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].id").value(atRoot))
+                .andExpect(jsonPath("$.data[0].folderId").doesNotExist());
+    }
+
+    /**
+     * Purpose:
+     * Proves that the list without a folder filter, or with rootOnly=false, returns every document.
+     *
+     * Bigger picture:
+     * Clients that know nothing of folders keep seeing every document.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     */
+    @Test
+    @DisplayName("The list without a folder filter, or with rootOnly=false, returns every document")
+    void list_withoutFolderFilter_returnsEveryDocument() throws Exception {
+        // Arrange
+        String folderId = createFolder(tenant, admin, uniqueName("Contracts"), null);
+        createDocument(folderId);
+        createDocument(null);
+
+        // Act and assert
+        mockMvc.perform(in(tenant, get(DOCUMENTS_PATH), member.jwt(), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(2));
+        mockMvc.perform(in(tenant, get(DOCUMENTS_PATH).param("rootOnly", "false"), member.jwt(), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(2));
+    }
+
+    /**
+     * Purpose:
+     * Proves that folderId together with rootOnly=true answers 422 GEN_VAL_001.
+     *
+     * Bigger picture:
+     * Such a request can match no document and points at a client mistake.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     */
+    @Test
+    @DisplayName("folderId together with rootOnly=true answers 422 GEN_VAL_001")
+    void list_withFolderIdAndRootOnly_answers422() throws Exception {
+        // Arrange
+        String folderId = createFolder(tenant, admin, uniqueName("Contracts"), null);
+
+        // Act and assert
+        mockMvc.perform(in(tenant, get(DOCUMENTS_PATH).param("folderId", folderId).param("rootOnly", "true"),
+                member.jwt(), null))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
+    }
+
+    /**
+     * Purpose:
+     * Proves that a folderId of another organization answers 404 DOC_NOT_003, not an empty page.
+     *
+     * Bigger picture:
+     * An empty page would hide that the folder is not the caller's.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     */
+    @Test
+    @DisplayName("A folderId of another organization answers 404 DOC_NOT_003, not an empty page")
+    void list_withFolderOfAnotherOrganization_answers404() throws Exception {
+        // Arrange
+        String foreignFolderId = createFolder(otherTenant, otherAdmin, uniqueName("Foreign"), null);
+
+        // Act and assert
+        mockMvc.perform(in(tenant, get(DOCUMENTS_PATH).param("folderId", foreignFolderId), member.jwt(), null))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("DOC_NOT_003"));
+    }
+
+    /**
+     * Purpose:
+     * Proves that a folderId that does not exist answers 404 DOC_NOT_003.
+     *
+     * Bigger picture:
+     * A client with a stale tree gets a clear answer.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     */
+    @Test
+    @DisplayName("A folderId that does not exist answers 404 DOC_NOT_003")
+    void list_withUnknownFolder_answers404() throws Exception {
+        mockMvc.perform(in(tenant, get(DOCUMENTS_PATH).param("folderId", UUID.randomUUID().toString()),
+                member.jwt(), null))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("DOC_NOT_003"));
+    }
+
+    /**
+     * Purpose:
+     * Proves that a GUEST listing with a folderId gets 403, not a hint whether the folder exists.
+     *
+     * Bigger picture:
+     * Access is checked before the folder, so no folder id leaks.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     */
+    @Test
+    @DisplayName("A GUEST listing with a folderId gets 403, not a hint whether the folder exists")
+    void list_withFolderIdAsGuest_answers403() throws Exception {
+        mockMvc.perform(in(tenant, get(DOCUMENTS_PATH).param("folderId", UUID.randomUUID().toString()),
+                guest.jwt(), null))
+                .andExpect(status().isForbidden());
     }
 
     // ---- create ----

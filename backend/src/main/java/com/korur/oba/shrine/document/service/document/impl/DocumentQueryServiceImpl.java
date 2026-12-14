@@ -31,14 +31,24 @@ import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
 import com.korur.oba.shrine.document.mapper.document.DocumentMapperHelper;
 import com.korur.oba.shrine.document.repository.document.DocumentRepository;
 import com.korur.oba.shrine.document.service.document.DocumentQueryService;
+import com.korur.oba.shrine.document.service.folder.DocumentFolderQueryService;
 import com.korur.oba.shrine.document.specification.document.DocumentSpecification;
 import com.korur.oba.shrine.document.validator.document.DocumentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.service.OrganizationAccessService;
 
 /**
+ * Purpose:
  * Implements the reads of documents. The contract is on {@link DocumentQueryService}.
  *
+ * Bigger picture:
+ * Checks access once per request, then reads through specifications and the mapper helper; the
+ * folder filter is checked through the folder query service, never the folder repository.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-22
+ * @updated 2026-12-11
  * @see com.korur.oba.shrine.document.service.document.DocumentService
  */
 @Service
@@ -55,13 +65,26 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
     private final OrganizationAccessService organizationAccessService;
     private final LoggingService loggingService;
     private final SortResolver sortResolver;
+    private final DocumentFolderQueryService documentFolderQueryService;
 
     /**
-     * {@inheritDoc}
+     * Purpose:
+     * Lists one page of the organization's documents after the access and folder filter checks.
      *
+     * Bigger picture:
      * Relations are the only owner kind and have no per-user visibility, so one check covers
      * the page: READ on the relation filter, which refuses a relation of another organization, or
-     * else the role and app of a relation read in the organization.
+     * else the role and app of a relation read in the organization. A folder filter is checked
+     * after access, so a caller without Otak access learns nothing about folder ids.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-22
+     * @updated 2026-12-11
+     * @param user           the caller
+     * @param organizationId the organization from the checked request header
+     * @param request        paging and the optional filters
+     * @return the page of list items
      */
     @Override
     public Page<DocumentListResponse> list(User user, UUID organizationId, DocumentQueryRequest request) {
@@ -75,6 +98,8 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
             organizationAccessService.verifyOrganizationAccess(organizationId, user.getId(),
                     ownerAccess.minimumRole(ResourceAccessAction.READ), ownerAccess.getApp());
         }
+        // A folder filter must name a folder of the organization, so a foreign id answers 404, not an empty page
+        verifyFolderFilter(organizationId, request.getFolderId());
 
         Pageable pageable = sortResolver.toPageable(request);
         Page<Document> documents = documentRepository.findAll(DocumentSpecification.filterBy(organizationId, request),
@@ -111,5 +136,28 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
     @Override
     public boolean existsByLegalEntity(UUID organizationId, UUID legalEntityId) {
         return documentRepository.existsByOrganizationIdAndLegalEntityId(organizationId, legalEntityId);
+    }
+
+    /**
+     * Purpose:
+     * Checks that the folder filter, when given, is a folder of the organization.
+     *
+     * Bigger picture:
+     * A foreign or missing folder answers 404 instead of an empty page that would hide the mistake.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     * @param organizationId the organization of the request
+     * @param folderId       the folder filter, or null for none
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DOC_NOT_003 for a
+     *         missing folder or one of another organization
+     */
+    private void verifyFolderFilter(UUID organizationId, UUID folderId) {
+        if (folderId == null) {
+            return;
+        }
+        documentFolderQueryService.getEntity(organizationId, folderId);
     }
 }

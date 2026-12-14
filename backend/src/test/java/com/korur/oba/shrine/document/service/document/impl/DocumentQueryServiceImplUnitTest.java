@@ -5,6 +5,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
@@ -18,6 +19,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -28,6 +31,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
@@ -36,15 +40,30 @@ import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
 import com.korur.oba.shrine.document.dto.request.document.DocumentQueryRequest;
 import com.korur.oba.shrine.document.entity.document.Document;
+import com.korur.oba.shrine.document.entity.folder.DocumentFolder;
 import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
 import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
 import com.korur.oba.shrine.document.mapper.document.DocumentMapperHelper;
 import com.korur.oba.shrine.document.repository.document.DocumentRepository;
+import com.korur.oba.shrine.document.service.folder.DocumentFolderQueryService;
 import com.korur.oba.shrine.document.validator.document.DocumentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.service.OrganizationAccessService;
 import com.korur.oba.dojo.dto.SortResolver;
 
+/**
+ * Purpose:
+ * Proves the reads of documents: access is checked once per page before any lookup, and a folder filter must
+ * name a folder of the organization.
+ *
+ * Bigger picture:
+ * The query service is the only read path of documents, so tenant isolation of every filter is proven here.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-11
+ * @updated 2026-12-11
+ */
 @ExtendWith(MockitoExtension.class)
 class DocumentQueryServiceImplUnitTest {
 
@@ -65,14 +84,30 @@ class DocumentQueryServiceImplUnitTest {
     @Mock
     private LoggingService loggingService;
 
+    @Mock
+    private DocumentFolderQueryService documentFolderQueryService;
+
     private DocumentQueryServiceImpl service;
     private User user;
 
+    /**
+     * Purpose:
+     * Builds the service on its mocks and a caller with an id.
+     *
+     * Bigger picture:
+     * Every test starts from a fresh service and caller.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     */
     @BeforeEach
     void setUp() {
         service = new DocumentQueryServiceImpl(documentRepository,
                 new DocumentValidator(documentRepository, loggingService), documentMapperHelper,
-                resourceAccessQueryService, organizationAccessService, loggingService, new SortResolver(new LoggingService()));
+                resourceAccessQueryService, organizationAccessService, loggingService, new SortResolver(new LoggingService()),
+                documentFolderQueryService);
         user = User.builder().build();
         user.setId(UUID.randomUUID());
     }
@@ -84,6 +119,18 @@ class DocumentQueryServiceImplUnitTest {
         when(documentMapperHelper.toListResponses(eq(organizationId), anyList())).thenReturn(List.of());
     }
 
+    /**
+     * Purpose:
+     * Groups the tests of listing documents.
+     *
+     * Bigger picture:
+     * The list is the library view, so its filters decide what a user sees.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     */
     @Nested
     class ListDocuments {
 
@@ -121,6 +168,147 @@ class DocumentQueryServiceImplUnitTest {
             assertThat(first).isNotNull();
             assertThat(first.getDirection()).isEqualTo(Sort.Direction.DESC);
             assertThat(page.getPageable().getPageNumber()).isZero();
+        }
+
+        /**
+         * Purpose:
+         * Proves that a folder filter is checked against the organization after the access check.
+         *
+         * Bigger picture:
+         * A caller without access must not learn which folder ids exist.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        void withFolderFilter_checksTheFolderBelongsToTheOrganizationAfterTheAccessCheck() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            DocumentQueryRequest request = new DocumentQueryRequest();
+            request.setFolderId(folderId);
+            when(documentFolderQueryService.getEntity(organizationId, folderId))
+                    .thenReturn(DocumentFolder.builder().id(folderId).build());
+            listsAnEmptyPage();
+
+            // Act
+            service.list(user, organizationId, request);
+
+            // Assert
+            InOrder order = inOrder(organizationAccessService, documentFolderQueryService, documentRepository);
+            order.verify(organizationAccessService).verifyOrganizationAccess(organizationId, user.getId(),
+                    ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.READ), App.OTAK);
+            order.verify(documentFolderQueryService).getEntity(organizationId, folderId);
+            order.verify(documentRepository).findAll(any(Specification.class), any(Pageable.class));
+        }
+
+        /**
+         * Purpose:
+         * Proves that a folder filter of another organization answers DOC_NOT_003 and reads no document.
+         *
+         * Bigger picture:
+         * A foreign folder id must never return documents or an empty page.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        void withFolderOfAnotherOrganization_throwsNotFoundAndReadsNoDocument() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            DocumentQueryRequest request = new DocumentQueryRequest();
+            request.setFolderId(folderId);
+            when(documentFolderQueryService.getEntity(organizationId, folderId))
+                    .thenThrow(new NotFoundException(ExceptionDomainDocumentError.NOT_DOCUMENT_FOLDER_FOUND));
+
+            // Act and assert
+            assertThatThrownBy(() -> service.list(user, organizationId, request))
+                    .isInstanceOf(NotFoundException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainDocumentError.NOT_DOCUMENT_FOLDER_FOUND.getCode());
+            verifyNoInteractions(documentRepository);
+        }
+
+        /**
+         * Purpose:
+         * Proves that a caller without Otak access is refused before any folder lookup.
+         *
+         * Bigger picture:
+         * A refused caller must not learn which folder ids exist.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        void callerWithoutOtakAccess_isRefusedBeforeAnyFolderLookup() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            DocumentQueryRequest request = new DocumentQueryRequest();
+            request.setFolderId(folderId);
+            doThrow(new ForbiddenException()).when(organizationAccessService).verifyOrganizationAccess(organizationId,
+                    user.getId(), ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.READ), App.OTAK);
+
+            // Act and assert
+            assertThatThrownBy(() -> service.list(user, organizationId, request))
+                    .isInstanceOf(ForbiddenException.class);
+            verifyNoInteractions(documentFolderQueryService, documentRepository);
+        }
+
+        /**
+         * Purpose:
+         * Proves that the rootOnly filter reads no folder.
+         *
+         * Bigger picture:
+         * The root level needs no folder, so no query is spent on it.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        void withRootOnly_readsNoFolder() {
+            // Arrange
+            DocumentQueryRequest request = new DocumentQueryRequest();
+            request.setRootOnly(true);
+            listsAnEmptyPage();
+
+            // Act
+            service.list(user, organizationId, request);
+
+            // Assert
+            verifyNoInteractions(documentFolderQueryService);
+            verify(documentRepository).findAll(any(Specification.class), any(Pageable.class));
+        }
+
+        /**
+         * Purpose:
+         * Proves that a list without a folder filter reads no folder.
+         *
+         * Bigger picture:
+         * Clients that know nothing of folders pay nothing for them.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        void withoutFolderFilter_readsNoFolder() {
+            // Arrange
+            DocumentQueryRequest request = new DocumentQueryRequest();
+            listsAnEmptyPage();
+
+            // Act
+            service.list(user, organizationId, request);
+
+            // Assert
+            verifyNoInteractions(documentFolderQueryService);
         }
     }
 

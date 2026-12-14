@@ -23,10 +23,18 @@ import com.korur.oba.shrine.identity.entity.User;
 public interface DocumentQueryService {
 
     /**
+     * Purpose:
      * Lists one page of the organization's documents, newest change first. Relations have no
      * per-user visibility, so access is checked once: READ on the given relation, or, without
      * one, the role and app that reading any relation needs.
      *
+     * Bigger picture:
+     * A folder filter must name a folder of the organization, so a foreign id answers 404 and never an empty page.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-22
+     * @updated 2026-12-11
      * @param user           the caller
      * @param organizationId the organization from the checked request header
      * @param request        paging and the optional filters
@@ -36,6 +44,8 @@ public interface DocumentQueryService {
      *         filter that does not exist
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException APP_SEC_002 for a relation filter
      *         of another organization
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DOC_NOT_003 for a folder filter
+     *         that the organization does not have
      */
     Page<DocumentListResponse> list(User user, UUID organizationId, DocumentQueryRequest request);
 
