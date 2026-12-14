@@ -44,4 +44,9 @@ public final class DocumentFolderControllerLogConstant {
     // id, never the name.
     public static final String FOLDER_RENAME_REQUEST = "Received request to rename document folder {}";
     public static final String FOLDER_RENAME_COMPLETED = "Rename document folder request completed: folder {}";
+
+    // Logged when a folder move request arrives and when it is answered; the start line carries the
+    // folder and the new parent id, the end line the folder id.
+    public static final String FOLDER_MOVE_REQUEST = "Received request to move document folder {} under parent {}";
+    public static final String FOLDER_MOVE_COMPLETED = "Move document folder request completed: folder {}";
 }

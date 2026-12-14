@@ -3,6 +3,7 @@ package com.korur.oba.shrine.document.controller.folder;
 // 1. Framework-level
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -36,6 +37,7 @@ import com.korur.oba.dojo.util.ResponseUtil;
 import com.korur.oba.shrine.document.constant.controller.folder.DocumentFolderControllerLogConstant;
 import com.korur.oba.shrine.document.constant.controller.folder.DocumentFolderControllerResponseConstant;
 import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderCreateRequest;
+import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderMoveRequest;
 import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderRenameRequest;
 import com.korur.oba.shrine.document.dto.response.folder.DocumentFolderResponse;
 import com.korur.oba.shrine.document.service.folder.DocumentFolderQueryService;
@@ -207,5 +209,58 @@ public class DocumentFolderController {
                 DocumentFolderControllerLogConstant.FOLDER_RENAME_COMPLETED, folderId);
 
         return ResponseUtil.ok(DocumentFolderControllerResponseConstant.RESPONSE_FOLDER_RENAMED, response);
+    }
+
+    /**
+     * Purpose:
+     * Moves a folder, with its subfolders and documents, under another folder or to the root.
+     *
+     * Bigger picture:
+     * The body is validated here, and the service checks access, both folders, the subtree and the name.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     * @param user           the authenticated user, resolved by {@link GetUser}
+     * @param organizationId the organization from the X-Organization-ID header
+     * @param folderId       the folder to move
+     * @param request        the new parent, null for the root
+     * @return 200 with the moved {@link DocumentFolderResponse}
+     */
+    @PatchMapping("/{folderId}/parent")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Move document folder",
+            description = "Moves a folder with its subfolders and documents under parentId, or to the root of the "
+                    + "library when parentId is empty. The new parent can not be the folder itself or one of its "
+                    + "own subfolders, and no folder under it may have the same name, case ignored.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
+            @ApiResponse(responseCode = "403", description = "GUEST role, not a member of the organization, or no "
+                    + "access to Otak"),
+            @ApiResponse(responseCode = "404", description = "Folder or parent folder not found or of another "
+                    + "organization (DOC_NOT_003)"),
+            @ApiResponse(responseCode = "409", description = "A folder under the new parent has this name, case "
+                    + "ignored (DOC_STA_003)"),
+            @ApiResponse(responseCode = "422", description = "The new parent is the folder itself or one of its own "
+                    + "subfolders (DOC_VAL_006), or an invalid request body (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<DocumentFolderResponse>> moveDocumentFolder(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID folderId,
+            @RequestBody @Valid DocumentFolderMoveRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DocumentFolderControllerLogConstant.FOLDER_MOVE_REQUEST,
+                folderId, request.parentId());
+
+        DocumentFolderResponse response = documentFolderService.move(organizationId, user, folderId, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                DocumentFolderControllerLogConstant.FOLDER_MOVE_COMPLETED, folderId);
+
+        return ResponseUtil.ok(DocumentFolderControllerResponseConstant.RESPONSE_FOLDER_MOVED, response);
     }
 }
