@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 // 3. Java SDK
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.Locale;
 import java.util.Optional;
 
 // 4. Internal
@@ -20,7 +21,8 @@ import com.korur.oba.connect.alertmanager.properties.AlertmanagerProperties;
  * Checks the static bearer token Alertmanager sends with every webhook call and
  * names the organization bound to it. The webhook has no JWT, so this token is
  * the only proof of the caller. Two tokens may be configured, the in-cluster
- * Alertmanager's and an external one's, both bound to the one organization.
+ * Alertmanager's and an external one's, both bound to the one organization; the
+ * external one also carries the one system its alerts are filed under.
  * The presented token is compared with each configured token in constant time,
  * and always with both, so the response time reveals nothing about either; a
  * token that is not configured matches nothing, so a deployment without the
@@ -33,13 +35,15 @@ public class AlertmanagerTokenValidator {
 
     /**
      * Refuses at startup a token without an organization, whose alerts would land
-     * in no known organization, and an external token equal to the in-cluster one,
-     * which could not be revoked alone. Failing here keeps the previous pods
+     * in no known organization, an external token equal to the in-cluster one,
+     * which could not be revoked alone, and an external token without its system,
+     * whose sender could otherwise file alerts on any board of the organization. Failing here keeps the previous pods
      * serving instead of refusing every notification later.
      *
      * @param alertmanagerProperties the webhook configuration
      * @throws IllegalStateException if a token is set and the organization is not,
-     *                               or both tokens are set and equal
+     *                               both tokens are set and equal, or the external
+     *                               token is set and its system is not
      */
     public AlertmanagerTokenValidator(AlertmanagerProperties alertmanagerProperties) {
         String token = alertmanagerProperties.getToken();
@@ -50,6 +54,9 @@ public class AlertmanagerTokenValidator {
         }
         if (isTokenConfigured(token) && isTokenConfigured(externalToken) && token.equals(externalToken)) {
             throw new IllegalStateException(AlertmanagerConstant.EXTERNAL_TOKEN_EQUALS_TOKEN);
+        }
+        if (isTokenConfigured(externalToken) && !isTokenConfigured(alertmanagerProperties.getExternalSystem())) {
+            throw new IllegalStateException(AlertmanagerConstant.EXTERNAL_TOKEN_WITHOUT_SYSTEM);
         }
         this.alertmanagerProperties = alertmanagerProperties;
     }
@@ -74,11 +81,12 @@ public class AlertmanagerTokenValidator {
 
         if (inCluster) {
             return Optional.of(new AlertmanagerPrincipal(
-                    alertmanagerProperties.getOrganizationId(), AlertmanagerSender.IN_CLUSTER));
+                    alertmanagerProperties.getOrganizationId(), AlertmanagerSender.IN_CLUSTER, null));
         }
         if (external) {
             return Optional.of(new AlertmanagerPrincipal(
-                    alertmanagerProperties.getOrganizationId(), AlertmanagerSender.EXTERNAL));
+                    alertmanagerProperties.getOrganizationId(), AlertmanagerSender.EXTERNAL,
+                    alertmanagerProperties.getExternalSystem().trim().toLowerCase(Locale.ROOT)));
         }
         return Optional.empty();
     }

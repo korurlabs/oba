@@ -78,7 +78,7 @@ class AlertmanagerAuthenticationFilterUnitTest {
 
     @Test
     void doFilter_tokenMatches_setsPrincipalWithBoundOrganization() throws Exception {
-        AlertmanagerPrincipal principal = new AlertmanagerPrincipal(organizationId, AlertmanagerSender.IN_CLUSTER);
+        AlertmanagerPrincipal principal = new AlertmanagerPrincipal(organizationId, AlertmanagerSender.IN_CLUSTER, null);
         when(tokenValidator.resolvePrincipal(HEADER)).thenReturn(Optional.of(principal));
 
         filter.doFilter(request, response, chain);
@@ -96,7 +96,7 @@ class AlertmanagerAuthenticationFilterUnitTest {
 
     @Test
     void doFilter_externalTokenMatches_setsExternalPrincipalAndLogsExternalOutcome() throws Exception {
-        AlertmanagerPrincipal principal = new AlertmanagerPrincipal(organizationId, AlertmanagerSender.EXTERNAL);
+        AlertmanagerPrincipal principal = new AlertmanagerPrincipal(organizationId, AlertmanagerSender.EXTERNAL, "fepatex");
         when(tokenValidator.resolvePrincipal(HEADER)).thenReturn(Optional.of(principal));
 
         filter.doFilter(request, response, chain);

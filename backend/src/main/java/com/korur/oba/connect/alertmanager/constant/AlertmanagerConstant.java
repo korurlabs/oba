@@ -30,9 +30,17 @@ public final class AlertmanagerConstant {
     public static final String EXTERNAL_TOKEN_EQUALS_TOKEN =
             "oba.integrations.alertmanager.external-token must differ from oba.integrations.alertmanager.token";
 
+    // Refuses startup: an external token must name the one system its alerts are filed under.
+    public static final String EXTERNAL_TOKEN_WITHOUT_SYSTEM =
+            "oba.integrations.alertmanager.external-token is set, "
+                    + "but oba.integrations.alertmanager.external-system is not";
+
     public static final String STATUS_FIRING = "firing";
 
     public static final String LABEL_ALERTNAME = "alertname";
+
+    // The label the alert map routes by; set from configuration for an external sender.
+    public static final String LABEL_SYSTEM = "system";
 
     public static final String ANNOTATION_SUMMARY = "summary";
     public static final String ANNOTATION_DESCRIPTION = "description";

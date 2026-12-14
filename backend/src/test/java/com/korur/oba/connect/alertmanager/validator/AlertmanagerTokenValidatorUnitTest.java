@@ -24,6 +24,7 @@ class AlertmanagerTokenValidatorUnitTest {
 
     private static final String TOKEN = "s3cret-token-value";
     private static final String EXTERNAL_TOKEN = "external-s3cret-token-value";
+    private static final String EXTERNAL_SYSTEM = "fepatex";
 
     private final UUID organizationId = UUID.randomUUID();
 
@@ -33,17 +34,18 @@ class AlertmanagerTokenValidatorUnitTest {
     }
 
     private AlertmanagerPrincipal inCluster() {
-        return new AlertmanagerPrincipal(organizationId, AlertmanagerSender.IN_CLUSTER);
+        return new AlertmanagerPrincipal(organizationId, AlertmanagerSender.IN_CLUSTER, null);
     }
 
     private AlertmanagerPrincipal external() {
-        return new AlertmanagerPrincipal(organizationId, AlertmanagerSender.EXTERNAL);
+        return new AlertmanagerPrincipal(organizationId, AlertmanagerSender.EXTERNAL, EXTERNAL_SYSTEM);
     }
 
     private AlertmanagerTokenValidator validator(String configured, String configuredExternal) {
         AlertmanagerProperties properties = new AlertmanagerProperties();
         properties.setToken(configured);
         properties.setExternalToken(configuredExternal);
+        properties.setExternalSystem(EXTERNAL_SYSTEM);
         properties.setOrganizationId(organizationId);
         return new AlertmanagerTokenValidator(properties);
     }
@@ -138,6 +140,29 @@ class AlertmanagerTokenValidatorUnitTest {
     }
 
     @Test
+    void constructor_externalTokenWithoutSystem_throwsIllegalState() {
+        AlertmanagerProperties properties = new AlertmanagerProperties();
+        properties.setExternalToken(EXTERNAL_TOKEN);
+        properties.setExternalSystem("  ");
+        properties.setOrganizationId(organizationId);
+
+        assertThatThrownBy(() -> new AlertmanagerTokenValidator(properties))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage(AlertmanagerConstant.EXTERNAL_TOKEN_WITHOUT_SYSTEM);
+    }
+
+    @Test
+    void resolvePrincipal_externalToken_pinsNormalizedSystem() {
+        AlertmanagerProperties properties = new AlertmanagerProperties();
+        properties.setExternalToken(EXTERNAL_TOKEN);
+        properties.setExternalSystem(" FePatex ");
+        properties.setOrganizationId(organizationId);
+
+        assertThat(new AlertmanagerTokenValidator(properties).resolvePrincipal("Bearer " + EXTERNAL_TOKEN))
+                .contains(external());
+    }
+
+    @Test
     void constructor_externalTokenEqualsToken_throwsIllegalState() {
         assertThatThrownBy(() -> validator(TOKEN, TOKEN))
                 .isInstanceOf(IllegalStateException.class)
@@ -199,6 +224,7 @@ class AlertmanagerTokenValidatorUnitTest {
                         AlertmanagerTokenValidator.class)
                 .withPropertyValues("oba.integrations.alertmanager.token=" + TOKEN,
                         "oba.integrations.alertmanager.external-token=" + EXTERNAL_TOKEN,
+                        "oba.integrations.alertmanager.external-system=" + EXTERNAL_SYSTEM,
                         "oba.integrations.alertmanager.organization-id=" + organizationId)
                 .run(context -> {
                     assertThat(context).hasNotFailed();

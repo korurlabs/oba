@@ -24,7 +24,8 @@ import java.util.UUID;
  * token is the in-cluster Alertmanager's. externalToken is a second one for an
  * Alertmanager in another cluster, which reaches the webhook over a public
  * route: each can be rotated or revoked alone, and the in-cluster token never
- * has to leave its cluster.
+ * has to leave its cluster. externalSystem pins the system label of that
+ * sender's alerts, so it reaches only its own board in the alert map.
  */
 @Validated
 @Getter
@@ -36,6 +37,10 @@ public class AlertmanagerProperties {
 
     // Bearer token of an Alertmanager outside the cluster; compared in constant time, never logged.
     private String externalToken;
+
+    // The system every alert of the external token is filed under, whatever its own system label says,
+    // so that sender reaches only the board mapped to it. Required when externalToken is set.
+    private String externalSystem;
 
     // The only organization whose alert routes and boards either token's notifications reach.
     private UUID organizationId;

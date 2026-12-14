@@ -17,6 +17,9 @@ import com.korur.oba.connect.alertmanager.enums.AlertmanagerSender;
  *
  * @param organizationId the organization bound to the matched token
  * @param sender         which configured token matched
+ * @param pinnedSystem   the system every alert of this caller is filed under,
+ *                       replacing its own system label; null for the in-cluster
+ *                       Alertmanager, whose labels choose the board
  */
-public record AlertmanagerPrincipal(UUID organizationId, AlertmanagerSender sender) {
+public record AlertmanagerPrincipal(UUID organizationId, AlertmanagerSender sender, String pinnedSystem) {
 }
