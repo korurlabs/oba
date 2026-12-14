@@ -44,6 +44,7 @@ import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
 import com.korur.oba.shrine.document.dto.internal.StoredDocumentFilesInternal;
 import com.korur.oba.shrine.document.dto.request.document.DocumentCreateRequest;
 import com.korur.oba.shrine.document.dto.request.document.DocumentUpdateRequest;
+import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderAssignRequest;
 import com.korur.oba.shrine.document.entity.folder.DocumentFolder;
 import com.korur.oba.shrine.document.entity.document.Document;
 import com.korur.oba.shrine.document.entity.template.DocumentTemplate;
@@ -513,6 +514,230 @@ class DocumentServiceImplUnitTest {
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainDocumentError.NOT_DOCUMENT_FOUND.getCode());
             verifyNoInteractions(resourceAccessQueryService);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Groups the tests of filing a document in a folder.
+     *
+     * Bigger picture:
+     * Filing changes the document, so it follows the checks of an update.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     */
+    @Nested
+    class AssignFolder {
+
+        /**
+         * Purpose:
+         * Proves that a folder of the organization files the document and records the caller as last editor.
+         *
+         * Bigger picture:
+         * The library shows who moved a document last.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        void folderOfTheOrganization_filesTheDocumentAndRecordsTheCallerAsLastEditor() {
+            // Arrange
+            Document document = stored("https://blob/a.html", "https://blob/a.pdf");
+            UUID folderId = UUID.randomUUID();
+            when(documentFolderQueryService.getEntity(organizationId, folderId))
+                    .thenReturn(DocumentFolder.builder().id(folderId).build());
+            savesWhatItIsGiven();
+
+            // Act
+            service.assignFolder(organizationId, user, documentId, new DocumentFolderAssignRequest(folderId));
+
+            // Assert
+            assertThat(document.getFolderId()).isEqualTo(folderId);
+            assertThat(document.getUpdatedById()).isEqualTo(user.getId());
+            verify(documentRepository).saveAndFlush(document);
+            verify(documentMapperHelper).toDetailResponse(organizationId, document);
+        }
+
+        /**
+         * Purpose:
+         * Proves that WRITE on the owner is checked before the folder is read.
+         *
+         * Bigger picture:
+         * A refused caller must not learn which folder ids exist.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        void checksWriteOnTheOwnerBeforeReadingTheFolder() {
+            // Arrange
+            stored("https://blob/a.html", "https://blob/a.pdf");
+            UUID folderId = UUID.randomUUID();
+            when(documentFolderQueryService.getEntity(organizationId, folderId))
+                    .thenReturn(DocumentFolder.builder().id(folderId).build());
+            savesWhatItIsGiven();
+
+            // Act
+            service.assignFolder(organizationId, user, documentId, new DocumentFolderAssignRequest(folderId));
+
+            // Assert
+            InOrder order = inOrder(resourceAccessQueryService, documentFolderQueryService);
+            order.verify(resourceAccessQueryService).verifyResourceAccess(user, organizationId,
+                    ResourceAccessType.RELATION, relationId, ResourceAccessAction.WRITE);
+            order.verify(documentFolderQueryService).getEntity(organizationId, folderId);
+        }
+
+        /**
+         * Purpose:
+         * Proves that no folder files the document at the root without a folder lookup.
+         *
+         * Bigger picture:
+         * The root of the library needs no folder, so no query is spent on it.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        void withoutFolder_filesTheDocumentAtTheRootWithoutAFolderLookup() {
+            // Arrange
+            Document document = stored("https://blob/a.html", "https://blob/a.pdf");
+            document.setFolderId(UUID.randomUUID());
+            savesWhatItIsGiven();
+
+            // Act
+            service.assignFolder(organizationId, user, documentId, new DocumentFolderAssignRequest(null));
+
+            // Assert
+            assertThat(document.getFolderId()).isNull();
+            assertThat(document.getUpdatedById()).isEqualTo(user.getId());
+            verifyNoInteractions(documentFolderQueryService);
+        }
+
+        /**
+         * Purpose:
+         * Proves that filing a document in its own folder again still saves it.
+         *
+         * Bigger picture:
+         * A repeated request gets the same answer as the first one.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        void sameFolderAgain_stillSavesTheDocument() {
+            // Arrange
+            Document document = stored("https://blob/a.html", "https://blob/a.pdf");
+            UUID folderId = UUID.randomUUID();
+            document.setFolderId(folderId);
+            when(documentFolderQueryService.getEntity(organizationId, folderId))
+                    .thenReturn(DocumentFolder.builder().id(folderId).build());
+            savesWhatItIsGiven();
+
+            // Act
+            service.assignFolder(organizationId, user, documentId, new DocumentFolderAssignRequest(folderId));
+
+            // Assert
+            assertThat(document.getFolderId()).isEqualTo(folderId);
+            verify(documentRepository).saveAndFlush(document);
+        }
+
+        /**
+         * Purpose:
+         * Proves that a document of another organization answers DOC_NOT_002 and reads nothing else.
+         *
+         * Bigger picture:
+         * A foreign document id must look the same as a missing one.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        void documentOfAnotherOrganization_throwsNotFoundAndReadsNothingElse() {
+            // Arrange
+            when(documentRepository.findByIdAndOrganizationId(documentId, organizationId)).thenReturn(Optional.empty());
+
+            // Act and assert
+            assertThatThrownBy(() -> service.assignFolder(organizationId, user, documentId,
+                    new DocumentFolderAssignRequest(UUID.randomUUID())))
+                    .isInstanceOf(NotFoundException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainDocumentError.NOT_DOCUMENT_FOUND.getCode());
+            verifyNoInteractions(resourceAccessQueryService, documentFolderQueryService);
+            verify(documentRepository, never()).saveAndFlush(any());
+        }
+
+        /**
+         * Purpose:
+         * Proves that a caller without WRITE on the owner is refused and the document stays where it is.
+         *
+         * Bigger picture:
+         * Only those who may change a document may move it.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        void callerWithoutWriteOnTheOwner_isRefusedAndTheDocumentStaysWhereItIs() {
+            // Arrange
+            Document document = stored("https://blob/a.html", "https://blob/a.pdf");
+            UUID oldFolderId = UUID.randomUUID();
+            document.setFolderId(oldFolderId);
+            doThrow(new ForbiddenException()).when(resourceAccessQueryService).verifyResourceAccess(user,
+                    organizationId, ResourceAccessType.RELATION, relationId, ResourceAccessAction.WRITE);
+
+            // Act and assert
+            assertThatThrownBy(() -> service.assignFolder(organizationId, user, documentId,
+                    new DocumentFolderAssignRequest(UUID.randomUUID())))
+                    .isInstanceOf(ForbiddenException.class);
+            assertThat(document.getFolderId()).isEqualTo(oldFolderId);
+            verifyNoInteractions(documentFolderQueryService);
+            verify(documentRepository, never()).saveAndFlush(any());
+        }
+
+        /**
+         * Purpose:
+         * Proves that a folder of another organization answers DOC_NOT_003 and the document stays where it
+         * is.
+         *
+         * Bigger picture:
+         * A document must never be filed in the library of another organization.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        void folderOfAnotherOrganization_throwsNotFoundAndTheDocumentStaysWhereItIs() {
+            // Arrange
+            Document document = stored("https://blob/a.html", "https://blob/a.pdf");
+            UUID folderId = UUID.randomUUID();
+            when(documentFolderQueryService.getEntity(organizationId, folderId))
+                    .thenThrow(new NotFoundException(ExceptionDomainDocumentError.NOT_DOCUMENT_FOLDER_FOUND));
+
+            // Act and assert
+            assertThatThrownBy(() -> service.assignFolder(organizationId, user, documentId,
+                    new DocumentFolderAssignRequest(folderId)))
+                    .isInstanceOf(NotFoundException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainDocumentError.NOT_DOCUMENT_FOLDER_FOUND.getCode());
+            assertThat(document.getFolderId()).isNull();
+            verify(documentRepository, never()).saveAndFlush(any());
         }
     }
 
