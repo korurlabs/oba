@@ -96,4 +96,65 @@ public interface DocumentFolderRepository extends JpaRepository<DocumentFolder, 
             GROUP BY d.folder_id
             """, nativeQuery = true)
     List<DocumentFolderCountProjection> countDocumentsPerFolder(@Param("organizationId") UUID organizationId);
+
+    /**
+     * Purpose:
+     * Counts the documents filed directly in one folder of the organization.
+     *
+     * Bigger picture:
+     * Gives a created or renamed folder its count without reading the whole library, native for
+     * the same reason as {@link #countDocumentsPerFolder}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     * @param organizationId the organization of the request
+     * @param folderId       the folder
+     * @return the number of documents in it, subfolders not counted
+     */
+    @Query(value = """
+            SELECT COUNT(*) FROM shrine.documents d
+            WHERE d.organization_id = :organizationId AND d.folder_id = :folderId
+            """, nativeQuery = true)
+    long countDocumentsInFolder(@Param("organizationId") UUID organizationId, @Param("folderId") UUID folderId);
+
+    /**
+     * Purpose:
+     * Tells whether a folder under the parent has the name, case ignored.
+     *
+     * Bigger picture:
+     * Lets a create refuse a taken sibling name before the unique index does.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     * @param organizationId the organization of the request
+     * @param parentId       the parent, or null for the root level, which Spring Data reads as IS NULL
+     * @param name           the trimmed name
+     * @return true when a sibling has the name
+     */
+    boolean existsByOrganizationIdAndParentIdAndNameIgnoreCase(UUID organizationId, UUID parentId, String name);
+
+    /**
+     * Purpose:
+     * Tells whether a folder under the parent other than the given one has the name, case ignored.
+     *
+     * Bigger picture:
+     * Lets a rename keep the folder's own name or change only its case, while a name another
+     * sibling holds is refused.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     * @param organizationId the organization of the request
+     * @param parentId       the parent, or null for the root level
+     * @param name           the trimmed name
+     * @param id             the folder that may hold the name
+     * @return true when another sibling has the name
+     */
+    boolean existsByOrganizationIdAndParentIdAndNameIgnoreCaseAndIdNot(UUID organizationId, UUID parentId,
+                                                                      String name, UUID id);
 }

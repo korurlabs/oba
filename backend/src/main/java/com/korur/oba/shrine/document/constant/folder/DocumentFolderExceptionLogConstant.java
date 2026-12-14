@@ -34,4 +34,8 @@ public final class DocumentFolderExceptionLogConstant {
     // Logged when the organization has no folder with the id, missing or of another organization;
     // carries the folder id and the organization id.
     public static final String FOLDER_NOT_FOUND = "Document folder {} of organization {} not found";
+
+    // Logged when a sibling already has the name, case ignored; carries the parent id (null at the
+    // root) and the organization id, never the name.
+    public static final String FOLDER_NAME_TAKEN = "Document folder name taken under parent {} of organization {}";
 }
