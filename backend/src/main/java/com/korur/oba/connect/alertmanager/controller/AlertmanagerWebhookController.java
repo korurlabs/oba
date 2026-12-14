@@ -34,7 +34,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.util.ResponseUtil;
 
 /**
- * Webhook that the in-cluster Alertmanager calls. It runs on its own security
+ * Webhook that Alertmanager calls, in-cluster or, with its own token, over the
+ * public route from another cluster. It runs on its own security
  * chain without a JWT: the authentication filter checks the static bearer token,
  * so only Alertmanager reaches this controller, as the principal that carries the
  * organization bound to the token. What a notification causes is
@@ -79,7 +80,7 @@ public class AlertmanagerWebhookController {
                 AlertmanagerControllerLogConstant.ALERTMANAGER_WEBHOOK_REQUEST,
                 request.alerts().size());
 
-        AlertmanagerWebhookResponse response = alertmanagerWebhookService.processNotification(principal.organizationId(), request);
+        AlertmanagerWebhookResponse response = alertmanagerWebhookService.processNotification(principal, request);
 
         loggingService.observe(
                 LOG_PREFIX,

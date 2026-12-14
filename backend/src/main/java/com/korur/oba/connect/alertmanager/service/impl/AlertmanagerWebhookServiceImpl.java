@@ -7,9 +7,14 @@ import org.springframework.stereotype.Service;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
-import java.util.UUID;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 // 4. Internal
+import com.korur.oba.connect.alertmanager.constant.AlertmanagerConstant;
+import com.korur.oba.connect.alertmanager.dto.AlertmanagerPrincipal;
+import com.korur.oba.connect.alertmanager.dto.request.AlertmanagerAlertRequest;
 import com.korur.oba.connect.alertmanager.constant.service.AlertmanagerWebhookServiceLogConstant;
 import com.korur.oba.connect.alertmanager.dto.request.AlertmanagerWebhookRequest;
 import com.korur.oba.connect.alertmanager.dto.response.AlertmanagerWebhookResponse;
@@ -37,13 +42,37 @@ public class AlertmanagerWebhookServiceImpl implements AlertmanagerWebhookServic
      * Delegates one notification; see the interface for the contract.
      */
     @Override
-    public AlertmanagerWebhookResponse processNotification(UUID organizationId, AlertmanagerWebhookRequest request) {
+    public AlertmanagerWebhookResponse processNotification(
+            AlertmanagerPrincipal principal, AlertmanagerWebhookRequest request) {
         loggingService.debug(
                 LOG_PREFIX,
                 LogLayer.SERVICE,
                 AlertmanagerWebhookServiceLogConstant.NOTIFICATION_DELEGATED,
                 request.alerts().size());
 
-        return alertmanagerNotificationHandler.handle(organizationId, request);
+        AlertmanagerWebhookRequest routed = principal.pinnedSystem() == null
+                ? request
+                : withSystem(request, principal.pinnedSystem());
+        return alertmanagerNotificationHandler.handle(principal.organizationId(), routed);
+    }
+
+    /**
+     * Copies the notification with every alert's system label set to the pinned
+     * system. The alert map routes by that label, so a sender with a pinned
+     * system cannot reach another system's board by labelling its alerts.
+     */
+    private static AlertmanagerWebhookRequest withSystem(AlertmanagerWebhookRequest request, String system) {
+        List<AlertmanagerAlertRequest> alerts = request.alerts().stream()
+                .map(alert -> {
+                    Map<String, String> labels =
+                            alert.labels() == null ? new HashMap<>() : new HashMap<>(alert.labels());
+                    labels.put(AlertmanagerConstant.LABEL_SYSTEM, system);
+                    return new AlertmanagerAlertRequest(alert.status(), labels, alert.annotations(),
+                            alert.startsAt(), alert.endsAt(), alert.generatorURL(), alert.fingerprint());
+                })
+                .toList();
+        return new AlertmanagerWebhookRequest(request.version(), request.groupKey(), request.truncatedAlerts(),
+                request.status(), request.receiver(), request.groupLabels(), request.commonLabels(),
+                request.commonAnnotations(), request.externalURL(), alerts);
     }
 }

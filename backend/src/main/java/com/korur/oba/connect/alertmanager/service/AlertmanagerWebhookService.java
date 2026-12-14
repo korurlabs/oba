@@ -5,9 +5,9 @@ package com.korur.oba.connect.alertmanager.service;
 // 2. Third-party
 
 // 3. Java SDK
-import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.alertmanager.dto.AlertmanagerPrincipal;
 import com.korur.oba.connect.alertmanager.dto.request.AlertmanagerWebhookRequest;
 import com.korur.oba.connect.alertmanager.dto.response.AlertmanagerWebhookResponse;
 
@@ -19,11 +19,14 @@ public interface AlertmanagerWebhookService {
 
     /**
      * Processes one notification by handing it to the one
-     * {@link AlertmanagerNotificationHandler} and returning its counts unchanged.
+     * {@link AlertmanagerNotificationHandler}, within the caller's organization,
+     * and returning its counts unchanged. When the caller has a pinned system,
+     * every alert's system label is set to it first, so that caller reaches only
+     * the board mapped to its system.
      *
-     * @param organizationId the organization bound to the token that authenticated the call
-     * @param request        the notification
+     * @param principal the caller named by the token that authenticated the call
+     * @param request   the notification
      * @return the created and ignored counts
      */
-    AlertmanagerWebhookResponse processNotification(UUID organizationId, AlertmanagerWebhookRequest request);
+    AlertmanagerWebhookResponse processNotification(AlertmanagerPrincipal principal, AlertmanagerWebhookRequest request);
 }

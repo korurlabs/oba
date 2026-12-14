@@ -21,7 +21,6 @@ import lombok.RequiredArgsConstructor;
 import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.alertmanager.dto.AlertmanagerPrincipal;
@@ -34,8 +33,8 @@ import com.korur.oba.dojo.security.constant.SecurityLogConstant;
 
 /**
  * Authenticates an Alertmanager webhook call on its bearer token alone. Only a
- * request with the configured token becomes an {@link AlertmanagerPrincipal},
- * carrying the organization bound to that token, with the
+ * request with a configured token becomes an {@link AlertmanagerPrincipal},
+ * carrying the organization bound to the tokens and which token matched, with the
  * {@link SecurityConstant#AUTHORITY_INTEGRATION_ALERTMANAGER} authority; every
  * other request goes on unauthenticated, and the webhook chain answers it with
  * 401. Who the app records as the author of what a notification causes is the
@@ -62,9 +61,9 @@ public class AlertmanagerAuthenticationFilter extends OncePerRequestFilter {
         String uri = request.getRequestURI();
         String remoteAddress = request.getRemoteAddr();
 
-        Optional<UUID> organizationId =
-                alertmanagerTokenValidator.resolveOrganizationId(request.getHeader(HttpHeaders.AUTHORIZATION));
-        if (organizationId.isEmpty()) {
+        Optional<AlertmanagerPrincipal> principal =
+                alertmanagerTokenValidator.resolvePrincipal(request.getHeader(HttpHeaders.AUTHORIZATION));
+        if (principal.isEmpty()) {
             loggingService.info(LOG_PREFIX, LogLayer.FILTER, SecurityLogConstant.WEBHOOK_AUTHENTICATION,
                     method, uri, remoteAddress, SecurityLogConstant.OUTCOME_REJECTED);
             filterChain.doFilter(request, response);
@@ -72,7 +71,7 @@ public class AlertmanagerAuthenticationFilter extends OncePerRequestFilter {
         }
 
         UsernamePasswordAuthenticationToken authentication = UsernamePasswordAuthenticationToken.authenticated(
-                new AlertmanagerPrincipal(organizationId.get()),
+                principal.get(),
                 null,
                 List.of(new SimpleGrantedAuthority(SecurityConstant.AUTHORITY_INTEGRATION_ALERTMANAGER)));
         SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
@@ -80,7 +79,7 @@ public class AlertmanagerAuthenticationFilter extends OncePerRequestFilter {
         SecurityContextHolder.setContext(securityContext);
 
         loggingService.info(LOG_PREFIX, LogLayer.FILTER, SecurityLogConstant.WEBHOOK_AUTHENTICATION,
-                method, uri, remoteAddress, SecurityLogConstant.OUTCOME_AUTHENTICATED);
+                method, uri, remoteAddress, principal.get().sender().logOutcome());
         filterChain.doFilter(request, response);
     }
 }
