@@ -41,8 +41,8 @@ import com.korur.oba.shrine.document.repository.folder.DocumentFolderRepository;
  * Purpose:
  * Proves that the folder validator returns a folder of the organization, answers DOC_NOT_003 for
  * a missing folder and for a folder of another organization alike, and answers DOC_STA_003 for a
- * name a sibling holds, whether the check or the unique index finds it, and DOC_VAL_006 for a
- * move into the own subtree.
+ * name a sibling holds, whether the check or the unique index finds it, DOC_VAL_006 for a move
+ * into the own subtree and DOC_STA_004 for a delete of a folder that is not empty.
  *
  * Bigger picture:
  * The validator holds the single lookup of one folder by id, so this is where tenant isolation
@@ -648,6 +648,215 @@ class DocumentFolderValidatorUnitTest {
             // Act and assert
             assertThatCode(() -> validator.ensureFitsUnder(organizationId, folder, firstId,
                     List.of(folder, first, second))).doesNotThrowAnyException();
+        }
+    }
+
+    /**
+     * Purpose:
+     * Groups the tests of ensuring a folder is empty before it is deleted.
+     *
+     * Bigger picture:
+     * Every delete goes through this rule.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     */
+    @Nested
+    @DisplayName("Ensure a folder is empty before it is deleted")
+    class EnsureFolderEmpty {
+
+        /**
+         * Purpose:
+         * Proves that a folder holding a document answers DOC_STA_004 without reading subfolders.
+         *
+         * Bigger picture:
+         * One reason to refuse is enough, so no extra query runs.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        @DisplayName("A folder that holds a document answers DOC_STA_004 without reading subfolders")
+        void holdsDocument_throwsConflict() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+
+            // Act and assert
+            assertThatThrownBy(() -> validator.ensureFolderEmpty(organizationId, folderId, true))
+                    .isInstanceOfSatisfying(ConflictException.class, (ConflictException conflict) ->
+                            assertThat(conflict.getErrorCode()).isEqualTo("DOC_STA_004"));
+            verifyNoInteractions(documentFolderRepository);
+        }
+
+        /**
+         * Purpose:
+         * Proves that a folder holding a subfolder answers DOC_STA_004.
+         *
+         * Bigger picture:
+         * A delete must never lose a subfolder.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        @DisplayName("A folder that holds a subfolder answers DOC_STA_004")
+        void holdsSubfolder_throwsConflict() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            when(documentFolderRepository.existsByOrganizationIdAndParentId(organizationId, folderId))
+                    .thenReturn(true);
+
+            // Act and assert
+            assertThatThrownBy(() -> validator.ensureFolderEmpty(organizationId, folderId, false))
+                    .isInstanceOf(ConflictException.class);
+        }
+
+        /**
+         * Purpose:
+         * Proves that a folder with no document and no subfolder passes.
+         *
+         * Bigger picture:
+         * An empty folder must be deletable.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        @DisplayName("A folder with no document and no subfolder passes")
+        void empty_passes() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            when(documentFolderRepository.existsByOrganizationIdAndParentId(organizationId, folderId))
+                    .thenReturn(false);
+
+            // Act and assert
+            assertThatCode(() -> validator.ensureFolderEmpty(organizationId, folderId, false))
+                    .doesNotThrowAnyException();
+        }
+    }
+
+    /**
+     * Purpose:
+     * Groups the tests of turning a delete refused by a foreign key into the not-empty refusal.
+     *
+     * Bigger picture:
+     * Covers the request that loses a race between the emptiness check and the delete.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     */
+    @Nested
+    @DisplayName("Turn a delete refused by a foreign key into the not-empty refusal")
+    class EnsureFolderEmptyOnDelete {
+
+        /**
+         * Purpose:
+         * Proves that a subfolder filed in the meantime, stopped by the parent foreign key, answers
+         * DOC_STA_004.
+         *
+         * Bigger picture:
+         * The loser of a race gets the same answer as a plain non-empty folder.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        @DisplayName("A subfolder filed in the meantime, stopped by the parent foreign key, answers DOC_STA_004")
+        void parentForeignKey_throwsConflict() {
+            // Arrange
+            DataIntegrityViolationException exception = new DataIntegrityViolationException("fk",
+                    new ConstraintViolationException("fk", new SQLException("fk"),
+                            DocumentFolderConstant.PARENT_FOREIGN_KEY));
+
+            // Act and assert
+            assertThatThrownBy(() -> validator.ensureFolderEmptyOnDelete(exception, organizationId,
+                    UUID.randomUUID())).isInstanceOfSatisfying(ConflictException.class,
+                    (ConflictException conflict) -> assertThat(conflict.getErrorCode()).isEqualTo("DOC_STA_004"));
+        }
+
+        /**
+         * Purpose:
+         * Proves that a document filed in the meantime, stopped by the document foreign key, answers
+         * DOC_STA_004.
+         *
+         * Bigger picture:
+         * The loser of a race gets the same answer as a plain non-empty folder.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        @DisplayName("A document filed in the meantime, stopped by the document foreign key, answers DOC_STA_004")
+        void documentForeignKey_throwsConflict() {
+            // Arrange
+            DataIntegrityViolationException exception = new DataIntegrityViolationException("fk",
+                    new ConstraintViolationException("fk", new SQLException("fk"),
+                            DocumentFolderConstant.DOCUMENT_FOLDER_FOREIGN_KEY.toUpperCase()));
+
+            // Act and assert
+            assertThatThrownBy(() -> validator.ensureFolderEmptyOnDelete(exception, organizationId,
+                    UUID.randomUUID())).isInstanceOf(ConflictException.class);
+        }
+
+        /**
+         * Purpose:
+         * Proves that another constraint is left to the caller.
+         *
+         * Bigger picture:
+         * Only the folder foreign keys mean a non-empty folder.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        @DisplayName("Another constraint is left to the caller")
+        void otherConstraint_isIgnored() {
+            // Arrange
+            DataIntegrityViolationException exception = new DataIntegrityViolationException("other",
+                    new ConstraintViolationException("other", new SQLException("other"), "some_other_fk"));
+
+            // Act and assert
+            assertThatCode(() -> validator.ensureFolderEmptyOnDelete(exception, organizationId, UUID.randomUUID()))
+                    .doesNotThrowAnyException();
+        }
+
+        /**
+         * Purpose:
+         * Proves that a failure without a constraint violation is left to the caller.
+         *
+         * Bigger picture:
+         * An unknown failure must stay visible, never become a 409.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-11
+         * @updated 2026-12-11
+         */
+        @Test
+        @DisplayName("A failure without a constraint violation is left to the caller")
+        void noConstraint_isIgnored() {
+            // Arrange
+            DataIntegrityViolationException exception = new DataIntegrityViolationException("plain");
+
+            // Act and assert
+            assertThatCode(() -> validator.ensureFolderEmptyOnDelete(exception, organizationId, UUID.randomUUID()))
+                    .doesNotThrowAnyException();
         }
     }
 }

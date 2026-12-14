@@ -104,6 +104,23 @@ public interface DocumentFolderRepository extends JpaRepository<DocumentFolder, 
 
     /**
      * Purpose:
+     * Tells whether the organization has a folder directly under the given one.
+     *
+     * Bigger picture:
+     * Lets the delete of a folder be refused while it still holds subfolders.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     * @param organizationId the organization of the request
+     * @param parentId       the folder
+     * @return true when the folder holds at least one subfolder
+     */
+    boolean existsByOrganizationIdAndParentId(UUID organizationId, UUID parentId);
+
+    /**
+     * Purpose:
      * Counts the documents filed directly in each folder of the organization, in one grouped
      * query. A folder without documents has no row.
      *
