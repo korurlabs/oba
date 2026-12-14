@@ -5,6 +5,7 @@ import org.springframework.data.domain.Sort;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -22,13 +23,21 @@ import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
 import com.korur.oba.shrine.document.enums.common.DocumentType;
 
 /**
+ * Purpose:
  * Query parameters of GET /documents: the one-based page and page size of
  * {@link QueryRequest} and optional filters. Every filter left out matches every document.
- * Documents are always ordered by their last change, newest first, so the inherited sortBy
- * and sortDirection are ignored.
  *
- * Turned into a query by
+ * Bigger picture:
+ * Without folderId and rootOnly the list spans the whole library, folders included, so a
+ * client that does not know folders keeps seeing every document; the two folder filters
+ * exclude each other. Documents are always ordered by their last change, newest first, so the
+ * inherited sortBy and sortDirection are ignored. Turned into a query by
  * {@link com.korur.oba.shrine.document.specification.document.DocumentSpecification#filterBy}.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-22
+ * @updated 2026-12-11
  */
 @Schema(description = "Paging and filters of the document list; sortBy and sortDirection are ignored")
 @Getter
@@ -70,6 +79,41 @@ public class DocumentQueryRequest extends QueryRequest {
     @NullOrNotBlank(message = DocumentConstant.SEARCH_BLANK_MESSAGE)
     @Size(max = DocumentConstant.SEARCH_MAX_LENGTH, message = DocumentConstant.SEARCH_SIZE_MESSAGE)
     private String search;
+
+    /**
+     * Only documents filed directly in this folder, subfolders not included; null for every
+     * folder. A folder that is not the organization's answers 404.
+     */
+    @Schema(description = "Only documents filed directly in this folder; not together with rootOnly",
+            nullable = true, example = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d")
+    private UUID folderId;
+
+    /**
+     * True for only the documents at the root of the library, outside every folder; null or
+     * false for every document.
+     */
+    @Schema(description = "True for only the documents outside every folder; not together with folderId",
+            nullable = true, example = "true")
+    private Boolean rootOnly;
+
+    /**
+     * Purpose:
+     * Refuses a request for one folder and for the root at once.
+     *
+     * Bigger picture:
+     * Such a request can match no document and points at a client mistake, so it answers 422.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     * @return true unless both folderId and rootOnly=true are given
+     */
+    @Schema(hidden = true)
+    @AssertTrue(message = DocumentConstant.FOLDER_FILTER_CONFLICT_MESSAGE)
+    public boolean isFolderFilterUnambiguous() {
+        return folderId == null || !Boolean.TRUE.equals(rootOnly);
+    }
 
     @Override
     protected Class<?> getSortEntityClass() {

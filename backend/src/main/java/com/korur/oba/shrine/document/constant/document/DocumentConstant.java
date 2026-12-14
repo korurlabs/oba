@@ -25,6 +25,7 @@ public final class DocumentConstant {
     public static final String FIELD_TYPE = "type";
     public static final String FIELD_LANGUAGE = "language";
     public static final String FIELD_UPDATED_AT = "updatedAt";
+    public static final String FIELD_FOLDER_ID = "folderId";
 
     // -------------Limits-----------//
 
@@ -45,6 +46,8 @@ public final class DocumentConstant {
     public static final String TITLE_REQUIRED_MESSAGE = "Title is required";
     public static final String TITLE_SIZE_MESSAGE = "Title can not be longer than 200 characters";
     public static final String SEARCH_SIZE_MESSAGE = "Search can not be longer than 100 characters";
+    public static final String FOLDER_FILTER_CONFLICT_MESSAGE =
+            "Give folderId or rootOnly, not both; leave both out to list every document";
     public static final String SEARCH_BLANK_MESSAGE = "Search can not be empty; leave it out to list every document";
     public static final String ENTITY_TYPE_NOT_ATTACHABLE_MESSAGE = "A document can only be attached to a MAIL";
     public static final String DOCUMENT_WITHOUT_PDF_MESSAGE = "The document has no PDF file yet";
