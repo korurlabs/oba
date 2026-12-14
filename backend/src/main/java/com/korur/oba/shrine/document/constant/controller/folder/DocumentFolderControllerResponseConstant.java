@@ -35,4 +35,7 @@ public final class DocumentFolderControllerResponseConstant {
 
     // Message of a successful folder create response.
     public static final String RESPONSE_FOLDER_CREATED = "Document folder created successfully";
+
+    // Message of a successful folder rename response.
+    public static final String RESPONSE_FOLDER_RENAMED = "Document folder renamed successfully";
 }

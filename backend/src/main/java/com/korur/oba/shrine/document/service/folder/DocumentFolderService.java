@@ -9,6 +9,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderCreateRequest;
+import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderRenameRequest;
 import com.korur.oba.shrine.document.dto.response.folder.DocumentFolderResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
@@ -51,4 +52,29 @@ public interface DocumentFolderService {
      *         sibling has the name, case ignored
      */
     DocumentFolderResponse create(UUID organizationId, User user, DocumentFolderCreateRequest request);
+
+    /**
+     * Purpose:
+     * Renames a folder in place, with the caller as last editor; its parent and documents stay.
+     *
+     * Bigger picture:
+     * The folder may keep its name or change only its case, while a name another sibling holds is
+     * refused, so the folder path stays unambiguous.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     * @param organizationId the organization from the checked request header
+     * @param user           the caller
+     * @param folderId       the folder to rename
+     * @param request        the new name
+     * @return the renamed folder
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException without the role or Otak access
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DOC_NOT_003 when the
+     *         organization has no folder with the id
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException DOC_STA_003 when
+     *         another sibling has the name, case ignored
+     */
+    DocumentFolderResponse rename(UUID organizationId, User user, UUID folderId, DocumentFolderRenameRequest request);
 }
