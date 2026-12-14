@@ -1,6 +1,8 @@
 package com.korur.oba.shrine.document.support;
 
 // 1. Framework-level
+import org.springframework.test.web.servlet.MvcResult;
+
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -12,7 +14,7 @@ import com.korur.oba.apps.otak.support.AbstractOtakDocumentsIT;
 
 /**
  * Purpose:
- * Shares the document folder fixtures of the folder ITs: a folder row inserted with plain SQL and a document filed in a folder.
+ * Shares the document folder fixtures of the folder ITs: a folder row inserted with plain SQL, a folder created through the API and a document filed in a folder.
  *
  * Bigger picture:
  * The list, create, rename, move and delete ITs then set up their folders the same way and need no other endpoint to do it.
@@ -75,5 +77,69 @@ public abstract class AbstractDocumentFolderIT extends AbstractOtakDocumentsIT {
                 .andExpect(status().isCreated()).andReturn(), "$.data.id");
         jdbcTemplate.update("UPDATE shrine.documents SET folder_id = ? WHERE id = ?::uuid", folderId, documentId);
         return documentId;
+    }
+
+    /**
+     * Purpose:
+     * Builds the JSON body of a folder create.
+     *
+     * Bigger picture:
+     * Leaves out parentId for a root folder, as clients do.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     * @param name     the name
+     * @param parentId the parent, or null for the root
+     * @return the JSON body
+     */
+    protected String createBody(String name, UUID parentId) {
+        if (parentId == null) {
+            return "{\"name\":\"" + name + "\"}";
+        }
+        return "{\"name\":\"" + name + "\",\"parentId\":\"" + parentId + "\"}";
+    }
+
+    /**
+     * Purpose:
+     * Creates a folder through the API and returns its id.
+     *
+     * Bigger picture:
+     * Builds folder trees through the real create path, where the create rules themselves are under test.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     * @param owner    the organization
+     * @param caller   the caller
+     * @param name     the name
+     * @param parentId the parent, or null for the root
+     * @return the id of the new folder
+     * @throws Exception when the request fails
+     */
+    protected UUID createFolder(Tenant owner, Person caller, String name, UUID parentId) throws Exception {
+        MvcResult result = mockMvc.perform(in(owner, post(FOLDERS_PATH), caller.jwt(), createBody(name, parentId)))
+                .andExpect(status().isCreated()).andReturn();
+        return UUID.fromString(read(result, "$.data.id"));
+    }
+
+    /**
+     * Purpose:
+     * Makes a folder name no other test uses.
+     *
+     * Bigger picture:
+     * The ITs share one database, so root names must not collide.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     * @param prefix the readable start of the name
+     * @return the unique name
+     */
+    protected String uniqueName(String prefix) {
+        return prefix + " " + uniqueSuffix();
     }
 }
