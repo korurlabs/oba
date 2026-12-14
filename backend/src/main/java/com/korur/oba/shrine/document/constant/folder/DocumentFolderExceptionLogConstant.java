@@ -38,4 +38,9 @@ public final class DocumentFolderExceptionLogConstant {
     // Logged when a sibling already has the name, case ignored; carries the parent id (null at the
     // root) and the organization id, never the name.
     public static final String FOLDER_NAME_TAKEN = "Document folder name taken under parent {} of organization {}";
+
+    // Logged when a folder would move into itself or one of its own subfolders; carries the folder
+    // id, the refused parent id and the organization id.
+    public static final String FOLDER_MOVE_INTO_OWN_SUBTREE =
+            "Document folder {} can not move under {} of organization {}: its own subtree";
 }
