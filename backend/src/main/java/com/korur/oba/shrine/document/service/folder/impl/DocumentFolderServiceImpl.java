@@ -26,6 +26,7 @@ import com.korur.oba.shrine.document.dto.response.folder.DocumentFolderResponse;
 import com.korur.oba.shrine.document.entity.folder.DocumentFolder;
 import com.korur.oba.shrine.document.mapper.folder.DocumentFolderMapper;
 import com.korur.oba.shrine.document.repository.folder.DocumentFolderRepository;
+import com.korur.oba.shrine.document.service.document.DocumentQueryService;
 import com.korur.oba.shrine.document.service.folder.DocumentFolderService;
 import com.korur.oba.shrine.document.validator.folder.DocumentFolderValidator;
 import com.korur.oba.shrine.identity.entity.User;
@@ -53,6 +54,7 @@ public class DocumentFolderServiceImpl implements DocumentFolderService {
     private final DocumentFolderRepository documentFolderRepository;
     private final DocumentFolderValidator documentFolderValidator;
     private final DocumentFolderMapper documentFolderMapper;
+    private final DocumentQueryService documentQueryService;
     private final OrganizationAccessService organizationAccessService;
     private final LoggingService loggingService;
 
@@ -205,6 +207,48 @@ public class DocumentFolderServiceImpl implements DocumentFolderService {
 
     /**
      * Purpose:
+     * Deletes the folder after the access, folder and emptiness checks.
+     *
+     * Bigger picture:
+     * Locks the folder tree of the organization first, so no concurrent move puts a folder into
+     * this one between the check and the delete.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     * @param organizationId the organization from the checked request header
+     * @param user           the caller
+     * @param folderId       the folder to delete
+     */
+    @Override
+    @Transactional
+    public void delete(UUID organizationId, User user, UUID folderId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DocumentFolderServiceLogConstant.DELETING_FOLDER,
+                folderId);
+
+        // Folders follow Otak access: the role and app that writing a relation needs
+        verifyWriteAccess(organizationId, user);
+
+        // The whole folder tree of the organization, locked so no move puts a folder into this one meanwhile
+        documentFolderRepository.findAllOfOrganizationForUpdate(organizationId);
+
+        // The folder, only when it belongs to the organization
+        DocumentFolder folder = documentFolderValidator.ensureFolderExists(organizationId, folderId);
+
+        // Only an empty folder is deleted: no subfolder and no document filed in it
+        boolean holdsDocuments = documentQueryService.existsInFolder(organizationId, folderId);
+        documentFolderValidator.ensureFolderEmpty(organizationId, folderId, holdsDocuments);
+
+        // The folder is removed for good; the library has no recycle bin
+        deleteFolder(folder);
+
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DocumentFolderServiceLogConstant.FOLDER_DELETED,
+                folderId);
+    }
+
+    /**
+     * Purpose:
      * Checks that the caller holds the role and app that writing a relation needs in Otak.
      *
      * Bigger picture:
@@ -265,6 +309,30 @@ public class DocumentFolderServiceImpl implements DocumentFolderService {
             return documentFolderRepository.saveAndFlush(folder);
         } catch (DataIntegrityViolationException exception) {
             documentFolderValidator.ensureNameFreeOnSave(exception, folder.getOrganizationId(), folder.getParentId());
+            throw exception;
+        }
+    }
+
+    /**
+     * Purpose:
+     * Deletes and flushes the folder, turning a foreign key violation into 409.
+     *
+     * Bigger picture:
+     * The flush makes a document or subfolder filed in it after the emptiness check fail here,
+     * not with 500 at commit.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-11
+     * @param folder the folder to delete
+     */
+    private void deleteFolder(DocumentFolder folder) {
+        try {
+            documentFolderRepository.delete(folder);
+            documentFolderRepository.flush();
+        } catch (DataIntegrityViolationException exception) {
+            documentFolderValidator.ensureFolderEmptyOnDelete(exception, folder.getOrganizationId(), folder.getId());
             throw exception;
         }
     }
