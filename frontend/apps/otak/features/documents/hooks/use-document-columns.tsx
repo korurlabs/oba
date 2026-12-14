@@ -6,6 +6,7 @@ import type { CellContext, ColumnDef } from "@tanstack/react-table";
 import { FileText, Folder } from "lucide-react";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { Link } from "@oba/shared/libs/i18n/navigation";
+import { DocumentRowActions } from "@/features/document-folders/components/document-row-actions";
 import { FolderRowActions } from "@/features/document-folders/components/folder-row-actions";
 import { documentFolderHref } from "@/features/document-folders/lib/folder-tree";
 import type { DocumentLibraryRow } from "../lib/document-library-rows";
@@ -28,7 +29,7 @@ const NAME_LINK_CLASS = "text-foreground min-w-0 truncate text-sm font-medium ho
  * document linking to its page. Then, for documents only, the relation, the
  * legal entity that issues it, the type and the language; for both the last
  * change and who made it; for documents how many times a PDF copy of it
- * went out with a mail; and the menu of a folder.
+ * went out with a mail; and the row's menu.
  */
 export function useDocumentColumns() {
   const t = useTranslations("documents");
@@ -141,7 +142,11 @@ export function useDocumentColumns() {
         header: () => <span className="sr-only">{t("columns.actions")}</span>,
         size: 52,
         cell: ({ row }) =>
-          row.original.kind === "folder" ? <FolderRowActions folder={row.original.folder} /> : null,
+          row.original.kind === "folder" ? (
+            <FolderRowActions folder={row.original.folder} />
+          ) : (
+            <DocumentRowActions document={row.original.document} />
+          ),
       },
     ],
     [t, tTemplates, formatDateTime, editedText]
