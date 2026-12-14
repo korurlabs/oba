@@ -133,10 +133,18 @@ public class DocumentController {
     }
 
     /**
-     * Creates a document of an owner, empty or with copies of a template's files.
+     * Purpose:
+     * Creates a document of an owner, empty or with copies of a template's files, at the root of
+     * the library or in the given folder.
      *
-     * Delegates to {@link DocumentService#create}.
+     * Bigger picture:
+     * Delegates to {@link DocumentService#create}, which checks the owner, the legal entity, the
+     * folder and the template.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-22
+     * @updated 2026-12-11
      * @param user           the authenticated user, recorded as creator and last editor
      * @param organizationId the organization from the X-Organization-ID header
      * @param request        the owner, legal entity, fields and optional template
@@ -147,7 +155,8 @@ public class DocumentController {
     @Operation(summary = "Create document",
             description = "Creates a document of an owner (entityType RELATION). With templateId, the template's "
                     + "files are copied to new blobs; otherwise the document has no files until they are "
-                    + "uploaded. Needs WRITE on the owner.")
+                    + "uploaded. With folderId it is filed in that folder, otherwise at the root. Needs WRITE on the "
+                    + "owner.")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Resource created successfully"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
@@ -155,7 +164,8 @@ public class DocumentController {
                     + "ORG_SEC_003), owner of another organization (APP_SEC_002), or membership or organization "
                     + "disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Owner not found (OTK_NOT_001), or legal entity "
-                    + "(LGE_NOT_001) or template (DOC_NOT_001) not found or of another organization"),
+                    + "(LGE_NOT_001), template (DOC_NOT_001) or folder (DOC_NOT_003) not found or of another "
+                    + "organization"),
             @ApiResponse(responseCode = "422", description = "Invalid request body (GEN_VAL_001), or a template "
                     + "bound to another legal entity than legalEntityId (DOC_VAL_002)"),
             @ApiResponse(responseCode = "500", description = "Internal server error, among them a failed copy in "

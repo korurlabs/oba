@@ -18,11 +18,18 @@ import com.korur.oba.shrine.document.enums.common.DocumentType;
 import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
 
 /**
+ * Purpose:
  * Every field of one document, answered by the detail and by every write of
- * {@link com.korur.oba.shrine.document.controller.document.DocumentController}. The file
- * URLs are short-lived signed URLs of the private blob container, so a client opens them
- * soon rather than storing them.
+ * {@link com.korur.oba.shrine.document.controller.document.DocumentController}.
  *
+ * Bigger picture:
+ * The file URLs are short-lived signed URLs of the private blob container, so a client opens
+ * them soon rather than storing them.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-22
+ * @updated 2026-12-11
  * @param id                   the document id
  * @param title                the title
  * @param type                 the kind of document
@@ -34,6 +41,7 @@ import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
  * @param legalEntityId        the issuing legal entity
  * @param legalEntityShortName its short name
  * @param templateId           the template it was made from, or null
+ * @param folderId             the folder it is filed in, or null at the root of the library
  * @param ready                true once both files are stored
  * @param snapshotCount        the number of PDF snapshots on mails
  * @param updatedBy            the user who changed it last
@@ -80,6 +88,10 @@ public record DocumentDetailResponse(
         @Schema(description = "Template the document was made from; null for a local file or a deleted template",
                 nullable = true, example = "8b3e1f2a-4c5d-4e6f-9a0b-1c2d3e4f5a6b")
         UUID templateId,
+
+        @Schema(description = "Folder the document is filed in; null at the root of the library", nullable = true,
+                example = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d")
+        UUID folderId,
 
         @Schema(description = "True once both the HTML and the PDF file are stored", example = "true")
         boolean ready,
