@@ -18,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
@@ -67,6 +68,7 @@ import com.korur.oba.apps.kaya.lesson.entity.Lesson;
 import com.korur.oba.apps.kaya.lesson.entity.LessonEvidence;
 import com.korur.oba.apps.kaya.lesson.enums.LessonDecision;
 import com.korur.oba.apps.kaya.lesson.enums.LessonEvidenceKind;
+import com.korur.oba.apps.kaya.lesson.enums.LessonEvidenceSource;
 import com.korur.oba.apps.kaya.lesson.enums.LessonStatus;
 import com.korur.oba.apps.kaya.lesson.helper.LessonDeliveryRateLimiter;
 import com.korur.oba.apps.kaya.lesson.helper.LessonEtagHelper;
@@ -81,6 +83,7 @@ import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.apps.kaya.repository.enums.RepositoryStatus;
 import com.korur.oba.apps.kaya.repository.helper.RemoteUrlHelper;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
+import com.korur.oba.apps.kaya.session.dto.internal.SessionReaderInternal;
 import com.korur.oba.apps.kaya.session.entity.Session;
 import com.korur.oba.apps.kaya.session.service.SessionQueryService;
 
@@ -111,6 +114,10 @@ public class LessonQueryServiceImpl implements LessonQueryService {
      * A page of the web list, above all one with a search, passes over the lessons of the
      * organization like a read of the CLI, so it ends at the same time limit, in the transaction and
      * in PostgreSQL.
+     *
+     * Every member sees every lesson, but a lesson's session belongs to the session history of the
+     * member who recorded it: below ADMIN, the session and its id are left out unless the caller may
+     * read that session, and a filter by a session the caller may not read lists nothing.
      */
     @Override
     @Transactional(readOnly = true, timeout = LessonConstant.DELIVERY_READ_TIMEOUT_SECONDS)
@@ -120,7 +127,10 @@ public class LessonQueryServiceImpl implements LessonQueryService {
 
         Pageable pageable = checkedPage(organizationId, request.getPage(), request.getAmount(),
                 LessonConstant.LIST_MAX_AMOUNT, sortResolver.toSort(request));
-        Page<Lesson> lessons = lessonRepository.findAll(LessonSpecification.filterBy(organizationId, request), pageable);
+        // Whose sessions the caller may read, decided once for the whole page.
+        SessionReaderInternal reader = sessionQueryService.getReader(user, organizationId);
+        // The lessons of the page; none when the caller filters by a session they may not read.
+        Page<Lesson> lessons = findListedLessons(user, organizationId, request, pageable, reader);
 
         // The names, the sessions, the counts and the role come once for the whole page instead of
         // once per lesson.
@@ -138,7 +148,8 @@ public class LessonQueryServiceImpl implements LessonQueryService {
         return lessons.map(lesson -> lessonMapper.toListResponse(lesson,
                 reference(lesson.getRepositoryId(), repositoryNames),
                 reference(lesson.getUserId(), userNames),
-                sessionOf(lesson, sessions),
+                readableClaudeSessionId(lesson, findListedSession(lesson, sessions), reader),
+                readableSession(lesson, findListedSession(lesson, sessions), reader),
                 canEdit(user, lesson, admin),
                 reference(lesson.getDecidedByUserId(), userNames),
                 recurrences.getOrDefault(lesson.getId(), 0L),
@@ -196,6 +207,9 @@ public class LessonQueryServiceImpl implements LessonQueryService {
 
     /**
      * The response of a lesson with the given evidence, so the machine show can leave the evidence out.
+     * The session parts follow the reader rule of {@link #listLessons}, and so does the evidence: its
+     * session ids, and the HUMAN_CORRECTION items whose excerpt quotes a session, show only for users
+     * whose sessions the caller may read.
      */
     private LessonDetailResponse toDetailResponse(User user, UUID organizationId, Lesson lesson,
             List<LessonEvidence> evidence) {
@@ -205,13 +219,17 @@ public class LessonQueryServiceImpl implements LessonQueryService {
                         .filter(Objects::nonNull)
                         .collect(Collectors.toSet()));
         boolean admin = isAdmin(user, organizationId);
-        List<LessonEvidenceResponse> evidenceResponses = evidence.stream()
-                .map(item -> lessonMapper.toEvidenceResponse(item, reference(item.getUserId(), userNames)))
-                .toList();
+        // Whose sessions the caller may read, decided once for the lesson and its evidence.
+        SessionReaderInternal reader = sessionQueryService.getReader(user, organizationId);
+        // The session that recorded the lesson, when Kaya knows it.
+        Session session = findLessonSession(organizationId, lesson);
+        // The evidence the caller may see, with session ids only of users whose sessions they may read.
+        List<LessonEvidenceResponse> evidenceResponses = buildVisibleEvidence(evidence, userNames, reader);
         return lessonMapper.toDetailResponse(lesson,
                 reference(lesson.getRepositoryId(), repositoryNames(organizationId)),
                 reference(lesson.getUserId(), userNames),
-                sessionOf(organizationId, lesson),
+                readableClaudeSessionId(lesson, session, reader),
+                readableSession(lesson, session, reader),
                 canEdit(user, lesson, admin),
                 reference(lesson.getDecidedByUserId(), userNames),
                 recurrencesOf(List.of(lesson.getId())).getOrDefault(lesson.getId(), 0L),
@@ -460,17 +478,95 @@ public class LessonQueryServiceImpl implements LessonQueryService {
         }
     }
 
-    private LessonSessionResponse sessionOf(UUID organizationId, Lesson lesson) {
+    /**
+     * The lessons of a page of the list. Below ADMIN, a filter by a session that Kaya does not know or
+     * that the caller may not read lists no lessons, so the filter tells nothing of another member's
+     * sessions; an OWNER or ADMIN filters by any session id.
+     */
+    private Page<Lesson> findListedLessons(User user, UUID organizationId, LessonQueryRequest request, Pageable pageable,
+            SessionReaderInternal reader) {
+        String sessionId = request.getSessionId();
+        boolean filtersBySession = sessionId != null && !sessionId.isBlank();
+        if (filtersBySession && !reader.readsEverySession()) {
+            Optional<Session> session = sessionQueryService.findEntityBySessionId(organizationId, sessionId);
+            if (session.isEmpty() || !reader.canRead(session.get().getUserId())) {
+                loggingService.info(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.SESSION_FILTER_NOT_READABLE,
+                        user.getId(), organizationId);
+                return Page.empty(pageable);
+            }
+        }
+        Page<Lesson> lessons = lessonRepository.findAll(LessonSpecification.filterBy(organizationId, request), pageable);
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.LISTED_LESSONS,
+                lessons.getNumberOfElements(), organizationId);
+        return lessons;
+    }
+
+    /** The session that recorded a lesson of the list, or null when none did or Kaya does not know it. */
+    private static Session findListedSession(Lesson lesson, Map<String, Session> sessions) {
         if (lesson.getClaudeSessionId() == null) {
             return null;
         }
-        return sessionQueryService.findEntityBySessionId(organizationId, lesson.getClaudeSessionId())
-                .map(lessonMapper::toSessionResponse)
-                .orElse(null);
+        return sessions.get(lesson.getClaudeSessionId());
     }
 
-    private LessonSessionResponse sessionOf(Lesson lesson, Map<String, Session> sessions) {
-        return lesson.getClaudeSessionId() == null ? null : lessonMapper.toSessionResponse(sessions.get(lesson.getClaudeSessionId()));
+    /** The session that recorded the lesson, or null when none did or Kaya does not know it. */
+    private Session findLessonSession(UUID organizationId, Lesson lesson) {
+        if (lesson.getClaudeSessionId() == null) {
+            return null;
+        }
+        return sessionQueryService.findEntityBySessionId(organizationId, lesson.getClaudeSessionId()).orElse(null);
+    }
+
+    /**
+     * Whether the caller may see the session of a lesson. A session Kaya knows is judged by the user it
+     * is recorded under; one Kaya does not know by the lesson's author, who recorded the lesson in it.
+     */
+    private static boolean isSessionReadable(Lesson lesson, Session session, SessionReaderInternal reader) {
+        if (session != null) {
+            return reader.canRead(session.getUserId());
+        }
+        return reader.canRead(lesson.getUserId());
+    }
+
+    /** The session id of the lesson, or null when it has none or the caller may not read the session. */
+    private static String readableClaudeSessionId(Lesson lesson, Session session, SessionReaderInternal reader) {
+        if (!isSessionReadable(lesson, session, reader)) {
+            return null;
+        }
+        return lesson.getClaudeSessionId();
+    }
+
+    /** The session of the lesson, or null when Kaya does not know it or the caller may not read it. */
+    private LessonSessionResponse readableSession(Lesson lesson, Session session, SessionReaderInternal reader) {
+        if (session == null || !isSessionReadable(lesson, session, reader)) {
+            return null;
+        }
+        return lessonMapper.toSessionResponse(session);
+    }
+
+    /**
+     * The evidence of a lesson as the caller may see it. The session id of an item shows only when the
+     * caller may read the sessions of the user who sent it. A HUMAN_CORRECTION item quotes that
+     * session in its excerpt, so for such a user it is left out entirely; the other items quote a pull
+     * request, a CI run or a plan review, which every member sees, and stay without the session id.
+     */
+    private List<LessonEvidenceResponse> buildVisibleEvidence(List<LessonEvidence> evidence, Map<UUID, String> userNames,
+            SessionReaderInternal reader) {
+        List<LessonEvidenceResponse> visibleEvidence = new ArrayList<>();
+        for (LessonEvidence item : evidence) {
+            boolean sessionReadable = reader.canRead(item.getUserId());
+            if (!sessionReadable && item.getSource() == LessonEvidenceSource.HUMAN_CORRECTION) {
+                continue;
+            }
+            String claudeSessionId = null;
+            if (sessionReadable) {
+                claudeSessionId = item.getClaudeSessionId();
+            }
+            visibleEvidence.add(lessonMapper.toEvidenceResponse(item, reference(item.getUserId(), userNames), claudeSessionId));
+        }
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.EVIDENCE_VISIBLE,
+                visibleEvidence.size(), evidence.size());
+        return visibleEvidence;
     }
 
     private boolean isAdmin(User user, UUID organizationId) {

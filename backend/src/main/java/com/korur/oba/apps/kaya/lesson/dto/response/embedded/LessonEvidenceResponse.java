@@ -41,7 +41,8 @@ public record LessonEvidenceResponse(
         @Schema(description = "The user of the machine token that sent it")
         LessonReferenceResponse user,
 
-        @Schema(description = "The Claude Code session that met the event", nullable = true,
+        @Schema(description = "The Claude Code session that met the event; null when the session is not yours to read",
+                nullable = true,
                 example = "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f")
         String claudeSessionId,
 
