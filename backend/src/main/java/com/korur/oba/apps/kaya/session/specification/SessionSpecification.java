@@ -5,6 +5,7 @@ import org.springframework.data.jpa.domain.Specification;
 
 // 2. Third-party
 import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
 
@@ -151,19 +152,32 @@ public final class SessionSpecification {
     }
 
     /**
-     * The handoff snapshots below handoffs/{feature}/ of the repository's sessions. The wildcards of
+     * The handoff snapshots below handoffs/{feature}/ of the repository's sessions the reader may read.
+     * A handoff quotes the work of the session that wrote it, so a snapshot of a session the reader may
+     * not read is left out, and the newest readable snapshot of a path stands for it. The wildcards of
      * LIKE in the feature are escaped, so a feature "a_b" never matches "axb".
+     *
+     * @param reader         whose sessions the caller may read
+     * @param organizationId the organization of the repository
+     * @param repositoryId   the repository whose sessions wrote the snapshots
+     * @param feature        the feature directory below handoffs/
+     * @return the specification
      */
-    public static Specification<SessionHandoffSnapshot> featureHandoffSnapshots(UUID organizationId, UUID repositoryId,
-            String feature) {
+    public static Specification<SessionHandoffSnapshot> featureHandoffSnapshots(SessionReaderInternal reader,
+            UUID organizationId, UUID repositoryId, String feature) {
         String prefix = feature.replaceAll(SessionConstant.LIKE_SPECIAL_CHARACTERS_PATTERN, SessionConstant.LIKE_ESCAPED_REPLACEMENT)
                 + SessionConstant.HANDOFF_DIRECTORY_SEPARATOR + SessionConstant.LIKE_WILDCARD;
         return (root, query, cb) -> {
             Join<SessionHandoffSnapshot, Session> session = root.join(SessionConstant.FIELD_SESSION);
-            return cb.and(
+            Predicate inFeature = cb.and(
                     cb.equal(session.get(SessionConstant.FIELD_ORGANIZATION_ID), organizationId),
                     cb.equal(session.get(SessionConstant.FIELD_REPOSITORY_ID), repositoryId),
                     cb.like(root.get(SessionConstant.FIELD_PATH), prefix, SessionConstant.LIKE_ESCAPE));
+            // An OWNER or ADMIN reads the snapshots of every session; anyone else only those of readable sessions.
+            if (reader.readsEverySession()) {
+                return inFeature;
+            }
+            return cb.and(inFeature, session.get(SessionConstant.FIELD_USER_ID).in(reader.userIds()));
         };
     }
 }

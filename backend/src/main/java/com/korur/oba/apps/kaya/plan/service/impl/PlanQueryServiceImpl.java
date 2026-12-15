@@ -84,6 +84,7 @@ import com.korur.oba.apps.kaya.repository.constant.RepositoryConstant;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.apps.kaya.repository.helper.RemoteUrlHelper;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
+import com.korur.oba.apps.kaya.session.dto.internal.SessionReaderInternal;
 import com.korur.oba.apps.kaya.session.dto.response.SessionHandoffResponse;
 import com.korur.oba.apps.kaya.session.entity.Session;
 import com.korur.oba.apps.kaya.session.service.SessionQueryService;
@@ -123,8 +124,7 @@ public class PlanQueryServiceImpl implements PlanQueryService {
     @Override
     public Page<PlanListResponse> listPlans(User user, UUID organizationId, PlanQueryRequest request) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.LISTING_PLANS, organizationId, request);
-        UUID sessionRowId = request.getSessionId() == null ? null
-                : sessionQueryService.getEntityBySessionId(organizationId, request.getSessionId()).getId();
+        UUID sessionRowId = findReadableSessionRowId(user, organizationId, request.getSessionId());
         Pageable pageable = sortResolver.toPageable(request);
         // The AGENT plans a reader may not see are left out by the query itself, so the page size and
         // the total count stay right.
@@ -173,10 +173,13 @@ public class PlanQueryServiceImpl implements PlanQueryService {
         if (plan.getLatestSessionId() != null) {
             sessionRowIds.add(plan.getLatestSessionId());
         }
-        Map<UUID, Session> sessions = sessionQueryService.findEntitiesByIds(organizationId, sessionRowIds);
+        // The plan stays team-visible, but its sessions only to whoever may read them: below ADMIN the
+        // reader's own sessions and those of their agents.
+        SessionReaderInternal reader = sessionQueryService.getReader(user, organizationId);
+        Map<UUID, Session> sessions = findReadableSessions(reader, organizationId, sessionRowIds);
         Session latestSession = plan.getLatestSessionId() == null ? null : sessions.get(plan.getLatestSessionId());
 
-        List<PlanHandoffResponse> handoffs = featureHandoffs(organizationId, plan);
+        List<PlanHandoffResponse> handoffs = featureHandoffs(reader, organizationId, plan);
         Map<UUID, String> userNames = kayaUserQueryService.getDisplayNames(organizationId, List.of(plan.getUserId()));
         // An agent plan names its ticket by key and board, so the page can link to the ticket's runs.
         AgentTicketView ticket = findAgentPlanTicket(organizationId, plan);
@@ -192,12 +195,67 @@ public class PlanQueryServiceImpl implements PlanQueryService {
                 versions.stream().map(version -> planMapper.toVersionSummaryResponse(version,
                         version.getSessionId() == null || !sessions.containsKey(version.getSessionId()) ? null
                                 : sessions.get(version.getSessionId()).getSessionId())).toList(),
-                feedbackResponses(versions, feedback),
+                readableFeedbackResponses(reader, plan, feedbackResponses(versions, feedback)),
                 handoffs,
                 planningHandoffPath(plan, handoffs),
                 canApprove(user, organizationId, plan),
                 ticket,
                 chatInputs);
+    }
+
+    /**
+     * Resolves the session the plan list is filtered by, among the sessions the user may read. A session
+     * of another member answers the same 404 as an unknown id, so the filter tells nobody it exists.
+     *
+     * @return the session's row id; null when the list is not filtered by a session
+     */
+    private UUID findReadableSessionRowId(User user, UUID organizationId, String sessionId) {
+        // Without a session filter the list is not narrowed to one session.
+        if (sessionId == null) {
+            return null;
+        }
+        return sessionQueryService.getReadableEntityBySessionId(user, organizationId, sessionId).getId();
+    }
+
+    /**
+     * Resolves the plan's sessions through {@link SessionQueryService#findEntitiesByIds} and keeps those the
+     * reader may read, so neither a version nor the latest session names a session of another member.
+     *
+     * @return the readable sessions by row id; a deleted or unreadable session is absent
+     */
+    private Map<UUID, Session> findReadableSessions(SessionReaderInternal reader, UUID organizationId,
+            Set<UUID> sessionRowIds) {
+        Map<UUID, Session> readableSessions = new HashMap<>();
+        // Keep each session the reader may read; the others stay unnamed on the page.
+        for (Session session : sessionQueryService.findEntitiesByIds(organizationId, sessionRowIds).values()) {
+            if (reader.canRead(session.getUserId())) {
+                readableSessions.put(session.getId(), session);
+            }
+        }
+        return readableSessions;
+    }
+
+    /**
+     * The plan's feedback as the reader may see it. Feedback is delivered only to sessions of the plan's
+     * user, so the session that received it is named only when the reader may read that user's sessions;
+     * the feedback itself and when it was delivered stay visible to every member.
+     *
+     * @return the feedback unchanged for a reader of the plan user's sessions, otherwise without deliveredSessionId
+     */
+    private static List<PlanFeedbackResponse> readableFeedbackResponses(SessionReaderInternal reader, Plan plan,
+            List<PlanFeedbackResponse> feedback) {
+        // A reader of the plan user's sessions sees which session received each item.
+        if (reader.canRead(plan.getUserId())) {
+            return feedback;
+        }
+        List<PlanFeedbackResponse> withoutSessions = new ArrayList<>();
+        // Drop the receiving session of every item and keep the rest of it.
+        for (PlanFeedbackResponse item : feedback) {
+            withoutSessions.add(new PlanFeedbackResponse(item.id(), item.versionNumber(), item.reviewer(),
+                    item.decision(), item.comment(), item.lineStart(), item.lineEnd(), item.quote(),
+                    item.createdAt(), item.deliveredAt(), null));
+        }
+        return withoutSessions;
     }
 
     /**
@@ -541,14 +599,14 @@ public class PlanQueryServiceImpl implements PlanQueryService {
     }
 
     /**
-     * The newest snapshot of each handoff of the plan's feature, with the unit of the spec each one
-     * implements. A plan without a feature has none.
+     * The newest snapshot of each handoff of the plan's feature that a session the reader may read
+     * captured, with the unit of the spec each one implements. A plan without a feature has none.
      */
-    private List<PlanHandoffResponse> featureHandoffs(UUID organizationId, Plan plan) {
+    private List<PlanHandoffResponse> featureHandoffs(SessionReaderInternal reader, UUID organizationId, Plan plan) {
         if (plan.getFeature() == null) {
             return List.of();
         }
-        return sessionQueryService.findFeatureHandoffs(organizationId, plan.getRepositoryId(), plan.getFeature()).stream()
+        return sessionQueryService.findFeatureHandoffs(reader, organizationId, plan.getRepositoryId(), plan.getFeature()).stream()
                 .map(handoff -> planMapper.toHandoffResponse(handoff, unitNumberOf(handoff)))
                 .toList();
     }

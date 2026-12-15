@@ -24,6 +24,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -51,6 +52,7 @@ import com.korur.oba.apps.kaya.plan.validator.PlanValidator;
 import com.korur.oba.apps.kaya.repository.enums.RepositoryStatus;
 import com.korur.oba.apps.kaya.repository.mock_data.RepositoryMocks;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
+import com.korur.oba.apps.kaya.session.dto.internal.SessionReaderInternal;
 import com.korur.oba.apps.kaya.session.entity.Session;
 import com.korur.oba.apps.kaya.session.service.SessionQueryService;
 import com.korur.oba.dojo.dto.SortResolver;
@@ -254,6 +256,9 @@ class PlanQueryServiceImplUnitTest {
             when(repositoryQueryService.getEntityById(organizationId, repositoryId))
                     .thenReturn(RepositoryMocks.repository(organizationId, "git@example:village.git",
                             RepositoryStatus.ACTIVE));
+            // The reader is an ADMIN, who reads every session of the plan.
+            when(sessionQueryService.getReader(reader, organizationId))
+                    .thenReturn(new SessionReaderInternal(true, Set.of(reader.getId())));
             return plan;
         }
 
