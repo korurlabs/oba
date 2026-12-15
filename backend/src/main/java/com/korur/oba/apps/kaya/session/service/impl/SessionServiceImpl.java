@@ -62,7 +62,8 @@ public class SessionServiceImpl implements SessionService {
     @Override
     @Transactional
     public SessionLinkResponse addLink(User user, UUID organizationId, String sessionId, SessionLinkCreateRequest request) {
-        Session session = sessionQueryService.getEntityBySessionId(organizationId, sessionId);
+        // A session the caller may not read answers 404 and gets no link.
+        Session session = sessionQueryService.getReadableEntityBySessionId(user, organizationId, sessionId);
         String reference = request.reference().strip();
         String url = urlOf(session, request.kind(), reference);
 
@@ -85,7 +86,8 @@ public class SessionServiceImpl implements SessionService {
     @Override
     @Transactional
     public void removeLink(User user, UUID organizationId, String sessionId, UUID linkId) {
-        Session session = sessionQueryService.getEntityBySessionId(organizationId, sessionId);
+        // A session the caller may not read answers 404 and keeps its links.
+        Session session = sessionQueryService.getReadableEntityBySessionId(user, organizationId, sessionId);
         SessionLink link = sessionLinkRepository.findByIdAndSession_Id(linkId, session.getId()).orElseThrow(() -> {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, SessionServiceLogConstant.LINK_NOT_FOUND,
                     linkId, session.getId(), organizationId);
@@ -129,7 +131,9 @@ public class SessionServiceImpl implements SessionService {
     public void deleteSession(User user, UUID organizationId, String sessionId) {
         // The transcript is the record of what a run did, so an agent never erases one, not even its own.
         agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_SESSION_DELETE);
-        Session session = sessionQueryService.getEntityBySessionId(organizationId, sessionId);
+        // A session the caller may not read answers 404 before the delete rule, so its id stays secret.
+        Session session = sessionQueryService.getReadableEntityBySessionId(user, organizationId, sessionId);
+        // An agent's owner reads the agent's sessions but may not delete them: ADMIN or the session's user only.
         userAccessHelper.requireAdminOrSelf(user, organizationId, session.getUserId());
 
         // The events, subagents, skills, handoffs and links go with the session by ON DELETE CASCADE.

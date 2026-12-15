@@ -15,6 +15,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.apps.kaya.session.constant.SessionConstant;
+import com.korur.oba.apps.kaya.session.dto.internal.SessionReaderInternal;
 import com.korur.oba.apps.kaya.session.dto.request.SessionQueryRequest;
 import com.korur.oba.apps.kaya.session.entity.Session;
 import com.korur.oba.apps.kaya.session.entity.SessionHandoffSnapshot;
@@ -22,8 +23,8 @@ import com.korur.oba.apps.kaya.session.entity.SessionLink;
 import com.korur.oba.apps.kaya.session.enums.SessionLinkKind;
 
 /**
- * Filters of the wall, and the handoff snapshots of a feature. Every query is limited to one
- * organization.
+ * Filters of the wall, the sessions a reader may read, and the handoff snapshots of a feature.
+ * Every query is limited to one organization.
  */
 public final class SessionSpecification {
 
@@ -109,9 +110,38 @@ public final class SessionSpecification {
         };
     }
 
-    public static Specification<Session> filterBy(UUID organizationId, SessionQueryRequest request) {
-        return byOrganization(organizationId)
-                .and(byRepository(request.getRepositoryId()))
+    /**
+     * Limits sessions to the ones the reader may read: every session for an OWNER or ADMIN, otherwise
+     * those recorded by the reader or an agent they own now.
+     */
+    private static Specification<Session> byReader(SessionReaderInternal reader) {
+        if (reader.readsEverySession()) {
+            return noOp();
+        }
+        return (root, query, cb) -> root.get(SessionConstant.FIELD_USER_ID).in(reader.userIds());
+    }
+
+    /**
+     * The sessions of the organization the reader may read. {@link #filterBy} narrows it further, so a
+     * user filter naming someone the reader may not read gives an empty page, not their sessions.
+     *
+     * @param organizationId the organization of the request
+     * @param reader         whose sessions the caller may read
+     * @return the specification
+     */
+    public static Specification<Session> readableBy(UUID organizationId, SessionReaderInternal reader) {
+        return byOrganization(organizationId).and(byReader(reader));
+    }
+
+    /**
+     * The sessions that pass every filter of the request. It narrows {@link #readableBy}, which limits
+     * the list to one organization and to the sessions the reader may read.
+     *
+     * @param request the filters
+     * @return the specification
+     */
+    public static Specification<Session> filterBy(SessionQueryRequest request) {
+        return byRepository(request.getRepositoryId())
                 .and(byUser(request.getUserId()))
                 .and(byMachine(request.getMachineId()))
                 .and(byModel(request.getModel()))

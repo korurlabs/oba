@@ -36,6 +36,11 @@ public final class SessionServiceLogConstant {
     public static final String READING_FILTERS = "Reading the session filters of organization {}";
     public static final String READING_SESSION = "Reading session {} of organization {}";
     public static final String SESSION_NOT_FOUND = "Session {} not found in organization {}";
+    public static final String SESSION_NOT_READABLE = "User {} may not read session {} of organization {}; answered as not found";
+    public static final String READING_READER = "Deciding whose sessions user {} reads in organization {}";
+    public static final String READER_DECIDED = "User {} reads every session of organization {}: {}; readable users {}";
+    public static final String READING_EVENTS = "Reading the events of session {} after seq {} in organization {}";
+    public static final String READING_HANDOFFS = "Reading the handoffs of session {} in organization {}";
     public static final String LINK_NOT_FOUND = "Link {} not found on session {} of organization {}";
 
     // --- Links and delete ---
