@@ -145,15 +145,21 @@ public class LessonQueryServiceImpl implements LessonQueryService {
         boolean admin = isAdmin(user, organizationId);
         Set<UUID> ownedAgentIds = ownedAgentIds(user, organizationId, admin);
 
-        return lessons.map(lesson -> lessonMapper.toListResponse(lesson,
-                reference(lesson.getRepositoryId(), repositoryNames),
-                reference(lesson.getUserId(), userNames),
-                readableClaudeSessionId(lesson, findListedSession(lesson, sessions), reader),
-                readableSession(lesson, findListedSession(lesson, sessions), reader),
-                canEdit(user, lesson, admin),
-                reference(lesson.getDecidedByUserId(), userNames),
-                recurrences.getOrDefault(lesson.getId(), 0L),
-                canDecide(user, lesson, admin, ownedAgentIds)));
+        return lessons.map(lesson -> {
+            // The session that recorded the lesson, and whether the caller may read it, decided once
+            // for both session fields.
+            Session session = findListedSession(lesson, sessions);
+            boolean sessionReadable = isSessionReadable(lesson, session, reader);
+            return lessonMapper.toListResponse(lesson,
+                    reference(lesson.getRepositoryId(), repositoryNames),
+                    reference(lesson.getUserId(), userNames),
+                    readableClaudeSessionId(lesson, sessionReadable),
+                    readableSession(session, sessionReadable),
+                    canEdit(user, lesson, admin),
+                    reference(lesson.getDecidedByUserId(), userNames),
+                    recurrences.getOrDefault(lesson.getId(), 0L),
+                    canDecide(user, lesson, admin, ownedAgentIds));
+        });
     }
 
     /**
@@ -223,13 +229,15 @@ public class LessonQueryServiceImpl implements LessonQueryService {
         SessionReaderInternal reader = sessionQueryService.getReader(user, organizationId);
         // The session that recorded the lesson, when Kaya knows it.
         Session session = findLessonSession(organizationId, lesson);
+        // Whether the caller may read that session, decided once for both session fields.
+        boolean sessionReadable = isSessionReadable(lesson, session, reader);
         // The evidence the caller may see, with session ids only of users whose sessions they may read.
         List<LessonEvidenceResponse> evidenceResponses = buildVisibleEvidence(evidence, userNames, reader);
         return lessonMapper.toDetailResponse(lesson,
                 reference(lesson.getRepositoryId(), repositoryNames(organizationId)),
                 reference(lesson.getUserId(), userNames),
-                readableClaudeSessionId(lesson, session, reader),
-                readableSession(lesson, session, reader),
+                readableClaudeSessionId(lesson, sessionReadable),
+                readableSession(session, sessionReadable),
                 canEdit(user, lesson, admin),
                 reference(lesson.getDecidedByUserId(), userNames),
                 recurrencesOf(List.of(lesson.getId())).getOrDefault(lesson.getId(), 0L),
@@ -529,16 +537,16 @@ public class LessonQueryServiceImpl implements LessonQueryService {
     }
 
     /** The session id of the lesson, or null when it has none or the caller may not read the session. */
-    private static String readableClaudeSessionId(Lesson lesson, Session session, SessionReaderInternal reader) {
-        if (!isSessionReadable(lesson, session, reader)) {
+    private static String readableClaudeSessionId(Lesson lesson, boolean sessionReadable) {
+        if (!sessionReadable) {
             return null;
         }
         return lesson.getClaudeSessionId();
     }
 
     /** The session of the lesson, or null when Kaya does not know it or the caller may not read it. */
-    private LessonSessionResponse readableSession(Lesson lesson, Session session, SessionReaderInternal reader) {
-        if (session == null || !isSessionReadable(lesson, session, reader)) {
+    private LessonSessionResponse readableSession(Session session, boolean sessionReadable) {
+        if (session == null || !sessionReadable) {
             return null;
         }
         return lessonMapper.toSessionResponse(session);
