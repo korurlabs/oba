@@ -67,7 +67,8 @@ describe("the wall's filter categories", () => {
       { ...NONE, userId: "u1", machineId: "m9" },
       (change) => changes.push(change),
       options,
-      []
+      [],
+      true
     );
     const machine = categories.find((category) => category.key === "machineId");
     // m9 is no longer offered, but stays listed so it can be cleared.
@@ -86,7 +87,8 @@ describe("the wall's filter categories", () => {
       { ...NONE, ended: true },
       (c) => changes.push(c),
       options,
-      []
+      [],
+      true
     ).find((category) => category.key === "ended");
     if (ended?.mode !== "single") throw new Error("ended is a single select");
     expect(ended.value).toBe("true");
