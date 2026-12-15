@@ -242,7 +242,7 @@ public class PlanQueryServiceImpl implements PlanQueryService {
      *
      * @return the feedback unchanged for a reader of the plan user's sessions, otherwise without deliveredSessionId
      */
-    private static List<PlanFeedbackResponse> readableFeedbackResponses(SessionReaderInternal reader, Plan plan,
+    private List<PlanFeedbackResponse> readableFeedbackResponses(SessionReaderInternal reader, Plan plan,
             List<PlanFeedbackResponse> feedback) {
         // A reader of the plan user's sessions sees which session received each item.
         if (reader.canRead(plan.getUserId())) {
@@ -251,9 +251,7 @@ public class PlanQueryServiceImpl implements PlanQueryService {
         List<PlanFeedbackResponse> withoutSessions = new ArrayList<>();
         // Drop the receiving session of every item and keep the rest of it.
         for (PlanFeedbackResponse item : feedback) {
-            withoutSessions.add(new PlanFeedbackResponse(item.id(), item.versionNumber(), item.reviewer(),
-                    item.decision(), item.comment(), item.lineStart(), item.lineEnd(), item.quote(),
-                    item.createdAt(), item.deliveredAt(), null));
+            withoutSessions.add(planMapper.toFeedbackResponseWithoutDelivery(item));
         }
         return withoutSessions;
     }
