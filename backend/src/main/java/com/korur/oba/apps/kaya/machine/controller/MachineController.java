@@ -45,6 +45,7 @@ import com.korur.oba.apps.kaya.machine.dto.response.MachineResponse;
 import com.korur.oba.apps.kaya.machine.dto.response.MachineTokenCreatedResponse;
 import com.korur.oba.apps.kaya.machine.service.MachineQueryService;
 import com.korur.oba.apps.kaya.machine.service.MachineService;
+import com.korur.oba.apps.kaya.session.service.SessionQueryService;
 import com.korur.oba.dojo.util.ResponseUtil;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
@@ -64,6 +65,9 @@ public class MachineController {
 
     private final MachineService machineService;
     private final MachineQueryService machineQueryService;
+    // The machine reads cannot depend on the session reads, which already depend on them for machine
+    // names, so the session reader of each request is taken here and handed to them.
+    private final SessionQueryService sessionQueryService;
     private final LoggingService loggingService;
 
     /**
@@ -72,7 +76,9 @@ public class MachineController {
     @GetMapping
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "List the machines of the organization",
-            description = "Not paged; ordered by user display name and machine name")
+            description = "Not paged; ordered by user display name and machine name. sessionCount is null for a "
+                    + "machine whose user's sessions the caller may not read: below ADMIN, any user but the caller "
+                    + "and the agents the caller owns")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, or a filter value malformed"),
@@ -81,10 +87,12 @@ public class MachineController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<MachineResponse>>> getMachines(
+            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject MachineQueryRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MachineControllerLogConstant.MACHINE_LIST_REQUEST, organizationId);
-        List<MachineResponse> response = machineQueryService.getMachines(organizationId, request);
+        List<MachineResponse> response = machineQueryService.getMachines(sessionQueryService.getReader(user, organizationId),
+                organizationId, request);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MachineControllerLogConstant.MACHINE_LIST_COMPLETED,
                 response.size(), organizationId);
         return ResponseUtil.ok(MachineControllerResponseConstant.RESPONSE_MACHINES_RETRIEVED, response);
@@ -95,7 +103,9 @@ public class MachineController {
      */
     @GetMapping("/{id}")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
-    @Operation(summary = "Read a machine")
+    @Operation(summary = "Read a machine",
+            description = "sessionCount is null when the caller may not read the sessions of the machine's user: "
+                    + "below ADMIN, any user but the caller and the agents the caller owns")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID"),
@@ -105,10 +115,12 @@ public class MachineController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<MachineResponse>> getMachine(
+            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID id) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MachineControllerLogConstant.MACHINE_GET_REQUEST, id, organizationId);
-        MachineResponse response = machineQueryService.getMachine(organizationId, id);
+        MachineResponse response = machineQueryService.getMachine(sessionQueryService.getReader(user, organizationId),
+                organizationId, id);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MachineControllerLogConstant.MACHINE_GET_COMPLETED, id, organizationId);
         return ResponseUtil.ok(MachineControllerResponseConstant.RESPONSE_MACHINE_RETRIEVED, response);
     }

@@ -71,6 +71,8 @@ import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.embedded.PlanReferenceResponse;
 import com.korur.oba.apps.kaya.plan.enums.PlanFeedbackDecision;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
+import com.korur.oba.apps.kaya.session.dto.internal.SessionReaderInternal;
+import com.korur.oba.apps.kaya.session.service.SessionQueryService;
 import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -119,6 +121,8 @@ class AgentWorkQueryServiceImplUnitTest {
     private AgentRunSessionLinker agentRunSessionLinker;
     @Mock
     private RunAgentReader runAgentReader;
+    @Mock
+    private SessionQueryService sessionQueryService;
 
     private AgentWorkQueryServiceImpl service;
 
@@ -134,7 +138,10 @@ class AgentWorkQueryServiceImplUnitTest {
         service = new AgentWorkQueryServiceImpl(agentRunRepository, agentPlanReader, agentPullRequestRepository,
                 new AgentPullRequestProperties(), agentRunQueryService, new AgentRunMapperImpl(), agentTicketReader,
                 agentRunValidator, userAccessHelper, organizationMemberQueryService, userQueryService, loggingService,
-                agentRunSessionLinker, runAgentReader, new SortResolver(new LoggingService()));
+                agentRunSessionLinker, runAgentReader, sessionQueryService, new SortResolver(new LoggingService()));
+        // Every session is readable unless a test narrows the reader.
+        lenient().when(sessionQueryService.getReader(any(), eq(organizationId)))
+                .thenReturn(new SessionReaderInternal(true, Set.of(callerId)));
         lenient().when(agentTicketReader.findLiveOnBoard(organizationId, boardId, ticketId))
                 .thenReturn(Optional.of(ticket()));
         // The validator hands back the live ticket of the board, whose key the page shows.

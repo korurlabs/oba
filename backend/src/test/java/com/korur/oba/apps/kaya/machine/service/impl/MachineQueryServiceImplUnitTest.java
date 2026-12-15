@@ -19,6 +19,7 @@ import static org.mockito.Mockito.when;
 // 3. Java SDK
 import java.time.Clock;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -28,6 +29,7 @@ import com.korur.oba.apps.kaya.machine.entity.Machine;
 import com.korur.oba.apps.kaya.machine.mapper.MachineMapperImpl;
 import com.korur.oba.apps.kaya.machine.repository.MachineRepository;
 import com.korur.oba.apps.kaya.machine.service.MachineUsageQueryService;
+import com.korur.oba.apps.kaya.session.dto.internal.SessionReaderInternal;
 import com.korur.oba.apps.kaya.session.service.SessionCountQueryService;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.security.token.service.ApiTokenQueryService;
@@ -75,7 +77,8 @@ class MachineQueryServiceImplUnitTest {
                 .thenReturn(List.of(personsMachine, agentsMachine));
 
         // Act
-        List<MachineResponse> machines = machineQueryService.getMachines(organizationId, new MachineQueryRequest());
+        List<MachineResponse> machines = machineQueryService.getMachines(new SessionReaderInternal(true, Set.of(UUID.randomUUID())),
+                organizationId, new MachineQueryRequest());
 
         // Assert
         assertEquals(2, machines.size());

@@ -53,6 +53,8 @@ import com.korur.oba.apps.kaya.agentwork.specification.AgentRunSpecification;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackResponse;
+import com.korur.oba.apps.kaya.session.dto.internal.SessionReaderInternal;
+import com.korur.oba.apps.kaya.session.service.SessionQueryService;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -90,6 +92,7 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
     private final LoggingService loggingService;
     private final AgentRunSessionLinker agentRunSessionLinker;
     private final RunAgentReader runAgentReader;
+    private final SessionQueryService sessionQueryService;
     private final SortResolver sortResolver;
 
     @Override
@@ -110,11 +113,11 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
         Map<UUID, AgentRunSession> sessions = agentRunSessionLinker.sessionsOf(organizationId, runs);
         // The name of each run's agent, read once for all runs.
         Map<UUID, String> agentNames = runAgentReader.agentNamesOf(organizationId, runs);
-        // Each run as the page shows it, with its agent's name and its Kaya session.
-        List<AgentRunResponse> runResponses = runs.stream()
-                .map((AgentRun run) -> agentRunMapper.toResponse(run, agentNames.get(run.getAgentUserId()),
-                        sessions.get(run.getId())))
-                .toList();
+        // Whose sessions the caller may read: the owner of one of the ticket's agents reads this page, but not
+        // the sessions of the ticket's other agents.
+        SessionReaderInternal reader = sessionQueryService.getReader(user, organizationId);
+        // Each run as the page shows it, with its agent's name and, where the caller may read it, its Kaya session.
+        List<AgentRunResponse> runResponses = mapRuns(reader, runs, agentNames, sessions);
         // The ticket's plan versions, newest first, each with its decision.
         List<AgentPlanResponse> plans = mapPlans(organizationId, ticketId, runs);
         // The open pull request of the ticket's runs, else the newest one.
@@ -178,6 +181,33 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
                     sessions.get(run.getId()), pullRequestUrlOf(run, ticketPullRequests),
                     buildQueue(run, ticketsById));
         });
+    }
+
+    /**
+     * Maps the ticket's runs for the caller. A run of an agent whose sessions the caller may not read is mapped
+     * without its Kaya session, waiting state and session URL, since each of those opens or describes that
+     * agent's session.
+     *
+     * @param reader     whose sessions the caller may read
+     * @param runs       the ticket's runs, newest first
+     * @param agentNames the display name of each run's agent
+     * @param sessions   the Kaya session that recorded each run, by run id
+     * @return the runs in the same order
+     */
+    private List<AgentRunResponse> mapRuns(SessionReaderInternal reader, List<AgentRun> runs,
+            Map<UUID, String> agentNames, Map<UUID, AgentRunSession> sessions) {
+        List<AgentRunResponse> responses = new ArrayList<>();
+        for (AgentRun run : runs) {
+            String agentName = agentNames.get(run.getAgentUserId());
+            if (reader.canRead(run.getAgentUserId())) {
+                responses.add(agentRunMapper.toResponse(run, agentName, sessions.get(run.getId())));
+            } else {
+                loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentWorkServiceLogConstant.RUN_SESSION_HIDDEN,
+                        run.getId(), run.getAgentUserId());
+                responses.add(agentRunMapper.toNextResponse(run, agentName, null));
+            }
+        }
+        return responses;
     }
 
     /**

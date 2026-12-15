@@ -59,6 +59,7 @@ import com.korur.oba.apps.kaya.machine.repository.MachineUsageSnapshotRepository
 import com.korur.oba.apps.kaya.machine.service.MachineQueryService;
 import com.korur.oba.apps.kaya.machine.service.MachineService;
 import com.korur.oba.apps.kaya.machine.service.MachineUsageQueryService;
+import com.korur.oba.apps.kaya.session.service.SessionQueryService;
 import com.korur.oba.dojo.security.token.dto.IssuedApiToken;
 import com.korur.oba.dojo.security.token.entity.ApiToken;
 import com.korur.oba.dojo.security.token.enums.ApiTokenKind;
@@ -78,6 +79,7 @@ public class MachineServiceImpl implements MachineService {
     private final MachineRepository machineRepository;
     private final MachineQueryService machineQueryService;
     private final MachineUsageQueryService machineUsageQueryService;
+    private final SessionQueryService sessionQueryService;
     private final MachineUsageSnapshotRepository machineUsageSnapshotRepository;
     private final KayaUserQueryService kayaUserQueryService;
     private final UserAuditRecorder userAuditRecorder;
@@ -140,9 +142,10 @@ public class MachineServiceImpl implements MachineService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 reactivated ? MachineServiceLogConstant.MACHINE_REACTIVATED : MachineServiceLogConstant.MACHINE_CREATED,
                 machine.getId(), user.getId(), organizationId, token.getId());
-        // A new machine has recorded no session yet.
+        // A new machine has recorded no session yet. The caller registers it for themselves or, as ADMIN, for
+        // another user, so the count is theirs to read either way.
         MachineResponse response = machineMapper.toResponse(machine, token, machineUsageQueryService.usageFor(machine, Instant.now(clock)),
-                null);
+                0L);
         return machineMapper.toCreatedResponse(response, issued.plaintext());
     }
 
@@ -211,7 +214,7 @@ public class MachineServiceImpl implements MachineService {
         userAccessHelper.requireAdminOrSelf(actor, organizationId, user.getId());
         if (machine.getStatus() == MachineStatus.RETIRED) {
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MachineServiceLogConstant.MACHINE_ALREADY_RETIRED, machineId, organizationId);
-            return machineQueryService.getMachine(organizationId, machineId);
+            return machineQueryService.getMachine(sessionQueryService.getReader(actor, organizationId), organizationId, machineId);
         }
 
         machine.setStatus(request.status());
@@ -230,7 +233,7 @@ public class MachineServiceImpl implements MachineService {
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MachineServiceLogConstant.MACHINE_RETIRED,
                 machineId, organizationId, revokedTokenId);
-        return machineQueryService.getMachine(organizationId, machineId);
+        return machineQueryService.getMachine(sessionQueryService.getReader(actor, organizationId), organizationId, machineId);
     }
 
     @Override
