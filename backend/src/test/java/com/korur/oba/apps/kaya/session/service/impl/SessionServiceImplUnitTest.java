@@ -60,6 +60,7 @@ class SessionServiceImplUnitTest {
 
     private final UUID organizationId = UUID.randomUUID();
     private final UUID repositoryId = UUID.randomUUID();
+    private final UUID userId = UUID.randomUUID();
     private final Instant lastEventAt = Instant.parse("2026-12-01T09:00:00Z");
     private Session session;
 
@@ -70,7 +71,7 @@ class SessionServiceImplUnitTest {
                 sessionQueryService, mock(UserAccessHelper.class), mock(AgentValidator.class), repositoryQueryService,
                 mock(SessionMapper.class), eventPublisher, loggingService);
         session = Session.builder().organizationId(organizationId).repositoryId(repositoryId).sessionId(SESSION_ID)
-                .lastEventAt(lastEventAt).build();
+                .userId(userId).lastEventAt(lastEventAt).build();
         session.setId(UUID.randomUUID());
     }
 
@@ -92,7 +93,7 @@ class SessionServiceImplUnitTest {
 
         sessionService.linkAgentRunTicket(organizationId, SESSION_ID, TICKET_KEY);
 
-        verify(eventPublisher).publishEvent(new SessionUpdatedEvent(organizationId, SESSION_ID, lastEventAt));
+        verify(eventPublisher).publishEvent(new SessionUpdatedEvent(organizationId, SESSION_ID, userId, lastEventAt));
     }
 
     /**

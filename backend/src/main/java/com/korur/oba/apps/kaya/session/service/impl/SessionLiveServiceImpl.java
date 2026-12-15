@@ -18,7 +18,6 @@ import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -29,29 +28,37 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.apps.kaya.session.constant.SessionConstant;
 import com.korur.oba.apps.kaya.session.constant.service.SessionServiceLogConstant;
+import com.korur.oba.apps.kaya.session.dto.internal.SessionReaderInternal;
 import com.korur.oba.apps.kaya.session.dto.response.SessionUpdatedStreamResponse;
 import com.korur.oba.apps.kaya.session.event.SessionUpdatedEvent;
 import com.korur.oba.apps.kaya.session.mapper.SessionMapper;
 import com.korur.oba.apps.kaya.session.service.SessionLiveService;
+import com.korur.oba.apps.kaya.session.service.SessionQueryService;
 
 /**
- * Holds the open session streams of this instance by organization. The streams live in memory, so
- * with several instances a client sees the changes made through the instance it is connected
- * to; the client's periodic list refresh covers the rest.
+ * Holds the open session streams of this instance by organization, each with the reader of the
+ * member who opened it. A change goes only to the streams whose reader may read the session, so a
+ * stream never names a session its member could not open. The reader is taken when the stream opens
+ * and kept until it closes. The streams live in memory, so with several instances a client sees the
+ * changes made through the instance it is connected to; the client's periodic list refresh covers
+ * the rest.
  */
 @Service
 public class SessionLiveServiceImpl implements SessionLiveService {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(SessionLiveServiceImpl.class);
 
-    private final Map<UUID, Set<SseEmitter>> emittersByOrganization = new ConcurrentHashMap<>();
+    private final Map<UUID, Map<SseEmitter, SessionReaderInternal>> emittersByOrganization = new ConcurrentHashMap<>();
+    private final SessionQueryService sessionQueryService;
     private final SessionMapper sessionMapper;
     private final LoggingService loggingService;
     private final Clock clock;
     private final Duration streamTimeout;
 
-    public SessionLiveServiceImpl(SessionMapper sessionMapper, LoggingService loggingService, Clock clock,
+    public SessionLiveServiceImpl(SessionQueryService sessionQueryService, SessionMapper sessionMapper,
+                               LoggingService loggingService, Clock clock,
                                @Value("${kaya.session.stream.timeout:PT1H}") Duration streamTimeout) {
+        this.sessionQueryService = sessionQueryService;
         this.sessionMapper = sessionMapper;
         this.loggingService = loggingService;
         this.clock = clock;
@@ -60,9 +67,12 @@ public class SessionLiveServiceImpl implements SessionLiveService {
 
     @Override
     public SseEmitter subscribe(User user, UUID organizationId) {
+        // Decided before the stream is registered, so a stream never exists without its reader.
+        SessionReaderInternal reader = sessionQueryService.getReader(user, organizationId);
         SseEmitter emitter = new SseEmitter(streamTimeout.toMillis());
-        Set<SseEmitter> emitters = emittersByOrganization.computeIfAbsent(organizationId, id -> ConcurrentHashMap.newKeySet());
-        emitters.add(emitter);
+        Map<SseEmitter, SessionReaderInternal> emitters =
+                emittersByOrganization.computeIfAbsent(organizationId, id -> new ConcurrentHashMap<>());
+        emitters.put(emitter, reader);
         emitter.onCompletion(() -> remove(organizationId, emitter));
         // Completing on timeout ends the response normally; left alone, the timeout would be
         // dispatched as an AsyncRequestTimeoutException although a client reopening is routine.
@@ -86,16 +96,22 @@ public class SessionLiveServiceImpl implements SessionLiveService {
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onSessionUpdated(SessionUpdatedEvent event) {
-        Set<SseEmitter> emitters = emittersByOrganization.get(event.organizationId());
+        Map<SseEmitter, SessionReaderInternal> emitters = emittersByOrganization.get(event.organizationId());
         if (emitters == null || emitters.isEmpty()) {
             return;
         }
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, SessionServiceLogConstant.STREAM_PUBLISHING,
-                event.sessionId(), event.organizationId(), emitters.size());
         SessionUpdatedStreamResponse data = sessionMapper.toUpdatedStreamResponse(event.sessionId(), event.lastEventAt());
-        for (SseEmitter emitter : emitters) {
-            send(event.organizationId(), emitter, SessionConstant.STREAM_EVENT_SESSION_UPDATED, data);
+        int sent = 0;
+        for (Map.Entry<SseEmitter, SessionReaderInternal> entry : emitters.entrySet()) {
+            // Even the id of a session a member may not read stays off their stream.
+            if (!entry.getValue().canRead(event.userId())) {
+                continue;
+            }
+            send(event.organizationId(), entry.getKey(), SessionConstant.STREAM_EVENT_SESSION_UPDATED, data);
+            sent++;
         }
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, SessionServiceLogConstant.STREAM_PUBLISHED,
+                event.sessionId(), event.organizationId(), sent, emitters.size());
     }
 
     /**
@@ -105,8 +121,8 @@ public class SessionLiveServiceImpl implements SessionLiveService {
     @Scheduled(fixedRateString = "${kaya.session.stream.heartbeat:PT25S}", initialDelayString = "${kaya.session.stream.heartbeat:PT25S}")
     public void sendHeartbeats() {
         Map<String, Object> heartbeat = heartbeat();
-        for (Map.Entry<UUID, Set<SseEmitter>> entry : emittersByOrganization.entrySet()) {
-            for (SseEmitter emitter : entry.getValue()) {
+        for (Map.Entry<UUID, Map<SseEmitter, SessionReaderInternal>> entry : emittersByOrganization.entrySet()) {
+            for (SseEmitter emitter : entry.getValue().keySet()) {
                 send(entry.getKey(), emitter, SessionConstant.STREAM_EVENT_HEARTBEAT, heartbeat);
             }
         }
@@ -120,8 +136,8 @@ public class SessionLiveServiceImpl implements SessionLiveService {
     @EventListener(ContextClosedEvent.class)
     public void completeAll() {
         int closed = 0;
-        for (Map.Entry<UUID, Set<SseEmitter>> entry : emittersByOrganization.entrySet()) {
-            for (SseEmitter emitter : entry.getValue()) {
+        for (Map.Entry<UUID, Map<SseEmitter, SessionReaderInternal>> entry : emittersByOrganization.entrySet()) {
+            for (SseEmitter emitter : entry.getValue().keySet()) {
                 remove(entry.getKey(), emitter);
                 try {
                     emitter.complete();
@@ -158,8 +174,8 @@ public class SessionLiveServiceImpl implements SessionLiveService {
     }
 
     private void remove(UUID organizationId, SseEmitter emitter) {
-        Set<SseEmitter> emitters = emittersByOrganization.get(organizationId);
-        if (emitters != null && emitters.remove(emitter)) {
+        Map<SseEmitter, SessionReaderInternal> emitters = emittersByOrganization.get(organizationId);
+        if (emitters != null && emitters.remove(emitter) != null) {
             emittersByOrganization.computeIfPresent(organizationId, (id, open) -> open.isEmpty() ? null : open);
             loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, SessionServiceLogConstant.STREAM_CLOSED,
                     organizationId, emitters.size());

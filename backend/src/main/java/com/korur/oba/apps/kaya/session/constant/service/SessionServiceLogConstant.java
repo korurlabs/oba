@@ -65,5 +65,5 @@ public final class SessionServiceLogConstant {
     public static final String STREAM_SEND_FAILED = "Could not send {} to a session stream of organization {}; the stream is closed";
     public static final String STREAM_COMPLETE_FAILED = "A session stream of organization {} had already ended and could not be completed";
     public static final String STREAMS_COMPLETED_ON_SHUTDOWN = "Completed {} open session streams on shutdown";
-    public static final String STREAM_PUBLISHING = "Publishing session {} of organization {} to {} streams";
+    public static final String STREAM_PUBLISHED = "Published session {} of organization {} to {} of {} streams; the others may not read it";
 }
