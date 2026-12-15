@@ -96,4 +96,53 @@ describe("the wall's filter categories", () => {
     ended.onChange(null);
     expect(changes).toEqual([{ ended: false }, { ended: null }]);
   });
+
+  describe("the user category", () => {
+    const oneUser = options;
+    const twoUsers = {
+      ...options,
+      users: [
+        { id: "u1", displayName: "Ada" },
+        { id: "u2", displayName: "Bob" },
+      ],
+    } as unknown as Parameters<typeof sessionFilterCategories>[3];
+    const keys = (
+      filters: SessionFilterParams,
+      users: typeof options,
+      readsEverySession: boolean
+    ): string[] =>
+      sessionFilterCategories(t, filters, () => undefined, users, [], readsEverySession).map(
+        (category) => category.key
+      );
+
+    test("is omitted for a non-admin with one user", () => {
+      expect(keys(NONE, oneUser, false)).not.toContain("userId");
+    });
+
+    test("is omitted for a non-admin before the options load", () => {
+      expect(keys(NONE, undefined, false)).not.toContain("userId");
+    });
+
+    test("is kept for a non-admin with two users", () => {
+      expect(keys(NONE, twoUsers, false)).toContain("userId");
+    });
+
+    test("is kept for an admin with one user", () => {
+      expect(keys(NONE, oneUser, true)).toContain("userId");
+    });
+
+    test("is kept for a non-admin with a user chosen in the URL", () => {
+      expect(keys({ ...NONE, userId: "u2" }, oneUser, false)).toContain("userId");
+    });
+
+    test("leaves every other category in place when omitted", () => {
+      expect(keys(NONE, oneUser, false)).toEqual([
+        "repositoryId",
+        "machineId",
+        "model",
+        "accountOrganizationUuid",
+        "ended",
+      ]);
+    });
+  });
 });
