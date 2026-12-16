@@ -6,6 +6,7 @@ import org.springframework.context.ApplicationEventPublisher;
 // 2. Third-party
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -16,6 +17,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.session.dto.request.SessionLinkCreateRequest;
+import com.korur.oba.apps.kaya.session.enums.SessionLinkKind;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.repository.entity.Repository;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
@@ -28,6 +33,7 @@ import com.korur.oba.apps.kaya.session.service.SessionQueryService;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -48,6 +54,8 @@ class SessionServiceImplUnitTest {
     private static final String TICKET_KEY = "KZN-311";
 
     @Mock
+    private SessionRepository sessionRepository;
+    @Mock
     private SessionLinkRepository sessionLinkRepository;
     @Mock
     private SessionQueryService sessionQueryService;
@@ -66,7 +74,7 @@ class SessionServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         LoggingService loggingService = new LoggingService();
-        sessionService = new SessionServiceImpl(mock(SessionRepository.class), sessionLinkRepository,
+        sessionService = new SessionServiceImpl(sessionRepository, sessionLinkRepository,
                 sessionQueryService, mock(UserAccessHelper.class), mock(AgentValidator.class), repositoryQueryService,
                 mock(SessionMapper.class), eventPublisher, loggingService);
         session = Session.builder().organizationId(organizationId).repositoryId(repositoryId).sessionId(SESSION_ID)
@@ -158,5 +166,49 @@ class SessionServiceImplUnitTest {
         sessionService.linkAgentRunTicket(organizationId, SESSION_ID, TICKET_KEY);
 
         verifyNoInteractions(sessionLinkRepository, repositoryQueryService, eventPublisher);
+    }
+
+    private void givenUnreadableSession(User caller) {
+        when(sessionQueryService.getReadableEntityBySessionId(caller, organizationId, SESSION_ID))
+                .thenThrow(new NotFoundException(
+                        com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError.NOT_RESOURCE_FOUND,
+                        java.util.Map.of("sessionId", SESSION_ID)));
+    }
+
+    @Test
+    @DisplayName("A caller who may not read the session adds no link to it")
+    void addLink_unreadableSession_throwsNotFoundAndWritesNoLink() {
+        User caller = User.builder().id(UUID.randomUUID()).build();
+        givenUnreadableSession(caller);
+        SessionLinkCreateRequest request = new SessionLinkCreateRequest(SessionLinkKind.KAZAN_TICKET, TICKET_KEY);
+
+        assertThatThrownBy(() -> sessionService.addLink(caller, organizationId, SESSION_ID, request))
+                .isInstanceOf(NotFoundException.class);
+
+        verifyNoInteractions(sessionLinkRepository, eventPublisher);
+    }
+
+    @Test
+    @DisplayName("A caller who may not read the session removes no link from it")
+    void removeLink_unreadableSession_throwsNotFoundAndKeepsTheLink() {
+        User caller = User.builder().id(UUID.randomUUID()).build();
+        givenUnreadableSession(caller);
+
+        assertThatThrownBy(() -> sessionService.removeLink(caller, organizationId, SESSION_ID, UUID.randomUUID()))
+                .isInstanceOf(NotFoundException.class);
+
+        verifyNoInteractions(sessionLinkRepository, eventPublisher);
+    }
+
+    @Test
+    @DisplayName("A caller who may not read the session deletes nothing")
+    void deleteSession_unreadableSession_throwsNotFoundAndDeletesNothing() {
+        User caller = User.builder().id(UUID.randomUUID()).build();
+        givenUnreadableSession(caller);
+
+        assertThatThrownBy(() -> sessionService.deleteSession(caller, organizationId, SESSION_ID))
+                .isInstanceOf(NotFoundException.class);
+
+        verifyNoInteractions(sessionRepository, eventPublisher);
     }
 }
