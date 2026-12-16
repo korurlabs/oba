@@ -57,7 +57,16 @@ export function BattlefieldStageTile({
     <button
       type="button"
       aria-haspopup="dialog"
-      aria-label={t("battlefield.tileLabel", { stage: stageName, count: countText, value })}
+      aria-label={
+        rateText === null
+          ? t("battlefield.tileLabel", { stage: stageName, count: countText, value })
+          : t("battlefield.tileLabelWithRate", {
+              stage: stageName,
+              count: countText,
+              value,
+              rate: rateText,
+            })
+      }
       onClick={() => onOpen(summary.stage)}
       className={cn(
         "bg-card focus-visible:ring-ring flex min-w-0 flex-col rounded-xl border text-left shadow-xs transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:outline-none",

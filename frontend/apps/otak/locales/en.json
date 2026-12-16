@@ -237,6 +237,7 @@
       "capped": "The Battlefield shows the first {max} relations.",
       "leadCount": "{count, plural, one {# lead} other {# leads}}",
       "tileLabel": "{stage}, {count}, {value}",
+      "tileLabelWithRate": "{stage}, {count}, {value}, {rate}",
       "noValue": "No value",
       "winRate": "{rate} won, all time",
       "stageOf": "Stage of {name}",

@@ -237,6 +237,7 @@
       "capped": "Battlefield ilk {max} ilişkiyi gösteriyor.",
       "leadCount": "{count, plural, other {# potansiyel müşteri}}",
       "tileLabel": "{stage}, {count}, {value}",
+      "tileLabelWithRate": "{stage}, {count}, {value}, {rate}",
       "noValue": "Değer yok",
       "winRate": "{rate} kazanıldı, tüm zamanlar",
       "stageOf": "{name} aşaması",
