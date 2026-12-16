@@ -60,6 +60,13 @@ class SessionStreamIT extends AbstractSessionIT {
                 .until(() -> stream.framesNamed("session-updated").isEmpty());
     }
 
+    // Events are published off the request thread and may arrive in any order, so the absence of
+    // one session's frame is proven only by waiting a while, not by the arrival of another's.
+    private void awaitNoFrameFor(SseTestClient stream, String session) {
+        await().during(Duration.ofMillis(700)).atMost(WAIT)
+                .until(() -> stream.frames().stream().noneMatch(frame -> frame.data().contains(session)));
+    }
+
     @Test
     void open_answersEventStreamAndHeartbeatAtOnce() throws Exception {
         Tenant tenant = newTenant();
@@ -166,6 +173,7 @@ class SessionStreamIT extends AbstractSessionIT {
             String adaSession = ingestSession(adaLaptop, remote(), 2);
 
             awaitSessionUpdated(adaStream, adaSession);
+            awaitNoFrameFor(adaStream, cySession);
             assertTrue(adaStream.frames().stream().noneMatch(frame -> frame.data().contains(cySession)),
                     adaStream.frames().toString());
         }

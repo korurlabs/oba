@@ -213,9 +213,8 @@ class SessionLiveServiceImplUnitTest {
 
             service.sendHeartbeats();
 
-            // The two heartbeats of one stream carry the same frame text, so a set of sends may hold them once.
-            assertThat(countOf(framesOf(adminEmitter), "heartbeat")).isPositive();
-            assertThat(countOf(framesOf(memberEmitter), "heartbeat")).isPositive();
+            assertThat(countOf(framesOf(adminEmitter), "heartbeat")).isEqualTo(2);
+            assertThat(countOf(framesOf(memberEmitter), "heartbeat")).isEqualTo(2);
             assertThat(framesOf(memberEmitter)).doesNotContain("session-updated");
         }
     }

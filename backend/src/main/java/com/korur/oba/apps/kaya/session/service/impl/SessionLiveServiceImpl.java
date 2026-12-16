@@ -70,8 +70,7 @@ public class SessionLiveServiceImpl implements SessionLiveService {
         // Decided before the stream is registered, so a stream never exists without its reader.
         SessionReaderInternal reader = sessionQueryService.getReader(user, organizationId);
         SseEmitter emitter = new SseEmitter(streamTimeout.toMillis());
-        Map<SseEmitter, SessionReaderInternal> emitters =
-                emittersByOrganization.computeIfAbsent(organizationId, id -> new ConcurrentHashMap<>());
+        Map<SseEmitter, SessionReaderInternal> emitters = emittersOf(organizationId);
         emitters.put(emitter, reader);
         emitter.onCompletion(() -> remove(organizationId, emitter));
         // Completing on timeout ends the response normally; left alone, the timeout would be
@@ -152,6 +151,23 @@ public class SessionLiveServiceImpl implements SessionLiveService {
             }
         }
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, SessionServiceLogConstant.STREAMS_COMPLETED_ON_SHUTDOWN, closed);
+    }
+
+    /**
+     * Returns the organization's stream map, registering an empty one first. When two first
+     * subscribers race, putIfAbsent keeps the map that won, so both streams land in one map.
+     */
+    private Map<SseEmitter, SessionReaderInternal> emittersOf(UUID organizationId) {
+        Map<SseEmitter, SessionReaderInternal> emitters = emittersByOrganization.get(organizationId);
+        if (emitters != null) {
+            return emitters;
+        }
+        Map<SseEmitter, SessionReaderInternal> created = new ConcurrentHashMap<>();
+        Map<SseEmitter, SessionReaderInternal> existing = emittersByOrganization.putIfAbsent(organizationId, created);
+        if (existing != null) {
+            return existing;
+        }
+        return created;
     }
 
     private void send(UUID organizationId, SseEmitter emitter, String eventName, Object data) {
