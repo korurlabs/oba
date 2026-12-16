@@ -13,6 +13,9 @@
 --     organization, so a second start is refused by the database even in a race.
 --   document_import_runs_organization_id_created_at_idx serves the run lookup of
 --     an organization, newest first, and the organization foreign key.
+--
+-- Widened: document_folders.name to 255, the SharePoint name limit, so imported
+-- folders keep their names. Widening a VARCHAR needs no table rewrite.
 
 -- =====================================================
 -- 1. Create enums
@@ -40,7 +43,13 @@ CREATE TABLE shrine.document_import_runs (
 );
 
 -- =====================================================
--- 3. Create indexes
+-- 3. Alter tables
+-- =====================================================
+
+ALTER TABLE shrine.document_folders ALTER COLUMN name TYPE VARCHAR(255);
+
+-- =====================================================
+-- 4. Create indexes
 -- =====================================================
 
 CREATE UNIQUE INDEX document_import_runs_organization_id_running_uk ON shrine.document_import_runs USING btree (organization_id) WHERE status = 'RUNNING';

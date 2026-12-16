@@ -26,8 +26,8 @@ import com.korur.oba.support.ObaIntegrationTest;
  * Proves on Postgres that the document folders migration and the entity agree, and that the
  * repository queries and the table rules hold: sibling names are unique with case ignored
  * (the root included), a name is stored trimmed and not empty, a folder sits under a parent
- * of its own organization, a folder with subfolders can not be deleted, and deleting an
- * organization removes its whole folder tree.
+ * of its own organization, a folder with subfolders can not be deleted, deleting an
+ * organization removes its whole folder tree, and a name takes 255 characters.
  *
  * Bigger picture:
  * The table guards the folder tree even when a service check is missed, so these rules are
@@ -36,7 +36,7 @@ import com.korur.oba.support.ObaIntegrationTest;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-11
- * @updated 2026-12-11
+ * @updated 2026-12-16
  */
 class DocumentFolderSchemaIT extends ObaIntegrationTest {
 
@@ -409,5 +409,34 @@ class DocumentFolderSchemaIT extends ObaIntegrationTest {
 
         // Assert
         assertThat(nullable).isEqualTo("YES");
+    }
+
+    /**
+     * Purpose:
+     * Proves that a folder name of 255 characters is saved through the entity and read back intact.
+     *
+     * Bigger picture:
+     * SharePoint folder names go up to 255 characters, and the import must keep them unchanged.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     */
+    @Test
+    @DisplayName("A folder name of 255 characters is stored intact")
+    void name_with255Characters_isStoredIntact() {
+        // Arrange
+        String name = "f".repeat(254) + "g";
+        DocumentFolder folder = DocumentFolder.builder().organizationId(organization.getId()).name(name)
+                .createdById(editorId).updatedById(editorId).build();
+
+        // Act
+        DocumentFolder saved = documentFolderRepository.saveAndFlush(folder);
+        DocumentFolder found = documentFolderRepository
+                .findByIdAndOrganizationId(saved.getId(), organization.getId()).orElseThrow();
+
+        // Assert
+        assertThat(found.getName()).isEqualTo(name);
     }
 }
