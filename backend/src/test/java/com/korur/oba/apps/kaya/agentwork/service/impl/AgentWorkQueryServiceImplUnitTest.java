@@ -693,6 +693,112 @@ class AgentWorkQueryServiceImplUnitTest {
             assertThat(response.pullRequest().fixRunsUsed()).isEqualTo(3);
             assertThat(response.pullRequest().maxFixRuns()).isEqualTo(10);
         }
+
+        /**
+         * A run's session link, waiting state and URL open the agent's session, so the page of a ticket shows them
+         * only for an agent whose sessions the reader may read.
+         */
+        @Test
+        @DisplayName("A run of an agent the member does not own shows no session, no waiting state and no URL")
+        void runOfAgentTheMemberDoesNotOwn_hidesTheSession() {
+            // Arrange: one running run with a linked, waiting session; the reader reads only their own sessions.
+            AgentRun run = run(AgentRunKind.BUILD, AgentRunState.RUNNING, AT);
+            run.setSessionUrl("https://claude.ai/code/session_1");
+            when(agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId)).thenReturn(List.of(run));
+            when(agentRunSessionLinker.sessionsOf(organizationId, List.of(run)))
+                    .thenReturn(Map.of(run.getId(), new AgentRunSession("sess-1", true)));
+            when(sessionQueryService.getReader(caller, organizationId))
+                    .thenReturn(new SessionReaderInternal(false, Set.of(callerId)));
+
+            // Act: the member opens the ticket's runs.
+            AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+            // Assert: the run is listed without any part of the session.
+            assertThat(response.runs()).singleElement().satisfies((AgentRunResponse row) -> {
+                assertThat(row.id()).isEqualTo(run.getId());
+                assertThat(row.kayaSessionId()).isNull();
+                assertThat(row.sessionUrl()).isNull();
+                assertThat(row.waiting()).isFalse();
+            });
+        }
+
+        @Test
+        @DisplayName("A run of an agent the member owns shows its session, waiting state and URL")
+        void runOfAgentTheMemberOwns_showsTheSession() {
+            // Arrange: the same run, and a reader whose readable users include the agent.
+            AgentRun run = run(AgentRunKind.BUILD, AgentRunState.RUNNING, AT);
+            run.setSessionUrl("https://claude.ai/code/session_1");
+            when(agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId)).thenReturn(List.of(run));
+            when(agentRunSessionLinker.sessionsOf(organizationId, List.of(run)))
+                    .thenReturn(Map.of(run.getId(), new AgentRunSession("sess-1", true)));
+            when(sessionQueryService.getReader(caller, organizationId))
+                    .thenReturn(new SessionReaderInternal(false, Set.of(callerId, agentId)));
+
+            // Act: the member opens the ticket's runs.
+            AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+            // Assert: the run carries its session.
+            assertThat(response.runs()).singleElement().satisfies((AgentRunResponse row) -> {
+                assertThat(row.kayaSessionId()).isEqualTo("sess-1");
+                assertThat(row.sessionUrl()).isEqualTo("https://claude.ai/code/session_1");
+                assertThat(row.waiting()).isTrue();
+            });
+        }
+
+        @Test
+        @DisplayName("A reader of every session sees the session of every run, and a member only those of owned agents")
+        void runsOfTwoAgents_memberSeesOnlyTheOwnedAgentsSession() {
+            // Arrange: two runs of two agents, both with a session; the member owns only the first agent.
+            UUID otherAgentId = UUID.randomUUID();
+            AgentRun owned = run(AgentRunKind.BUILD, AgentRunState.RUNNING, AT);
+            owned.setSessionUrl("https://claude.ai/code/owned");
+            AgentRun foreign = run(AgentRunKind.BUILD, AgentRunState.RUNNING, AT.minusSeconds(60));
+            foreign.setAgentUserId(otherAgentId);
+            foreign.setSessionUrl("https://claude.ai/code/foreign");
+            List<AgentRun> runs = List.of(owned, foreign);
+            when(agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId)).thenReturn(runs);
+            when(agentRunSessionLinker.sessionsOf(organizationId, runs)).thenReturn(Map.of(
+                    owned.getId(), new AgentRunSession("sess-own", false),
+                    foreign.getId(), new AgentRunSession("sess-foreign", true)));
+            when(sessionQueryService.getReader(caller, organizationId))
+                    .thenReturn(new SessionReaderInternal(false, Set.of(callerId, agentId)));
+
+            // Act: the member opens the ticket's runs.
+            AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+            // Assert: both runs are listed, only the owned agent's run keeps its session.
+            assertThat(response.runs()).hasSize(2);
+            AgentRunResponse ownedRow = response.runs().get(0);
+            AgentRunResponse foreignRow = response.runs().get(1);
+            assertThat(ownedRow.kayaSessionId()).isEqualTo("sess-own");
+            assertThat(ownedRow.sessionUrl()).isEqualTo("https://claude.ai/code/owned");
+            assertThat(foreignRow.agentUserId()).isEqualTo(otherAgentId);
+            assertThat(foreignRow.kayaSessionId()).isNull();
+            assertThat(foreignRow.sessionUrl()).isNull();
+            assertThat(foreignRow.waiting()).isFalse();
+        }
+
+        @Test
+        @DisplayName("A reader of every session sees the session of a run of any agent")
+        void readerOfEverySession_seesTheSessionOfAnyAgent() {
+            // Arrange: a run of an agent that is not in the reader's own users, read by an ADMIN's reader.
+            AgentRun run = run(AgentRunKind.BUILD, AgentRunState.RUNNING, AT);
+            run.setSessionUrl("https://claude.ai/code/session_1");
+            when(agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId)).thenReturn(List.of(run));
+            when(agentRunSessionLinker.sessionsOf(organizationId, List.of(run)))
+                    .thenReturn(Map.of(run.getId(), new AgentRunSession("sess-1", true)));
+            when(sessionQueryService.getReader(caller, organizationId))
+                    .thenReturn(new SessionReaderInternal(true, Set.of(callerId)));
+
+            // Act: the ADMIN opens the ticket's runs.
+            AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+            // Assert: the run carries its session.
+            AgentRunResponse row = response.runs().getFirst();
+            assertThat(row.kayaSessionId()).isEqualTo("sess-1");
+            assertThat(row.sessionUrl()).isEqualTo("https://claude.ai/code/session_1");
+            assertThat(row.waiting()).isTrue();
+        }
     }
 
     /**

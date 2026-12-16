@@ -14,9 +14,12 @@ import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.jayway.jsonpath.JsonPath;
 import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
 import com.korur.oba.support.AbstractTenantIT;
@@ -27,6 +30,7 @@ import com.korur.oba.shrine.identity.enums.AgentProvider;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -63,6 +67,128 @@ class MachineControllerIT extends AbstractTenantIT {
 
     private void assertTokenRefused(String token) {
         assertThrows(UnauthorizedException.class, () -> authenticate(token));
+    }
+
+    /**
+     * Records one Kaya session for the machine, as its user's, so the machine counts it.
+     */
+    private void recordSession(Tenant tenant, String machineId, String userId) {
+        String repositoryId = jdbcTemplate.queryForObject("""
+                INSERT INTO kaya.repositories (organization_id, name, remote_url, status)
+                VALUES (?::uuid, 'repo', ?, 'ACTIVE'::repository_repository_status_enum)
+                ON CONFLICT (organization_id, remote_url) DO UPDATE SET status = 'ACTIVE'::repository_repository_status_enum
+                RETURNING id::text
+                """, String.class, tenant.id(), "github.com/acme/repo");
+        jdbcTemplate.update("""
+                INSERT INTO kaya.sessions (organization_id, repository_id, machine_id, session_id, title, started_at,
+                                           last_event_at, user_id)
+                VALUES (?::uuid, ?::uuid, ?::uuid, ?, 'a session', now(), now(), ?::uuid)
+                """, tenant.id(), repositoryId, machineId, "s-" + UUID.randomUUID(), userId);
+    }
+
+    /**
+     * The sessionCount of the machine in a list answer: null when the answer hides it.
+     */
+    private static Object listedSessionCount(MvcResult list, String machineId) throws Exception {
+        List<Map<String, Object>> found = JsonPath.read(list.getResponse().getContentAsString(),
+                "$.data[?(@.id=='" + machineId + "')]");
+        assertEquals(1, found.size());
+        return found.get(0).get("sessionCount");
+    }
+
+    private static Object detailSessionCount(MvcResult detail) throws Exception {
+        Map<String, Object> machine = JsonPath.read(detail.getResponse().getContentAsString(), "$.data");
+        return machine.get("sessionCount");
+    }
+
+    private MvcResult list(Tenant tenant, org.springframework.test.web.servlet.request.RequestPostProcessor jwt)
+            throws Exception {
+        return mockMvc.perform(in(tenant, get("/kaya/machines"), jwt, null)).andExpect(status().isOk()).andReturn();
+    }
+
+    private MvcResult detail(Tenant tenant, org.springframework.test.web.servlet.request.RequestPostProcessor jwt,
+                             String machineId) throws Exception {
+        return mockMvc.perform(in(tenant, get("/kaya/machines/" + machineId), jwt, null))
+                .andExpect(status().isOk()).andReturn();
+    }
+
+    @Nested
+    class SessionCountByReader {
+
+        @Test
+        void member_readsCountOfOwnMachineAndZeroWithoutSessions_noneOfAColleaguesMachine() throws Exception {
+            Tenant tenant = newTenant();
+            Person ada = signIn(tenant, "ada");
+            Person bob = signIn(tenant, "bob");
+            String adasMachine = read(createMachine(tenant, ada, "laptop"), "$.data.machine.id");
+            String adasIdleMachine = read(createMachine(tenant, ada, "idle"), "$.data.machine.id");
+            String bobsMachine = read(createMachine(tenant, bob, "bobs"), "$.data.machine.id");
+            recordSession(tenant, adasMachine, ada.userId());
+            recordSession(tenant, adasMachine, ada.userId());
+            recordSession(tenant, bobsMachine, bob.userId());
+
+            MvcResult list = list(tenant, ada.jwt());
+
+            assertEquals(2, listedSessionCount(list, adasMachine));
+            assertEquals(0, listedSessionCount(list, adasIdleMachine));
+            assertNull(listedSessionCount(list, bobsMachine));
+            assertEquals(3, JsonPath.<List<Object>>read(list.getResponse().getContentAsString(), "$.data").size());
+        }
+
+        @Test
+        void member_detailOfOwnMachineHasCountAndDetailOfColleaguesMachineHasNone() throws Exception {
+            Tenant tenant = newTenant();
+            Person ada = signIn(tenant, "ada");
+            Person bob = signIn(tenant, "bob");
+            String adasMachine = read(createMachine(tenant, ada, "laptop"), "$.data.machine.id");
+            String bobsMachine = read(createMachine(tenant, bob, "bobs"), "$.data.machine.id");
+            recordSession(tenant, adasMachine, ada.userId());
+            recordSession(tenant, bobsMachine, bob.userId());
+
+            assertEquals(1, detailSessionCount(detail(tenant, ada.jwt(), adasMachine)));
+            assertNull(detailSessionCount(detail(tenant, ada.jwt(), bobsMachine)));
+        }
+
+        @Test
+        void member_readsCountOfMachineOfOwnedAgentButNotOfAnotherAgent() throws Exception {
+            Tenant tenant = newTenant();
+            Person ada = signIn(tenant, "ada");
+            String ownedAgent = createAgent(tenant, "Scout", AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "KAYA");
+            String otherAgent = createAgent(tenant, "Other", AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "KAYA");
+            jdbcTemplate.update("UPDATE shrine.users SET agent_owner_user_id = ?::uuid WHERE id = ?::uuid",
+                    ada.userId(), ownedAgent);
+            String ownedMachine = createAgentMachine(tenant, ownedAgent, "cloud-a");
+            String otherMachine = createAgentMachine(tenant, otherAgent, "cloud-b");
+            recordSession(tenant, ownedMachine, ownedAgent);
+            recordSession(tenant, otherMachine, otherAgent);
+
+            MvcResult list = list(tenant, ada.jwt());
+
+            assertEquals(1, listedSessionCount(list, ownedMachine));
+            assertNull(listedSessionCount(list, otherMachine));
+            assertEquals(1, detailSessionCount(detail(tenant, ada.jwt(), ownedMachine)));
+            assertNull(detailSessionCount(detail(tenant, ada.jwt(), otherMachine)));
+        }
+
+        @Test
+        void adminAndOwner_readCountOfEveryMachine() throws Exception {
+            Tenant tenant = newTenant();
+            Person bob = signIn(tenant, "bob");
+            String bobsMachine = read(createMachine(tenant, bob, "bobs"), "$.data.machine.id");
+            recordSession(tenant, bobsMachine, bob.userId());
+            recordSession(tenant, bobsMachine, bob.userId());
+
+            assertEquals(2, listedSessionCount(list(tenant, jwtOf(tenant.admin().getUser())), bobsMachine));
+            assertEquals(2, listedSessionCount(list(tenant, jwtOf(tenant.owner().getUser())), bobsMachine));
+            assertEquals(2, detailSessionCount(detail(tenant, jwtOf(tenant.admin().getUser()), bobsMachine)));
+            assertEquals(2, detailSessionCount(detail(tenant, jwtOf(tenant.owner().getUser()), bobsMachine)));
+        }
+
+        private String createAgentMachine(Tenant tenant, String agentId, String machineName) throws Exception {
+            return read(mockMvc.perform(in(tenant, post("/kaya/machines"), jwtOf(tenant.admin().getUser()),
+                            "{\"machineName\":\"" + machineName + "\",\"userId\":\"" + agentId + "\"}"))
+                    .andExpect(status().isCreated()).andReturn(), "$.data.machine.id");
+        }
     }
 
     @Nested
