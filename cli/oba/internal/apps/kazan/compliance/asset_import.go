@@ -1,6 +1,7 @@
 package compliance
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"sort"
@@ -21,7 +22,10 @@ var assetColumns = []csvColumn{
 	{Name: "key", Aliases: []string{"kalkan_id", "asset_key"}, Required: true},
 	{Name: "name", Required: true},
 	{Name: "category", Required: true},
-	{Name: "owner_role", Aliases: []string{"owner"}, Required: true},
+	// Not required here, so that a file with only the old owner_role column gets errAssetOwnerRoleColumn.
+	{Name: "owner", Aliases: []string{"owner_email", "owner_id"}},
+	// Read only to refuse it: an asset's owner is a user, see errAssetOwnerRoleColumn.
+	{Name: "owner_role"},
 	{Name: "location"},
 	{Name: "confidentiality", Required: true},
 	{Name: "integrity", Required: true},
@@ -31,6 +35,15 @@ var assetColumns = []csvColumn{
 	{Name: "retirement_reason", Aliases: []string{"retired_reason"}},
 	{Name: "description"},
 }
+
+// errAssetOwnerRoleColumn refuses a file that names an asset's owner by a role. The owner is a user
+// of the organization, and guessing a person from a role would make the wrong people accountable.
+var errAssetOwnerRoleColumn = errors.New("the asset file has an owner_role column, which is no longer read: " +
+	"an asset's owner is a user; give the owner's e-mail or user id in an owner column")
+
+// errAssetNoOwnerColumn refuses a file without the owner of its assets.
+var errAssetNoOwnerColumn = errors.New("the header of the asset file has no column owner: " +
+	"give the e-mail or the user id of each asset's owner")
 
 // AssetRow is one line of an asset import file. Key is the asset's key in Kalkan, such as BM-07.
 // Criticality is for checking only: it must be the median of the three C/I/A values when given,
@@ -43,9 +56,10 @@ type AssetRow struct {
 }
 
 // ParseAssetFile reads an asset import file: a header with the columns key (or kalkan_id), name,
-// category, owner_role, location, confidentiality, integrity, availability, criticality, status,
-// retired_reason and description, in any order, then one asset per line. It checks the layout only;
-// ValidateAssetImport checks the values.
+// category, owner (or owner_email, owner_id: the e-mail or the user id of the asset's owner),
+// location, confidentiality, integrity, availability, criticality, status, retired_reason and
+// description, in any order, then one asset per line. An owner_role column is refused. It checks
+// the layout only; ValidateAssetImport checks the values.
 func ParseAssetFile(r io.Reader) ([]AssetRow, error) {
 	records, err := readCSV(r, "asset", assetColumns)
 	if err != nil {
@@ -53,11 +67,17 @@ func ParseAssetFile(r io.Reader) ([]AssetRow, error) {
 	}
 	rows := make([]AssetRow, 0, len(records))
 	for _, rec := range records {
+		if _, hasRole := rec.Values["owner_role"]; hasRole {
+			return nil, errAssetOwnerRoleColumn
+		}
+		if _, hasOwner := rec.Values["owner"]; !hasOwner {
+			return nil, errAssetNoOwnerColumn
+		}
 		rows = append(rows, AssetRow{
 			Line: rec.Line,
 			Key:  strings.ToUpper(rec.get("key")),
 			Input: AssetInput{
-				Name: rec.get("name"), Category: rec.get("category"), OwnerRole: rec.get("owner_role"),
+				Name: rec.get("name"), Category: rec.get("category"), Owner: rec.get("owner"),
 				Location: rec.get("location"), Confidentiality: rec.get("confidentiality"),
 				Integrity: rec.get("integrity"), Availability: rec.get("availability"),
 				Description: rec.get("description"), Status: rec.get("status"),
@@ -196,17 +216,19 @@ func (p AssetImportPlan) Report(dryRun bool, applied int) ImportReport {
 	return ImportReport{DryRun: dryRun, Applied: applied, Counts: p.Counts(), Items: p.Items}
 }
 
-// ValidateAssetImport checks every row and returns the plan against the existing assets. A row
-// with a malformed or repeated Kalkan key, a missing or invalid value, or a criticality that is not
-// the median of its C/I/A refuses the whole file with every problem listed. Kalkan keys are not
+// ValidateAssetImport checks every row and returns the plan against the existing assets. Owners are
+// resolved as the risk import does, an e-mail against members. A row with a malformed or repeated
+// Kalkan key, a missing or invalid value, an owner who is not a member of the organization, or a
+// criticality that is not the median of its C/I/A refuses the whole file with every problem listed. Kalkan keys are not
 // kept: a row is the existing asset whose description carries the note "Kalkan: <key>", and is
 // otherwise created with the next Kazan key and that note, unless an existing asset or an earlier
 // new row has the same name (trimmed, case ignored).
-func ValidateAssetImport(rows []AssetRow, existing []client.ComplianceAsset) (AssetImportPlan, error) {
+func ValidateAssetImport(rows []AssetRow, existing []client.ComplianceAsset, members []client.Member) (AssetImportPlan, error) {
 	plan := AssetImportPlan{Items: []ImportItem{}, requests: map[string]client.ComplianceAssetRequest{},
 		versions: map[string]int64{}}
 	imported := importedAssets(existing)
 	names := newNewNameGuard()
+	owners := newImportOwners(members)
 	for _, a := range existing {
 		names.add(a.Name, a.Key)
 	}
@@ -233,6 +255,12 @@ func ValidateAssetImport(rows []AssetRow, existing []client.ComplianceAsset) (As
 			bad("%s: %s", row.Key, err)
 			continue
 		}
+		ownerID, err := owners.resolve(in.Owner)
+		if err != nil {
+			bad("%s: owner: %s", row.Key, err)
+			continue
+		}
+		req.OwnerID = ownerID
 		if row.Criticality != "" {
 			want := Criticality(req.Confidentiality, req.Integrity, req.Availability)
 			got, err := parseEnum("criticality", row.Criticality, CIALevels)
@@ -294,7 +322,9 @@ func assetChanges(have, want client.ComplianceAssetRequest) []string {
 	}
 	diff("name", have.Name, want.Name)
 	diff("category", have.Category, want.Category)
-	diff("ownerRole", have.OwnerRole, want.OwnerRole)
+	if !strings.EqualFold(strings.TrimSpace(have.OwnerID), strings.TrimSpace(want.OwnerID)) {
+		changed = append(changed, "owner")
+	}
 	diff("location", deref(have.Location), deref(want.Location))
 	diff("confidentiality", have.Confidentiality, want.Confidentiality)
 	diff("integrity", have.Integrity, want.Integrity)
@@ -305,14 +335,23 @@ func assetChanges(have, want client.ComplianceAssetRequest) []string {
 	return changed
 }
 
-// LoadAssetImport reads the organization's assets once, out of --json, and validates rows against
-// them.
+// LoadAssetImport reads, out of --json, the organization's assets once and its members once when
+// an owner of the file is not a user id, and validates rows against them.
 func LoadAssetImport(c *client.Client, rows []AssetRow) (AssetImportPlan, error) {
-	existing, err := c.Unrecorded().ListAllComplianceAssets(client.ComplianceListQuery{})
+	lookup := c.Unrecorded()
+	existing, err := lookup.ListAllComplianceAssets(client.ComplianceListQuery{})
 	if err != nil {
 		return AssetImportPlan{}, err
 	}
-	return ValidateAssetImport(rows, existing)
+	owners := make([]string, len(rows))
+	for i, row := range rows {
+		owners[i] = row.Input.Owner
+	}
+	members, err := ownerMembers(lookup, owners)
+	if err != nil {
+		return AssetImportPlan{}, err
+	}
+	return ValidateAssetImport(rows, existing, members)
 }
 
 // ApplyAssetImport creates the missing assets in ascending number of the Kalkan keys and updates

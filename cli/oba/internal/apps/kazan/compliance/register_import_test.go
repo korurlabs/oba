@@ -9,13 +9,13 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 )
 
-const assetHeader = "key,name,category,owner_role,location,confidentiality,integrity,availability,criticality,status,retired_reason,description\n"
+const assetHeader = "key,name,category,owner,location,confidentiality,integrity,availability,criticality,status,retired_reason,description\n"
 
 func TestReadCSVHeaderAliasesBOMQuotesAndBlankLines(t *testing.T) {
 	in := "\ufeffKalkan_ID,Name,Category,Owner,Confidentiality,Integrity,Availability,Extra\n" +
-		"bm-03,\"AKS, production\",Infrastructure,Kalseer Lead Engineer,High,High,High,x\n" +
+		"bm-03,\"AKS, production\",Infrastructure,lead@example.com,High,High,High,x\n" +
 		",,,,,,,\n" +
-		"BM-04,\"Cloud\nenvironment\",Third-party service,CISO,High,High,High,\n"
+		"BM-04,\"Cloud\nenvironment\",Third-party service,ciso@example.com,High,High,High,\n"
 	rows, err := ParseAssetFile(strings.NewReader(in))
 	if err != nil {
 		t.Fatal(err)
@@ -24,7 +24,7 @@ func TestReadCSVHeaderAliasesBOMQuotesAndBlankLines(t *testing.T) {
 		t.Fatalf("rows = %+v", rows)
 	}
 	if rows[0].Line != 2 || rows[0].Key != "BM-03" || rows[0].Input.Name != "AKS, production" ||
-		rows[0].Input.OwnerRole != "Kalseer Lead Engineer" {
+		rows[0].Input.Owner != "lead@example.com" {
 		t.Errorf("row 0 = %+v", rows[0])
 	}
 	if rows[1].Line != 4 || rows[1].Input.Name != "Cloud\nenvironment" {
@@ -34,7 +34,7 @@ func TestReadCSVHeaderAliasesBOMQuotesAndBlankLines(t *testing.T) {
 
 func TestReadCSVRefusesMissingAndRepeatedColumns(t *testing.T) {
 	if _, err := ParseAssetFile(strings.NewReader("key,name\nBM-01,x\n")); err == nil ||
-		!strings.Contains(err.Error(), "no column category, owner_role, confidentiality, integrity, availability") {
+		!strings.Contains(err.Error(), "no column category, confidentiality, integrity, availability") {
 		t.Errorf("err = %v", err)
 	}
 	if _, err := ParseAssetFile(strings.NewReader("key,kalkan_id\n")); err == nil || !strings.Contains(err.Error(), "column key twice") {
@@ -58,6 +58,11 @@ func TestCriticalityIsTheMedian(t *testing.T) {
 	}
 }
 
+// assetMembers are the members an asset file's owner e-mails are matched against.
+func assetMembers() []client.Member {
+	return []client.Member{{UserID: "u1", Email: "ciso@example.com"}, {UserID: "u2", Email: "lead@example.com"}}
+}
+
 func parseAssets(t *testing.T, body string) []AssetRow {
 	t.Helper()
 	rows, err := ParseAssetFile(strings.NewReader(assetHeader + body))
@@ -69,13 +74,13 @@ func parseAssets(t *testing.T, body string) []AssetRow {
 
 func TestValidateAssetImportListsEveryBadRow(t *testing.T) {
 	rows := parseAssets(t, ""+
-		"BM1,No dash,Software,CISO,,High,High,High,,,,\n"+
-		"BM-02,Bad enum,Spaceship,CISO,,Huge,High,High,,,,\n"+
-		"BM-03,Retired,Software,CISO,,High,High,High,,Retired,,\n"+
-		"BM-04,Wrong criticality,Software,CISO,,Low,High,Medium,High,,,\n"+
-		"BM-05,Fine,Software,CISO,,High,High,High,High,,,\n"+
-		"BM-05,Again,Software,CISO,,High,High,High,,,,\n")
-	_, err := ValidateAssetImport(rows, nil)
+		"BM1,No dash,Software,ciso@example.com,,High,High,High,,,,\n"+
+		"BM-02,Bad enum,Spaceship,ciso@example.com,,Huge,High,High,,,,\n"+
+		"BM-03,Retired,Software,ciso@example.com,,High,High,High,,Retired,,\n"+
+		"BM-04,Wrong criticality,Software,ciso@example.com,,Low,High,Medium,High,,,\n"+
+		"BM-05,Fine,Software,ciso@example.com,,High,High,High,High,,,\n"+
+		"BM-05,Again,Software,ciso@example.com,,High,High,High,,,,\n")
+	_, err := ValidateAssetImport(rows, nil, assetMembers())
 	var ie *ImportError
 	if !errors.As(err, &ie) {
 		t.Fatalf("err = %v", err)
@@ -107,19 +112,19 @@ func strPtr(s string) *string { return &s }
 func TestValidateAssetImportMapsKalkanKeysThroughTheNote(t *testing.T) {
 	loc := "Azure West Europe"
 	existing := []client.ComplianceAsset{
-		{ID: "a1", Key: "KAST-01", Number: 1, Name: "GitHub organization", Category: "THIRD_PARTY_SERVICE", OwnerRole: "CISO",
+		{ID: "a1", Key: "KAST-01", Number: 1, Name: "GitHub organization", Category: "THIRD_PARTY_SERVICE", Owner: client.ComplianceOwner{ID: "u1"},
 			Confidentiality: "HIGH", Integrity: "HIGH", Availability: "MEDIUM", Status: "ACTIVE",
 			Description: strPtr("Kalkan: BM-01")},
-		{ID: "a2", Key: "KAST-02", Number: 2, Name: "Source code", Category: "SOFTWARE", OwnerRole: "CISO", Location: &loc,
+		{ID: "a2", Key: "KAST-02", Number: 2, Name: "Source code", Category: "SOFTWARE", Owner: client.ComplianceOwner{ID: "u1"}, Location: &loc,
 			Confidentiality: "HIGH", Integrity: "HIGH", Availability: "MEDIUM", Status: "ACTIVE",
 			Description: strPtr("All repositories.\n\nKalkan: BM-02")},
 	}
 	rows := parseAssets(t, ""+
-		"BM-04,Cloud,Third-party service,CISO,,High,High,High,High,,,The Azure tenant\n"+
-		"BM-02,Source code,Software,CISO,Azure West Europe,High,High,High,,,,All repositories.\n"+
-		"BM-01,GitHub organization,Third-party service,CISO,,High,High,Medium,High,,,\n"+
-		"BM-03,AKS,Infrastructure,CISO,,High,High,High,,,,\n")
-	plan, err := ValidateAssetImport(rows, existing)
+		"BM-04,Cloud,Third-party service,ciso@example.com,,High,High,High,High,,,The Azure tenant\n"+
+		"BM-02,Source code,Software,ciso@example.com,Azure West Europe,High,High,High,,,,All repositories.\n"+
+		"BM-01,GitHub organization,Third-party service,ciso@example.com,,High,High,Medium,High,,,\n"+
+		"BM-03,AKS,Infrastructure,ciso@example.com,,High,High,High,,,,\n")
+	plan, err := ValidateAssetImport(rows, existing, assetMembers())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,8 +151,8 @@ func TestValidateAssetImportMapsKalkanKeysThroughTheNote(t *testing.T) {
 // Kalkan keys are not kept, so an asset that has the file's key but not the note is not the row.
 func TestValidateAssetImportDoesNotMatchByKey(t *testing.T) {
 	existing := []client.ComplianceAsset{{ID: "a3", Key: "BM-03", Number: 3, Name: "Made by hand"}}
-	rows := parseAssets(t, "BM-03,AKS,Software,CISO,,High,High,High,,,,\n")
-	plan, err := ValidateAssetImport(rows, existing)
+	rows := parseAssets(t, "BM-03,AKS,Software,ciso@example.com,,High,High,High,,,,\n")
+	plan, err := ValidateAssetImport(rows, existing, assetMembers())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,12 +170,12 @@ func TestValidateAssetImportGuardsAgainstDuplicates(t *testing.T) {
 		{ID: "a9", Key: "KAST-09", Number: 9, Name: "Vault copy", Description: strPtr("Copied\nKalkan: BM-09")},
 	}
 	rows := parseAssets(t, ""+
-		"BM-02,Fresh,Software,CISO,,High,High,High,,,,\n"+
-		"BM-04,  production aks CLUSTER ,Infrastructure,CISO,,High,High,High,,,,\n"+
-		"BM-05,Backups,Software,CISO,,High,High,High,,,,\n"+
-		"BM-06,BACKUPS,Software,CISO,,High,High,High,,,,\n"+
-		"BM-09,Vault,Software,CISO,,High,High,High,,,,\n")
-	_, err := ValidateAssetImport(rows, existing)
+		"BM-02,Fresh,Software,ciso@example.com,,High,High,High,,,,\n"+
+		"BM-04,  production aks CLUSTER ,Infrastructure,ciso@example.com,,High,High,High,,,,\n"+
+		"BM-05,Backups,Software,ciso@example.com,,High,High,High,,,,\n"+
+		"BM-06,BACKUPS,Software,ciso@example.com,,High,High,High,,,,\n"+
+		"BM-09,Vault,Software,ciso@example.com,,High,High,High,,,,\n")
+	_, err := ValidateAssetImport(rows, existing, assetMembers())
 	var ie *ImportError
 	if !errors.As(err, &ie) {
 		t.Fatalf("err = %v", err)
@@ -189,8 +194,8 @@ func TestValidateAssetImportGuardsAgainstDuplicates(t *testing.T) {
 		}
 	}
 
-	fresh := parseAssets(t, "BM-02,Fresh,Software,CISO,,High,High,High,,,,\n")
-	plan, err := ValidateAssetImport(fresh, existing)
+	fresh := parseAssets(t, "BM-02,Fresh,Software,ciso@example.com,,High,High,High,,,,\n")
+	plan, err := ValidateAssetImport(fresh, existing, assetMembers())
 	if err != nil || len(plan.Items) != 1 || plan.Items[0].Action != ActionCreate {
 		t.Errorf("plan = %+v err %v", plan.Items, err)
 	}
@@ -295,12 +300,12 @@ func TestValidateRiskImportPlansAndIsIdempotent(t *testing.T) {
 	// The register as the API would answer after the import: a second run changes nothing.
 	medium := "MEDIUM"
 	d.Risks = []client.ComplianceRisk{
-		{ID: "k1", Key: "KRSK-01", Number: 1, Title: "Single source", Category: strPtr("Configuration"), Owner: client.ComplianceRiskOwner{ID: "u1"},
+		{ID: "k1", Key: "KRSK-01", Number: 1, Title: "Single source", Category: strPtr("Configuration"), Owner: client.ComplianceOwner{ID: "u1"},
 			Description: strPtr("Kalkan: R-01"),
 			Likelihood:  4, Impact: 4, Treatment: "REDUCTION", ResidualLevel: &medium, Status: "CONTROLLED", Approval: "DRAFT",
 			Assets:   []client.ComplianceAssetSummary{{ID: "a4", Key: "KAST-04"}, {ID: "a3", Key: "KAST-03"}},
 			Controls: []client.ComplianceItemControl{{ID: "c1", Key: "KCTL-01"}, {ID: "c2", Key: "KCTL-02"}}},
-		{ID: "k2", Key: "KRSK-02", Number: 2, Title: "Backups untested", Category: strPtr("Operations"), Owner: client.ComplianceRiskOwner{ID: "u1"},
+		{ID: "k2", Key: "KRSK-02", Number: 2, Title: "Backups untested", Category: strPtr("Operations"), Owner: client.ComplianceOwner{ID: "u1"},
 			Likelihood: 3, Impact: 5, Treatment: "REDUCTION", ResidualLevel: &medium, Status: "IN_TREATMENT",
 			Approval: "APPROVED", ApprovedOn: strPtr("2026-11-18"), ApprovedBy: strPtr("Merthan Tukus (CISO) and Berkhan Tukus (CEO)"),
 			Description: strPtr("Summary\n\nScenario\n\nKalkan: R-02"), TreatmentPlan: strPtr("| Action |"),
@@ -355,7 +360,7 @@ func TestValidateRiskImportWithoutControlsColumnKeepsControls(t *testing.T) {
 	}
 	d := riskData()
 	d.Risks = []client.ComplianceRisk{{ID: "k1", Key: "KRSK-01", Number: 1, Title: "Single source",
-		Category: strPtr("Access"), Owner: client.ComplianceRiskOwner{ID: "u1"}, Description: strPtr("Kalkan: R-01"), Likelihood: 1, Impact: 1,
+		Category: strPtr("Access"), Owner: client.ComplianceOwner{ID: "u1"}, Description: strPtr("Kalkan: R-01"), Likelihood: 1, Impact: 1,
 		Treatment: "REDUCTION", Status: "OPEN", Approval: "DRAFT",
 		Assets:   []client.ComplianceAssetSummary{{ID: "a3", Key: "KAST-03"}},
 		Controls: []client.ComplianceItemControl{{ID: "c1", Key: "KCTL-01"}}}}
@@ -376,10 +381,10 @@ func TestValidateRiskImportMatchesByNoteAndLinksKazanKeys(t *testing.T) {
 		"R-09,After a deleted one,Access,ciso@example.com,1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03,,,\n")
 	d := riskData()
 	d.Risks = []client.ComplianceRisk{
-		{ID: "k3", Key: "KRSK-03", Number: 3, Title: "Old", Owner: client.ComplianceRiskOwner{ID: "u1"}, Description: strPtr("Kalkan: R-07"),
+		{ID: "k3", Key: "KRSK-03", Number: 3, Title: "Old", Owner: client.ComplianceOwner{ID: "u1"}, Description: strPtr("Kalkan: R-07"),
 			Likelihood: 1, Impact: 1, Treatment: "REDUCTION", Status: "OPEN", Approval: "DRAFT",
 			Assets: []client.ComplianceAssetSummary{{ID: "a3", Key: "KAST-03"}}},
-		{ID: "k9", Key: "R-09", Number: 9, Title: "Made by hand", Owner: client.ComplianceRiskOwner{ID: "u1"},
+		{ID: "k9", Key: "R-09", Number: 9, Title: "Made by hand", Owner: client.ComplianceOwner{ID: "u1"},
 			Likelihood: 1, Impact: 1, Treatment: "REDUCTION", Status: "OPEN", Approval: "DRAFT"},
 	}
 	plan, err := ValidateRiskImport(rows, d)
@@ -399,7 +404,7 @@ func TestValidateRiskImportMatchesByNoteAndLinksKazanKeys(t *testing.T) {
 
 func TestValidateRiskImportGuardsAgainstDuplicateTitles(t *testing.T) {
 	d := riskData()
-	d.Risks = []client.ComplianceRisk{{ID: "k9", Key: "KRSK-09", Number: 9, Title: "Single source", Owner: client.ComplianceRiskOwner{ID: "u1"},
+	d.Risks = []client.ComplianceRisk{{ID: "k9", Key: "KRSK-09", Number: 9, Title: "Single source", Owner: client.ComplianceOwner{ID: "u1"},
 		Likelihood: 1, Impact: 1, Treatment: "REDUCTION", Status: "OPEN", Approval: "DRAFT",
 		Assets: []client.ComplianceAssetSummary{{ID: "a3", Key: "KAST-03"}}}}
 	rows := parseRisks(t, ""+
@@ -517,7 +522,7 @@ func TestValidateRiskImportResolvesOwners(t *testing.T) {
 
 	d := riskData()
 	d.Risks = []client.ComplianceRisk{{ID: "k1", Key: "KRSK-01", Number: 1, Title: "Single source",
-		Category: strPtr("Access"), Owner: client.ComplianceRiskOwner{ID: "u1"}, Description: strPtr("Kalkan: R-01"),
+		Category: strPtr("Access"), Owner: client.ComplianceOwner{ID: "u1"}, Description: strPtr("Kalkan: R-01"),
 		Likelihood: 1, Impact: 1, Treatment: "REDUCTION", Status: "OPEN", Approval: "DRAFT",
 		Assets: []client.ComplianceAssetSummary{{ID: "a3", Key: "KAST-03"}}}}
 	changed, err := ValidateRiskImport(rows[:1], d)
@@ -545,5 +550,61 @@ func TestParseRiskFileRefusesOwnerRoleAndMissingOwner(t *testing.T) {
 	rows, err := ParseRiskFile(strings.NewReader(header + strings.Replace(row, ",CISO,", ",ciso@example.com,", 1)))
 	if err != nil || rows[0].Input.Owner != "ciso@example.com" {
 		t.Errorf("owner_email: rows = %+v err %v", rows, err)
+	}
+}
+
+// An asset's owner column names a user by e-mail, case ignored, or by user id; a value no member
+// has refuses its row, and a changed owner makes an update.
+func TestValidateAssetImportResolvesOwners(t *testing.T) {
+	const ownerID = "0b6f5c2e-3a1d-4f7e-9c8b-2d4e6f8a0b1c"
+	rows := parseAssets(t, ""+
+		"BM-01,GitHub organization,Software,LEAD@Example.com,,High,High,High,,,,\n"+
+		"BM-02,Source code,Software,"+ownerID+",,High,High,High,,,,\n"+
+		"BM-03,Nobody,Software,nobody@example.com,,High,High,High,,,,\n"+
+		"BM-04,No owner,Software,,,High,High,High,,,,\n")
+	_, err := ValidateAssetImport(rows, nil, assetMembers())
+	var ie *ImportError
+	if !errors.As(err, &ie) || len(ie.Problems) != 2 ||
+		!strings.HasPrefix(ie.Problems[0], `line 4: BM-03: owner: no member of the organization matches "nobody@example.com"`) ||
+		!strings.HasPrefix(ie.Problems[1], "line 5: BM-04: owner is required") {
+		t.Fatalf("err = %v", err)
+	}
+
+	plan, err := ValidateAssetImport(rows[:2], nil, assetMembers())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.requests["BM-01"].OwnerID != "u2" || plan.requests["BM-02"].OwnerID != ownerID {
+		t.Errorf("owners = %q, %q", plan.requests["BM-01"].OwnerID, plan.requests["BM-02"].OwnerID)
+	}
+
+	existing := []client.ComplianceAsset{{ID: "a1", Key: "KAST-01", Number: 1, Name: "GitHub organization",
+		Category: "SOFTWARE", Owner: client.ComplianceOwner{ID: "u1"}, Confidentiality: "HIGH", Integrity: "HIGH",
+		Availability: "HIGH", Status: "ACTIVE", Description: strPtr("Kalkan: BM-01")}}
+	changed, err := ValidateAssetImport(rows[:1], existing, assetMembers())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if it := changed.Items[0]; it.Action != ActionUpdate || !reflect.DeepEqual(it.Changed, []string{"owner"}) {
+		t.Errorf("item = %+v", it)
+	}
+}
+
+// An asset file that names owners by role is refused rather than guessing a person from the role,
+// and a file without an owner column is refused before any row is checked.
+func TestParseAssetFileRefusesOwnerRoleAndMissingOwner(t *testing.T) {
+	row := "BM-01,GitHub organization,Software,CISO,,High,High,High,,,,\n"
+	header := strings.Replace(assetHeader, ",owner,", ",owner_role,", 1)
+	if _, err := ParseAssetFile(strings.NewReader(header + row)); !errors.Is(err, errAssetOwnerRoleColumn) {
+		t.Errorf("owner_role: err = %v", err)
+	}
+	header = strings.Replace(assetHeader, ",owner,", ",remark,", 1)
+	if _, err := ParseAssetFile(strings.NewReader(header + row)); !errors.Is(err, errAssetNoOwnerColumn) {
+		t.Errorf("no owner: err = %v", err)
+	}
+	header = strings.Replace(assetHeader, ",owner,", ",owner_id,", 1)
+	rows, err := ParseAssetFile(strings.NewReader(header + strings.Replace(row, ",CISO,", ",u1,", 1)))
+	if err != nil || rows[0].Input.Owner != "u1" {
+		t.Errorf("owner_id: rows = %+v err %v", rows, err)
 	}
 }

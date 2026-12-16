@@ -37,7 +37,7 @@ func UpdateRisk(c *client.Client, fields []apidocs.Field, arg string, given map[
 	if err != nil {
 		return client.ComplianceRisk{}, false, err
 	}
-	stored, err := withStoredOwnerID(current)
+	stored, err := withStoredOwnerID("risk", current.Raw, current.Owner.ID)
 	if err != nil {
 		return client.ComplianceRisk{}, false, err
 	}
@@ -58,25 +58,26 @@ func UpdateRisk(c *client.Client, fields []apidocs.Field, arg string, given map[
 	return updated, true, nil
 }
 
-// withStoredOwnerID is the risk detail as read with ownerId set to its owner's id: the detail
-// names the owner as a user object, while the update request takes the id, so an update that does
-// not change the owner sends the stored one back.
-func withStoredOwnerID(r client.ComplianceRisk) (json.RawMessage, error) {
-	values, err := storedValues("risk", r.Raw)
+// withStoredOwnerID is raw, the detail of a risk or an asset as read, with ownerId set to ownerID,
+// its owner's id: the detail names the owner as a user object, while the update request takes the
+// id, so an update that does not change the owner sends the stored one back. kind names the record
+// in errors.
+func withStoredOwnerID(kind string, raw json.RawMessage, ownerID string) (json.RawMessage, error) {
+	values, err := storedValues(kind, raw)
 	if err != nil {
 		return nil, err
 	}
-	if _, ok := values[ownerIDField]; ok || r.Owner.ID == "" {
-		return r.Raw, nil
+	if _, ok := values[ownerIDField]; ok || ownerID == "" {
+		return raw, nil
 	}
-	id, err := json.Marshal(r.Owner.ID)
+	id, err := json.Marshal(ownerID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to encode the owner id: %w", err)
 	}
 	values[ownerIDField] = id
-	raw, err := json.Marshal(values)
+	merged, err := json.Marshal(values)
 	if err != nil {
-		return nil, fmt.Errorf("failed to encode the stored risk: %w", err)
+		return nil, fmt.Errorf("failed to encode the stored %s: %w", kind, err)
 	}
-	return raw, nil
+	return merged, nil
 }

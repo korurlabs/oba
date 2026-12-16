@@ -26,8 +26,8 @@ type ComplianceRiskReviewer struct {
 	LastName  string `json:"lastName"`
 }
 
-// ComplianceRiskOwner is the user who owns a risk.
-type ComplianceRiskOwner struct {
+// ComplianceOwner is the user who owns a risk or an asset, a member of the organization.
+type ComplianceOwner struct {
 	ID        string `json:"id"`
 	FirstName string `json:"firstName"`
 	LastName  string `json:"lastName"`
@@ -64,7 +64,7 @@ type ComplianceRisk struct {
 	Title                   string                        `json:"title"`
 	Category                *string                       `json:"category"`
 	Description             *string                       `json:"description"`
-	Owner                   ComplianceRiskOwner           `json:"owner"`
+	Owner                   ComplianceOwner               `json:"owner"`
 	OwnerPositions          []string                      `json:"ownerPositions"`
 	Likelihood              int                           `json:"likelihood"`
 	Impact                  int                           `json:"impact"`

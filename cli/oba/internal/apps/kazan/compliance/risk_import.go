@@ -183,20 +183,20 @@ type RiskImportData struct {
 	Members         []client.Member
 }
 
-// riskOwners resolves the owners of a risk file, each distinct value once: a user id is used as
-// it is, as the API judges it; an e-mail is matched, case ignored, against the members.
-type riskOwners struct {
+// importOwners resolves the owners of a risk or an asset file, each distinct value once: a user id
+// is used as it is, as the API judges it; an e-mail is matched, case ignored, against the members.
+type importOwners struct {
 	members []client.Member
 	ids     map[string]string
 	errs    map[string]error
 }
 
-func newRiskOwners(members []client.Member) *riskOwners {
-	return &riskOwners{members: members, ids: map[string]string{}, errs: map[string]error{}}
+func newImportOwners(members []client.Member) *importOwners {
+	return &importOwners{members: members, ids: map[string]string{}, errs: map[string]error{}}
 }
 
 // resolve returns the user id ref names, or the problem with it.
-func (o *riskOwners) resolve(ref string) (string, error) {
+func (o *importOwners) resolve(ref string) (string, error) {
 	key := strings.ToLower(strings.TrimSpace(ref))
 	if id, ok := o.ids[key]; ok {
 		return id, nil
@@ -237,7 +237,7 @@ func ValidateRiskImport(rows []RiskRow, d RiskImportData) (RiskImportPlan, error
 		titles.add(r.Title, r.Key)
 	}
 	assetLinks := newAssetLinkMap(d.Assets)
-	owners := newRiskOwners(d.Members)
+	owners := newImportOwners(d.Members)
 	controlByKey := map[string]client.ComplianceControlListItem{}
 	for _, ct := range d.Controls {
 		controlByKey[strings.ToUpper(ct.Key)] = ct
@@ -458,6 +458,17 @@ func riskChanges(have, want client.ComplianceRiskRequest) []string {
 	return changed
 }
 
+// ownerMembers reads the organization's members on lookup when one of the owners of an import file
+// is an e-mail, which only the members resolve, and nil when every owner is a user id or blank.
+func ownerMembers(lookup *client.Client, owners []string) ([]client.Member, error) {
+	for _, owner := range owners {
+		if owner = strings.TrimSpace(owner); owner != "" && !userinput.IsID(owner) {
+			return lookup.ListMembers()
+		}
+	}
+	return nil, nil
+}
+
 // LoadRiskImport reads, out of --json, the risks, the assets and the controls of the organization
 // once each, its members once when an owner of the file is not a user id, and every vulnerability
 // the file names through the exact key filter, and validates rows against them. The controls are
@@ -479,15 +490,13 @@ func LoadRiskImport(c *client.Client, rows []RiskRow) (RiskImportPlan, error) {
 			return RiskImportPlan{}, err
 		}
 	}
-	var members []client.Member
-	for _, row := range rows {
-		if owner := strings.TrimSpace(row.Input.Owner); owner != "" && !userinput.IsID(owner) {
-			members, err = lookup.ListMembers()
-			if err != nil {
-				return RiskImportPlan{}, err
-			}
-			break
-		}
+	owners := make([]string, len(rows))
+	for i, row := range rows {
+		owners[i] = row.Input.Owner
+	}
+	members, err := ownerMembers(lookup, owners)
+	if err != nil {
+		return RiskImportPlan{}, err
 	}
 	vulns := map[string]client.Vulnerability{}
 	for _, row := range rows {
