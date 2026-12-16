@@ -66,4 +66,8 @@ public final class SecurityLogConstant {
     public static final String OUTCOME_SIGNATURE_MISSING = "REJECTED_SIGNATURE_MISSING";
     public static final String OUTCOME_BODY_TOO_LARGE = "REJECTED_BODY_TOO_LARGE";
     public static final String OUTCOME_SIGNATURE_MISMATCH = "REJECTED_SIGNATURE_MISMATCH";
+
+    // --- Multipart size filter: method, path, declared length and limit; nothing of the body ---
+    public static final String MULTIPART_TOO_LARGE = "Multipart body of {} {} refused: declared {} bytes, limit {} bytes";
+    public static final String MULTIPART_ERROR_WRITE_FAILED = "Writing the multipart size refusal failed: {} {}";
 }
