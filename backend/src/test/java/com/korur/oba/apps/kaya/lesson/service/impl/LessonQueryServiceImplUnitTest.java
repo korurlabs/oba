@@ -2,6 +2,7 @@ package com.korur.oba.apps.kaya.lesson.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -25,7 +26,9 @@ import java.lang.reflect.Method;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
@@ -46,6 +49,13 @@ import com.korur.oba.apps.kaya.lesson.dto.projection.LessonDeliveryStateProjecti
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonDeliveryQueryRequest;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonQueryRequest;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonDeliveryResponse;
+import com.korur.oba.apps.kaya.lesson.dto.response.LessonDetailResponse;
+import com.korur.oba.apps.kaya.lesson.dto.response.LessonListResponse;
+import com.korur.oba.apps.kaya.lesson.dto.response.embedded.LessonEvidenceResponse;
+import com.korur.oba.apps.kaya.lesson.entity.Lesson;
+import com.korur.oba.apps.kaya.lesson.entity.LessonEvidence;
+import com.korur.oba.apps.kaya.lesson.enums.LessonEvidenceKind;
+import com.korur.oba.apps.kaya.lesson.enums.LessonEvidenceSource;
 import com.korur.oba.apps.kaya.lesson.enums.LessonStatus;
 import com.korur.oba.apps.kaya.lesson.helper.LessonDeliveryRateLimiter;
 import com.korur.oba.apps.kaya.lesson.helper.LessonEtagHelper;
@@ -54,7 +64,11 @@ import com.korur.oba.apps.kaya.lesson.repository.LessonEvidenceRepository;
 import com.korur.oba.apps.kaya.lesson.repository.LessonRepository;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
+import com.korur.oba.apps.kaya.session.dto.internal.SessionReaderInternal;
+import com.korur.oba.apps.kaya.session.entity.Session;
 import com.korur.oba.apps.kaya.session.service.SessionQueryService;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.dojo.dto.SortResolver;
 
 import static com.korur.oba.apps.kaya.lesson.mock_data.LessonDeliveryMocks.row;
@@ -63,6 +77,7 @@ import static com.korur.oba.apps.kaya.lesson.mock_data.LessonDeliveryMocks.state
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -722,6 +737,306 @@ class LessonQueryServiceImplUnitTest {
             Transactional transactional = method.getAnnotation(Transactional.class);
             assertTrue(transactional != null, method.getName() + " has a transaction of its own");
             return transactional;
+        }
+    }
+
+    @Nested
+    @DisplayName("Session data below ADMIN")
+    class SessionVisibility {
+
+        private final UUID organizationId = UUID.randomUUID();
+        private final User member = User.builder().id(UUID.randomUUID()).build();
+        private final UUID ownedAgentId = UUID.randomUUID();
+        private final UUID colleagueId = UUID.randomUUID();
+        private final SessionReaderInternal memberReader =
+                new SessionReaderInternal(false, Set.of(member.getId(), ownedAgentId));
+        private final SessionReaderInternal adminReader = new SessionReaderInternal(true, Set.of(UUID.randomUUID()));
+
+        private Lesson lessonOf(UUID userId, String claudeSessionId) {
+            return Lesson.builder().id(UUID.randomUUID()).title("Rule").body("Body").organizationId(organizationId)
+                    .userId(userId).claudeSessionId(claudeSessionId).status(LessonStatus.APPROVED).build();
+        }
+
+        private Session sessionOf(UUID userId, String sessionId) {
+            return Session.builder().id(UUID.randomUUID()).sessionId(sessionId).userId(userId).build();
+        }
+
+        private LessonEvidence evidenceOf(UUID userId, LessonEvidenceSource source, String claudeSessionId) {
+            return LessonEvidence.builder().id(UUID.randomUUID()).lessonId(UUID.randomUUID()).userId(userId)
+                    .kind(LessonEvidenceKind.RECURRENCE).source(source).url("https://example.com/e").excerpt("Excerpt")
+                    .claudeSessionId(claudeSessionId).build();
+        }
+
+        private void givenReader(SessionReaderInternal reader, OrganizationMemberRole role) {
+            when(sessionQueryService.getReader(member, organizationId)).thenReturn(reader);
+            when(organizationAccessQueryService.verifyTenantAccess(member, organizationId))
+                    .thenReturn(OrganizationMember.builder().role(role).build());
+        }
+
+        private void givenKnownSession(String sessionId, Session session) {
+            when(sessionQueryService.findEntityBySessionId(organizationId, sessionId)).thenReturn(Optional.of(session));
+        }
+
+        private LessonDetailResponse detailOf(Lesson lesson, List<LessonEvidence> evidence) {
+            when(lessonRepository.findByIdAndOrganizationId(lesson.getId(), organizationId)).thenReturn(Optional.of(lesson));
+            when(lessonEvidenceRepository.findTop50ByLessonIdOrderByCreatedAtDescIdDesc(lesson.getId())).thenReturn(evidence);
+            return service.getLesson(member, organizationId, lesson.getId());
+        }
+
+        private Page<LessonListResponse> listOf(Lesson lesson, Session session) {
+            when(lessonRepository.findAll(any(Specification.class), any(Pageable.class)))
+                    .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(lesson)));
+            when(sessionQueryService.findEntitiesBySessionIds(eq(organizationId), any()))
+                    .thenReturn(session == null ? Map.of() : Map.of(session.getSessionId(), session));
+            return service.listLessons(member, organizationId, new LessonQueryRequest());
+        }
+
+        @Nested
+        @DisplayName("getLesson")
+        class GetLesson {
+
+            @Test
+            @DisplayName("A member does not see the session of a colleague's lesson")
+            void colleaguesSession_isHiddenFromAMember() {
+                // Arrange
+                givenReader(memberReader, OrganizationMemberRole.MEMBER);
+                Lesson lesson = lessonOf(colleagueId, "claude-1");
+                givenKnownSession("claude-1", sessionOf(colleagueId, "claude-1"));
+
+                // Act
+                LessonDetailResponse response = detailOf(lesson, List.of());
+
+                // Assert
+                assertNull(response.session());
+                assertNull(response.claudeSessionId());
+            }
+
+            @Test
+            @DisplayName("A member sees the session of their own lesson")
+            void ownSession_isShownToAMember() {
+                // Arrange
+                givenReader(memberReader, OrganizationMemberRole.MEMBER);
+                Lesson lesson = lessonOf(member.getId(), "claude-2");
+                givenKnownSession("claude-2", sessionOf(member.getId(), "claude-2"));
+
+                // Act
+                LessonDetailResponse response = detailOf(lesson, List.of());
+
+                // Assert
+                assertNotNull(response.session());
+                assertEquals("claude-2", response.session().sessionId());
+                assertEquals("claude-2", response.claudeSessionId());
+            }
+
+            @Test
+            @DisplayName("A member sees the session of an agent they own")
+            void ownedAgentsSession_isShownToAMember() {
+                // Arrange
+                givenReader(memberReader, OrganizationMemberRole.MEMBER);
+                Lesson lesson = lessonOf(ownedAgentId, "claude-3");
+                givenKnownSession("claude-3", sessionOf(ownedAgentId, "claude-3"));
+
+                // Act
+                LessonDetailResponse response = detailOf(lesson, List.of());
+
+                // Assert
+                assertNotNull(response.session());
+                assertEquals("claude-3", response.claudeSessionId());
+            }
+
+            @Test
+            @DisplayName("A session Kaya does not know follows the lesson's author")
+            void unknownSession_followsTheLessonsAuthor() {
+                // Arrange
+                givenReader(memberReader, OrganizationMemberRole.MEMBER);
+                Lesson colleaguesLesson = lessonOf(colleagueId, "claude-4");
+                Lesson ownLesson = lessonOf(member.getId(), "claude-5");
+                when(sessionQueryService.findEntityBySessionId(organizationId, "claude-4")).thenReturn(Optional.empty());
+                when(sessionQueryService.findEntityBySessionId(organizationId, "claude-5")).thenReturn(Optional.empty());
+
+                // Act
+                LessonDetailResponse colleagues = detailOf(colleaguesLesson, List.of());
+                LessonDetailResponse own = detailOf(ownLesson, List.of());
+
+                // Assert
+                assertNull(colleagues.claudeSessionId());
+                assertEquals("claude-5", own.claudeSessionId());
+                assertNull(own.session());
+            }
+
+            @Test
+            @DisplayName("An ADMIN or OWNER sees the session of every lesson")
+            void adminReader_seesEverySession() {
+                // Arrange
+                givenReader(adminReader, OrganizationMemberRole.ADMIN);
+                Lesson lesson = lessonOf(colleagueId, "claude-6");
+                givenKnownSession("claude-6", sessionOf(colleagueId, "claude-6"));
+
+                // Act
+                LessonDetailResponse response = detailOf(lesson, List.of());
+
+                // Assert
+                assertNotNull(response.session());
+                assertEquals("claude-6", response.claudeSessionId());
+            }
+
+            @Test
+            @DisplayName("A member loses a colleague's HUMAN_CORRECTION items and the session ids of the other items")
+            void colleaguesEvidence_hidesHumanCorrectionsAndSessionIds() {
+                // Arrange
+                givenReader(memberReader, OrganizationMemberRole.MEMBER);
+                Lesson lesson = lessonOf(member.getId(), null);
+                LessonEvidence colleaguesCorrection = evidenceOf(colleagueId, LessonEvidenceSource.HUMAN_CORRECTION, "claude-7");
+                LessonEvidence colleaguesReview = evidenceOf(colleagueId, LessonEvidenceSource.PR_REVIEW, "claude-8");
+                LessonEvidence ownCorrection = evidenceOf(member.getId(), LessonEvidenceSource.HUMAN_CORRECTION, "claude-9");
+                LessonEvidence agentsCorrection = evidenceOf(ownedAgentId, LessonEvidenceSource.HUMAN_CORRECTION, "claude-10");
+
+                // Act
+                LessonDetailResponse response = detailOf(lesson,
+                        List.of(colleaguesCorrection, colleaguesReview, ownCorrection, agentsCorrection));
+
+                // Assert
+                List<LessonEvidenceResponse> evidence = response.evidence();
+                assertEquals(3, evidence.size());
+                assertEquals(colleaguesReview.getId(), evidence.get(0).id());
+                assertNull(evidence.get(0).claudeSessionId());
+                assertEquals("claude-9", evidence.get(1).claudeSessionId());
+                assertEquals("claude-10", evidence.get(2).claudeSessionId());
+            }
+
+            @Test
+            @DisplayName("An ADMIN or OWNER sees every evidence item with its session id")
+            void adminReader_seesEveryEvidenceItem() {
+                // Arrange
+                givenReader(adminReader, OrganizationMemberRole.OWNER);
+                Lesson lesson = lessonOf(colleagueId, null);
+                LessonEvidence correction = evidenceOf(colleagueId, LessonEvidenceSource.HUMAN_CORRECTION, "claude-11");
+
+                // Act
+                LessonDetailResponse response = detailOf(lesson, List.of(correction));
+
+                // Assert
+                assertEquals(1, response.evidence().size());
+                assertEquals("claude-11", response.evidence().get(0).claudeSessionId());
+            }
+        }
+
+        @Nested
+        @DisplayName("listLessons")
+        class ListLessons {
+
+            @Test
+            @DisplayName("A member does not see the session of a colleague's lesson in the list")
+            void colleaguesSession_isHiddenInTheList() {
+                // Arrange
+                givenReader(memberReader, OrganizationMemberRole.MEMBER);
+                Lesson lesson = lessonOf(colleagueId, "claude-12");
+
+                // Act
+                LessonListResponse row = listOf(lesson, sessionOf(colleagueId, "claude-12")).getContent().get(0);
+
+                // Assert
+                assertNull(row.session());
+                assertNull(row.claudeSessionId());
+            }
+
+            @Test
+            @DisplayName("A member sees their own session and an owned agent's in the list")
+            void ownAndOwnedAgentsSessions_areShownInTheList() {
+                // Arrange
+                givenReader(memberReader, OrganizationMemberRole.MEMBER);
+                Lesson lesson = lessonOf(ownedAgentId, "claude-13");
+
+                // Act
+                LessonListResponse row = listOf(lesson, sessionOf(ownedAgentId, "claude-13")).getContent().get(0);
+
+                // Assert
+                assertNotNull(row.session());
+                assertEquals("claude-13", row.claudeSessionId());
+            }
+
+            @Test
+            @DisplayName("An ADMIN or OWNER sees every session in the list")
+            void adminReader_seesEverySessionInTheList() {
+                // Arrange
+                givenReader(adminReader, OrganizationMemberRole.ADMIN);
+                Lesson lesson = lessonOf(colleagueId, "claude-14");
+
+                // Act
+                LessonListResponse row = listOf(lesson, sessionOf(colleagueId, "claude-14")).getContent().get(0);
+
+                // Assert
+                assertNotNull(row.session());
+                assertEquals("claude-14", row.claudeSessionId());
+            }
+
+            @Test
+            @DisplayName("A member filtering by a colleague's session gets an empty page without a lesson query")
+            void sessionFilterOfAColleague_givesAnEmptyPage() {
+                // Arrange
+                givenReader(memberReader, OrganizationMemberRole.MEMBER);
+                givenKnownSession("claude-15", sessionOf(colleagueId, "claude-15"));
+                LessonQueryRequest request = new LessonQueryRequest();
+                request.setSessionId("claude-15");
+
+                // Act
+                Page<LessonListResponse> page = service.listLessons(member, organizationId, request);
+
+                // Assert
+                assertEquals(0, page.getTotalElements());
+                verify(lessonRepository, never()).findAll(any(Specification.class), any(Pageable.class));
+            }
+
+            @Test
+            @DisplayName("A member filtering by an unknown session gets an empty page without a lesson query")
+            void sessionFilterOfAnUnknownSession_givesAnEmptyPage() {
+                // Arrange
+                givenReader(memberReader, OrganizationMemberRole.MEMBER);
+                when(sessionQueryService.findEntityBySessionId(organizationId, "claude-16")).thenReturn(Optional.empty());
+                LessonQueryRequest request = new LessonQueryRequest();
+                request.setSessionId("claude-16");
+
+                // Act
+                Page<LessonListResponse> page = service.listLessons(member, organizationId, request);
+
+                // Assert
+                assertEquals(0, page.getTotalElements());
+                verify(lessonRepository, never()).findAll(any(Specification.class), any(Pageable.class));
+            }
+
+            @Test
+            @DisplayName("A member filtering by their own or an owned agent's session gets the lessons")
+            void sessionFilterOfAReadableSession_queriesLessons() {
+                // Arrange
+                givenReader(memberReader, OrganizationMemberRole.MEMBER);
+                givenKnownSession("claude-17", sessionOf(ownedAgentId, "claude-17"));
+                when(lessonRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(Page.empty());
+                LessonQueryRequest request = new LessonQueryRequest();
+                request.setSessionId("claude-17");
+
+                // Act
+                service.listLessons(member, organizationId, request);
+
+                // Assert
+                verify(lessonRepository).findAll(any(Specification.class), any(Pageable.class));
+            }
+
+            @Test
+            @DisplayName("An ADMIN or OWNER filters by any session id, known or not, without a session lookup")
+            void sessionFilterOfAnAdmin_isNotChecked() {
+                // Arrange
+                givenReader(adminReader, OrganizationMemberRole.ADMIN);
+                when(lessonRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(Page.empty());
+                LessonQueryRequest request = new LessonQueryRequest();
+                request.setSessionId("claude-18");
+
+                // Act
+                service.listLessons(member, organizationId, request);
+
+                // Assert
+                verify(lessonRepository).findAll(any(Specification.class), any(Pageable.class));
+                verify(sessionQueryService, never()).findEntityBySessionId(any(), any());
+            }
         }
     }
 }

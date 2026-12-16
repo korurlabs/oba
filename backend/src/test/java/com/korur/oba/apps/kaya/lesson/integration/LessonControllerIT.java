@@ -581,6 +581,117 @@ class LessonControllerIT extends AbstractLessonIT {
         }
     }
 
+    @Nested
+    class SessionVisibility {
+
+        /** A lesson Ada recorded in her own known session, plus a HUMAN_CORRECTION and a PR_REVIEW of hers as evidence. */
+        private record AdasLesson(String lessonId, String session) {
+        }
+
+        private AdasLesson adasLessonWithEvidence(Fixture fixture) throws Exception {
+            String session = ingestSession(fixture.adaMachine(), fixture.remote(), 1);
+            String lessonId = read(addFromCheckout(fixture.adaMachine().token(),
+                    checkoutLessonWithSession(fixture, "Ada's rule", session))
+                    .andExpect(status().isCreated()).andReturn(), "$.data.id");
+            insertEvidence(fixture, lessonId, "HUMAN_CORRECTION", session);
+            insertEvidence(fixture, lessonId, "PR_REVIEW", session);
+            return new AdasLesson(lessonId, session);
+        }
+
+        private void insertEvidence(Fixture fixture, String lessonId, String source, String session) {
+            jdbcTemplate.update("""
+                    INSERT INTO kaya.lesson_evidence (lesson_id, user_id, kind, source, url, excerpt, claude_session_id)
+                    VALUES (?::uuid, ?, 'RECURRENCE'::lesson_lesson_evidence_kind_enum,
+                            ?::lesson_lesson_evidence_source_enum, 'https://example.com/e', ?, ?)
+                    """, lessonId, fixture.ada().user().getId(), source, "Excerpt of " + source, session);
+        }
+
+        @Test
+        void getLesson_ofAColleague_hidesSessionAndHumanCorrectionsFromAMember() throws Exception {
+            Fixture fixture = newFixture();
+            AdasLesson lesson = adasLessonWithEvidence(fixture);
+
+            mockMvc.perform(in(fixture.tenant(), get(LESSONS + "/" + lesson.lessonId()), fixture.bo().jwt(), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.title").value("Ada's rule"))
+                    .andExpect(jsonPath("$.data.session").doesNotExist())
+                    .andExpect(jsonPath("$.data.claudeSessionId").doesNotExist())
+                    .andExpect(jsonPath("$.data.evidence.length()").value(1))
+                    .andExpect(jsonPath("$.data.evidence[0].source").value("PR_REVIEW"))
+                    .andExpect(jsonPath("$.data.evidence[0].claudeSessionId").doesNotExist())
+                    .andExpect(jsonPath("$.data.recurrences").value(2));
+        }
+
+        @Test
+        void getLesson_ownAndForAdminOrOwner_showsSessionAndEveryEvidenceItem() throws Exception {
+            Fixture fixture = newFixture();
+            AdasLesson lesson = adasLessonWithEvidence(fixture);
+
+            for (RequestPostProcessor viewer : new RequestPostProcessor[] {fixture.ada().jwt(), fixture.adminJwt(),
+                    fixture.ownerJwt()}) {
+                mockMvc.perform(in(fixture.tenant(), get(LESSONS + "/" + lesson.lessonId()), viewer, null))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.session.sessionId").value(lesson.session()))
+                        .andExpect(jsonPath("$.data.claudeSessionId").value(lesson.session()))
+                        .andExpect(jsonPath("$.data.evidence.length()").value(2))
+                        .andExpect(jsonPath("$.data.evidence[0].claudeSessionId").value(lesson.session()));
+            }
+        }
+
+        @Test
+        void getLessons_ofAColleague_hidesTheSessionFromAMemberButNotFromAnAdmin() throws Exception {
+            Fixture fixture = newFixture();
+            AdasLesson lesson = adasLessonWithEvidence(fixture);
+
+            mockMvc.perform(in(fixture.tenant(), get(LESSONS).param("search", "Ada's rule"), fixture.bo().jwt(), null))
+                    .andExpect(jsonPath("$.data.length()").value(1))
+                    .andExpect(jsonPath("$.data[0].session").doesNotExist())
+                    .andExpect(jsonPath("$.data[0].claudeSessionId").doesNotExist());
+            mockMvc.perform(in(fixture.tenant(), get(LESSONS).param("search", "Ada's rule"), fixture.adminJwt(), null))
+                    .andExpect(jsonPath("$.data[0].session.sessionId").value(lesson.session()))
+                    .andExpect(jsonPath("$.data[0].claudeSessionId").value(lesson.session()));
+        }
+
+        @Test
+        void getLessons_sessionFilterOfAColleagueOrAnUnknownSession_isEmptyForAMemberOnly() throws Exception {
+            Fixture fixture = newFixture();
+            AdasLesson lesson = adasLessonWithEvidence(fixture);
+
+            mockMvc.perform(in(fixture.tenant(), get(LESSONS).param("sessionId", lesson.session()), fixture.bo().jwt(), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(0));
+            mockMvc.perform(in(fixture.tenant(), get(LESSONS).param("sessionId", sessionId()), fixture.bo().jwt(), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(0));
+            mockMvc.perform(in(fixture.tenant(), get(LESSONS).param("sessionId", lesson.session()), fixture.ada().jwt(), null))
+                    .andExpect(jsonPath("$.data.length()").value(1));
+            mockMvc.perform(in(fixture.tenant(), get(LESSONS).param("sessionId", lesson.session()), fixture.adminJwt(), null))
+                    .andExpect(jsonPath("$.data.length()").value(1));
+            mockMvc.perform(in(fixture.tenant(), get(LESSONS).param("sessionId", lesson.session()), fixture.ownerJwt(), null))
+                    .andExpect(jsonPath("$.data.length()").value(1));
+        }
+
+        @Test
+        void getLessons_sessionOfAnOwnedAgent_isVisibleToItsOwnerOnly() throws Exception {
+            Fixture fixture = newFixture();
+            Tenant tenant = fixture.tenant();
+            String agentId = createAgent(tenant, "agent " + uniqueSuffix(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "KAYA");
+            jdbcTemplate.update("UPDATE shrine.users SET agent_owner_user_id = ? WHERE id = ?::uuid",
+                    fixture.bo().user().getId(), agentId);
+            Machine agentMachine = registerMachineForUser(tenant, agentId, "cloud");
+            String session = ingestSession(agentMachine, fixture.remote(), 1);
+            addFromCheckout(agentMachine.token(), checkoutLessonWithSession(fixture, "Agent rule", session))
+                    .andExpect(status().isCreated());
+
+            mockMvc.perform(in(tenant, get(LESSONS).param("sessionId", session), fixture.bo().jwt(), null))
+                    .andExpect(jsonPath("$.data.length()").value(1))
+                    .andExpect(jsonPath("$.data[0].session.sessionId").value(session))
+                    .andExpect(jsonPath("$.data[0].claudeSessionId").value(session));
+            mockMvc.perform(in(tenant, get(LESSONS).param("sessionId", session), fixture.ada().jwt(), null))
+                    .andExpect(jsonPath("$.data.length()").value(0));
+        }
+    }
+
     private Map<String, Object> checkoutLessonWithSession(Fixture fixture, String title, String claudeSessionId) {
         Map<String, Object> body = checkoutLesson(fixture.remote(), title, false);
         body.put("claudeSessionId", claudeSessionId);
