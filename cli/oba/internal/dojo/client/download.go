@@ -25,11 +25,7 @@ var downloadClient = &http.Client{Timeout: downloadTimeout, Transport: httplog.T
 // Download reads the file at a signed URL the API returned, such as a template's htmlUrl or
 // pdfUrl, without any credential of the session.
 func Download(signedURL string) ([]byte, error) {
-	host := signedURL
-	if parsed, err := url.Parse(signedURL); err == nil {
-		// The query holds the signature; it is left out of every message.
-		host = parsed.Scheme + "://" + parsed.Host + parsed.Path
-	}
+	host := redactedHost(signedURL)
 	resp, err := downloadClient.Get(signedURL)
 	if err != nil {
 		return nil, fmt.Errorf("failed to download %s: %w", host, redactURLError(err))
@@ -48,6 +44,14 @@ func Download(signedURL string) ([]byte, error) {
 	return data, nil
 }
 
+// redactedHost names a signed URL in messages without its query, which holds the signature.
+func redactedHost(signedURL string) string {
+	if parsed, err := url.Parse(signedURL); err == nil {
+		return parsed.Scheme + "://" + parsed.Host + parsed.Path
+	}
+	return signedURL
+}
+
 // redactURLError drops the URL, and with it the signature, from a transport error.
 func redactURLError(err error) error {
 	var urlErr *url.Error
@@ -55,4 +59,25 @@ func redactURLError(err error) error {
 		return urlErr.Err
 	}
 	return err
+}
+
+// fileDownloadClient fetches a document file, which may be far larger than a template's files.
+var fileDownloadClient = &http.Client{Timeout: fileTransferTimeout, Transport: httplog.Transport}
+
+// DownloadTo streams the file at a signed URL into w, without any credential of the session and
+// without holding the file in memory.
+func DownloadTo(signedURL string, w io.Writer) error {
+	host := redactedHost(signedURL)
+	resp, err := fileDownloadClient.Get(signedURL)
+	if err != nil {
+		return fmt.Errorf("failed to download %s: %w", host, redactURLError(err))
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("failed to download %s: %s", host, resp.Status)
+	}
+	if _, err := io.Copy(w, resp.Body); err != nil {
+		return fmt.Errorf("failed to read %s: %w", host, redactURLError(err))
+	}
+	return nil
 }
