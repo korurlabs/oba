@@ -41,7 +41,6 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
-import com.korur.oba.apps.kaya.identity.service.OrganizationAccessQueryService;
 import com.korur.oba.apps.kaya.lesson.constant.LessonConstant;
 import com.korur.oba.apps.kaya.lesson.dto.derived.LessonDelivery;
 import com.korur.oba.apps.kaya.lesson.dto.projection.LessonDeliveryProjection;
@@ -67,8 +66,6 @@ import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.session.dto.internal.SessionReaderInternal;
 import com.korur.oba.apps.kaya.session.entity.Session;
 import com.korur.oba.apps.kaya.session.service.SessionQueryService;
-import com.korur.oba.shrine.organization.entity.OrganizationMember;
-import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.dojo.dto.SortResolver;
 
 import static com.korur.oba.apps.kaya.lesson.mock_data.LessonDeliveryMocks.row;
@@ -109,8 +106,6 @@ class LessonQueryServiceImplUnitTest {
     @Mock
     private RepositoryQueryService repositoryQueryService;
     @Mock
-    private OrganizationAccessQueryService organizationAccessQueryService;
-    @Mock
     private UserAccessHelper userAccessHelper;
     @Mock
     private LessonDeliveryRateLimiter lessonDeliveryRateLimiter;
@@ -124,7 +119,7 @@ class LessonQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new LessonQueryServiceImpl(lessonRepository, lessonEvidenceRepository, sessionQueryService,
-                kayaUserQueryService, repositoryQueryService, organizationAccessQueryService, userAccessHelper,
+                kayaUserQueryService, repositoryQueryService, userAccessHelper,
                 lessonDeliveryRateLimiter, new LessonMapperImpl(), loggingService, new SortResolver(new LoggingService()));
         // Every read is within the budgets unless a test says otherwise; a read refused before the
         // charge never asks.
@@ -767,10 +762,8 @@ class LessonQueryServiceImplUnitTest {
                     .claudeSessionId(claudeSessionId).build();
         }
 
-        private void givenReader(SessionReaderInternal reader, OrganizationMemberRole role) {
+        private void givenReader(SessionReaderInternal reader) {
             when(sessionQueryService.getReader(member, organizationId)).thenReturn(reader);
-            when(organizationAccessQueryService.verifyTenantAccess(member, organizationId))
-                    .thenReturn(OrganizationMember.builder().role(role).build());
         }
 
         private void givenKnownSession(String sessionId, Session session) {
@@ -799,7 +792,7 @@ class LessonQueryServiceImplUnitTest {
             @DisplayName("A member does not see the session of a colleague's lesson")
             void colleaguesSession_isHiddenFromAMember() {
                 // Arrange
-                givenReader(memberReader, OrganizationMemberRole.MEMBER);
+                givenReader(memberReader);
                 Lesson lesson = lessonOf(colleagueId, "claude-1");
                 givenKnownSession("claude-1", sessionOf(colleagueId, "claude-1"));
 
@@ -815,7 +808,7 @@ class LessonQueryServiceImplUnitTest {
             @DisplayName("A member sees the session of their own lesson")
             void ownSession_isShownToAMember() {
                 // Arrange
-                givenReader(memberReader, OrganizationMemberRole.MEMBER);
+                givenReader(memberReader);
                 Lesson lesson = lessonOf(member.getId(), "claude-2");
                 givenKnownSession("claude-2", sessionOf(member.getId(), "claude-2"));
 
@@ -832,7 +825,7 @@ class LessonQueryServiceImplUnitTest {
             @DisplayName("A member sees the session of an agent they own")
             void ownedAgentsSession_isShownToAMember() {
                 // Arrange
-                givenReader(memberReader, OrganizationMemberRole.MEMBER);
+                givenReader(memberReader);
                 Lesson lesson = lessonOf(ownedAgentId, "claude-3");
                 givenKnownSession("claude-3", sessionOf(ownedAgentId, "claude-3"));
 
@@ -848,7 +841,7 @@ class LessonQueryServiceImplUnitTest {
             @DisplayName("A session Kaya does not know follows the lesson's author")
             void unknownSession_followsTheLessonsAuthor() {
                 // Arrange
-                givenReader(memberReader, OrganizationMemberRole.MEMBER);
+                givenReader(memberReader);
                 Lesson colleaguesLesson = lessonOf(colleagueId, "claude-4");
                 Lesson ownLesson = lessonOf(member.getId(), "claude-5");
                 when(sessionQueryService.findEntityBySessionId(organizationId, "claude-4")).thenReturn(Optional.empty());
@@ -868,7 +861,7 @@ class LessonQueryServiceImplUnitTest {
             @DisplayName("An ADMIN or OWNER sees the session of every lesson")
             void adminReader_seesEverySession() {
                 // Arrange
-                givenReader(adminReader, OrganizationMemberRole.ADMIN);
+                givenReader(adminReader);
                 Lesson lesson = lessonOf(colleagueId, "claude-6");
                 givenKnownSession("claude-6", sessionOf(colleagueId, "claude-6"));
 
@@ -884,7 +877,7 @@ class LessonQueryServiceImplUnitTest {
             @DisplayName("A member loses a colleague's HUMAN_CORRECTION items and the session ids of the other items")
             void colleaguesEvidence_hidesHumanCorrectionsAndSessionIds() {
                 // Arrange
-                givenReader(memberReader, OrganizationMemberRole.MEMBER);
+                givenReader(memberReader);
                 Lesson lesson = lessonOf(member.getId(), null);
                 LessonEvidence colleaguesCorrection = evidenceOf(colleagueId, LessonEvidenceSource.HUMAN_CORRECTION, "claude-7");
                 LessonEvidence colleaguesReview = evidenceOf(colleagueId, LessonEvidenceSource.PR_REVIEW, "claude-8");
@@ -908,7 +901,7 @@ class LessonQueryServiceImplUnitTest {
             @DisplayName("An ADMIN or OWNER sees every evidence item with its session id")
             void adminReader_seesEveryEvidenceItem() {
                 // Arrange
-                givenReader(adminReader, OrganizationMemberRole.OWNER);
+                givenReader(adminReader);
                 Lesson lesson = lessonOf(colleagueId, null);
                 LessonEvidence correction = evidenceOf(colleagueId, LessonEvidenceSource.HUMAN_CORRECTION, "claude-11");
 
@@ -929,7 +922,7 @@ class LessonQueryServiceImplUnitTest {
             @DisplayName("A member does not see the session of a colleague's lesson in the list")
             void colleaguesSession_isHiddenInTheList() {
                 // Arrange
-                givenReader(memberReader, OrganizationMemberRole.MEMBER);
+                givenReader(memberReader);
                 Lesson lesson = lessonOf(colleagueId, "claude-12");
 
                 // Act
@@ -944,7 +937,7 @@ class LessonQueryServiceImplUnitTest {
             @DisplayName("A member sees their own session and an owned agent's in the list")
             void ownAndOwnedAgentsSessions_areShownInTheList() {
                 // Arrange
-                givenReader(memberReader, OrganizationMemberRole.MEMBER);
+                givenReader(memberReader);
                 Lesson lesson = lessonOf(ownedAgentId, "claude-13");
 
                 // Act
@@ -959,7 +952,7 @@ class LessonQueryServiceImplUnitTest {
             @DisplayName("An ADMIN or OWNER sees every session in the list")
             void adminReader_seesEverySessionInTheList() {
                 // Arrange
-                givenReader(adminReader, OrganizationMemberRole.ADMIN);
+                givenReader(adminReader);
                 Lesson lesson = lessonOf(colleagueId, "claude-14");
 
                 // Act
@@ -974,7 +967,7 @@ class LessonQueryServiceImplUnitTest {
             @DisplayName("A member filtering by a colleague's session gets an empty page without a lesson query")
             void sessionFilterOfAColleague_givesAnEmptyPage() {
                 // Arrange
-                givenReader(memberReader, OrganizationMemberRole.MEMBER);
+                givenReader(memberReader);
                 givenKnownSession("claude-15", sessionOf(colleagueId, "claude-15"));
                 LessonQueryRequest request = new LessonQueryRequest();
                 request.setSessionId("claude-15");
@@ -991,7 +984,7 @@ class LessonQueryServiceImplUnitTest {
             @DisplayName("A member filtering by an unknown session gets an empty page without a lesson query")
             void sessionFilterOfAnUnknownSession_givesAnEmptyPage() {
                 // Arrange
-                givenReader(memberReader, OrganizationMemberRole.MEMBER);
+                givenReader(memberReader);
                 when(sessionQueryService.findEntityBySessionId(organizationId, "claude-16")).thenReturn(Optional.empty());
                 LessonQueryRequest request = new LessonQueryRequest();
                 request.setSessionId("claude-16");
@@ -1008,7 +1001,7 @@ class LessonQueryServiceImplUnitTest {
             @DisplayName("A member filtering by their own or an owned agent's session gets the lessons")
             void sessionFilterOfAReadableSession_queriesLessons() {
                 // Arrange
-                givenReader(memberReader, OrganizationMemberRole.MEMBER);
+                givenReader(memberReader);
                 givenKnownSession("claude-17", sessionOf(ownedAgentId, "claude-17"));
                 when(lessonRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(Page.empty());
                 LessonQueryRequest request = new LessonQueryRequest();
@@ -1025,7 +1018,7 @@ class LessonQueryServiceImplUnitTest {
             @DisplayName("An ADMIN or OWNER filters by any session id, known or not, without a session lookup")
             void sessionFilterOfAnAdmin_isNotChecked() {
                 // Arrange
-                givenReader(adminReader, OrganizationMemberRole.ADMIN);
+                givenReader(adminReader);
                 when(lessonRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(Page.empty());
                 LessonQueryRequest request = new LessonQueryRequest();
                 request.setSessionId("claude-18");

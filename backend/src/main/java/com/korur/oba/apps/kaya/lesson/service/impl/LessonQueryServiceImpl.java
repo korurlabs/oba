@@ -45,10 +45,8 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
-import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
-import com.korur.oba.apps.kaya.identity.service.OrganizationAccessQueryService;
 import com.korur.oba.apps.kaya.lesson.constant.LessonConstant;
 import com.korur.oba.apps.kaya.lesson.constant.service.LessonServiceLogConstant;
 import com.korur.oba.apps.kaya.lesson.dto.derived.LessonDelivery;
@@ -103,7 +101,6 @@ public class LessonQueryServiceImpl implements LessonQueryService {
     private final SessionQueryService sessionQueryService;
     private final KayaUserQueryService kayaUserQueryService;
     private final RepositoryQueryService repositoryQueryService;
-    private final OrganizationAccessQueryService organizationAccessQueryService;
     private final UserAccessHelper userAccessHelper;
     private final LessonDeliveryRateLimiter lessonDeliveryRateLimiter;
     private final LessonMapper lessonMapper;
@@ -142,7 +139,7 @@ public class LessonQueryServiceImpl implements LessonQueryService {
         Map<String, Session> sessions = sessionQueryService.findEntitiesBySessionIds(organizationId,
                 lessons.getContent().stream().map(Lesson::getClaudeSessionId).filter(Objects::nonNull).collect(Collectors.toSet()));
         Map<UUID, Long> recurrences = recurrencesOf(lessons.getContent().stream().map(Lesson::getId).toList());
-        boolean admin = isAdmin(user, organizationId);
+        boolean admin = reader.readsEverySession();
         Set<UUID> ownedAgentIds = ownedAgentIds(user, organizationId, admin);
 
         return lessons.map(lesson -> {
@@ -224,9 +221,9 @@ public class LessonQueryServiceImpl implements LessonQueryService {
                                 evidence.stream().map(LessonEvidence::getUserId))
                         .filter(Objects::nonNull)
                         .collect(Collectors.toSet()));
-        boolean admin = isAdmin(user, organizationId);
         // Whose sessions the caller may read, decided once for the lesson and its evidence.
         SessionReaderInternal reader = sessionQueryService.getReader(user, organizationId);
+        boolean admin = reader.readsEverySession();
         // The session that recorded the lesson, when Kaya knows it.
         Session session = findLessonSession(organizationId, lesson);
         // Whether the caller may read that session, decided once for both session fields.
@@ -570,15 +567,15 @@ public class LessonQueryServiceImpl implements LessonQueryService {
             if (sessionReadable) {
                 claudeSessionId = item.getClaudeSessionId();
             }
-            visibleEvidence.add(lessonMapper.toEvidenceResponse(item, reference(item.getUserId(), userNames), claudeSessionId));
+            LessonReferenceResponse sender = null;
+            if (item.getUserId() != null) {
+                sender = lessonMapper.toReferenceResponse(item.getUserId(), userNames.get(item.getUserId()));
+            }
+            visibleEvidence.add(lessonMapper.toEvidenceResponse(item, sender, claudeSessionId));
         }
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.EVIDENCE_VISIBLE,
                 visibleEvidence.size(), evidence.size());
         return visibleEvidence;
-    }
-
-    private boolean isAdmin(User user, UUID organizationId) {
-        return organizationAccessQueryService.verifyTenantAccess(user, organizationId).getRole().isAtLeast(OrganizationMemberRole.ADMIN);
     }
 
     /**
