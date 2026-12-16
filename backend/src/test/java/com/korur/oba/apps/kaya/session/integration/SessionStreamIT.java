@@ -14,6 +14,7 @@ import java.util.Map;
 import com.korur.oba.apps.kaya.support.AbstractSessionIT;
 import com.korur.oba.apps.kaya.support.SseTestClient;
 import com.korur.oba.apps.kaya.support.SseTestClient.Frame;
+import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.support.TestJwtDecoderConfiguration;
 
 import static org.awaitility.Awaitility.await;
@@ -57,6 +58,13 @@ class SessionStreamIT extends AbstractSessionIT {
     private void awaitNoSessionUpdated(SseTestClient stream) {
         await().during(Duration.ofMillis(700)).atMost(WAIT)
                 .until(() -> stream.framesNamed("session-updated").isEmpty());
+    }
+
+    // Events are published off the request thread and may arrive in any order, so the absence of
+    // one session's frame is proven only by waiting a while, not by the arrival of another's.
+    private void awaitNoFrameFor(SseTestClient stream, String session) {
+        await().during(Duration.ofMillis(700)).atMost(WAIT)
+                .until(() -> stream.frames().stream().noneMatch(frame -> frame.data().contains(session)));
     }
 
     @Test
@@ -123,21 +131,87 @@ class SessionStreamIT extends AbstractSessionIT {
         }
     }
 
+    private SseTestClient openAsAdmin(Tenant tenant) {
+        User admin = tenant.admin().getUser();
+        return SseTestClient.open(port, "/kaya/stream", Map.of(
+                "Authorization", "Bearer " + TestJwtDecoderConfiguration.tokenOf(admin.getKeycloakId(), admin.getEmail()),
+                "X-Organization-ID", tenant.id()));
+    }
+
     @Test
-    void severalStreamsOfOneOrganization_allReceiveTheEvent() throws Exception {
+    void severalStreamsOfOneOrganization_everyStreamThatMayReadTheSessionReceivesTheEvent() throws Exception {
         Tenant tenant = newTenant();
         Person ada = signIn(tenant, "ada");
-        Person cy = signIn(tenant, "cy");
         Machine laptop = registerMachine(tenant, ada, "laptop");
 
-        try (SseTestClient first = open(tenant, ada); SseTestClient second = open(tenant, cy)) {
+        try (SseTestClient first = open(tenant, ada); SseTestClient second = open(tenant, ada);
+                SseTestClient admin = openAsAdmin(tenant)) {
             awaitOpen(first);
             awaitOpen(second);
+            awaitOpen(admin);
 
             String session = ingestSession(laptop, remote(), 1);
 
             awaitSessionUpdated(first, session);
             awaitSessionUpdated(second, session);
+            awaitSessionUpdated(admin, session);
+        }
+    }
+
+    @Test
+    void memberStream_getsNoEventForAnotherMembersSessionAndOneForTheirOwn() throws Exception {
+        Tenant tenant = newTenant();
+        Person ada = signIn(tenant, "ada");
+        Person cy = signIn(tenant, "cy");
+        Machine adaLaptop = registerMachine(tenant, ada, "ada-laptop");
+        Machine cyLaptop = registerMachine(tenant, cy, "cy-laptop");
+
+        try (SseTestClient adaStream = open(tenant, ada)) {
+            awaitOpen(adaStream);
+
+            String cySession = ingestSession(cyLaptop, remote(), 2);
+            String adaSession = ingestSession(adaLaptop, remote(), 2);
+
+            awaitSessionUpdated(adaStream, adaSession);
+            awaitNoFrameFor(adaStream, cySession);
+            assertTrue(adaStream.frames().stream().noneMatch(frame -> frame.data().contains(cySession)),
+                    adaStream.frames().toString());
+        }
+    }
+
+    @Test
+    void adminStream_getsTheEventsOfEveryMembersSession() throws Exception {
+        Tenant tenant = newTenant();
+        Person ada = signIn(tenant, "ada");
+        Person cy = signIn(tenant, "cy");
+        Machine adaLaptop = registerMachine(tenant, ada, "ada-laptop");
+        Machine cyLaptop = registerMachine(tenant, cy, "cy-laptop");
+
+        try (SseTestClient admin = openAsAdmin(tenant)) {
+            awaitOpen(admin);
+
+            String adaSession = ingestSession(adaLaptop, remote(), 1);
+            String cySession = ingestSession(cyLaptop, remote(), 1);
+
+            awaitSessionUpdated(admin, adaSession);
+            awaitSessionUpdated(admin, cySession);
+        }
+    }
+
+    @Test
+    void memberStream_heartbeatsContinueWhileAnotherMembersSessionChanges() throws Exception {
+        Tenant tenant = newTenant();
+        Person ada = signIn(tenant, "ada");
+        Person cy = signIn(tenant, "cy");
+        Machine cyLaptop = registerMachine(tenant, cy, "cy-laptop");
+
+        try (SseTestClient adaStream = open(tenant, ada)) {
+            awaitOpen(adaStream);
+
+            ingestSession(cyLaptop, remote(), 1);
+
+            await().atMost(WAIT).until(() -> adaStream.framesNamed("heartbeat").size() >= 3);
+            assertTrue(adaStream.framesNamed("session-updated").isEmpty(), adaStream.frames().toString());
         }
     }
 

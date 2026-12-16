@@ -141,7 +141,7 @@ public class SessionServiceImpl implements SessionService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, SessionServiceLogConstant.SESSION_DELETED,
                 user.getId(), session.getId(), sessionId, organizationId);
         // A null last event tells the stream's clients the session is gone.
-        eventPublisher.publishEvent(new SessionUpdatedEvent(organizationId, sessionId, null));
+        eventPublisher.publishEvent(new SessionUpdatedEvent(organizationId, sessionId, session.getUserId(), null));
     }
 
     @Override
@@ -187,6 +187,7 @@ public class SessionServiceImpl implements SessionService {
     }
 
     private void publishUpdated(Session session) {
-        eventPublisher.publishEvent(new SessionUpdatedEvent(session.getOrganizationId(), session.getSessionId(), session.getLastEventAt()));
+        eventPublisher.publishEvent(new SessionUpdatedEvent(session.getOrganizationId(), session.getSessionId(), session.getUserId(),
+                session.getLastEventAt()));
     }
 }
