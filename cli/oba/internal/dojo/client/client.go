@@ -272,6 +272,14 @@ func (c *Client) exchangeWith(hc *http.Client, method, path string, open openBod
 	}
 	if open != nil {
 		req.ContentLength = length
+		// The transport replays the body on a stale keep-alive connection or a 307 or 308
+		// redirect only through GetBody, so each replay opens the body again from its start.
+		if length != 0 {
+			req.GetBody = func() (io.ReadCloser, error) {
+				replay, _, openErr := open()
+				return replay, openErr
+			}
+		}
 	}
 
 	if c.tokenFunc != nil {
