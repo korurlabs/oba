@@ -34,20 +34,25 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.validator.AgentValidator;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
- * Checks asset lookups, the retirement rule and the delete rule of an asset of an organization.
+ * Checks asset lookups, the owner, the retirement rule and the delete rule of an asset of an organization.
  *
  * Bigger picture:
  * Holds the business rules of the asset inventory, so the asset, risk and control services ask one place and never
  * check an asset of another organization themselves. The join tables carry no organization column, so these checks are
- * the only guard against a cross-organization link.
+ * the only guard against a cross-organization link. Of other domains it reads only the organization members, through
+ * {@link OrganizationMemberQueryService}, to check the owner.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-07
+ * @updated 2026-12-16
  */
 @Component
 @RequiredArgsConstructor
@@ -64,6 +69,9 @@ public class ComplianceAssetValidator {
 
     // Tells whether an asset belongs to the inventory, so only such an asset is linked.
     private final ComplianceAssetInventoryRule inventoryRule;
+
+    // Reads the memberships of the organization, so the owner of an asset is an active member.
+    private final OrganizationMemberQueryService organizationMemberQueryService;
 
     // Logs each refusal before it is thrown.
     private final LoggingService loggingService;
@@ -201,6 +209,37 @@ public class ComplianceAssetValidator {
 
     /**
      * Purpose:
+     * Ensures the owner an asset write names is a person who is an active member of the organization.
+     *
+     * Bigger picture:
+     * ISO/IEC 27001 A.5.9 asks that every asset of the inventory has an owner who is accountable for its protection,
+     * which only a person who is a member of the organization can be, so an agent never owns an asset. A disabled
+     * membership counts as none, and an unknown user reads the same as a member of another organization, so the
+     * answer reveals nothing outside the tenant. A create, an update and an IN_SCOPE review that names an owner all
+     * check it, so an asset whose owner left is saved again only with a new owner.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     * @param organizationId the organization of the request
+     * @param ownerId the user id of the owner
+     * @throws ValidationException with {@link ExceptionDomainKazanError#VAL_COMPLIANCE_ASSET_OWNER_NOT_MEMBER} if
+     *         the owner is no active member of the organization or is an agent
+     */
+    public void ensureOwnerIsMember(UUID organizationId, UUID ownerId) {
+        // A person who is an active member of the organization may own its assets.
+        if (isPersonActiveMember(organizationId, ownerId)) {
+            return;
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceAssetExceptionLogConstant.OWNER_NOT_MEMBER,
+                ownerId, organizationId);
+        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_OWNER_NOT_MEMBER,
+                Map.of(ComplianceAssetConstant.FIELD_OWNER_ID, ownerId.toString()));
+    }
+
+    /**
+     * Purpose:
      * Ensures a retired asset has a retirement reason and an active asset none, the rule the database check also
      * enforces.
      *
@@ -300,5 +339,31 @@ public class ComplianceAssetValidator {
                 asset.getId(), asset.getOrganizationId(), sourceNames);
         throw new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_ASSET_HAS_BACKUP_SOURCES,
                 Map.of(ComplianceAssetConstant.FIELD_BACKUP_SOURCE_NAMES, sourceNames));
+    }
+
+    /**
+     * Purpose:
+     * Answers whether a user is a person, not an agent, with an active membership in the organization.
+     *
+     * Bigger picture:
+     * The owner of an asset answers for its protection, so a missing or disabled membership counts as none and an
+     * agent never qualifies.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     * @param organizationId the organization of the request
+     * @param userId the user
+     * @return true when the user is a person with an active membership in the organization
+     */
+    private boolean isPersonActiveMember(UUID organizationId, UUID userId) {
+        Optional<OrganizationMember> membership = organizationMemberQueryService.findMember(organizationId, userId);
+        // A missing or disabled membership makes the user no member.
+        if (membership.isEmpty() || membership.get().getStatus() != OrganizationMemberStatus.ACTIVE) {
+            return false;
+        }
+        // An agent is a member but never answers for an asset.
+        return !AgentValidator.isAgent(membership.get().getUser());
     }
 }

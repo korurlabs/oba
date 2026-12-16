@@ -180,7 +180,7 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
     private ComplianceAsset anActiveAsset(int number) {
         return assetRepository.saveAndFlush(ComplianceAsset.builder().organizationId(organizationId)
                 .number(number).key("KAST-" + number).name("Asset " + number)
-                .category(ComplianceAssetCategory.THIRD_PARTY_SERVICE).ownerRole("CTO")
+                .category(ComplianceAssetCategory.THIRD_PARTY_SERVICE).ownerId(UUID.randomUUID())
                 .confidentiality(ComplianceAssetLevel.HIGH).integrity(ComplianceAssetLevel.MEDIUM)
                 .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.ACTIVE).build());
     }

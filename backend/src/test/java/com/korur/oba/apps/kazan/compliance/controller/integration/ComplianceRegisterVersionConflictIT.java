@@ -68,19 +68,19 @@ class ComplianceRegisterVersionConflictIT extends AbstractComplianceRegisterIT {
             String assetId = createAsset(tenant, "AKS");
             // Another admin's edit renames it to Second and moves it to version 1.
             mockMvc.perform(in(tenant, put(ASSETS + "/" + assetId), jwtOf(admin),
-                            withVersion(assetBody("Second", null, null), 0)))
+                            withVersion(assetBody(tenant, "Second", null, null), 0)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.version").value(1));
 
             // Act
             // The admin sends an edit still based on version 0.
             ResultActions staleEdit = mockMvc.perform(in(tenant, put(ASSETS + "/" + assetId), jwtOf(admin),
-                    withVersion(assetBody("Stale", null, null), 0)));
+                    withVersion(assetBody(tenant, "Stale", null, null), 0)));
             long secondNameCount = count(
                     "SELECT count(*) FROM kazan.compliance_assets WHERE id = ?::uuid AND name = 'Second'", assetId);
             // The admin reloads and sends an edit based on version 1.
             ResultActions currentEdit = mockMvc.perform(in(tenant, put(ASSETS + "/" + assetId), jwtOf(admin),
-                    withVersion(assetBody("Third", null, null), 1)));
+                    withVersion(assetBody(tenant, "Third", null, null), 1)));
 
             // Assert
             // The stale edit is refused with 409 KAZ_STA_032 naming the asset and the stored version.

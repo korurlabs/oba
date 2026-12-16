@@ -103,9 +103,11 @@ public class ComplianceAsset extends BaseEntity {
     @Column(name = "name", length = ComplianceAssetConstant.NAME_MAX_LENGTH, nullable = false)
     private String name;
 
-    // A role, never a person, so the inventory stays valid when someone changes role.
-    @Column(name = "owner_role", length = ComplianceAssetConstant.OWNER_ROLE_MAX_LENGTH, nullable = true)
-    private String ownerRole;
+    // Member who owns the asset, as a plain user id: the person accountable for its protection (ISO/IEC 27001 A.5.9).
+    // The validator checks that a new owner is an active member of the organization. Null only for a discovered
+    // asset that no review has put IN_SCOPE yet; the database requires it for every inventory asset.
+    @Column(name = "owner_id", nullable = true)
+    private UUID ownerId;
 
     // Where the asset lives, such as a cloud region or an office; optional.
     @Column(name = "location", length = ComplianceAssetConstant.LOCATION_MAX_LENGTH, nullable = true)

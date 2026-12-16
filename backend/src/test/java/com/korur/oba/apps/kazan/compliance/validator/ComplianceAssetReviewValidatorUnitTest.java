@@ -43,6 +43,7 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
@@ -79,6 +80,10 @@ class ComplianceAssetReviewValidatorUnitTest {
     @Mock
     private LoggingService loggingService;
 
+    // Answers the owner memberships of the real asset validator; the review rules here never ask it.
+    @Mock
+    private OrganizationMemberQueryService organizationMemberQueryService;
+
     // The validator under test, built on a real asset validator over the mocks above.
     private ComplianceAssetReviewValidator validator;
 
@@ -98,7 +103,7 @@ class ComplianceAssetReviewValidatorUnitTest {
     void setUp() {
         ComplianceAssetInventoryRule inventoryRule = new ComplianceAssetInventoryRule();
         ComplianceAssetValidator assetValidator = new ComplianceAssetValidator(assetRepository, riskRepository,
-                inventoryRule, loggingService);
+                inventoryRule, organizationMemberQueryService, loggingService);
         validator = new ComplianceAssetReviewValidator(assetRepository, riskRepository, assetValidator,
                 inventoryRule, loggingService);
     }
@@ -154,14 +159,14 @@ class ComplianceAssetReviewValidatorUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-07
-     * @param ownerRole the owner role, may be null or blank
+     * @updated 2026-12-16
+     * @param ownerId the user id of the owner, may be null
      * @param level the level used for confidentiality, integrity and availability, may be null
      * @return the request
      */
-    private static ComplianceAssetReviewUpdateRequest anInScopeReview(String ownerRole, ComplianceAssetLevel level) {
+    private static ComplianceAssetReviewUpdateRequest anInScopeReview(UUID ownerId, ComplianceAssetLevel level) {
         return new ComplianceAssetReviewUpdateRequest(List.of(new ComplianceAssetReviewEmbeddedUpdateRequest(UUID.randomUUID(), 0)),
-                ComplianceAssetDiscoveryStatus.IN_SCOPE, ownerRole, level, level, level, null, null);
+                ComplianceAssetDiscoveryStatus.IN_SCOPE, ownerId, level, level, level, null, null);
     }
 
     @Nested
@@ -225,27 +230,27 @@ class ComplianceAssetReviewValidatorUnitTest {
     }
 
     @Nested
-    @DisplayName("Requiring an owner role and C/I/A for an IN_SCOPE review")
+    @DisplayName("Requiring an owner and C/I/A for an IN_SCOPE review")
     class ValidateInScopeComplete {
 
         @Test
-        @DisplayName("Owner role and C/I/A given by the review are enough")
+        @DisplayName("Owner and C/I/A given by the review are enough")
         void valuesFromTheReview_pass() {
-            // Arrange: a new find without owner role or C/I/A.
+            // Arrange: a new find without owner or C/I/A.
             ComplianceAsset find = aFind(ComplianceAssetDiscoveryStatus.NEW);
 
-            // Act: the review gives owner role and C/I/A.
+            // Act: the review gives owner and C/I/A.
             // Assert: the review passes.
             assertThatCode(() -> validator.validateInScopeComplete(organizationId, List.of(find),
-                    anInScopeReview("Platform Lead", ComplianceAssetLevel.HIGH))).doesNotThrowAnyException();
+                    anInScopeReview(UUID.randomUUID(), ComplianceAssetLevel.HIGH))).doesNotThrowAnyException();
         }
 
         @Test
-        @DisplayName("Owner role and C/I/A kept from an earlier review are enough")
+        @DisplayName("Owner and C/I/A kept from an earlier review are enough")
         void valuesKeptOnTheFind_pass() {
-            // Arrange: a find that kept owner role and C/I/A from an earlier review.
+            // Arrange: a find that kept owner and C/I/A from an earlier review.
             ComplianceAsset find = aFind(ComplianceAssetDiscoveryStatus.NEW);
-            find.setOwnerRole("Platform Lead");
+            find.setOwnerId(UUID.randomUUID());
             find.setConfidentiality(ComplianceAssetLevel.LOW);
             find.setIntegrity(ComplianceAssetLevel.LOW);
             find.setAvailability(ComplianceAssetLevel.LOW);
@@ -257,15 +262,15 @@ class ComplianceAssetReviewValidatorUnitTest {
         }
 
         @Test
-        @DisplayName("A blank owner role counts as none, so a find without one is refused, naming it")
-        void blankOwnerRoleOnAFindWithoutOne_isRefusedNamingIt() {
-            // Arrange: a new find without an owner role.
+        @DisplayName("A find without an owner is refused when the review names none, naming the find")
+        void noOwnerOnTheFindOrTheReview_isRefusedNamingIt() {
+            // Arrange: a new find without an owner.
             ComplianceAsset find = aFind(ComplianceAssetDiscoveryStatus.NEW);
 
-            // Act: the review gives only spaces as owner role.
+            // Act: the review gives C/I/A but no owner.
             // Assert: the review is refused as incomplete, naming the find.
             assertThatThrownBy(() -> validator.validateInScopeComplete(organizationId, List.of(find),
-                    anInScopeReview("  ", ComplianceAssetLevel.HIGH)))
+                    anInScopeReview(null, ComplianceAssetLevel.HIGH)))
                     .isInstanceOfSatisfying(ValidationException.class, exception -> {
                         assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_REVIEW_INCOMPLETE);
                         assertThat(exception.getErrorValues())
@@ -279,10 +284,10 @@ class ComplianceAssetReviewValidatorUnitTest {
             // Arrange: a new find without C/I/A.
             ComplianceAsset find = aFind(ComplianceAssetDiscoveryStatus.NEW);
 
-            // Act: the review gives an owner role but no C/I/A.
+            // Act: the review gives an owner but no C/I/A.
             // Assert: the review is refused as incomplete.
             assertThatThrownBy(() -> validator.validateInScopeComplete(organizationId, List.of(find),
-                    anInScopeReview("Platform Lead", null)))
+                    anInScopeReview(UUID.randomUUID(), null)))
                     .isInstanceOfSatisfying(ValidationException.class, exception ->
                             assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_REVIEW_INCOMPLETE));
         }

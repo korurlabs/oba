@@ -38,13 +38,13 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-08
+ * @updated 2026-12-16
  * @param id the asset ID
  * @param key the asset key, such as KAST-03, or null for a discovered asset never in scope
  * @param number the number the key is built from, or null when the key is
  * @param name the asset name
  * @param category the kind of asset
- * @param ownerRole the role that owns the asset, or null for a discovered asset not yet in scope
+ * @param ownerId the user id of the member who owns the asset, or null for a discovered asset not yet in scope
  * @param location where the asset lives, or null
  * @param confidentiality the confidentiality level, or null
  * @param integrity the integrity level, or null
@@ -108,10 +108,10 @@ public record ComplianceAssetDetailResponse(
         @Schema(description = "Category", example = "INFRASTRUCTURE")
         ComplianceAssetCategory category,
 
-        // The role that owns the asset, or null for a discovered asset not yet in scope.
-        @Schema(description = "Owner, a role rather than a person; null for a discovered asset not yet in scope",
-                nullable = true, example = "Lead Engineer")
-        String ownerRole,
+        // The member who owns the asset, or null for a discovered asset not yet in scope.
+        @Schema(description = "User id of the owner, a member of the organization; null for a discovered asset "
+                + "not yet in scope", nullable = true, example = "0e1f2a3b-4c5d-4e6f-9a7b-8c9d0e1f2a3b")
+        UUID ownerId,
 
         // Where the asset lives, or null.
         @Schema(description = "Location", nullable = true, example = "Azure West Europe")

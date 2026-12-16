@@ -74,7 +74,7 @@ public class ComplianceAssetReviewServiceImpl implements ComplianceAssetReviewSe
     // Reads the asset key prefix of the organization.
     private final KeySequenceQueryService keySequenceQueryService;
 
-    // Copies the owner role and C/I/A of an IN_SCOPE review onto each find.
+    // Copies the owner and C/I/A of an IN_SCOPE review onto each find.
     private final ComplianceAssetMapper assetMapper;
 
     // Refuses a review of a find that changed since the reviewer read it.
@@ -98,8 +98,8 @@ public class ComplianceAssetReviewServiceImpl implements ComplianceAssetReviewSe
      * Step 1 - Check the review:
      * The IDs must all be finds of the organization, and each must still have the version the reviewer read, checked
      * by {@link ComplianceAssetValidator#ensureVersion}, so a find changed since the table was loaded is never
-     * overwritten. IN_SCOPE must leave every asset with owner role and C/I/A; LINKED needs a parent that can take
-     * parts; IGNORED needs a reason. Every target but IN_SCOPE takes the assets out of the inventory, so no risk may
+     * overwritten. IN_SCOPE must leave every asset with an owner and C/I/A, and an owner it names must be an
+     * active member of the organization; LINKED needs a parent that can take parts; IGNORED needs a reason. Every target but IN_SCOPE takes the assets out of the inventory, so no risk may
      * link to them.
      *
      * Step 2 - Hand out keys:
@@ -108,7 +108,7 @@ public class ComplianceAssetReviewServiceImpl implements ComplianceAssetReviewSe
      * break the database's check.
      *
      * Step 3 - Apply the review:
-     * NEW clears part-of, note and reviewer. Any other target sets them, and IN_SCOPE also copies the owner role and
+     * NEW clears part-of, note and reviewer. Any other target sets them, and IN_SCOPE also copies the owner and
      * C/I/A the review carries through {@link ComplianceAssetMapper#applyInScope}.
      *
      * Step 4 - Save and answer:
@@ -118,7 +118,7 @@ public class ComplianceAssetReviewServiceImpl implements ComplianceAssetReviewSe
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-07
+     * @updated 2026-12-16
      * @param user the reviewing admin
      * @param organizationId the organization of the request
      * @param request the selected assets with their versions and the review
@@ -224,13 +224,14 @@ public class ComplianceAssetReviewServiceImpl implements ComplianceAssetReviewSe
      * Checks what the target status of the review needs and returns the parent of a LINKED review.
      *
      * Bigger picture:
-     * IN_SCOPE needs every find owned and rated, LINKED a parent that can take parts, IGNORED a reason; NEW needs
-     * nothing. All checks run before the first write, so a refused review changes nothing.
+     * IN_SCOPE needs every find owned and rated, by an owner who is an active member, LINKED a parent that can take
+     * parts, IGNORED a reason; NEW needs nothing. All checks run before the first write, so a refused review changes
+     * nothing.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-07
-     * @updated 2026-12-07
+     * @updated 2026-12-16
      * @param organizationId the organization of the request
      * @param finds the reviewed finds
      * @param assetsUnderReview the IDs of the review
@@ -245,8 +246,12 @@ public class ComplianceAssetReviewServiceImpl implements ComplianceAssetReviewSe
         ComplianceAsset parent = null;
         // Each target has its own rule; going back to NEW needs nothing.
         if (target == ComplianceAssetDiscoveryStatus.IN_SCOPE) {
-            // An in-scope find must end up with an owner role and C/I/A.
+            // An in-scope find must end up with an owner and C/I/A.
             reviewValidator.validateInScopeComplete(organizationId, finds, request);
+            // An owner the review names answers for the finds, so it is an active member; none keeps each find's own.
+            if (request.ownerId() != null) {
+                assetValidator.ensureOwnerIsMember(organizationId, request.ownerId());
+            }
         } else if (target == ComplianceAssetDiscoveryStatus.LINKED) {
             // Linked finds hang under a parent that can take parts.
             parent = reviewValidator.ensureParent(organizationId, assetsUnderReview, request.partOfAssetId());
@@ -330,13 +335,13 @@ public class ComplianceAssetReviewServiceImpl implements ComplianceAssetReviewSe
      *
      * Bigger picture:
      * NEW undoes a review, so part-of, note and reviewer go, while a key once handed out stays. Any other target sets
-     * them, and IN_SCOPE also copies the owner role and C/I/A the review carries through
+     * them, and IN_SCOPE also copies the owner and C/I/A the review carries through
      * {@link ComplianceAssetMapper#applyInScope}; a value left out keeps the find's own.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-07
-     * @updated 2026-12-07
+     * @updated 2026-12-16
      * @param user the reviewing admin
      * @param finds the reviewed finds
      * @param request the review
@@ -352,9 +357,6 @@ public class ComplianceAssetReviewServiceImpl implements ComplianceAssetReviewSe
         if (parent != null) {
             parentId = parent.getId();
         }
-        // An owner role of only spaces counts as none, so an IN_SCOPE review keeps the find's own owner role.
-        String ownerRole = TextUtil.blankToNull(request.ownerRole());
-
         // Give every selected find the reviewed status and the reviewer's fields.
         for (ComplianceAsset find : finds) {
             find.setDiscoveryStatus(target);
@@ -373,9 +375,9 @@ public class ComplianceAssetReviewServiceImpl implements ComplianceAssetReviewSe
             find.setReviewedById(user.getId());
             find.setReviewedAt(reviewedAt);
 
-            // An in-scope find takes the owner role and C/I/A the review carries; a value left out keeps its own.
+            // An in-scope find takes the owner and C/I/A the review carries; a value left out keeps its own.
             if (target == ComplianceAssetDiscoveryStatus.IN_SCOPE) {
-                assetMapper.applyInScope(find, ownerRole, request.confidentiality(), request.integrity(),
+                assetMapper.applyInScope(find, request.ownerId(), request.confidentiality(), request.integrity(),
                         request.availability());
             }
         }

@@ -172,9 +172,6 @@ public final class ComplianceDiscoveryConstant {
     // Length of review_note.
     public static final int REVIEW_NOTE_MAX_LENGTH = 1000;
 
-    // Length of the owner role a review may set.
-    public static final int OWNER_ROLE_MAX_LENGTH = 100;
-
     // Refuses a review without assets.
     public static final String REVIEW_ASSET_IDS_REQUIRED_MESSAGE = "Select at least one asset to review";
 
@@ -189,9 +186,6 @@ public final class ComplianceDiscoveryConstant {
 
     // Refuses a review without the status to set.
     public static final String REVIEW_STATUS_REQUIRED_MESSAGE = "Discovery status is required";
-
-    // Refuses an owner role longer than its column.
-    public static final String OWNER_ROLE_SIZE_MESSAGE = "Owner role must be at most 100 characters";
 
     // Refuses a review note longer than its column.
     public static final String REVIEW_NOTE_SIZE_MESSAGE = "Review note must be at most 1000 characters";

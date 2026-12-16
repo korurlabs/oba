@@ -121,7 +121,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
 
     // A link may only point at controls of its own organization.
     VAL_COMPLIANCE_CONTROL_NOT_FOUND("KAZ_VAL_076", "Every control must be a control of this organization.", ExceptionCategory.VAL),
-    VAL_COMPLIANCE_ASSET_REVIEW_INCOMPLETE("KAZ_VAL_077", "An asset in scope needs an owner role, confidentiality, integrity and availability.", ExceptionCategory.VAL),
+    VAL_COMPLIANCE_ASSET_REVIEW_INCOMPLETE("KAZ_VAL_077", "An asset in scope needs an owner, confidentiality, integrity and availability.", ExceptionCategory.VAL),
     VAL_COMPLIANCE_ASSET_REVIEW_PARENT_INVALID("KAZ_VAL_078", "Link the assets to a keyed, active asset that is not itself part of another asset and not one of the assets being linked.", ExceptionCategory.VAL),
     VAL_COMPLIANCE_ASSET_REVIEW_NOTE_REQUIRED("KAZ_VAL_079", "Give a reason for ignoring the assets.", ExceptionCategory.VAL),
 
@@ -188,6 +188,9 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
 
     // A ticket may only name a live vulnerability of its own organization as the one it fixes; errorValues vulnerabilityId names it.
     VAL_TICKET_VULNERABILITY_NOT_FOUND("KAZ_VAL_104", "The vulnerability must be a live vulnerability of this organization.", ExceptionCategory.VAL),
+
+    // ISO/IEC 27001 A.5.9: the owner of an asset is accountable for its protection, so it is a person who is a member of the organization, never an agent; errorValues ownerId names the user.
+    VAL_COMPLIANCE_ASSET_OWNER_NOT_MEMBER("KAZ_VAL_105", "The asset owner must be a person who is an active member of this organization.", ExceptionCategory.VAL),
 
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),

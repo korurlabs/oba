@@ -242,7 +242,7 @@ class ComplianceRegisterOrganizationIsolationIT extends AbstractComplianceRegist
 
             // Act: the admin of the organization edits the foreign asset.
             ResultActions edit = mockMvc.perform(in(tenant, put(ASSETS + "/" + foreignAssetId),
-                    jwtOf(tenant.admin().getUser()), withVersion(assetBody("Mine", null, null), 0)));
+                    jwtOf(tenant.admin().getUser()), withVersion(assetBody(tenant, "Mine", null, null), 0)));
 
             // Assert: the edit is answered with 404 KAZ_NOT_027.
             edit.andExpect(status().isNotFound())

@@ -22,7 +22,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
 /**
  * Purpose:
  * Carries a review of one or more discovered assets at once, all or nothing.
- * IN_SCOPE needs the owner role and C/I/A unless every selected asset has them already;
+ * IN_SCOPE needs the owner and C/I/A unless every selected asset has them already;
  * LINKED needs the parent; IGNORED needs the reason; NEW undoes a review.
  *
  * Bigger picture:
@@ -33,10 +33,10 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-07
+ * @updated 2026-12-16
  * @param assets the discovered assets to review with the versions they are based on, 1 to 200
  * @param discoveryStatus the new discovery status
- * @param ownerRole the owner role for IN_SCOPE, set on every selected asset, or null
+ * @param ownerId the user id of the owner for IN_SCOPE, an active member, set on every selected asset, or null
  * @param confidentiality the confidentiality for IN_SCOPE, or null
  * @param integrity the integrity for IN_SCOPE, or null
  * @param availability the availability for IN_SCOPE, or null
@@ -60,12 +60,11 @@ public record ComplianceAssetReviewUpdateRequest(
         @NotNull(message = ComplianceDiscoveryConstant.REVIEW_STATUS_REQUIRED_MESSAGE)
         ComplianceAssetDiscoveryStatus discoveryStatus,
 
-        // The owner role for IN_SCOPE, set on every selected asset.
-        @Schema(description = "Owner role for IN_SCOPE, set on every selected asset", nullable = true,
-                example = "Lead Engineer")
-        @Size(max = ComplianceDiscoveryConstant.OWNER_ROLE_MAX_LENGTH,
-                message = ComplianceDiscoveryConstant.OWNER_ROLE_SIZE_MESSAGE)
-        String ownerRole,
+        // The owner for IN_SCOPE, set on every selected asset; null keeps the asset's own.
+        @Schema(description = "User id of the owner for IN_SCOPE, an active member of the organization "
+                + "(KAZ_VAL_105), set on every selected asset", nullable = true,
+                example = "0e1f2a3b-4c5d-4e6f-9a7b-8c9d0e1f2a3b")
+        UUID ownerId,
 
         // The confidentiality for IN_SCOPE; null keeps the asset's own.
         @Schema(description = "Confidentiality for IN_SCOPE", nullable = true, example = "HIGH")

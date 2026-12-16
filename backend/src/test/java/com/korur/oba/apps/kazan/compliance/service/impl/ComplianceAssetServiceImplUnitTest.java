@@ -64,11 +64,14 @@ import com.korur.oba.shrine.keysequence.service.KeySequenceService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-07
+ * @updated 2026-12-16
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Compliance asset writes")
 class ComplianceAssetServiceImplUnitTest {
+
+    // The member every request names as the owner of the asset.
+    private static final UUID OWNER_ID = UUID.randomUUID();
 
     // The organization that owns the assets.
     private final UUID organizationId = UUID.randomUUID();
@@ -141,7 +144,7 @@ class ComplianceAssetServiceImplUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-07
+     * @updated 2026-12-16
      * @param status the requested status, or null to default it
      * @param retirementReason the retirement reason, or null
      * @return the asset create request
@@ -149,7 +152,7 @@ class ComplianceAssetServiceImplUnitTest {
     private static ComplianceAssetCreateRequest anInfrastructureAssetCreateRequest(ComplianceAssetStatus status,
             String retirementReason) {
         return new ComplianceAssetCreateRequest("  AKS production  ", ComplianceAssetCategory.INFRASTRUCTURE,
-                "Lead Engineer", "Azure", ComplianceAssetLevel.HIGH, ComplianceAssetLevel.MEDIUM,
+                OWNER_ID, "Azure", ComplianceAssetLevel.HIGH, ComplianceAssetLevel.MEDIUM,
                 ComplianceAssetLevel.LOW, null, status, retirementReason);
     }
 
@@ -165,7 +168,7 @@ class ComplianceAssetServiceImplUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-07
+     * @updated 2026-12-16
      * @param status the requested status, or null to keep it
      * @param retirementReason the retirement reason, or null
      * @return the asset update request
@@ -173,7 +176,7 @@ class ComplianceAssetServiceImplUnitTest {
     private static ComplianceAssetUpdateRequest anInfrastructureAssetUpdateRequest(ComplianceAssetStatus status,
             String retirementReason) {
         return new ComplianceAssetUpdateRequest("  AKS production  ", ComplianceAssetCategory.INFRASTRUCTURE,
-                "Lead Engineer", "Azure", ComplianceAssetLevel.HIGH, ComplianceAssetLevel.MEDIUM,
+                OWNER_ID, "Azure", ComplianceAssetLevel.HIGH, ComplianceAssetLevel.MEDIUM,
                 ComplianceAssetLevel.LOW, null, status, retirementReason, 0L);
     }
 
@@ -309,17 +312,70 @@ class ComplianceAssetServiceImplUnitTest {
 
             // Act: the admin registers an asset with padded texts and blank optional texts.
             service.createAsset(user, organizationId, new ComplianceAssetCreateRequest("  AKS production  ",
-                    ComplianceAssetCategory.INFRASTRUCTURE, "  Lead Engineer  ", "   ", ComplianceAssetLevel.HIGH,
+                    ComplianceAssetCategory.INFRASTRUCTURE, OWNER_ID, "   ", ComplianceAssetLevel.HIGH,
                     ComplianceAssetLevel.MEDIUM, ComplianceAssetLevel.LOW, "  Runs Oba  ", null, " "));
 
             // Assert: the texts are stripped, the blanks are null, and the check saw no reason.
             ComplianceAsset createdAsset = theSavedAsset();
             assertThat(createdAsset.getName()).isEqualTo("AKS production");
-            assertThat(createdAsset.getOwnerRole()).isEqualTo("Lead Engineer");
             assertThat(createdAsset.getLocation()).isNull();
             assertThat(createdAsset.getDescription()).isEqualTo("Runs Oba");
             assertThat(createdAsset.getRetirementReason()).isNull();
             verify(assetValidator).validateRetirement(ComplianceAssetStatus.ACTIVE, null);
+        }
+
+        /**
+         * Purpose:
+         * Checks that a create checks the owner's membership and stores the owner.
+         *
+         * Bigger picture:
+         * The owner answers for the asset's protection, so only an active member is stored.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("The owner the request names is checked to be a member and stored on the new asset")
+        void ownerGiven_isCheckedAndStored() {
+            // Arrange: the organization keys assets with AST.
+            when(settingQueryService.getPrefix(organizationId, KeySequenceKind.ASSET)).thenReturn("AST");
+
+            // Act: the admin registers an asset with an owner.
+            service.createAsset(user, organizationId, anInfrastructureAssetCreateRequest(null, null));
+
+            // Assert: the owner was checked in the organization and stored on the asset.
+            verify(assetValidator).ensureOwnerIsMember(organizationId, OWNER_ID);
+            assertThat(theSavedAsset().getOwnerId()).isEqualTo(OWNER_ID);
+        }
+
+        /**
+         * Purpose:
+         * Checks that a create naming an owner who is no member is refused before a number is taken.
+         *
+         * Bigger picture:
+         * A refused create must not use up a number of the asset key counter.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("An owner who is no active member is refused before a number is used up")
+        void ownerNotMember_isRefusedBeforeANumberIsIssued() {
+            // Arrange: the owner check refuses the owner the request names.
+            doThrow(new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_OWNER_NOT_MEMBER,
+                    Map.of())).when(assetValidator).ensureOwnerIsMember(organizationId, OWNER_ID);
+
+            // Act: the admin registers an asset with that owner.
+            // Assert: the create is refused, no number was issued and nothing was saved.
+            assertThatThrownBy(() -> service.createAsset(user, organizationId,
+                    anInfrastructureAssetCreateRequest(null, null)))
+                    .isInstanceOf(ValidationException.class);
+            verify(settingService, never()).nextNumber(organizationId, KeySequenceKind.ASSET);
+            verify(assetRepository, never()).saveAndFlush(any());
         }
     }
 
@@ -395,18 +451,72 @@ class ComplianceAssetServiceImplUnitTest {
 
             // Act: the admin retires the asset with padded texts and a blank description.
             service.updateAsset(user, organizationId, assetId, new ComplianceAssetUpdateRequest(" AKS ",
-                    ComplianceAssetCategory.INFRASTRUCTURE, " CTO ", "  West Europe  ", ComplianceAssetLevel.HIGH,
+                    ComplianceAssetCategory.INFRASTRUCTURE, OWNER_ID, "  West Europe  ", ComplianceAssetLevel.HIGH,
                     ComplianceAssetLevel.MEDIUM, ComplianceAssetLevel.LOW, "  ", ComplianceAssetStatus.RETIRED,
                     "  Replaced  ", 0L));
 
             // Assert: the texts are stripped, the blank description is null, and the check saw the stripped reason.
             ComplianceAsset updatedAsset = theSavedAsset();
             assertThat(updatedAsset.getName()).isEqualTo("AKS");
-            assertThat(updatedAsset.getOwnerRole()).isEqualTo("CTO");
             assertThat(updatedAsset.getLocation()).isEqualTo("West Europe");
             assertThat(updatedAsset.getDescription()).isNull();
             assertThat(updatedAsset.getRetirementReason()).isEqualTo("Replaced");
             verify(assetValidator).validateRetirement(ComplianceAssetStatus.RETIRED, "Replaced");
+        }
+
+        /**
+         * Purpose:
+         * Checks that an edit checks the owner's membership and stores the owner.
+         *
+         * Bigger picture:
+         * An asset whose owner left is saved again only with an owner who is an active member.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("The owner the edit names is checked to be a member and stored on the asset")
+        void ownerGiven_isCheckedAndStored() {
+            // Arrange: the organization holds an active asset.
+            theOrganizationHolds(aStoredAsset(ComplianceAssetStatus.ACTIVE));
+
+            // Act: the admin edits the asset with an owner.
+            service.updateAsset(user, organizationId, assetId, anInfrastructureAssetUpdateRequest(null, null));
+
+            // Assert: the owner was checked in the organization and stored on the asset.
+            verify(assetValidator).ensureOwnerIsMember(organizationId, OWNER_ID);
+            assertThat(theSavedAsset().getOwnerId()).isEqualTo(OWNER_ID);
+        }
+
+        /**
+         * Purpose:
+         * Checks that an edit naming an owner who is no member is refused and saves nothing.
+         *
+         * Bigger picture:
+         * A refused edit leaves the stored asset as it was.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("An edit naming an owner who is no active member is refused and saves nothing")
+        void ownerNotMember_isRefusedAndSavesNothing() {
+            // Arrange
+            // The organization holds an active asset, and the owner check refuses the owner the edit names.
+            theOrganizationHolds(aStoredAsset(ComplianceAssetStatus.ACTIVE));
+            doThrow(new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_OWNER_NOT_MEMBER,
+                    Map.of())).when(assetValidator).ensureOwnerIsMember(organizationId, OWNER_ID);
+
+            // Act: the admin saves the edit.
+            // Assert: the edit is refused and nothing was saved.
+            assertThatThrownBy(() -> service.updateAsset(user, organizationId, assetId,
+                    anInfrastructureAssetUpdateRequest(null, null)))
+                    .isInstanceOf(ValidationException.class);
+            verify(assetRepository, never()).saveAndFlush(any());
         }
     }
 

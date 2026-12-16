@@ -71,7 +71,8 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
      * @return the JSON body
      */
     private static String anAssetEditBody(String versionField) {
-        return "{\"name\":\"Oba backend\",\"category\":\"SOFTWARE\",\"ownerRole\":\"CTO\","
+        return "{\"name\":\"Oba backend\",\"category\":\"SOFTWARE\","
+                + "\"ownerId\":\"0e1f2a3b-4c5d-4e6f-9a7b-8c9d0e1f2a3b\","
                 + "\"confidentiality\":\"HIGH\",\"integrity\":\"HIGH\",\"availability\":\"LOW\"" + versionField + "}";
     }
 

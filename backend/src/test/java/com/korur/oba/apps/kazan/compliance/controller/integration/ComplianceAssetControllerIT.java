@@ -47,8 +47,8 @@ class ComplianceAssetControllerIT extends AbstractComplianceRegisterIT {
             Tenant tenant = newTenant();
 
             // Act: the admin creates an asset whose name has surrounding spaces, then a second asset.
-            ResultActions firstCreate = postAsAdmin(tenant, ASSETS, assetBody("  AKS production  ", null, null));
-            ResultActions secondCreate = postAsAdmin(tenant, ASSETS, assetBody("Laptop", null, null));
+            ResultActions firstCreate = postAsAdmin(tenant, ASSETS, assetBody(tenant, "  AKS production  ", null, null));
+            ResultActions secondCreate = postAsAdmin(tenant, ASSETS, assetBody(tenant, "Laptop", null, null));
 
             // Assert
             // The first asset takes KAST-01, is ACTIVE with the stripped name and HIGH criticality, and names the admin.
@@ -74,7 +74,7 @@ class ComplianceAssetControllerIT extends AbstractComplianceRegisterIT {
                     prefixBody("ASSET", "AST"))).andExpect(status().isOk());
 
             // Act: the admin creates a second asset.
-            ResultActions create = postAsAdmin(tenant, ASSETS, assetBody("second", null, null));
+            ResultActions create = postAsAdmin(tenant, ASSETS, assetBody(tenant, "second", null, null));
 
             // Assert: the asset takes the new prefix with the next number.
             create.andExpect(jsonPath("$.data.key").value("AST-02"));
@@ -88,9 +88,9 @@ class ComplianceAssetControllerIT extends AbstractComplianceRegisterIT {
 
             // Act
             // The admin creates a RETIRED asset that does not say why it left scope.
-            ResultActions retiredCreate = postAsAdmin(tenant, ASSETS, assetBody("old", "RETIRED", null));
+            ResultActions retiredCreate = postAsAdmin(tenant, ASSETS, assetBody(tenant, "old", "RETIRED", null));
             // The admin then creates a valid asset.
-            ResultActions validCreate = postAsAdmin(tenant, ASSETS, assetBody("new", null, null));
+            ResultActions validCreate = postAsAdmin(tenant, ASSETS, assetBody(tenant, "new", null, null));
 
             // Assert
             // The retired asset is refused with 422 KAZ_VAL_073.
@@ -108,7 +108,7 @@ class ComplianceAssetControllerIT extends AbstractComplianceRegisterIT {
 
             // Act: the member posts an asset.
             ResultActions create = mockMvc.perform(in(tenant, post(ASSETS),
-                    jwtOf(tenant.member().getUser()), assetBody("x", null, null)));
+                    jwtOf(tenant.member().getUser()), assetBody(tenant, "x", null, null)));
 
             // Assert: the create is refused with 403 ORG_SEC_003.
             create.andExpect(status().isForbidden())
@@ -129,12 +129,12 @@ class ComplianceAssetControllerIT extends AbstractComplianceRegisterIT {
             String assetId = createAsset(tenant, "AKS");
             // The admin retires it, which answers the version the next edit must name.
             long retiredVersion = versionIn(mockMvc.perform(in(tenant, put(ASSETS + "/" + assetId),
-                    jwtOf(tenant.admin().getUser()), withVersion(assetBody("AKS", "RETIRED", "Replaced"), 0))));
+                    jwtOf(tenant.admin().getUser()), withVersion(assetBody(tenant, "AKS", "RETIRED", "Replaced"), 0))));
 
             // Act: the admin edits the name and the reason without sending a status.
             ResultActions edit = mockMvc.perform(in(tenant, put(ASSETS + "/" + assetId),
                     jwtOf(tenant.admin().getUser()),
-                    withVersion(assetBody("AKS cluster", null, "Replaced by AKS 2"), retiredVersion)));
+                    withVersion(assetBody(tenant, "AKS cluster", null, "Replaced by AKS 2"), retiredVersion)));
 
             // Assert: the asset stays RETIRED under KAST-01 with the new name and reason.
             edit.andExpect(status().isOk())

@@ -92,6 +92,9 @@ public final class ComplianceAssetConstant {
     // Names the parent a LINKED review refused.
     public static final String FIELD_PART_OF_ASSET_ID = "partOfAssetId";
 
+    // Member accountable for the asset; the errorValues key of an owner refusal.
+    public static final String FIELD_OWNER_ID = "ownerId";
+
     // The name of sortBy that sorts by number, since the text of a key puts KAST-100 before KAST-99.
     public static final String SORT_BY_KEY = FIELD_KEY;
 
@@ -107,9 +110,6 @@ public final class ComplianceAssetConstant {
 
     // Longest asset name.
     public static final int NAME_MAX_LENGTH = 255;
-
-    // Longest owner role, a role name rather than a person so it survives staff changes.
-    public static final int OWNER_ROLE_MAX_LENGTH = 100;
 
     // Longest location text.
     public static final int LOCATION_MAX_LENGTH = 500;
@@ -139,11 +139,8 @@ public final class ComplianceAssetConstant {
     // Every asset belongs to one category of the register.
     public static final String CATEGORY_REQUIRED_MESSAGE = "Category is required";
 
-    // Every asset has an accountable owner role.
-    public static final String OWNER_ROLE_REQUIRED_MESSAGE = "Owner role is required";
-
-    // The owner role fits its column.
-    public static final String OWNER_ROLE_SIZE_MESSAGE = "Owner role must not exceed " + OWNER_ROLE_MAX_LENGTH + " characters";
+    // Every asset has an accountable owner, a member of the organization.
+    public static final String OWNER_ID_REQUIRED_MESSAGE = "Owner id is required";
 
     // The location fits its column.
     public static final String LOCATION_SIZE_MESSAGE = "Location must not exceed " + LOCATION_MAX_LENGTH + " characters";

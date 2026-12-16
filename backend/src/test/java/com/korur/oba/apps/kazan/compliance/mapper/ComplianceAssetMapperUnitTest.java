@@ -53,6 +53,9 @@ import com.korur.oba.shrine.identity.entity.User;
  */
 class ComplianceAssetMapperUnitTest {
 
+    // The member every request names as the owner of the asset.
+    private static final UUID OWNER_ID = UUID.randomUUID();
+
     // The generated mapper needs no Spring context, so the test builds it directly.
     private final ComplianceAssetMapper assetMapper = new ComplianceAssetMapperImpl();
 
@@ -80,7 +83,7 @@ class ComplianceAssetMapperUnitTest {
 
     /**
      * Purpose:
-     * Builds an active software asset create request with a padded owner role and the given texts.
+     * Builds an active software asset create request with an owner and the given texts.
      *
      * Bigger picture:
      * Tests vary only the name, location and description, the texts whose copying they check.
@@ -95,14 +98,14 @@ class ComplianceAssetMapperUnitTest {
      * @return the {@link ComplianceAssetCreateRequest}
      */
     private static ComplianceAssetCreateRequest anAssetCreateRequest(String name, String location, String description) {
-        return new ComplianceAssetCreateRequest(name, ComplianceAssetCategory.SOFTWARE, "  CTO  ", location,
+        return new ComplianceAssetCreateRequest(name, ComplianceAssetCategory.SOFTWARE, OWNER_ID, location,
                 ComplianceAssetLevel.HIGH, ComplianceAssetLevel.HIGH, ComplianceAssetLevel.LOW, description,
                 ComplianceAssetStatus.ACTIVE, null);
     }
 
     /**
      * Purpose:
-     * Builds an active software asset update request with a padded owner role, the given texts and version.
+     * Builds an active software asset update request with an owner, the given texts and version.
      *
      * Bigger picture:
      * An edit names the version the client read; tests pass one that differs from the asset's to show the mapper
@@ -120,7 +123,7 @@ class ComplianceAssetMapperUnitTest {
      */
     private static ComplianceAssetUpdateRequest anAssetUpdateRequest(String name, String location,
                                                                      String description, long version) {
-        return new ComplianceAssetUpdateRequest(name, ComplianceAssetCategory.SOFTWARE, "  CTO  ", location,
+        return new ComplianceAssetUpdateRequest(name, ComplianceAssetCategory.SOFTWARE, OWNER_ID, location,
                 ComplianceAssetLevel.HIGH, ComplianceAssetLevel.HIGH, ComplianceAssetLevel.LOW, description,
                 ComplianceAssetStatus.ACTIVE, null, version);
     }
@@ -189,8 +192,9 @@ class ComplianceAssetMapperUnitTest {
             // Act: the request is mapped to a new asset.
             ComplianceAsset newAsset = assetMapper.toEntity(createRequest);
 
-            // Assert: every text, the category and the status are copied unchanged.
+            // Assert: every text, the owner, the category and the status are copied unchanged.
             assertThat(newAsset.getName()).isEqualTo("  Oba backend  ");
+            assertThat(newAsset.getOwnerId()).isEqualTo(OWNER_ID);
             assertThat(newAsset.getLocation()).isEqualTo("   ");
             assertThat(newAsset.getDescription()).isEqualTo(" ");
             assertThat(newAsset.getCategory()).isEqualTo(ComplianceAssetCategory.SOFTWARE);
@@ -235,8 +239,9 @@ class ComplianceAssetMapperUnitTest {
             // Act: the edit is applied to the stored asset.
             assetMapper.updateEntity(storedAsset, updateRequest);
 
-            // Assert: the name changes, the location is cleared, the key and the version stay.
+            // Assert: the name and the owner change, the location is cleared, the key and the version stay.
             assertThat(storedAsset.getName()).isEqualTo("new");
+            assertThat(storedAsset.getOwnerId()).isEqualTo(OWNER_ID);
             assertThat(storedAsset.getLocation()).isNull();
             assertThat(storedAsset.getKey()).isEqualTo("KAST-03");
             assertThat(storedAsset.getVersion()).isEqualTo(2);
@@ -255,7 +260,7 @@ class ComplianceAssetMapperUnitTest {
             UUID controlId = UUID.randomUUID();
             User editor = anEditor("Ada", "Lovelace");
             ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).number(3).key("KAST-03").name("Oba")
-                    .category(ComplianceAssetCategory.SOFTWARE).ownerRole("CTO")
+                    .category(ComplianceAssetCategory.SOFTWARE).ownerId(OWNER_ID)
                     .confidentiality(ComplianceAssetLevel.HIGH).integrity(ComplianceAssetLevel.HIGH)
                     .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.ACTIVE)
                     .updatedById(editor.getId()).version(4).build();
@@ -269,6 +274,7 @@ class ComplianceAssetMapperUnitTest {
 
             // Assert: the criticality, the risk, the control, the editor and the version are all shown.
             assertThat(assetDetail.criticality()).isEqualTo(ComplianceAssetLevel.HIGH);
+            assertThat(assetDetail.ownerId()).isEqualTo(OWNER_ID);
             assertThat(assetDetail.risks()).hasSize(1);
             assertThat(assetDetail.risks().get(0).id()).isEqualTo(riskId);
             assertThat(assetDetail.risks().get(0).key()).isEqualTo("KRSK-07");
@@ -358,8 +364,8 @@ class ComplianceAssetMapperUnitTest {
         @Test
         @DisplayName("Only the values the review sends are copied, so a find that was in scope before keeps its ratings and the review never touches the provider fields")
         void someValuesNull_copiesTheGivenAndKeepsTheRest() {
-            // Arrange: a find with a CTO owner, low ratings and a resource name from the sync.
-            ComplianceAsset asset = ComplianceAsset.builder().ownerRole("CTO")
+            // Arrange: a find with an owner, low ratings and a resource name from the sync.
+            ComplianceAsset asset = ComplianceAsset.builder().ownerId(OWNER_ID)
                     .confidentiality(ComplianceAssetLevel.LOW).integrity(ComplianceAssetLevel.LOW)
                     .availability(ComplianceAssetLevel.LOW).resourceName("example-aks").build();
 
@@ -367,7 +373,7 @@ class ComplianceAssetMapperUnitTest {
             assetMapper.applyInScope(asset, null, ComplianceAssetLevel.HIGH, null, ComplianceAssetLevel.MEDIUM);
 
             // Assert: the sent values replace the old ones, the others and the resource name stay.
-            assertThat(asset.getOwnerRole()).isEqualTo("CTO");
+            assertThat(asset.getOwnerId()).isEqualTo(OWNER_ID);
             assertThat(asset.getConfidentiality()).isEqualTo(ComplianceAssetLevel.HIGH);
             assertThat(asset.getIntegrity()).isEqualTo(ComplianceAssetLevel.LOW);
             assertThat(asset.getAvailability()).isEqualTo(ComplianceAssetLevel.MEDIUM);
@@ -380,12 +386,12 @@ class ComplianceAssetMapperUnitTest {
             // Arrange: a new find without owner or ratings.
             ComplianceAsset asset = ComplianceAsset.builder().build();
 
-            // Act: a review sends the owner role and all three ratings.
-            assetMapper.applyInScope(asset, "Lead Engineer", ComplianceAssetLevel.HIGH, ComplianceAssetLevel.MEDIUM,
+            // Act: a review sends the owner and all three ratings.
+            assetMapper.applyInScope(asset, OWNER_ID, ComplianceAssetLevel.HIGH, ComplianceAssetLevel.MEDIUM,
                     ComplianceAssetLevel.LOW);
 
             // Assert: every value is copied.
-            assertThat(asset.getOwnerRole()).isEqualTo("Lead Engineer");
+            assertThat(asset.getOwnerId()).isEqualTo(OWNER_ID);
             assertThat(asset.getConfidentiality()).isEqualTo(ComplianceAssetLevel.HIGH);
             assertThat(asset.getIntegrity()).isEqualTo(ComplianceAssetLevel.MEDIUM);
             assertThat(asset.getAvailability()).isEqualTo(ComplianceAssetLevel.LOW);

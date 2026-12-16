@@ -44,7 +44,8 @@ class ComplianceAssetListIT extends AbstractComplianceRegisterIT {
 
     /**
      * Purpose:
-     * Builds an asset request with the given name, category and status; a RETIRED asset gets a reason.
+     * Builds an asset request with the given name, category and status, owned by the tenant's OWNER; a RETIRED
+     * asset gets a reason.
      *
      * Bigger picture:
      * The list tests seed assets that differ only in the fields they filter, sort and search on.
@@ -52,21 +53,23 @@ class ComplianceAssetListIT extends AbstractComplianceRegisterIT {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-16
+     * @param tenant the organization, whose OWNER member owns the asset
      * @param name the asset name
      * @param category the asset category
      * @param status the asset status
      * @return the JSON body
      */
-    private static String body(String name, String category, String status) {
+    private static String body(Tenant tenant, String name, String category, String status) {
         String reason = "null";
         if ("RETIRED".equals(status)) {
             reason = "\"Replaced\"";
         }
         return """
-                {"name":"%s","category":"%s","ownerRole":"Lead Engineer","location":"Azure",
+                {"name":"%s","category":"%s","ownerId":"%s","location":"Azure",
                  "confidentiality":"HIGH","integrity":"HIGH","availability":"LOW","status":"%s",
-                 "retirementReason":%s}""".formatted(name, category, status, reason);
+                 "retirementReason":%s}""".formatted(name, category, tenant.owner().getUser().getId(), status,
+                reason);
     }
 
     /**
@@ -149,16 +152,16 @@ class ComplianceAssetListIT extends AbstractComplianceRegisterIT {
      */
     private void seed(Tenant tenant) throws Exception {
         // 1. Create KAST-01 to KAST-03; two names hold the LIKE wildcards % and _.
-        createdId(postAsAdmin(tenant, ASSETS, body("AKS cluster", "INFRASTRUCTURE", "ACTIVE")));
-        createdId(postAsAdmin(tenant, ASSETS, body("100% uptime monitor", "SOFTWARE", "ACTIVE")));
-        createdId(postAsAdmin(tenant, ASSETS, body("Backup_vault", "INFRASTRUCTURE", "RETIRED")));
+        createdId(postAsAdmin(tenant, ASSETS, body(tenant, "AKS cluster", "INFRASTRUCTURE", "ACTIVE")));
+        createdId(postAsAdmin(tenant, ASSETS, body(tenant, "100% uptime monitor", "SOFTWARE", "ACTIVE")));
+        createdId(postAsAdmin(tenant, ASSETS, body(tenant, "Backup_vault", "INFRASTRUCTURE", "RETIRED")));
 
         // 2. Move the counter to 9, so the next key is KAST-10 and starts like KAST-1.
         jdbcTemplate.update("UPDATE shrine.key_sequences SET counter = 9 WHERE organization_id = ? AND kind = 'ASSET'",
                 tenant.organization().getId());
 
         // 3. Create KAST-10.
-        createdId(postAsAdmin(tenant, ASSETS, body("Laptop", "HARDWARE", "ACTIVE")));
+        createdId(postAsAdmin(tenant, ASSETS, body(tenant, "Laptop", "HARDWARE", "ACTIVE")));
     }
 
     /**
