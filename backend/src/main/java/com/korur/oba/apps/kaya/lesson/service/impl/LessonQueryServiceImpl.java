@@ -127,7 +127,7 @@ public class LessonQueryServiceImpl implements LessonQueryService {
         // Whose sessions the caller may read, decided once for the whole page.
         SessionReaderInternal reader = sessionQueryService.getReader(user, organizationId);
         // The lessons of the page; none when the caller filters by a session they may not read.
-        Page<Lesson> lessons = findListedLessons(user, organizationId, request, pageable, reader);
+        Page<Lesson> lessons = findListedLessons(organizationId, request, pageable, reader);
 
         // The names, the sessions, the counts and the role come once for the whole page instead of
         // once per lesson.
@@ -488,21 +488,20 @@ public class LessonQueryServiceImpl implements LessonQueryService {
      * that the caller may not read lists no lessons, so the filter tells nothing of another member's
      * sessions; an OWNER or ADMIN filters by any session id.
      */
-    private Page<Lesson> findListedLessons(User user, UUID organizationId, LessonQueryRequest request, Pageable pageable,
+    private Page<Lesson> findListedLessons(UUID organizationId, LessonQueryRequest request, Pageable pageable,
             SessionReaderInternal reader) {
         String sessionId = request.getSessionId();
         boolean filtersBySession = sessionId != null && !sessionId.isBlank();
         if (filtersBySession && !reader.readsEverySession()) {
             Optional<Session> session = sessionQueryService.findEntityBySessionId(organizationId, sessionId);
             if (session.isEmpty() || !reader.canRead(session.get().getUserId())) {
-                loggingService.info(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.SESSION_FILTER_NOT_READABLE,
-                        user.getId(), organizationId);
+                loggingService.info(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.SESSION_FILTER_NOT_READABLE);
                 return Page.empty(pageable);
             }
         }
         Page<Lesson> lessons = lessonRepository.findAll(LessonSpecification.filterBy(organizationId, request), pageable);
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.LISTED_LESSONS,
-                lessons.getNumberOfElements(), organizationId);
+                lessons.getNumberOfElements());
         return lessons;
     }
 
