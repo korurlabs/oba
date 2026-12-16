@@ -216,7 +216,8 @@ class LessonControllerIT extends AbstractLessonIT {
         @Test
         void getLessons_sessionFilter_returnsOnlyThatSessionsLessons() throws Exception {
             Fixture fixture = newFixture();
-            String session = sessionId();
+            // A session Kaya knows and Ada may read: below ADMIN, a filter by an unknown session lists none.
+            String session = ingestSession(fixture.adaMachine(), fixture.remote(), 1);
             addFromCheckout(fixture.adaMachine().token(), checkoutLessonWithSession(fixture, "From session", session))
                     .andExpect(status().isCreated());
             createLesson(fixture, fixture.ada().jwt(), "No session", null);
