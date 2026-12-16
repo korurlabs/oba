@@ -10,6 +10,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -20,6 +21,8 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -167,6 +170,119 @@ class DocumentMapperHelperUnitTest {
             verify(documentMapper).toDetailResponse(eq(document), isNull(), eq("Korur"),
                     any(DocumentUserEmbeddedResponse.class), eq(List.of()), isNull());
             verify(documentFileStorage, never()).signDownloadUrl(anyString(), anyString());
+        }
+
+        /**
+         * Purpose:
+         * Proves that a FILE document maps to its detail when the relation names are an immutable empty map.
+         *
+         * Bigger picture:
+         * The relation domain answers Map.of() without relation ids, and that map refuses a null key.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("A FILE document maps to its detail with no relation name from an immutable empty map")
+        void fileDocument_withImmutableEmptyRelationNames_hasNoRelationName() {
+            // Arrange
+            Document document = Document.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                    .kind(DocumentKind.FILE).fileBlobUrl("https://blob/c/3f1c.docx").fileName("Offerte.docx")
+                    .updatedById(UUID.randomUUID()).build();
+            when(relationQueryService.getNames(organizationId, Set.of())).thenReturn(Map.of());
+            when(documentFileStorage.signDownloadUrl("https://blob/c/3f1c.docx", "Offerte.docx"))
+                    .thenReturn("https://blob/c/3f1c.docx?sig=x");
+
+            // Act
+            helper.toDetailResponse(organizationId, document);
+
+            // Assert
+            verify(documentMapper).toDetailResponse(eq(document), isNull(), isNull(),
+                    any(DocumentUserEmbeddedResponse.class), eq(List.of()), eq("https://blob/c/3f1c.docx?sig=x"));
+        }
+    }
+
+    /**
+     * Purpose:
+     * Groups the tests of mapping a page of documents to list items.
+     *
+     * Bigger picture:
+     * The list is what a user browses in a folder.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     */
+    @Nested
+    @DisplayName("Mapping a page of documents to list items")
+    class ToListResponses {
+
+        /**
+         * Purpose:
+         * Proves that a page with a FILE and a relation document maps both from an immutable relation names map.
+         *
+         * Bigger picture:
+         * A folder of imported files mixes documents with and without an owning relation.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("A page with a FILE and a relation document names only the relation document's owner")
+        void fileAndRelationDocuments_withImmutableRelationNames_nameOnlyTheRelationOwner() {
+            // Arrange
+            UUID relationId = UUID.randomUUID();
+            Document fileDocument = Document.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                    .kind(DocumentKind.FILE).updatedById(UUID.randomUUID()).build();
+            Document relationDocument = Document.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                    .entityType(DocumentEntityType.RELATION).entityId(relationId)
+                    .updatedById(UUID.randomUUID()).build();
+            when(documentMapper.relationIdOf(fileDocument)).thenReturn(null);
+            when(documentMapper.relationIdOf(relationDocument)).thenReturn(relationId);
+            when(relationQueryService.getNames(organizationId, Set.of(relationId)))
+                    .thenReturn(Map.of(relationId, "Acme"));
+
+            // Act
+            helper.toListResponses(organizationId, List.of(fileDocument, relationDocument));
+
+            // Assert
+            verify(documentMapper).toListResponse(eq(fileDocument), isNull(), isNull(), anyLong(),
+                    any(DocumentUserEmbeddedResponse.class));
+            verify(documentMapper).toListResponse(eq(relationDocument), eq("Acme"), isNull(), anyLong(),
+                    any(DocumentUserEmbeddedResponse.class));
+        }
+
+        /**
+         * Purpose:
+         * Proves that a page of FILE documents only maps from the immutable empty map the relation domain answers.
+         *
+         * Bigger picture:
+         * A folder of imported files has no relation document at all.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("A page of only FILE documents maps with no relation name from an immutable empty map")
+        void onlyFileDocuments_withImmutableEmptyRelationNames_haveNoRelationName() {
+            // Arrange
+            Document document = Document.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                    .kind(DocumentKind.FILE).updatedById(UUID.randomUUID()).build();
+            when(relationQueryService.getNames(organizationId, Set.of())).thenReturn(Map.of());
+
+            // Act
+            helper.toListResponses(organizationId, List.of(document));
+
+            // Assert
+            verify(documentMapper).toListResponse(eq(document), isNull(), isNull(), anyLong(),
+                    any(DocumentUserEmbeddedResponse.class));
         }
     }
 }

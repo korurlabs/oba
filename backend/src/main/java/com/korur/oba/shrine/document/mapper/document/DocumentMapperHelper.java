@@ -74,7 +74,7 @@ public class DocumentMapperHelper {
                 documents.stream().map(Document::getId).toList());
         return documents.stream()
                 .map(document -> documentMapper.toListResponse(document,
-                        relationNames.get(document.getEntityId()),
+                        findRelationName(relationNames, document),
                         shortNames.get(document.getLegalEntityId()),
                         snapshotCounts.getOrDefault(document.getId(), 0L),
                         new DocumentUserEmbeddedResponse(document.getUpdatedById(),
@@ -90,7 +90,7 @@ public class DocumentMapperHelper {
      * @return the detail
      */
     public DocumentDetailResponse toDetailResponse(UUID organizationId, Document document) {
-        String relationName = relationNames(organizationId, List.of(document)).get(document.getEntityId());
+        String relationName = findRelationName(relationNames(organizationId, List.of(document)), document);
         // A FILE document is issued by no legal entity
         String shortName = findLegalEntityShortName(organizationId, document.getLegalEntityId());
         String editor = displayNames(Set.of(document.getUpdatedById())).get(document.getUpdatedById());
@@ -99,6 +99,30 @@ public class DocumentMapperHelper {
         return documentMapper.toDetailResponse(document, relationName, shortName,
                 new DocumentUserEmbeddedResponse(document.getUpdatedById(), editor),
                 snapshots(organizationId, document), fileUrl);
+    }
+
+    /**
+     * Purpose:
+     * Picks the name of the relation that owns a document from the names read for its page.
+     *
+     * Bigger picture:
+     * A FILE document, or one owned by another entity type, has no relation and shows no name. The
+     * names map can be immutable and refuse a null key, so the lookup runs only with a relation id.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     * @param relationNames the name per relation id
+     * @param document      the document
+     * @return the relation name, or null without an owning relation
+     */
+    private String findRelationName(Map<UUID, String> relationNames, Document document) {
+        UUID relationId = documentMapper.relationIdOf(document);
+        if (relationId == null) {
+            return null;
+        }
+        return relationNames.get(relationId);
     }
 
     /**
