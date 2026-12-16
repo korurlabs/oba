@@ -10,6 +10,7 @@ import { PageHeading } from "@oba/ui/sky/page-heading";
 import { ListEmptyState, LoadError } from "@oba/ui/sky/page-states";
 import { SearchInput } from "@oba/ui/sky/search-input";
 import { errorMessage } from "@/lib/api/error-text";
+import { useIdentity } from "@/lib/identity/identity-context";
 import { filterLabels, ListPagination } from "@/components/common/list-parts";
 
 import {
@@ -43,8 +44,9 @@ export function toQuery(filters: SessionFilterParams): SessionQueryRequest {
 }
 
 /**
- * The wall: one tile per session of the organization, newest activity first, 60
- * a page. The filters live in the URL, so a filtered wall survives a reload
+ * The wall: one tile per session the viewer may read, newest activity first, 60
+ * a page. An admin or owner reads every session of the organization; anyone
+ * else reads their own and those of their agents, and the texts say so. The filters live in the URL, so a filtered wall survives a reload
  * and can be shared.
  */
 export function SessionWall() {
@@ -56,6 +58,7 @@ export function SessionWall() {
   const sessions = useSessions(query);
   const options = useSessionFilters();
   const repositories = useRepositories();
+  const readsEverySession = useIdentity().can("ADMIN");
   // Relative times are computed against the moment the answer arrived.
   const [now] = useState(() => Date.now());
   const loadedAt = sessions.dataUpdatedAt || now;
@@ -80,7 +83,10 @@ export function SessionWall() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeading title={t("wall.title")} description={t("wall.description")} />
+      <PageHeading
+        title={t("wall.title")}
+        description={t(readsEverySession ? "wall.description" : "wall.descriptionOwn")}
+      />
 
       <ListToolbar
         search={
@@ -102,7 +108,8 @@ export function SessionWall() {
               filters,
               onChange,
               options.data?.data ?? undefined,
-              repositories.data?.data ?? undefined
+              repositories.data?.data ?? undefined,
+              readsEverySession
             )}
             onClear={() => onChange({ ...NO_SESSION_FILTERS, search: filters.search })}
             labels={filterLabels(tList)}
@@ -135,9 +142,13 @@ export function SessionWall() {
           onClearFilters={() => onChange(NO_SESSION_FILTERS)}
           labels={{
             emptyTitle: t("wall.emptyTitle"),
-            emptyDescription: t("wall.emptyDescription"),
+            emptyDescription: t(
+              readsEverySession ? "wall.emptyDescription" : "wall.emptyDescriptionOwn"
+            ),
             filteredTitle: t("wall.filteredTitle"),
-            filteredDescription: t("wall.filteredDescription"),
+            filteredDescription: t(
+              readsEverySession ? "wall.filteredDescription" : "wall.filteredDescriptionOwn"
+            ),
             clearFilters: tList("clearFilters"),
           }}
         />
