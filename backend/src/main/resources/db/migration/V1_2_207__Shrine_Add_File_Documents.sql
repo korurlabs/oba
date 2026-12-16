@@ -3,32 +3,25 @@
 --
 -- A document is either HTML (as today: a designed HTML file and its PDF, with an
 -- owner, a legal entity, a type and a language) or FILE (one stored file of any
--- type, with none of those). FILE documents are what the SharePoint import
--- creates.
+-- type, with none of those). FILE documents are what the SharePoint import creates.
 --
--- Delete rules:
---   The existing documents foreign keys are unchanged. The legal entity key is a
---     composite with MATCH SIMPLE, so a FILE document with a null legal_entity_id
---     is not checked against any legal entity.
+-- Delete rules: the documents foreign keys are unchanged. The legal entity key is a
+--   composite with MATCH SIMPLE, so a null legal_entity_id is not checked.
 --
--- Existing rows: every document row before this migration is HTML, so kind is
--- added with the default 'HTML' and the default is dropped afterwards; new rows
--- must state their kind. The check documents_kind_fields_check is validated
--- against those rows when it is added; they all have the five owner fields set.
+-- Existing rows are all HTML: kind is added with the default 'HTML', which is then
+-- dropped so new rows must state their kind. The check is validated against them.
 --
 -- Constraints:
---   documents_kind_fields_check keeps the two kinds apart: an HTML row has the
---     five owner fields and no file columns, a FILE row has the file columns and
---     none of the owner fields or HTML and PDF blobs. Half-filled rows are refused.
+--   documents_kind_fields_check keeps the two kinds apart: an HTML row has the five
+--     owner fields and no file columns, a FILE row has the file columns and none of
+--     the owner fields or HTML and PDF blobs. Half-filled rows are refused.
 --
 -- Indexes:
---   documents_organization_id_source_item_id_uk makes the SharePoint item id
---     unique per organization, so a rerun can not copy a file twice; it also
---     serves the skip lookup by item id. It is partial, so HTML documents and
---     files without a source are not indexed.
+--   documents_organization_id_source_item_id_uk makes the SharePoint item id unique
+--     per organization, so a rerun can not copy a file twice, and serves the skip
+--     lookup. It is partial: rows without a source item id are not indexed.
 --
--- Widened: documents.title and document_folders.name to 255, the SharePoint name
--- limit. Widening a VARCHAR is a catalog change without a table rewrite.
+-- Widened: documents.title to 255, the SharePoint name limit, without a table rewrite.
 
 -- =====================================================
 -- 1. Create enums
@@ -58,7 +51,6 @@ ALTER TABLE shrine.documents ADD COLUMN source_modified_at TIMESTAMP WITH TIME Z
 ALTER TABLE shrine.documents ADD COLUMN source_modified_by VARCHAR(255);
 
 ALTER TABLE shrine.documents ALTER COLUMN title TYPE VARCHAR(255);
-ALTER TABLE shrine.document_folders ALTER COLUMN name TYPE VARCHAR(255);
 
 ALTER TABLE shrine.documents ADD CONSTRAINT documents_kind_fields_check CHECK (
     (kind = 'HTML'

@@ -84,14 +84,14 @@ public class Document extends BaseEntity {
      * Legal entity of the organization that issues the document; checked on every write. Null on a
      * FILE document.
      */
-    @Column(name = "legal_entity_id")
+    @Column(name = "legal_entity_id", nullable = true)
     private UUID legalEntityId;
 
     /**
      * Owner of the document, of the kind entityType names; set once on create. Null on a FILE
      * document.
      */
-    @Column(name = "entity_id", updatable = false)
+    @Column(name = "entity_id", nullable = true, updatable = false)
     private UUID entityId;
 
     /**
@@ -127,47 +127,35 @@ public class Document extends BaseEntity {
     @Column(name = "pdf_blob_url", length = 500)
     private String pdfBlobUrl;
 
-    /**
-     * Unsigned URL of the stored file; set on a FILE document, null on an HTML one.
-     */
-    @Column(name = "file_blob_url", length = 500)
+    /** Unsigned URL of the stored file; set on a FILE document, null on an HTML one. */
+    @Column(name = "file_blob_url", length = 500, nullable = true)
     private String fileBlobUrl;
 
-    /**
-     * Original file name of a FILE document, with its extension.
-     */
-    @Column(name = "file_name", length = 255)
+    /** Original file name of a FILE document, with its extension. */
+    @Column(name = "file_name", length = 255, nullable = true)
     private String fileName;
 
-    /**
-     * Content type of the stored file of a FILE document.
-     */
-    @Column(name = "content_type", length = 100)
+    /** Content type of the stored file of a FILE document. */
+    @Column(name = "content_type", length = 100, nullable = true)
     private String contentType;
 
-    /**
-     * Size in bytes of the stored file of a FILE document.
-     */
-    @Column(name = "file_size")
+    /** Size in bytes of the stored file of a FILE document. */
+    @Column(name = "file_size", nullable = true)
     private Long fileSize;
 
     /**
      * Id of the file in the SharePoint library it was imported from; unique per organization, so
      * a rerun of the import skips it. Null on a document that was not imported.
      */
-    @Column(name = "source_item_id", length = 100, updatable = false)
+    @Column(name = "source_item_id", length = 100, nullable = true, updatable = false)
     private String sourceItemId;
 
-    /**
-     * When the file was last modified in the source library.
-     */
-    @Column(name = "source_modified_at", updatable = false)
+    /** When the file was last modified in the source library. */
+    @Column(name = "source_modified_at", nullable = true, updatable = false)
     private Instant sourceModifiedAt;
 
-    /**
-     * Who last modified the file in the source library, as the source names them.
-     */
-    @Column(name = "source_modified_by", length = 255, updatable = false)
+    /** Who last modified the file in the source library, as the source names them. */
+    @Column(name = "source_modified_by", length = 255, nullable = true, updatable = false)
     private String sourceModifiedBy;
 
     /**
@@ -199,7 +187,7 @@ public class Document extends BaseEntity {
      */
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
-    @Column(name = "entity_type", updatable = false)
+    @Column(name = "entity_type", nullable = true, updatable = false)
     private DocumentEntityType entityType;
 
     /**
@@ -207,7 +195,7 @@ public class Document extends BaseEntity {
      */
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
-    @Column(name = "type")
+    @Column(name = "type", nullable = true)
     private DocumentType type;
 
     /**
@@ -215,7 +203,7 @@ public class Document extends BaseEntity {
      */
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
-    @Column(name = "language")
+    @Column(name = "language", nullable = true)
     private DocumentLanguage language;
 
     // -------------Derived-----------//

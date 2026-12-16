@@ -29,8 +29,7 @@ import com.korur.oba.support.ObaIntegrationTest;
  * Proves on Postgres that the file documents migration and the Document entity agree, and that
  * the table rules hold: an HTML row keeps its owner fields and no file columns, a FILE row keeps
  * its file columns and no owner fields, a half-filled row is refused, a SharePoint item id is
- * unique per organization, a negative size is refused, and titles and folder names take 255
- * characters.
+ * unique per organization, a negative size is refused, and titles take 255 characters.
  *
  * Bigger picture:
  * The table keeps the two document kinds apart even when a service check is missed, so these
@@ -321,7 +320,7 @@ class DocumentKindSchemaIT extends ObaIntegrationTest {
 
     /**
      * Purpose:
-     * Proves that two documents of one organization can not share a SharePoint item id, while another organization may.
+     * Proves that two documents of one organization can not share a SharePoint item id.
      *
      * Bigger picture:
      * The unique index is what stops a rerun or a race from copying a file twice.
@@ -337,13 +336,36 @@ class DocumentKindSchemaIT extends ObaIntegrationTest {
         // Arrange
         documentRepository.saveAndFlush(fileDocument(organization, "item-6"));
 
-        // Act
-        documentRepository.saveAndFlush(fileDocument(otherOrganization, "item-6"));
-
-        // Assert
+        // Act and assert
         assertThatThrownBy(() -> documentRepository.saveAndFlush(fileDocument(organization, "item-6")))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("documents_organization_id_source_item_id_uk");
+    }
+
+    /**
+     * Purpose:
+     * Proves that another organization may store a document with the same SharePoint item id.
+     *
+     * Bigger picture:
+     * Item ids are unique per library, so two organizations importing must never block each other.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     */
+    @Test
+    @DisplayName("The same source item id in another organization is accepted")
+    void sameSourceItemId_inOtherOrganization_isAccepted() {
+        // Arrange
+        documentRepository.saveAndFlush(fileDocument(organization, "item-8"));
+
+        // Act
+        Document saved = documentRepository.saveAndFlush(fileDocument(otherOrganization, "item-8"));
+
+        // Assert
+        assertThat(saved.getOrganizationId()).isEqualTo(otherOrganization.getId());
+        assertThat(saved.getSourceItemId()).isEqualTo("item-8");
     }
 
     /**
