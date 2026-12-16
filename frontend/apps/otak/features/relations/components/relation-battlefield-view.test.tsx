@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
-import { useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiError } from "@oba/shared/api/axios";
@@ -13,7 +13,8 @@ import type { PipelineStage, RelationListItem } from "../schemas";
 // The battlefield with its real query, stage move hook, tiles, drawer and
 // cards. The server, the organization, the toasts and the URL state are
 // stand-ins; the sheet is a Radix portal that needs a browser, so its content
-// renders in place while it is open.
+// renders in place while it is open, closes on Escape and runs its focus
+// handlers when it mounts and unmounts, as Radix does.
 let server: RelationListItem[];
 let moveAnswer: (relationId: string, stage: PipelineStage) => Promise<unknown>;
 let initialStage: PipelineStage | null;
@@ -84,11 +85,69 @@ mock.module("../hooks/use-battlefield-params", () => ({
     ];
   },
 }));
+type AutoFocusHandler = (event: { preventDefault: () => void }) => void;
+function autoFocusEvent() {
+  const event = {
+    defaultPrevented: false,
+    preventDefault: () => {
+      event.defaultPrevented = true;
+    },
+  };
+  return event;
+}
+const SheetClose = createContext<(open: boolean) => void>(() => undefined);
+function MockSheetContent({
+  children,
+  onOpenAutoFocus,
+  onCloseAutoFocus,
+}: {
+  children: ReactNode;
+  onOpenAutoFocus?: AutoFocusHandler;
+  onCloseAutoFocus?: AutoFocusHandler;
+}) {
+  const onOpenChange = useContext(SheetClose);
+  const content = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Radix moves the focus into the sheet on open and, on close, to its
+    // trigger or else the page body, unless the handler prevents it.
+    const opened = autoFocusEvent();
+    onOpenAutoFocus?.(opened);
+    if (!opened.defaultPrevented) content.current?.focus();
+    return () => {
+      const closed = autoFocusEvent();
+      onCloseAutoFocus?.(closed);
+      if (!closed.defaultPrevented) document.body.focus();
+    };
+    // The handlers run once per open, as the focus scope's mount and unmount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <div
+      ref={content}
+      role="dialog"
+      onKeyDown={(event) => event.key === "Escape" && onOpenChange(false)}
+    >
+      {children}
+    </div>
+  );
+}
 mock.module("@oba/ui/sky/sheet", () => ({
   ...actualSheet,
-  Sheet: ({ open, children }: { open: boolean; children: ReactNode }) =>
-    open ? <div>{children}</div> : null,
-  SheetContent: ({ children }: { children: ReactNode }) => <div role="dialog">{children}</div>,
+  Sheet: ({
+    open,
+    onOpenChange,
+    children,
+  }: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    children: ReactNode;
+  }) =>
+    open ? (
+      <SheetClose.Provider value={onOpenChange}>
+        <div>{children}</div>
+      </SheetClose.Provider>
+    ) : null,
+  SheetContent: MockSheetContent,
   SheetHeader: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   SheetTitle: ({ children }: { children: ReactNode }) => <h2>{children}</h2>,
   SheetDescription: ({ children }: { children: ReactNode }) => <p>{children}</p>,
@@ -179,6 +238,32 @@ function tile(screen: Screen, label: string) {
   return found;
 }
 
+type RenderedNode = {
+  childNodes: RenderedNode[];
+  focus: () => void;
+  [key: string]: unknown;
+};
+
+/**
+ * Puts the focus on the tile, as a keyboard user reaching it with Tab would.
+ * The screen's handles cannot focus, so the rendered node is found by the
+ * props React keeps on it, and the stand-in DOM's nodes count as HTMLElement.
+ */
+function focusTile(label: string): void {
+  const body = (document as unknown as { body: RenderedNode }).body;
+  (globalThis as Record<string, unknown>).HTMLElement = body.constructor;
+  const nodes = (node: RenderedNode): RenderedNode[] => [node, ...node.childNodes.flatMap(nodes)];
+  const found = nodes(body).find((node: RenderedNode) => {
+    const propsKey = Object.keys(node).find((key: string) => key.startsWith("__reactProps$"));
+    return (
+      propsKey !== undefined &&
+      (node[propsKey] as Record<string, unknown>)["aria-label"] === label
+    );
+  });
+  if (found === undefined) throw new Error(`No tile named "${label}"`);
+  found.focus();
+}
+
 describe("RelationBattlefieldView", () => {
   test("shows every stage as a tile, the open pipeline and the win rate", async () => {
     const screen = await render();
@@ -205,6 +290,19 @@ describe("RelationBattlefieldView", () => {
     expect(drawer?.text).not.toContain("Gamma BV");
     expect(drawer?.text).toContain("2 relations · €1,500");
     expect(screen.byText(tr.openInList)?.attribute("href")).toBe("/relations?stage=WARM");
+  });
+
+  test("Escape closes the drawer and gives the focus back to the tile that opened it", async () => {
+    const screen = await render();
+    const label = "Warm, 2 leads, €1,500";
+    focusTile(label);
+
+    await tile(screen, label).click();
+    await screen.byAttribute("role", "dialog")[0]?.keyDown("Escape");
+
+    expect(paramUpdates).toEqual([{ stage: "WARM" }, { stage: null }]);
+    expect(screen.byAttribute("role", "dialog")).toHaveLength(0);
+    expect(tile(screen, label).focused()).toBe(true);
   });
 
   test("a stage in the URL opens its drawer on load", async () => {

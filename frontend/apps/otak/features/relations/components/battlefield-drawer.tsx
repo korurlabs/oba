@@ -46,16 +46,32 @@ export function BattlefieldDrawer({ stage, summary, relations, onClose }: Battle
   // A ref, not state: it is only read once the battlefield shows the move.
   const stageSelectMove = useRef<StageSelectMove | null>(null);
 
-  // A drawer opened on another stage starts with only that stage's relations.
+  // The sheet slides out for a moment after the stage is cleared, so it keeps
+  // showing the last opened stage until it is gone instead of going blank.
+  // A drawer opened again, on any stage, starts with only that stage's relations.
+  const [requestedStage, setRequestedStage] = useState(stage);
   const [shownStage, setShownStage] = useState(stage);
-  if (shownStage !== stage) {
-    setShownStage(stage);
-    setMovedIds(new Set());
+  const [lastSummary, setLastSummary] = useState(summary);
+  if (requestedStage !== stage) {
+    setRequestedStage(stage);
+    if (stage !== null) {
+      setShownStage(stage);
+      setMovedIds(new Set());
+    }
   }
+  if (summary !== null && summary !== lastSummary) {
+    setLastSummary(summary);
+  }
+  const shownSummary = summary ?? lastSummary;
+
+  // The sheet has no trigger of its own, so Radix would drop the focus on the
+  // page body when it closes; the tile that opened it gets the focus back.
+  const opener = useRef<HTMLElement | null>(null);
 
   const listed = useMemo(
-    () => relations.filter((relation) => relation.stage === stage || movedIds.has(relation.id)),
-    [relations, stage, movedIds]
+    () =>
+      relations.filter((relation) => relation.stage === shownStage || movedIds.has(relation.id)),
+    [relations, shownStage, movedIds]
   );
 
   // A move to Closed (won) turns the card into a customer, whose card has no
@@ -102,17 +118,29 @@ export function BattlefieldDrawer({ stage, summary, relations, onClose }: Battle
 
   return (
     <Sheet open={stage !== null} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="flex w-full flex-col gap-0 sm:max-w-md">
+      <SheetContent
+        className="flex w-full flex-col gap-0 sm:max-w-md"
+        onOpenAutoFocus={() => {
+          opener.current =
+            document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        }}
+        onCloseAutoFocus={(event) => {
+          if (opener.current === null) return;
+          event.preventDefault();
+          opener.current.focus();
+          opener.current = null;
+        }}
+      >
         <SheetHeader>
-          <SheetTitle>{stage === null ? "" : t(`stages.${stage}`)}</SheetTitle>
+          <SheetTitle>{shownStage === null ? "" : t(`stages.${shownStage}`)}</SheetTitle>
           <SheetDescription className="tabular-nums">
-            {summary === null
+            {shownSummary === null
               ? ""
-              : `${t("battlefield.columnCount", { count: summary.count })} · ${valueText(summary.value)}`}
+              : `${t("battlefield.columnCount", { count: shownSummary.count })} · ${valueText(shownSummary.value)}`}
           </SheetDescription>
-          {stage !== null && (
+          {shownStage !== null && (
             <Button asChild variant="outline" size="sm" className="self-start">
-              <Link href={{ pathname: "/relations", query: { stage } }}>
+              <Link href={{ pathname: "/relations", query: { stage: shownStage } }}>
                 {t("battlefield.openInList")}
                 <ArrowRight aria-hidden="true" />
               </Link>
