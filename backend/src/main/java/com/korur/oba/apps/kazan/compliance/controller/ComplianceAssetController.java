@@ -208,8 +208,9 @@ public class ComplianceAssetController {
             @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
                     + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
-            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), or a retirement "
-                    + "reason that does not match the status (KAZ_VAL_073)"),
+            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), a retirement "
+                    + "reason that does not match the status (KAZ_VAL_073), or an owner who is no active member "
+                    + "(KAZ_VAL_105)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ComplianceAssetDetailResponse>> createAsset(
@@ -261,7 +262,8 @@ public class ComplianceAssetController {
             @ApiResponse(responseCode = "409", description = "The asset changed since the client read it "
                     + "(KAZ_STA_032, error values carry the stored version)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as no version, "
-                    + "or a retirement reason that does not match the status (KAZ_VAL_073)"),
+                    + "a retirement reason that does not match the status (KAZ_VAL_073), or an owner who is no "
+                    + "active member (KAZ_VAL_105)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ComplianceAssetDetailResponse>> updateAsset(

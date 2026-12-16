@@ -271,13 +271,15 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-07
+     * @updated 2026-12-16
+     * @param tenant the organization, whose OWNER member owns the finds
      * @param ids the IDs of the finds
      * @return the review body
      */
-    private String anInScopeReview(String... ids) {
+    private String anInScopeReview(Tenant tenant, String... ids) {
         return "{" + findsWithTheirVersions(ids) + ",\"discoveryStatus\":\"IN_SCOPE\","
-                + "\"ownerRole\":\"Lead Engineer\",\"confidentiality\":\"HIGH\",\"integrity\":\"HIGH\","
+                + "\"ownerId\":\"" + tenant.owner().getUser().getId() + "\",\"confidentiality\":\"HIGH\","
+                + "\"integrity\":\"HIGH\","
                 + "\"availability\":\"MEDIUM\"}";
     }
 
@@ -506,7 +508,7 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
             mockMvc.perform(in(tenant, post(SYNC), jwtOf(tenant.member().getUser()), null))
                     .andExpect(status().isForbidden());
             mockMvc.perform(in(tenant, put(REVIEW), jwtOf(tenant.member().getUser()),
-                            anInScopeReview(UUID.randomUUID().toString())))
+                            anInScopeReview(tenant, UUID.randomUUID().toString())))
                     .andExpect(status().isForbidden());
         }
     }
@@ -526,7 +528,7 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
             String legacy = findOfTheRepository(tenant, "102");
 
             // Act: the admin takes both into scope.
-            MvcResult first = reviewAsAdmin(tenant, anInScopeReview(oba, legacy));
+            MvcResult first = reviewAsAdmin(tenant, anInScopeReview(tenant, oba, legacy));
             // Assert: both get the first two keys, HIGH criticality and the admin as reviewer.
             assertThat(first.getResponse().getStatus()).isEqualTo(200);
             List<String> keys = JsonPath.read(first.getResponse().getContentAsString(),
@@ -563,7 +565,7 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
             syncNow(tenant);
             String oba = findOfTheRepository(tenant, "101");
             String docs = findOfTheRepository(tenant, "102");
-            reviewAsAdmin(tenant, anInScopeReview(oba));
+            reviewAsAdmin(tenant, anInScopeReview(tenant, oba));
 
             // Act and Assert: the docs repository is linked to it and shows the parent's key, with no key of its own.
             mockMvc.perform(in(tenant, put(REVIEW), jwtOf(tenant.admin().getUser()),
@@ -599,7 +601,8 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
 
             // Act and Assert: the admin takes one into scope with an owner but no ratings, which is refused.
             mockMvc.perform(in(tenant, put(REVIEW), jwtOf(tenant.admin().getUser()),
-                            "{" + findsWithTheirVersions(oba) + ",\"discoveryStatus\":\"IN_SCOPE\",\"ownerRole\":\"CTO\"}"))
+                            "{" + findsWithTheirVersions(oba) + ",\"discoveryStatus\":\"IN_SCOPE\",\"ownerId\":\""
+                                    + tenant.owner().getUser().getId() + "\"}"))
                     .andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.error.code").value("KAZ_VAL_077"));
 
@@ -618,7 +621,7 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
             syncNow(other);
 
             // Act and Assert: the admin's review of that find is answered as not found.
-            mockMvc.perform(in(tenant, put(REVIEW), jwtOf(tenant.admin().getUser()), anInScopeReview(findOfTheRepository(other, "101"))))
+            mockMvc.perform(in(tenant, put(REVIEW), jwtOf(tenant.admin().getUser()), anInScopeReview(tenant, findOfTheRepository(other, "101"))))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.error.code").value("KAZ_NOT_029"));
         }
@@ -631,7 +634,7 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
             githubListsTheRepositories(tenant, List.of(aRepository(101, "oba", false)));
             syncNow(tenant);
             String oba = findOfTheRepository(tenant, "101");
-            String retired = createdId(postAsAdmin(tenant, ASSETS, assetBody("Old cluster", "RETIRED", "replaced")));
+            String retired = createdId(postAsAdmin(tenant, ASSETS, assetBody(tenant, "Old cluster", "RETIRED", "replaced")));
 
             // Act: the admin links the find to the retired asset.
             MvcResult linkReview = reviewAsAdmin(tenant, "{" + findsWithTheirVersions(oba) + ",\"discoveryStatus\":\"LINKED\","
@@ -673,7 +676,7 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
             githubListsTheRepositories(tenant, List.of(aRepository(101, "oba", false)));
             syncNow(tenant);
             String oba = findOfTheRepository(tenant, "101");
-            reviewAsAdmin(tenant, anInScopeReview(oba));
+            reviewAsAdmin(tenant, anInScopeReview(tenant, oba));
             createRisk(tenant, "Source code leak", oba);
 
             // Act and Assert: the admin's ignore is refused with the asset named.
@@ -697,7 +700,7 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
             githubListsTheRepositories(tenant, List.of(aRepository(101, "oba", false)));
             syncNow(tenant);
             String oba = findOfTheRepository(tenant, "101");
-            String staleBody = anInScopeReview(oba);
+            String staleBody = anInScopeReview(tenant, oba);
             MvcResult first = reviewAsAdmin(tenant, staleBody);
             // Arrange: the first review succeeded and answered the new stored version.
             assertThat(first.getResponse().getStatus()).isEqualTo(200);
@@ -752,7 +755,7 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
             githubListsTheRepositories(tenant, List.of(aRepository(101, "oba", false)));
             syncNow(tenant);
             String oba = findOfTheRepository(tenant, "101");
-            reviewAsAdmin(tenant, anInScopeReview(oba));
+            reviewAsAdmin(tenant, anInScopeReview(tenant, oba));
 
             // Act and Assert: the admin's delete is refused.
             mockMvc.perform(in(tenant, delete(ASSETS + "/" + oba), jwtOf(tenant.admin().getUser()), null))
@@ -772,7 +775,8 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
             syncNow(tenant);
             String oba = findOfTheRepository(tenant, "101");
             MvcResult created = mockMvc.perform(in(tenant, post(ASSETS), jwtOf(tenant.admin().getUser()),
-                            "{\"name\":\"Oba platform\",\"category\":\"SOFTWARE\",\"ownerRole\":\"CTO\","
+                            "{\"name\":\"Oba platform\",\"category\":\"SOFTWARE\",\"ownerId\":\""
+                                    + tenant.owner().getUser().getId() + "\","
                                     + "\"confidentiality\":\"HIGH\",\"integrity\":\"HIGH\",\"availability\":\"HIGH\","
                                     + "\"status\":\"ACTIVE\"}"))
                     .andExpect(status().isCreated()).andReturn();

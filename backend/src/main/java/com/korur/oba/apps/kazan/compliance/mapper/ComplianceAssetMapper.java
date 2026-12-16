@@ -12,6 +12,7 @@ import org.mapstruct.NullValuePropertyMappingStrategy;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
@@ -145,12 +146,12 @@ public interface ComplianceAssetMapper {
 
     /**
      * Purpose:
-     * Copies the owner role and C/I/A of an IN_SCOPE review onto a find; a value that is
+     * Copies the owner and C/I/A of an IN_SCOPE review onto a find; a value that is
      * null keeps the asset's own.
      *
      * Bigger picture:
      * Lets a find that was IN_SCOPE before go back in scope without retyping its ratings.
-     * The caller passes the owner role already stripped, with a blank one as null, so this
+     * The caller has checked that an owner it passes is an active member, so this
      * method only copies; the null check that keeps a value is MapStruct's
      * {@link NullValuePropertyMappingStrategy#IGNORE}. Every other field of the asset
      * belongs to the sync, the review service or an edit, so nothing else is touched.
@@ -158,19 +159,19 @@ public interface ComplianceAssetMapper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-07
-     * @updated 2026-12-07
+     * @updated 2026-12-16
      * @param asset           the find being put in scope, changed in place
-     * @param ownerRole       the stripped owner role of the review, or null to keep the asset's
+     * @param ownerId         the user id of the owner the review names, or null to keep the asset's
      * @param confidentiality the confidentiality of the review, or null to keep the asset's
      * @param integrity       the integrity of the review, or null to keep the asset's
      * @param availability    the availability of the review, or null to keep the asset's
      */
     @BeanMapping(ignoreByDefault = true, nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
-    @Mapping(target = "ownerRole", source = "ownerRole")
+    @Mapping(target = "ownerId", source = "ownerId")
     @Mapping(target = "confidentiality", source = "confidentiality")
     @Mapping(target = "integrity", source = "integrity")
     @Mapping(target = "availability", source = "availability")
-    void applyInScope(@MappingTarget ComplianceAsset asset, String ownerRole, ComplianceAssetLevel confidentiality,
+    void applyInScope(@MappingTarget ComplianceAsset asset, UUID ownerId, ComplianceAssetLevel confidentiality,
                       ComplianceAssetLevel integrity, ComplianceAssetLevel availability);
 
     /**
@@ -214,7 +215,7 @@ public interface ComplianceAssetMapper {
     @Mapping(target = "number", source = "asset.number")
     @Mapping(target = "name", source = "asset.name")
     @Mapping(target = "category", source = "asset.category")
-    @Mapping(target = "ownerRole", source = "asset.ownerRole")
+    @Mapping(target = "ownerId", source = "asset.ownerId")
     @Mapping(target = "location", source = "asset.location")
     @Mapping(target = "confidentiality", source = "asset.confidentiality")
     @Mapping(target = "integrity", source = "asset.integrity")
@@ -292,7 +293,7 @@ public interface ComplianceAssetMapper {
     @Mapping(target = "number", source = "asset.number")
     @Mapping(target = "name", source = "asset.name")
     @Mapping(target = "category", source = "asset.category")
-    @Mapping(target = "ownerRole", source = "asset.ownerRole")
+    @Mapping(target = "ownerId", source = "asset.ownerId")
     @Mapping(target = "location", source = "asset.location")
     @Mapping(target = "confidentiality", source = "asset.confidentiality")
     @Mapping(target = "integrity", source = "asset.integrity")

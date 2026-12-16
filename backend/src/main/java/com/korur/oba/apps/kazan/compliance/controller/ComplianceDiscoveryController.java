@@ -117,8 +117,8 @@ public class ComplianceDiscoveryController {
                     + "linked, ignored or set back to NEW (KAZ_STA_028)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as an asset "
                     + "without its version, IN_SCOPE without owner "
-                    + "role or C/I/A (KAZ_VAL_077), a parent that is not keyed, active and unlinked (KAZ_VAL_078), "
-                    + "or IGNORED without a reason (KAZ_VAL_079)"),
+                    + "or C/I/A (KAZ_VAL_077), an owner who is no active member (KAZ_VAL_105), a parent that is not "
+                    + "keyed, active and unlinked (KAZ_VAL_078), or IGNORED without a reason (KAZ_VAL_079)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<ComplianceAssetListResponse>>> reviewAssets(

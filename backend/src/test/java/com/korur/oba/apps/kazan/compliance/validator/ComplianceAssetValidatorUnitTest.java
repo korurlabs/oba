@@ -45,11 +45,17 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserKind;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
  * Pins the asset rules: a lookup never leaks another organization's asset, a list of IDs must all be assets of the
- * organization, the retirement reason follows the status, and an asset that risks link to cannot be deleted.
+ * organization, the owner is an active member, the retirement reason follows the status, and an asset that risks
+ * link to cannot be deleted.
  *
  * Bigger picture:
  * Assets are what controls protect and risks threaten in the ISO/IEC 27001 asset inventory; the validator is the only
@@ -58,7 +64,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-07
+ * @updated 2026-12-16
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Asset rules of the compliance register")
@@ -81,6 +87,10 @@ class ComplianceAssetValidatorUnitTest {
     // Takes the refusal logs, which the tests do not check.
     @Mock
     private LoggingService loggingService;
+
+    // Answers the membership of the owner an asset write names.
+    @Mock
+    private OrganizationMemberQueryService organizationMemberQueryService;
 
     // The real inventory rule, so the tests show which assets may be linked.
     @Spy
@@ -715,6 +725,136 @@ class ComplianceAssetValidatorUnitTest {
                         assertThat(exception.getErrorValues())
                                 .containsEntry(ComplianceAssetConstant.FIELD_BACKUP_SOURCE_NAMES,
                                         List.of("Prod DB", "Dev DB"));
+                    });
+        }
+    }
+
+    /**
+     * Purpose:
+     * Groups the rule that the owner of an asset is a person with an active membership in the organization.
+     *
+     * Bigger picture:
+     * ISO/IEC 27001 A.5.9 asks for an owner of every inventory asset who is accountable for its protection, which only
+     * a member of the organization can be.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     */
+    @Nested
+    @DisplayName("Checking the owner of an asset")
+    class EnsureOwnerIsMember {
+
+        /**
+         * Purpose:
+         * Checks that an active member may own an asset.
+         *
+         * Bigger picture:
+         * The owner answers for the protection of the asset.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("An active member may own an asset")
+        void activeMember_isAccepted() {
+            // Arrange: the owner is an active member.
+            UUID ownerId = UUID.randomUUID();
+            OrganizationMember member = OrganizationMember.builder().user(User.builder().id(ownerId).build())
+                    .status(OrganizationMemberStatus.ACTIVE).build();
+            when(organizationMemberQueryService.findMember(organizationId, ownerId)).thenReturn(Optional.of(member));
+
+            // Act and Assert: the owner passes.
+            assertThatCode(() -> validator.ensureOwnerIsMember(organizationId, ownerId)).doesNotThrowAnyException();
+        }
+
+        /**
+         * Purpose:
+         * Checks that a user without a membership here fails with KAZ_VAL_105 naming the owner.
+         *
+         * Bigger picture:
+         * An unknown user reads the same as a member of another organization, so nothing outside the tenant leaks.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("A user who is no member of the organization is refused as owner, naming the owner")
+        void outsider_isRefusedNamingTheOwner() {
+            // Arrange: the owner has no membership in the organization.
+            UUID outsiderId = UUID.randomUUID();
+            when(organizationMemberQueryService.findMember(organizationId, outsiderId)).thenReturn(Optional.empty());
+
+            // Act and Assert: the owner is refused, named in the error values.
+            assertThatThrownBy(() -> validator.ensureOwnerIsMember(organizationId, outsiderId))
+                    .isInstanceOfSatisfying(ValidationException.class, exception -> {
+                        assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_OWNER_NOT_MEMBER);
+                        assertThat(exception.getErrorValues())
+                                .isEqualTo(Map.of(ComplianceAssetConstant.FIELD_OWNER_ID, outsiderId.toString()));
+                    });
+        }
+
+        /**
+         * Purpose:
+         * Checks that a disabled member fails as owner with KAZ_VAL_105.
+         *
+         * Bigger picture:
+         * A disabled membership counts as none, so someone who left cannot be named as the owner.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("A disabled member is refused as owner")
+        void disabledMember_isRefused() {
+            // Arrange: the owner's membership is disabled.
+            UUID disabledId = UUID.randomUUID();
+            OrganizationMember disabled = OrganizationMember.builder().user(User.builder().id(disabledId).build())
+                    .status(OrganizationMemberStatus.DISABLED).build();
+            when(organizationMemberQueryService.findMember(organizationId, disabledId))
+                    .thenReturn(Optional.of(disabled));
+
+            // Act and Assert: the owner is refused.
+            assertThatThrownBy(() -> validator.ensureOwnerIsMember(organizationId, disabledId))
+                    .isInstanceOfSatisfying(ValidationException.class, exception ->
+                            assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_OWNER_NOT_MEMBER));
+        }
+
+        /**
+         * Purpose:
+         * Checks that an agent with an active membership fails as owner with KAZ_VAL_105 naming it.
+         *
+         * Bigger picture:
+         * The owner is accountable for the asset, which only a person can be.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("An agent is refused as owner, naming it, even with an active membership")
+        void activeAgent_isRefusedNamingTheOwner() {
+            // Arrange: the owner is an agent with an active membership.
+            UUID agentId = UUID.randomUUID();
+            OrganizationMember agent = OrganizationMember.builder()
+                    .user(User.builder().id(agentId).kind(UserKind.AGENT).build())
+                    .status(OrganizationMemberStatus.ACTIVE).build();
+            when(organizationMemberQueryService.findMember(organizationId, agentId)).thenReturn(Optional.of(agent));
+
+            // Act and Assert: the agent is refused, named in the error values.
+            assertThatThrownBy(() -> validator.ensureOwnerIsMember(organizationId, agentId))
+                    .isInstanceOfSatisfying(ValidationException.class, exception -> {
+                        assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_OWNER_NOT_MEMBER);
+                        assertThat(exception.getErrorValues())
+                                .isEqualTo(Map.of(ComplianceAssetConstant.FIELD_OWNER_ID, agentId.toString()));
                     });
         }
     }
