@@ -13,6 +13,7 @@ import { InlineAlert } from "@/components/ui/inline-alert";
 import { PageHeader } from "@/components/ui/page-header";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { isOrganizationAdmin } from "@/features/updates/lib/organization-admin";
+import { useOrganizationMembers } from "@/features/users/hooks/use-organization-members";
 import { useAssets, useDeleteAsset } from "../hooks/use-assets";
 import { useAssetColumns } from "../hooks/use-asset-columns";
 import { useAssetFilterParams } from "../hooks/use-asset-filter-params";
@@ -22,6 +23,7 @@ import { toAssetListParams } from "../hooks/register-filter-params";
 import { assetLabel } from "../lib/asset-inventory";
 import { isDiscoveredAsset } from "../lib/asset-review";
 import { COMPLIANCE_ROUTES, assetHref } from "../lib/compliance-routes";
+import { ownerFilterOptions } from "../lib/risk-review";
 import {
   ASSET_CATEGORIES,
   ASSET_DISCOVERY_STATUSES,
@@ -57,7 +59,7 @@ const STILL_SEEN = "seen";
 
 /**
  * The assets in two tabs. The inventory is what the organization protects,
- * each asset with its owner role, confidentiality, integrity and
+ * each asset with its owner, confidentiality, integrity and
  * availability and the criticality derived from them. The finds tab holds
  * what discovery brought from Azure and GitHub, new ones first, with the
  * sync state of each source; there the rows are selected and reviewed in
@@ -81,6 +83,7 @@ export function AssetRegister() {
     params.search ||
     params.category ||
     params.status ||
+    params.ownerId ||
     params.source ||
     params.resourceType ||
     params.missing !== undefined ||
@@ -173,6 +176,15 @@ export function AssetRegister() {
     [setFilters]
   );
 
+  // The organization's members are few and not paged, so the owner filter
+  // offers all of them. The finds have no owner, so the members load on the
+  // inventory tab only.
+  const membersQuery = useOrganizationMembers({ enabled: !isFindsTab });
+  const ownerOptions = useMemo(
+    () => ownerFilterOptions(membersQuery.data?.data ?? []),
+    [membersQuery.data?.data]
+  );
+
   const filterFields = useMemo((): RegisterFilterField[] => {
     const toOptions = <V extends string>(values: readonly V[], label: (value: V) => string) =>
       values.map((value) => ({ value, label: label(value) }));
@@ -196,6 +208,14 @@ export function AssetRegister() {
           const parsed = AssetStatusSchema.safeParse(value);
           void setFilters({ status: parsed.success ? parsed.data : null, page: 1 });
         },
+      },
+      {
+        key: "owner",
+        label: t("filter.owner"),
+        options: ownerOptions,
+        chosen: filters.owner,
+        onChange: (value) => void setFilters({ owner: value, page: 1 }),
+        search: { isLoading: membersQuery.isPending, isError: membersQuery.isError },
       },
     ];
     const sharedFields: RegisterFilterField[] = [
@@ -267,6 +287,10 @@ export function AssetRegister() {
     filters.resourceType,
     filters.discoveryStatus,
     filters.missing,
+    filters.owner,
+    ownerOptions,
+    membersQuery.isPending,
+    membersQuery.isError,
     setFilters,
   ]);
 
@@ -283,6 +307,7 @@ export function AssetRegister() {
       discoveryStatus: null,
       resourceType: null,
       missing: null,
+      owner: null,
       page: 1,
     });
   };
@@ -302,6 +327,7 @@ export function AssetRegister() {
       discoveryStatus: null,
       resourceType: null,
       missing: null,
+      owner: null,
       sortBy: isFinds ? AssetSortBy.firstSeenAt : null,
       sortDirection: isFinds ? SortDirection.desc : null,
       page: 1,
@@ -390,6 +416,7 @@ export function AssetRegister() {
               discoveryStatus: null,
               resourceType: null,
               missing: null,
+              owner: null,
               page: 1,
             })
           }

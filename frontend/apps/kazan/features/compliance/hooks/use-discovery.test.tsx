@@ -75,7 +75,7 @@ function source(overrides: Partial<DiscoverySourceResponse> = {}): DiscoverySour
 const request: AssetReviewRequest = {
   assets: [{ assetId: "a-1", version: 2 }],
   discoveryStatus: "IGNORED",
-  ownerRole: null,
+  ownerId: null,
   confidentiality: null,
   integrity: null,
   availability: null,

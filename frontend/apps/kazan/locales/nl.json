@@ -2327,6 +2327,7 @@
         "name": "Asset",
         "category": "Categorie",
         "owner": "Eigenaar",
+        "position": "Functie",
         "cia": "V · I · B",
         "criticality": "Kriticiteit",
         "status": "Status",
@@ -2346,6 +2347,7 @@
         "clear": "Filters wissen",
         "missingOnly": "Niet meer gezien",
         "stillSeen": "Nog gezien",
+        "owner": "Eigenaar",
         "category": "Categorie",
         "status": "Status",
         "source": "Bron",
@@ -2356,8 +2358,9 @@
       "fields": {
         "name": "Naam",
         "category": "Categorie",
-        "ownerRole": "Eigenaar",
-        "ownerRoleHint": "Een rol, geen persoon, zoals CISO.",
+        "owner": "Eigenaar",
+        "ownerHint": "Het lid dat verantwoordelijk is voor deze asset. De functie staat in de inventaris.",
+        "ownerPlaceholder": "Kies een lid",
         "location": "Locatie",
         "confidentiality": "Vertrouwelijkheid",
         "integrity": "Integriteit",
@@ -2410,13 +2413,14 @@
       },
       "errors": {
         "nameRequired": "Vul een naam in.",
-        "ownerRoleRequired": "Vul de eigenaarsrol in.",
+        "ownerRequired": "Kies de eigenaar.",
         "retirementReasonRequired": "Geef aan waarom de asset is uitgefaseerd.",
         "tooLong": "Deze tekst is te lang.",
         "notAllowed": "Alleen organisatiebeheerders kunnen dit wijzigen.",
         "invalid": "Sommige velden zijn niet geldig. Controleer ze en probeer het opnieuw.",
         "notFound": "Dit asset bestaat niet meer.",
         "retirementInconsistent": "Een buiten gebruik gesteld asset heeft een reden nodig; een actief asset heeft er geen.",
+        "ownerNotMember": "De eigenaar moet een persoon zijn die actief lid is van deze organisatie.",
         "hasRisks": "Dit asset kan niet worden verwijderd zolang er risico's aan gekoppeld zijn: {keys}. Faseer het asset in plaats daarvan uit.",
         "stale": "Dit asset is door iemand anders gewijzigd. De nieuwste versie is geladen; breng je wijziging opnieuw aan."
       },
@@ -2456,7 +2460,7 @@
         },
         "descriptions": {
           "NEW": "De beoordeling wordt ongedaan gemaakt: de koppeling en de reden worden gewist. Een al uitgegeven sleutel blijft.",
-          "IN_SCOPE": "Elke vondst komt in de inventaris met de volgende sleutel. Ze heeft een eigenaarsrol en vertrouwelijkheid, integriteit en beschikbaarheid nodig.",
+          "IN_SCOPE": "Elke vondst komt in de inventaris met de volgende sleutel. Ze heeft een eigenaar en vertrouwelijkheid, integriteit en beschikbaarheid nodig.",
           "LINKED": "Elke vondst wordt deel van een actief asset met sleutel. Ze blijft synchroniseren, maar krijgt geen sleutel en geen risico's.",
           "IGNORED": "Elke vondst blijft buiten de ISMS-scope. Geef de reden, zodat de volgende beoordelaar die kent."
         },
@@ -2479,7 +2483,8 @@
           "hasRisks": "Er zijn risico's gekoppeld aan een geselecteerd asset. Verplaats ze eerst naar een ander asset.",
           "notDiscovered": "Een geselecteerd asset is geen vondst van deze organisatie meer. De lijst wordt opnieuw geladen.",
           "parentNotFound": "Het asset om aan te koppelen bestaat niet meer. De lijst wordt opnieuw geladen.",
-          "incomplete": "Een asset in scope heeft een eigenaarsrol, vertrouwelijkheid, integriteit en beschikbaarheid nodig.",
+          "incomplete": "Een asset in scope heeft een eigenaar, vertrouwelijkheid, integriteit en beschikbaarheid nodig.",
+          "ownerNotMember": "De eigenaar moet een persoon zijn die actief lid is van deze organisatie.",
           "parentInvalid": "Koppel aan een actief asset met sleutel dat zelf geen deel van een ander asset is.",
           "notAllowed": "Alleen organisatiebeheerders kunnen vondsten beoordelen.",
           "invalid": "Sommige velden zijn niet geldig. Controleer ze en probeer het opnieuw."

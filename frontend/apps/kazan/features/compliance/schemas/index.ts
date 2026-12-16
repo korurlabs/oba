@@ -66,6 +66,8 @@ export const ASSET_ERROR_CODES = {
   hasRisks: "KAZ_STA_026",
   /** A retired asset without a reason, or an active one with a reason (422). */
   retirementInconsistent: "KAZ_VAL_073",
+  /** The owner is not a person who is an active member of the organization (422). */
+  ownerNotMember: "KAZ_VAL_105",
   /** Someone changed the asset after this copy was read (409); nothing was written. */
   stale: "KAZ_STA_032",
   /** The member is not an organization admin (403). */
@@ -84,8 +86,10 @@ export const ASSET_REVIEW_ERROR_CODES = {
   notDiscovered: "KAZ_NOT_029",
   /** The parent is gone, or belongs to another organization (404). */
   parentNotFound: "KAZ_NOT_027",
-  /** In scope without an owner role or all three levels (422). */
+  /** In scope without an owner or all three levels (422). */
   incomplete: "KAZ_VAL_077",
+  /** The owner is not a person who is an active member of the organization (422). */
+  ownerNotMember: "KAZ_VAL_105",
   /** The parent is not keyed, active and unlinked, or is one of the assets (422). */
   parentInvalid: "KAZ_VAL_078",
   /** Ignored without a reason (422). */
@@ -606,7 +610,6 @@ export const REGISTER_KEY_MAX_LENGTH = 32;
 // ── Limits (mirror the asset request on the server) ──────────────────
 
 export const ASSET_NAME_MAX_LENGTH = 255;
-export const ASSET_OWNER_ROLE_MAX_LENGTH = 100;
 export const ASSET_LOCATION_MAX_LENGTH = 500;
 export const ASSET_DESCRIPTION_MAX_LENGTH = 20000;
 export const ASSET_RETIREMENT_REASON_MAX_LENGTH = 2000;
@@ -730,6 +733,8 @@ export const assetListParamsSchema = z.object({
   partOfAssetId: z.string().optional(),
   /** True keeps the finds their source no longer returns, false every other asset. */
   missing: z.boolean().optional(),
+  /** Keeps the assets this member owns. */
+  ownerId: z.string().optional(),
   sortBy: AssetSortBySchema,
   sortDirection: SortDirectionSchema,
 });
@@ -749,7 +754,8 @@ const registerVersionSchema = z.number().int().min(0);
 export const assetCreateRequestSchema = z.object({
   name: z.string().min(1).max(ASSET_NAME_MAX_LENGTH),
   category: AssetCategorySchema,
-  ownerRole: z.string().min(1).max(ASSET_OWNER_ROLE_MAX_LENGTH),
+  /** A person who is an active member of the organization, who answers for the asset. */
+  ownerId: z.guid(),
   location: z.string().max(ASSET_LOCATION_MAX_LENGTH).nullable(),
   confidentiality: CiaLevelSchema,
   integrity: CiaLevelSchema,
@@ -779,11 +785,7 @@ export const createAssetFormSchema = (t: (key: string) => string) =>
         .min(1, t("assets.errors.nameRequired"))
         .max(ASSET_NAME_MAX_LENGTH, t("assets.errors.tooLong")),
       category: AssetCategorySchema,
-      ownerRole: z
-        .string()
-        .trim()
-        .min(1, t("assets.errors.ownerRoleRequired"))
-        .max(ASSET_OWNER_ROLE_MAX_LENGTH, t("assets.errors.tooLong")),
+      ownerId: z.string().min(1, t("assets.errors.ownerRequired")),
       location: z.string().trim().max(ASSET_LOCATION_MAX_LENGTH, t("assets.errors.tooLong")),
       confidentiality: CiaLevelSchema,
       integrity: CiaLevelSchema,
@@ -835,11 +837,18 @@ export const assetPartOfSchema = z.object({
   criticality: CiaLevelSchema.nullable(),
 });
 
+/** The member who answers for an asset. */
+export const assetOwnerSchema = z.object({
+  id: z.string(),
+  firstName: z.string().nullable(),
+  lastName: z.string().nullable(),
+});
+
 /**
  * An asset row as the server returns it. `criticality` is derived on every
  * read as the median of confidentiality, integrity and availability. A
  * discovered find that is not in the inventory yet has no key, number, owner
- * role or levels; the provider fields are set only on a discovered asset.
+ * or levels; the provider fields are set only on a discovered asset.
  * Unlike the other register rows it carries `version`, because a discovery
  * review sends it back per asset.
  */
@@ -849,7 +858,9 @@ export const assetListResponseSchema = z.object({
   number: z.number().int().nullable(),
   name: z.string(),
   category: AssetCategorySchema,
-  ownerRole: z.string().nullable(),
+  owner: assetOwnerSchema.nullable(),
+  /** The owner's positions in the organization, such as CISO, in enum order; empty when unset or unowned. */
+  ownerPositions: z.array(MemberPositionSchema),
   location: z.string().nullable(),
   confidentiality: CiaLevelSchema.nullable(),
   integrity: CiaLevelSchema.nullable(),
@@ -900,6 +911,7 @@ export type AssetCreateRequest = z.infer<typeof assetCreateRequestSchema>;
 export type AssetUpdateRequest = z.infer<typeof assetUpdateRequestSchema>;
 export type AssetFormInput = z.input<ReturnType<typeof createAssetFormSchema>>;
 export type AssetFormValues = z.output<ReturnType<typeof createAssetFormSchema>>;
+export type AssetOwner = z.infer<typeof assetOwnerSchema>;
 export type AssetRisk = z.infer<typeof assetRiskSchema>;
 export type AssetPartOf = z.infer<typeof assetPartOfSchema>;
 export type AssetListResponse = z.infer<typeof assetListResponseSchema>;
@@ -925,14 +937,15 @@ export const assetReviewItemSchema = z.object({
 });
 
 /**
- * Body of the bulk review. In scope takes the owner role and levels for
+ * Body of the bulk review. In scope takes the owner and levels for
  * every selected asset (null keeps an asset's own); linked takes the parent;
  * ignored takes the reason; new undoes a review.
  */
 export const assetReviewRequestSchema = z.object({
   assets: z.array(assetReviewItemSchema).min(1).max(ASSET_REVIEW_MAX),
   discoveryStatus: AssetDiscoveryStatusSchema,
-  ownerRole: z.string().max(ASSET_OWNER_ROLE_MAX_LENGTH).nullable(),
+  /** The user id of the owner, an active member of the organization. */
+  ownerId: z.string().nullable(),
   confidentiality: CiaLevelSchema.nullable(),
   integrity: CiaLevelSchema.nullable(),
   availability: CiaLevelSchema.nullable(),
@@ -948,7 +961,7 @@ const reviewLevelFieldSchema = z.union([CiaLevelSchema, z.literal("")]);
 /**
  * The review form with translated messages; `t` is the `compliance`
  * translator. `levelsRequired` is true when a selected asset lacks an owner
- * role or a level, since the server refuses to take such an asset into scope.
+ * or a level, since the server refuses to take such an asset into scope.
  */
 export const createAssetReviewFormSchema = (
   t: (key: string) => string,
@@ -957,7 +970,7 @@ export const createAssetReviewFormSchema = (
   z
     .object({
       discoveryStatus: AssetDiscoveryStatusSchema,
-      ownerRole: z.string().trim().max(ASSET_OWNER_ROLE_MAX_LENGTH, t("assets.errors.tooLong")),
+      ownerId: z.string(),
       confidentiality: reviewLevelFieldSchema,
       integrity: reviewLevelFieldSchema,
       availability: reviewLevelFieldSchema,
@@ -966,11 +979,11 @@ export const createAssetReviewFormSchema = (
     })
     .superRefine((values, ctx) => {
       if (values.discoveryStatus === AssetDiscoveryStatus.IN_SCOPE && options.levelsRequired) {
-        if (values.ownerRole.length === 0) {
+        if (values.ownerId === "") {
           ctx.addIssue({
             code: "custom",
-            path: ["ownerRole"],
-            message: t("assets.errors.ownerRoleRequired"),
+            path: ["ownerId"],
+            message: t("assets.errors.ownerRequired"),
           });
         }
         for (const field of ["confidentiality", "integrity", "availability"] as const) {
