@@ -123,12 +123,13 @@ class MultipartSizeLimitFilterIT extends AbstractTenantIT {
         @Test
         void multipartAboveTheLimit_returns413WithTheErrorEnvelope() throws Exception {
             // Arrange
-            int declaredLength = DEFAULT_LIMIT_BYTES + 1;
+            // MockMvc derives the Content-Length from the content and ignores a Content-Length header
+            byte[] body = new byte[DEFAULT_LIMIT_BYTES + 1];
 
             // Act and assert
             mockMvc.perform(post(DEFAULT_PATH_URL)
                             .contentType(MediaType.MULTIPART_FORM_DATA)
-                            .header(HttpHeaders.CONTENT_LENGTH, declaredLength))
+                            .content(body))
                     .andExpect(status().isPayloadTooLarge())
                     .andExpect(jsonPath("$.success").value(false))
                     .andExpect(jsonPath("$.error.code").value("GEN_API_008"))
@@ -150,12 +151,13 @@ class MultipartSizeLimitFilterIT extends AbstractTenantIT {
         @Test
         void multipartOfExactlyTheLimit_isNotRefusedByTheFilter() throws Exception {
             // Arrange
-            int declaredLength = DEFAULT_LIMIT_BYTES;
+            // MockMvc derives the Content-Length from the content and ignores a Content-Length header
+            byte[] body = new byte[DEFAULT_LIMIT_BYTES];
 
             // Act
             MvcResult result = mockMvc.perform(post(DEFAULT_PATH_URL)
                             .contentType(MediaType.MULTIPART_FORM_DATA)
-                            .header(HttpHeaders.CONTENT_LENGTH, declaredLength))
+                            .content(body))
                     .andReturn();
 
             // Assert
