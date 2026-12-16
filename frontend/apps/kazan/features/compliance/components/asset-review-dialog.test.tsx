@@ -66,7 +66,7 @@ const { AssetReviewDialog } = await import("./asset-review-dialog");
 const assets = en.compliance.assets;
 const messages = { ...shared, ...en };
 // The keep hint as the static render escapes its apostrophe.
-const keepHint = assets.review.keepHint.replace("'", "&#x27;");
+const keepHint = assets.review.keepHint.replaceAll("'", "&#x27;");
 const find = (overrides: Partial<AssetListResponse> = {}) =>
   makeAsset({ source: "AZURE", discoveryStatus: "NEW", key: null, ...overrides });
 
