@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -16,6 +17,9 @@ import (
 // osJunk are the files an operating system leaves in a directory for itself. They are no part of
 // a library, so an import skips them; every other file and directory is copied, hidden or not.
 var osJunk = map[string]bool{".DS_Store": true, "Thumbs.db": true, "desktop.ini": true}
+
+// errSymlink names a symbolic link an import met in the tree.
+var errSymlink = errors.New("is a symbolic link")
 
 // ImportResult counts what an import did, or would do in a dry run, and names every path that
 // failed.
@@ -39,7 +43,8 @@ type importer struct {
 // directory becomes the folder of that name under its parent, reused when one exists (names
 // compared with case ignored, as the API keeps them unique), and every file becomes a FILE
 // document titled after it, skipped when its folder already holds a document with that title.
-// Directories and files are walked in name order. A failed path is counted and the walk goes on;
+// Directories and files are walked in name order. A symbolic link is never followed: it counts
+// as a failed path. A failed path is counted and the walk goes on;
 // only an expired session stops it, since every later call would fail the same way. A dry run
 // reads but creates and uploads nothing.
 func Import(c *client.Client, dir, folder string, dryRun bool, out io.Writer) (ImportResult, error) {
@@ -86,7 +91,11 @@ func (im *importer) walk(dir string, parentID *string, stored bool) error {
 	}
 	for _, e := range entries {
 		path := filepath.Join(dir, e.Name())
-		if e.IsDir() {
+		// A link may point out of the tree, and the upload would follow it and send a file the
+		// user never chose, so a link is refused rather than followed, whatever it points to.
+		if e.Type()&fs.ModeSymlink != 0 {
+			err = im.fail(path, errSymlink)
+		} else if e.IsDir() {
 			err = im.folder(path, e.Name(), parentID, stored)
 		} else if !osJunk[e.Name()] {
 			err = im.file(path, e.Name(), parentID, titles)

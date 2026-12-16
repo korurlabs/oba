@@ -17,7 +17,8 @@ root): every directory becomes the folder of that name under its parent, reused 
 (names compared with case ignored), and every file becomes a document of kind FILE titled after
 the file. A file is skipped when its folder already holds a document with that title, so a
 second run uploads only what is new. Hidden files and directories are copied; only the files an
-operating system leaves for itself (.DS_Store, Thumbs.db, desktop.ini) are left out.
+operating system leaves for itself (.DS_Store, Thumbs.db, desktop.ini) are left out. A symbolic
+link is refused, never followed: it is reported as a failed path.
 
 A path that fails is reported and the run goes on. It ends with the number of folders created
 and files uploaded, skipped and failed, the failed paths, and a non-zero exit code when any

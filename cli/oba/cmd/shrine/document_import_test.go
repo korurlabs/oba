@@ -3,6 +3,7 @@ package shrine
 import (
 	"encoding/json"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -157,5 +158,39 @@ func TestDocumentImportRefusesAMissingTargetFolder(t *testing.T) {
 	}
 	if calls := api.Calls(); len(calls) != 1 {
 		t.Errorf("calls = %v", calls)
+	}
+}
+
+func TestDocumentImportRefusesSymbolicLinks(t *testing.T) {
+	_, writes := importAPI(t)
+	outside := writeTree(t, map[string]string{"secret.txt": "s", "inner/e.txt": "e"})
+	dir := writeTree(t, map[string]string{"b.txt": "b"})
+	if err := os.Symlink(filepath.Join(outside, "secret.txt"), filepath.Join(dir, "file-link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(outside, "inner"), filepath.Join(dir, "dir-link")); err != nil {
+		t.Fatal(err)
+	}
+
+	out, _, err := runCLI(t, "", "document", "import", dir, "--folder", idFolderLegal)
+	if err == nil || err.Error() != "2 of the paths failed" {
+		t.Fatalf("err = %v", err)
+	}
+	if want := "file b.txt in " + idFolderLegal; strings.Join(*writes, "\n") != want {
+		t.Errorf("writes = %v, want only %q", *writes, want)
+	}
+	for _, line := range []string{
+		"Failed " + filepath.Join(dir, "file-link") + ": is a symbolic link",
+		"Failed " + filepath.Join(dir, "dir-link") + ": is a symbolic link",
+		"Folders created: 0. Files uploaded: 1. Skipped: 0. Failed: 2.",
+		"  failed: " + filepath.Join(dir, "file-link"),
+		"  failed: " + filepath.Join(dir, "dir-link"),
+	} {
+		if !strings.Contains(out, line) {
+			t.Errorf("out misses %q:\n%s", line, out)
+		}
+	}
+	if strings.Contains(out, "secret.txt") || strings.Contains(out, "e.txt") {
+		t.Errorf("a link was followed:\n%s", out)
 	}
 }
