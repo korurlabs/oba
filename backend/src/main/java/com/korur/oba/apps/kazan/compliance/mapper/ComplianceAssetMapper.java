@@ -21,6 +21,7 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetCreateRequ
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetOwnerResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
@@ -28,6 +29,7 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskLevel;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
 
 /**
  * Purpose:
@@ -46,7 +48,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-07
+ * @updated 2026-12-16
  */
 @Mapper(componentModel = "spring", injectionStrategy = InjectionStrategy.CONSTRUCTOR)
 public interface ComplianceAssetMapper {
@@ -197,10 +199,13 @@ public interface ComplianceAssetMapper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-08
+     * @updated 2026-12-16
      * @param asset       the asset
      * @param updatedBy   the {@link User} behind the asset's updatedById, or null when there is none
      * @param reviewedBy  the {@link User} behind the asset's reviewedById, or null when there is none
+     * @param owner       the owner of the asset, built by {@link #toOwnerResponse}, or null when it has none
+     * @param ownerPositions the positions the owner holds in the organization, in the order of the position
+     *                    list; empty when none is set or the asset has no owner
      * @param partOf      the summary of the keyed asset behind the asset's partOfId, or null when it is not LINKED
      * @param criticality the asset's criticality, derived from its three levels
      * @param risks       the asset's risks with their levels, by risk number
@@ -215,7 +220,8 @@ public interface ComplianceAssetMapper {
     @Mapping(target = "number", source = "asset.number")
     @Mapping(target = "name", source = "asset.name")
     @Mapping(target = "category", source = "asset.category")
-    @Mapping(target = "ownerId", source = "asset.ownerId")
+    @Mapping(target = "owner", source = "owner")
+    @Mapping(target = "ownerPositions", source = "ownerPositions")
     @Mapping(target = "location", source = "asset.location")
     @Mapping(target = "confidentiality", source = "asset.confidentiality")
     @Mapping(target = "integrity", source = "asset.integrity")
@@ -254,6 +260,8 @@ public interface ComplianceAssetMapper {
     @Mapping(target = "version", source = "asset.version")
     @Mapping(target = "updatedAt", source = "asset.updatedAt")
     ComplianceAssetListResponse toListResponse(ComplianceAsset asset, User updatedBy, User reviewedBy,
+                                               ComplianceAssetOwnerResponse owner,
+                                               List<OrganizationMemberPosition> ownerPositions,
                                                ComplianceAssetSummaryResponse partOf, ComplianceAssetLevel criticality,
                                                List<ComplianceRiskSummaryResponse> risks,
                                                List<ComplianceControlLinkProjection> controls, boolean missing,
@@ -275,10 +283,13 @@ public interface ComplianceAssetMapper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-08
+     * @updated 2026-12-16
      * @param asset       the asset
      * @param updatedBy   the {@link User} behind the asset's updatedById, or null when there is none
      * @param reviewedBy  the {@link User} behind the asset's reviewedById, or null when there is none
+     * @param owner       the owner of the asset, built by {@link #toOwnerResponse}, or null when it has none
+     * @param ownerPositions the positions the owner holds in the organization, in the order of the position
+     *                    list; empty when none is set or the asset has no owner
      * @param partOf      the summary of the keyed asset behind the asset's partOfId, or null when it is not LINKED
      * @param criticality the asset's criticality, derived from its three levels
      * @param risks       the asset's risks with their levels, by risk number
@@ -293,7 +304,8 @@ public interface ComplianceAssetMapper {
     @Mapping(target = "number", source = "asset.number")
     @Mapping(target = "name", source = "asset.name")
     @Mapping(target = "category", source = "asset.category")
-    @Mapping(target = "ownerId", source = "asset.ownerId")
+    @Mapping(target = "owner", source = "owner")
+    @Mapping(target = "ownerPositions", source = "ownerPositions")
     @Mapping(target = "location", source = "asset.location")
     @Mapping(target = "confidentiality", source = "asset.confidentiality")
     @Mapping(target = "integrity", source = "asset.integrity")
@@ -332,11 +344,36 @@ public interface ComplianceAssetMapper {
     @Mapping(target = "version", source = "asset.version")
     @Mapping(target = "updatedAt", source = "asset.updatedAt")
     ComplianceAssetDetailResponse toDetailResponse(ComplianceAsset asset, User updatedBy, User reviewedBy,
+                                                   ComplianceAssetOwnerResponse owner,
+                                                   List<OrganizationMemberPosition> ownerPositions,
                                                    ComplianceAssetSummaryResponse partOf,
                                                    ComplianceAssetLevel criticality,
                                                    List<ComplianceRiskSummaryResponse> risks,
                                                    List<ComplianceControlLinkProjection> controls, boolean missing,
                                                    int partCount, int missingPartCount);
+
+    /**
+     * Purpose:
+     * Maps the owner id of an asset and the user behind it to a {@link ComplianceAssetOwnerResponse}. A missing user or
+     * profile leaves the names null; an asset without an owner gets no owner at all.
+     *
+     * Bigger picture:
+     * An asset keeps its owner id after the user leaves, so the id comes from the asset and the names from the user
+     * the caller found, if any. A discovered asset not yet in scope has no owner id and no user, and MapStruct then
+     * returns null, so the response shows no owner instead of an owner without an id.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     * @param ownerId the owner id stored on the asset, or null when it has none
+     * @param owner the {@link User} behind the id, or null when it is gone or there is no id
+     * @return the owner response, or null when both are null
+     */
+    @Mapping(target = "id", source = "ownerId")
+    @Mapping(target = "firstName", source = "owner.profile.firstName")
+    @Mapping(target = "lastName", source = "owner.profile.lastName")
+    ComplianceAssetOwnerResponse toOwnerResponse(UUID ownerId, User owner);
 
     /**
      * Purpose:
