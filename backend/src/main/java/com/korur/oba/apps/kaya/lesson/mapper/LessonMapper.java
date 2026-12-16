@@ -57,8 +57,9 @@ public interface LessonMapper {
     @Mapping(target = "decisionReason", source = "lesson.decisionReason")
     @Mapping(target = "recurrences", source = "recurrences")
     @Mapping(target = "canDecide", source = "canDecide")
+    @Mapping(target = "claudeSessionId", source = "claudeSessionId")
     LessonListResponse toListResponse(Lesson lesson, LessonReferenceResponse repository, LessonReferenceResponse user,
-            LessonSessionResponse session, boolean canEdit, LessonReferenceResponse decidedBy, long recurrences,
+            String claudeSessionId, LessonSessionResponse session, boolean canEdit, LessonReferenceResponse decidedBy, long recurrences,
             boolean canDecide);
 
     @Mapping(target = "id", source = "lesson.id")
@@ -74,19 +75,22 @@ public interface LessonMapper {
     @Mapping(target = "recurrences", source = "recurrences")
     @Mapping(target = "canDecide", source = "canDecide")
     @Mapping(target = "evidence", source = "evidence")
+    @Mapping(target = "claudeSessionId", source = "claudeSessionId")
     LessonDetailResponse toDetailResponse(Lesson lesson, LessonReferenceResponse repository, LessonReferenceResponse user,
-            LessonSessionResponse session, boolean canEdit, LessonReferenceResponse decidedBy, long recurrences,
+            String claudeSessionId, LessonSessionResponse session, boolean canEdit, LessonReferenceResponse decidedBy, long recurrences,
             boolean canDecide, List<LessonEvidenceResponse> evidence);
 
     /**
      * One event of a lesson for its reviewer. The user arrives as a reference the service resolved,
-     * because the entity holds only the id and the name comes from the organization's members.
+     * because the entity holds only the id and the name comes from the organization's members. The
+     * session id arrives apart from the evidence, because the service leaves it out for a reader who
+     * may not read that user's sessions.
      */
     @Mapping(target = "id", source = "evidence.id")
     @Mapping(target = "createdAt", source = "evidence.createdAt")
-    @Mapping(target = "claudeSessionId", source = "evidence.claudeSessionId")
+    @Mapping(target = "claudeSessionId", source = "claudeSessionId")
     @Mapping(target = "user", source = "user")
-    LessonEvidenceResponse toEvidenceResponse(LessonEvidence evidence, LessonReferenceResponse user);
+    LessonEvidenceResponse toEvidenceResponse(LessonEvidence evidence, LessonReferenceResponse user, String claudeSessionId);
 
     LessonFiltersResponse toFiltersResponse(List<LessonReferenceResponse> repositories, List<LessonReferenceResponse> users);
 

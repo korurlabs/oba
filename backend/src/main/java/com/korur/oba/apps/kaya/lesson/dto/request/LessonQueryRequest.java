@@ -50,7 +50,8 @@ public class LessonQueryRequest extends QueryRequest {
     @Schema(description = "Only lessons of this author", nullable = true)
     private UUID userId;
 
-    @Schema(description = "Only lessons recorded by this Claude Code session; a session Kaya has not seen matches none",
+    @Schema(description = "Only lessons recorded by this Claude Code session; below ADMIN, a session Kaya does not "
+            + "know or that is not yours to read matches none",
             nullable = true, example = "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f")
     @Pattern(regexp = SessionConstant.SESSION_ID_PATTERN, message = LessonConstant.SESSION_ID_FILTER_MESSAGE)
     private String sessionId;

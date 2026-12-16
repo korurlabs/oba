@@ -60,7 +60,6 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
-import com.korur.oba.apps.kaya.identity.service.OrganizationAccessQueryService;
 import com.korur.oba.apps.kaya.lesson.constant.LessonConstant;
 import com.korur.oba.apps.kaya.lesson.dto.projection.LessonDeliveryProjection;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonDeliveryQueryRequest;
@@ -130,8 +129,6 @@ class LessonDeliveryControllerUnitTest {
     @Mock
     private RepositoryQueryService repositoryQueryService;
     @Mock
-    private OrganizationAccessQueryService organizationAccessQueryService;
-    @Mock
     private UserAccessHelper userAccessHelper;
     @Mock
     private LessonService lessonService;
@@ -150,7 +147,7 @@ class LessonDeliveryControllerUnitTest {
         rateLimiter = new LessonDeliveryRateLimiter(Clock.fixed(Instant.parse("2026-11-25T09:00:00Z"), ZoneOffset.UTC));
         bulkhead = new LessonDeliveryBulkhead(loggingService);
         LessonQueryServiceImpl lessonQueryService = new LessonQueryServiceImpl(lessonRepository, lessonEvidenceRepository,
-                sessionQueryService, kayaUserQueryService, repositoryQueryService, organizationAccessQueryService,
+                sessionQueryService, kayaUserQueryService, repositoryQueryService,
                 userAccessHelper, rateLimiter, new LessonMapperImpl(), loggingService, new SortResolver(new LoggingService()));
         controller = new LessonDeliveryController(lessonQueryService, lessonService, bulkhead, loggingService);
     }
