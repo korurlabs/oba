@@ -88,14 +88,14 @@ public class SessionQueryServiceImpl implements SessionQueryService {
 
     @Override
     public SessionReaderInternal getReader(User user, UUID organizationId) {
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, SessionServiceLogConstant.READING_READER, user.getId(), organizationId);
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, SessionServiceLogConstant.READING_READER);
         // An OWNER or ADMIN reads every session of the organization.
         boolean readsEverySession = organizationAccessQueryService.verifyTenantAccess(user, organizationId).getRole()
                 .isAtLeast(OrganizationMemberRole.ADMIN);
         // Anyone else reads their own sessions and those of the agents they own now.
         Set<UUID> readableUserIds = findReadableUserIds(user, organizationId, readsEverySession);
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, SessionServiceLogConstant.READER_DECIDED,
-                user.getId(), organizationId, readsEverySession, readableUserIds);
+                readsEverySession, readableUserIds);
         return new SessionReaderInternal(readsEverySession, readableUserIds);
     }
 
@@ -211,7 +211,7 @@ public class SessionQueryServiceImpl implements SessionQueryService {
         // Whose sessions the caller may read.
         SessionReaderInternal reader = getReader(user, organizationId);
         // A session the caller may not read answers the same 404 as an unknown one, so its id stays secret.
-        requireReadable(user, reader, session);
+        requireReadable(reader, session);
         return session;
     }
 
@@ -308,12 +308,12 @@ public class SessionQueryServiceImpl implements SessionQueryService {
     /**
      * Refuses a session the reader may not read with the not-found answer of an unknown session id.
      */
-    private void requireReadable(User user, SessionReaderInternal reader, Session session) {
+    private void requireReadable(SessionReaderInternal reader, Session session) {
         if (reader.canRead(session.getUserId())) {
             return;
         }
         loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, SessionServiceLogConstant.SESSION_NOT_READABLE,
-                user.getId(), session.getSessionId(), session.getOrganizationId());
+                session.getSessionId());
         throw new NotFoundException(ExceptionDomainKayaError.NOT_RESOURCE_FOUND,
                 Map.of(SessionConstant.FIELD_SESSION_ID, session.getSessionId()));
     }
