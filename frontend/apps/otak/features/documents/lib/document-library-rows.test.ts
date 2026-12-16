@@ -44,6 +44,12 @@ function document(id: string, title: string): DocumentListItem {
     updatedBy: null,
     updatedAt: "2026-12-02T09:00:00Z",
     createdAt: "2026-12-01T09:00:00Z",
+    kind: "HTML",
+    fileName: null,
+    contentType: null,
+    fileSize: null,
+    sourceModifiedAt: null,
+    sourceModifiedBy: null,
   };
 }
 

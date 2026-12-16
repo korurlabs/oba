@@ -549,7 +549,8 @@
       "language": "Taal",
       "updatedAt": "Bewerkt",
       "snapshotCount": "Verstuurde kopieën",
-      "actions": "Acties"
+      "actions": "Acties",
+      "fileSize": "Grootte"
     },
     "filters": {
       "searchLabel": "Documenten zoeken",
@@ -610,7 +611,8 @@
       "deleted": "Document verwijderd",
       "saveError": "Het document kon niet worden opgeslagen",
       "uploadError": "De bestanden konden niet worden geüpload",
-      "deleteError": "Het document kon niet worden verwijderd"
+      "deleteError": "Het document kon niet worden verwijderd",
+      "downloadError": "Het bestand kon niet worden gedownload"
     },
     "errors": {
       "notFound": "Dit document bestaat niet meer.",
@@ -665,7 +667,13 @@
       "commandCopyError": "De opdracht kon niet worden gekopieerd",
       "snapshots": "Verstuurde kopieën ({count})",
       "noSnapshots": "Er is nog geen PDF-kopie van dit document met een mail verstuurd.",
-      "mailWithoutOutreach": "Mail zonder outreach"
+      "mailWithoutOutreach": "Mail zonder outreach",
+      "file": "Bestand",
+      "fileType": "Bestandstype",
+      "fileSize": "Grootte",
+      "sourceModifiedAt": "Laatst gewijzigd in de bronbibliotheek",
+      "sourceModifiedBy": "Gewijzigd door",
+      "downloadFile": "Downloaden"
     },
     "folders": {
       "breadcrumb": "Mappad",
@@ -682,7 +690,8 @@
         "rename": "Naam wijzigen",
         "move": "Verplaatsen",
         "moveToFolder": "Naar map verplaatsen",
-        "delete": "Verwijderen"
+        "delete": "Verwijderen",
+        "openDetails": "Details openen"
       },
       "toast": {
         "created": "Map aangemaakt",
@@ -704,7 +713,7 @@
         "save": "Naam opslaan",
         "errors": {
           "nameRequired": "Naam is verplicht",
-          "nameMax": "Naam mag maximaal 100 tekens bevatten",
+          "nameMax": "Naam mag maximaal 255 tekens bevatten",
           "nameSlash": "Naam mag geen / of \\ bevatten"
         }
       },

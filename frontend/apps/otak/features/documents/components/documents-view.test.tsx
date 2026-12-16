@@ -19,6 +19,7 @@ let documents: Query;
 let folders: Query;
 const filterUpdates: unknown[][] = [];
 const pushed: string[] = [];
+const downloaded: string[] = [];
 /** The props the create dialog was last rendered with. */
 let createDialog: { open: boolean; folderId: string | null } | null = null;
 
@@ -59,6 +60,10 @@ mock.module("@oba/shared/libs/i18n/navigation", () => ({
 mock.module("../hooks/use-documents", () => ({
   ...actualDocuments,
   useDocuments: () => query(documents),
+  useDownloadDocumentFile: () => (documentId: string) => {
+    downloaded.push(documentId);
+    return Promise.resolve();
+  },
 }));
 mock.module("@/features/document-folders/hooks/use-document-folders", () => ({
   ...actualFolders,
@@ -169,6 +174,35 @@ const OFFER: DocumentListItem = {
   updatedBy: null,
   updatedAt: "2026-12-02T09:00:00Z",
   createdAt: "2026-12-01T09:00:00Z",
+  kind: "HTML",
+  fileName: null,
+  contentType: null,
+  fileSize: null,
+  sourceModifiedAt: null,
+  sourceModifiedBy: null,
+};
+
+/** A file imported from another library: no relation, legal entity, type or language. */
+const IMPORTED_FILE: DocumentListItem = {
+  ...OFFER,
+  id: "d-2",
+  title: "Prijslijst.xlsx",
+  type: null,
+  language: null,
+  entityType: null,
+  entityId: null,
+  relationId: null,
+  relationName: null,
+  legalEntityId: null,
+  legalEntityShortName: null,
+  ready: false,
+  snapshotCount: 0,
+  kind: "FILE",
+  fileName: "Prijslijst.xlsx",
+  contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  fileSize: 48213,
+  sourceModifiedAt: "2025-03-02T14:10:00Z",
+  sourceModifiedBy: "Jan de Vries",
 };
 
 const FOLDERS = [folder("f-sales", "Sales", null, 3), folder("f-offers", "Offers", "f-sales")];
@@ -191,6 +225,7 @@ beforeEach(() => {
   folders = { data: { data: FOLDERS }, isError: false, error: null };
   filterUpdates.length = 0;
   pushed.length = 0;
+  downloaded.length = 0;
   createDialog = null;
 });
 
@@ -290,6 +325,24 @@ describe("DocumentsView", () => {
     expect(rowTexts(screen)[0]).not.toContain(tr.folders.actions.moveToFolder);
     expect(rowTexts(screen)[1]).not.toContain(tr.folders.actions.rename);
     expect(rowTexts(screen)[1]).toContain(tr.folders.actions.moveToFolder);
+  });
+
+  test("a stored file shows its size and blank owner columns, and a click downloads it", async () => {
+    documents = { data: { data: [OFFER, IMPORTED_FILE] }, isError: false, error: null };
+    const screen = await render();
+
+    const fileRow = rowTexts(screen)[2];
+    expect(fileRow).toContain("Prijslijst.xlsx");
+    expect(fileRow).toContain("47.1 KB");
+    expect(fileRow).not.toContain(tr.noRelation);
+    expect(fileRow).toContain(tr.folders.actions.openDetails);
+    expect(rowTexts(screen)[1]).not.toContain(tr.folders.actions.openDetails);
+
+    await screen.byTag("tr")[3]?.click();
+    await screen.byText("Prijslijst.xlsx")?.click();
+
+    expect(downloaded).toEqual(["d-2", "d-2"]);
+    expect(pushed).toEqual([]);
   });
 
   test("a folder the list does not hold shows the not-found state with a link to the root", async () => {

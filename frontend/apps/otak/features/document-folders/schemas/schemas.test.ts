@@ -69,9 +69,9 @@ describe("folder name form", () => {
     expect(nameError("   ")).toBe("t:errors.nameRequired");
   });
 
-  test("takes 100 characters and refuses 101", () => {
-    expect(nameError("a".repeat(100))).toBeUndefined();
-    expect(nameError("a".repeat(101))).toBe("t:errors.nameMax");
+  test("takes 255 characters and refuses 256", () => {
+    expect(nameError("a".repeat(255))).toBeUndefined();
+    expect(nameError("a".repeat(256))).toBe("t:errors.nameMax");
   });
 
   test.each(["2026/Q4", "2026\\Q4"])("refuses %s, as a name holds no slash", (name) => {
