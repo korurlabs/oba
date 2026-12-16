@@ -18,8 +18,9 @@ import com.korur.oba.shrine.document.entity.importrun.DocumentImportRun;
  * Spring Data repository of shrine.document_import_runs.
  *
  * Bigger picture:
- * Every read is scoped to an organization, so a run of another organization is a missing one and
- * can not leak through a guessed id.
+ * The finders declared here are scoped to an organization, so a run of another organization is a
+ * missing one and can not leak through a guessed id. Callers must use them and not the inherited
+ * findById, which is not scoped.
  *
  * @docType STANDARD
  * @author Merthan Tukus

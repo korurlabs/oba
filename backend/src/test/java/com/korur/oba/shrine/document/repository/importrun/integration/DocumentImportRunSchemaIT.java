@@ -150,7 +150,7 @@ class DocumentImportRunSchemaIT extends ObaIntegrationTest {
 
     /**
      * Purpose:
-     * Proves that the partial unique index refuses a second RUNNING run of an organization, allows a RUNNING run of another, and allows a new RUNNING run once the first finished.
+     * Proves that the partial unique index refuses a second RUNNING run of an organization.
      *
      * Bigger picture:
      * A second start while a run works must answer 409, and the index makes that hold in a race.
@@ -164,17 +164,71 @@ class DocumentImportRunSchemaIT extends ObaIntegrationTest {
     @DisplayName("A second RUNNING run in one organization is refused")
     void secondRunningRun_inSameOrganization_isRefused() {
         // Arrange
-        DocumentImportRun first = documentImportRunRepository.saveAndFlush(run(organization,
-                DocumentImportStatus.RUNNING));
+        documentImportRunRepository.saveAndFlush(run(organization, DocumentImportStatus.RUNNING));
 
         // Act and assert
         assertThatThrownBy(() -> documentImportRunRepository.saveAndFlush(run(organization,
                 DocumentImportStatus.RUNNING))).isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("document_import_runs_organization_id_running_uk");
-        documentImportRunRepository.saveAndFlush(run(otherOrganization, DocumentImportStatus.RUNNING));
+    }
+
+    /**
+     * Purpose:
+     * Proves that a RUNNING run of another organization is allowed while one organization has a RUNNING run.
+     *
+     * Bigger picture:
+     * The one-RUNNING-run rule is per organization, so one organization must not block another.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     */
+    @Test
+    @DisplayName("A RUNNING run of another organization is allowed")
+    void runningRunOfOtherOrganization_isAllowed() {
+        // Arrange
+        documentImportRunRepository.saveAndFlush(run(organization, DocumentImportStatus.RUNNING));
+
+        // Act
+        DocumentImportRun saved = documentImportRunRepository.saveAndFlush(run(otherOrganization,
+                DocumentImportStatus.RUNNING));
+
+        // Assert
+        DocumentImportRun found = documentImportRunRepository
+                .findByIdAndOrganizationId(saved.getId(), otherOrganization.getId()).orElseThrow();
+        assertThat(found.getStatus()).isEqualTo(DocumentImportStatus.RUNNING);
+    }
+
+    /**
+     * Purpose:
+     * Proves that a new RUNNING run is allowed once the first run of the organization left RUNNING.
+     *
+     * Bigger picture:
+     * An interrupted or finished run must not block the next start of the import.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     */
+    @Test
+    @DisplayName("A new RUNNING run is allowed after the first left RUNNING")
+    void newRunningRun_afterFirstLeftRunning_isAllowed() {
+        // Arrange
+        DocumentImportRun first = documentImportRunRepository.saveAndFlush(run(organization,
+                DocumentImportStatus.RUNNING));
         first.setStatus(DocumentImportStatus.INTERRUPTED);
         documentImportRunRepository.saveAndFlush(first);
-        documentImportRunRepository.saveAndFlush(run(organization, DocumentImportStatus.RUNNING));
+
+        // Act
+        DocumentImportRun saved = documentImportRunRepository.saveAndFlush(run(organization,
+                DocumentImportStatus.RUNNING));
+
+        // Assert
+        DocumentImportRun found = documentImportRunRepository
+                .findByIdAndOrganizationId(saved.getId(), organization.getId()).orElseThrow();
+        assertThat(found.getStatus()).isEqualTo(DocumentImportStatus.RUNNING);
     }
 
     /**
