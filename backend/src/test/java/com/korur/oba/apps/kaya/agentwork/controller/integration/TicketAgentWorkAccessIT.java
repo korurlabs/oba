@@ -115,10 +115,13 @@ class TicketAgentWorkAccessIT extends AbstractAgentRunIT {
     }
 
     /**
-     * A second agent, owned by the tenant's OWNER, joins the ticket and runs on it next to the member's agent. Both
-     * runs are fired, so both carry the session URL of the fire.
+     * A second agent, owned by the tenant's OWNER, joins the ticket and runs on it after the member's agent. A ticket
+     * holds one open run at a time, so the member's run ends first; it keeps the session URL of its fire. Both runs
+     * were fired, so both carry that URL.
      */
     private String addRunOfAnAgentTheMemberDoesNotOwn() throws Exception {
+        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'SUCCEEDED'::kaya_agent_run_state_enum, "
+                + "finished_at = now() WHERE id = ?::uuid", runId);
         String otherAgentId = fireableAgent();
         assertEquals(2, assign(ticketId, agentId, otherAgentId).getResponse().getStatus() / 100);
         awaitFired(runIdOf(ticketId, otherAgentId));
