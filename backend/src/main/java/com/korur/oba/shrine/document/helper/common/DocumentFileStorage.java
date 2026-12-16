@@ -185,6 +185,27 @@ public class DocumentFileStorage {
      * @return the cleaned and trimmed name, empty when nothing is left or the name is null
      */
     public String cleanFileName(String originalName) {
+        // Only the last path segment stays, without control characters and surrounding spaces
+        return selectNameWithoutPathOrControlCharacters(originalName);
+    }
+
+    /**
+     * Purpose:
+     * Keeps the part of a client-sent name after the last slash or backslash, drops its control
+     * characters and trims it.
+     *
+     * Bigger picture:
+     * The single place that decides which characters of a client-sent name survive, so the stored
+     * name never carries a client path or a character that breaks the Content-Disposition header.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     * @param originalName the name the client sent, may be null
+     * @return the cleaned and trimmed name, empty when nothing is left or the name is null
+     */
+    private static String selectNameWithoutPathOrControlCharacters(String originalName) {
         if (originalName == null) {
             return "";
         }
