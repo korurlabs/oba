@@ -125,9 +125,13 @@ export function MachinesTable({ machines, now, agents = NO_AGENTS }: MachinesTab
                 {ageText(tTime, machine.lastSeenAt, now)}
               </TableCell>
               <TableCell className="text-right whitespace-nowrap tabular-nums">
-                <Link href={`/?machineId=${machine.id}`} className="hover:underline">
-                  {machine.sessionCount}
-                </Link>
+                {machine.sessionCount === null ? (
+                  <span className="text-muted-foreground">-</span>
+                ) : (
+                  <Link href={`/?machineId=${machine.id}`} className="hover:underline">
+                    {machine.sessionCount}
+                  </Link>
+                )}
               </TableCell>
               <TableCell>
                 <Badge variant={machine.status === "ACTIVE" ? "success" : "muted"}>

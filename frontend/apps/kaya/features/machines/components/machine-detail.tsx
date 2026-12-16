@@ -112,12 +112,20 @@ export function MachineDetail({ machineId }: { machineId: string }) {
         }
         actions={
           <>
-            <Button asChild variant="outline" size="sm">
-              <Link href={`/?machineId=${data.id}`}>
-                <MessagesSquare aria-hidden />
-                {t("detail.sessions", { count: data.sessionCount })}
-              </Link>
-            </Button>
+            {data.sessionCount === null ? (
+              // The sessions are not the viewer's to read, so the wall would show none.
+              <span className="text-muted-foreground inline-flex items-center gap-2 text-sm">
+                <MessagesSquare className="size-4" aria-hidden />
+                {t("detail.sessions", { count: "-" })}
+              </span>
+            ) : (
+              <Button asChild variant="outline" size="sm">
+                <Link href={`/?machineId=${data.id}`}>
+                  <MessagesSquare aria-hidden />
+                  {t("detail.sessions", { count: data.sessionCount })}
+                </Link>
+              </Button>
+            )}
             <MachineActions machine={data} agent={agent} />
           </>
         }
