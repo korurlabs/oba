@@ -746,7 +746,7 @@ class AgentWorkQueryServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A reader of every session sees the session of every run, and a member only those of owned agents")
+        @DisplayName("A member sees the session only of the runs of agents they own")
         void runsOfTwoAgents_memberSeesOnlyTheOwnedAgentsSession() {
             // Arrange: two runs of two agents, both with a session; the member owns only the first agent.
             UUID otherAgentId = UUID.randomUUID();

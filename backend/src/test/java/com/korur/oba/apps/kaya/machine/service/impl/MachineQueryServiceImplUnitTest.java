@@ -104,12 +104,12 @@ class MachineQueryServiceImplUnitTest {
     }
 
     @Nested
-    @DisplayName("Session count of a machine by reader")
-    class SessionCount {
+    @DisplayName("Listing the organization's machines")
+    class GetMachines {
 
         @Test
         @DisplayName("A member reads the count of own machine and none of a colleague's machine")
-        void getMachines_memberReader_countsOnlyOwnMachine() {
+        void memberReader_countsOnlyOwnMachine() {
             // Arrange
             User me = user(UserKind.HUMAN, "Ada");
             User colleague = user(UserKind.HUMAN, "Bob");
@@ -132,7 +132,7 @@ class MachineQueryServiceImplUnitTest {
 
         @Test
         @DisplayName("A member reads 0 for an own machine that recorded no session")
-        void getMachines_memberReaderOwnMachineWithoutSessions_countsZero() {
+        void memberReaderOwnMachineWithoutSessions_countsZero() {
             // Arrange
             User me = user(UserKind.HUMAN, "Ada");
             Machine mine = machineOf(me, "mine");
@@ -150,7 +150,7 @@ class MachineQueryServiceImplUnitTest {
 
         @Test
         @DisplayName("A member reads the count of the machine of an agent they own")
-        void getMachines_memberReaderOwnedAgentMachine_countsIt() {
+        void memberReaderOwnedAgentMachine_countsIt() {
             // Arrange
             User me = user(UserKind.HUMAN, "Ada");
             User ownedAgent = user(UserKind.AGENT, "Scout");
@@ -174,7 +174,7 @@ class MachineQueryServiceImplUnitTest {
 
         @Test
         @DisplayName("A reader of every session reads the count of every machine, 0 where none")
-        void getMachines_readsEverySession_countsEveryMachine() {
+        void readsEverySession_countsEveryMachine() {
             // Arrange
             Machine withSessions = machineOf(user(UserKind.HUMAN, "Bob"), "bobs");
             Machine without = machineOf(user(UserKind.HUMAN, "Eve"), "eves");
@@ -191,10 +191,15 @@ class MachineQueryServiceImplUnitTest {
             assertEquals(7L, machines.get(0).sessionCount());
             assertEquals(0L, machines.get(1).sessionCount());
         }
+    }
+
+    @Nested
+    @DisplayName("Reading one machine")
+    class GetMachine {
 
         @Test
         @DisplayName("A member reads no count on the detail of a colleague's machine")
-        void getMachine_memberReaderColleaguesMachine_countIsNull() {
+        void memberReaderColleaguesMachine_countIsNull() {
             // Arrange
             Machine theirs = machineOf(user(UserKind.HUMAN, "Bob"), "theirs");
             when(machineRepository.findByIdAndOrganizationId(theirs.getId(), organizationId))
@@ -211,8 +216,8 @@ class MachineQueryServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A member reads the count on the detail of an own machine, and an admin that of any machine")
-        void getMachine_ownMachineOrReadsEverySession_countsIt() {
+        @DisplayName("A member reads the count on the detail of an own machine")
+        void memberReaderOwnMachine_countsIt() {
             // Arrange
             User me = user(UserKind.HUMAN, "Ada");
             Machine mine = machineOf(me, "mine");
@@ -221,14 +226,29 @@ class MachineQueryServiceImplUnitTest {
                     .thenReturn(Map.of(mine.getId(), sessions(mine, 4)));
 
             // Act
-            MachineResponse asMember = machineQueryService.getMachine(
+            MachineResponse machine = machineQueryService.getMachine(
                     new SessionReaderInternal(false, Set.of(me.getId())), organizationId, mine.getId());
-            MachineResponse asAdmin = machineQueryService.getMachine(
-                    new SessionReaderInternal(true, Set.of(UUID.randomUUID())), organizationId, mine.getId());
 
             // Assert
-            assertEquals(4L, asMember.sessionCount());
-            assertEquals(4L, asAdmin.sessionCount());
+            assertEquals(4L, machine.sessionCount());
+        }
+
+        @Test
+        @DisplayName("A reader of every session reads the count on the detail of a colleague's machine")
+        void readsEverySession_countsAColleaguesMachine() {
+            // Arrange
+            Machine theirs = machineOf(user(UserKind.HUMAN, "Bob"), "theirs");
+            when(machineRepository.findByIdAndOrganizationId(theirs.getId(), organizationId))
+                    .thenReturn(Optional.of(theirs));
+            when(sessionCountQueryService.countByMachines(organizationId, List.of(theirs.getId())))
+                    .thenReturn(Map.of(theirs.getId(), sessions(theirs, 4)));
+
+            // Act
+            MachineResponse machine = machineQueryService.getMachine(
+                    new SessionReaderInternal(true, Set.of(UUID.randomUUID())), organizationId, theirs.getId());
+
+            // Assert
+            assertEquals(4L, machine.sessionCount());
         }
     }
 
