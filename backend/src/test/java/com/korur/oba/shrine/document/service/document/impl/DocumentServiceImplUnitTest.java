@@ -2,6 +2,7 @@ package com.korur.oba.shrine.document.service.document.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -38,6 +39,7 @@ import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.enums.ResourceAccessAction;
 import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
@@ -51,8 +53,10 @@ import com.korur.oba.shrine.document.entity.template.DocumentTemplate;
 import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
 import com.korur.oba.shrine.document.enums.common.DocumentType;
 import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
+import com.korur.oba.shrine.document.enums.document.DocumentKind;
 import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
 import com.korur.oba.shrine.document.helper.common.DocumentFileStorage;
+import com.korur.oba.shrine.document.helper.document.DocumentAccessHelper;
 import com.korur.oba.shrine.document.mapper.document.DocumentMapperHelper;
 import com.korur.oba.shrine.document.repository.document.DocumentRepository;
 import com.korur.oba.shrine.document.repository.template.DocumentTemplateRepository;
@@ -63,6 +67,8 @@ import com.korur.oba.shrine.document.validator.template.DocumentTemplateValidato
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.legalentity.exception.ExceptionDomainLegalEntityError;
 import com.korur.oba.shrine.legalentity.service.LegalEntityQueryService;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.shrine.organization.service.OrganizationAccessService;
 import com.korur.oba.shrine.storage.dto.response.attachment.AttachmentContent;
 import com.korur.oba.shrine.storage.dto.response.attachment.AttachmentResponse;
 import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
@@ -80,7 +86,7 @@ import com.korur.oba.shrine.storage.service.attachment.AttachmentService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-11
- * @updated 2026-12-11
+ * @updated 2026-12-16
  */
 @ExtendWith(MockitoExtension.class)
 class DocumentServiceImplUnitTest {
@@ -121,6 +127,9 @@ class DocumentServiceImplUnitTest {
     private DocumentFolderQueryService documentFolderQueryService;
 
     @Mock
+    private OrganizationAccessService organizationAccessService;
+
+    @Mock
     private LoggingService loggingService;
 
     @Mock
@@ -149,7 +158,8 @@ class DocumentServiceImplUnitTest {
         // The real validators run over the mocked repositories, so the error codes are the production ones.
         service = new DocumentServiceImpl(documentRepository, new DocumentValidator(documentRepository, loggingService),
                 new DocumentTemplateValidator(documentTemplateRepository, loggingService), documentMapperHelper, documentFileStorage, documentTemplateQueryService, legalEntityQueryService,
-                resourceAccessQueryService, mailQueryService, attachmentService, loggingService, documentFolderQueryService);
+                resourceAccessQueryService, mailQueryService, attachmentService, loggingService, documentFolderQueryService,
+                new DocumentAccessHelper(resourceAccessQueryService, organizationAccessService, loggingService));
         user = User.builder().build();
         user.setId(UUID.randomUUID());
     }
@@ -170,6 +180,37 @@ class DocumentServiceImplUnitTest {
                 .language(DocumentLanguage.EN)
                 .htmlBlobUrl(htmlUrl)
                 .pdfBlobUrl(pdfUrl)
+                .createdById(UUID.randomUUID())
+                .updatedById(UUID.randomUUID())
+                .build();
+        when(documentRepository.findByIdAndOrganizationId(documentId, organizationId))
+                .thenReturn(Optional.of(document));
+        return document;
+    }
+
+    /**
+     * Purpose:
+     * Builds a stored FILE document of the organization, found by its id.
+     *
+     * Bigger picture:
+     * The shape of an imported file: no owner, legal entity, type, language, HTML or PDF.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     * @return the document
+     */
+    private Document storedFile() {
+        Document document = Document.builder()
+                .id(documentId)
+                .organizationId(organizationId)
+                .kind(DocumentKind.FILE)
+                .title("Offerte Fabrikam.docx")
+                .fileBlobUrl("https://blob/f.docx")
+                .fileName("Offerte Fabrikam.docx")
+                .contentType("application/octet-stream")
+                .fileSize(1024L)
                 .createdById(UUID.randomUUID())
                 .updatedById(UUID.randomUUID())
                 .build();
@@ -479,6 +520,37 @@ class DocumentServiceImplUnitTest {
     @Nested
     class Update {
 
+        /**
+         * Purpose:
+         * Proves that the fields of a FILE document are refused with DOC_VAL_007 after the access check.
+         *
+         * Bigger picture:
+         * A FILE document has no title, type, language or legal entity of its own to edit.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("Editing the fields of a FILE document is refused and changes nothing")
+        void fileDocument_throwsValidationAfterTheAccessCheckAndSavesNothing() {
+            // Arrange
+            storedFile();
+            DocumentUpdateRequest request = new DocumentUpdateRequest("NDA", DocumentType.NDA, DocumentLanguage.NL,
+                    legalEntityId);
+
+            // Act and assert
+            assertThatThrownBy(() -> service.update(organizationId, user, documentId, request))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainDocumentError.VAL_ACTION_NOT_ALLOWED_FOR_KIND.getCode());
+            verify(organizationAccessService).verifyOrganizationAccess(organizationId, user.getId(),
+                    OrganizationMemberRole.MEMBER, App.OTAK);
+            verify(documentRepository, never()).saveAndFlush(any());
+            verifyNoInteractions(legalEntityQueryService);
+        }
+
         @Test
         void request_replacesFieldsAndSetsTheLastEditor() {
             // Arrange
@@ -531,6 +603,37 @@ class DocumentServiceImplUnitTest {
      */
     @Nested
     class AssignFolder {
+
+        /**
+         * Purpose:
+         * Proves that a FILE document is filed with the organization check instead of an owner check.
+         *
+         * Bigger picture:
+         * Imported files are sorted into folders like any other document.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("A FILE document is filed in a folder after the organization's write check")
+        void fileDocument_isFiledAfterTheOrganizationCheck() {
+            // Arrange
+            Document document = storedFile();
+            UUID folderId = UUID.randomUUID();
+            savesWhatItIsGiven();
+
+            // Act
+            service.assignFolder(organizationId, user, documentId, new DocumentFolderAssignRequest(folderId));
+
+            // Assert
+            assertThat(document.getFolderId()).isEqualTo(folderId);
+            verify(organizationAccessService).verifyOrganizationAccess(organizationId, user.getId(),
+                    OrganizationMemberRole.MEMBER, App.OTAK);
+            verify(documentFolderQueryService).getEntity(organizationId, folderId);
+            verifyNoInteractions(resourceAccessQueryService);
+        }
 
         /**
          * Purpose:
@@ -744,6 +847,33 @@ class DocumentServiceImplUnitTest {
     @Nested
     class ReplaceFiles {
 
+        /**
+         * Purpose:
+         * Proves that replacing the HTML and PDF of a FILE document is refused before any blob is stored.
+         *
+         * Bigger picture:
+         * A FILE document holds one stored file, not an HTML and a PDF.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("Replacing the files of a FILE document is refused and stores no blob")
+        void fileDocument_throwsValidationAndStoresNoBlob() {
+            // Arrange
+            storedFile();
+
+            // Act and assert
+            assertThatThrownBy(() -> service.replaceFiles(organizationId, user, documentId, html, pdf))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainDocumentError.VAL_ACTION_NOT_ALLOWED_FOR_KIND.getCode());
+            verifyNoInteractions(documentFileStorage);
+            verify(documentRepository, never()).saveAndFlush(any());
+        }
+
         @Test
         void newFiles_areSavedThenTheOldBlobsRemovedAndTheLastEditorSet() {
             // Arrange
@@ -784,6 +914,37 @@ class DocumentServiceImplUnitTest {
     @Nested
     class Delete {
 
+        /**
+         * Purpose:
+         * Proves that a FILE document is deleted after the organization check, and its stored file after the row.
+         *
+         * Bigger picture:
+         * A failed row delete must keep the file; a deleted row must not leave its file behind.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("Deleting a FILE document removes the row first, then its stored file")
+        void fileDocument_isDeletedAndFlushedBeforeItsStoredFile() {
+            // Arrange
+            Document document = storedFile();
+
+            // Act
+            service.delete(organizationId, user, documentId);
+
+            // Assert
+            InOrder order = inOrder(organizationAccessService, documentRepository, documentFileStorage);
+            order.verify(organizationAccessService).verifyOrganizationAccess(organizationId, user.getId(),
+                    OrganizationMemberRole.MEMBER, App.OTAK);
+            order.verify(documentRepository).delete(document);
+            order.verify(documentRepository).flush();
+            order.verify(documentFileStorage).deleteQuietly(null, null, "https://blob/f.docx");
+            verifyNoInteractions(resourceAccessQueryService);
+        }
+
         @Test
         void document_isDeletedAndFlushedBeforeItsBlobs() {
             // Arrange
@@ -798,7 +959,7 @@ class DocumentServiceImplUnitTest {
                     ResourceAccessType.RELATION, relationId, ResourceAccessAction.DELETE);
             order.verify(documentRepository).delete(document);
             order.verify(documentRepository).flush();
-            order.verify(documentFileStorage).deleteQuietly("https://blob/a.html", "https://blob/a.pdf");
+            order.verify(documentFileStorage).deleteQuietly("https://blob/a.html", "https://blob/a.pdf", null);
         }
     }
 
@@ -806,6 +967,33 @@ class DocumentServiceImplUnitTest {
     class AttachTo {
 
         private final UUID mailId = UUID.randomUUID();
+
+        /**
+         * Purpose:
+         * Proves that a FILE document is refused as a mail attachment before the mail is read.
+         *
+         * Bigger picture:
+         * A snapshot is the PDF of a relation's document; a FILE document has neither.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("Attaching a FILE document to a mail is refused before the mail is read")
+        void fileDocument_throwsValidationBeforeTheMailIsRead() {
+            // Arrange
+            storedFile();
+
+            // Act and assert
+            assertThatThrownBy(() -> service.attachTo(user, organizationId, documentId, StorageEntityType.MAIL,
+                    mailId))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainDocumentError.VAL_ACTION_NOT_ALLOWED_FOR_KIND.getCode());
+            verifyNoInteractions(mailQueryService, attachmentService, documentFileStorage);
+        }
 
         @Test
         void mailOfTheSameRelation_storesTheCurrentPdfAsASnapshotWithTheDocumentId() {

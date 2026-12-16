@@ -2,6 +2,7 @@ package com.korur.oba.shrine.document.service.document.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -42,7 +43,9 @@ import com.korur.oba.shrine.document.dto.request.document.DocumentQueryRequest;
 import com.korur.oba.shrine.document.entity.document.Document;
 import com.korur.oba.shrine.document.entity.folder.DocumentFolder;
 import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
+import com.korur.oba.shrine.document.enums.document.DocumentKind;
 import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
+import com.korur.oba.shrine.document.helper.document.DocumentAccessHelper;
 import com.korur.oba.shrine.document.mapper.document.DocumentMapperHelper;
 import com.korur.oba.shrine.document.repository.document.DocumentRepository;
 import com.korur.oba.shrine.document.service.folder.DocumentFolderQueryService;
@@ -62,7 +65,7 @@ import com.korur.oba.dojo.dto.SortResolver;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-11
- * @updated 2026-12-11
+ * @updated 2026-12-16
  */
 @ExtendWith(MockitoExtension.class)
 class DocumentQueryServiceImplUnitTest {
@@ -107,7 +110,8 @@ class DocumentQueryServiceImplUnitTest {
         service = new DocumentQueryServiceImpl(documentRepository,
                 new DocumentValidator(documentRepository, loggingService), documentMapperHelper,
                 resourceAccessQueryService, organizationAccessService, loggingService, new SortResolver(new LoggingService()),
-                documentFolderQueryService);
+                documentFolderQueryService,
+                new DocumentAccessHelper(resourceAccessQueryService, organizationAccessService, loggingService));
         user = User.builder().build();
         user.setId(UUID.randomUUID());
     }
@@ -405,6 +409,38 @@ class DocumentQueryServiceImplUnitTest {
 
     @Nested
     class Get {
+
+        /**
+         * Purpose:
+         * Proves that a FILE document is read after the organization's Otak read check, without an owner check.
+         *
+         * Bigger picture:
+         * A FILE document has no owner; the library's rule is the one the list applies.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("A FILE document is read after the organization's Otak read check")
+        void fileDocument_checksTheOrganizationReadRoleAndOtak() {
+            // Arrange
+            UUID documentId = UUID.randomUUID();
+            Document document = Document.builder().id(documentId).organizationId(organizationId)
+                    .kind(DocumentKind.FILE).build();
+            when(documentRepository.findByIdAndOrganizationId(documentId, organizationId))
+                    .thenReturn(Optional.of(document));
+
+            // Act
+            service.get(user, organizationId, documentId);
+
+            // Assert
+            verify(organizationAccessService).verifyOrganizationAccess(organizationId, user.getId(),
+                    ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.READ), App.OTAK);
+            verify(documentMapperHelper).toDetailResponse(organizationId, document);
+            verifyNoInteractions(resourceAccessQueryService);
+        }
 
         @Test
         void documentOfTheOrganization_checksReadOnItsOwner() {

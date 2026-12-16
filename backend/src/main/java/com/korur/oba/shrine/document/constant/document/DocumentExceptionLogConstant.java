@@ -11,6 +11,7 @@ public final class DocumentExceptionLogConstant {
     }
 
     public static final String DOCUMENT_NOT_FOUND = "Document not found: id={}, organizationId={}";
+    public static final String ACTION_REFUSED_FOR_KIND = "Document action refused for its kind: id={}, kind={}";
     public static final String DOCUMENT_WITHOUT_PDF = "Document refused for an attachment, no PDF: id={}";
     public static final String ENTITY_TYPE_NOT_ATTACHABLE =
             "Document attach refused, entity type not attachable: documentId={}, entityType={}";

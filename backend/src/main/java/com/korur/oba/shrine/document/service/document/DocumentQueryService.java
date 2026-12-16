@@ -50,7 +50,8 @@ public interface DocumentQueryService {
     Page<DocumentListResponse> list(User user, UUID organizationId, DocumentQueryRequest request);
 
     /**
-     * Reads one document with its snapshots, after READ on its owner.
+     * Reads one document with its snapshots, after READ on its owner; a FILE document has no owner
+     * and needs the read role of the library, as the list does.
      *
      * @param user           the caller
      * @param organizationId the organization from the checked request header

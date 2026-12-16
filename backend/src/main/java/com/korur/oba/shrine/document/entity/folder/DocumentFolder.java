@@ -38,7 +38,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-11
- * @updated 2026-12-11
+ * @updated 2026-12-16
  */
 @Entity
 @Table(name = "document_folders", schema = "shrine")
@@ -60,7 +60,7 @@ public class DocumentFolder extends BaseEntity {
     private UUID parentId;
 
     // Name shown in the library, stored trimmed; unique among its siblings, case ignored.
-    @Column(name = "name", length = 100, nullable = false)
+    @Column(name = "name", length = 255, nullable = false)
     private String name;
 
     // User who created the folder, set once on create.

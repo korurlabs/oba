@@ -10,7 +10,7 @@ package com.korur.oba.shrine.document.constant.folder;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-11
- * @updated 2026-12-11
+ * @updated 2026-12-16
  */
 public final class DocumentFolderConstant {
 
@@ -31,7 +31,7 @@ public final class DocumentFolderConstant {
 
     // -------------Limits-----------//
 
-    public static final int NAME_MAX_LENGTH = 100;
+    public static final int NAME_MAX_LENGTH = 255;
 
     // -------------Constraints-----------//
 
@@ -64,6 +64,6 @@ public final class DocumentFolderConstant {
     // -------------Validation messages-----------//
 
     public static final String NAME_REQUIRED_MESSAGE = "Name is required";
-    public static final String NAME_SIZE_MESSAGE = "Name can not be longer than 100 characters";
+    public static final String NAME_SIZE_MESSAGE = "Name can not be longer than 255 characters";
     public static final String NAME_PATTERN_MESSAGE = "Name can not contain a slash or a backslash";
 }

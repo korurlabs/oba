@@ -2,6 +2,7 @@ package com.korur.oba.shrine.document.helper.common;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -185,6 +186,49 @@ class DocumentFileStorageUnitTest {
             // Assert
             verify(azureBlobStorageService).deleteFile("https://blob/a.pdf");
             verify(loggingService).error(any(), any(), anyString(), any(Throwable.class), any());
+        }
+    }
+
+    /**
+     * Purpose:
+     * Groups the tests of signing the download URL of a stored file.
+     *
+     * Bigger picture:
+     * A FILE document downloads under its original name, not its blob name.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     */
+    @Nested
+    @DisplayName("Signing the download URL of a stored file")
+    class SignDownloadUrl {
+
+        /**
+         * Purpose:
+         * Proves that the blob is addressed by the last segment of its URL and signed with the original name.
+         *
+         * Bigger picture:
+         * Blob names are flat, so the last segment of the stored URL is the blob name.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("The blob name and the original file name are signed together")
+        void storedFile_signsTheBlobNameWithTheOriginalName() {
+            // Arrange
+            when(azureBlobStorageQueryService.generateDownloadSasUrl("3f1c.docx", "Offerte.docx"))
+                    .thenReturn("https://blob/container/3f1c.docx?sig=x");
+
+            // Act
+            String signed = storage.signDownloadUrl("https://blob/container/3f1c.docx", "Offerte.docx");
+
+            // Assert
+            assertThat(signed).isEqualTo("https://blob/container/3f1c.docx?sig=x");
         }
     }
 }
