@@ -26,6 +26,8 @@ public final class DocumentServiceLogConstant {
     public static final String CHECKING_FOLDER_IN_USE = "Checking whether folder {} holds documents";
     public static final String FOLDER_IN_USE_CHECKED = "Folder {} holds documents: {}";
     public static final String READING_DOCUMENT = "Reading document: id={}, organizationId={}";
+    public static final String VERIFYING_ACCESS = "Verifying access to document: id={}, kind={}, action={}";
+    public static final String ACCESS_VERIFIED = "Access to document verified: id={}, action={}";
 
     public static final String FILE_SAVE_FAILED_CLEANUP =
             "Saving the document file URLs failed, deleting the new blobs: htmlUrl={}, pdfUrl={}";

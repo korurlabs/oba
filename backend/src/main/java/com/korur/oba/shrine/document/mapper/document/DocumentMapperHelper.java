@@ -23,6 +23,7 @@ import com.korur.oba.shrine.document.dto.response.document.DocumentListResponse;
 import com.korur.oba.shrine.document.dto.response.document.embedded.DocumentSnapshotEmbeddedResponse;
 import com.korur.oba.shrine.document.dto.response.document.embedded.DocumentUserEmbeddedResponse;
 import com.korur.oba.shrine.document.entity.document.Document;
+import com.korur.oba.shrine.document.helper.common.DocumentFileStorage;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 import com.korur.oba.shrine.identity.service.UserQueryService;
@@ -51,6 +52,7 @@ public class DocumentMapperHelper {
     private final LegalEntityQueryService legalEntityQueryService;
     private final UserQueryService userQueryService;
     private final AttachmentQueryService attachmentQueryService;
+    private final DocumentFileStorage documentFileStorage;
 
     /**
      * Maps a page of documents to list items with five reads in all: relation names, legal
@@ -89,12 +91,57 @@ public class DocumentMapperHelper {
      */
     public DocumentDetailResponse toDetailResponse(UUID organizationId, Document document) {
         String relationName = relationNames(organizationId, List.of(document)).get(document.getEntityId());
-        String shortName = legalEntityQueryService.getEntity(organizationId, document.getLegalEntityId())
-                .getShortName();
+        // A FILE document is issued by no legal entity
+        String shortName = findLegalEntityShortName(organizationId, document.getLegalEntityId());
         String editor = displayNames(Set.of(document.getUpdatedById())).get(document.getUpdatedById());
+        // The stored file downloads under its original name, not the blob's UUID name
+        String fileUrl = signFileUrl(document);
         return documentMapper.toDetailResponse(document, relationName, shortName,
                 new DocumentUserEmbeddedResponse(document.getUpdatedById(), editor),
-                snapshots(organizationId, document));
+                snapshots(organizationId, document), fileUrl);
+    }
+
+    /**
+     * Purpose:
+     * Reads the short name of the legal entity that issues a document.
+     *
+     * Bigger picture:
+     * Only an HTML document names a legal entity; a FILE document has none and shows no name.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     * @param organizationId the organization of the request
+     * @param legalEntityId  the legal entity, or null
+     * @return the short name, or null without a legal entity
+     */
+    private String findLegalEntityShortName(UUID organizationId, UUID legalEntityId) {
+        if (legalEntityId == null) {
+            return null;
+        }
+        return legalEntityQueryService.getEntity(organizationId, legalEntityId).getShortName();
+    }
+
+    /**
+     * Purpose:
+     * Signs the download URL of the stored file of a FILE document.
+     *
+     * Bigger picture:
+     * An HTML document has no stored file and answers null; its HTML and PDF are signed by the mapper.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     * @param document the document
+     * @return the signed URL, or null without a stored file
+     */
+    private String signFileUrl(Document document) {
+        if (document.getFileBlobUrl() == null) {
+            return null;
+        }
+        return documentFileStorage.signDownloadUrl(document.getFileBlobUrl(), document.getFileName());
     }
 
     /**

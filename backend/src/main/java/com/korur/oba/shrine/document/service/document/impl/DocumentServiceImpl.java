@@ -34,6 +34,7 @@ import com.korur.oba.shrine.document.entity.document.Document;
 import com.korur.oba.shrine.document.entity.template.DocumentTemplate;
 import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
 import com.korur.oba.shrine.document.helper.common.DocumentFileStorage;
+import com.korur.oba.shrine.document.helper.document.DocumentAccessHelper;
 import com.korur.oba.shrine.document.mapper.document.DocumentMapperHelper;
 import com.korur.oba.shrine.document.repository.document.DocumentRepository;
 import com.korur.oba.shrine.document.service.document.DocumentService;
@@ -63,7 +64,7 @@ import com.korur.oba.shrine.storage.service.attachment.AttachmentService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-11-22
- * @updated 2026-12-11
+ * @updated 2026-12-16
  * @see com.korur.oba.shrine.document.service.document.DocumentQueryService
  */
 @Service
@@ -84,6 +85,7 @@ public class DocumentServiceImpl implements DocumentService {
     private final AttachmentService attachmentService;
     private final LoggingService loggingService;
     private final DocumentFolderQueryService documentFolderQueryService;
+    private final DocumentAccessHelper documentAccessHelper;
 
     /**
      * Purpose:
@@ -156,8 +158,9 @@ public class DocumentServiceImpl implements DocumentService {
     public DocumentDetailResponse update(UUID organizationId, User user, UUID documentId,
                                          DocumentUpdateRequest request) {
         Document document = documentValidator.ensureDocumentExists(organizationId, documentId);
-        verifyOwner(user, organizationId, document.getEntityType(), document.getEntityId(),
-                ResourceAccessAction.WRITE);
+        documentAccessHelper.verifyAccess(user, organizationId, document, ResourceAccessAction.WRITE);
+        // A FILE document has none of the four fields
+        documentValidator.ensureHtmlKind(document);
         legalEntityQueryService.getEntity(organizationId, request.legalEntityId());
 
         document.setTitle(request.title().trim());
@@ -200,9 +203,8 @@ public class DocumentServiceImpl implements DocumentService {
         // The document, only when it belongs to the organization
         Document document = documentValidator.ensureDocumentExists(organizationId, documentId);
 
-        // Filing changes the document, so the caller needs WRITE on its owner, as for an update
-        verifyOwner(user, organizationId, document.getEntityType(), document.getEntityId(),
-                ResourceAccessAction.WRITE);
+        // Filing changes the document, so the caller needs WRITE on it, as for an update
+        documentAccessHelper.verifyAccess(user, organizationId, document, ResourceAccessAction.WRITE);
 
         // The folder must be one of the organization; no folder files the document at the root
         verifyFolder(organizationId, request.folderId());
@@ -230,8 +232,9 @@ public class DocumentServiceImpl implements DocumentService {
     public DocumentDetailResponse replaceFiles(UUID organizationId, User user, UUID documentId, MultipartFile html,
                                                MultipartFile pdf) {
         Document document = documentValidator.ensureDocumentExists(organizationId, documentId);
-        verifyOwner(user, organizationId, document.getEntityType(), document.getEntityId(),
-                ResourceAccessAction.WRITE);
+        documentAccessHelper.verifyAccess(user, organizationId, document, ResourceAccessAction.WRITE);
+        // A FILE document holds one stored file, not an HTML and a PDF
+        documentValidator.ensureHtmlKind(document);
 
         String oldHtmlUrl = document.getHtmlBlobUrl();
         String oldPdfUrl = document.getPdfBlobUrl();
@@ -252,21 +255,22 @@ public class DocumentServiceImpl implements DocumentService {
     /**
      * {@inheritDoc}
      *
-     * The row is deleted and flushed before the blobs, so a failed delete keeps both. The
+     * The row is deleted and flushed before the blobs, so a failed delete keeps them. The
      * snapshots hold blobs of their own, so removing the document's blobs never breaks one.
      */
     @Override
     @Transactional
     public void delete(UUID organizationId, User user, UUID documentId) {
         Document document = documentValidator.ensureDocumentExists(organizationId, documentId);
-        verifyOwner(user, organizationId, document.getEntityType(), document.getEntityId(),
-                ResourceAccessAction.DELETE);
+        documentAccessHelper.verifyAccess(user, organizationId, document, ResourceAccessAction.DELETE);
         String htmlUrl = document.getHtmlBlobUrl();
         String pdfUrl = document.getPdfBlobUrl();
+        String fileUrl = document.getFileBlobUrl();
 
         documentRepository.delete(document);
         documentRepository.flush();
-        documentFileStorage.deleteQuietly(htmlUrl, pdfUrl);
+        // An HTML document holds the first two blobs, a FILE document the last; the missing ones are null
+        documentFileStorage.deleteQuietly(htmlUrl, pdfUrl, fileUrl);
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DOCUMENT_DELETED, documentId, organizationId);
     }
@@ -285,8 +289,9 @@ public class DocumentServiceImpl implements DocumentService {
                                        UUID entityId) {
         documentValidator.ensureAttachableEntityType(documentId, entityType);
         Document document = documentValidator.ensureDocumentExists(organizationId, documentId);
-        verifyOwner(user, organizationId, document.getEntityType(), document.getEntityId(),
-                ResourceAccessAction.READ);
+        documentAccessHelper.verifyAccess(user, organizationId, document, ResourceAccessAction.READ);
+        // A snapshot is the PDF of a relation's document; a FILE document has neither
+        documentValidator.ensureHtmlKind(document);
         documentValidator.ensureHasPdf(document);
         // The mail is the owner of the new attachment, so another organization's mail answers 403 through
         // the access check, as an upload to it does, before the lookup within the organization could say 404.

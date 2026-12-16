@@ -28,6 +28,7 @@ import com.korur.oba.shrine.document.dto.response.document.DocumentDetailRespons
 import com.korur.oba.shrine.document.dto.response.document.DocumentListResponse;
 import com.korur.oba.shrine.document.entity.document.Document;
 import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
+import com.korur.oba.shrine.document.helper.document.DocumentAccessHelper;
 import com.korur.oba.shrine.document.mapper.document.DocumentMapperHelper;
 import com.korur.oba.shrine.document.repository.document.DocumentRepository;
 import com.korur.oba.shrine.document.service.document.DocumentQueryService;
@@ -48,7 +49,7 @@ import com.korur.oba.shrine.organization.service.OrganizationAccessService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-11-22
- * @updated 2026-12-11
+ * @updated 2026-12-16
  * @see com.korur.oba.shrine.document.service.document.DocumentService
  */
 @Service
@@ -66,6 +67,7 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
     private final LoggingService loggingService;
     private final SortResolver sortResolver;
     private final DocumentFolderQueryService documentFolderQueryService;
+    private final DocumentAccessHelper documentAccessHelper;
 
     /**
      * Purpose:
@@ -117,8 +119,7 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, READING_DOCUMENT, documentId, organizationId);
 
         Document document = documentValidator.ensureDocumentExists(organizationId, documentId);
-        resourceAccessQueryService.verifyResourceAccess(user, organizationId,
-                document.getEntityType().getResourceAccessType(), document.getEntityId(), ResourceAccessAction.READ);
+        documentAccessHelper.verifyAccess(user, organizationId, document, ResourceAccessAction.READ);
         return documentMapperHelper.toDetailResponse(organizationId, document);
     }
 

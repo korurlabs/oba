@@ -77,6 +77,7 @@ public interface DocumentService {
      * @param request        the new fields
      * @return the updated document
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DOC_NOT_002 or LGE_NOT_001
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException DOC_VAL_007 for a FILE document
      */
     DocumentDetailResponse update(UUID organizationId, User user, UUID documentId, DocumentUpdateRequest request);
 
@@ -87,7 +88,7 @@ public interface DocumentService {
      *
      * Bigger picture:
      * Filing changes the document, so it needs WRITE on the owner, as an update does, and records
-     * the caller as last editor.
+     * the caller as last editor. A FILE document has no owner and needs the library's write role.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -117,14 +118,15 @@ public interface DocumentService {
      * @param pdf            the PDF rendered from it
      * @return the updated document, with signed URLs of the new files
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DOC_NOT_002
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException DOC_VAL_001 for a bad part
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException DOC_VAL_001 for a bad part,
+     *         DOC_VAL_007 for a FILE document
      */
     DocumentDetailResponse replaceFiles(UUID organizationId, User user, UUID documentId, MultipartFile html,
                                         MultipartFile pdf);
 
     /**
-     * Deletes a document and its blobs. Its snapshots stay; the database sets their
-     * document_id to null.
+     * Deletes a document and its blobs, the stored file of a FILE document included. Its snapshots
+     * stay; the database sets their document_id to null.
      *
      * @param organizationId the organization from the checked request header
      * @param user           the caller, whose DELETE on the owner is checked
@@ -145,7 +147,7 @@ public interface DocumentService {
      * @param entityId       the mail
      * @return the new attachment
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException GEN_VAL_001 for another
-     *         entity type, DOC_VAL_003 without a PDF, DOC_VAL_004 for a mail of another relation, STG_VAL_005
+     *         entity type, DOC_VAL_007 for a FILE document, DOC_VAL_003 without a PDF, DOC_VAL_004 for a mail of another relation, STG_VAL_005
      *         when the mail already holds the same PDF
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException APP_SEC_002 for a mail of another
      *         organization, or no read access to the document's owner or the mail

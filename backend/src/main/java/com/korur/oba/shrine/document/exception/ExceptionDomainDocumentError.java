@@ -51,7 +51,11 @@ public enum ExceptionDomainDocumentError implements ExceptionDomainError {
             "The signature HTML has no signature table.", ExceptionCategory.VAL),
     // Moving a folder into itself or below one of its own subfolders would make a cycle.
     VAL_DOCUMENT_FOLDER_MOVE_INTO_OWN_SUBTREE("DOC_VAL_006",
-            "A folder can not be moved into itself or one of its own subfolders.", ExceptionCategory.VAL);
+            "A folder can not be moved into itself or one of its own subfolders.", ExceptionCategory.VAL),
+    // A FILE document is a stored file without fields, an owner or a PDF, so it can not be edited, have its
+    // files replaced or be attached to a mail.
+    VAL_ACTION_NOT_ALLOWED_FOR_KIND("DOC_VAL_007",
+            "This action is not available for this kind of document.", ExceptionCategory.VAL);
 
     private final String code;
     private final String message;

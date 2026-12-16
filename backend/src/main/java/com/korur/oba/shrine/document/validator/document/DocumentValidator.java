@@ -20,13 +20,14 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.document.constant.document.DocumentConstant;
 import com.korur.oba.shrine.document.constant.document.DocumentExceptionLogConstant;
 import com.korur.oba.shrine.document.entity.document.Document;
+import com.korur.oba.shrine.document.enums.document.DocumentKind;
 import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
 import com.korur.oba.shrine.document.repository.document.DocumentRepository;
 import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
 
 /**
  * Business rules of documents that a request annotation can not check: the lookup within the
- * organization, and the conditions of a PDF snapshot on a mail. Each failure is a client
+ * organization, the actions only an HTML document has, and the conditions of a PDF snapshot on a mail. Each failure is a client
  * error, logged at warn level and thrown as a business exception for the global handler.
  *
  * Callers: {@link com.korur.oba.shrine.document.service.document.impl.DocumentServiceImpl}
@@ -58,6 +59,29 @@ public class DocumentValidator {
                     return new NotFoundException(ExceptionDomainDocumentError.NOT_DOCUMENT_FOUND,
                             Map.of(DocumentConstant.FIELD_DOCUMENT_ID, documentId));
                 });
+    }
+
+    /**
+     * Purpose:
+     * Ensures the document is an HTML document before an action that only an HTML document has.
+     *
+     * Bigger picture:
+     * A FILE document is one stored file without fields, an owner or a PDF, so editing its fields,
+     * replacing its HTML and PDF or attaching it to a mail is refused. Moving and deleting stay open.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     * @param document the document of the organization, after the access check
+     * @throws ValidationException {@link ExceptionDomainDocumentError#VAL_ACTION_NOT_ALLOWED_FOR_KIND} (DOC_VAL_007)
+     */
+    public void ensureHtmlKind(Document document) {
+        if (document.getKind() != DocumentKind.HTML) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DocumentExceptionLogConstant.ACTION_REFUSED_FOR_KIND,
+                    document.getId(), document.getKind());
+            throw new ValidationException(ExceptionDomainDocumentError.VAL_ACTION_NOT_ALLOWED_FOR_KIND);
+        }
     }
 
     /**

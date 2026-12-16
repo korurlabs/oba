@@ -265,6 +265,28 @@ public class DocumentFileStorage {
     }
 
     /**
+     * Purpose:
+     * Signs a short-lived URL that downloads a stored file under its original name.
+     *
+     * Bigger picture:
+     * The blob is named after a UUID, so the name the user knows travels in the signed response
+     * headers. Called by
+     * {@link com.korur.oba.shrine.document.mapper.document.DocumentMapperHelper#toDetailResponse} for a
+     * FILE document, after the caller's access to it was checked.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     * @param url      the unsigned URL of the blob
+     * @param fileName the original file name
+     * @return the signed URL
+     */
+    public String signDownloadUrl(String url, String fileName) {
+        return azureBlobStorageQueryService.generateDownloadSasUrl(blobName(url), fileName);
+    }
+
+    /**
      * Deletes each given blob, skipping null URLs. Best effort: the row that pointed at
      * the blob is already changed or gone, so a failed delete leaves an orphaned blob,
      * which is logged at error level with its URL and cause for cleanup, and never fails

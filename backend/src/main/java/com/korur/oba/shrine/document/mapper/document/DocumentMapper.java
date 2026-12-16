@@ -61,6 +61,7 @@ public interface DocumentMapper {
      * @param legalEntityShortName the short name of the issuing legal entity
      * @param updatedBy            the last editor
      * @param snapshots            the PDF snapshots, newest first; their number is the snapshot count
+     * @param fileUrl              the signed download URL of the stored file of a FILE document, or null
      * @return the detail
      */
     @Mapping(target = "id", source = "document.id")
@@ -70,11 +71,12 @@ public interface DocumentMapper {
     @Mapping(target = "snapshotCount", source = "snapshots", qualifiedByName = "countSnapshots")
     @Mapping(target = "updatedBy", source = "updatedBy")
     @Mapping(target = "snapshots", source = "snapshots")
+    @Mapping(target = "fileUrl", source = "fileUrl")
     @Mapping(target = "htmlUrl", source = "document.htmlBlobUrl", qualifiedByName = "rewriteBlobUrl")
     @Mapping(target = "pdfUrl", source = "document.pdfBlobUrl", qualifiedByName = "rewriteBlobUrl")
     DocumentDetailResponse toDetailResponse(Document document, String relationName, String legalEntityShortName,
                                             DocumentUserEmbeddedResponse updatedBy,
-                                            List<DocumentSnapshotEmbeddedResponse> snapshots);
+                                            List<DocumentSnapshotEmbeddedResponse> snapshots, String fileUrl);
 
     /**
      * The owning relation: the owner id when the owner is a relation, null for any other kind.
