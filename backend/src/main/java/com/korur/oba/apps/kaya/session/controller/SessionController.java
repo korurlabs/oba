@@ -58,8 +58,9 @@ import com.korur.oba.apps.kaya.session.service.SessionService;
 /**
  * Sessions of the organization named by the X-Organization-ID header, addressed by their Claude
  * Code session id: the wall, one session with its events and handoffs, its links, and its delete.
- * Deleting is open to "ADMIN or the session's user", so it takes MEMBER here and the service
- * checks the rest.
+ * An OWNER or ADMIN reads every session; anyone below ADMIN only their own and those of the agents
+ * they own, and another session answers 404 as an unknown id. Deleting is open to "ADMIN or the
+ * session's user", so every handler takes MEMBER here and the service checks the rest.
  */
 @RestController
 @RequiredArgsConstructor
@@ -80,7 +81,8 @@ public class SessionController {
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "List the sessions of the organization",
             description = "Paged, 60 by default and at most; newest last event first. search matches the title, "
-                    + "the branch or a linked Kazan ticket key")
+                    + "the branch or a linked Kazan ticket key. An OWNER or ADMIN gets every session; anyone else "
+                    + "only their own and those of the agents they own")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID"),
@@ -90,10 +92,11 @@ public class SessionController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<SessionListResponse>>> getSessions(
+            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject SessionQueryRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, SessionControllerLogConstant.SESSION_LIST_REQUEST, organizationId);
-        Page<SessionListResponse> response = sessionQueryService.listSessions(organizationId, request);
+        Page<SessionListResponse> response = sessionQueryService.listSessions(user, organizationId, request);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, SessionControllerLogConstant.SESSION_LIST_COMPLETED,
                 response.getNumberOfElements(), organizationId);
         return ResponseUtil.ok(SessionControllerResponseConstant.RESPONSE_SESSIONS_RETRIEVED, response);
@@ -105,7 +108,7 @@ public class SessionController {
     @GetMapping("/filters")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Read the session filter options",
-            description = "The users, machines, models and Claude subscriptions the organization's sessions name; "
+            description = "The users, machines, models and Claude subscriptions of the sessions the caller may read; "
                     + "repositories come from GET /repositories")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
@@ -115,9 +118,10 @@ public class SessionController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<SessionFiltersResponse>> getFilters(
+            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, SessionControllerLogConstant.FILTERS_REQUEST, organizationId);
-        SessionFiltersResponse response = sessionQueryService.getFilters(organizationId);
+        SessionFiltersResponse response = sessionQueryService.getFilters(user, organizationId);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, SessionControllerLogConstant.FILTERS_COMPLETED, organizationId);
         return ResponseUtil.ok(SessionControllerResponseConstant.RESPONSE_FILTERS_RETRIEVED, response);
     }
@@ -134,15 +138,17 @@ public class SessionController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such session in the organization"),
+            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such session in the organization, "
+                    + "or one the caller may not read"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: the session id is malformed"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<SessionDetailResponse>> getSession(
+            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable @Pattern(regexp = SessionConstant.SESSION_ID_PATTERN) String sessionId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, SessionControllerLogConstant.SESSION_GET_REQUEST, sessionId, organizationId);
-        SessionDetailResponse response = sessionQueryService.getSession(organizationId, sessionId);
+        SessionDetailResponse response = sessionQueryService.getSession(user, organizationId, sessionId);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, SessionControllerLogConstant.SESSION_GET_COMPLETED, sessionId, organizationId);
         return ResponseUtil.ok(SessionControllerResponseConstant.RESPONSE_SESSION_RETRIEVED, response);
     }
@@ -159,17 +165,19 @@ public class SessionController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such session in the organization"),
+            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such session in the organization, "
+                    + "or one the caller may not read"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: the session id or afterSeq is malformed"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<Map<String, Object>>>> getEvents(
+            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable @Pattern(regexp = SessionConstant.SESSION_ID_PATTERN) String sessionId,
             @RequestParam(defaultValue = "0") @PositiveOrZero long afterSeq) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, SessionControllerLogConstant.EVENTS_REQUEST,
                 sessionId, afterSeq, organizationId);
-        List<Map<String, Object>> response = sessionQueryService.getEvents(organizationId, sessionId, afterSeq);
+        List<Map<String, Object>> response = sessionQueryService.getEvents(user, organizationId, sessionId, afterSeq);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, SessionControllerLogConstant.EVENTS_COMPLETED,
                 response.size(), sessionId, organizationId);
         return ResponseUtil.ok(SessionControllerResponseConstant.RESPONSE_EVENTS_RETRIEVED, response);
@@ -186,15 +194,17 @@ public class SessionController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such session in the organization"),
+            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such session in the organization, "
+                    + "or one the caller may not read"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: the session id is malformed"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<SessionHandoffResponse>>> getHandoffs(
+            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable @Pattern(regexp = SessionConstant.SESSION_ID_PATTERN) String sessionId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, SessionControllerLogConstant.HANDOFFS_REQUEST, sessionId, organizationId);
-        List<SessionHandoffResponse> response = sessionQueryService.getHandoffs(organizationId, sessionId);
+        List<SessionHandoffResponse> response = sessionQueryService.getHandoffs(user, organizationId, sessionId);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, SessionControllerLogConstant.HANDOFFS_COMPLETED,
                 response.size(), sessionId, organizationId);
         return ResponseUtil.ok(SessionControllerResponseConstant.RESPONSE_HANDOFFS_RETRIEVED, response);
@@ -213,7 +223,8 @@ public class SessionController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, or malformed body"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such session in the organization"),
+            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such session in the organization, "
+                    + "or one the caller may not read"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: a field is invalid; "
                     + "KAY_VAL_015: the reference does not fit its kind"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -243,7 +254,8 @@ public class SessionController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such session or link"),
+            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such session or link, "
+                    + "or a session the caller may not read"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: the session id is malformed"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -269,7 +281,8 @@ public class SessionController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_003: neither ADMIN nor the session's user"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such session in the organization"),
+            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such session in the organization, "
+                    + "or one the caller may not read"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: the session id is malformed"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })

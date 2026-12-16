@@ -3,6 +3,8 @@ package com.korur.oba.apps.kaya.session.service.impl;
 // 1. Framework-level
 
 // 2. Third-party
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -16,15 +18,25 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
+import com.korur.oba.apps.kaya.identity.service.OrganizationAccessQueryService;
+import com.korur.oba.apps.kaya.session.dto.internal.SessionReaderInternal;
+import com.korur.oba.apps.kaya.session.entity.Session;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.apps.kaya.session.dto.projection.SessionRemoteLinkProjection;
 import com.korur.oba.apps.kaya.session.repository.SessionRepository;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -35,6 +47,15 @@ class SessionQueryServiceImplUnitTest {
 
     @Mock
     private SessionRepository sessionRepository;
+
+    @Mock
+    private OrganizationAccessQueryService organizationAccessQueryService;
+
+    @Mock
+    private UserAccessHelper userAccessHelper;
+
+    @Spy
+    private LoggingService loggingService = new LoggingService();
 
     @Spy
     private SortResolver sortResolver = new SortResolver(new LoggingService());
@@ -99,5 +120,180 @@ class SessionQueryServiceImplUnitTest {
                 List.of("sess-1", "sess-2", "sess-1"));
 
         assertThat(result).containsExactly("sess-2");
+    }
+
+    private User caller() {
+        return User.builder().id(userId).build();
+    }
+
+    private void givenRole(User user, OrganizationMemberRole role) {
+        when(organizationAccessQueryService.verifyTenantAccess(user, organizationId))
+                .thenReturn(OrganizationMember.builder().role(role).build());
+    }
+
+    @Nested
+    @DisplayName("Deciding whose sessions a caller reads")
+    class GetReader {
+
+        @Test
+        @DisplayName("A member reads their own sessions and those of the agents they own")
+        void member_withAgents_readsOwnAndOwnedAgentSessions() {
+            User user = caller();
+            UUID agentId = UUID.randomUUID();
+            givenRole(user, OrganizationMemberRole.MEMBER);
+            when(userAccessHelper.findOwnedAgentIds(user, organizationId)).thenReturn(Set.of(agentId));
+
+            SessionReaderInternal reader = sessionQueryService.getReader(user, organizationId);
+
+            assertThat(reader.readsEverySession()).isFalse();
+            assertThat(reader.userIds()).containsExactlyInAnyOrder(userId, agentId);
+        }
+
+        @Test
+        @DisplayName("A member without agents reads only their own sessions")
+        void member_withoutAgents_readsOnlyOwnSessions() {
+            User user = caller();
+            givenRole(user, OrganizationMemberRole.MEMBER);
+            when(userAccessHelper.findOwnedAgentIds(user, organizationId)).thenReturn(Set.of());
+
+            SessionReaderInternal reader = sessionQueryService.getReader(user, organizationId);
+
+            assertThat(reader.readsEverySession()).isFalse();
+            assertThat(reader.userIds()).containsExactly(userId);
+        }
+
+        @Test
+        @DisplayName("An admin reads every session and no agent list is read")
+        void admin_readsEverySession() {
+            User user = caller();
+            givenRole(user, OrganizationMemberRole.ADMIN);
+
+            SessionReaderInternal reader = sessionQueryService.getReader(user, organizationId);
+
+            assertThat(reader.readsEverySession()).isTrue();
+            assertThat(reader.userIds()).containsExactly(userId);
+            verifyNoInteractions(userAccessHelper);
+        }
+
+        @Test
+        @DisplayName("An owner reads every session and no agent list is read")
+        void owner_readsEverySession() {
+            User user = caller();
+            givenRole(user, OrganizationMemberRole.OWNER);
+
+            SessionReaderInternal reader = sessionQueryService.getReader(user, organizationId);
+
+            assertThat(reader.readsEverySession()).isTrue();
+            verifyNoInteractions(userAccessHelper);
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading one session for a caller")
+    class GetReadableEntityBySessionId {
+
+        private Session sessionOf(UUID recordedBy) {
+            return Session.builder().organizationId(organizationId).userId(recordedBy).sessionId(REMOTE_SESSION_ID)
+                    .build();
+        }
+
+        @Test
+        @DisplayName("A member gets their own session")
+        void ownSession_returnsTheSession() {
+            User user = caller();
+            Session session = sessionOf(userId);
+            when(sessionRepository.findByOrganizationIdAndSessionId(organizationId, REMOTE_SESSION_ID))
+                    .thenReturn(java.util.Optional.of(session));
+            givenRole(user, OrganizationMemberRole.MEMBER);
+            when(userAccessHelper.findOwnedAgentIds(user, organizationId)).thenReturn(Set.of());
+
+            Session result = sessionQueryService.getReadableEntityBySessionId(user, organizationId,
+                    REMOTE_SESSION_ID);
+
+            assertThat(result).isSameAs(session);
+        }
+
+        @Test
+        @DisplayName("A member gets the session of an agent they own")
+        void ownedAgentSession_returnsTheSession() {
+            User user = caller();
+            UUID agentId = UUID.randomUUID();
+            Session session = sessionOf(agentId);
+            when(sessionRepository.findByOrganizationIdAndSessionId(organizationId, REMOTE_SESSION_ID))
+                    .thenReturn(java.util.Optional.of(session));
+            givenRole(user, OrganizationMemberRole.MEMBER);
+            when(userAccessHelper.findOwnedAgentIds(user, organizationId)).thenReturn(Set.of(agentId));
+
+            Session result = sessionQueryService.getReadableEntityBySessionId(user, organizationId,
+                    REMOTE_SESSION_ID);
+
+            assertThat(result).isSameAs(session);
+        }
+
+        @Test
+        @DisplayName("Another member's session answers the not-found error of an unknown id")
+        void otherMembersSession_throwsNotFound() {
+            User user = caller();
+            when(sessionRepository.findByOrganizationIdAndSessionId(organizationId, REMOTE_SESSION_ID))
+                    .thenReturn(java.util.Optional.of(sessionOf(UUID.randomUUID())));
+            givenRole(user, OrganizationMemberRole.MEMBER);
+            when(userAccessHelper.findOwnedAgentIds(user, organizationId)).thenReturn(Set.of());
+
+            assertThatThrownBy(() -> sessionQueryService.getReadableEntityBySessionId(user, organizationId,
+                    REMOTE_SESSION_ID)).isInstanceOf(NotFoundException.class);
+        }
+
+        @Test
+        @DisplayName("An admin gets another member's session")
+        void admin_otherMembersSession_returnsTheSession() {
+            User user = caller();
+            Session session = sessionOf(UUID.randomUUID());
+            when(sessionRepository.findByOrganizationIdAndSessionId(organizationId, REMOTE_SESSION_ID))
+                    .thenReturn(java.util.Optional.of(session));
+            givenRole(user, OrganizationMemberRole.ADMIN);
+
+            Session result = sessionQueryService.getReadableEntityBySessionId(user, organizationId,
+                    REMOTE_SESSION_ID);
+
+            assertThat(result).isSameAs(session);
+        }
+
+        @Test
+        @DisplayName("An unknown id throws not found before any membership is read")
+        void unknownSession_throwsNotFoundWithoutReadingMembership() {
+            User user = caller();
+            when(sessionRepository.findByOrganizationIdAndSessionId(organizationId, REMOTE_SESSION_ID))
+                    .thenReturn(java.util.Optional.empty());
+
+            assertThatThrownBy(() -> sessionQueryService.getReadableEntityBySessionId(user, organizationId,
+                    REMOTE_SESSION_ID)).isInstanceOf(NotFoundException.class);
+
+            verifyNoInteractions(organizationAccessQueryService);
+        }
+    }
+
+    @Nested
+    @DisplayName("The reader's rule for one session")
+    class CanRead {
+
+        private final UUID agentId = UUID.randomUUID();
+
+        @Test
+        @DisplayName("A reader of every session reads any user's session")
+        void readsEverySession_anyUser_true() {
+            SessionReaderInternal reader = new SessionReaderInternal(true, Set.of(userId));
+
+            assertThat(reader.canRead(UUID.randomUUID())).isTrue();
+        }
+
+        @Test
+        @DisplayName("A member reads their own and their agent's sessions only")
+        void member_ownAgentAndOther() {
+            SessionReaderInternal reader = new SessionReaderInternal(false, Set.of(userId, agentId));
+
+            assertThat(reader.canRead(userId)).isTrue();
+            assertThat(reader.canRead(agentId)).isTrue();
+            assertThat(reader.canRead(UUID.randomUUID())).isFalse();
+        }
     }
 }
