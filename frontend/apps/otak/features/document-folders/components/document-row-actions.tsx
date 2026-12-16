@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type SyntheticEvent } from "react";
 import { useTranslations } from "next-intl";
 import { FolderInput, Info, MoreHorizontal } from "lucide-react";
 import { useRouter } from "@oba/shared/libs/i18n/navigation";
@@ -14,10 +14,13 @@ import {
 import { isFileDocument, type DocumentListItem } from "@/features/documents/schemas";
 import { FolderPickerDialog } from "./folder-picker-dialog";
 
+const stopAtActions = (event: SyntheticEvent) => event.stopPropagation();
+
 /**
  * The menu of a document row. Events from the menu and the portalled
- * dialog stop here, as a click on them must not open the document. A stored
- * file, whose click downloads it, also offers its page here.
+ * dialog stop here, as a click on them must not open the document and a
+ * press on them must not drag it. A stored file, whose click downloads it,
+ * also offers its page here.
  */
 export function DocumentRowActions({ document }: { document: DocumentListItem }) {
   const t = useTranslations("documents");
@@ -25,7 +28,13 @@ export function DocumentRowActions({ document }: { document: DocumentListItem })
   const [moveOpen, setMoveOpen] = useState(false);
 
   return (
-    <div className="flex justify-end" onClick={(event) => event.stopPropagation()}>
+    <div
+      className="flex justify-end"
+      onClick={stopAtActions}
+      onPointerDown={stopAtActions}
+      onMouseDown={stopAtActions}
+      onTouchStart={stopAtActions}
+    >
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button

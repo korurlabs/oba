@@ -29,6 +29,7 @@ import {
 } from "@/features/document-folders/lib/folder-drop";
 import type { DocumentFolder } from "@/features/document-folders/schemas";
 import { documentLibraryRowId, type DocumentLibraryRow } from "../lib/document-library-rows";
+import { ownDomDragListeners } from "../lib/row-drag-listeners";
 
 /** How far the pointer moves before a press on a row becomes a drag, so a click still opens it. */
 const DRAG_ACTIVATION_DISTANCE_PX = 8;
@@ -163,7 +164,8 @@ export function DraggableLibraryRow({
       }}
       // Only the listeners: the keyboard moves through the row menu, so the
       // row keeps its table role instead of the button role a draggable gets.
-      {...drag.listeners}
+      // A press in the row's portalled menu or dialogs must not drag the row.
+      {...ownDomDragListeners(drag.listeners)}
       // The links in a row would start the browser's own drag of their address.
       onDragStart={(event) => event.preventDefault()}
       className={cn(
