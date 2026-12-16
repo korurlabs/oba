@@ -69,6 +69,9 @@ mock.module("../hooks/use-documents", () => ({
 mock.module("@/features/document-folders/hooks/use-document-folders", () => ({
   ...actualFolders,
   useDocumentFolders: () => query(folders),
+  // The drag and drop moves through these; the moves themselves are covered by the drop rules.
+  useMoveDocumentFolder: () => ({ mutate: () => undefined, isPending: false }),
+  useAssignDocumentFolder: () => ({ mutate: () => undefined, isPending: false }),
 }));
 mock.module("../hooks/use-document-filter-params", () => ({
   ...actualFilterParams,

@@ -39,6 +39,7 @@ import {
 } from "../lib/document-library-rows";
 import { isFileDocument } from "../schemas";
 import { DocumentCreateDialog } from "./document-create-dialog";
+import { DocumentLibraryDnd, DraggableLibraryRow } from "./document-library-dnd";
 import { DocumentDropZone } from "./document-drop-zone";
 import { DocumentUploadButton } from "./document-upload-button";
 import { DocumentUploadProgress } from "./document-upload-progress";
@@ -69,7 +70,8 @@ const CLEARED_POPOVER_FILTERS = {
  * legal entity, language and type, and paging live in the URL. A folder opens
  * in place, with the way back above its name. A stored file downloads on a
  * click instead of opening its page. Files from the computer upload into the
- * open folder, picked or dropped on the list. Every member with Otak access
+ * open folder, picked or dropped on the list. A row dragged onto a folder
+ * row or a step of the way back moves there. Every member with Otak access
  * opens, creates and edits documents; the server checks access to the owning
  * relation.
  */
@@ -199,137 +201,142 @@ export function DocumentsView() {
   const uploadFiles = (files: File[]) => void upload.start(files, filters.folder);
 
   return (
-    <div className="flex flex-col gap-6">
-      {filters.folder !== null && (
-        <FolderBreadcrumb folders={folderList ?? []} folderId={filters.folder} />
-      )}
-      <PageHeading
-        title={currentFolder?.name ?? t("title")}
-        description={filters.folder === null ? t("subtitle") : undefined}
-      />
+    <DocumentLibraryDnd folders={folderList ?? []}>
+      <div className="flex flex-col gap-6">
+        {filters.folder !== null && (
+          <FolderBreadcrumb folders={folderList ?? []} folderId={filters.folder} droppable />
+        )}
+        <PageHeading
+          title={currentFolder?.name ?? t("title")}
+          description={filters.folder === null ? t("subtitle") : undefined}
+        />
 
-      <ListToolbar
-        search={
-          <SearchInput
-            value={filters.search}
-            label={t("filters.searchLabel")}
-            clearLabel={searchClearLabel}
-            placeholder={t("filters.searchPlaceholder")}
-            onSearchChange={(search) => void setFilters({ search: search ?? null, page: 1 })}
-          />
-        }
-        filters={
-          <FilterPopover
-            categories={filterCategories}
-            onClear={() => void setFilters(CLEARED_POPOVER_FILTERS)}
-            labels={filterLabels}
-          />
-        }
-        actions={
-          <DocumentUploadButton
-            disabled={upload.isUploading || folderMissing}
-            onFiles={uploadFiles}
-          />
-        }
-        create={newMenu}
-      />
+        <ListToolbar
+          search={
+            <SearchInput
+              value={filters.search}
+              label={t("filters.searchLabel")}
+              clearLabel={searchClearLabel}
+              placeholder={t("filters.searchPlaceholder")}
+              onSearchChange={(search) => void setFilters({ search: search ?? null, page: 1 })}
+            />
+          }
+          filters={
+            <FilterPopover
+              categories={filterCategories}
+              onClear={() => void setFilters(CLEARED_POPOVER_FILTERS)}
+              labels={filterLabels}
+            />
+          }
+          actions={
+            <DocumentUploadButton
+              disabled={upload.isUploading || folderMissing}
+              onFiles={uploadFiles}
+            />
+          }
+          create={newMenu}
+        />
 
-      <DocumentUploadProgress
-        items={upload.items}
-        isUploading={upload.isUploading}
-        onClose={upload.clear}
-      />
+        <DocumentUploadProgress
+          items={upload.items}
+          isUploading={upload.isUploading}
+          onClose={upload.clear}
+        />
 
-      <DocumentDropZone
-        disabled={upload.isUploading || folderMissing}
-        targetName={currentFolder?.name ?? t("title")}
-        onFiles={uploadFiles}
-      >
-        {folderMissing ? (
-          <EmptyState
-            title={t("folders.notFoundTitle")}
-            description={t("folders.notFoundDescription")}
-            action={
-              <Button asChild variant="outline">
-                <Link href={documentFolderHref(null)}>
-                  <ArrowLeft aria-hidden="true" />
-                  {t("folders.backToRoot")}
-                </Link>
-              </Button>
-            }
-          />
-        ) : listError !== null ? (
-          <LoadError
-            title={t("loadError")}
-            message={documentErrorText(listError, t, "errors.loadHint")}
-            retryLabel={tErrors("tryAgain")}
-            onRetry={() => {
-              if (documents.isError) void documents.refetch();
-              if (folders.isError) void folders.refetch();
-            }}
-          />
-        ) : documents.data === undefined || folderList === undefined ? (
-          <TableLoading label={t("loading")} />
-        ) : rows.length === 0 ? (
-          <ListEmptyState
-            filtered={isFiltered}
-            onClearFilters={() => void setFilters(CLEARED_FILTERS)}
-            create={newMenu}
-            labels={{
-              emptyTitle: filters.folder === null ? t("empty") : t("folders.empty"),
-              emptyDescription: filters.folder === null ? t("emptyHint") : t("folders.emptyHint"),
-              filteredTitle: t("emptyFiltered"),
-              filteredDescription: t("emptyFilteredHint"),
-              clearFilters: t("filters.clear"),
-            }}
-          />
-        ) : (
-          <>
-            {(documents.isError || folders.isError) && (
-              <p className="text-warning-text flex items-start gap-2 text-sm" role="status">
-                <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                {t("reloadError")}
-              </p>
-            )}
-            <DataTable<DocumentLibraryRow>
-              label={t("tableLabel")}
-              columns={columns}
-              data={rows}
-              isFetching={documents.isFetching && documents.isPlaceholderData}
-              getRowId={documentLibraryRowId}
-              onRowClick={(row) =>
-                row.kind === "folder"
-                  ? openFolder(row.folder.id)
-                  : isFileDocument(row.document)
-                    ? void downloadFile(row.document.id)
-                    : router.push(`/documents/${row.document.id}`)
+        <DocumentDropZone
+          disabled={upload.isUploading || folderMissing}
+          targetName={currentFolder?.name ?? t("title")}
+          onFiles={uploadFiles}
+        >
+          {folderMissing ? (
+            <EmptyState
+              title={t("folders.notFoundTitle")}
+              description={t("folders.notFoundDescription")}
+              action={
+                <Button asChild variant="outline">
+                  <Link href={documentFolderHref(null)}>
+                    <ArrowLeft aria-hidden="true" />
+                    {t("folders.backToRoot")}
+                  </Link>
+                </Button>
               }
             />
-            {pagination && pagination.totalPages > 1 && (
-              <TablePagination
-                page={pagination.currentPage}
-                totalPages={pagination.totalPages}
-                onPageChange={(page) => void setFilters({ page })}
-                label={t("pagination.label")}
-                previousLabel={t("pagination.previous")}
-                nextLabel={t("pagination.next")}
-                summary={t("pagination.summary", {
-                  page: pagination.currentPage,
-                  pages: pagination.totalPages,
-                  total: pagination.totalElements,
-                })}
+          ) : listError !== null ? (
+            <LoadError
+              title={t("loadError")}
+              message={documentErrorText(listError, t, "errors.loadHint")}
+              retryLabel={tErrors("tryAgain")}
+              onRetry={() => {
+                if (documents.isError) void documents.refetch();
+                if (folders.isError) void folders.refetch();
+              }}
+            />
+          ) : documents.data === undefined || folderList === undefined ? (
+            <TableLoading label={t("loading")} />
+          ) : rows.length === 0 ? (
+            <ListEmptyState
+              filtered={isFiltered}
+              onClearFilters={() => void setFilters(CLEARED_FILTERS)}
+              create={newMenu}
+              labels={{
+                emptyTitle: filters.folder === null ? t("empty") : t("folders.empty"),
+                emptyDescription: filters.folder === null ? t("emptyHint") : t("folders.emptyHint"),
+                filteredTitle: t("emptyFiltered"),
+                filteredDescription: t("emptyFilteredHint"),
+                clearFilters: t("filters.clear"),
+              }}
+            />
+          ) : (
+            <>
+              {(documents.isError || folders.isError) && (
+                <p className="text-warning-text flex items-start gap-2 text-sm" role="status">
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                  {t("reloadError")}
+                </p>
+              )}
+              <DataTable<DocumentLibraryRow>
+                label={t("tableLabel")}
+                columns={columns}
+                data={rows}
+                isFetching={documents.isFetching && documents.isPlaceholderData}
+                getRowId={documentLibraryRowId}
+                renderRow={(row, props) => (
+                  <DraggableLibraryRow row={row} folders={folderList} props={props} />
+                )}
+                onRowClick={(row) =>
+                  row.kind === "folder"
+                    ? openFolder(row.folder.id)
+                    : isFileDocument(row.document)
+                      ? void downloadFile(row.document.id)
+                      : router.push(`/documents/${row.document.id}`)
+                }
               />
-            )}
-          </>
-        )}
-      </DocumentDropZone>
+              {pagination && pagination.totalPages > 1 && (
+                <TablePagination
+                  page={pagination.currentPage}
+                  totalPages={pagination.totalPages}
+                  onPageChange={(page) => void setFilters({ page })}
+                  label={t("pagination.label")}
+                  previousLabel={t("pagination.previous")}
+                  nextLabel={t("pagination.next")}
+                  summary={t("pagination.summary", {
+                    page: pagination.currentPage,
+                    pages: pagination.totalPages,
+                    total: pagination.totalElements,
+                  })}
+                />
+              )}
+            </>
+          )}
+        </DocumentDropZone>
 
-      <DocumentCreateDialog
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-        relationId={filters.relation}
-        folderId={filters.folder}
-      />
-    </div>
+        <DocumentCreateDialog
+          open={createOpen}
+          onOpenChange={setCreateOpen}
+          relationId={filters.relation}
+          folderId={filters.folder}
+        />
+      </div>
+    </DocumentLibraryDnd>
   );
 }
