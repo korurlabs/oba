@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, type ReactNode } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import type { CellContext, ColumnDef } from "@tanstack/react-table";
 import { FileText, Folder } from "lucide-react";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
@@ -9,8 +9,11 @@ import { Link } from "@oba/shared/libs/i18n/navigation";
 import { DocumentRowActions } from "@/features/document-folders/components/document-row-actions";
 import { FolderRowActions } from "@/features/document-folders/components/folder-row-actions";
 import { documentFolderHref } from "@/features/document-folders/lib/folder-tree";
+import { FileTypeIcon } from "../components/file-type-icon";
+import { formatFileSize } from "../lib/document-file";
 import type { DocumentLibraryRow } from "../lib/document-library-rows";
-import type { DocumentListItem } from "../schemas";
+import { isFileDocument, type DocumentListItem } from "../schemas";
+import { useDownloadDocumentFile } from "./use-documents";
 import { useEditedText } from "./use-edited-text";
 
 type LibraryCell = CellContext<DocumentLibraryRow, unknown>;
@@ -26,8 +29,10 @@ const NAME_LINK_CLASS = "text-foreground min-w-0 truncate text-sm font-medium ho
 /**
  * The document library table. The name takes the free width: a folder with
  * its icon and how many documents it holds, linking into the folder, or a
- * document linking to its page. Then, for documents only, the relation, the
- * legal entity that issues it, the type and the language; for both the last
+ * document linking to its page, or a stored file that downloads, with an icon
+ * by its extension. Then, for documents only, the relation, the legal entity
+ * that issues it, the type, the language and the size of a stored file, each
+ * empty where the document has none; for both the last
  * change and who made it; for documents how many times a PDF copy of it
  * went out with a mail; and the row's menu.
  */
@@ -36,6 +41,8 @@ export function useDocumentColumns() {
   const tTemplates = useTranslations("documentTemplates");
   const { formatDateTime } = useDateFormat();
   const editedText = useEditedText();
+  const locale = useLocale();
+  const downloadFile = useDownloadDocumentFile();
 
   return useMemo<ColumnDef<DocumentLibraryRow, unknown>[]>(
     () => [
@@ -59,6 +66,8 @@ export function useDocumentColumns() {
                 {t("folders.documentCount", { count: item.folder.documentCount })}
               </span>
             </div>
+          ) : isFileDocument(item.document) ? (
+            <FileDocumentName document={item.document} onDownload={downloadFile} />
           ) : (
             <div className="flex min-w-0 items-center gap-2">
               <FileText className="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
@@ -78,13 +87,15 @@ export function useDocumentColumns() {
         id: "relation",
         header: t("columns.relation"),
         size: 180,
-        cell: documentCell((document) => (
-          <span className="block truncate text-sm">
-            {document.relationName ?? (
-              <span className="text-muted-foreground">{t("noRelation")}</span>
-            )}
-          </span>
-        )),
+        cell: documentCell((document) =>
+          isFileDocument(document) ? null : (
+            <span className="block truncate text-sm">
+              {document.relationName ?? (
+                <span className="text-muted-foreground">{t("noRelation")}</span>
+              )}
+            </span>
+          )
+        ),
       },
       {
         id: "legalEntity",
@@ -99,7 +110,9 @@ export function useDocumentColumns() {
         header: t("columns.type"),
         size: 130,
         cell: documentCell((document) => (
-          <span className="block truncate text-sm">{tTemplates(`types.${document.type}`)}</span>
+          <span className="block truncate text-sm">
+            {document.type && tTemplates(`types.${document.type}`)}
+          </span>
         )),
       },
       {
@@ -108,7 +121,18 @@ export function useDocumentColumns() {
         size: 110,
         cell: documentCell((document) => (
           <span className="text-muted-foreground block truncate text-sm">
-            {tTemplates(`languages.${document.language}`)}
+            {document.language && tTemplates(`languages.${document.language}`)}
+          </span>
+        )),
+      },
+      {
+        id: "fileSize",
+        header: t("columns.fileSize"),
+        size: 100,
+        meta: { align: "right" },
+        cell: documentCell((document) => (
+          <span className="text-muted-foreground block text-right text-sm tabular-nums">
+            {document.fileSize !== null && formatFileSize(document.fileSize, locale)}
           </span>
         )),
       },
@@ -149,6 +173,37 @@ export function useDocumentColumns() {
           ),
       },
     ],
-    [t, tTemplates, formatDateTime, editedText]
+    [t, tTemplates, formatDateTime, editedText, locale, downloadFile]
+  );
+}
+
+/**
+ * The name of a stored file, with the icon of its extension. A button, so the
+ * keyboard reaches the download that the row's click starts for the mouse.
+ */
+function FileDocumentName({
+  document,
+  onDownload,
+}: {
+  document: DocumentListItem;
+  onDownload: (documentId: string) => Promise<void>;
+}) {
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      <FileTypeIcon
+        fileName={document.fileName}
+        className="text-muted-foreground size-4 shrink-0"
+      />
+      <button
+        type="button"
+        onClick={(event) => {
+          event.stopPropagation();
+          void onDownload(document.id);
+        }}
+        className={`${NAME_LINK_CLASS} cursor-pointer text-left`}
+      >
+        {document.title}
+      </button>
+    </div>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { ArrowLeft, Copy, Download, FileUp, Pencil, Trash2 } from "lucide-react";
 import { isApiError } from "@oba/shared/api/axios";
@@ -21,8 +21,10 @@ import { useDocumentTemplate } from "@/features/document-templates/hooks/use-doc
 import { useDeleteDocument, useDocument } from "../hooks/use-documents";
 import { useEditedText } from "../hooks/use-edited-text";
 import { documentErrorText } from "../lib/document-error";
-import type { DocumentDetail } from "../schemas";
+import { formatFileSize } from "../lib/document-file";
+import { isFileDocument, type DocumentDetail } from "../schemas";
 import { DocumentEditDialog } from "./document-edit-dialog";
+import { FileTypeIcon } from "./file-type-icon";
 import { DocumentFilesDialog } from "./document-files-dialog";
 
 /** The CLI command that saves a document's HTML locally, to edit and upload it again. */
@@ -35,7 +37,8 @@ export function documentDownloadCommand(documentId: string): string {
  * the type, the language, the source template and the last change; the CLI
  * command to edit its content; and the mails a PDF copy of it went out with.
  * Every member with Otak access edits, replaces the files of and deletes a
- * document.
+ * document. A stored file shows its file to download in place of the PDF,
+ * and offers no edit or replacement, which the server refuses for it.
  */
 export function DocumentDetailView({ documentId }: { documentId: string }) {
   const t = useTranslations("documents");
@@ -88,6 +91,7 @@ function DocumentDetailContent({ document }: { document: DocumentDetail }) {
   const [editOpen, setEditOpen] = useState(false);
   const [filesOpen, setFilesOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const isFile = isFileDocument(document);
 
   const handleDelete = () => {
     deleteDocument.mutate(document.id, {
@@ -107,9 +111,13 @@ function DocumentDetailContent({ document }: { document: DocumentDetail }) {
         title={document.title}
         description={
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="secondary">{tTemplates(`types.${document.type}`)}</Badge>
-            <Badge variant="outline">{tTemplates(`languages.${document.language}`)}</Badge>
-            {!document.ready && <Badge variant="warning">{t("detail.noFiles")}</Badge>}
+            {document.type && (
+              <Badge variant="secondary">{tTemplates(`types.${document.type}`)}</Badge>
+            )}
+            {document.language && (
+              <Badge variant="outline">{tTemplates(`languages.${document.language}`)}</Badge>
+            )}
+            {!isFile && !document.ready && <Badge variant="warning">{t("detail.noFiles")}</Badge>}
             <span
               className="text-muted-foreground text-sm tabular-nums"
               title={formatDateTime(document.updatedAt)}
@@ -120,14 +128,18 @@ function DocumentDetailContent({ document }: { document: DocumentDetail }) {
         }
         actions={
           <>
-            <Button variant="outline" onClick={() => setEditOpen(true)}>
-              <Pencil aria-hidden="true" />
-              {t("detail.edit")}
-            </Button>
-            <Button variant="outline" onClick={() => setFilesOpen(true)}>
-              <FileUp aria-hidden="true" />
-              {t("detail.replaceFiles")}
-            </Button>
+            {!isFile && (
+              <>
+                <Button variant="outline" onClick={() => setEditOpen(true)}>
+                  <Pencil aria-hidden="true" />
+                  {t("detail.edit")}
+                </Button>
+                <Button variant="outline" onClick={() => setFilesOpen(true)}>
+                  <FileUp aria-hidden="true" />
+                  {t("detail.replaceFiles")}
+                </Button>
+              </>
+            )}
             <Button
               variant="outline"
               disabled={deleteDocument.isPending}
@@ -141,30 +153,42 @@ function DocumentDetailContent({ document }: { document: DocumentDetail }) {
       />
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <Card role="region" aria-labelledby="document-preview" className="gap-4 lg:col-span-2">
-          <CardHeader>
-            <h2 id="document-preview" className="text-lg leading-none">
-              {t("detail.preview")}
-            </h2>
-          </CardHeader>
-          <CardContent>
-            <DocumentTemplatePreviewContent
-              template={{ name: document.title, pdfUrl: document.pdfUrl }}
-              noFilesText={t("detail.previewNoFiles")}
-            />
-          </CardContent>
-        </Card>
+        {isFile ? (
+          <DocumentFileCard document={document} />
+        ) : (
+          <Card role="region" aria-labelledby="document-preview" className="gap-4 lg:col-span-2">
+            <CardHeader>
+              <h2 id="document-preview" className="text-lg leading-none">
+                {t("detail.preview")}
+              </h2>
+            </CardHeader>
+            <CardContent>
+              <DocumentTemplatePreviewContent
+                template={{ name: document.title, pdfUrl: document.pdfUrl }}
+                noFilesText={t("detail.previewNoFiles")}
+              />
+            </CardContent>
+          </Card>
+        )}
 
         <div className="flex flex-col gap-6">
           <DocumentDetailsCard document={document} />
-          <DocumentContentCard document={document} />
+          {!isFile && <DocumentContentCard document={document} />}
         </div>
       </div>
 
       <DocumentSnapshotsCard document={document} />
 
-      <DocumentEditDialog document={document} open={editOpen} onOpenChange={setEditOpen} />
-      <DocumentFilesDialog documentId={document.id} open={filesOpen} onOpenChange={setFilesOpen} />
+      {!isFile && (
+        <>
+          <DocumentEditDialog document={document} open={editOpen} onOpenChange={setEditOpen} />
+          <DocumentFilesDialog
+            documentId={document.id}
+            open={filesOpen}
+            onOpenChange={setFilesOpen}
+          />
+        </>
+      )}
       <ConfirmDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
@@ -204,7 +228,7 @@ function DocumentDetailsCard({ document }: { document: DocumentDetail }) {
           <div className="flex min-w-0 flex-col gap-1">
             <dt className="text-muted-foreground">{t("detail.relation")}</dt>
             <dd className="truncate">
-              {document.relationId ? (
+              {isFileDocument(document) ? null : document.relationId ? (
                 <Link href={`/relations/${document.relationId}`} className="hover:underline">
                   {document.relationName ?? t("noRelation")}
                 </Link>
@@ -219,11 +243,11 @@ function DocumentDetailsCard({ document }: { document: DocumentDetail }) {
           </div>
           <div className="flex flex-col gap-1">
             <dt className="text-muted-foreground">{t("detail.type")}</dt>
-            <dd>{tTemplates(`types.${document.type}`)}</dd>
+            <dd>{document.type && tTemplates(`types.${document.type}`)}</dd>
           </div>
           <div className="flex flex-col gap-1">
             <dt className="text-muted-foreground">{t("detail.language")}</dt>
-            <dd>{tTemplates(`languages.${document.language}`)}</dd>
+            <dd>{document.language && tTemplates(`languages.${document.language}`)}</dd>
           </div>
           <div className="flex min-w-0 flex-col gap-1">
             <dt className="text-muted-foreground">{t("detail.template")}</dt>
@@ -251,6 +275,70 @@ function DocumentDetailsCard({ document }: { document: DocumentDetail }) {
             <dd className="tabular-nums">{formatDateTime(document.createdAt)}</dd>
           </div>
         </dl>
+      </CardContent>
+    </Card>
+  );
+}
+
+/**
+ * The stored file of a FILE document: its name with the icon of its
+ * extension, its type and size, its last change in the library it was
+ * imported from, and the download under its original name.
+ */
+function DocumentFileCard({ document }: { document: DocumentDetail }) {
+  const t = useTranslations("documents");
+  const locale = useLocale();
+  const { formatDateTime } = useDateFormat();
+
+  return (
+    <Card role="region" aria-labelledby="document-file" className="gap-4 lg:col-span-2">
+      <CardHeader>
+        <h2 id="document-file" className="text-lg leading-none">
+          {t("detail.file")}
+        </h2>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4 text-sm">
+        <div className="flex min-w-0 items-center gap-2">
+          <FileTypeIcon
+            fileName={document.fileName}
+            className="text-muted-foreground size-5 shrink-0"
+          />
+          <span className="min-w-0 truncate font-medium">{document.fileName}</span>
+        </div>
+        <dl className="grid gap-4 sm:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-1">
+            <dt className="text-muted-foreground">{t("detail.fileType")}</dt>
+            <dd className="truncate">{document.contentType}</dd>
+          </div>
+          <div className="flex flex-col gap-1">
+            <dt className="text-muted-foreground">{t("detail.fileSize")}</dt>
+            <dd className="tabular-nums">
+              {document.fileSize !== null && formatFileSize(document.fileSize, locale)}
+            </dd>
+          </div>
+          <div className="flex flex-col gap-1">
+            <dt className="text-muted-foreground">{t("detail.sourceModifiedAt")}</dt>
+            <dd className="tabular-nums">
+              {document.sourceModifiedAt && formatDateTime(document.sourceModifiedAt)}
+            </dd>
+          </div>
+          <div className="flex min-w-0 flex-col gap-1">
+            <dt className="text-muted-foreground">{t("detail.sourceModifiedBy")}</dt>
+            <dd className="truncate">{document.sourceModifiedBy}</dd>
+          </div>
+        </dl>
+        {document.fileUrl ? (
+          <div>
+            <Button asChild variant="outline" size="sm">
+              <a href={document.fileUrl}>
+                <Download aria-hidden="true" />
+                {t("detail.downloadFile")}
+              </a>
+            </Button>
+          </div>
+        ) : (
+          <p className="text-muted-foreground">{t("detail.noFilesHint")}</p>
+        )}
       </CardContent>
     </Card>
   );

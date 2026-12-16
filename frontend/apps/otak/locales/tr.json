@@ -549,7 +549,8 @@
       "language": "Dil",
       "updatedAt": "Düzenlendi",
       "snapshotCount": "Gönderilen kopyalar",
-      "actions": "İşlemler"
+      "actions": "İşlemler",
+      "fileSize": "Boyut"
     },
     "filters": {
       "searchLabel": "Belgelerde ara",
@@ -610,7 +611,8 @@
       "deleted": "Belge silindi",
       "saveError": "Belge kaydedilemedi",
       "uploadError": "Dosyalar yüklenemedi",
-      "deleteError": "Belge silinemedi"
+      "deleteError": "Belge silinemedi",
+      "downloadError": "Dosya indirilemedi"
     },
     "errors": {
       "notFound": "Bu belge artık mevcut değil.",
@@ -665,7 +667,13 @@
       "commandCopyError": "Komut kopyalanamadı",
       "snapshots": "Gönderilen kopyalar ({count})",
       "noSnapshots": "Bu belgenin PDF kopyası henüz bir postayla gönderilmedi.",
-      "mailWithoutOutreach": "Erişimsiz posta"
+      "mailWithoutOutreach": "Erişimsiz posta",
+      "file": "Dosya",
+      "fileType": "Dosya türü",
+      "fileSize": "Boyut",
+      "sourceModifiedAt": "Kaynak kitaplıkta son değişiklik",
+      "sourceModifiedBy": "Değiştiren",
+      "downloadFile": "İndir"
     },
     "folders": {
       "breadcrumb": "Klasör yolu",
@@ -682,7 +690,8 @@
         "rename": "Yeniden adlandır",
         "move": "Taşı",
         "moveToFolder": "Klasöre taşı",
-        "delete": "Sil"
+        "delete": "Sil",
+        "openDetails": "Ayrıntıları aç"
       },
       "toast": {
         "created": "Klasör oluşturuldu",
@@ -704,7 +713,7 @@
         "save": "Adı kaydet",
         "errors": {
           "nameRequired": "Ad zorunludur",
-          "nameMax": "Ad en fazla 100 karakter olabilir",
+          "nameMax": "Ad en fazla 255 karakter olabilir",
           "nameSlash": "Ad / veya \\ içeremez"
         }
       },

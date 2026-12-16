@@ -26,7 +26,7 @@ import { documentFolderHref } from "@/features/document-folders/lib/folder-tree"
 import { relationErrorText } from "@/features/relations/lib/relation-error";
 import { useDocumentColumns } from "../hooks/use-document-columns";
 import { useDocumentFilterParams } from "../hooks/use-document-filter-params";
-import { useDocuments } from "../hooks/use-documents";
+import { useDocuments, useDownloadDocumentFile } from "../hooks/use-documents";
 import { useLegalEntities } from "../hooks/use-legal-entities";
 import { useRelationOptions } from "../hooks/use-relation-options";
 import { documentErrorText } from "../lib/document-error";
@@ -36,6 +36,7 @@ import {
   documentLibraryRowId,
   type DocumentLibraryRow,
 } from "../lib/document-library-rows";
+import { isFileDocument } from "../schemas";
 import { DocumentCreateDialog } from "./document-create-dialog";
 
 /** Every filter cleared; the list goes back to its first page. */
@@ -62,7 +63,8 @@ const CLEARED_POPOVER_FILTERS = {
  * library shows it: the open folder's subfolders, then its documents last
  * changed first. The folder, a search on the title, filters on relation,
  * legal entity, language and type, and paging live in the URL. A folder opens
- * in place, with the way back above its name. Every member with Otak access
+ * in place, with the way back above its name. A stored file downloads on a
+ * click instead of opening its page. Every member with Otak access
  * opens, creates and edits documents; the server checks access to the owning
  * relation.
  */
@@ -81,6 +83,7 @@ export function DocumentsView() {
   const legalEntities = useLegalEntities();
   const relations = useRelationOptions(filters.relation);
   const [createOpen, setCreateOpen] = useState(false);
+  const downloadFile = useDownloadDocumentFile();
 
   const typeOptions = useMemo(
     () =>
@@ -273,7 +276,9 @@ export function DocumentsView() {
             onRowClick={(row) =>
               row.kind === "folder"
                 ? openFolder(row.folder.id)
-                : router.push(`/documents/${row.document.id}`)
+                : isFileDocument(row.document)
+                  ? void downloadFile(row.document.id)
+                  : router.push(`/documents/${row.document.id}`)
             }
           />
           {pagination && pagination.totalPages > 1 && (

@@ -549,7 +549,8 @@
       "language": "Language",
       "updatedAt": "Edited",
       "snapshotCount": "Sent copies",
-      "actions": "Actions"
+      "actions": "Actions",
+      "fileSize": "Size"
     },
     "filters": {
       "searchLabel": "Search documents",
@@ -610,7 +611,8 @@
       "deleted": "Document deleted",
       "saveError": "The document could not be saved",
       "uploadError": "The files could not be uploaded",
-      "deleteError": "The document could not be deleted"
+      "deleteError": "The document could not be deleted",
+      "downloadError": "The file could not be downloaded"
     },
     "errors": {
       "notFound": "This document no longer exists.",
@@ -665,7 +667,13 @@
       "commandCopyError": "The command could not be copied",
       "snapshots": "Sent copies ({count})",
       "noSnapshots": "No PDF copy of this document has been sent with a mail yet.",
-      "mailWithoutOutreach": "Mail without outreach"
+      "mailWithoutOutreach": "Mail without outreach",
+      "file": "File",
+      "fileType": "File type",
+      "fileSize": "Size",
+      "sourceModifiedAt": "Last changed in the source library",
+      "sourceModifiedBy": "Changed by",
+      "downloadFile": "Download"
     },
     "folders": {
       "breadcrumb": "Folder path",
@@ -682,7 +690,8 @@
         "rename": "Rename",
         "move": "Move",
         "moveToFolder": "Move to folder",
-        "delete": "Delete"
+        "delete": "Delete",
+        "openDetails": "Open details"
       },
       "toast": {
         "created": "Folder created",
@@ -704,7 +713,7 @@
         "save": "Save name",
         "errors": {
           "nameRequired": "Name is required",
-          "nameMax": "Name must be at most 100 characters",
+          "nameMax": "Name must be at most 255 characters",
           "nameSlash": "Name may not contain / or \\"
         }
       },
