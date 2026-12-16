@@ -8,6 +8,7 @@ import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { DocumentRowActions } from "@/features/document-folders/components/document-row-actions";
 import { FolderRowActions } from "@/features/document-folders/components/folder-row-actions";
+import { folderContentsText } from "@/features/document-folders/lib/folder-contents";
 import { documentFolderHref } from "@/features/document-folders/lib/folder-tree";
 import { FileTypeIcon } from "../components/file-type-icon";
 import { formatFileSize } from "../lib/document-file";
@@ -28,7 +29,7 @@ const NAME_LINK_CLASS = "text-foreground min-w-0 truncate text-sm font-medium ho
 
 /**
  * The document library table. The name takes the free width: a folder with
- * its icon and how many documents it holds, linking into the folder, or a
+ * its icon and how many folders and documents sit directly in it, linking into the folder, or a
  * document linking to its page, or a stored file that downloads, with an icon
  * by its extension. Then, for documents only, the relation, the legal entity
  * that issues it, the type, the language and the size of a stored file, each
@@ -63,7 +64,7 @@ export function useDocumentColumns() {
                 {item.folder.name}
               </Link>
               <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
-                {t("folders.documentCount", { count: item.folder.documentCount })}
+                {folderContentsText(item.subfolderCount, item.folder.documentCount, t)}
               </span>
             </div>
           ) : isFileDocument(item.document) ? (

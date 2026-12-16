@@ -513,7 +513,7 @@
   },
   "documents": {
     "title": "Documents",
-    "subtitle": "The documents of your relations, each issued by one of your legal entities. Edit the content with the CLI; send a PDF copy with a mail.",
+    "subtitle": "Every company file in one library, in folders. Upload files here, or drop them on the list.",
     "new": "New document",
     "newTitle": "New document",
     "newDescription": "Pick the relation, the legal entity that issues it and optionally a template to start from. You edit the content afterwards with the CLI.",
@@ -614,6 +614,26 @@
       "deleteError": "The document could not be deleted",
       "downloadError": "The file could not be downloaded"
     },
+    "upload": {
+      "button": "Upload",
+      "dropHint": "Drop the files to upload them to {name}",
+      "progressLabel": "Upload",
+      "summary": "{done} of {total} uploaded",
+      "close": "Close",
+      "state": {
+        "waiting": "Waiting",
+        "uploading": "Uploading, {percent}%",
+        "done": "Uploaded",
+        "tooLarge": "Larger than 250 MB",
+        "failed": "Not uploaded"
+      },
+      "toast": {
+        "done": "{count, plural, one {# file uploaded} other {# files uploaded}}",
+        "tooLarge": "{name} is larger than 250 MB and was not uploaded.",
+        "failed": "{name} was not uploaded: {reason}",
+        "failedReason": "the upload failed."
+      }
+    },
     "errors": {
       "notFound": "This document no longer exists.",
       "templateNotFound": "This template no longer exists.",
@@ -629,7 +649,8 @@
       "folderNotFound": "This folder no longer exists.",
       "folderNameTaken": "A folder with this name already exists here.",
       "folderNotEmpty": "This folder still holds folders or documents. Move or delete them first.",
-      "folderIntoOwnSubtree": "A folder cannot move into itself or one of its subfolders."
+      "folderIntoOwnSubtree": "A folder cannot move into itself or one of its subfolders.",
+      "fileTooLarge": "The file is larger than 250 MB, the most the library takes."
     },
     "detail": {
       "title": "Document",
@@ -677,7 +698,12 @@
     },
     "folders": {
       "breadcrumb": "Folder path",
-      "documentCount": "{count, plural, =0 {No documents} one {# document} other {# documents}}",
+      "contents": {
+        "folders": "{count, plural, one {# folder} other {# folders}}",
+        "documents": "{count, plural, one {# document} other {# documents}}",
+        "both": "{folders, plural, one {# folder} other {# folders}}, {documents, plural, one {# document} other {# documents}}",
+        "empty": "Empty"
+      },
       "empty": "This folder is empty",
       "emptyHint": "Nothing is filed in this folder yet.",
       "notFoundTitle": "Folder not found",
