@@ -16,6 +16,9 @@ import java.util.Map;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.support.AbstractSessionIT;
+import com.korur.oba.shrine.identity.enums.AgentFlow;
+import com.korur.oba.shrine.identity.enums.AgentProvider;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -38,10 +41,23 @@ class SessionControllerIT extends AbstractSessionIT {
         return new Team(tenant, ada, cy, registerMachine(tenant, ada, "laptop"), registerMachine(tenant, cy, "desktop"));
     }
 
+    /** The team-wide list as the organization's ADMIN, who reads every member's sessions. */
     private MvcResult list(Team team, String query) throws Exception {
-        return mockMvc.perform(in(team.tenant(), get("/kaya/sessions" + query), team.ada().jwt(), null))
+        return listAs(team, jwtOf(team.tenant().admin().getUser()), query);
+    }
+
+    private MvcResult listAs(Team team, RequestPostProcessor jwt, String query) throws Exception {
+        return mockMvc.perform(in(team.tenant(), get("/kaya/sessions" + query), jwt, null))
                 .andExpect(status().isOk())
                 .andReturn();
+    }
+
+    private String agentOwnedBy(Team team, Person owner) {
+        String agentId = createAgent(team.tenant(), "agent " + uniqueSuffix(), AgentFlow.ROUTINE,
+                AgentProvider.ANTHROPIC, "KAZAN", "KAYA");
+        jdbcTemplate.update("UPDATE shrine.users SET agent_owner_user_id = ?::uuid WHERE id = ?::uuid",
+                owner.userId(), agentId);
+        return agentId;
     }
 
     private List<String> sessionsOf(MvcResult result) throws Exception {
@@ -148,6 +164,165 @@ class SessionControllerIT extends AbstractSessionIT {
 
             mockMvc.perform(in(team.tenant(), get("/kaya/sessions").param("search", "x".repeat(201)), team.ada().jwt(), null))
                     .andExpect(status().isUnprocessableEntity());
+        }
+    }
+
+    @Nested
+    @DisplayName("Whose sessions a caller reads")
+    class ReaderScope {
+
+        private MvcResult filtersAs(Team team, RequestPostProcessor jwt) throws Exception {
+            return mockMvc.perform(in(team.tenant(), get("/kaya/sessions/filters"), jwt, null))
+                    .andExpect(status().isOk())
+                    .andReturn();
+        }
+
+        private void expectNotFound(Team team, Person reader, String path, String session) throws Exception {
+            mockMvc.perform(in(team.tenant(), get(path), reader.jwt(), null))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"))
+                    .andExpect(jsonPath("$.error.errorValues.sessionId").value(session));
+        }
+
+        @Test
+        @DisplayName("A member lists only their own sessions and the totals count only those")
+        void member_listsOwnSessionsOnly() throws Exception {
+            Team team = newTeam();
+            String remote = remote();
+            String adas = ingestSession(team.adaLaptop(), remote, 1);
+            ingestSession(team.cyDesktop(), remote, 1);
+
+            MvcResult result = listAs(team, team.ada().jwt(), "");
+
+            assertEquals(List.of(adas), sessionsOf(result));
+            assertEquals("1", read(result, "$.pagination.totalElements"));
+        }
+
+        @Test
+        @DisplayName("A member who filters by another member's user id gets an empty page")
+        void member_userIdOfAnotherMember_returnsAnEmptyPage() throws Exception {
+            Team team = newTeam();
+            String remote = remote();
+            ingestSession(team.adaLaptop(), remote, 1);
+            ingestSession(team.cyDesktop(), remote, 1);
+
+            MvcResult result = listAs(team, team.ada().jwt(), "?userId=" + team.cy().userId());
+
+            assertEquals(List.of(), sessionsOf(result));
+            assertEquals("0", read(result, "$.pagination.totalElements"));
+        }
+
+        @Test
+        @DisplayName("A member also lists the sessions of an agent they own, until the agent is handed over")
+        void member_listsOwnedAgentSessionsUntilHandedOver() throws Exception {
+            Team team = newTeam();
+            String agentId = agentOwnedBy(team, team.ada());
+            Machine agentMachine = registerMachineForUser(team.tenant(), agentId, "cloud");
+            String remote = remote();
+            String adas = ingestSession(team.adaLaptop(), remote, 1);
+            String agents = ingestSession(agentMachine, remote, 1);
+            ingestSession(team.cyDesktop(), remote, 1);
+
+            List<String> whileOwned = sessionsOf(listAs(team, team.ada().jwt(), ""));
+            jdbcTemplate.update("UPDATE shrine.users SET agent_owner_user_id = ?::uuid WHERE id = ?::uuid",
+                    team.cy().userId(), agentId);
+            List<String> afterHandover = sessionsOf(listAs(team, team.ada().jwt(), ""));
+
+            assertEquals(2, whileOwned.size());
+            assertEquals(true, whileOwned.containsAll(List.of(adas, agents)));
+            assertEquals(List.of(adas), afterHandover);
+        }
+
+        @Test
+        @DisplayName("A member's filter options name only readable sessions")
+        void member_filterOptions_areScopedToReadableSessions() throws Exception {
+            Team team = newTeam();
+            String remote = remote();
+            ingestSession(team.adaLaptop(), remote, 1, batch -> section(batch, "summary").put("model", "claude-opus-5-5"));
+            ingestSession(team.cyDesktop(), remote, 1, batch -> section(batch, "summary").put("model", "claude-haiku-5"));
+
+            mockMvc.perform(in(team.tenant(), get("/kaya/sessions/filters"), team.ada().jwt(), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.users.length()").value(1))
+                    .andExpect(jsonPath("$.data.users[0].id").value(team.ada().userId()))
+                    .andExpect(jsonPath("$.data.machines.length()").value(1))
+                    .andExpect(jsonPath("$.data.machines[0].machineName").value("laptop"))
+                    .andExpect(jsonPath("$.data.models.length()").value(1))
+                    .andExpect(jsonPath("$.data.models[0]").value("claude-opus-5-5"));
+        }
+
+        @Test
+        @DisplayName("An admin and an owner list every member's sessions and see every filter option")
+        void adminAndOwner_listEverySession() throws Exception {
+            Team team = newTeam();
+            String remote = remote();
+            ingestSession(team.adaLaptop(), remote, 1);
+            ingestSession(team.cyDesktop(), remote, 1);
+
+            for (RequestPostProcessor jwt : new RequestPostProcessor[] {jwtOf(team.tenant().admin().getUser()),
+                    jwtOf(team.tenant().owner().getUser())}) {
+                assertEquals(2, sessionsOf(listAs(team, jwt, "")).size());
+                mockMvc.perform(in(team.tenant(), get("/kaya/sessions/filters"), jwt, null))
+                        .andExpect(jsonPath("$.data.users.length()").value(2))
+                        .andExpect(jsonPath("$.data.machines.length()").value(2));
+            }
+        }
+
+        @Test
+        @DisplayName("A member opening another member's session, events or handoffs gets 404 KAY_NF_001")
+        void member_anotherMembersSession_answers404OnEveryRead() throws Exception {
+            Team team = newTeam();
+            String cys = ingestSession(team.cyDesktop(), remote(), 2, batch -> withHandoffs(batch,
+                    handoff(HANDOFF_PATH, HANDOFF_CONTENT, "2026-10-20T09:10:00Z")));
+
+            expectNotFound(team, team.ada(), "/kaya/sessions/" + cys, cys);
+            expectNotFound(team, team.ada(), "/kaya/sessions/" + cys + "/events", cys);
+            expectNotFound(team, team.ada(), "/kaya/sessions/" + cys + "/handoffs", cys);
+        }
+
+        @Test
+        @DisplayName("Another member's session answers the same body as an unknown id")
+        void member_anotherMembersSession_answersLikeAnUnknownSession() throws Exception {
+            Team team = newTeam();
+            String cys = ingestSession(team.cyDesktop(), remote(), 1);
+
+            MvcResult unreadable = mockMvc.perform(in(team.tenant(), get("/kaya/sessions/" + cys), team.ada().jwt(), null))
+                    .andReturn();
+            MvcResult unknown = mockMvc.perform(in(team.tenant(), get("/kaya/sessions/" + cys + "x"), team.ada().jwt(), null))
+                    .andReturn();
+
+            assertEquals(404, unreadable.getResponse().getStatus());
+            assertEquals(read(unknown, "$.error.code"), read(unreadable, "$.error.code"));
+        }
+
+        @Test
+        @DisplayName("A member reads the detail, events and handoffs of an agent's session when they own the agent")
+        void member_ownedAgentSession_isReadable() throws Exception {
+            Team team = newTeam();
+            String agentId = agentOwnedBy(team, team.ada());
+            Machine agentMachine = registerMachineForUser(team.tenant(), agentId, "cloud");
+            String session = ingestSession(agentMachine, remote(), 2);
+
+            for (String path : List.of("/kaya/sessions/" + session, "/kaya/sessions/" + session + "/events",
+                    "/kaya/sessions/" + session + "/handoffs")) {
+                mockMvc.perform(in(team.tenant(), get(path), team.ada().jwt(), null)).andExpect(status().isOk());
+            }
+            expectNotFound(team, team.cy(), "/kaya/sessions/" + session, session);
+        }
+
+        @Test
+        @DisplayName("An admin and an owner read another member's session, events and handoffs")
+        void adminAndOwner_anotherMembersSession_isReadable() throws Exception {
+            Team team = newTeam();
+            String cys = ingestSession(team.cyDesktop(), remote(), 2);
+
+            for (RequestPostProcessor jwt : new RequestPostProcessor[] {jwtOf(team.tenant().admin().getUser()),
+                    jwtOf(team.tenant().owner().getUser())}) {
+                for (String path : List.of("/kaya/sessions/" + cys, "/kaya/sessions/" + cys + "/events",
+                        "/kaya/sessions/" + cys + "/handoffs")) {
+                    mockMvc.perform(in(team.tenant(), get(path), jwt, null)).andExpect(status().isOk());
+                }
+            }
         }
     }
 
