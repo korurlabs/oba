@@ -1,6 +1,8 @@
 package com.korur.oba.apps.kaya.agentwork.controller.integration;
 
 // 1. Framework-level
+import com.jayway.jsonpath.JsonPath;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
@@ -9,6 +11,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
+import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 
 // 4. Internal
@@ -17,6 +21,8 @@ import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -105,6 +111,65 @@ class TicketAgentWorkAccessIT extends AbstractAgentRunIT {
                     .andExpect(jsonPath("$.data.runs[0].id").value(runId))
                     .andExpect(jsonPath("$.data.runs[0].agentUserId").value(agentId))
                     .andExpect(jsonPath("$.data.runs[0].agentName").value(agentName));
+        }
+    }
+
+    /**
+     * A second agent, owned by the tenant's OWNER, joins the ticket and runs on it after the member's agent. A ticket
+     * holds one open run at a time, so the member's run ends first; it keeps the session URL of its fire. Both runs
+     * were fired, so both carry that URL.
+     */
+    private String addRunOfAnAgentTheMemberDoesNotOwn() throws Exception {
+        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'SUCCEEDED'::kaya_agent_run_state_enum, "
+                + "finished_at = now() WHERE id = ?::uuid", runId);
+        String otherAgentId = fireableAgent();
+        assertEquals(2, assign(ticketId, agentId, otherAgentId).getResponse().getStatus() / 100);
+        awaitFired(runIdOf(ticketId, otherAgentId));
+        return otherAgentId;
+    }
+
+    private Map<String, Object> runOfAgent(MvcResult answer, String agent) throws Exception {
+        List<Map<String, Object>> found = JsonPath.read(answer.getResponse().getContentAsString(),
+                "$.data.runs[?(@.agentUserId=='" + agent + "')]");
+        assertEquals(1, found.size());
+        return found.get(0);
+    }
+
+    private MvcResult readRuns(RequestPostProcessor reader) throws Exception {
+        return mockMvc.perform(in(tenant, get(ticketRunsPath(ticketId)), reader, null))
+                .andExpect(status().isOk()).andReturn();
+    }
+
+    /**
+     * The member who owns one agent of the ticket reads the work of both agents, but the session URL, the Kaya
+     * session id and the waiting state only of the run of the agent the member owns.
+     */
+    @Test
+    void getAgentWork_agentOwnerWhoIsAMember_seesNoSessionOfAnAgentTheyDoNotOwn() throws Exception {
+        String otherAgentId = addRunOfAnAgentTheMemberDoesNotOwn();
+
+        MvcResult answer = readRuns(agentOwnerJwt());
+
+        Map<String, Object> ownRun = runOfAgent(answer, agentId);
+        assertEquals(SESSION_URL, ownRun.get("sessionUrl"));
+        Map<String, Object> foreignRun = runOfAgent(answer, otherAgentId);
+        assertNull(foreignRun.get("sessionUrl"));
+        assertNull(foreignRun.get("kayaSessionId"));
+        assertFalse((Boolean) foreignRun.get("waiting"));
+    }
+
+    /**
+     * An ADMIN and the OWNER read the session URL of the run of every agent on the ticket, as before.
+     */
+    @Test
+    void getAgentWork_adminAndOwner_seeTheSessionOfEveryAgentsRun() throws Exception {
+        String otherAgentId = addRunOfAnAgentTheMemberDoesNotOwn();
+
+        for (RequestPostProcessor reader : new RequestPostProcessor[] {adminJwt(), ownerJwt(tenant)}) {
+            MvcResult answer = readRuns(reader);
+
+            assertEquals(SESSION_URL, runOfAgent(answer, agentId).get("sessionUrl"));
+            assertEquals(SESSION_URL, runOfAgent(answer, otherAgentId).get("sessionUrl"));
         }
     }
 

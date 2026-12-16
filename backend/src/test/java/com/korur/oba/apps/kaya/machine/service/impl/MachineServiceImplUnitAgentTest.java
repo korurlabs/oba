@@ -40,6 +40,7 @@ import com.korur.oba.apps.kaya.machine.repository.MachineRepository;
 import com.korur.oba.apps.kaya.machine.repository.MachineUsageSnapshotRepository;
 import com.korur.oba.apps.kaya.machine.service.MachineQueryService;
 import com.korur.oba.apps.kaya.machine.service.MachineUsageQueryService;
+import com.korur.oba.apps.kaya.session.service.SessionQueryService;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.security.token.dto.IssuedApiToken;
@@ -81,7 +82,7 @@ class MachineServiceImplUnitAgentTest {
     void setUp() {
         LoggingService loggingService = new LoggingService();
         machineService = new MachineServiceImpl(machineRepository, mock(MachineQueryService.class),
-                mock(MachineUsageQueryService.class),
+                mock(MachineUsageQueryService.class), mock(SessionQueryService.class),
                 mock(MachineUsageSnapshotRepository.class), kayaUserQueryService,
                 mock(UserAuditRecorder.class), userAccessHelper, apiTokenService, mock(ApiTokenQueryService.class),
                 new AgentValidator(userQueryService, loggingService), mock(OrganizationQueryService.class),
