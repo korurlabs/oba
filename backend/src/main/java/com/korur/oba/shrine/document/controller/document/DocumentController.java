@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -43,6 +44,7 @@ import com.korur.oba.dojo.security.annotation.GetUser;
 import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
 import com.korur.oba.dojo.util.ResponseUtil;
 import com.korur.oba.shrine.document.constant.common.DocumentFileConstant;
+import com.korur.oba.shrine.document.constant.document.DocumentConstant;
 import com.korur.oba.shrine.document.constant.controller.document.DocumentControllerLogConstant;
 import com.korur.oba.shrine.document.constant.controller.document.DocumentControllerResponseConstant;
 import com.korur.oba.shrine.document.dto.request.document.DocumentAttachRequest;
@@ -195,6 +197,53 @@ public class DocumentController {
                 DocumentControllerLogConstant.DOCUMENT_CREATE_COMPLETED);
 
         return ResponseUtil.created(DocumentControllerResponseConstant.RESPONSE_DOCUMENT_CREATED, response);
+    }
+
+    /**
+     * Purpose:
+     * Uploads one file of any type as a FILE document, at the root of the library or in a folder.
+     *
+     * Bigger picture:
+     * Delegates to {@link DocumentService#upload}. The file part is optional at binding so that the
+     * access check runs before the input checks; the service refuses a missing file.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     * @return 201 with the created {@link DocumentDetailResponse} and a signed download URL
+     */
+    @PostMapping(value = "/files", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Upload file document",
+            description = "Multipart: part 'file', any type, at most 250 MiB; optional 'folderId' (otherwise the "
+                    + "root) and 'title' (default the file name). The stored content type follows the file name's "
+                    + "extension. Needs Otak write access.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "201", description = "Resource created successfully"),
+            @ApiResponse(responseCode = "400", description = "Malformed X-Organization-ID header or folderId"),
+            @ApiResponse(responseCode = "403", description = "No Otak write access (APP_SEC_001, ORG_SEC_003), or "
+                    + "membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "404", description = "Folder missing or of another org (DOC_NOT_003)"),
+            @ApiResponse(responseCode = "413", description = "File over 250 MiB (GEN_API_008)"),
+            @ApiResponse(responseCode = "422", description = "Missing or empty file, a file without a usable name, "
+                    + "or a title over 255 characters (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error, among them a failed upload "
+                    + "to the file store (AZR_UPS_001)")
+    })
+    public ResponseEntity<CustomResponse<DocumentDetailResponse>> uploadDocumentFile(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @RequestParam(value = DocumentConstant.FIELD_FOLDER_ID, required = false) UUID folderId,
+            @RequestParam(value = DocumentConstant.FIELD_TITLE, required = false) String title,
+            @RequestPart(value = DocumentFileConstant.PART_FILE, required = false) MultipartFile file) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DocumentControllerLogConstant.DOCUMENT_UPLOAD_REQUEST);
+
+        DocumentDetailResponse response = documentService.upload(organizationId, user, folderId, title, file);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DocumentControllerLogConstant.DOCUMENT_UPLOAD_COMPLETED);
+
+        return ResponseUtil.created(DocumentControllerResponseConstant.RESPONSE_DOCUMENT_FILE_UPLOADED, response);
     }
 
     /**

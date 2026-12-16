@@ -3,7 +3,10 @@ package com.korur.oba.shrine.document.service.document.impl;
 // 1. Framework-level
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 // 2. Third-party
@@ -33,6 +36,7 @@ import com.korur.oba.shrine.document.dto.response.document.DocumentDetailRespons
 import com.korur.oba.shrine.document.entity.document.Document;
 import com.korur.oba.shrine.document.entity.template.DocumentTemplate;
 import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
+import com.korur.oba.shrine.document.enums.document.DocumentKind;
 import com.korur.oba.shrine.document.helper.common.DocumentFileStorage;
 import com.korur.oba.shrine.document.helper.document.DocumentAccessHelper;
 import com.korur.oba.shrine.document.mapper.document.DocumentMapperHelper;
@@ -86,6 +90,7 @@ public class DocumentServiceImpl implements DocumentService {
     private final LoggingService loggingService;
     private final DocumentFolderQueryService documentFolderQueryService;
     private final DocumentAccessHelper documentAccessHelper;
+    private final TransactionTemplate transactionTemplate;
 
     /**
      * Purpose:
@@ -146,6 +151,54 @@ public class DocumentServiceImpl implements DocumentService {
                 request.templateId(), user.getId());
 
         return documentMapperHelper.toDetailResponse(organizationId, document);
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * Runs outside a transaction, so no database connection is held while a large file streams; every
+     * check runs before the upload, and the row and its response get one short transaction.
+     */
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public DocumentDetailResponse upload(UUID organizationId, User user, UUID folderId, String title,
+                                         MultipartFile file) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, UPLOADING_FILE_DOCUMENT, organizationId, folderId);
+
+        // The library's rule comes first, so a caller without Otak access learns nothing about folders
+        documentAccessHelper.verifyLibraryAccess(user, organizationId, ResourceAccessAction.WRITE);
+        // The folder must be one of the organization; no folder files the document at the root
+        verifyFolder(organizationId, folderId);
+        // The file must be there and within the size limit
+        documentValidator.ensureUploadableFile(file);
+        // The name the user downloads the file under, without a path or control characters
+        String fileName = documentFileStorage.cleanFileName(file.getOriginalFilename());
+        documentValidator.ensureUploadFileName(fileName);
+        // Without a title the document is called after its file
+        String documentTitle = selectTitle(title, fileName);
+        documentValidator.ensureUploadTitle(documentTitle);
+
+        // Every check passed, so the file is streamed to Blob Storage
+        String fileUrl = documentFileStorage.storeFile(file, fileName);
+        Document document = Document.builder()
+                .organizationId(organizationId)
+                .kind(DocumentKind.FILE)
+                .folderId(folderId)
+                .title(documentTitle)
+                .fileBlobUrl(fileUrl)
+                .fileName(fileName)
+                .contentType(documentFileStorage.resolveContentType(fileName))
+                .fileSize(file.getSize())
+                .createdById(user.getId())
+                .updatedById(user.getId())
+                .build();
+        // The row and its response in one short transaction; a failed write leaves no blob behind
+        DocumentDetailResponse response = saveFileDocumentOrRemoveBlob(organizationId, document, fileUrl);
+
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, FILE_DOCUMENT_UPLOADED, response.id(), organizationId,
+                folderId, file.getSize(), user.getId());
+
+        return response;
     }
 
     /**
@@ -364,6 +417,50 @@ public class DocumentServiceImpl implements DocumentService {
             return;
         }
         documentFolderQueryService.getEntity(organizationId, folderId);
+    }
+
+    /**
+     * Purpose:
+     * Chooses the title of an uploaded file: the given one, trimmed, or else the file name.
+     *
+     * Bigger picture:
+     * A library moved in from elsewhere knows its files by name, so the name is the natural title.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     */
+    private String selectTitle(String title, String fileName) {
+        if (title == null || title.isBlank()) {
+            return fileName;
+        }
+        return title.trim();
+    }
+
+    /**
+     * Purpose:
+     * Saves and maps a new FILE document in one transaction; on failure deletes its blob and re-throws.
+     *
+     * Bigger picture:
+     * The upload runs outside a transaction, so this short one is the only time it holds a database
+     * connection. Without the cleanup a failed write would leave a blob no row points at.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     */
+    private DocumentDetailResponse saveFileDocumentOrRemoveBlob(UUID organizationId, Document document,
+                                                                String fileUrl) {
+        try {
+            return transactionTemplate.execute((TransactionStatus status) ->
+                    documentMapperHelper.toDetailResponse(organizationId, documentRepository.saveAndFlush(document)));
+        } catch (RuntimeException e) {
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, FILE_DOCUMENT_SAVE_FAILED_CLEANUP, e, fileUrl);
+            documentFileStorage.deleteQuietly(fileUrl);
+            throw e;
+        }
     }
 
     /**

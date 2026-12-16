@@ -10,6 +10,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -99,7 +100,7 @@ class DocumentControllerUnitTest {
         // Assert
         assertThat(handlers).extracting(Method::getName).containsExactlyInAnyOrder("listDocuments",
                 "createDocument", "getDocument", "updateDocument", "replaceDocumentFiles", "deleteDocument",
-                "attachDocument", "assignDocumentFolder");
+                "attachDocument", "assignDocumentFolder", "uploadDocumentFile");
         assertThat(handlers).allSatisfy(method -> {
             assertThat(method.isAnnotationPresent(PreAuthorize.class)).isFalse();
             RequiredUserAccess access = method.getAnnotation(RequiredUserAccess.class);
@@ -217,5 +218,36 @@ class DocumentControllerUnitTest {
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         verify(documentService).delete(organizationId, user, documentId);
+    }
+
+    /**
+     * Purpose:
+     * Proves that an upload delegates the folder, title and file and returns the document with 201.
+     *
+     * Bigger picture:
+     * The CLI reads the id and download URL of the new document from the body.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     */
+    @Test
+    void uploadDocumentFile_delegatesAndReturns201() {
+        // Arrange
+        UUID folderId = UUID.randomUUID();
+        MockMultipartFile file = new MockMultipartFile("file", "a.pdf", "application/pdf", new byte[] {1});
+        DocumentDetailResponse detail = mock(DocumentDetailResponse.class);
+        when(documentService.upload(organizationId, user, folderId, "Offer", file)).thenReturn(detail);
+
+        // Act
+        ResponseEntity<CustomResponse<DocumentDetailResponse>> response = controller.uploadDocumentFile(user,
+                organizationId, folderId, "Offer", file);
+
+        // Assert
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(response.getBody().message())
+                .isEqualTo(DocumentControllerResponseConstant.RESPONSE_DOCUMENT_FILE_UPLOADED);
+        assertThat(response.getBody().data()).isSameAs(detail);
     }
 }
