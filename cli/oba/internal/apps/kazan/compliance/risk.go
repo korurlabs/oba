@@ -122,7 +122,7 @@ func (f RiskFilter) query() (client.ComplianceListQuery, error) {
 }
 
 // Query checks the filter and returns the API's query for it, with the owner resolved to a user id
-// as ResolveRiskOwner does, and the asset, control, requirement and vulnerability resolved to their
+// as ResolveOwner does, and the asset, control, requirement and vulnerability resolved to their
 // ids by exact key, id or code.
 func (f RiskFilter) Query(c *client.Client) (client.ComplianceListQuery, error) {
 	q, err := f.query()
@@ -130,7 +130,7 @@ func (f RiskFilter) Query(c *client.Client) (client.ComplianceListQuery, error) 
 		return q, err
 	}
 	if strings.TrimSpace(f.Owner) != "" {
-		id, err := ResolveRiskOwner(c, "--owner", f.Owner)
+		id, err := ResolveOwner(c, "--owner", f.Owner)
 		if err != nil {
 			return q, err
 		}
@@ -171,10 +171,10 @@ func (f RiskFilter) Query(c *client.Client) (client.ComplianceListQuery, error) 
 	return q, nil
 }
 
-// ResolveRiskOwner resolves ref, the e-mail or the user id of a risk's owner, to the user id: an id
-// is used as it is, an e-mail is matched, case ignored, against the organization's members, read
-// out of --json. flag names the input in the error.
-func ResolveRiskOwner(c *client.Client, flag, ref string) (string, error) {
+// ResolveOwner resolves ref, the e-mail or the user id of a risk's or an asset's owner, to the
+// user id: an id is used as it is, an e-mail is matched, case ignored, against the organization's
+// members, read out of --json. flag names the input in the error.
+func ResolveOwner(c *client.Client, flag, ref string) (string, error) {
 	ids, err := organization.ResolveMemberIDs(c, []string{ref})
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", flag, err)
@@ -185,9 +185,9 @@ func ResolveRiskOwner(c *client.Client, flag, ref string) (string, error) {
 	return ids[0], nil
 }
 
-// RiskOwnerName is the owner's name, or the owner's id when the user has no name.
-func RiskOwnerName(r client.ComplianceRisk) string {
-	return guardrail.PersonName(r.Owner.FirstName, r.Owner.LastName, r.Owner.ID)
+// ownerName is the owner's name, the owner's id when the user has no name, or "" without an owner.
+func ownerName(o client.ComplianceOwner) string {
+	return guardrail.PersonName(o.FirstName, o.LastName, o.ID)
 }
 
 // ListRisks reads the risks that match q.
@@ -212,18 +212,18 @@ func PrintRisks(out io.Writer, list []client.ComplianceRisk) error {
 		_, _ = fmt.Fprintf(w, "%s\t%d\t%s\t%d×%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", guardrail.OneLine(r.Key), r.Score,
 			guardrail.OneLine(r.Level), r.Likelihood, r.Impact, guardrail.OneLine(r.Treatment), orDash(r.ResidualLevel),
 			guardrail.OneLine(r.Status), guardrail.OneLine(r.Approval), orDash(r.LastReviewedOn), orDash(r.NextReviewOn),
-			RiskOwnerName(r), ownerPositions(r), joinKeys(keys), guardrail.OneLine(r.Title))
+			ownerName(r.Owner), ownerPositions(r.OwnerPositions), joinKeys(keys), guardrail.OneLine(r.Title))
 	}
 	return w.Flush()
 }
 
 // ownerPositions joins the owner's positions for display, or "" when the owner has none.
-func ownerPositions(r client.ComplianceRisk) string {
-	positions := make([]string, len(r.OwnerPositions))
-	for i, p := range r.OwnerPositions {
-		positions[i] = guardrail.OneLine(p)
+func ownerPositions(positions []string) string {
+	shown := make([]string, len(positions))
+	for i, p := range positions {
+		shown[i] = guardrail.OneLine(p)
 	}
-	return strings.Join(positions, ",")
+	return strings.Join(shown, ",")
 }
 
 // PrintRisk writes every field of one risk, its assets, the controls that treat it, the
@@ -236,8 +236,8 @@ func PrintRisk(out io.Writer, r client.ComplianceRisk) {
 	line("Title:", guardrail.OneLine(r.Title))
 	line("ID:", r.ID)
 	line("Category:", orDash(r.Category))
-	line("Owner:", RiskOwnerName(r))
-	positions := ownerPositions(r)
+	line("Owner:", ownerName(r.Owner))
+	positions := ownerPositions(r.OwnerPositions)
 	if positions == "" {
 		positions = "-"
 	}

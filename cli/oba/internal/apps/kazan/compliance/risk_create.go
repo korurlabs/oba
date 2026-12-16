@@ -18,14 +18,14 @@ var errRiskNeedsAsset = errors.New("a risk needs at least one asset: give --asse
 // user of the organization, who must take part in its approving review.
 var errRiskNeedsOwner = errors.New("a risk needs an owner: give --owner with an e-mail or a user id, or ownerId in the object")
 
-// ownerIDField is the request key of the user who owns a risk.
+// ownerIDField is the request key of the user who owns a risk or an asset.
 const ownerIDField = "ownerId"
 
 // CreateRisk checks the keys of obj against the request fields and creates the risk. Without
 // assetKeys and owner it sends body, the text obj was parsed from, as it is, so that the API alone
 // judges the values. With assetKeys, each is resolved through the exact key filter of the asset
 // list and their ids replace any assetIds of obj; with owner, an e-mail or a user id resolved as
-// ResolveRiskOwner does, its user id replaces any ownerId of obj; the object is then sent
+// ResolveOwner does, its user id replaces any ownerId of obj; the object is then sent
 // re-encoded.
 func CreateRisk(c *client.Client, fields []apidocs.Field, body json.RawMessage, obj map[string]json.RawMessage,
 	assetKeys []string, owner string) (client.ComplianceRisk, error) {
@@ -50,16 +50,8 @@ func CreateRisk(c *client.Client, fields []apidocs.Field, body json.RawMessage, 
 // setRiskRefs resolves the asset keys and the owner given by flag, when any, and sets their ids
 // in obj, replacing the assetIds and the ownerId it has.
 func setRiskRefs(c *client.Client, obj map[string]json.RawMessage, assetKeys []string, owner string) error {
-	if strings.TrimSpace(owner) != "" {
-		id, err := ResolveRiskOwner(c, "--owner", owner)
-		if err != nil {
-			return err
-		}
-		value, err := json.Marshal(id)
-		if err != nil {
-			return fmt.Errorf("failed to encode the owner id: %w", err)
-		}
-		obj[ownerIDField] = value
+	if err := setOwnerID(c, obj, owner); err != nil {
+		return err
 	}
 	if len(assetKeys) > 0 {
 		ids, err := assetIDsValue(c, assetKeys)
@@ -68,6 +60,24 @@ func setRiskRefs(c *client.Client, obj map[string]json.RawMessage, assetKeys []s
 		}
 		obj[assetIDsField] = ids
 	}
+	return nil
+}
+
+// setOwnerID resolves owner, an e-mail or a user id given by --owner, as ResolveOwner does and
+// sets its user id in obj, replacing the ownerId it has. An empty owner leaves obj as it is.
+func setOwnerID(c *client.Client, obj map[string]json.RawMessage, owner string) error {
+	if strings.TrimSpace(owner) == "" {
+		return nil
+	}
+	id, err := ResolveOwner(c, "--owner", owner)
+	if err != nil {
+		return err
+	}
+	value, err := json.Marshal(id)
+	if err != nil {
+		return fmt.Errorf("failed to encode the owner id: %w", err)
+	}
+	obj[ownerIDField] = value
 	return nil
 }
 

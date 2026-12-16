@@ -20,21 +20,21 @@ const (
 	idKRSK01    = "k0000000-0000-4000-8000-000000000001"
 	idOwner     = "0b9d4c1e-0000-4000-8000-000000000501"
 	idCEO       = "0b9d4c1e-0000-4000-8000-000000000502"
-	// riskOwnerJSON is the owner of the risk fixtures, as the risk detail and list name it.
-	riskOwnerJSON = `"owner":{"id":"` + idOwner + `","firstName":"Merthan","lastName":"Tukus"},"ownerPositions":["CISO"],`
-	membersURL    = "/organizations/" + clitest.OrgIDAcme + "/members"
-	membersJSON   = `{"data":[{"id":"m1","userId":"` + idOwner + `","email":"ciso@example.com","role":"OWNER","status":"ACTIVE"},` +
+	// ownerJSON is the owner of the risk and asset fixtures, as their details and lists name it.
+	ownerJSON   = `"owner":{"id":"` + idOwner + `","firstName":"Merthan","lastName":"Tukus"},"ownerPositions":["CISO"],`
+	membersURL  = "/organizations/" + clitest.OrgIDAcme + "/members"
+	membersJSON = `{"data":[{"id":"m1","userId":"` + idOwner + `","email":"ciso@example.com","role":"OWNER","status":"ACTIVE"},` +
 		`{"id":"m2","userId":"` + idCEO + `","email":"ceo@example.com","role":"ADMIN","status":"ACTIVE"}]}`
 	idKEVD01 = "e0000000-0000-4000-8000-000000000001"
 	aksJSON  = `{"id":"` + idAKS + `","key":"KAST-03","number":3,"name":"AKS production cluster","category":"INFRASTRUCTURE",` +
-		`"ownerRole":"Kalseer Lead Engineer","location":"Azure West Europe","confidentiality":"HIGH","integrity":"HIGH",` +
+		ownerJSON + `"location":"Azure West Europe","confidentiality":"HIGH","integrity":"HIGH",` +
 		`"availability":"HIGH","criticality":"HIGH","description":null,"status":"ACTIVE","retirementReason":null,` +
 		`"risks":[{"id":"` + idKRSK01 + `","key":"KRSK-01","title":"Single source","level":"CRITICAL"}]}`
 	cloudJSON = `{"id":"` + idCloud + `","key":"KAST-04","number":4,"name":"Cloud environment","category":"THIRD_PARTY_SERVICE",` +
-		`"ownerRole":"CISO","location":null,"confidentiality":"HIGH","integrity":"HIGH","availability":"HIGH",` +
+		ownerJSON + `"location":null,"confidentiality":"HIGH","integrity":"HIGH","availability":"HIGH",` +
 		`"criticality":"HIGH","description":null,"status":"ACTIVE","risks":[]}`
 	krsk01JSON = `{"id":"` + idKRSK01 + `","key":"KRSK-01","number":1,"title":"Single source","category":"Configuration",` +
-		`"description":null,` + riskOwnerJSON + `"likelihood":4,"impact":4,"score":16,"level":"CRITICAL","treatment":"REDUCTION",` +
+		`"description":null,` + ownerJSON + `"likelihood":4,"impact":4,"score":16,"level":"CRITICAL","treatment":"REDUCTION",` +
 		`"residualLevel":"MEDIUM","status":"CONTROLLED","approval":"DRAFT","approvedOn":null,"approvedBy":null,` +
 		`"assets":[{"id":"` + idAKS + `","key":"KAST-03","name":"AKS production cluster","criticality":"HIGH"}],` +
 		`"requirements":[{"id":"` + idA516 + `","key":"ISO27001:2022/A.5.16","code":"A.5.16","title":"Identity management"}],` +
@@ -83,9 +83,9 @@ func TestAssetListSendsFiltersAndSort(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "KEY      NAME               CATEGORY             OWNER  C     I     A     CRITICALITY  STATUS  SOURCE  REVIEW  " +
+	want := "KEY      NAME               CATEGORY             OWNER          C     I     A     CRITICALITY  STATUS  SOURCE  REVIEW  " +
 		"MISSING  PART OF  PARTS  ID\n" +
-		"KAST-04  Cloud environment  THIRD_PARTY_SERVICE  CISO   HIGH  HIGH  HIGH  HIGH         ACTIVE  -       -       " +
+		"KAST-04  Cloud environment  THIRD_PARTY_SERVICE  Merthan Tukus  HIGH  HIGH  HIGH  HIGH         ACTIVE  -       -       " +
 		"-        -        -      " + idCloud + "\n"
 	if out != want {
 		t.Errorf("out =\n%s", out)
@@ -94,7 +94,7 @@ func TestAssetListSendsFiltersAndSort(t *testing.T) {
 
 // foundJSON is a discovered asset not in scope yet: no key, owner or C/I/A levels.
 const foundJSON = `{"id":"a0000000-0000-4000-8000-000000000010","key":null,"number":null,"name":"prod-vault",` +
-	`"category":"INFRASTRUCTURE","ownerRole":null,"location":"Azure westeurope","confidentiality":null,"integrity":null,` +
+	`"category":"INFRASTRUCTURE","owner":null,"ownerPositions":[],"location":"Azure westeurope","confidentiality":null,"integrity":null,` +
 	`"availability":null,"criticality":null,"status":"ACTIVE","risks":[],"controls":[],"source":"AZURE",` +
 	`"discoveryStatus":"NEW","resourceType":"AZURE_KEY_VAULT","version":0}`
 

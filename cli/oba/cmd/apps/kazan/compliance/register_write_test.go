@@ -18,15 +18,15 @@ const (
 	idPRShare  = "0b9d4c1e-0000-4000-8000-000000000207"
 	idTicket   = "0b9d4c1e-0000-4000-8000-000000000301"
 	kast03JSON = `{"id":"` + idKAST03 + `","key":"KAST-03","number":3,"name":"AKS production cluster","category":"INFRASTRUCTURE",` +
-		`"ownerRole":"Kalseer Lead Engineer","location":"Azure West Europe","confidentiality":"HIGH","integrity":"HIGH",` +
+		ownerJSON + `"location":"Azure West Europe","confidentiality":"HIGH","integrity":"HIGH",` +
 		`"availability":"HIGH","criticality":"HIGH","description":null,"status":"ACTIVE","retirementReason":null,` +
 		`"risks":[],"controls":[],"version":5,"updatedAt":"2026-12-05T10:00:00Z"}`
 	kast04JSON = `{"id":"` + idKAST04 + `","key":"KAST-04","number":4,"name":"Old cloud","category":"THIRD_PARTY_SERVICE",` +
-		`"ownerRole":"CISO","location":null,"confidentiality":"HIGH","integrity":"MEDIUM","availability":"LOW",` +
+		ownerJSON + `"location":null,"confidentiality":"HIGH","integrity":"MEDIUM","availability":"LOW",` +
 		`"criticality":"MEDIUM","description":"Was the old cloud","status":"RETIRED","retirementReason":"Moved off it",` +
 		`"risks":[],"controls":[],"version":2,"updatedAt":"2026-12-05T10:00:00Z"}`
 	krsk07JSON = `{"id":"` + idKRSK07 + `","key":"KRSK-07","number":7,"title":"Single source","category":"Configuration",` +
-		`"description":null,` + riskOwnerJSON + `"likelihood":4,"impact":4,"score":16,"level":"CRITICAL","treatment":"REDUCTION",` +
+		`"description":null,` + ownerJSON + `"likelihood":4,"impact":4,"score":16,"level":"CRITICAL","treatment":"REDUCTION",` +
 		`"treatmentPlan":null,"residualLevel":"MEDIUM","status":"CONTROLLED","approval":"APPROVED","approvedOn":"2026-11-18",` +
 		`"approvedBy":"CISO and CEO","acceptanceJustification":null,` +
 		`"assets":[{"id":"` + idKAST03 + `","key":"KAST-03","name":"AKS production cluster","criticality":"HIGH"}],` +
@@ -60,13 +60,13 @@ func assertWriteRefused(t *testing.T, stdin, want string, args ...string) {
 func TestAssetCreateSendsStdinUnchanged(t *testing.T) {
 	api := newWriteAPI(t)
 	api.Respond("POST "+assetsURL, http.StatusCreated, one(kast03JSON))
-	in := `{"name": "AKS production cluster", "category": "INFRASTRUCTURE", "ownerRole": "Kalseer Lead Engineer",
+	in := `{"name": "AKS production cluster", "category": "INFRASTRUCTURE", "ownerId": "` + idOwner + `",
 	  "confidentiality": "HIGH", "integrity": "HIGH", "availability": "HIGH"}`
 	out, _, err := runCLI(t, in, "kazan", "compliance", "asset", "create")
 	if err != nil || out != `Created asset KAST-03 "AKS production cluster" (`+idKAST03+")\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
-	want := `{"name":"AKS production cluster","category":"INFRASTRUCTURE","ownerRole":"Kalseer Lead Engineer",` +
+	want := `{"name":"AKS production cluster","category":"INFRASTRUCTURE","ownerId":"` + idOwner + `",` +
 		`"confidentiality":"HIGH","integrity":"HIGH","availability":"HIGH"}`
 	if body := api.Request("POST " + assetsURL).Body; body != want {
 		t.Errorf("body = %s", body)
@@ -89,7 +89,7 @@ func TestAssetUpdatePartialKeepsTheOtherFields(t *testing.T) {
 		t.Fatalf("out %q err %v", out, err)
 	}
 	want := `{"availability":"MEDIUM","category":"INFRASTRUCTURE","confidentiality":"HIGH","description":null,` +
-		`"integrity":"HIGH","location":null,"name":"AKS production cluster","ownerRole":"Kalseer Lead Engineer",` +
+		`"integrity":"HIGH","location":null,"name":"AKS production cluster","ownerId":"` + idOwner + `",` +
 		`"retirementReason":null,"status":"ACTIVE","version":5}`
 	if body := api.Request("PUT " + assetsURL + "/" + idKAST03).Body; body != want {
 		t.Errorf("body = %s", body)

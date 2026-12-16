@@ -29,14 +29,15 @@ func assertOnlyReads(t *testing.T, calls []string) {
 	}
 }
 
-const assetCSVHeader = "key,name,category,owner_role,location,confidentiality,integrity,availability,criticality\n"
+const assetCSVHeader = "key,name,category,owner,location,confidentiality,integrity,availability,criticality\n"
 
 func TestAssetImportDryRunPrintsTheKalkanToKazanPlan(t *testing.T) {
 	api := newAPI(t)
 	api.Respond("GET "+assetsURL, http.StatusOK, data(noted(aksJSON, "BM-03")))
+	api.Respond("GET "+membersURL, http.StatusOK, membersJSON)
 	path := writeFile(t, "assets.csv", assetCSVHeader+
-		"BM-03,AKS production cluster,Infrastructure,Kalseer Lead Engineer,Azure West Europe,High,High,Medium,High\n"+
-		"BM-04,Cloud environment,Third-party service,CISO,,High,High,High,High\n")
+		"BM-03,AKS production cluster,Infrastructure,ciso@example.com,Azure West Europe,High,High,Medium,High\n"+
+		"BM-04,Cloud environment,Third-party service,CISO@example.com,,High,High,High,High\n")
 	out, _, err := runCLI(t, "", "kazan", "compliance", "asset", "import", path, "--dry-run")
 	if err != nil {
 		t.Fatal(err)
@@ -49,6 +50,10 @@ func TestAssetImportDryRunPrintsTheKalkanToKazanPlan(t *testing.T) {
 		t.Errorf("out =\n%s", out)
 	}
 	assertOnlyReads(t, api.Calls())
+	// Both rows name the same owner, case aside, so the members are read once.
+	if n := strings.Count(strings.Join(api.Calls(), "\n"), "GET "+membersURL); n != 1 {
+		t.Errorf("%d member reads, want 1: %v", n, api.Calls())
+	}
 }
 
 // Kalkan keys are not kept: a create gets the next Kazan key and the note of its Kalkan key, and
@@ -58,8 +63,8 @@ func TestAssetImportCreatesWithTheNoteAndPrintsTheKeys(t *testing.T) {
 	api.Respond("GET "+assetsURL, http.StatusOK, data())
 	kast07 := withKey(cloudJSON, idCloud, "a7", "KAST-04", "KAST-07")
 	api.Respond("POST "+assetsURL, http.StatusCreated, `{"data":`+kast07+`}`)
-	path := writeFile(t, "assets.csv", "key,name,category,owner_role,confidentiality,integrity,availability,description\n"+
-		"BM-04,Cloud environment,Third-party service,CISO,High,High,High,The Azure tenant\n")
+	path := writeFile(t, "assets.csv", "key,name,category,owner,confidentiality,integrity,availability,description\n"+
+		"BM-04,Cloud environment,Third-party service,"+idOwner+",High,High,High,The Azure tenant\n")
 	out, _, err := runCLI(t, "", "kazan", "compliance", "asset", "import", path, "--yes")
 	if err != nil {
 		t.Fatal(err)
@@ -81,9 +86,9 @@ func TestAssetImportJSONReportsTheKeyMapping(t *testing.T) {
 	api.Respond("GET "+assetsURL, http.StatusOK, data())
 	kast07 := withKey(cloudJSON, idCloud, "a7", "KAST-04", "KAST-07")
 	api.Respond("POST "+assetsURL, http.StatusCreated, `{"data":`+kast07+`}`)
-	path := writeFile(t, "assets.csv", "key,name,category,owner_role,confidentiality,integrity,availability\n"+
-		"BM-04,Cloud environment,Third-party service,CISO,High,High,High\n"+
-		"BM-05,Backups,Third-party service,CISO,High,High,High\n")
+	path := writeFile(t, "assets.csv", "key,name,category,owner,confidentiality,integrity,availability\n"+
+		"BM-04,Cloud environment,Third-party service,"+idOwner+",High,High,High\n"+
+		"BM-05,Backups,Third-party service,"+idOwner+",High,High,High\n")
 	out, err := runJSON(t, "kazan", "compliance", "asset", "import", path, "--yes")
 	if err != nil {
 		t.Fatal(err)
@@ -106,8 +111,8 @@ func TestImportWithoutATerminalOrYesWritesNothing(t *testing.T) {
 	api.Respond("GET "+assetsURL, http.StatusOK, data(noted(aksJSON, "BM-03")))
 	api.Respond("GET "+risksURL, http.StatusOK, data())
 	api.Respond("GET "+controlsURL, http.StatusOK, controlsJSON)
-	assetsPath := writeFile(t, "assets.csv", "key,name,category,owner_role,confidentiality,integrity,availability\n"+
-		"BM-04,Cloud environment,Third-party service,CISO,High,High,High\n")
+	assetsPath := writeFile(t, "assets.csv", "key,name,category,owner,confidentiality,integrity,availability\n"+
+		"BM-04,Cloud environment,Third-party service,"+idOwner+",High,High,High\n")
 	risksPath := writeFile(t, "risks.csv", riskCSVHeader+
 		"R-01,Single source,Configuration,"+idOwner+",4,4,16,REDUCTION,CONTROLLED,MEDIUM,DRAFT,,,,BM-03,KCTL-01,,\n")
 	for _, args := range [][]string{
@@ -129,10 +134,10 @@ func TestImportWithoutATerminalOrYesWritesNothing(t *testing.T) {
 func TestAssetImportRefusesTheWholeFile(t *testing.T) {
 	api := newAPI(t)
 	api.Respond("GET "+assetsURL, http.StatusOK, data())
-	path := writeFile(t, "assets.csv", "key,name,category,owner_role,confidentiality,integrity,availability\n"+
-		"BM-01,Fine,Software,CISO,High,High,High\n"+
-		"BM-02,,Software,CISO,High,High,High\n"+
-		"BM-03,Bad,Software,CISO,High,High,Purple\n")
+	path := writeFile(t, "assets.csv", "key,name,category,owner,confidentiality,integrity,availability\n"+
+		"BM-01,Fine,Software,"+idOwner+",High,High,High\n"+
+		"BM-02,,Software,"+idOwner+",High,High,High\n"+
+		"BM-03,Bad,Software,"+idOwner+",High,High,Purple\n")
 	_, _, err := runCLI(t, "", "kazan", "compliance", "asset", "import", path, "--yes")
 	if err == nil || !strings.Contains(err.Error(), "2 problem(s)") || !strings.Contains(err.Error(), "line 3: BM-02: name cannot be empty") ||
 		!strings.Contains(err.Error(), "line 4: BM-03") {
@@ -145,8 +150,8 @@ func TestAssetImportRefusesTheWholeFile(t *testing.T) {
 func TestAssetImportRerunChangesNothing(t *testing.T) {
 	api := newAPI(t)
 	api.Respond("GET "+assetsURL, http.StatusOK, data(noted(cloudJSON, "BM-04")))
-	path := writeFile(t, "assets.csv", "key,name,category,owner_role,confidentiality,integrity,availability\n"+
-		"BM-04,Cloud environment,Third-party service,CISO,High,High,High\n")
+	path := writeFile(t, "assets.csv", "key,name,category,owner,confidentiality,integrity,availability\n"+
+		"BM-04,Cloud environment,Third-party service,"+idOwner+",High,High,High\n")
 	out, _, err := runCLI(t, "", "kazan", "compliance", "asset", "import", path, "--yes")
 	if err != nil {
 		t.Fatal(err)
@@ -165,8 +170,8 @@ func TestAssetImportRerunChangesNothing(t *testing.T) {
 func TestAssetImportRefusesAnAssetWithoutTheNote(t *testing.T) {
 	api := newAPI(t)
 	api.Respond("GET "+assetsURL, http.StatusOK, data(withKey(cloudJSON, idCloud, "a7", "KAST-04", "KAST-07")))
-	path := writeFile(t, "assets.csv", "key,name,category,owner_role,confidentiality,integrity,availability\n"+
-		"BM-04,Cloud environment,Third-party service,CISO,High,High,High\n")
+	path := writeFile(t, "assets.csv", "key,name,category,owner,confidentiality,integrity,availability\n"+
+		"BM-04,Cloud environment,Third-party service,"+idOwner+",High,High,High\n")
 	for _, flag := range []string{"--dry-run", "--yes"} {
 		_, _, err := runCLI(t, "", "kazan", "compliance", "asset", "import", path, flag)
 		if err == nil || !strings.Contains(err.Error(),
@@ -252,7 +257,7 @@ func TestRiskImportDryRunWritesNothing(t *testing.T) {
 func TestRiskImportRerunChangesNothing(t *testing.T) {
 	api, path := riskImportAPI(t)
 	krsk05 := `{"id":"k5","key":"KRSK-05","number":5,"title":"Backups untested","category":"Operations",` +
-		`"description":"Kalkan: R-02",` + riskOwnerJSON + `"likelihood":3,"impact":5,"score":15,"level":"HIGH",` +
+		`"description":"Kalkan: R-02",` + ownerJSON + `"likelihood":3,"impact":5,"score":15,"level":"HIGH",` +
 		`"treatment":"REDUCTION","residualLevel":null,"status":"OPEN","approval":"DRAFT","approvedOn":null,"approvedBy":null,` +
 		`"assets":[{"id":"` + idAKS + `","key":"KAST-03"},{"id":"` + idCloud + `","key":"KAST-04"}],` +
 		`"requirements":[{"id":"` + idA813 + `","code":"A.8.13"}],` +
