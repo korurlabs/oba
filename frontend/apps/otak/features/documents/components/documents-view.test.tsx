@@ -31,6 +31,7 @@ const actualFolders = {
 const actualFilterParams = { ...(await import("../hooks/use-document-filter-params")) };
 const actualLegalEntities = { ...(await import("../hooks/use-legal-entities")) };
 const actualRelationOptions = { ...(await import("../hooks/use-relation-options")) };
+const actualUpload = { ...(await import("../hooks/use-upload-document-files")) };
 const actualCreateDialog = { ...(await import("./document-create-dialog")) };
 const actualFolderForm = {
   ...(await import("@/features/document-folders/components/folder-form-dialog")),
@@ -92,6 +93,15 @@ mock.module("../hooks/use-relation-options", () => ({
     error: null,
   }),
 }));
+mock.module("../hooks/use-upload-document-files", () => ({
+  ...actualUpload,
+  useUploadDocumentFiles: () => ({
+    items: [],
+    isUploading: false,
+    start: () => Promise.resolve(),
+    clear: () => undefined,
+  }),
+}));
 mock.module("./document-create-dialog", () => ({
   ...actualCreateDialog,
   DocumentCreateDialog: (props: { open: boolean; folderId: string | null }) => {
@@ -128,6 +138,7 @@ afterAll(() => {
   mock.module("../hooks/use-document-filter-params", () => actualFilterParams);
   mock.module("../hooks/use-legal-entities", () => actualLegalEntities);
   mock.module("../hooks/use-relation-options", () => actualRelationOptions);
+  mock.module("../hooks/use-upload-document-files", () => actualUpload);
   mock.module("./document-create-dialog", () => actualCreateDialog);
   mock.module("@/features/document-folders/components/folder-form-dialog", () => actualFolderForm);
   mock.module(
@@ -256,7 +267,8 @@ describe("DocumentsView", () => {
     const [folderRow, documentRow] = rowTexts(screen);
     expect(rowTexts(screen)).toHaveLength(2);
     expect(folderRow).toContain("Sales");
-    expect(folderRow).toContain("3 documents");
+    // Sales holds the folder Offers and three documents of its own.
+    expect(folderRow).toContain("1 folder, 3 documents");
     expect(folderRow).toContain("by Merthan Tukus");
     expect(folderRow).not.toContain("Acme BV");
     expect(folderRow).not.toContain("4");
@@ -265,6 +277,13 @@ describe("DocumentsView", () => {
     expect(screen.byText("Sales")?.attribute("href")).toBe("/documents?folder=f-sales");
     expect(screen.byTag("h1")[0]?.text).toBe(tr.title);
     expect(screen.byAttribute("aria-label", tr.folders.breadcrumb)).toHaveLength(0);
+  });
+
+  test("the root offers an upload beside New, under the library's subtitle", async () => {
+    const screen = await render();
+
+    expect(screen.text()).toContain(tr.subtitle);
+    expect(screen.byText(tr.upload.button)?.disabled).toBe(false);
   });
 
   test("a click on a folder row opens it in place, on page 1 with the search cleared", async () => {

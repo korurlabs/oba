@@ -59,6 +59,36 @@ export async function replaceDocumentFiles(documentId: string, files: DocumentTe
   return res.data;
 }
 
+/**
+ * How long one library file may take to upload. The client's default of
+ * seconds would cut off a large file on an ordinary connection.
+ */
+const LIBRARY_UPLOAD_TIMEOUT_MS = 30 * 60 * 1000;
+
+/**
+ * Stores one file of any type as a FILE document in a folder, or at the root
+ * for null. The title is the file name. `onProgress` gets the share of bytes
+ * sent, from 0 to 1. A file over 250 MiB answers 413 `GEN_API_008`; a folder
+ * that is gone `DOC_NOT_003`.
+ */
+export async function uploadDocumentFile(
+  file: File,
+  folderId: string | null,
+  onProgress: (fraction: number) => void
+) {
+  const formData = new FormData();
+  formData.append("file", file, file.name);
+  if (folderId !== null) formData.append("folderId", folderId);
+  const res = await api.post<ApiResponse<DocumentDetail>>(API_ROUTES.documents.upload, formData, {
+    headers: { "Content-Type": "multipart/form-data" },
+    timeout: LIBRARY_UPLOAD_TIMEOUT_MS,
+    onUploadProgress: (event) => {
+      if (event.total) onProgress(event.loaded / event.total);
+    },
+  });
+  return res.data;
+}
+
 /** Removes the document and its files; the snapshots on mails stay. */
 export async function deleteDocument(documentId: string): Promise<void> {
   await api.delete(API_ROUTES.documents.detail(documentId));

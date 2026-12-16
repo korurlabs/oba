@@ -21,6 +21,17 @@ export function childrenOf<T extends TreeFolder>(
   return folders.filter((folder) => folder.parentId === parentId).sort(compareFolderNames);
 }
 
+/** How many folders sit directly below each folder, by its id; a folder with none is absent. */
+export function subfolderCountsOf(folders: readonly TreeFolder[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const folder of folders) {
+    if (folder.parentId !== null) {
+      counts.set(folder.parentId, (counts.get(folder.parentId) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
 /**
  * The ancestors of a folder from the root down, the folder itself left out.
  * The walk stops at a parent the list does not hold, and at a cycle, so a

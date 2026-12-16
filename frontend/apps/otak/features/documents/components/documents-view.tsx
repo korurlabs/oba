@@ -29,6 +29,7 @@ import { useDocumentFilterParams } from "../hooks/use-document-filter-params";
 import { useDocuments, useDownloadDocumentFile } from "../hooks/use-documents";
 import { useLegalEntities } from "../hooks/use-legal-entities";
 import { useRelationOptions } from "../hooks/use-relation-options";
+import { useUploadDocumentFiles } from "../hooks/use-upload-document-files";
 import { documentErrorText } from "../lib/document-error";
 import { hasActiveDocumentFilter, toDocumentQuery } from "../lib/document-filters";
 import {
@@ -38,6 +39,9 @@ import {
 } from "../lib/document-library-rows";
 import { isFileDocument } from "../schemas";
 import { DocumentCreateDialog } from "./document-create-dialog";
+import { DocumentDropZone } from "./document-drop-zone";
+import { DocumentUploadButton } from "./document-upload-button";
+import { DocumentUploadProgress } from "./document-upload-progress";
 
 /** Every filter cleared; the list goes back to its first page. */
 const CLEARED_FILTERS = {
@@ -64,7 +68,8 @@ const CLEARED_POPOVER_FILTERS = {
  * changed first. The folder, a search on the title, filters on relation,
  * legal entity, language and type, and paging live in the URL. A folder opens
  * in place, with the way back above its name. A stored file downloads on a
- * click instead of opening its page. Every member with Otak access
+ * click instead of opening its page. Files from the computer upload into the
+ * open folder, picked or dropped on the list. Every member with Otak access
  * opens, creates and edits documents; the server checks access to the owning
  * relation.
  */
@@ -84,6 +89,7 @@ export function DocumentsView() {
   const relations = useRelationOptions(filters.relation);
   const [createOpen, setCreateOpen] = useState(false);
   const downloadFile = useDownloadDocumentFile();
+  const upload = useUploadDocumentFiles();
 
   const typeOptions = useMemo(
     () =>
@@ -190,6 +196,7 @@ export function DocumentsView() {
   const newMenu = (
     <DocumentNewMenu folderId={filters.folder} onNewDocument={() => setCreateOpen(true)} />
   );
+  const uploadFiles = (files: File[]) => void upload.start(files, filters.folder);
 
   return (
     <div className="flex flex-col gap-6">
@@ -218,86 +225,104 @@ export function DocumentsView() {
             labels={filterLabels}
           />
         }
+        actions={
+          <DocumentUploadButton
+            disabled={upload.isUploading || folderMissing}
+            onFiles={uploadFiles}
+          />
+        }
         create={newMenu}
       />
 
-      {folderMissing ? (
-        <EmptyState
-          title={t("folders.notFoundTitle")}
-          description={t("folders.notFoundDescription")}
-          action={
-            <Button asChild variant="outline">
-              <Link href={documentFolderHref(null)}>
-                <ArrowLeft aria-hidden="true" />
-                {t("folders.backToRoot")}
-              </Link>
-            </Button>
-          }
-        />
-      ) : listError !== null ? (
-        <LoadError
-          title={t("loadError")}
-          message={documentErrorText(listError, t, "errors.loadHint")}
-          retryLabel={tErrors("tryAgain")}
-          onRetry={() => {
-            if (documents.isError) void documents.refetch();
-            if (folders.isError) void folders.refetch();
-          }}
-        />
-      ) : documents.data === undefined || folderList === undefined ? (
-        <TableLoading label={t("loading")} />
-      ) : rows.length === 0 ? (
-        <ListEmptyState
-          filtered={isFiltered}
-          onClearFilters={() => void setFilters(CLEARED_FILTERS)}
-          create={newMenu}
-          labels={{
-            emptyTitle: filters.folder === null ? t("empty") : t("folders.empty"),
-            emptyDescription: filters.folder === null ? t("emptyHint") : t("folders.emptyHint"),
-            filteredTitle: t("emptyFiltered"),
-            filteredDescription: t("emptyFilteredHint"),
-            clearFilters: t("filters.clear"),
-          }}
-        />
-      ) : (
-        <>
-          {(documents.isError || folders.isError) && (
-            <p className="text-warning-text flex items-start gap-2 text-sm" role="status">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              {t("reloadError")}
-            </p>
-          )}
-          <DataTable<DocumentLibraryRow>
-            label={t("tableLabel")}
-            columns={columns}
-            data={rows}
-            isFetching={documents.isFetching && documents.isPlaceholderData}
-            getRowId={documentLibraryRowId}
-            onRowClick={(row) =>
-              row.kind === "folder"
-                ? openFolder(row.folder.id)
-                : isFileDocument(row.document)
-                  ? void downloadFile(row.document.id)
-                  : router.push(`/documents/${row.document.id}`)
+      <DocumentUploadProgress
+        items={upload.items}
+        isUploading={upload.isUploading}
+        onClose={upload.clear}
+      />
+
+      <DocumentDropZone
+        disabled={upload.isUploading || folderMissing}
+        targetName={currentFolder?.name ?? t("title")}
+        onFiles={uploadFiles}
+      >
+        {folderMissing ? (
+          <EmptyState
+            title={t("folders.notFoundTitle")}
+            description={t("folders.notFoundDescription")}
+            action={
+              <Button asChild variant="outline">
+                <Link href={documentFolderHref(null)}>
+                  <ArrowLeft aria-hidden="true" />
+                  {t("folders.backToRoot")}
+                </Link>
+              </Button>
             }
           />
-          {pagination && pagination.totalPages > 1 && (
-            <TablePagination
-              page={pagination.currentPage}
-              totalPages={pagination.totalPages}
-              onPageChange={(page) => void setFilters({ page })}
-              label={t("pagination.label")}
-              previousLabel={t("pagination.previous")}
-              nextLabel={t("pagination.next")}
-              summary={t("pagination.summary", {
-                page: pagination.currentPage,
-                pages: pagination.totalPages,
-                total: pagination.totalElements,
-              })}
+        ) : listError !== null ? (
+          <LoadError
+            title={t("loadError")}
+            message={documentErrorText(listError, t, "errors.loadHint")}
+            retryLabel={tErrors("tryAgain")}
+            onRetry={() => {
+              if (documents.isError) void documents.refetch();
+              if (folders.isError) void folders.refetch();
+            }}
+          />
+        ) : documents.data === undefined || folderList === undefined ? (
+          <TableLoading label={t("loading")} />
+        ) : rows.length === 0 ? (
+          <ListEmptyState
+            filtered={isFiltered}
+            onClearFilters={() => void setFilters(CLEARED_FILTERS)}
+            create={newMenu}
+            labels={{
+              emptyTitle: filters.folder === null ? t("empty") : t("folders.empty"),
+              emptyDescription: filters.folder === null ? t("emptyHint") : t("folders.emptyHint"),
+              filteredTitle: t("emptyFiltered"),
+              filteredDescription: t("emptyFilteredHint"),
+              clearFilters: t("filters.clear"),
+            }}
+          />
+        ) : (
+          <>
+            {(documents.isError || folders.isError) && (
+              <p className="text-warning-text flex items-start gap-2 text-sm" role="status">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                {t("reloadError")}
+              </p>
+            )}
+            <DataTable<DocumentLibraryRow>
+              label={t("tableLabel")}
+              columns={columns}
+              data={rows}
+              isFetching={documents.isFetching && documents.isPlaceholderData}
+              getRowId={documentLibraryRowId}
+              onRowClick={(row) =>
+                row.kind === "folder"
+                  ? openFolder(row.folder.id)
+                  : isFileDocument(row.document)
+                    ? void downloadFile(row.document.id)
+                    : router.push(`/documents/${row.document.id}`)
+              }
             />
-          )}
-        </>
-      )}
+            {pagination && pagination.totalPages > 1 && (
+              <TablePagination
+                page={pagination.currentPage}
+                totalPages={pagination.totalPages}
+                onPageChange={(page) => void setFilters({ page })}
+                label={t("pagination.label")}
+                previousLabel={t("pagination.previous")}
+                nextLabel={t("pagination.next")}
+                summary={t("pagination.summary", {
+                  page: pagination.currentPage,
+                  pages: pagination.totalPages,
+                  total: pagination.totalElements,
+                })}
+              />
+            )}
+          </>
+        )}
+      </DocumentDropZone>
 
       <DocumentCreateDialog
         open={createOpen}

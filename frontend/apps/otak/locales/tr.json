@@ -513,7 +513,7 @@
   },
   "documents": {
     "title": "Belgeler",
-    "subtitle": "İlişkilerinizin belgeleri, her biri tüzel kişilerinizden biri tarafından düzenlenir. İçeriği CLI ile düzenleyin; PDF kopyasını bir postayla gönderin.",
+    "subtitle": "Tüm şirket dosyaları klasörlerle tek bir kütüphanede. Dosyaları buradan yükleyin veya listeye bırakın.",
     "new": "Yeni belge",
     "newTitle": "Yeni belge",
     "newDescription": "İlişkiyi, belgeyi düzenleyen tüzel kişiyi ve isteğe bağlı olarak başlangıç şablonunu seçin. İçeriği daha sonra CLI ile düzenlersiniz.",
@@ -614,6 +614,26 @@
       "deleteError": "Belge silinemedi",
       "downloadError": "Dosya indirilemedi"
     },
+    "upload": {
+      "button": "Yükle",
+      "dropHint": "Dosyaları {name} konumuna yüklemek için bırakın",
+      "progressLabel": "Yükleme",
+      "summary": "{total} dosyadan {done} tanesi yüklendi",
+      "close": "Kapat",
+      "state": {
+        "waiting": "Bekliyor",
+        "uploading": "Yükleniyor, %{percent}",
+        "done": "Yüklendi",
+        "tooLarge": "250 MB'tan büyük",
+        "failed": "Yüklenmedi"
+      },
+      "toast": {
+        "done": "{count, plural, other {# dosya yüklendi}}",
+        "tooLarge": "{name} 250 MB'tan büyük olduğu için yüklenmedi.",
+        "failed": "{name} yüklenmedi: {reason}",
+        "failedReason": "yükleme başarısız oldu."
+      }
+    },
     "errors": {
       "notFound": "Bu belge artık mevcut değil.",
       "templateNotFound": "Bu şablon artık mevcut değil.",
@@ -629,7 +649,8 @@
       "folderNotFound": "Bu klasör artık mevcut değil.",
       "folderNameTaken": "Burada bu adda bir klasör zaten var.",
       "folderNotEmpty": "Bu klasörde hâlâ klasör veya belge var. Önce bunları taşıyın veya silin.",
-      "folderIntoOwnSubtree": "Bir klasör kendi içine veya alt klasörlerinden birine taşınamaz."
+      "folderIntoOwnSubtree": "Bir klasör kendi içine veya alt klasörlerinden birine taşınamaz.",
+      "fileTooLarge": "Dosya, kütüphanenin kabul ettiği en fazla boyut olan 250 MB'tan büyük."
     },
     "detail": {
       "title": "Belge",
@@ -677,7 +698,12 @@
     },
     "folders": {
       "breadcrumb": "Klasör yolu",
-      "documentCount": "{count, plural, =0 {Belge yok} other {# belge}}",
+      "contents": {
+        "folders": "{count, plural, other {# klasör}}",
+        "documents": "{count, plural, other {# belge}}",
+        "both": "{folders, plural, other {# klasör}}, {documents, plural, other {# belge}}",
+        "empty": "Boş"
+      },
       "empty": "Bu klasör boş",
       "emptyHint": "Bu klasörde henüz bir şey yok.",
       "notFoundTitle": "Klasör bulunamadı",

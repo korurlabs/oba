@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { ancestorsOf, childrenOf, documentFolderHref, subtreeIdsOf } from "./folder-tree";
+import {
+  ancestorsOf,
+  childrenOf,
+  documentFolderHref,
+  subfolderCountsOf,
+  subtreeIdsOf,
+} from "./folder-tree";
 
 // Contracts
 //   Legal
@@ -88,5 +94,14 @@ describe("documentFolderHref", () => {
 
   test("a folder opens the list narrowed to it", () => {
     expect(documentFolderHref("f-1")).toBe("/documents?folder=f-1");
+  });
+});
+
+describe("subfolderCountsOf", () => {
+  test("counts the direct subfolders of each folder, not the deeper ones", () => {
+    const counts = subfolderCountsOf(FOLDERS);
+    expect(counts.get("f-contracts")).toBe(2);
+    expect(counts.get("f-legal")).toBe(1);
+    expect(counts.has("f-archive")).toBe(false);
   });
 });

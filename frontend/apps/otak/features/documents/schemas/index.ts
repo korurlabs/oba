@@ -37,6 +37,8 @@ export const DOCUMENT_LIMITS = {
   searchMax: 100,
   /** The server takes at most 12 MB per request, both files together. */
   filesMaxBytes: DOCUMENT_TEMPLATE_LIMITS.filesMaxBytes,
+  /** The server stores a library file of at most 250 MiB. */
+  libraryFileMaxBytes: 250 * 1024 * 1024,
 } as const;
 
 /** Rows per page of the document list. */
