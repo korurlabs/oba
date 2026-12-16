@@ -396,7 +396,7 @@ class PlanDeliveryIT extends AbstractIngestIT {
             assertEquals(0, openFeedbackCount(fixture.planId()));
             machine(fixture.ada().token(), get(PENDING).param("sessionId", fixture.session()))
                     .andExpect(jsonPath("$.data.length()").value(0));
-            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans/" + fixture.planId()), fixture.bo().jwt(), null))
+            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans/" + fixture.planId()), fixture.ada().owner().jwt(), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.feedback[0].deliveredSessionId").value(receiver))
                     .andExpect(jsonPath("$.data.feedback[0].deliveredAt").isNotEmpty())

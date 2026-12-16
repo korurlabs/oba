@@ -263,12 +263,14 @@ public class SessionQueryServiceImpl implements SessionQueryService {
     }
 
     @Override
-    public List<SessionHandoffResponse> findFeatureHandoffs(UUID organizationId, UUID repositoryId, String feature) {
+    public List<SessionHandoffResponse> findFeatureHandoffs(SessionReaderInternal reader, UUID organizationId,
+            UUID repositoryId, String feature) {
         if (feature == null || feature.isBlank()) {
             return List.of();
         }
+        // Only snapshots of sessions the reader may read; the newest of those stands for each path.
         List<SessionHandoffSnapshot> snapshots = sessionHandoffSnapshotRepository.findAll(
-                SessionSpecification.featureHandoffSnapshots(organizationId, repositoryId, feature));
+                SessionSpecification.featureHandoffSnapshots(reader, organizationId, repositoryId, feature));
         // Several sessions may have written the same handoff; the newest capture is its current truth.
         Map<String, SessionHandoffSnapshot> newestByPath = new LinkedHashMap<>();
         for (SessionHandoffSnapshot snapshot : snapshots) {

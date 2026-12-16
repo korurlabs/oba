@@ -213,14 +213,18 @@ public interface SessionQueryService {
      * The handoffs of a feature across the sessions of a repository: the newest snapshot of each
      * path below handoffs/{feature}/, whichever session captured it, so the plan page shows the
      * progress of every implementation unit of the feature.
-     * Applies no reader rule: a caller that shows the result to a member checks {@link #getReader} first.
+     * Only snapshots of sessions the reader may read count, so for a member below ADMIN the newest
+     * snapshot a readable session captured stands for a path, and a path only other members' sessions
+     * wrote is left out.
      *
+     * @param reader         whose sessions the caller may read, from {@link #getReader}
      * @param organizationId the organization of the repository
      * @param repositoryId   the repository whose sessions are read
      * @param feature        the feature directory below handoffs/
-     * @return the newest snapshot per path, ordered by path; empty when no session wrote one
+     * @return the newest readable snapshot per path, ordered by path; empty when no readable session wrote one
      */
-    List<SessionHandoffResponse> findFeatureHandoffs(UUID organizationId, UUID repositoryId, String feature);
+    List<SessionHandoffResponse> findFeatureHandoffs(SessionReaderInternal reader, UUID organizationId, UUID repositoryId,
+            String feature);
 
     /**
      * Resolves sessions of the organization by their row ids, for another domain that keeps

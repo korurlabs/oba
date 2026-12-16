@@ -96,6 +96,13 @@ public interface PlanMapper {
     @Mapping(target = "createdAt", source = "feedback.createdAt")
     PlanFeedbackResponse toFeedbackResponse(PlanFeedback feedback, int versionNumber, PlanReferenceResponse reviewer);
 
+    /**
+     * The feedback for a reader who may not read the plan user's sessions: everything the reviewer wrote and when
+     * it was delivered, without the session that received it.
+     */
+    @Mapping(target = "deliveredSessionId", ignore = true)
+    PlanFeedbackResponse toFeedbackResponseWithoutDelivery(PlanFeedbackResponse feedback);
+
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
