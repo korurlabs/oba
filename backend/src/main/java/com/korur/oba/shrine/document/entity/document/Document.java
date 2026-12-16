@@ -9,6 +9,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -17,6 +18,7 @@ import org.hibernate.annotations.JdbcType;
 import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.UUID;
 
 // 4. Internal
@@ -24,6 +26,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
 import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
 import com.korur.oba.shrine.document.enums.common.DocumentType;
 import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
+import com.korur.oba.shrine.document.enums.document.DocumentKind;
 
 /**
  * Purpose:
@@ -47,6 +50,9 @@ import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
  * document_id set. The copy has its own blob, so replacing the files here never changes what
  * a relation received; deleting the document sets document_id of its snapshots to null.
  *
+ * Kinds. A document is HTML (the fields above) or FILE (one stored file of any type, no owner,
+ * legal entity, type or language), see {@link DocumentKind}; the table check keeps the two apart.
+ *
  * Blob lifecycle. The two blobs belong to this row alone and are removed by
  * {@link com.korur.oba.shrine.document.service.document.impl.DocumentServiceImpl} once the
  * row no longer points at them.
@@ -54,7 +60,7 @@ import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-11-22
- * @updated 2026-12-11
+ * @updated 2026-12-16
  * @see com.korur.oba.shrine.document.service.document.DocumentQueryService
  */
 @Entity
@@ -75,15 +81,17 @@ public class Document extends BaseEntity {
     private UUID organizationId;
 
     /**
-     * Legal entity of the organization that issues the document; checked on every write.
+     * Legal entity of the organization that issues the document; checked on every write. Null on a
+     * FILE document.
      */
-    @Column(name = "legal_entity_id", nullable = false)
+    @Column(name = "legal_entity_id", nullable = true)
     private UUID legalEntityId;
 
     /**
-     * Owner of the document, of the kind entityType names; set once on create.
+     * Owner of the document, of the kind entityType names; set once on create. Null on a FILE
+     * document.
      */
-    @Column(name = "entity_id", nullable = false, updatable = false)
+    @Column(name = "entity_id", nullable = true, updatable = false)
     private UUID entityId;
 
     /**
@@ -104,7 +112,7 @@ public class Document extends BaseEntity {
     /**
      * Title shown in lists, stored trimmed; also the file name of its PDF snapshots.
      */
-    @Column(name = "title", length = 200, nullable = false)
+    @Column(name = "title", length = 255, nullable = false)
     private String title;
 
     /**
@@ -118,6 +126,37 @@ public class Document extends BaseEntity {
      */
     @Column(name = "pdf_blob_url", length = 500)
     private String pdfBlobUrl;
+
+    /** Unsigned URL of the stored file; set on a FILE document, null on an HTML one. */
+    @Column(name = "file_blob_url", length = 500, nullable = true)
+    private String fileBlobUrl;
+
+    /** Original file name of a FILE document, with its extension. */
+    @Column(name = "file_name", length = 255, nullable = true)
+    private String fileName;
+
+    /** Content type of the stored file of a FILE document. */
+    @Column(name = "content_type", length = 100, nullable = true)
+    private String contentType;
+
+    /** Size in bytes of the stored file of a FILE document. */
+    @Column(name = "file_size", nullable = true)
+    private Long fileSize;
+
+    /**
+     * Id of the file in the SharePoint library it was imported from; unique per organization, so
+     * a rerun of the import skips it. Null on a document that was not imported.
+     */
+    @Column(name = "source_item_id", length = 100, nullable = true, updatable = false)
+    private String sourceItemId;
+
+    /** When the file was last modified in the source library. */
+    @Column(name = "source_modified_at", nullable = true, updatable = false)
+    private Instant sourceModifiedAt;
+
+    /** Who last modified the file in the source library, as the source names them. */
+    @Column(name = "source_modified_by", length = 255, nullable = true, updatable = false)
+    private String sourceModifiedBy;
 
     /**
      * User who created the document, set once on create.
@@ -134,27 +173,37 @@ public class Document extends BaseEntity {
     // -------------Enums-----------//
 
     /**
-     * Kind of owner; set once on create.
+     * HTML or FILE; set once on create. A builder that does not state it creates an HTML
+     * document, the only kind that existed before FILE.
+     */
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @JdbcType(PostgreSQLEnumJdbcType.class)
+    @Column(name = "kind", nullable = false, updatable = false)
+    private DocumentKind kind = DocumentKind.HTML;
+
+    /**
+     * Kind of owner; set once on create. Null on a FILE document.
      */
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
-    @Column(name = "entity_type", nullable = false, updatable = false)
+    @Column(name = "entity_type", nullable = true, updatable = false)
     private DocumentEntityType entityType;
 
     /**
-     * Kind of document; may change on update.
+     * Kind of document; may change on update. Null on a FILE document.
      */
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
-    @Column(name = "type", nullable = false)
+    @Column(name = "type", nullable = true)
     private DocumentType type;
 
     /**
-     * Language the content is written in; may change on update.
+     * Language the content is written in; may change on update. Null on a FILE document.
      */
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
-    @Column(name = "language", nullable = false)
+    @Column(name = "language", nullable = true)
     private DocumentLanguage language;
 
     // -------------Derived-----------//
