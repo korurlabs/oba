@@ -33,7 +33,8 @@ import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
  *   the last editor.
  * - Blob lifecycle. New blobs are uploaded before the row points at them and old blobs are
  *   deleted only after it stopped pointing at them, as for templates.
- * - Transactions. Every method runs in one read-write transaction.
+ * - Transactions. Every method runs in one read-write transaction, except {@link #upload}, which
+ *   writes its row in a short transaction of its own after the file is in Blob Storage.
  *
  * Callers: {@link com.korur.oba.shrine.document.controller.document.DocumentController} and,
  * for {@link #deleteDocumentsByEntity},
@@ -67,6 +68,27 @@ public interface DocumentService {
      *         owner (APP_SEC_001, ORG_SEC_003) or the owner belongs to another organization (APP_SEC_002)
      */
     DocumentDetailResponse create(UUID organizationId, User user, DocumentCreateRequest request);
+
+    /**
+     * Purpose:
+     * Stores an uploaded file as a FILE document of the organization, at the root of the library or
+     * in the given folder.
+     *
+     * Bigger picture:
+     * A FILE document has no owner, so access is the library's rule (Otak write access). The file is
+     * streamed to Blob Storage, and when the row can not be written the new blob is deleted again.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     * @param title the title, or null or blank for the file name
+     * @param file  the file part, or null when the client left it out
+     * @return the created document with a signed download URL; refusals: APP_SEC_001 or ORG_SEC_003
+     *         without Otak write access, DOC_NOT_003 for a folder of another organization, GEN_VAL_001 for
+     *         a missing file, an unusable name or a title over 255, 413 GEN_API_008 over 250 MiB
+     */
+    DocumentDetailResponse upload(UUID organizationId, User user, UUID folderId, String title, MultipartFile file);
 
     /**
      * Replaces the title, type, language and legal entity of a document; the files stay.

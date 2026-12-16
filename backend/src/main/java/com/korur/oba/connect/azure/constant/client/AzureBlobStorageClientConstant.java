@@ -24,4 +24,13 @@ public final class AzureBlobStorageClientConstant {
 
     // SVG is an image type that can carry script, so it is never served inline
     public static final String IMAGE_SVG_XML_VALUE = "image/svg+xml";
+
+    // Size of each block of a stream upload, so an upload holds at most this much per transfer in heap
+    public static final long UPLOAD_BLOCK_SIZE_BYTES = 8L * 1024L * 1024L;
+
+    // Largest file sent in one put; anything bigger goes up in blocks instead of being buffered whole
+    public static final long UPLOAD_MAX_SINGLE_PUT_SIZE_BYTES = 8L * 1024L * 1024L;
+
+    // Blocks in flight at once for one upload; with the block size this bounds the heap an upload uses
+    public static final int UPLOAD_MAX_CONCURRENCY = 2;
 }

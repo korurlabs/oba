@@ -11,6 +11,9 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -21,6 +24,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -47,6 +51,7 @@ import com.korur.oba.shrine.document.dto.internal.StoredDocumentFilesInternal;
 import com.korur.oba.shrine.document.dto.request.document.DocumentCreateRequest;
 import com.korur.oba.shrine.document.dto.request.document.DocumentUpdateRequest;
 import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderAssignRequest;
+import com.korur.oba.shrine.document.dto.response.document.DocumentDetailResponse;
 import com.korur.oba.shrine.document.entity.folder.DocumentFolder;
 import com.korur.oba.shrine.document.entity.document.Document;
 import com.korur.oba.shrine.document.entity.template.DocumentTemplate;
@@ -133,6 +138,9 @@ class DocumentServiceImplUnitTest {
     private LoggingService loggingService;
 
     @Mock
+    private PlatformTransactionManager transactionManager;
+
+    @Mock
     private MultipartFile html;
 
     @Mock
@@ -159,7 +167,8 @@ class DocumentServiceImplUnitTest {
         service = new DocumentServiceImpl(documentRepository, new DocumentValidator(documentRepository, loggingService),
                 new DocumentTemplateValidator(documentTemplateRepository, loggingService), documentMapperHelper, documentFileStorage, documentTemplateQueryService, legalEntityQueryService,
                 resourceAccessQueryService, mailQueryService, attachmentService, loggingService, documentFolderQueryService,
-                new DocumentAccessHelper(resourceAccessQueryService, organizationAccessService, loggingService));
+                new DocumentAccessHelper(resourceAccessQueryService, organizationAccessService, loggingService),
+                new TransactionTemplate(transactionManager));
         user = User.builder().build();
         user.setId(UUID.randomUUID());
     }
@@ -1113,6 +1122,191 @@ class DocumentServiceImplUnitTest {
             // Assert
             verify(documentRepository, never()).deleteAllInBatch(any());
             verifyNoInteractions(documentFileStorage);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Groups the tests of uploading a file as a FILE document.
+     *
+     * Bigger picture:
+     * Access, the folder and the file are checked before the blob; a failed row write removes the blob.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     */
+    @Nested
+    class Upload {
+
+        private final MockMultipartFile file = new MockMultipartFile("file", "C:\\docs\\Offerte.docx",
+                "text/html", new byte[] {1, 2, 3});
+
+        /**
+         * Purpose:
+         * Makes the file storage clean names as in production and return a blob URL.
+         *
+         * Bigger picture:
+         * The storage is a mock, so its name cleaning is stubbed with the result the real one gives.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        private void storesTheFile() {
+            when(documentFileStorage.cleanFileName("C:\\docs\\Offerte.docx")).thenReturn("Offerte.docx");
+            when(documentFileStorage.storeFile(file, "Offerte.docx")).thenReturn("https://blob/u.docx");
+            when(documentFileStorage.resolveContentType("Offerte.docx")).thenReturn("application/octet-stream");
+        }
+
+        /**
+         * Purpose:
+         * Proves that an upload stores a FILE document with the file fields and the file name as title.
+         *
+         * Bigger picture:
+         * The library import uploads without titles.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("An upload stores a FILE document with the file fields and the file name as title")
+        void withoutTitle_storesAFileDocumentNamedAfterTheFile() {
+            // Arrange
+            storesTheFile();
+            savesWhatItIsGiven();
+            when(documentMapperHelper.toDetailResponse(eq(organizationId), any(Document.class)))
+                    .thenReturn(mock(DocumentDetailResponse.class));
+
+            // Act
+            service.upload(organizationId, user, null, "  ", file);
+
+            // Assert
+            ArgumentCaptor<Document> captor = ArgumentCaptor.forClass(Document.class);
+            verify(documentRepository).saveAndFlush(captor.capture());
+            Document saved = captor.getValue();
+            assertThat(saved.getKind()).isEqualTo(DocumentKind.FILE);
+            assertThat(saved.getTitle()).isEqualTo("Offerte.docx");
+            assertThat(saved.getFileName()).isEqualTo("Offerte.docx");
+            assertThat(saved.getFileBlobUrl()).isEqualTo("https://blob/u.docx");
+            assertThat(saved.getContentType()).isEqualTo("application/octet-stream");
+            assertThat(saved.getFileSize()).isEqualTo(3L);
+            assertThat(saved.getFolderId()).isNull();
+            assertThat(saved.getEntityType()).isNull();
+            assertThat(saved.getCreatedById()).isEqualTo(user.getId());
+            verify(organizationAccessService).verifyOrganizationAccess(organizationId, user.getId(),
+                    OrganizationMemberRole.MEMBER, App.OTAK);
+        }
+
+        /**
+         * Purpose:
+         * Proves that a given title is trimmed and kept.
+         *
+         * Bigger picture:
+         * A user may name an upload differently from its file.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("A given title is trimmed and stored")
+        void withTitle_storesTheTrimmedTitle() {
+            // Arrange
+            storesTheFile();
+            savesWhatItIsGiven();
+            when(documentMapperHelper.toDetailResponse(eq(organizationId), any(Document.class)))
+                    .thenReturn(mock(DocumentDetailResponse.class));
+
+            // Act
+            service.upload(organizationId, user, null, "  Offer  ", file);
+
+            // Assert
+            ArgumentCaptor<Document> captor = ArgumentCaptor.forClass(Document.class);
+            verify(documentRepository).saveAndFlush(captor.capture());
+            assertThat(captor.getValue().getTitle()).isEqualTo("Offer");
+        }
+
+        /**
+         * Purpose:
+         * Proves that a caller without Otak write access is refused before the folder and any blob.
+         *
+         * Bigger picture:
+         * A refused request must leave nothing behind and reveal nothing about folders.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("Without Otak access the upload is refused before the folder and any blob")
+        void withoutLibraryAccess_isRefusedBeforeTheFolderAndTheBlob() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            doThrow(new ForbiddenException()).when(organizationAccessService).verifyOrganizationAccess(organizationId,
+                    user.getId(), OrganizationMemberRole.MEMBER, App.OTAK);
+
+            // Act and assert
+            assertThatThrownBy(() -> service.upload(organizationId, user, folderId, null, file))
+                    .isInstanceOf(ForbiddenException.class);
+            verifyNoInteractions(documentFolderQueryService, documentFileStorage, documentRepository);
+        }
+
+        /**
+         * Purpose:
+         * Proves that a folder of another organization answers 404 before any blob.
+         *
+         * Bigger picture:
+         * A file never lands in another organization's library.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("A folder of another organization answers DOC_NOT_003 before any blob")
+        void folderOfAnotherOrganization_isRefusedBeforeTheBlob() {
+            // Arrange
+            UUID folderId = UUID.randomUUID();
+            when(documentFolderQueryService.getEntity(organizationId, folderId)).thenThrow(
+                    new NotFoundException(ExceptionDomainDocumentError.NOT_DOCUMENT_FOLDER_FOUND));
+
+            // Act and assert
+            assertThatThrownBy(() -> service.upload(organizationId, user, folderId, null, file))
+                    .isInstanceOf(NotFoundException.class);
+            verifyNoInteractions(documentFileStorage, documentRepository);
+        }
+
+        /**
+         * Purpose:
+         * Proves that a failed row write deletes the new blob and re-throws.
+         *
+         * Bigger picture:
+         * No blob may remain that no row points at.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("A failed row write deletes the new blob and fails the request")
+        void rowWriteFails_deletesTheBlobAndRethrows() {
+            // Arrange
+            storesTheFile();
+            DataIntegrityViolationException failure = new DataIntegrityViolationException("check");
+            when(documentRepository.saveAndFlush(any(Document.class))).thenThrow(failure);
+
+            // Act and assert
+            assertThatThrownBy(() -> service.upload(organizationId, user, null, null, file)).isSameAs(failure);
+            verify(documentFileStorage).deleteQuietly("https://blob/u.docx");
         }
     }
 }

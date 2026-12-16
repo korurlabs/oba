@@ -11,6 +11,7 @@ import com.azure.core.util.Context;
 import com.azure.storage.blob.BlobContainerClient;
 import com.azure.storage.blob.models.BlobHttpHeaders;
 import com.azure.storage.blob.models.BlobItem;
+import com.azure.storage.blob.models.ParallelTransferOptions;
 import com.azure.storage.blob.options.BlobParallelUploadOptions;
 import com.azure.storage.blob.sas.BlobSasPermission;
 import com.azure.storage.blob.sas.BlobServiceSasSignatureValues;
@@ -59,6 +60,10 @@ public class AzureBlobStorageClient {
      * ({@link #resolveContentType}) and stored on the blob, and storage serves a PDF as
      * application/pdf.
      *
+     * The SDK's default transfer options buffer up to 256 MiB in heap before one single put, so a
+     * large file would be held whole. Fixed block and single-put sizes with a small concurrency
+     * send the stream in blocks instead, and memory stays bounded by block size times concurrency.
+     *
      * @param fileName The name of the file to be uploaded
      * @param fileData An InputStream containing the file data
      * @param fileSize The size of the file in bytes
@@ -70,8 +75,13 @@ public class AzureBlobStorageClient {
 
         BlobClient blobClient = containerClient.getBlobClient(fileName);
         BlobHttpHeaders headers = new BlobHttpHeaders().setContentType(resolveContentType(fileName));
+        ParallelTransferOptions transferOptions = new ParallelTransferOptions()
+                .setBlockSizeLong(AzureBlobStorageClientConstant.UPLOAD_BLOCK_SIZE_BYTES)
+                .setMaxSingleUploadSizeLong(AzureBlobStorageClientConstant.UPLOAD_MAX_SINGLE_PUT_SIZE_BYTES)
+                .setMaxConcurrency(AzureBlobStorageClientConstant.UPLOAD_MAX_CONCURRENCY);
         BlobParallelUploadOptions uploadOptions = new BlobParallelUploadOptions(fileData, fileSize)
-                .setHeaders(headers);
+                .setHeaders(headers)
+                .setParallelTransferOptions(transferOptions);
         // The short upload(data, size, true) cannot take headers, so the content type needs the
         // longer form with upload options. It sets no request conditions, so it still overwrites
         // a blob of the same name, as the short form's overwrite flag did.

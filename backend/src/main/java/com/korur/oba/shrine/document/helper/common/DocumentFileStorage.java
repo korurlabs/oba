@@ -3,6 +3,7 @@ package com.korur.oba.shrine.document.helper.common;
 // 1. Framework-level
 import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
+import org.springframework.http.MediaTypeFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -13,8 +14,11 @@ import lombok.RequiredArgsConstructor;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 // 4. Internal
 import com.korur.oba.connect.azure.exception.ExceptionDomainAzureError;
@@ -80,6 +84,10 @@ public class DocumentFileStorage {
      */
     private static final byte[] PDF_MAGIC = DocumentFileConstant.PDF_MAGIC.getBytes(StandardCharsets.US_ASCII);
 
+    // An extension kept in a blob name: ASCII letters and digits only, never a path or a dot.
+    private static final Pattern SAFE_EXTENSION =
+            Pattern.compile("[a-z0-9]{1," + DocumentFileConstant.BLOB_EXTENSION_MAX_LENGTH + "}");
+
     private final AzureBlobStorageService azureBlobStorageService;
     private final AzureBlobStorageQueryService azureBlobStorageQueryService;
     private final LoggingService loggingService;
@@ -131,6 +139,102 @@ public class DocumentFileStorage {
             deleteQuietly(htmlUrl);
             throw e;
         }
+    }
+
+    /**
+     * Purpose:
+     * Streams an uploaded file into a new blob without reading it into memory.
+     *
+     * Bigger picture:
+     * The blob gets a fresh UUID name and only a safe extension of the cleaned file name, so nothing
+     * the client sent shapes the blob path. The extension, never the declared type, decides the
+     * content type of the download. Called by
+     * {@link com.korur.oba.shrine.document.service.document.impl.DocumentServiceImpl#upload}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     * @return the unsigned URL of the new blob; AZR_UPS_001 when the upload fails
+     */
+    public String storeFile(MultipartFile file, String fileName) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DocumentFileLogConstant.STORING_FILE, file.getSize());
+
+        // A random name per upload with only a safe extension, so no two rows share a blob
+        String blobName = UUID.randomUUID() + safeExtension(fileName);
+        // The multipart file is opened as a stream for each attempt of the upload
+        String url = azureBlobStorageService.uploadFile(blobName, file, file.getSize());
+
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DocumentFileLogConstant.FILE_STORED, blobName,
+                file.getSize());
+        return url;
+    }
+
+    /**
+     * Purpose:
+     * Turns the name a client sent for a file into the name stored and downloaded.
+     *
+     * Bigger picture:
+     * Some clients send a path, so only the part after the last slash or backslash stays; control
+     * characters go, because the name ends up in the Content-Disposition header of the download.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     * @return the cleaned and trimmed name, empty when nothing is left or the name is null
+     */
+    public String cleanFileName(String originalName) {
+        // Only the last path segment stays, without control characters and surrounding spaces
+        return selectNameWithoutPathOrControlCharacters(originalName);
+    }
+
+    /**
+     * Purpose:
+     * Keeps the part of a client-sent name after the last slash or backslash, drops its control
+     * characters and trims it.
+     *
+     * Bigger picture:
+     * The single place that decides which characters of a client-sent name survive, so the stored
+     * name never carries a client path or a character that breaks the Content-Disposition header.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     * @param originalName the name the client sent, may be null
+     * @return the cleaned and trimmed name, empty when nothing is left or the name is null
+     */
+    private static String selectNameWithoutPathOrControlCharacters(String originalName) {
+        if (originalName == null) {
+            return "";
+        }
+        int lastSeparator = Math.max(originalName.lastIndexOf('/'), originalName.lastIndexOf('\\'));
+        StringBuilder cleaned = new StringBuilder();
+        for (char character : originalName.substring(lastSeparator + 1).toCharArray()) {
+            if (!Character.isISOControl(character)) {
+                cleaned.append(character);
+            }
+        }
+        return cleaned.toString().trim();
+    }
+
+    /**
+     * Purpose:
+     * Gives the content type that a file with this name is stored and served with.
+     *
+     * Bigger picture:
+     * The signed download derives the type from the blob's extension too.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     * @return the media type, application/octet-stream when the extension is unknown
+     */
+    public String resolveContentType(String fileName) {
+        Optional<MediaType> mediaType = MediaTypeFactory.getMediaType(UUID.randomUUID() + safeExtension(fileName));
+        return mediaType.orElse(MediaType.APPLICATION_OCTET_STREAM).toString();
     }
 
     /**
@@ -325,6 +429,27 @@ public class DocumentFileStorage {
             loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
                     DocumentFileLogConstant.FILE_BLOB_DELETE_FAILED, e, url);
         }
+    }
+
+    /**
+     * Purpose:
+     * Gives the lower-case extension of a file name with its dot, when it is safe in a blob name.
+     *
+     * Bigger picture:
+     * A name such as "x.p$f" or an overlong extension gives none, see SAFE_EXTENSION.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     * @return the extension such as ".docx", or an empty string
+     */
+    private static String safeExtension(String fileName) {
+        String extension = fileName.substring(fileName.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+        if (fileName.indexOf('.') < 0 || !SAFE_EXTENSION.matcher(extension).matches()) {
+            return "";
+        }
+        return "." + extension;
     }
 
     /**

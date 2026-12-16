@@ -12,6 +12,7 @@ import com.azure.core.util.Context;
 import com.azure.storage.blob.BlobClient;
 import com.azure.storage.blob.BlobContainerClient;
 import com.azure.storage.blob.BlobContainerClientBuilder;
+import com.azure.storage.blob.models.ParallelTransferOptions;
 import com.azure.storage.blob.options.BlobParallelUploadOptions;
 import com.azure.storage.common.StorageSharedKeyCredential;
 import com.azure.storage.common.sas.SasProtocol;
@@ -152,6 +153,47 @@ class AzureBlobStorageClientUnitTest {
                     "The stored blob must carry the content type of its name");
             assertNull(options.getRequestConditions(),
                     "An upload must overwrite a blob of the same name, as before");
+        }
+
+        /**
+         * Purpose:
+         * Proves that a stream upload carries fixed block, single-put and concurrency limits.
+         *
+         * Bigger picture:
+         * With the SDK defaults a file of up to 256 MiB is buffered whole in heap before one put,
+         * so a few concurrent large uploads would exhaust the pod's memory.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("A stream upload goes up in bounded blocks instead of one buffered put")
+        void anyFile_uploadsInBoundedBlocks() {
+            // Arrange
+            BlobContainerClient containerClient = mock(BlobContainerClient.class);
+            BlobClient blobClient = mock(BlobClient.class);
+            when(containerClient.getBlobContainerUrl()).thenReturn(HTTPS_ENDPOINT + "/" + CONTAINER_NAME);
+            when(containerClient.getBlobClient(PDF_BLOB_NAME)).thenReturn(blobClient);
+            AzureBlobStorageClient client = new AzureBlobStorageClient(containerClient, SAS_TTL_MINUTES);
+            byte[] content = new byte[] {1, 2, 3};
+            InputStream fileData = new ByteArrayInputStream(content);
+
+            // Act
+            client.uploadFile(PDF_BLOB_NAME, fileData, content.length);
+
+            // Assert
+            ArgumentCaptor<BlobParallelUploadOptions> optionsCaptor = ArgumentCaptor.forClass(BlobParallelUploadOptions.class);
+            verify(blobClient).uploadWithResponse(optionsCaptor.capture(), isNull(), eq(Context.NONE));
+            ParallelTransferOptions transferOptions = optionsCaptor.getValue().getParallelTransferOptions();
+            assertEquals(AzureBlobStorageClientConstant.UPLOAD_BLOCK_SIZE_BYTES, transferOptions.getBlockSizeLong(),
+                    "Each block must have the fixed block size");
+            assertEquals(AzureBlobStorageClientConstant.UPLOAD_MAX_SINGLE_PUT_SIZE_BYTES,
+                    transferOptions.getMaxSingleUploadSizeLong(),
+                    "A file above the single-put size must go up in blocks, not be buffered whole");
+            assertEquals(AzureBlobStorageClientConstant.UPLOAD_MAX_CONCURRENCY, transferOptions.getMaxConcurrency(),
+                    "Only a bounded number of blocks may be in flight");
         }
     }
 

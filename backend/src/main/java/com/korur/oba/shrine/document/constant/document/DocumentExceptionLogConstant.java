@@ -12,6 +12,10 @@ public final class DocumentExceptionLogConstant {
 
     public static final String DOCUMENT_NOT_FOUND = "Document not found: id={}, organizationId={}";
     public static final String ACTION_REFUSED_FOR_KIND = "Document action refused for its kind: id={}, kind={}";
+    public static final String UPLOAD_FILE_MISSING = "Document upload refused, file missing or empty";
+    public static final String UPLOAD_FILE_TOO_LARGE = "Document upload refused, file too large: size={}, limit={}";
+    public static final String UPLOAD_FILE_NAME_REFUSED = "Document upload refused, file name blank or too long: length={}";
+    public static final String UPLOAD_TITLE_TOO_LONG = "Document upload refused, title too long: length={}, limit={}";
     public static final String DOCUMENT_WITHOUT_PDF = "Document refused for an attachment, no PDF: id={}";
     public static final String ENTITY_TYPE_NOT_ATTACHABLE =
             "Document attach refused, entity type not attachable: documentId={}, entityType={}";

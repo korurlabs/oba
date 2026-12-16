@@ -82,6 +82,30 @@ public class DocumentAccessHelper {
 
     /**
      * Purpose:
+     * Verifies that the caller may take the action on the library of FILE documents.
+     *
+     * Bigger picture:
+     * A FILE document has no owner, so its rule is the role and app of a relation's documents in the
+     * organization (ForbiddenException otherwise). Used by an upload and by {@link #verifyAccess}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     */
+    public void verifyLibraryAccess(User user, UUID organizationId, ResourceAccessAction action) {
+        loggingService.debug(LOG_PREFIX, LogLayer.HELPER, VERIFYING_LIBRARY_ACCESS, organizationId, action);
+
+        // Documents in the library are read and written with the rights of a relation's documents
+        ResourceAccessType libraryAccess = DocumentEntityType.RELATION.getResourceAccessType();
+        organizationAccessService.verifyOrganizationAccess(organizationId, user.getId(),
+                libraryAccess.minimumRole(action), libraryAccess.getApp());
+
+        loggingService.debug(LOG_PREFIX, LogLayer.HELPER, LIBRARY_ACCESS_VERIFIED, organizationId, action);
+    }
+
+    /**
+     * Purpose:
      * Runs the access check that the kind of the document calls for.
      *
      * Bigger picture:
@@ -99,9 +123,7 @@ public class DocumentAccessHelper {
      */
     private void verifyByKind(User user, UUID organizationId, Document document, ResourceAccessAction action) {
         if (document.getKind() == DocumentKind.FILE) {
-            ResourceAccessType libraryAccess = DocumentEntityType.RELATION.getResourceAccessType();
-            organizationAccessService.verifyOrganizationAccess(organizationId, user.getId(),
-                    libraryAccess.minimumRole(action), libraryAccess.getApp());
+            verifyLibraryAccess(user, organizationId, action);
         } else {
             resourceAccessQueryService.verifyResourceAccess(user, organizationId,
                     document.getEntityType().getResourceAccessType(), document.getEntityId(), action);
