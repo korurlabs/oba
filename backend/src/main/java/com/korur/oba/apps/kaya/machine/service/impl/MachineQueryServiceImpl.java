@@ -136,7 +136,7 @@ public class MachineQueryServiceImpl implements MachineQueryService {
     private Long readableSessionCount(SessionReaderInternal reader, Machine machine, SessionCountSummaryResponse sessionSummary) {
         if (!reader.canRead(machine.getUser().getId())) {
             loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, MachineServiceLogConstant.SESSION_COUNT_HIDDEN,
-                    machine.getId(), machine.getOrganizationId());
+                    machine.getId());
             return null;
         }
         if (sessionSummary == null) {
