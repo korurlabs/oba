@@ -96,7 +96,7 @@ public class ComplianceAssetController {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-08
+     * @updated 2026-12-16
      * @param organizationId the organization of the request, from the X-Organization-ID header
      * @param query the page, the optional filters and the sort
      * @return the page of assets, wrapped in the standard response with its pagination
@@ -110,7 +110,7 @@ public class ComplianceAssetController {
             + "asset with exactly that key, case ignored; category; status; source; discoveryStatus; resourceType; "
             + "inventory=true keeps only the inventory (source MANUAL, or discovery status IN_SCOPE), false or "
             + "absent keeps every asset; externalId, exact and case ignored; partOfAssetId keeps the parts of that "
-            + "asset; missing=true keeps the finds last seen before the last successful sync of their source, "
+            + "asset; ownerId keeps the assets that member owns; missing=true keeps the finds last seen before the last successful sync of their source, "
             + "missing=false every other asset. sortBy is one of key (sorts by number), name, category, status, "
             + "updatedAt, source, discoveryStatus, resourceType, firstSeenAt, lastSeenAt")
     @ApiResponses(value = {

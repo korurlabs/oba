@@ -100,7 +100,7 @@ public class ComplianceDiscoveryController {
     @PutMapping("/assets/review")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Review discovered assets", description = "Moves 1 to 200 discovered assets to "
-            + "IN_SCOPE (next key, needs owner role and C/I/A), LINKED (part of a keyed active asset), IGNORED "
+            + "IN_SCOPE (next key, needs owner and C/I/A), LINKED (part of a keyed active asset), IGNORED "
             + "(needs a reason) or back to NEW, all or nothing; each asset carries the version it was read at; "
             + "organization admins only")
     @ApiResponses(value = {

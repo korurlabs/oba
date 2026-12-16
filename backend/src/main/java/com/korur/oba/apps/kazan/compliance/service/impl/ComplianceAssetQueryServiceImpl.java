@@ -58,6 +58,8 @@ import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
@@ -74,7 +76,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-08
+ * @updated 2026-12-16
  */
 @Service
 @RequiredArgsConstructor
@@ -125,6 +127,9 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
 
     // Decides which assets belong to the inventory, the ones another domain may link.
     private final ComplianceAssetInventoryRule inventoryRule;
+
+    // Reads the positions the owners of the assets hold in the organization.
+    private final OrganizationMemberQueryService organizationMemberQueryService;
 
     /**
      * Purpose:
@@ -178,7 +183,7 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-07
+     * @updated 2026-12-16
      * @param organizationId the organization of the request
      * @param asset the asset
      * @return the detail response
@@ -188,20 +193,22 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
         // Record which asset's detail is put together, to trace an edit screen that shows old links.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ComplianceAssetServiceLogConstant.ASSET_DETAIL_BUILDING,
                 asset.getId(), organizationId);
-        // Read the risks, controls and last editor of this one asset with the same reads a list row uses.
+        // Read the risks, controls, last editor and owner of this one asset with the same reads a list row uses.
         ComplianceAssetLinksInternal links = readLinks(organizationId, List.of(asset));
         // Pick this asset's risks and controls out of the groups, an empty list when it has none.
         List<ComplianceRiskSummaryResponse> risksOfTheAsset = linkGrouper.linksOf(links.risks(), asset.getId());
         List<ComplianceControlLinkProjection> controlsOfTheAsset = linkGrouper.linksOf(links.controls(),
                 asset.getId());
-        // Put the detail together with its editor, reviewer and parent, the criticality of the moment, whether
-        // the provider still returns it, its part counts and the version the next update sends back. A missing
-        // user or parent stays null, which the mapper turns into null names or no parent.
+        // Put the detail together with its editor, reviewer, owner and parent, the owner's positions, the
+        // criticality of the moment, whether the provider still returns it, its part counts and the version the next
+        // update sends back. A missing user or parent stays null, which the mapper turns into null names or no
+        // parent; an asset without an owner shows no owner and no positions.
         ComplianceAssetDetailResponse assetDetail = assetMapper.toDetailResponse(asset,
                 links.users().get(asset.getUpdatedById()), links.users().get(asset.getReviewedById()),
-                summarizeTheParent(asset, links), deriveCriticalityOfTheMoment(asset), risksOfTheAsset,
-                controlsOfTheAsset, isMissingAtItsProvider(asset, links), countParts(asset, links),
-                countMissingParts(asset, links));
+                assetMapper.toOwnerResponse(asset.getOwnerId(), links.users().get(asset.getOwnerId())),
+                findPositionsOfTheOwner(asset, links), summarizeTheParent(asset, links),
+                deriveCriticalityOfTheMoment(asset), risksOfTheAsset, controlsOfTheAsset,
+                isMissingAtItsProvider(asset, links), countParts(asset, links), countMissingParts(asset, links));
         // Record how many risks and controls the detail holds, to explain a detail with missing links.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ComplianceAssetServiceLogConstant.ASSET_DETAIL_BUILT,
                 asset.getId(), organizationId, risksOfTheAsset.size(), controlsOfTheAsset.size());
@@ -432,7 +439,7 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-07
+     * @updated 2026-12-16
      * @param organizationId the organization of the request
      * @param assets the assets, in the order of the answer
      * @return one response per asset
@@ -449,12 +456,15 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
         ComplianceAssetLinksInternal links = readLinks(organizationId, assets);
 
         // 3. Build one response per asset
-        // Goal: one response per asset in the order of the input, each with its editor, reviewer, parent,
-        // criticality, links, missing flag and part counts. A missing user or parent stays null, which the mapper
-        // turns into null names or no parent.
+        // Goal: one response per asset in the order of the input, each with its editor, reviewer, owner and the
+        // owner's positions, parent, criticality, links, missing flag and part counts. A missing user or parent
+        // stays null, which the mapper turns into null names or no parent; an asset without an owner shows no owner
+        // and no positions.
         for (ComplianceAsset asset : assets) {
             responses.add(assetMapper.toListResponse(asset, links.users().get(asset.getUpdatedById()),
-                    links.users().get(asset.getReviewedById()), summarizeTheParent(asset, links),
+                    links.users().get(asset.getReviewedById()),
+                    assetMapper.toOwnerResponse(asset.getOwnerId(), links.users().get(asset.getOwnerId())),
+                    findPositionsOfTheOwner(asset, links), summarizeTheParent(asset, links),
                     deriveCriticalityOfTheMoment(asset), linkGrouper.linksOf(links.risks(), asset.getId()),
                     linkGrouper.linksOf(links.controls(), asset.getId()), isMissingAtItsProvider(asset, links),
                     countParts(asset, links), countMissingParts(asset, links)));
@@ -463,8 +473,9 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
     }
 
     /**
-     * Reads the risk and control links, the last editors, the reviewers, the parents and the
-     * part counts of these assets, grouped by asset, and the last complete sync of each source.
+     * Reads the risk and control links, the last editors, the reviewers, the owners and their
+     * positions, the parents and the part counts of these assets, grouped by asset, and the last
+     * complete sync of each source.
      *
      * Step 1 - Collect the asset IDs:
      * The IDs of all assets are collected for the two link queries.
@@ -476,9 +487,12 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
      * Step 3 - Read and group the control links:
      * The control links of all assets are read in one query and grouped by asset.
      *
-     * Step 4 - Load the last editors and reviewers:
-     * The assets keep their last editor and their reviewer as plain user IDs, so the users
-     * of all assets are loaded in one call through {@link ComplianceUserLookup#usersByIds}.
+     * Step 4 - Load the last editors, reviewers and owners:
+     * The assets keep their last editor, their reviewer and their owner as plain user IDs, so
+     * the users of all assets are loaded in one call through {@link ComplianceUserLookup#usersByIds},
+     * and the positions the owners hold in the organization in one more call through
+     * {@link OrganizationMemberQueryService#findPositionsByUserIds}, never one query per row. A
+     * discovered asset not yet in scope has no owner and is left out of the positions call.
      *
      * Step 5 - Load the parents:
      * A LINKED find keeps the keyed asset it is part of as a plain ID, so the parents of
@@ -495,7 +509,7 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-07
-     * @updated 2026-12-08
+     * @updated 2026-12-16
      * @param organizationId the organization of the request
      * @param assets the assets, never empty
      * @return the links, users, parents and part counts of the assets and the sync times of the sources
@@ -525,14 +539,22 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
             linkGrouper.addTo(controls, link.getOwnerId(), link);
         }
 
-        // 4. Load the last editors and reviewers
+        // 4. Load the last editors, reviewers and owners
         List<UUID> userIds = new ArrayList<>();
-        // Goal: show who saved and who reviewed each asset without one user query per row. We collect every editor
-        // and reviewer ID first; the lookup skips the null IDs of assets without one.
+        List<UUID> ownerIds = new ArrayList<>();
+        // Goal: show who saved, who reviewed and who owns each asset without one user query per row. We collect
+        // every editor, reviewer and owner ID first; the user lookup skips the null IDs of assets without one.
         for (ComplianceAsset asset : assets) {
             userIds.add(asset.getUpdatedById());
             userIds.add(asset.getReviewedById());
+            userIds.add(asset.getOwnerId());
+            // A discovered asset not yet in scope has no owner, so it has no positions to read.
+            if (asset.getOwnerId() != null) {
+                ownerIds.add(asset.getOwnerId());
+            }
         }
+        Map<UUID, List<OrganizationMemberPosition>> ownerPositions =
+                organizationMemberQueryService.findPositionsByUserIds(organizationId, ownerIds);
 
         // 5. Load the parents
         Set<UUID> parentIds = new LinkedHashSet<>();
@@ -571,8 +593,8 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
                 lastSucceededAtBySource.put(sourceState.getSource(), sourceState.getLastSucceededAt());
             }
         }
-        return new ComplianceAssetLinksInternal(risks, controls, userLookup.usersByIds(userIds), parents, partCounts,
-                lastSucceededAtBySource);
+        return new ComplianceAssetLinksInternal(risks, controls, userLookup.usersByIds(userIds), ownerPositions,
+                parents, partCounts, lastSucceededAtBySource);
     }
 
     /**
@@ -598,6 +620,36 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
             return null;
         }
         return assetMapper.toAssetSummary(parent, deriveCriticalityOfTheMoment(parent));
+    }
+
+    /**
+     * Purpose:
+     * Returns the positions the asset's owner holds in the organization, in the order of the position list.
+     *
+     * Bigger picture:
+     * The grouped positions have no entry for an owner without a position, and an asset without an owner has none
+     * either; both show an empty list, never null, so a client reads one shape.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     * @param asset the asset
+     * @param links the links read for the page
+     * @return the owner's positions; empty when there are none
+     */
+    private List<OrganizationMemberPosition> findPositionsOfTheOwner(ComplianceAsset asset,
+                                                                     ComplianceAssetLinksInternal links) {
+        // A discovered asset not yet in scope has no owner, so there is nobody whose positions to show.
+        if (asset.getOwnerId() == null) {
+            return List.of();
+        }
+        List<OrganizationMemberPosition> positions = links.ownerPositions().get(asset.getOwnerId());
+        // An owner without a position has no grouped entry.
+        if (positions == null) {
+            return List.of();
+        }
+        return positions;
     }
 
     /**

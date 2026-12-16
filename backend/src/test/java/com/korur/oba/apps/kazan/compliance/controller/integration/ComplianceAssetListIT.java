@@ -20,6 +20,7 @@ import com.jayway.jsonpath.JsonPath;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Purpose:
@@ -27,7 +28,8 @@ import java.util.List;
  * the key filter is exact and case ignored (KAST-1 never finds KAST-10); the search is partial over key and name and
  * takes the LIKE wildcards literally; the category and status filters narrow alone and combined; inventory=true keeps
  * only hand-made assets and IN_SCOPE finds; partOfAssetId lists the parts of one asset; missing compares each find
- * with the last successful sync of its own source; every row counts its parts and missing parts; sortBy=name sorts,
+ * with the last successful sync of its own source; ownerId keeps the assets of one member, and every row and the
+ * detail name the owner with the owner's positions; every row counts its parts and missing parts; sortBy=name sorts,
  * and an unknown sortBy falls back to the default order; the list is paged with page and amount.
  *
  * Bigger picture:
@@ -37,7 +39,7 @@ import java.util.List;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-08
+ * @updated 2026-12-16
  */
 @DisplayName("Asset inventory list")
 class ComplianceAssetListIT extends AbstractComplianceRegisterIT {
@@ -263,6 +265,35 @@ class ComplianceAssetListIT extends AbstractComplianceRegisterIT {
         githubLastSucceededAt(tenant, lastGithubSuccess);
         turnIntoALinkedRepository(tenant, "KAST-02", "KAST-01", lastGithubSuccess);
         turnIntoALinkedRepository(tenant, "KAST-03", "KAST-01", Instant.parse("2026-12-07T05:00:00Z"));
+    }
+
+    /**
+     * Purpose:
+     * Seeds the inventory, names the tenant's OWNER Ada, a CISO, hands KAST-02 to the ADMIN and turns KAST-10 into a
+     * NEW Azure find without an owner.
+     *
+     * Bigger picture:
+     * Two owners and an unowned find cover the owner filter, the owner and positions of each row and the empty
+     * owner of a find not yet in scope in one setup.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     * @param tenant the organization and its members
+     * @throws Exception if the request cannot be performed
+     */
+    private void seedTwoOwnersAndAnUnownedFind(Tenant tenant) throws Exception {
+        seed(tenant);
+        jdbcTemplate.update("UPDATE shrine.users SET first_name = 'Ada', last_name = 'Lovelace' WHERE id = ?",
+                tenant.owner().getUser().getId());
+        jdbcTemplate.update("INSERT INTO shrine.organization_member_positions (member_id, position) "
+                + "VALUES (?, 'CISO'::shrine_organization_member_position_enum)", tenant.owner().getId());
+        jdbcTemplate.update("UPDATE kazan.compliance_assets SET owner_id = ? WHERE organization_id = ? "
+                + "AND key = 'KAST-02'", tenant.admin().getUser().getId(), tenant.organization().getId());
+        turnIntoAnAzureFind(tenant, "KAST-10", "NEW");
+        jdbcTemplate.update("UPDATE kazan.compliance_assets SET owner_id = NULL WHERE organization_id = ? "
+                + "AND key = 'KAST-10'", tenant.organization().getId());
     }
 
     /**
@@ -720,6 +751,95 @@ class ComplianceAssetListIT extends AbstractComplianceRegisterIT {
             mockMvc.perform(in(tenant, get(ASSETS + query), jwtOf(tenant.member().getUser()), null))
                     .andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
+        }
+
+        /**
+         * Purpose:
+         * Pins that ownerId keeps the assets that member owns, alone and combined with another filter, and that an
+         * unknown member owns nothing.
+         *
+         * Bigger picture:
+         * ISO/IEC 27001 makes each asset owner accountable for its protection, so an owner must be able to list
+         * exactly the assets they answer for.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         * @throws Exception if the request cannot be performed
+         */
+        @Test
+        @DisplayName("ownerId keeps the assets that member owns, alone and combined with status; an unknown member owns none")
+        void ownerIdFilter_keepsTheAssetsOfThatMember() throws Exception {
+            // Arrange: the OWNER owns KAST-01 and the retired KAST-03, the ADMIN owns KAST-02, KAST-10 has no owner.
+            Tenant tenant = newTenant();
+            seedTwoOwnersAndAnUnownedFind(tenant);
+
+            // Act: a member filters the inventory by owner.
+            List<String> assetsOfTheOwner = keys(tenant, "?ownerId=" + tenant.owner().getUser().getId());
+            List<String> assetsOfTheAdmin = keys(tenant, "?ownerId=" + tenant.admin().getUser().getId());
+            List<String> activeAssetsOfTheOwner = keys(tenant,
+                    "?ownerId=" + tenant.owner().getUser().getId() + "&status=ACTIVE");
+            List<String> assetsOfAnUnknownMember = keys(tenant, "?ownerId=" + UUID.randomUUID());
+
+            // Assert
+            // Each owner sees only their own assets; the unowned find matches no owner.
+            assertThat(assetsOfTheOwner).containsExactly("KAST-01", "KAST-03");
+            assertThat(assetsOfTheAdmin).containsExactly("KAST-02");
+            // The owner filter combines with the status filter.
+            assertThat(activeAssetsOfTheOwner).containsExactly("KAST-01");
+            // A member who owns nothing gets an empty list.
+            assertThat(assetsOfAnUnknownMember).isEmpty();
+        }
+
+        /**
+         * Purpose:
+         * Pins that every row and the detail name the owner with the names and positions of the owner's membership,
+         * and that a find without an owner shows no owner and an empty list of positions.
+         *
+         * Bigger picture:
+         * The register shows who is accountable for each asset, so it names a person and a position rather than an
+         * id, and a find not yet in scope must read as unowned rather than break the list.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         * @throws Exception if the request cannot be performed
+         */
+        @Test
+        @DisplayName("Every row and the detail name the owner with the positions of the owner's membership; a find without an owner shows none")
+        void everyRowAndTheDetail_nameTheOwnerAndPositions() throws Exception {
+            // Arrange: Ada, the CISO, owns KAST-01; the ADMIN owns KAST-02 and holds no position; KAST-10 has no owner.
+            Tenant tenant = newTenant();
+            seedTwoOwnersAndAnUnownedFind(tenant);
+            String ada = tenant.owner().getUser().getId().toString();
+            String admin = tenant.admin().getUser().getId().toString();
+            String kast01Id = jdbcTemplate.queryForObject("SELECT id::text FROM kazan.compliance_assets "
+                    + "WHERE organization_id = ? AND key = 'KAST-01'", String.class, tenant.organization().getId());
+
+            // Act and Assert
+            // The list names each row's owner and positions; KAST-10, the fourth row, has neither.
+            mockMvc.perform(in(tenant, get(ASSETS), jwtOf(tenant.member().getUser()), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data[0].owner.id").value(ada))
+                    .andExpect(jsonPath("$.data[0].owner.firstName").value("Ada"))
+                    .andExpect(jsonPath("$.data[0].owner.lastName").value("Lovelace"))
+                    .andExpect(jsonPath("$.data[0].ownerPositions.length()").value(1))
+                    .andExpect(jsonPath("$.data[0].ownerPositions[0]").value("CISO"))
+                    .andExpect(jsonPath("$.data[1].owner.id").value(admin))
+                    .andExpect(jsonPath("$.data[1].ownerPositions").isEmpty())
+                    .andExpect(jsonPath("$.data[3].key").value("KAST-10"))
+                    .andExpect(jsonPath("$.data[3].owner").doesNotExist())
+                    .andExpect(jsonPath("$.data[3].ownerPositions").isArray())
+                    .andExpect(jsonPath("$.data[3].ownerPositions").isEmpty())
+                    .andExpect(jsonPath("$.data[0].ownerId").doesNotExist());
+            // The detail of KAST-01 names the same owner and position.
+            mockMvc.perform(in(tenant, get(ASSETS + "/" + kast01Id), jwtOf(tenant.member().getUser()), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.owner.id").value(ada))
+                    .andExpect(jsonPath("$.data.owner.firstName").value("Ada"))
+                    .andExpect(jsonPath("$.data.ownerPositions[0]").value("CISO"));
         }
     }
 

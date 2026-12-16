@@ -39,6 +39,7 @@ import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskAssetLin
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetOwnerResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
@@ -68,6 +69,8 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
@@ -82,7 +85,7 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-07
+ * @updated 2026-12-16
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Compliance asset reads")
@@ -115,6 +118,10 @@ class ComplianceAssetQueryServiceImplUnitTest {
     @Mock
     private ComplianceDiscoverySourceRepository sourceRepository;
 
+    // Answers the positions the owners of the listed assets hold in the organization.
+    @Mock
+    private OrganizationMemberQueryService organizationMemberQueryService;
+
     // The service under test, with the real mapper, calculators, grouper and sort resolver.
     private ComplianceAssetQueryServiceImpl service;
 
@@ -136,7 +143,7 @@ class ComplianceAssetQueryServiceImplUnitTest {
                 sourceRepository, new ComplianceAssetMissingRule(), Mappers.getMapper(ComplianceAssetMapper.class), new ComplianceAssetCriticalityCalculator(),
                 new ComplianceRiskLevelCalculator(new LoggingService()), new ComplianceLinkGrouper(),
                 new ComplianceUserLookup(userQueryService), new SortResolver(new LoggingService()), new LoggingService(),
-                assetValidator, new ComplianceAssetInventoryRule());
+                assetValidator, new ComplianceAssetInventoryRule(), organizationMemberQueryService);
     }
 
     /**
@@ -204,6 +211,38 @@ class ComplianceAssetQueryServiceImplUnitTest {
             assertThat(assetDetail.key()).isEqualTo("AST-03");
             assertThat(assetDetail.risks()).isEmpty();
             assertThat(assetDetail.version()).isEqualTo(4);
+        }
+
+        /**
+         * Purpose:
+         * Pins that the detail names the asset's owner and the positions the owner holds.
+         *
+         * Bigger picture:
+         * The edit screen shows who is accountable for the asset, so the owner's names and positions must come with
+         * the detail a write answers with.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("An owned asset answers with its owner's names and the positions the owner holds")
+        void ownedAsset_carriesOwnerAndPositions() {
+            // Arrange: an asset owned by Ada, who is the CISO.
+            User ada = aUser("Ada", "Lovelace");
+            ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).ownerId(ada.getId()).build();
+            when(userQueryService.getUserEntitiesByIds(List.of(ada.getId()))).thenReturn(List.of(ada));
+            when(organizationMemberQueryService.findPositionsByUserIds(organizationId, List.of(ada.getId())))
+                    .thenReturn(Map.of(ada.getId(), List.of(OrganizationMemberPosition.CISO)));
+
+            // Act: the write answers with the asset detail.
+            ComplianceAssetDetailResponse assetDetail = service.toDetailResponse(organizationId, asset);
+
+            // Assert: the detail names Ada and her position.
+            assertThat(assetDetail.owner()).isEqualTo(new ComplianceAssetOwnerResponse(ada.getId(), "Ada",
+                    "Lovelace"));
+            assertThat(assetDetail.ownerPositions()).containsExactly(OrganizationMemberPosition.CISO);
         }
     }
 
@@ -417,6 +456,59 @@ class ComplianceAssetQueryServiceImplUnitTest {
 
         /**
          * Purpose:
+         * Pins that the owners of a page and their positions are read in one call each, that every row names its
+         * owner with the owner's positions, and that a find without an owner shows none.
+         *
+         * Bigger picture:
+         * The register shows who is accountable for each asset; one query per row would make a page of fifty assets
+         * cost fifty more queries, and a find not yet in scope has no owner to look up.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("The owners of a page and their positions are loaded once each; every row names its owner and positions, a find without an owner shows none")
+        void ownersOnThePage_areLoadedInOneBatchWithTheirPositions() {
+            // Arrange
+            // Ada, the CISO, owns two assets; Grace, without a position, owns one; a NEW find has no owner.
+            User ada = aUser("Ada", "Lovelace");
+            User grace = aUser("Grace", "Hopper");
+            ComplianceAsset firstOfAda = ComplianceAsset.builder().id(UUID.randomUUID()).ownerId(ada.getId()).build();
+            ComplianceAsset secondOfAda = ComplianceAsset.builder().id(UUID.randomUUID()).ownerId(ada.getId()).build();
+            ComplianceAsset ofGrace = ComplianceAsset.builder().id(UUID.randomUUID()).ownerId(grace.getId()).build();
+            ComplianceAsset find = ComplianceAsset.builder().id(UUID.randomUUID())
+                    .discoveryStatus(ComplianceAssetDiscoveryStatus.NEW).build();
+            anInventoryPageHolding(firstOfAda, secondOfAda, ofGrace, find);
+            when(userQueryService.getUserEntitiesByIds(List.of(ada.getId(), grace.getId())))
+                    .thenReturn(List.of(ada, grace));
+            when(organizationMemberQueryService.findPositionsByUserIds(organizationId,
+                    List.of(ada.getId(), ada.getId(), grace.getId())))
+                    .thenReturn(Map.of(ada.getId(), List.of(OrganizationMemberPosition.CISO)));
+
+            // Act: a member opens the inventory.
+            Page<ComplianceAssetListResponse> inventoryPage = service.listAssets(organizationId,
+                    new ComplianceAssetQueryRequest());
+
+            // Assert
+            // Each row names its owner and the owner's positions; the find shows no owner and no position.
+            ComplianceAssetOwnerResponse adaAsOwner = new ComplianceAssetOwnerResponse(ada.getId(), "Ada", "Lovelace");
+            ComplianceAssetOwnerResponse graceAsOwner = new ComplianceAssetOwnerResponse(grace.getId(), "Grace",
+                    "Hopper");
+            assertThat(inventoryPage.getContent()).extracting(ComplianceAssetListResponse::owner,
+                            ComplianceAssetListResponse::ownerPositions)
+                    .containsExactly(tuple(adaAsOwner, List.of(OrganizationMemberPosition.CISO)),
+                            tuple(adaAsOwner, List.of(OrganizationMemberPosition.CISO)), tuple(graceAsOwner, List.of()),
+                            tuple(null, List.of()));
+            // The users and the positions were each read in one call, the find's missing owner left out of both.
+            verify(userQueryService).getUserEntitiesByIds(List.of(ada.getId(), grace.getId()));
+            verify(organizationMemberQueryService).findPositionsByUserIds(organizationId,
+                    List.of(ada.getId(), ada.getId(), grace.getId()));
+        }
+
+        /**
+         * Purpose:
          * Pins which rows are flagged missing: only a find last seen before the last successful sync of its own
          * source.
          *
@@ -510,6 +602,28 @@ class ComplianceAssetQueryServiceImplUnitTest {
      */
     private static ComplianceAsset aFind(ComplianceAssetSource source, Instant lastSeenAt) {
         return ComplianceAsset.builder().id(UUID.randomUUID()).source(source).lastSeenAt(lastSeenAt).build();
+    }
+
+    /**
+     * Purpose:
+     * Builds a user with a name, as the owner of an asset.
+     *
+     * Bigger picture:
+     * The response shows the owner's name, which lives on the user's profile.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     * @param firstName the first name of the user
+     * @param lastName the last name of the user
+     * @return the user with a random id
+     */
+    private static User aUser(String firstName, String lastName) {
+        User user = User.builder().id(UUID.randomUUID()).build();
+        user.getProfile().setFirstName(firstName);
+        user.getProfile().setLastName(lastName);
+        return user;
     }
 
     /**
