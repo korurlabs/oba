@@ -11,11 +11,15 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockPart;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // 2. Third-party
 import tools.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.HttpServletRequest;
 
 // 4. Internal
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -24,7 +28,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * Purpose:
  * Proves the multipart size limits: 12 MiB for every path by default and 251 MiB for POST
  * /documents/files, each passing a body of exactly the limit and refusing one byte more with 413
- * GEN_API_008, while other bodies pass untouched.
+ * GEN_API_008, a chunked body refused when its parts add up to more, while other bodies pass untouched.
  *
  * Bigger picture:
  * The servlet multipart ceiling is the largest override, so this filter keeps every other path at
@@ -90,6 +94,52 @@ class MultipartSizeLimitFilterUnitTest {
         };
         request.setContentType(contentType);
         return request;
+    }
+
+    /**
+     * Purpose:
+     * A part held in memory that records whether it was deleted.
+     *
+     * Bigger picture:
+     * A refused chunked body must lose its spooled parts; the plain mock part refuses deletion.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     */
+    private static final class DeletablePart extends MockPart {
+
+        private boolean deleted;
+
+        /**
+         * Purpose:
+         * Builds a part of the given name and content.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         * @param name    the part name
+         * @param content the part content
+         */
+        DeletablePart(String name, byte[] content) {
+            super(name, content);
+        }
+
+        /**
+         * Purpose:
+         * Records the deletion.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Override
+        public void delete() {
+            deleted = true;
+        }
     }
 
     /**
@@ -215,7 +265,8 @@ class MultipartSizeLimitFilterUnitTest {
 
         /**
          * Purpose:
-         * Proves that a multipart body without a declared length answers 413 in the API's error format.
+         * Proves that a multipart body without a declared length is refused once its parts add up to
+         * more than the limit.
          *
          * Bigger picture:
          * A chunked body could otherwise grow to the servlet ceiling of the largest override on any path.
@@ -227,16 +278,58 @@ class MultipartSizeLimitFilterUnitTest {
          * @throws Exception when the filter fails
          */
         @Test
-        @DisplayName("A chunked multipart body without a length answers 413 GEN_API_008")
-        void chunkedMultipartBody_isRefusedWith413() throws Exception {
+        @DisplayName("A chunked multipart body whose parts add up to one byte above 12 MiB is refused")
+        void chunkedMultipartAboveTheLimit_isRefusedWhenParsed() throws Exception {
+            // Arrange
+            MockHttpServletRequest request = declaring("POST", "/storage/attachments",
+                    "multipart/form-data; boundary=x", -1);
+            DeletablePart metadata = new DeletablePart("metadata", new byte[1]);
+            DeletablePart files = new DeletablePart("files", new byte[(int) MultipartSizeLimitFilter.DEFAULT_LIMIT_BYTES]);
+            request.addPart(metadata);
+            request.addPart(files);
+
             // Act
-            filter.doFilter(declaring("POST", "/documents/files", "multipart/form-data; boundary=x", -1),
-                    response, chain);
+            filter.doFilter(request, response, chain);
+            HttpServletRequest passed = (HttpServletRequest) chain.getRequest();
 
             // Assert
-            assertThat(chain.getRequest()).isNull();
-            assertThat(response.getStatus()).isEqualTo(413);
-            assertThat(response.getContentAsString()).contains("GEN_API_008");
+            assertThatThrownBy(() -> passed.getParts())
+                    .isInstanceOf(MaxUploadSizeExceededException.class);
+            assertThatThrownBy(() -> passed.getPart("files"))
+                    .isInstanceOf(MaxUploadSizeExceededException.class);
+            assertThat(metadata.deleted).isTrue();
+            assertThat(files.deleted).isTrue();
+        }
+
+        /**
+         * Purpose:
+         * Proves that a multipart body without a declared length passes when its parts add up to exactly
+         * the limit.
+         *
+         * Bigger picture:
+         * The limit is inclusive for a chunked body as well.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         * @throws Exception when the filter fails
+         */
+        @Test
+        @DisplayName("A chunked multipart body whose parts add up to exactly 12 MiB passes")
+        void chunkedMultipartAtTheLimit_passes() throws Exception {
+            // Arrange
+            MockHttpServletRequest request = declaring("POST", "/storage/attachments",
+                    "multipart/form-data; boundary=x", -1);
+            request.addPart(new MockPart("files", new byte[(int) MultipartSizeLimitFilter.DEFAULT_LIMIT_BYTES]));
+
+            // Act
+            filter.doFilter(request, response, chain);
+            HttpServletRequest passed = (HttpServletRequest) chain.getRequest();
+
+            // Assert
+            assertThat(passed.getParts()).hasSize(1);
+            assertThat(passed.getPart("files")).isNotNull();
         }
 
         /**

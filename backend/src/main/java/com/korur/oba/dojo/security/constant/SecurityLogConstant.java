@@ -69,5 +69,7 @@ public final class SecurityLogConstant {
 
     // --- Multipart size filter: method, path, declared length and limit; nothing of the body ---
     public static final String MULTIPART_TOO_LARGE = "Multipart body of {} {} refused: declared {} bytes, limit {} bytes";
+    public static final String MULTIPART_COUNTED_TOO_LARGE = "Multipart body of {} {} refused: counted {} bytes, limit {} bytes";
+    public static final String MULTIPART_PART_DELETE_FAILED = "Deleting a part of a refused multipart body failed: {} {}";
     public static final String MULTIPART_ERROR_WRITE_FAILED = "Writing the multipart size refusal failed: {} {}";
 }
