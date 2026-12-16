@@ -12,6 +12,8 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.support.AbstractSessionIT;
+import com.korur.oba.shrine.identity.enums.AgentFlow;
+import com.korur.oba.shrine.identity.enums.AgentProvider;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -34,6 +36,14 @@ class SessionLinkAndDeleteIT extends AbstractSessionIT {
         Person cy = signIn(tenant, "cy");
         Machine laptop = registerMachine(tenant, ada, "laptop");
         return new Setup(tenant, ada, cy, laptop, ingestSession(laptop, remote(), 3));
+    }
+
+    private String agentOwnedBy(Tenant tenant, Person owner) {
+        String agentId = createAgent(tenant, "agent " + uniqueSuffix(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC,
+                "KAZAN", "KAYA");
+        jdbcTemplate.update("UPDATE shrine.users SET agent_owner_user_id = ?::uuid WHERE id = ?::uuid",
+                owner.userId(), agentId);
+        return agentId;
     }
 
     private static String link(String kind, String reference) {
@@ -120,7 +130,7 @@ class SessionLinkAndDeleteIT extends AbstractSessionIT {
             Setup setup = newSetup();
 
             MvcResult first = addLink(setup, setup.ada(), link("KAZAN_TICKET", "SEN-42"));
-            MvcResult second = addLink(setup, setup.cy(), link("KAZAN_TICKET", "SEN-42"));
+            MvcResult second = addLink(setup, jwtOf(setup.tenant().admin().getUser()), link("KAZAN_TICKET", "SEN-42"));
 
             assertEquals(201, second.getResponse().getStatus());
             assertEquals(read(first, "$.data.id"), read(second, "$.data.id"));
@@ -205,12 +215,39 @@ class SessionLinkAndDeleteIT extends AbstractSessionIT {
         }
 
         @Test
-        void anyMemberOfTheOrganization_mayAddALink() throws Exception {
+        void sessionsUser_adminAndOwner_mayAddALink() throws Exception {
             Setup setup = newSetup();
 
-            assertEquals(201, addLink(setup, setup.cy(), link("KAZAN_TICKET", "SEN-1")).getResponse().getStatus());
-            assertEquals(201, addLink(setup, jwtOf(setup.tenant().member().getUser()),
+            assertEquals(201, addLink(setup, setup.ada(), link("KAZAN_TICKET", "SEN-1")).getResponse().getStatus());
+            assertEquals(201, addLink(setup, jwtOf(setup.tenant().admin().getUser()),
                     link("KAZAN_TICKET", "SEN-2")).getResponse().getStatus());
+            assertEquals(201, addLink(setup, jwtOf(setup.tenant().owner().getUser()),
+                    link("KAZAN_TICKET", "SEN-3")).getResponse().getStatus());
+        }
+
+        @Test
+        void anotherMember_answers404KAY_NF_001AndWritesNoLink() throws Exception {
+            Setup setup = newSetup();
+
+            MvcResult result = addLink(setup, setup.cy(), link("KAZAN_TICKET", "SEN-1"));
+
+            assertEquals(404, result.getResponse().getStatus());
+            assertEquals("KAY_NF_001", read(result, "$.error.code"));
+            assertEquals(setup.session(), read(result, "$.error.errorValues.sessionId"));
+            assertEquals(0L, linkRows(setup.session()));
+        }
+
+        @Test
+        void ownerOfTheSessionsAgent_mayAddALink() throws Exception {
+            Setup setup = newSetup();
+            Machine agentMachine = registerMachineForUser(setup.tenant(), agentOwnedBy(setup.tenant(), setup.cy()), "cloud");
+            String agentSession = ingestSession(agentMachine, remote(), 1);
+
+            MvcResult result = mockMvc.perform(in(setup.tenant(), post("/kaya/sessions/" + agentSession + "/links"),
+                    setup.cy().jwt(), link("KAZAN_TICKET", "SEN-5"))).andReturn();
+
+            assertEquals(201, result.getResponse().getStatus());
+            assertEquals(1L, linkRows(agentSession));
         }
 
         @Test
@@ -246,7 +283,7 @@ class SessionLinkAndDeleteIT extends AbstractSessionIT {
             String keep = read(addLink(setup, setup.ada(), link("KAZAN_TICKET", "SEN-1")), "$.data.id");
             String drop = read(addLink(setup, setup.ada(), link("PULL_REQUEST", PULL_REQUEST)), "$.data.id");
 
-            mockMvc.perform(in(setup.tenant(), delete("/kaya/sessions/" + setup.session() + "/links/" + drop), setup.cy().jwt(), null))
+            mockMvc.perform(in(setup.tenant(), delete("/kaya/sessions/" + setup.session() + "/links/" + drop), jwtOf(setup.tenant().admin().getUser()), null))
                     .andExpect(status().isOk());
 
             assertEquals(1L, linkRows(setup.session()));
@@ -265,6 +302,19 @@ class SessionLinkAndDeleteIT extends AbstractSessionIT {
                     .andExpect(status().isOk());
 
             assertEquals(0L, linkRows(session));
+        }
+
+        @Test
+        void anotherMember_answers404KAY_NF_001AndTheLinkStays() throws Exception {
+            Setup setup = newSetup();
+            String linkId = read(addLink(setup, setup.ada(), link("KAZAN_TICKET", "SEN-1")), "$.data.id");
+
+            mockMvc.perform(in(setup.tenant(), delete("/kaya/sessions/" + setup.session() + "/links/" + linkId), setup.cy().jwt(), null))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"))
+                    .andExpect(jsonPath("$.error.errorValues.sessionId").value(setup.session()));
+
+            assertEquals(1L, linkRows(setup.session()));
         }
 
         @Test
@@ -337,14 +387,38 @@ class SessionLinkAndDeleteIT extends AbstractSessionIT {
         }
 
         @Test
-        void otherMember_answers403AndTheSessionStays() throws Exception {
+        void otherMember_answers404KAY_NF_001AndTheSessionStays() throws Exception {
             Setup setup = newSetup();
 
             mockMvc.perform(in(setup.tenant(), delete("/kaya/sessions/" + setup.session()), setup.cy().jwt(), null))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"))
+                    .andExpect(jsonPath("$.error.errorValues.sessionId").value(setup.session()));
+
+            assertEquals(1L, sessionCount(setup.session()));
+        }
+
+        @Test
+        void organizationOwner_deletesAnotherUsersSession() throws Exception {
+            Setup setup = newSetup();
+
+            mockMvc.perform(in(setup.tenant(), delete("/kaya/sessions/" + setup.session()), jwtOf(setup.tenant().owner().getUser()), null))
+                    .andExpect(status().isOk());
+
+            assertEquals(0L, sessionCount(setup.session()));
+        }
+
+        @Test
+        void agentOwner_readsTheAgentsSessionButAnswers403OnDelete() throws Exception {
+            Setup setup = newSetup();
+            Machine agentMachine = registerMachineForUser(setup.tenant(), agentOwnedBy(setup.tenant(), setup.cy()), "cloud");
+            String agentSession = ingestSession(agentMachine, remote(), 1);
+
+            mockMvc.perform(in(setup.tenant(), delete("/kaya/sessions/" + agentSession), setup.cy().jwt(), null))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.error.code").value("GEN_SEC_003"));
 
-            assertEquals(1L, sessionCount(setup.session()));
+            assertEquals(1L, sessionCount(agentSession));
         }
 
         @Test
