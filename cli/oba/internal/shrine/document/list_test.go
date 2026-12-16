@@ -40,7 +40,7 @@ func TestPrintListMarksMissingValues(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
-	if len(lines) != 2 || !strings.Contains(lines[1], "NDA    NDA   NL        -         -             no     0     -        d1") {
+	if len(lines) != 2 || !strings.Contains(lines[1], "NDA    -     NDA   NL        -         -             -     -     no     0     -        d1") {
 		t.Errorf("out =\n%s", out.String())
 	}
 }
