@@ -13,7 +13,7 @@ import {
 const complete = {
   id: "a-1",
   version: 3,
-  ownerRole: "CTO",
+  owner: { id: "u-1", firstName: "Ada", lastName: "Lovelace" },
   confidentiality: "HIGH" as const,
   integrity: "HIGH" as const,
   availability: "LOW" as const,
@@ -21,7 +21,7 @@ const complete = {
 const bare = {
   id: "a-2",
   version: 0,
-  ownerRole: null,
+  owner: null,
   confidentiality: null,
   integrity: null,
   availability: null,
@@ -45,23 +45,22 @@ describe("asset review", () => {
     expect(isDiscoveredAsset({ source: "AZURE" })).toBe(true);
   });
 
-  test("owner role and levels are required once a selected asset lacks one", () => {
+  test("owner and levels are required once a selected asset lacks one", () => {
     expect(reviewLevelsRequired([complete])).toBe(false);
     expect(reviewLevelsRequired([complete, bare])).toBe(true);
     expect(reviewLevelsRequired([{ ...complete, integrity: null }])).toBe(true);
+    expect(reviewLevelsRequired([{ ...complete, owner: null }])).toBe(true);
   });
 
-  test("in scope without owner role or levels is refused only when they are required", () => {
+  test("in scope without owner or levels is refused only when they are required", () => {
     expect(parse({}, false).success).toBe(true);
     const result = parse({}, true);
     expect(result.success).toBe(false);
     const paths = result.error?.issues.map((issue) => issue.path[0]) ?? [];
-    expect(paths).toEqual(["ownerRole", "confidentiality", "integrity", "availability"]);
+    expect(paths).toEqual(["ownerId", "confidentiality", "integrity", "availability"]);
     expect(
-      parse(
-        { ownerRole: "CTO", confidentiality: "LOW", integrity: "LOW", availability: "LOW" },
-        true
-      ).success
+      parse({ ownerId: "u-1", confidentiality: "LOW", integrity: "LOW", availability: "LOW" }, true)
+        .success
     ).toBe(true);
   });
 
@@ -77,7 +76,7 @@ describe("asset review", () => {
   test("the body carries each asset's version and only the fields of the chosen status", () => {
     const values = {
       discoveryStatus: "IN_SCOPE" as const,
-      ownerRole: "Lead Engineer",
+      ownerId: "u-2",
       confidentiality: "HIGH" as const,
       integrity: "" as const,
       availability: "MEDIUM" as const,
@@ -90,7 +89,7 @@ describe("asset review", () => {
         { assetId: "a-2", version: 0 },
       ],
       discoveryStatus: "IN_SCOPE",
-      ownerRole: "Lead Engineer",
+      ownerId: "u-2",
       confidentiality: "HIGH",
       integrity: null,
       availability: "MEDIUM",
@@ -100,14 +99,14 @@ describe("asset review", () => {
     expect(
       assetReviewFormToRequest({ ...values, discoveryStatus: "LINKED" }, [complete])
     ).toMatchObject({
-      ownerRole: null,
+      ownerId: null,
       confidentiality: null,
       partOfAssetId: "p-1",
       reviewNote: null,
     });
     expect(
       assetReviewFormToRequest({ ...values, discoveryStatus: "IGNORED" }, [complete])
-    ).toMatchObject({ partOfAssetId: null, reviewNote: "left over", ownerRole: null });
+    ).toMatchObject({ partOfAssetId: null, reviewNote: "left over", ownerId: null });
   });
 });
 
@@ -125,7 +124,7 @@ describe("unlinkPartRequest", () => {
     expect(unlinkPartRequest({ id: "part-1", version: 4 })).toEqual({
       assets: [{ assetId: "part-1", version: 4 }],
       discoveryStatus: "NEW",
-      ownerRole: null,
+      ownerId: null,
       confidentiality: null,
       integrity: null,
       availability: null,

@@ -2327,6 +2327,7 @@
         "name": "Asset",
         "category": "Category",
         "owner": "Owner",
+        "position": "Position",
         "cia": "C · I · A",
         "criticality": "Criticality",
         "status": "Status",
@@ -2346,6 +2347,7 @@
         "clear": "Clear filters",
         "missingOnly": "Not seen any more",
         "stillSeen": "Still seen",
+        "owner": "Owner",
         "category": "Category",
         "status": "Status",
         "source": "Source",
@@ -2356,8 +2358,9 @@
       "fields": {
         "name": "Name",
         "category": "Category",
-        "ownerRole": "Owner",
-        "ownerRoleHint": "A role, not a person, such as CISO.",
+        "owner": "Owner",
+        "ownerHint": "The member who answers for this asset. Their position shows in the inventory.",
+        "ownerPlaceholder": "Choose a member",
         "location": "Location",
         "confidentiality": "Confidentiality",
         "integrity": "Integrity",
@@ -2410,13 +2413,14 @@
       },
       "errors": {
         "nameRequired": "Enter a name.",
-        "ownerRoleRequired": "Enter the owner role.",
+        "ownerRequired": "Choose the owner.",
         "retirementReasonRequired": "Say why the asset was retired.",
         "tooLong": "This text is too long.",
         "notAllowed": "Only organization admins can change this.",
         "invalid": "Some fields are not valid. Check them and try again.",
         "notFound": "This asset no longer exists.",
         "retirementInconsistent": "A retired asset needs a reason; an active asset has none.",
+        "ownerNotMember": "The owner must be a person who is an active member of this organization.",
         "hasRisks": "This asset can't be deleted while risks link to it: {keys}. Retire the asset instead.",
         "stale": "This asset was changed by someone else. The latest version is loaded; make your change again."
       },
@@ -2456,7 +2460,7 @@
         },
         "descriptions": {
           "NEW": "The review is undone: the part-of link and the reason are cleared. A key already handed out is kept.",
-          "IN_SCOPE": "Each find joins the inventory with the next key. It needs an owner role and confidentiality, integrity and availability.",
+          "IN_SCOPE": "Each find joins the inventory with the next key. It needs an owner and confidentiality, integrity and availability.",
           "LINKED": "Each find becomes part of a keyed, active asset of the inventory. It keeps syncing but gets no key and takes no risks.",
           "IGNORED": "Each find stays outside the ISMS scope. Say why, so the next reviewer knows."
         },
@@ -2479,7 +2483,8 @@
           "hasRisks": "Risks link to a selected asset. Move them to another asset first.",
           "notDiscovered": "A selected asset is no longer a find of this organization. The list is reloaded.",
           "parentNotFound": "The asset to link to no longer exists. The list is reloaded.",
-          "incomplete": "An asset in scope needs an owner role, confidentiality, integrity and availability.",
+          "incomplete": "An asset in scope needs an owner, confidentiality, integrity and availability.",
+          "ownerNotMember": "The owner must be a person who is an active member of this organization.",
           "parentInvalid": "Link to a keyed, active asset that is not itself part of another asset.",
           "notAllowed": "Only organization admins can review finds.",
           "invalid": "Some fields are not valid. Check them and try again."

@@ -12,16 +12,17 @@ import {
   riskFormToUpdateRequest,
 } from "../lib/register-forms";
 import { pullRequestIdFromInput } from "../lib/evidence-source";
+import { makeAsset } from "../testing/make-asset";
 import {
   createAssetFormSchema,
   createEvidenceFormSchema,
   createRiskFormSchema,
+  assetCreateRequestSchema,
   assetUpdateRequestSchema,
   evidenceUpdateRequestSchema,
   riskCreateRequestSchema,
   riskUpdateRequestSchema,
   RISK_LINKS_MAX,
-  type AssetListResponse,
   type EvidenceDetailResponse,
   type RiskFormInput,
 } from ".";
@@ -155,7 +156,7 @@ describe("risk form", () => {
 
 describe("asset form", () => {
   const schema = createAssetFormSchema(t);
-  const base = { ...assetFormDefaults(), name: "GitHub organization", ownerRole: "CISO" };
+  const base = { ...assetFormDefaults(), name: "GitHub organization", ownerId: OWNER_ID };
 
   test("accepts an active asset", () => {
     expect(schema.safeParse(base).success).toBe(true);
@@ -169,51 +170,7 @@ describe("asset form", () => {
   });
 
   test("the retire defaults keep the asset and set it to retired with the reason left to add", () => {
-    const asset: AssetListResponse = {
-      id: "asset-1",
-      key: "KAST-07",
-      number: 7,
-      name: "Domain names",
-      category: "INFRASTRUCTURE",
-      ownerRole: "CTO",
-      location: "Cloudflare",
-      confidentiality: "LOW",
-      integrity: "HIGH",
-      availability: "HIGH",
-      criticality: "HIGH",
-      description: null,
-      status: "ACTIVE",
-      retirementReason: null,
-      risks: [],
-      controls: [],
-      source: "MANUAL",
-      discoveryStatus: null,
-      resourceType: null,
-      externalId: null,
-      resourceName: null,
-      subscriptionId: null,
-      resourceGroup: null,
-      region: null,
-      tags: null,
-      detail: null,
-      firstSeenAt: null,
-      lastSeenAt: null,
-      partOf: null,
-      missing: false,
-      partCount: 0,
-      missingPartCount: 0,
-      reviewNote: null,
-      reviewedAt: null,
-      reviewedById: null,
-      reviewedByFirstName: null,
-      reviewedByLastName: null,
-      updatedById: null,
-      updatedByFirstName: null,
-      updatedByLastName: null,
-      version: 0,
-      createdAt: "2026-11-25T08:30:00Z",
-      updatedAt: "2026-11-25T08:30:00Z",
-    };
+    const asset = makeAsset();
     const values = assetRetireDefaults(asset);
     expect(values).toEqual({ ...assetFormDefaults(asset), status: "RETIRED" });
     expect(issuesOf(schema.safeParse(values))).toContain(
@@ -221,14 +178,28 @@ describe("asset form", () => {
     );
   });
 
-  test("requires a name and an owner role", () => {
-    const result = schema.safeParse({ ...base, name: " ", ownerRole: "" });
+  test("requires a name and an owner", () => {
+    expect(assetFormDefaults().ownerId).toBe("");
+    const result = schema.safeParse({ ...base, name: " ", ownerId: "" });
     expect(issuesOf(result)).toEqual(
       expect.arrayContaining([
         "name:assets.errors.nameRequired",
-        "ownerRole:assets.errors.ownerRoleRequired",
+        "ownerId:assets.errors.ownerRequired",
       ])
     );
+  });
+
+  test("an edit starts from the saved owner, and an asset without one starts empty", () => {
+    const asset = makeAsset();
+    expect(assetFormDefaults(asset).ownerId).toBe(asset.owner?.id ?? "missing");
+    expect(assetFormDefaults(makeAsset({ owner: null, ownerPositions: [] })).ownerId).toBe("");
+  });
+
+  test("the body names the owner by user id, which the request requires", () => {
+    const request = assetFormToRequest(schema.parse(base));
+    expect(request.ownerId).toBe(OWNER_ID);
+    expect(Object.keys(request)).not.toContain("ownerRole");
+    expect(assetCreateRequestSchema.safeParse({ ...request, ownerId: "CISO" }).success).toBe(false);
   });
 });
 
@@ -362,7 +333,7 @@ describe("evidence form", () => {
 
 describe("register version", () => {
   const asset = assetFormToRequest(
-    createAssetFormSchema(t).parse({ ...assetFormDefaults(), name: "Vault", ownerRole: "CTO" })
+    createAssetFormSchema(t).parse({ ...assetFormDefaults(), name: "Vault", ownerId: OWNER_ID })
   );
   const risk = riskFormToRequest(createRiskFormSchema(t, TODAY).parse(riskForm()));
   const evidence = evidenceFormToRequest(
@@ -385,7 +356,7 @@ describe("register version", () => {
     const values = createAssetFormSchema(t).parse({
       ...assetFormDefaults(),
       name: "Vault",
-      ownerRole: "CTO",
+      ownerId: OWNER_ID,
     });
     expect(assetFormToUpdateRequest(values, 0)).toEqual({ ...asset, version: 0 });
     expect(riskFormToUpdateRequest(createRiskFormSchema(t, TODAY).parse(riskForm()), 0)).toEqual({

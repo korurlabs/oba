@@ -2327,6 +2327,7 @@
         "name": "Varlık",
         "category": "Kategori",
         "owner": "Sahip",
+        "position": "Pozisyon",
         "cia": "G · B · E",
         "criticality": "Kritiklik",
         "status": "Durum",
@@ -2346,6 +2347,7 @@
         "clear": "Filtreleri temizle",
         "missingOnly": "Artık görülmüyor",
         "stillSeen": "Hâlâ görülüyor",
+        "owner": "Sahip",
         "category": "Kategori",
         "status": "Durum",
         "source": "Kaynak",
@@ -2356,8 +2358,9 @@
       "fields": {
         "name": "Ad",
         "category": "Kategori",
-        "ownerRole": "Sahip",
-        "ownerRoleHint": "Bir kişi değil, bir rol; örneğin CISO.",
+        "owner": "Sahip",
+        "ownerHint": "Bu varlıktan sorumlu üye. Pozisyonu envanterde gösterilir.",
+        "ownerPlaceholder": "Bir üye seçin",
         "location": "Konum",
         "confidentiality": "Gizlilik",
         "integrity": "Bütünlük",
@@ -2410,13 +2413,14 @@
       },
       "errors": {
         "nameRequired": "Bir ad girin.",
-        "ownerRoleRequired": "Sahip rolünü girin.",
+        "ownerRequired": "Sahibi seçin.",
         "retirementReasonRequired": "Varlığın neden kaldırıldığını yazın.",
         "tooLong": "Bu metin çok uzun.",
         "notAllowed": "Bunu yalnızca kuruluş yöneticileri değiştirebilir.",
         "invalid": "Bazı alanlar geçerli değil. Kontrol edip yeniden deneyin.",
         "notFound": "Bu varlık artık yok.",
         "retirementInconsistent": "Emekliye ayrılan bir varlığın gerekçesi olmalı; aktif bir varlığın gerekçesi olmaz.",
+        "ownerNotMember": "Sahip bu kuruluşun aktif üyesi olan bir kişi olmalıdır.",
         "hasRisks": "Bu varlığa bağlı riskler varken silinemez: {keys}. Bunun yerine varlığı kullanımdan kaldırın.",
         "stale": "Bu varlık başka biri tarafından değiştirildi. En son sürüm yüklendi; değişikliğinizi yeniden yapın."
       },
@@ -2456,7 +2460,7 @@
         },
         "descriptions": {
           "NEW": "İnceleme geri alınır: bağlantı ve gerekçe silinir. Daha önce verilen anahtar korunur.",
-          "IN_SCOPE": "Her bulgu bir sonraki anahtarla envantere girer. Sahip rolü ile gizlilik, bütünlük ve erişilebilirlik gerekir.",
+          "IN_SCOPE": "Her bulgu bir sonraki anahtarla envantere girer. Sahip ile gizlilik, bütünlük ve erişilebilirlik gerekir.",
           "LINKED": "Her bulgu anahtarlı, etkin bir varlığın parçası olur. Senkronize olmaya devam eder ama anahtar almaz ve risk taşımaz.",
           "IGNORED": "Her bulgu ISMS kapsamı dışında kalır. Sonraki inceleyen bilsin diye gerekçeyi yazın."
         },
@@ -2479,7 +2483,8 @@
           "hasRisks": "Seçilen bir varlığa bağlı riskler var. Önce onları başka bir varlığa taşıyın.",
           "notDiscovered": "Seçilen bir varlık artık bu kuruluşun bir bulgusu değil. Liste yeniden yükleniyor.",
           "parentNotFound": "Bağlanacak varlık artık yok. Liste yeniden yükleniyor.",
-          "incomplete": "Kapsamdaki bir varlık için sahip rolü, gizlilik, bütünlük ve erişilebilirlik gerekir.",
+          "incomplete": "Kapsamdaki bir varlık için sahip, gizlilik, bütünlük ve erişilebilirlik gerekir.",
+          "ownerNotMember": "Sahip bu kuruluşun aktif üyesi olan bir kişi olmalıdır.",
           "parentInvalid": "Kendisi başka bir varlığın parçası olmayan, anahtarlı ve etkin bir varlığa bağlayın.",
           "notAllowed": "Bulguları yalnızca kuruluş yöneticileri inceleyebilir.",
           "invalid": "Bazı alanlar geçerli değil. Kontrol edip yeniden deneyin."

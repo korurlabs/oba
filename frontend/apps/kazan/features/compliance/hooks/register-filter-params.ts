@@ -84,6 +84,7 @@ const sortDirection = (fallback: SortDirection) =>
  * `amount` holds the rows per page. `tab` chooses the inventory or the finds
  * to review; `discoveryStatus` narrows the finds, which are new by default,
  * and `missing` to the finds their source no longer returns, or the others.
+ * `owner` keeps the inventory assets a member owns, by user id.
  */
 export const assetFilterParams = {
   tab: parseAsStringEnum<AssetTab>([...ASSET_TABS]).withDefault(AssetTab.inventory),
@@ -96,6 +97,7 @@ export const assetFilterParams = {
   discoveryStatus: parseAsStringEnum<AssetDiscoveryStatus>([...ASSET_DISCOVERY_STATUSES]),
   resourceType: parseAsStringEnum<AssetResourceType>([...ASSET_RESOURCE_TYPES]),
   missing: parseAsBoolean,
+  owner: parseAsId,
   sortBy: parseAsStringEnum<AssetSortBy>([...ASSET_SORT_BY]).withDefault("key"),
   sortDirection: sortDirection("asc"),
 };
@@ -179,6 +181,7 @@ export function toAssetListParams(filters: AssetFilterParams): AssetListParams {
   params.inventory = true;
   if (filters.category) params.category = filters.category;
   if (filters.status) params.status = filters.status;
+  if (filters.owner) params.ownerId = filters.owner;
   return params;
 }
 
