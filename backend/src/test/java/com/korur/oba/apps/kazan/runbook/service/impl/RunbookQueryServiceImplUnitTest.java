@@ -20,6 +20,7 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -27,6 +28,14 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetQueryService;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
 import com.korur.oba.apps.kazan.runbook.dto.response.RunbookDetailResponse;
 import com.korur.oba.apps.kazan.runbook.entity.Runbook;
 import com.korur.oba.apps.kazan.runbook.mapper.RunbookMapperImpl;
@@ -68,6 +77,14 @@ class RunbookQueryServiceImplUnitTest {
     @Mock
     private UserQueryService userQueryService;
 
+    // Answers which controls are controls of the organization, and their summaries.
+    @Mock
+    private ComplianceControlQueryService controlQueryService;
+
+    // Answers which assets may be linked, and their summaries.
+    @Mock
+    private ComplianceAssetQueryService assetQueryService;
+
     // Takes the logs, which the tests do not check.
     @Mock
     private LoggingService loggingService;
@@ -79,7 +96,8 @@ class RunbookQueryServiceImplUnitTest {
     void setUp() {
         RunbookValidator validator = new RunbookValidator(runbookRepository, loggingService);
         service = new RunbookQueryServiceImpl(runbookRepository, new RunbookMapperImpl(),
-                validator, userQueryService, new SortResolver(loggingService), loggingService);
+                validator, userQueryService, controlQueryService, assetQueryService, new SortResolver(loggingService),
+                loggingService);
     }
 
     @Nested
@@ -248,6 +266,46 @@ class RunbookQueryServiceImplUnitTest {
             assertThat(detail.updatedByFirstName()).isNull();
             assertThat(detail.updatedByLastName()).isNull();
             verify(userQueryService, never()).getUserEntitiesByIds(anyList());
+        }
+
+        /**
+         * The detail shows the linked controls and assets as the compliance domain summarises them.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-17
+         * @updated 2026-12-17
+         */
+        @Test
+        @DisplayName("The detail shows the controls the runbook implements and the assets it acts on, "
+                + "each read in one call")
+        void linkedControlsAndAssets_areShownFromOneReadEach() {
+            // Arrange: the runbook links one control and one asset, and the compliance domain summarises them.
+            ComplianceControl control = ComplianceControl.builder().id(UUID.randomUUID()).build();
+            ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).build();
+            Runbook runbook = Runbook.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                    .key("KRBK-01").title("Restore").build();
+            runbook.getControls().add(control);
+            runbook.getAssets().add(asset);
+            ComplianceRequirementControlResponse controlSummary = new ComplianceRequirementControlResponse(
+                    control.getId(), "KCTL-13", "Immutable backups", ComplianceControlOutcome.PASS);
+            ComplianceAssetSummaryResponse assetSummary = new ComplianceAssetSummaryResponse(asset.getId(),
+                    "KAST-03", "Production database", ComplianceAssetLevel.HIGH);
+            Map<UUID, ComplianceRequirementControlResponse> controlSummaries = new LinkedHashMap<>();
+            controlSummaries.put(control.getId(), controlSummary);
+            Map<UUID, ComplianceAssetSummaryResponse> assetSummaries = new LinkedHashMap<>();
+            assetSummaries.put(asset.getId(), assetSummary);
+            when(controlQueryService.getSummariesByIds(organizationId, List.of(control.getId())))
+                    .thenReturn(controlSummaries);
+            when(assetQueryService.getAssetSummariesByIds(organizationId, List.of(asset.getId())))
+                    .thenReturn(assetSummaries);
+
+            // Act: the detail is built.
+            RunbookDetailResponse detail = service.toDetailResponse(runbook);
+
+            // Assert: the control and the asset are shown with their key and name.
+            assertThat(detail.controls()).containsExactly(controlSummary);
+            assertThat(detail.assets()).containsExactly(assetSummary);
         }
     }
 }

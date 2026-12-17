@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 // 4. Internal
 
@@ -82,7 +83,7 @@ class RunbookCreateRequestValidationUnitTest {
     void titleAndOneStep_isAccepted() {
         // Arrange: the smallest complete runbook.
         RunbookCreateRequest request = new RunbookCreateRequest("Ransomware", null,
-                stepsOfCount(1));
+                stepsOfCount(1), new ArrayList<>(), new ArrayList<>());
 
         // Act: the request is checked.
         Set<String> fields = refusedFields(request);
@@ -95,7 +96,8 @@ class RunbookCreateRequestValidationUnitTest {
     @DisplayName("A blank title is refused")
     void blankTitle_isRefused() {
         // Arrange: the title is only spaces.
-        RunbookCreateRequest request = new RunbookCreateRequest("   ", null, stepsOfCount(1));
+        RunbookCreateRequest request = new RunbookCreateRequest("   ", null, stepsOfCount(1),
+                new ArrayList<>(), new ArrayList<>());
 
         // Act: the request is checked.
         Set<String> fields = refusedFields(request);
@@ -109,7 +111,7 @@ class RunbookCreateRequestValidationUnitTest {
     void noSteps_isRefused() {
         // Arrange: an empty step list.
         RunbookCreateRequest request = new RunbookCreateRequest("Ransomware", null,
-                new ArrayList<>());
+                new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
 
         // Act: the request is checked.
         Set<String> fields = refusedFields(request);
@@ -122,7 +124,8 @@ class RunbookCreateRequestValidationUnitTest {
     @DisplayName("A missing step list is refused")
     void missingSteps_isRefused() {
         // Arrange: the steps are not sent.
-        RunbookCreateRequest request = new RunbookCreateRequest("Ransomware", null, null);
+        RunbookCreateRequest request = new RunbookCreateRequest("Ransomware", null, null,
+                new ArrayList<>(), new ArrayList<>());
 
         // Act: the request is checked.
         Set<String> fields = refusedFields(request);
@@ -136,9 +139,9 @@ class RunbookCreateRequestValidationUnitTest {
     void fiftyOneSteps_isRefused() {
         // Arrange: one request at the limit and one past it.
         RunbookCreateRequest atTheLimit = new RunbookCreateRequest("Ransomware", null,
-                stepsOfCount(50));
+                stepsOfCount(50), new ArrayList<>(), new ArrayList<>());
         RunbookCreateRequest pastTheLimit = new RunbookCreateRequest("Ransomware", null,
-                stepsOfCount(51));
+                stepsOfCount(51), new ArrayList<>(), new ArrayList<>());
 
         // Act: both requests are checked.
         Set<String> fieldsAtTheLimit = refusedFields(atTheLimit);
@@ -155,7 +158,8 @@ class RunbookCreateRequestValidationUnitTest {
         // Arrange: a step with blank required texts.
         List<RunbookStepRequest> steps = new ArrayList<>();
         steps.add(new RunbookStepRequest(" ", "", null, null));
-        RunbookCreateRequest request = new RunbookCreateRequest("Ransomware", null, steps);
+        RunbookCreateRequest request = new RunbookCreateRequest("Ransomware", null, steps,
+                new ArrayList<>(), new ArrayList<>());
 
         // Act: the request is checked.
         Set<String> fields = refusedFields(request);
@@ -171,7 +175,8 @@ class RunbookCreateRequestValidationUnitTest {
         // Arrange: a step whose command is only spaces.
         List<RunbookStepRequest> steps = new ArrayList<>();
         steps.add(new RunbookStepRequest("Isolate", "Cut the host off", "   ", "Host offline"));
-        RunbookCreateRequest request = new RunbookCreateRequest("Ransomware", null, steps);
+        RunbookCreateRequest request = new RunbookCreateRequest("Ransomware", null, steps,
+                new ArrayList<>(), new ArrayList<>());
 
         // Act: the request is checked.
         Set<String> fields = refusedFields(request);
@@ -186,12 +191,84 @@ class RunbookCreateRequestValidationUnitTest {
         // Arrange: the step list holds a null.
         List<RunbookStepRequest> steps = new ArrayList<>();
         steps.add(null);
-        RunbookCreateRequest request = new RunbookCreateRequest("Ransomware", null, steps);
+        RunbookCreateRequest request = new RunbookCreateRequest("Ransomware", null, steps,
+                new ArrayList<>(), new ArrayList<>());
 
         // Act: the request is checked.
         Set<String> fields = refusedFields(request);
 
         // Assert: the entry is refused.
         assertThat(fields).containsExactly("steps[0].<list element>");
+    }
+
+    /**
+     * A missing control list is refused: an empty list is how a client links none.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-17
+     * @updated 2026-12-17
+     */
+    @Test
+    @DisplayName("A missing control list or asset list is refused")
+    void missingLinkLists_areRefused() {
+        // Arrange: neither list is sent.
+        RunbookCreateRequest request = new RunbookCreateRequest("Ransomware", null, stepsOfCount(1), null, null);
+
+        // Act: the request is checked.
+        Set<String> fields = refusedFields(request);
+
+        // Assert: both lists are refused.
+        assertThat(fields).containsExactlyInAnyOrder("controlIds", "assetIds");
+    }
+
+    /**
+     * More than fifty controls or assets are refused, which bounds the link check to one small query each.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-17
+     * @updated 2026-12-17
+     */
+    @Test
+    @DisplayName("Fifty-one controls or fifty-one assets are refused")
+    void fiftyOneLinks_areRefused() {
+        // Arrange: both lists hold one ID over the limit.
+        List<UUID> tooManyIds = new ArrayList<>();
+        for (int index = 0; index < 51; index++) {
+            tooManyIds.add(UUID.randomUUID());
+        }
+        RunbookCreateRequest request = new RunbookCreateRequest("Ransomware", null, stepsOfCount(1), tooManyIds,
+                tooManyIds);
+
+        // Act: the request is checked.
+        Set<String> fields = refusedFields(request);
+
+        // Assert: both lists are refused.
+        assertThat(fields).containsExactlyInAnyOrder("controlIds", "assetIds");
+    }
+
+    /**
+     * A null ID inside a list is refused on its element.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-17
+     * @updated 2026-12-17
+     */
+    @Test
+    @DisplayName("A null control ID or asset ID is refused")
+    void nullLinkId_isRefused() {
+        // Arrange: each list holds one null ID.
+        List<UUID> idsWithNull = new ArrayList<>();
+        idsWithNull.add(null);
+        RunbookCreateRequest request = new RunbookCreateRequest("Ransomware", null, stepsOfCount(1), idsWithNull,
+                idsWithNull);
+
+        // Act: the request is checked.
+        Set<String> fields = refusedFields(request);
+
+        // Assert: both elements are refused.
+        assertThat(fields).containsExactlyInAnyOrder("controlIds[0].<list element>", "assetIds[0].<list element>");
     }
 }

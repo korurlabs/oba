@@ -192,6 +192,12 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // ISO/IEC 27001 A.5.9: the owner of an asset is accountable for its protection, so it is a person who is a member of the organization, never an agent; errorValues ownerId names the user.
     VAL_COMPLIANCE_ASSET_OWNER_NOT_MEMBER("KAZ_VAL_105", "The asset owner must be a person who is an active member of this organization.", ExceptionCategory.VAL),
 
+    // A runbook implements only controls of its own organization, so a procedure never points at a foreign control; errorValues controlIds names the refused IDs.
+    VAL_RUNBOOK_CONTROL_NOT_FOUND("KAZ_VAL_106", "Every control must be a control of this organization.", ExceptionCategory.VAL),
+
+    // A runbook acts only on active inventory assets of its own organization, so an auditor finds every system a procedure touches in the inventory; errorValues assetIds names the refused IDs.
+    VAL_RUNBOOK_ASSET_NOT_LINKABLE("KAZ_VAL_107", "Link only active inventory assets of this organization.", ExceptionCategory.VAL),
+
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),
     NOT_BOARD_MEMBER_FOUND("KAZ_NOT_002", "Board member not found.", ExceptionCategory.NOT),
