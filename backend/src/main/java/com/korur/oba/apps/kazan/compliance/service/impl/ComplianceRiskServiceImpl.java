@@ -10,7 +10,7 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -20,6 +20,8 @@ import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceRis
 
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskConstant;
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceLinkReplacementInternal;
+import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceRiskAssessmentInternal;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskApprovalCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskReviewCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskUpdateRequest;
@@ -43,7 +45,6 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.util.TextUtil;
 import com.korur.oba.shrine.identity.entity.User;
-import com.korur.oba.shrine.identity.mapper.UserFullNameMapper;
 import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
 import com.korur.oba.shrine.keysequence.service.KeySequenceQueryService;
 import com.korur.oba.shrine.keysequence.service.KeySequenceService;
@@ -109,7 +110,8 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      * Creates a risk of the organization on its assets, with the next key of its risk counter.
      *
      * Step 1 - Validate the assessment and the assets:
-     * The request is mapped to a new risk, whose approval and acceptance are checked.
+     * The request is mapped to a new risk, which starts as a DRAFT, since only its owner approves it, and whose owner
+     * and acceptance are checked.
      * One {@link ComplianceRiskMapperHelper#replaceAssets} call links the requested
      * assets, and every asset ID must name an asset of the organization. All of this
      * happens before any number is taken, so a refused request never uses up a number.
@@ -146,9 +148,10 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_CREATING, user.getId(), organizationId);
 
         // 1. Validate the assessment and the assets
-        // Copy the request onto a new risk, clean its texts and refuse an outside owner or an inconsistent approval or
-        // acceptance.
+        // Copy the request onto a new risk, clean its texts and refuse an outside owner or an acceptance without its
+        // justification. A new risk waits for its owner's approval.
         ComplianceRisk risk = riskMapper.toEntity(request);
+        risk.setApproval(ComplianceRiskApproval.DRAFT);
         normalizeTexts(risk);
         validateAssessment(organizationId, risk);
         // Link the assets of the organization before a number is taken, so a refused request uses none.
@@ -192,9 +195,13 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      * change of the fields or the links.
      *
      * Step 2 - Copy the fields and check the assessment:
-     * {@link ComplianceRiskMapper#updateEntity} copies the client's fields, and the approval
-     * and acceptance are checked on the result, so an approved risk always names its date
-     * and approvers and an accepted one its justification.
+     * {@link ComplianceRiskMapper#updateEntity} copies the client's fields, and the owner
+     * and acceptance are checked on the result, so an accepted risk always names its
+     * justification. The approval is never copied from a client: only the owner approves.
+     * When the risk was APPROVED and the likelihood, impact, treatment, treatment plan, residual
+     * level or owner changed, the owner approved something else, so the risk goes back to
+     * IN_REVIEW and keeps its approval day and approver as the last approval of record. Other
+     * edits (title, description, category, acceptance justification, status, links) keep the approval.
      *
      * Step 3 - Replace the three link sets:
      * One {@link ComplianceRiskMapperHelper} call per list makes each set exactly the
@@ -212,7 +219,7 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-09
+     * @updated 2026-12-17
      * @param user           the admin who saves
      * @param organizationId the organization of the request
      * @param riskId         the risk
@@ -236,10 +243,14 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
         riskValidator.ensureVersion(organizationId, risk, request.version());
 
         // 2. Copy the fields and check the assessment
-        // Copy the new fields, clean the texts and refuse an outside owner or an inconsistent approval or acceptance.
+        // Keep what the owner approved, so a change of it can be told from an edit of the description.
+        ComplianceRiskAssessmentInternal approvedAssessment = ComplianceRiskAssessmentInternal.of(risk);
+        // Copy the new fields, clean the texts and refuse an outside owner or an acceptance without its justification.
         riskMapper.updateEntity(risk, request);
         normalizeTexts(risk);
         validateAssessment(organizationId, risk);
+        // An approved risk whose assessment changed goes back to its owner, keeping the day and approver of record.
+        resetApprovalOnAssessmentChange(organizationId, risk, approvedAssessment);
 
         // 3. Replace the three link sets
         // Make the assets, controls and vulnerabilities match the request, each within the organization.
@@ -276,9 +287,8 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      * The review is stored with the organization, the risk, the stripped note, the creator and the reviewer ids.
      *
      * Step 3 - Apply the review to the risk:
-     * The risk takes the review day as its last review and the planned day as its next one. An APPROVED or
-     * RESIDUAL_ACCEPTED review approves the risk on the review day, with the reviewers' full names joined by " and "
-     * as approvers, cut to the column; CHANGED and NO_CHANGE keep the approval as it is.
+     * The risk takes the review day as its last review and the planned day as its next one. The review is CHANGED
+     * or NO_CHANGE, as the validator ensures, so the approval stays as it is: only the risk owner approves a risk.
      *
      * Step 4 - Save, log and return the risk:
      * The caller and the time are recorded as the last change, which always writes the risk row, so the version is
@@ -318,9 +328,9 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
         review = reviewRepository.save(review);
 
         // 3. Apply the review to the risk
-        // The approvers text a review that approves the risk records.
-        String approvers = buildApprovers(reviewers);
-        applyReview(risk, review, approvers);
+        // A reassessment moves the review dates and leaves the approval to the owner.
+        risk.setLastReviewedOn(review.getReviewedOn());
+        risk.setNextReviewOn(review.getNextReviewOn());
 
         // 4. Save, log and return the risk
         // Store the editor and the time of this review; the new time always writes the row, so the version is
@@ -332,6 +342,79 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_REVIEWED, riskId, organizationId, review.getId(),
                 review.getOutcome(), reviewers.size(), risk.getApproval(), risk.getNextReviewOn());
         // Answer with the new version, the review dates and the history, so the screen needs no second read.
+        return riskQueryService.toDetailResponse(organizationId, risk);
+    }
+
+    /**
+     * Records the risk owner's approval of a risk of the organization.
+     *
+     * Step 1 - Load the risk and check the approval:
+     * A risk of another organization or a deleted one answers 404. One
+     * {@link ComplianceRiskValidator#ensureApprovalIsValid} call checks the version, that the caller owns the risk,
+     * that the owner is no internal auditor and the next review day, and returns today on the business calendar. The
+     * risk is read under a row lock, so a second approval or an edit sent with the same version waits and is then
+     * refused with 409.
+     *
+     * Step 2 - Store the approval in the review history:
+     * An APPROVED review dated today, written by the owner, with the owner as its only reviewer and the stripped note
+     * or a default one, so the history shows every approval with its day and its approver.
+     *
+     * Step 3 - Approve the risk:
+     * The risk is APPROVED today by the owner, and its last and next review days follow the approval. Approving an
+     * APPROVED risk again is the periodic re-approval ISO/IEC 27001 8.2 asks for, so it is allowed.
+     *
+     * Step 4 - Save, log and return the risk:
+     * The owner and the time are recorded as the last change, so the version is raised exactly once. The answer
+     * carries the new version and the review history.
+     *
+     * @docType GUIDE
+     * @author Merthan Tukus
+     * @since 2026-12-17
+     * @updated 2026-12-17
+     * @param user           the member who owns and approves the risk
+     * @param organizationId the organization of the request
+     * @param riskId         the risk
+     * @param request        the next review, the note and the risk version the approval is based on
+     * @return the approved risk
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException if the risk changed since
+     *         the client read it
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException if the caller does not own the risk
+     */
+    @Override
+    @Transactional
+    public ComplianceRiskDetailResponse approveRisk(User user, UUID organizationId, UUID riskId,
+                                                    ComplianceRiskApprovalCreateRequest request) {
+        // Record who starts to approve which risk.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_APPROVING, riskId, user.getId(), organizationId);
+
+        // 1. Lock the risk and check the approval
+        // Lock the live risk of this organization, so another organization's risk reads as missing and a second
+        // write based on the same version waits for this one.
+        ComplianceRisk risk = riskValidator.ensureRiskExistsForUpdate(organizationId, riskId);
+        // Refuse a stale version, a caller who is not the owner, an owner who audits, or a next review out of range.
+        LocalDate approvedOn = riskValidator.ensureApprovalIsValid(organizationId, risk, request, user);
+
+        // 2. Store the approval in the review history
+        ComplianceRiskReview review = reviewRepository.save(buildOwnerApproval(user, organizationId, risk,
+                approvedOn, request));
+
+        // 3. Approve the risk
+        risk.setApproval(ComplianceRiskApproval.APPROVED);
+        risk.setApprovedOn(approvedOn);
+        risk.setApprovedById(user.getId());
+        risk.setLastReviewedOn(approvedOn);
+        risk.setNextReviewOn(request.nextReviewOn());
+
+        // 4. Save, log and return the risk
+        // Store the owner and the time of this approval; the new time always writes the row, so the version is
+        // raised exactly once.
+        risk.setUpdatedById(user.getId());
+        risk.setUpdatedAt(Instant.now(clock));
+        risk = riskRepository.saveAndFlush(risk);
+        // Record the approval, its review and the next review it planned.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_APPROVED, riskId, organizationId, review.getId(),
+                approvedOn, risk.getNextReviewOn());
+        // Answer with the new version, the approval and the history, so the screen needs no second read.
         return riskQueryService.toDetailResponse(organizationId, risk);
     }
 
@@ -368,8 +451,8 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
 
     /**
      * Purpose:
-     * Checks the owner, its independence from the internal audit, the approval and the acceptance of a risk whose
-     * fields the request has just set.
+     * Checks the owner, its independence from the internal audit and the acceptance of a risk whose fields the
+     * request has just set.
      *
      * Bigger picture:
      * Runs on the mapped entity rather than the request, so a create and an update are
@@ -387,15 +470,14 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
         riskValidator.ensureOwnerIsMember(organizationId, risk.getOwnerId());
         // An internal auditor stays impartial towards the risks the audit covers, so it owns none.
         riskValidator.ensureOwnerIsNotInternalAuditor(organizationId, risk.getOwnerId());
-        // An approval needs its date and approver; an accepted risk needs its justification.
-        riskValidator.validateApproval(risk.getApproval(), risk.getApprovedOn(), risk.getApprovedBy());
+        // An accepted risk needs its justification.
         riskValidator.validateAcceptance(risk.getTreatment(), risk.getAcceptanceJustification());
     }
 
     /**
      * Purpose:
      * Normalises the texts the mapper copied onto a risk as sent: strips the required
-     * text (title) and stores a blank optional text (category, description, treatmentPlan, approvedBy, acceptanceJustification) as null, stripping the others.
+     * text (title) and stores a blank optional text (category, description, treatmentPlan, acceptanceJustification) as null, stripping the others.
      *
      * Bigger picture:
      * Runs right after the mapper on a create and an update, before any check reads the
@@ -416,7 +498,6 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
         risk.setCategory(TextUtil.blankToNull(risk.getCategory()));
         risk.setDescription(TextUtil.blankToNull(risk.getDescription()));
         risk.setTreatmentPlan(TextUtil.blankToNull(risk.getTreatmentPlan()));
-        risk.setApprovedBy(TextUtil.blankToNull(risk.getApprovedBy()));
         risk.setAcceptanceJustification(TextUtil.blankToNull(risk.getAcceptanceJustification()));
     }
 
@@ -452,59 +533,73 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
 
     /**
      * Purpose:
-     * Builds the approvers text of a review that approves a risk: the reviewers' full names joined by " and ", cut
-     * to the length of the risk's approvers column.
+     * Moves an APPROVED risk back to IN_REVIEW when an edit changed what its owner approved.
      *
      * Bigger picture:
-     * The approvers of a risk are free text, so an approval set by a review reads like one typed by hand. A user
-     * without a name in the profile appears by email, as everywhere else on the platform.
+     * ISO/IEC 27001 6.1.3 f): the owner approved one rating, treatment, treatment plan and residual level, as the
+     * owner of record. A change to any of them, or a new owner, is a new assessment the owner has not approved, so
+     * the register must not keep showing it as approved. The day and approver stay as the last approval of record.
      *
      * @docType STANDARD
      * @author Merthan Tukus
-     * @since 2026-12-09
-     * @updated 2026-12-09
-     * @param reviewers the reviewers, never empty
-     * @return the approvers text, at most the column length
+     * @since 2026-12-17
+     * @updated 2026-12-17
+     * @param organizationId the organization of the request
+     * @param risk the risk with the request's fields, changed in place
+     * @param approvedAssessment the assessment the risk had before the edit
      */
-    private static String buildApprovers(List<User> reviewers) {
-        List<String> names = new ArrayList<>();
-        // Name every reviewer the way the platform labels a user.
-        for (User reviewer : reviewers) {
-            names.add(UserFullNameMapper.toUserFullName(reviewer));
+    private void resetApprovalOnAssessmentChange(UUID organizationId, ComplianceRisk risk,
+                                                 ComplianceRiskAssessmentInternal approvedAssessment) {
+        // A risk that is not approved has no approval to lose.
+        if (risk.getApproval() != ComplianceRiskApproval.APPROVED) {
+            return;
         }
-        String approvers = String.join(ComplianceRiskConstant.APPROVERS_SEPARATOR, names);
-        // A long list is cut to the column, so the review never fails on the length of its names.
-        if (approvers.length() > ComplianceRiskConstant.APPROVED_BY_MAX_LENGTH) {
-            approvers = approvers.substring(0, ComplianceRiskConstant.APPROVED_BY_MAX_LENGTH).strip();
+        // An edit that keeps the assessment keeps the approval.
+        if (approvedAssessment.equals(ComplianceRiskAssessmentInternal.of(risk))) {
+            return;
         }
-        return approvers;
+        risk.setApproval(ComplianceRiskApproval.IN_REVIEW);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_APPROVAL_RESET, risk.getId(), organizationId,
+                risk.getApprovedOn());
     }
 
     /**
      * Purpose:
-     * Applies a stored review to its risk: the review days always, the approval only for an approving outcome.
+     * Builds the review that records the owner's approval in the risk's history.
      *
      * Bigger picture:
-     * APPROVED and RESIDUAL_ACCEPTED are the owner approvals ISO/IEC 27001 asks for, so the risk is approved on the
-     * review day by the reviewers. CHANGED and NO_CHANGE record a reassessment and keep the approval as it is.
+     * Every approval stays in the append-only review history with its day, its approver as author and only
+     * reviewer, and its note; the note column needs a text, so a blank note becomes the default one.
      *
      * @docType STANDARD
      * @author Merthan Tukus
-     * @since 2026-12-09
-     * @updated 2026-12-09
-     * @param risk the reviewed risk, changed in place
-     * @param review the stored review
-     * @param approvers the approvers text built from the reviewers
+     * @since 2026-12-17
+     * @updated 2026-12-17
+     * @param user the owner who approves
+     * @param organizationId the organization of the request
+     * @param risk the approved risk
+     * @param approvedOn the day of the approval, today on the business calendar
+     * @param request the approval
+     * @return the new review, not yet stored
      */
-    private static void applyReview(ComplianceRisk risk, ComplianceRiskReview review, String approvers) {
-        risk.setLastReviewedOn(review.getReviewedOn());
-        risk.setNextReviewOn(review.getNextReviewOn());
-        // Only an owner approval changes the risk's approval.
-        if (review.getOutcome() == ComplianceRiskReviewOutcome.APPROVED
-                || review.getOutcome() == ComplianceRiskReviewOutcome.RESIDUAL_ACCEPTED) {
-            risk.setApproval(ComplianceRiskApproval.APPROVED);
-            risk.setApprovedOn(review.getReviewedOn());
-            risk.setApprovedBy(approvers);
+    private static ComplianceRiskReview buildOwnerApproval(User user, UUID organizationId, ComplianceRisk risk,
+                                                           LocalDate approvedOn,
+                                                           ComplianceRiskApprovalCreateRequest request) {
+        String note = TextUtil.blankToNull(request.note());
+        // A blank note is recorded as the default one, since every review carries a note.
+        if (note == null) {
+            note = ComplianceRiskConstant.APPROVAL_DEFAULT_NOTE;
         }
+        ComplianceRiskReview review = ComplianceRiskReview.builder()
+                .organizationId(organizationId)
+                .riskId(risk.getId())
+                .reviewedOn(approvedOn)
+                .outcome(ComplianceRiskReviewOutcome.APPROVED)
+                .note(note)
+                .nextReviewOn(request.nextReviewOn())
+                .createdById(user.getId())
+                .build();
+        review.getReviewerIds().add(user.getId());
+        return review;
     }
 }

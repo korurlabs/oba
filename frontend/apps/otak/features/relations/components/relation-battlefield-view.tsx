@@ -1,147 +1,159 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useFormatter, useTranslations } from "next-intl";
-import { toast } from "sonner";
+import { useMemo } from "react";
+import { useTranslations } from "next-intl";
 import { AlertTriangle, Plus } from "lucide-react";
 import { Link } from "@oba/shared/libs/i18n/navigation";
-import { cn } from "@oba/ui/lib/utils";
-import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@oba/ui/sky/button";
 import { EmptyState, LoadError } from "@oba/ui/sky/page-states";
 import { PageHeading } from "@oba/ui/sky/page-heading";
-import { useChangeRelationStage, useRelationBattlefield } from "../hooks/use-relations";
+import { useBattlefieldParams } from "../hooks/use-battlefield-params";
+import { useRelationBattlefield, useRelationOwnerCandidates } from "../hooks/use-relations";
 import {
-  BATTLEFIELD_COLUMNS,
-  battlefieldCardLinkId,
-  battlefieldDropRefusal,
-  battlefieldStageSelectId,
-  columnValueTotal,
-  groupBattlefieldByStage,
-  stageSelectFocusTarget,
-  type StageSelectMove,
-} from "../lib/battlefield";
+  BATTLEFIELD_SIGNALS,
+  filterByOwner,
+  NO_OWNER,
+  openPipeline,
+  signalRelations,
+  summarizeStages,
+  winRate,
+  type BattlefieldSignal,
+} from "../lib/battlefield-overview";
 import { relationErrorText } from "../lib/relation-error";
 import {
   BATTLEFIELD_MAX_LEADS,
+  CUSTOMER_STAGES,
+  INACTIVE_LEAD_STAGES,
+  OPEN_LEAD_STAGES,
   PipelineStage,
   RelationType,
-  type RelationListItem,
+  type RelationOwner,
 } from "../schemas";
-import { RelationBattlefieldCard } from "./relation-battlefield-card";
-
-/** A stage column: a pale sky lane with rounded corners, the cards white on it. */
-const BATTLEFIELD_COLUMN_CLASS =
-  "bg-muted/80 rounded-xl border p-3 transition-colors md:w-72 md:shrink-0";
+import { BattlefieldActionList } from "./battlefield-action-list";
+import { BattlefieldDrawer, type BattlefieldSelection } from "./battlefield-drawer";
+import { BattlefieldStageTile, useStageValueText } from "./battlefield-stage-tile";
+import { BattlefieldDraftsChip, BattlefieldOwnerSelect } from "./battlefield-toolbar";
 
 /**
- * The battlefield: a column for every stage, always shown, with every lead and
- * customer in it, so nothing leaves it. A lead card moves at once and goes
- * back with a message when the server refuses the move; a move to Closed (won)
- * makes the lead a customer and says so. A move the battlefield refuses (a
- * lead onto Direct) sends nothing and says why. Every move is announced to
- * screen readers, and a move made with a card's stage select keeps focus on
- * that card.
+ * The app shell gives the battlefield the whole space beside the menu as a
+ * flex column that does not scroll. From md up the page fits that space and
+ * never scrolls: the tiles have fixed heights, so no amount of relations can
+ * make it grow. On a phone the tiles stack and the page scrolls itself.
+ */
+const BATTLEFIELD_PAGE_CLASS =
+  "flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-6 sm:px-6 md:overflow-hidden";
+
+/** The stages being worked, left to right in pipeline order. */
+const FRONTLINE_CLASS = "grid shrink-0 grid-cols-2 gap-3 md:grid-cols-5";
+
+/** Where leads ended up: won, direct customers, lost and parked. */
+const OUTCOMES_CLASS = "grid shrink-0 grid-cols-2 gap-3 md:grid-cols-4";
+
+/** The leads to push today, side by side. */
+const ACT_NOW_CLASS = "grid shrink-0 grid-cols-1 gap-3 md:grid-cols-3";
+
+const OUTCOME_STAGES = [
+  ...CUSTOMER_STAGES,
+  ...INACTIVE_LEAD_STAGES,
+] as const satisfies readonly PipelineStage[];
+
+/**
+ * The battlefield: the whole pipeline on one screen. A tile per open stage
+ * with its count, value and share of the open pipeline, a compact tile per
+ * outcome, the open pipeline in the heading, and the "act now" lists of the
+ * leads to push today. A tile or a list opens a drawer, where its leads are
+ * moved. The owner filter narrows all of it to one salesperson's deals; the
+ * open drawer and the owner are kept in the URL.
  */
 export function RelationBattlefieldView() {
   const t = useTranslations("relations");
   const tErrors = useTranslations("errors");
-  const format = useFormatter();
+  const valueText = useStageValueText();
   const battlefield = useRelationBattlefield();
-  const changeStage = useChangeRelationStage();
-  const [draggingId, setDraggingId] = useState<string | null>(null);
-  const [dropStage, setDropStage] = useState<PipelineStage | null>(null);
-  const [announcement, setAnnouncement] = useState("");
-  // A ref, not state: it is only read once the battlefield shows the move.
-  const stageSelectMove = useRef<StageSelectMove | null>(null);
+  const [params, setParams] = useBattlefieldParams();
+
+  const candidates = useRelationOwnerCandidates();
 
   const relations = useMemo(() => battlefield.data?.data ?? [], [battlefield.data?.data]);
-  const relationsByStage = useMemo(() => groupBattlefieldByStage(relations), [relations]);
-  const dragged = useMemo(
-    () => relations.find((candidate) => candidate.id === draggingId) ?? null,
-    [relations, draggingId]
-  );
-
-  // The moved card renders in another column, so the select that had focus is
-  // gone; without this, focus falls to the page and the keyboard user is lost.
-  useEffect(() => {
-    const move = stageSelectMove.current;
-    if (!move) return;
-    const target = stageSelectFocusTarget(relations, move);
-    if (target === "wait") return;
-    stageSelectMove.current = null;
-    if (target === "select") {
-      document.getElementById(battlefieldStageSelectId(move.relationId))?.focus();
-    } else if (target === "link") {
-      document.getElementById(battlefieldCardLinkId(move.relationId))?.focus();
+  // Measured once per answer from the server, so tiles, lists and drawer agree on who is quiet.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- reason: a new answer is a new moment
+  const now = useMemo(() => new Date(), [relations]);
+  const owners = useMemo(() => {
+    const byId = new Map<string, RelationOwner>();
+    for (const relation of relations) {
+      if (relation.owner !== null) byId.set(relation.owner.id, relation.owner);
     }
+    return [...byId.values()];
   }, [relations]);
-
-  const handleMove = useCallback(
-    (relation: RelationListItem, stage: PipelineStage) => {
-      if (relation.stage === stage) return;
-      const refusal = battlefieldDropRefusal(relation, stage);
-      if (refusal !== null) {
-        // The card stays put, so there is no move for focus to follow.
-        stageSelectMove.current = null;
-        toast.info(t(`battlefield.dropRefused.${refusal}`, { name: relation.name }));
-        return;
-      }
-      setAnnouncement(t("battlefield.moved", { name: relation.name, stage: t(`stages.${stage}`) }));
-      changeStage.mutate(
-        { relationId: relation.id, stage, name: relation.name },
-        {
-          onSettled: () => {
-            // A move the battlefield never showed leaves nothing for focus to follow.
-            const pending = stageSelectMove.current;
-            if (pending?.relationId === relation.id && pending.stage === stage) {
-              stageSelectMove.current = null;
-            }
-          },
-        }
-      );
-    },
-    [changeStage, t]
+  // An owner from a link who is neither a member nor owns anything here is ignored.
+  const owner =
+    params.owner === NO_OWNER ||
+    owners.some((known) => known.id === params.owner) ||
+    (candidates.data?.data ?? []).some((candidate) => candidate.userId === params.owner)
+      ? params.owner
+      : null;
+  const visible = useMemo(() => filterByOwner(relations, owner), [relations, owner]);
+  const summaries = useMemo(() => summarizeStages(visible, now), [visible, now]);
+  const pipeline = useMemo(() => openPipeline(summaries), [summaries]);
+  const rate = useMemo(() => winRate(summaries), [summaries]);
+  const signals = useMemo(
+    () =>
+      new Map(BATTLEFIELD_SIGNALS.map((signal) => [signal, signalRelations(visible, signal, now)])),
+    [visible, now]
   );
+  const hasData = battlefield.data !== undefined && relations.length > 0;
 
-  const handleStageSelect = useCallback(
-    (relation: RelationListItem, stage: PipelineStage) => {
-      if (relation.stage === stage) return;
-      stageSelectMove.current = { relationId: relation.id, stage };
-      handleMove(relation, stage);
-    },
-    [handleMove]
+  // A shared link with both opens the stage; opening one always clears the other.
+  const selection: BattlefieldSelection | null = !hasData
+    ? null
+    : params.stage !== null
+      ? { kind: "stage", stage: params.stage }
+      : params.signal !== null
+        ? { kind: "signal", signal: params.signal }
+        : null;
+  const openStage = (stage: PipelineStage) => void setParams({ stage, signal: null });
+  const openSignal = (signal: BattlefieldSignal) => void setParams({ signal, stage: null });
+  const closeDrawer = () => void setParams({ stage: null, signal: null });
+
+  const newLeadButton = (
+    <Button asChild>
+      <Link href={{ pathname: "/relations/new", query: { type: RelationType.LEAD } }}>
+        <Plus aria-hidden="true" />
+        {t("battlefield.newLead")}
+      </Link>
+    </Button>
   );
-
-  const endDrag = useCallback(() => {
-    setDraggingId(null);
-    setDropStage(null);
-  }, []);
-
-  const handleDrop = (stage: PipelineStage, relationId: string) => {
-    const relation = relations.find((candidate) => candidate.id === relationId);
-    if (relation) handleMove(relation, stage);
-    endDrag();
-  };
 
   return (
-    <div className="space-y-6">
+    <div className={BATTLEFIELD_PAGE_CLASS}>
       <PageHeading
         title={t("battlefield.title")}
-        description={t("battlefield.subtitle")}
+        description={
+          hasData
+            ? t("battlefield.openPipeline", {
+                count: pipeline.count,
+                value: valueText(pipeline.value),
+              })
+            : t("battlefield.subtitle")
+        }
         actions={
-          <Button asChild>
-            <Link href={{ pathname: "/relations/new", query: { type: RelationType.LEAD } }}>
-              <Plus aria-hidden="true" />
-              {t("battlefield.newLead")}
-            </Link>
-          </Button>
+          <>
+            {hasData && (
+              <BattlefieldOwnerSelect
+                value={owner}
+                candidates={candidates.data?.data}
+                owners={owners}
+                isLoading={candidates.isPending}
+                isError={candidates.isError}
+                onChange={(next) => void setParams({ owner: next })}
+              />
+            )}
+            <BattlefieldDraftsChip />
+            {newLeadButton}
+          </>
         }
       />
 
-      <p className="sr-only" role="status" aria-live="polite">
-        {announcement}
-      </p>
       {battlefield.isError && battlefield.data !== undefined && (
         <p className="text-warning-text flex items-start gap-2 text-sm" role="status">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
@@ -162,115 +174,84 @@ export function RelationBattlefieldView() {
           onRetry={() => void battlefield.refetch()}
         />
       ) : battlefield.data === undefined ? (
-        <div className="flex flex-col gap-4 md:flex-row" aria-busy="true">
+        <div className="flex flex-col gap-3" aria-busy="true">
           <span className="sr-only">{t("battlefield.loading")}</span>
-          {BATTLEFIELD_COLUMNS.map((stage) => (
-            <div key={stage} className={cn(BATTLEFIELD_COLUMN_CLASS, "space-y-3")}>
-              <div className="bg-card h-4 w-24 animate-pulse rounded-md" />
-              <div className="bg-card h-24 animate-pulse rounded-lg" />
-            </div>
-          ))}
+          <div className={FRONTLINE_CLASS}>
+            {OPEN_LEAD_STAGES.map((stage) => (
+              <div key={stage} className="bg-muted h-34 animate-pulse rounded-xl" />
+            ))}
+          </div>
+          <div className={OUTCOMES_CLASS}>
+            {OUTCOME_STAGES.map((stage) => (
+              <div key={stage} className="bg-muted h-14 animate-pulse rounded-xl" />
+            ))}
+          </div>
+          <div className={ACT_NOW_CLASS}>
+            {BATTLEFIELD_SIGNALS.map((signal) => (
+              <div key={signal} className="bg-muted h-68 animate-pulse rounded-xl" />
+            ))}
+          </div>
         </div>
       ) : relations.length === 0 ? (
         <EmptyState
           title={t("battlefield.emptyTitle")}
           description={t("battlefield.empty")}
-          action={
-            <Button asChild>
-              <Link href={{ pathname: "/relations/new", query: { type: RelationType.LEAD } }}>
-                <Plus aria-hidden="true" />
-                {t("battlefield.newLead")}
-              </Link>
-            </Button>
-          }
+          action={newLeadButton}
         />
       ) : (
-        <div className="flex flex-col gap-4 md:flex-row md:items-start md:overflow-x-auto md:pb-2">
-          {BATTLEFIELD_COLUMNS.map((stage) => {
-            const columnRelations = relationsByStage.get(stage) ?? [];
-            const columnTotal = columnValueTotal(columnRelations);
-            const headingId = `battlefield-column-${stage}`;
-            const hintId = `battlefield-column-hint-${stage}`;
-            const isClosedColumn = stage === PipelineStage.CLOSED;
-            return (
-              <section
-                key={stage}
-                aria-labelledby={headingId}
-                aria-describedby={isClosedColumn ? hintId : undefined}
-                onDragOver={(event) => {
-                  if (draggingId === null) return;
-                  // The drop is still taken, so a refused one can say why; the
-                  // column only does not light up as a place the card can go.
-                  event.preventDefault();
-                  event.dataTransfer.dropEffect = "move";
-                  const accepts =
-                    dragged !== null && battlefieldDropRefusal(dragged, stage) === null;
-                  const next = accepts ? stage : null;
-                  if (dropStage !== next) setDropStage(next);
-                }}
-                onDragLeave={(event) => {
-                  // Leaving for a card inside the column is not leaving the column.
-                  if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-                    setDropStage((current) => (current === stage ? null : current));
-                  }
-                }}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  handleDrop(stage, event.dataTransfer.getData("text/plain") || draggingId || "");
-                }}
-                className={cn(
-                  BATTLEFIELD_COLUMN_CLASS,
-                  dropStage === stage && "border-primary bg-accent"
-                )}
-              >
-                <div className="mb-3 space-y-1 px-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 id={headingId} className="truncate text-sm font-semibold">
-                      {t(`stages.${stage}`)}
-                    </h2>
-                    <Badge variant="secondary" className="tabular-nums" aria-hidden="true">
-                      {columnRelations.length}
-                    </Badge>
-                    <span className="sr-only">
-                      {t("battlefield.columnCount", { count: columnRelations.length })}
-                    </span>
-                  </div>
-                  {isClosedColumn && (
-                    <p id={hintId} className="text-muted-foreground text-xs">
-                      {t("battlefield.closedHint")}
-                    </p>
-                  )}
-                  {columnTotal !== null && (
-                    <p className="text-muted-foreground text-xs tabular-nums">
-                      {t("battlefield.columnTotal", {
-                        value: format.number(columnTotal, { style: "currency", currency: "EUR" }),
-                      })}
-                    </p>
-                  )}
-                </div>
-                {columnRelations.length === 0 ? (
-                  <p className="text-muted-foreground py-4 text-center text-xs">
-                    {t("battlefield.emptyColumn")}
-                  </p>
-                ) : (
-                  <ul className="space-y-2">
-                    {columnRelations.map((relation) => (
-                      <RelationBattlefieldCard
-                        key={relation.id}
-                        relation={relation}
-                        isDragging={draggingId === relation.id}
-                        onDragStart={setDraggingId}
-                        onDragEnd={endDrag}
-                        onMove={handleStageSelect}
-                      />
-                    ))}
-                  </ul>
-                )}
-              </section>
-            );
-          })}
-        </div>
+        <>
+          <div className={FRONTLINE_CLASS}>
+            {OPEN_LEAD_STAGES.map((stage) => {
+              const summary = summaries.get(stage);
+              if (!summary) return null;
+              const share =
+                pipeline.value === null || pipeline.value === 0 || summary.value === null
+                  ? 0
+                  : summary.value / pipeline.value;
+              return (
+                <BattlefieldStageTile
+                  key={stage}
+                  summary={summary}
+                  share={share}
+                  onOpen={openStage}
+                />
+              );
+            })}
+          </div>
+          <div className={OUTCOMES_CLASS}>
+            {OUTCOME_STAGES.map((stage) => {
+              const summary = summaries.get(stage);
+              if (!summary) return null;
+              return (
+                <BattlefieldStageTile
+                  key={stage}
+                  summary={summary}
+                  winRate={stage === PipelineStage.CLOSED ? rate : null}
+                  onOpen={openStage}
+                />
+              );
+            })}
+          </div>
+          <div className={ACT_NOW_CLASS}>
+            {BATTLEFIELD_SIGNALS.map((signal) => (
+              <BattlefieldActionList
+                key={signal}
+                signal={signal}
+                relations={signals.get(signal) ?? []}
+                now={now}
+                onOpenAll={openSignal}
+              />
+            ))}
+          </div>
+        </>
       )}
+
+      <BattlefieldDrawer
+        selection={selection}
+        relations={visible}
+        now={now}
+        onClose={closeDrawer}
+      />
     </div>
   );
 }

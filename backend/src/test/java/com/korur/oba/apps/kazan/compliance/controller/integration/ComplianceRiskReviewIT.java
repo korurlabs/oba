@@ -33,20 +33,20 @@ import com.korur.oba.dojo.time.BusinessCalendar;
 
 /**
  * Purpose:
- * Pins the risk review endpoint against the migrated database: an approving review approves the risk with its
- * reviewers, every review moves the review days and raises the version, the detail lists the reviews newest first,
- * the list carries the review days, sorts by the next review and filters overdue risks. A stale version answers 409
- * KAZ_STA_033, another organization's risk 404 KAZ_NOT_026, each invalid field 422, and a member 403. A risk may be
- * IN_REVIEW with or without its last approval.
+ * Pins the risk review endpoint against the migrated database: a recorded review is a reassessment (CHANGED or
+ * NO_CHANGE) and never approves, every review moves the review days and raises the version, the detail lists the
+ * reviews newest first, the list carries the review days, sorts by the next review and filters overdue risks. An
+ * approving outcome answers 422 KAZ_VAL_109, a stale version 409 KAZ_STA_033, another organization's risk 404
+ * KAZ_NOT_026, each invalid field 422, and a member 403.
  *
  * Bigger picture:
- * ISO/IEC 27001 asks for a dated owner approval of the risk treatment and for reassessment at planned intervals;
- * the review history is that record, so its rules are pinned end to end.
+ * ISO/IEC 27001 8.2 asks for reassessment at planned intervals, and 6.1.3 f) for the risk owner's own approval;
+ * the review history is the reassessment record, so its rules are pinned end to end.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-09
- * @updated 2026-12-09
+ * @updated 2026-12-17
  */
 class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
 
@@ -87,7 +87,7 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
 
     /**
      * Purpose:
-     * Builds the fields of a valid review as raw JSON values: today, APPROVED, a note, no reviewers, a next review in
+     * Builds the fields of a valid review as raw JSON values: today, NO_CHANGE, a note, no reviewers, a next review in
      * twelve months and the given version.
      *
      * Bigger picture:
@@ -103,7 +103,7 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
     private static Map<String, String> validReviewFields(long version) {
         Map<String, String> fields = new LinkedHashMap<>();
         fields.put("reviewedOn", "\"" + today() + "\"");
-        fields.put("outcome", "\"APPROVED\"");
+        fields.put("outcome", "\"NO_CHANGE\"");
         fields.put("note", "\"Treatment plan reviewed with the owners.\"");
         fields.put("reviewerIds", "[]");
         fields.put("nextReviewOn", "\"" + today().plusMonths(12) + "\"");
@@ -205,7 +205,7 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
      * Pins the recording of a review and its effect on the risk.
      *
      * Bigger picture:
-     * The review is the dated owner approval, so the risk must show it at once.
+     * The review is the dated reassessment, so the risk must show its review days at once.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -218,23 +218,22 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
 
         /**
          * Purpose:
-         * Pins that an APPROVED review by two members answers 201 with the approved risk, its review days, a raised
-         * version and the review with both reviewers.
+         * Pins that a CHANGED review by the owner and another member answers 201 with both reviewers, the note, the
+         * admin as creator and the planned next review, and stores two reviewer rows.
          *
          * Bigger picture:
-         * The owners approve the treatment plan together, and the register shows who and when.
+         * ISO/IEC 27001 8.2: a reassessment is a dated record of who took part, and the risk's review days follow it.
          *
          * @docType STANDARD
          * @author Merthan Tukus
-         * @since 2026-12-09
-         * @updated 2026-12-09
+         * @since 2026-12-17
+         * @updated 2026-12-17
          * @throws Exception if the request cannot be performed
          */
         @Test
-        @DisplayName("An approving review by two members approves the risk, moves its review days and raises the "
-                + "version once")
-        void approvingReview_approvesTheRiskAndListsTheReview() throws Exception {
-            // Arrange: a draft risk and two members of the organization as reviewers.
+        @DisplayName("A CHANGED review by the owner and a member stores both reviewers and moves the review days")
+        void changedReview_byTwoMembers_isStoredWithBothReviewers() throws Exception {
+            // Arrange: a draft risk owned by the tenant's OWNER, and a second member of the organization.
             Tenant tenant = newTenant();
             String risk = createRisk(tenant, "Leak", createAsset(tenant, "AKS"));
             long version = riskVersion(risk);
@@ -242,35 +241,66 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
             String member = tenant.member().getUser().getId().toString();
             LocalDate nextReviewOn = today().plusMonths(12);
 
-            // Act: the admin records an approving review by the owner and the member.
-            ResultActions review = postAsAdmin(tenant, reviews(risk), reviewBody("APPROVED",
+            // Act: the admin records a CHANGED review by the owner and the member.
+            ResultActions review = postAsAdmin(tenant, reviews(risk), reviewBody("CHANGED",
                     idArray(owner, member), today(), nextReviewOn, version));
 
             // Assert
-            // The risk is approved today, its review days follow the review and the version is raised.
+            // The review is answered with its note, its creator, both reviewers and the planned next review.
             review.andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.data.approval").value("APPROVED"))
-                    .andExpect(jsonPath("$.data.approvedOn").value(today().toString()))
+                    .andExpect(jsonPath("$.data.approval").value("DRAFT"))
                     .andExpect(jsonPath("$.data.lastReviewedOn").value(today().toString()))
                     .andExpect(jsonPath("$.data.nextReviewOn").value(nextReviewOn.toString()))
                     .andExpect(jsonPath("$.data.reviews.length()").value(1))
-                    .andExpect(jsonPath("$.data.reviews[0].outcome").value("APPROVED"))
-                    .andExpect(jsonPath("$.data.reviews[0].reviewedOn").value(today().toString()))
+                    .andExpect(jsonPath("$.data.reviews[0].outcome").value("CHANGED"))
                     .andExpect(jsonPath("$.data.reviews[0].nextReviewOn").value(nextReviewOn.toString()))
                     .andExpect(jsonPath("$.data.reviews[0].note").value("Treatment plan reviewed with the owners."))
                     .andExpect(jsonPath("$.data.reviews[0].createdById")
                             .value(tenant.admin().getUser().getId().toString()))
                     .andExpect(jsonPath("$.data.reviews[0].reviewers.length()").value(2));
-            // The approvers name both reviewers, and the review and its reviewers are stored.
-            MvcResult result = review.andReturn();
-            assertThat(read(result, "$.data.approvedBy")).contains(" and ");
-            // The answer carries the version raised by exactly one, which is the one stored.
-            long answeredVersion = Long.parseLong(read(result, "$.data.version"));
-            assertThat(answeredVersion).isEqualTo(version + 1).isEqualTo(riskVersion(risk));
+            // One review with two reviewer rows is stored.
             assertThat(reviewCount(risk)).isEqualTo(1);
             assertThat(count("SELECT count(*) FROM kazan.compliance_risk_review_reviewers reviewer "
                     + "JOIN kazan.compliance_risk_reviews review ON review.id = reviewer.review_id "
                     + "WHERE review.risk_id = ?::uuid", risk)).isEqualTo(2);
+        }
+
+        /**
+         * Purpose:
+         * Pins that a review recording an approval or an acceptance answers 422 KAZ_VAL_109 naming the outcome and
+         * stores nothing, even with the risk owner among the reviewers.
+         *
+         * Bigger picture:
+         * ISO/IEC 27001 6.1.3 f): the risk owner approves the treatment plan and accepts the residual risk through
+         * the approve action, so an admin's record never stands in for that approval.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-17
+         * @updated 2026-12-17
+         * @param outcome the approving outcome
+         * @throws Exception if the request cannot be performed
+         */
+        @ParameterizedTest
+        @ValueSource(strings = {"APPROVED", "RESIDUAL_ACCEPTED"})
+        @DisplayName("A review that approves or accepts is refused with 422 KAZ_VAL_109, even with the owner present")
+        void approvingReview_isRefused(String outcome) throws Exception {
+            // Arrange: a draft risk owned by the tenant's OWNER.
+            Tenant tenant = newTenant();
+            String risk = createRisk(tenant, "Leak", createAsset(tenant, "AKS"));
+            long version = riskVersion(risk);
+            String owner = tenant.owner().getUser().getId().toString();
+
+            // Act: the admin records an approving review with the owner as reviewer.
+            ResultActions review = postAsAdmin(tenant, reviews(risk), reviewBody(outcome, idArray(owner), today(),
+                    today().plusMonths(12), version));
+
+            // Assert: the review is refused naming the outcome, and the risk is unchanged.
+            review.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_109"))
+                    .andExpect(jsonPath("$.error.errorValues.outcome").value(outcome));
+            assertThat(reviewCount(risk)).isZero();
+            assertThat(riskVersion(risk)).isEqualTo(version);
         }
 
         /**
@@ -304,6 +334,7 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
             second.andExpect(status().isCreated())
                     .andExpect(jsonPath("$.data.approval").value("DRAFT"))
                     .andExpect(jsonPath("$.data.approvedOn").doesNotExist())
+                    .andExpect(jsonPath("$.data.approvedBy").doesNotExist())
                     .andExpect(jsonPath("$.data.lastReviewedOn").value(today().toString()))
                     .andExpect(jsonPath("$.data.reviews.length()").value(2))
                     .andExpect(jsonPath("$.data.reviews[0].outcome").value("NO_CHANGE"))
@@ -430,7 +461,7 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
          * Pins that a member without the admin role is refused with 403.
          *
          * Bigger picture:
-         * Reviews change the approval, so they are register writes for admins only.
+         * Reviews move the review days of the register, so they are register writes for admins only.
          *
          * @docType STANDARD
          * @author Merthan Tukus
@@ -560,7 +591,7 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
             LocalDate tomorrow = today().plusDays(1);
 
             // Act and Assert: a review dated tomorrow is refused naming the review day.
-            postAsAdmin(tenant, reviews(risk), reviewBody("APPROVED", "[]", tomorrow, tomorrow.plusMonths(1),
+            postAsAdmin(tenant, reviews(risk), reviewBody("NO_CHANGE", "[]", tomorrow, tomorrow.plusMonths(1),
                     riskVersion(risk)))
                     .andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.error.code").value("KAZ_VAL_097"))
@@ -589,13 +620,13 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
             String risk = createRisk(tenant, "Leak", createAsset(tenant, "AKS"));
 
             // Act and Assert: a next review on the review day is refused naming the next review.
-            postAsAdmin(tenant, reviews(risk), reviewBody("APPROVED", "[]", today(), today(), riskVersion(risk)))
+            postAsAdmin(tenant, reviews(risk), reviewBody("NO_CHANGE", "[]", today(), today(), riskVersion(risk)))
                     .andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.error.code").value("KAZ_VAL_098"))
                     .andExpect(jsonPath("$.error.errorValues.nextReviewOn").value(today().toString()));
 
             // Act and Assert: a next review one day past 24 months is refused.
-            postAsAdmin(tenant, reviews(risk), reviewBody("APPROVED", "[]", today(),
+            postAsAdmin(tenant, reviews(risk), reviewBody("NO_CHANGE", "[]", today(),
                     today().plusMonths(24).plusDays(1), riskVersion(risk)))
                     .andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.error.code").value("KAZ_VAL_098"));
@@ -624,7 +655,7 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
             String outsider = newTenant().admin().getUser().getId().toString();
 
             // Act and Assert: the review naming the outsider is refused naming the outsider.
-            postAsAdmin(tenant, reviews(risk), reviewBody("APPROVED",
+            postAsAdmin(tenant, reviews(risk), reviewBody("NO_CHANGE",
                     idArray(tenant.owner().getUser().getId().toString(), outsider), today(), today().plusMonths(12),
                     riskVersion(risk)))
                     .andExpect(status().isUnprocessableEntity())
@@ -632,85 +663,6 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
                     .andExpect(jsonPath("$.error.errorValues.reviewerIds.length()").value(1))
                     .andExpect(jsonPath("$.error.errorValues.reviewerIds[0]").value(outsider));
             assertThat(reviewCount(risk)).isZero();
-        }
-
-        /**
-         * Purpose:
-         * Pins that an approval or an acceptance without the risk owner answers 422 KAZ_VAL_101 naming the effective
-         * reviewers, while a reassessment without the owner is stored.
-         *
-         * Bigger picture:
-         * ISO/IEC 27001 6.1.3 f: the risk owner approves the treatment plan and accepts the residual risk.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-09
-         * @updated 2026-12-09
-         * @param outcome the approving outcome
-         * @throws Exception if the request cannot be performed
-         */
-        @ParameterizedTest
-        @ValueSource(strings = {"APPROVED", "RESIDUAL_ACCEPTED"})
-        @DisplayName("An approval or acceptance without the risk owner is refused with 422 KAZ_VAL_101 naming the reviewers")
-        void approvalWithoutTheOwner_isRefused(String outcome) throws Exception {
-            // Arrange: a risk owned by the tenant's OWNER, reviewed by the admin alone.
-            Tenant tenant = newTenant();
-            String risk = createRisk(tenant, "Leak", createAsset(tenant, "AKS"));
-            String admin = tenant.admin().getUser().getId().toString();
-
-            // Act and Assert: the admin's approving review without reviewers is refused naming the admin.
-            postAsAdmin(tenant, reviews(risk), reviewBody(outcome, "[]", today(), today().plusMonths(12),
-                    riskVersion(risk)))
-                    .andExpect(status().isUnprocessableEntity())
-                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_101"))
-                    .andExpect(jsonPath("$.error.errorValues.reviewerIds.length()").value(1))
-                    .andExpect(jsonPath("$.error.errorValues.reviewerIds[0]").value(admin));
-            assertThat(reviewCount(risk)).isZero();
-
-            // Act and Assert: a reassessment by the admin alone is stored.
-            postAsAdmin(tenant, reviews(risk), reviewBody("NO_CHANGE", "[]", today(), today().plusMonths(12),
-                    riskVersion(risk))).andExpect(status().isCreated());
-        }
-
-        /**
-         * Purpose:
-         * Pins that an approval or an acceptance with an internal auditor among its reviewers answers 422 KAZ_VAL_103
-         * naming the auditor, while a reassessment with the auditor is stored.
-         *
-         * Bigger picture:
-         * ISO/IEC 27001 9.2: internal auditors are objective and impartial, so they approve no treatment they audit.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-09
-         * @updated 2026-12-09
-         * @param outcome the approving outcome
-         * @throws Exception if the request cannot be performed
-         */
-        @ParameterizedTest
-        @ValueSource(strings = {"APPROVED", "RESIDUAL_ACCEPTED"})
-        @DisplayName("An approval or acceptance with an internal auditor is refused with 422 KAZ_VAL_103 naming the auditor")
-        void approvalWithAnInternalAuditor_isRefused(String outcome) throws Exception {
-            // Arrange: a risk owned by the tenant's OWNER; the admin is the internal auditor.
-            Tenant tenant = newTenant();
-            String risk = createRisk(tenant, "Leak", createAsset(tenant, "AKS"));
-            String owner = tenant.owner().getUser().getId().toString();
-            String admin = tenant.admin().getUser().getId().toString();
-            jdbcTemplate.update("INSERT INTO shrine.organization_member_positions (member_id, position) "
-                    + "VALUES (?, 'INTERNAL_AUDITOR'::shrine_organization_member_position_enum)", tenant.admin().getId());
-
-            // Act and Assert: the approving review with the owner and the auditor is refused naming the auditor.
-            postAsAdmin(tenant, reviews(risk), reviewBody(outcome, idArray(owner, admin), today(),
-                    today().plusMonths(12), riskVersion(risk)))
-                    .andExpect(status().isUnprocessableEntity())
-                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_103"))
-                    .andExpect(jsonPath("$.error.errorValues.reviewerIds.length()").value(1))
-                    .andExpect(jsonPath("$.error.errorValues.reviewerIds[0]").value(admin));
-            assertThat(reviewCount(risk)).isZero();
-
-            // Act and Assert: a reassessment with the same reviewers is stored.
-            postAsAdmin(tenant, reviews(risk), reviewBody("NO_CHANGE", idArray(owner, admin), today(),
-                    today().plusMonths(12), riskVersion(risk))).andExpect(status().isCreated());
         }
     }
 
@@ -808,59 +760,6 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
             // The detail of the overdue risk says so too.
             mockMvc.perform(in(tenant, get(RISKS + "/" + overdue), jwtOf(tenant.member().getUser()), null))
                     .andExpect(jsonPath("$.data.reviewOverdue").value(true));
-        }
-    }
-
-    /**
-     * Purpose:
-     * Pins the IN_REVIEW approval state on create.
-     *
-     * Bigger picture:
-     * A risk under reassessment keeps its last approval or has none.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-09
-     * @updated 2026-12-09
-     */
-    @Nested
-    @DisplayName("Creating a risk in review")
-    class CreateInReview {
-
-        /**
-         * Purpose:
-         * Pins that IN_REVIEW is accepted with both approval values or neither, and refused with one.
-         *
-         * Bigger picture:
-         * Half an approval is no traceable approval.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-09
-         * @updated 2026-12-09
-         * @throws Exception if the request cannot be performed
-         */
-        @Test
-        @DisplayName("A risk in review is created with both approval values or neither, and refused with only one")
-        void inReview_takesBothOrNeither() throws Exception {
-            // Arrange: an asset.
-            Tenant tenant = newTenant();
-            String asset = createAsset(tenant, "AKS");
-            String inReview = riskBody(tenant, "Leak", asset).replace("\"DRAFT\"", "\"IN_REVIEW\"");
-            String withApproval = inReview.replace("\"IN_REVIEW\"",
-                    "\"IN_REVIEW\",\"approvedOn\":\"" + today() + "\",\"approvedBy\":\"CISO\"");
-            String withDateOnly = inReview.replace("\"IN_REVIEW\"",
-                    "\"IN_REVIEW\",\"approvedOn\":\"" + today() + "\"");
-
-            // Act and Assert: neither and both are accepted.
-            postAsAdmin(tenant, RISKS, inReview).andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.data.approval").value("IN_REVIEW"));
-            postAsAdmin(tenant, RISKS, withApproval).andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.data.approvedBy").value("CISO"));
-
-            // Act and Assert: a date without approvers is refused.
-            postAsAdmin(tenant, RISKS, withDateOnly).andExpect(status().isUnprocessableEntity())
-                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_069"));
         }
     }
 }

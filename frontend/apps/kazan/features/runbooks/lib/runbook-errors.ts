@@ -52,3 +52,26 @@ export function runbookUsage(error: unknown): RunbookUsage {
     playbookKeys: keysOf(error.errorValues.playbookKeys),
   };
 }
+
+/** The controls and assets a runbook write was refused for. */
+export interface RunbookRefusedLinks {
+  /** Controls deleted or of another organization (`KAZ_VAL_106`). */
+  controlIds: string[];
+  /** Assets retired, outside the inventory or of another organization (`KAZ_VAL_107`). */
+  assetIds: string[];
+}
+
+/**
+ * The link ids a runbook write was refused for, named by the server in
+ * errorValues `controlIds` or `assetIds`. Both are empty for any other failure.
+ */
+export function refusedRunbookLinks(error: unknown): RunbookRefusedLinks {
+  if (!isApiError(error)) return { controlIds: [], assetIds: [] };
+  if (error.code === RUNBOOK_ERROR_CODES.controlNotFound) {
+    return { controlIds: keysOf(error.errorValues.controlIds), assetIds: [] };
+  }
+  if (error.code === RUNBOOK_ERROR_CODES.assetNotLinkable) {
+    return { controlIds: [], assetIds: keysOf(error.errorValues.assetIds) };
+  }
+  return { controlIds: [], assetIds: [] };
+}

@@ -155,7 +155,7 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
     protected static String riskBody(Tenant tenant, String title, String... assetIds) {
         return """
                 {"title":"%s","ownerId":"%s","likelihood":4,"impact":3,"treatment":"REDUCTION",
-                 "status":"OPEN","approval":"DRAFT","assetIds":%s}""".formatted(title, riskOwnerId(tenant),
+                 "status":"OPEN","assetIds":%s}""".formatted(title, riskOwnerId(tenant),
                 idArray(assetIds));
     }
 
@@ -164,7 +164,7 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
      * Names the member who owns the risks the bodies create: the tenant's OWNER.
      *
      * Bigger picture:
-     * A risk owner must be an active member of the organization, and approvals must include them.
+     * A risk owner must be an active member of the organization, and only that owner approves the risk.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -253,7 +253,7 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
                                            String vulnerabilityIds, long version) {
         return """
                 {"title":"%s","ownerId":"%s","likelihood":4,"impact":3,"treatment":"REDUCTION",
-                 "status":"OPEN","approval":"DRAFT","assetIds":%s,"controlIds":%s,"vulnerabilityIds":%s,
+                 "status":"OPEN","assetIds":%s,"controlIds":%s,"vulnerabilityIds":%s,
                  "version":%d}""".formatted(title, riskOwnerId(tenant), assetIds, controlIds, vulnerabilityIds,
                 version);
     }

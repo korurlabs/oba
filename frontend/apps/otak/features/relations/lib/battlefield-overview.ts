@@ -23,6 +23,11 @@ function isOpenStage(stage: PipelineStage): boolean {
   return (OPEN_LEAD_STAGES as readonly PipelineStage[]).includes(stage);
 }
 
+/** Only a lead still being worked can need a push: never a customer, a lost or a parked lead. */
+function isOpenLead(relation: RelationListItem): boolean {
+  return relation.stage !== null && isOpenStage(relation.stage);
+}
+
 function isQuiet(relation: RelationListItem, now: Date): boolean {
   const updatedAt = parseInstant(relation.updatedAt);
   if (updatedAt === null) return false;
@@ -88,4 +93,90 @@ export function winRate(summaries: Map<PipelineStage, StageSummary>): number | n
   const lost = summaries.get(PipelineStage.LOST)?.count ?? 0;
   if (won + lost === 0) return null;
   return won / (won + lost);
+}
+
+/**
+ * The "act now" signals: the deals closest to money ("hot"), the leads
+ * nobody touched for `QUIET_AFTER_DAYS` days ("quiet") and the leads
+ * nobody owns ("unowned").
+ */
+export const BATTLEFIELD_SIGNALS = ["hot", "quiet", "unowned"] as const;
+
+export type BattlefieldSignal = (typeof BATTLEFIELD_SIGNALS)[number];
+
+/** The owner filter's value for relations that nobody owns. */
+export const NO_OWNER = "none";
+
+/** The stages where a lead is one step from a deal. */
+const HOT_STAGES: readonly PipelineStage[] = [PipelineStage.WARM, PipelineStage.PROPOSAL];
+
+/** Whether a relation belongs in a signal's list; only leads at an open stage ever do. */
+export function hasSignal(
+  relation: RelationListItem,
+  signal: BattlefieldSignal,
+  now: Date
+): boolean {
+  if (!isOpenLead(relation)) return false;
+  if (signal === "hot") return relation.stage !== null && HOT_STAGES.includes(relation.stage);
+  if (signal === "quiet") return isQuiet(relation, now);
+  return relation.owner === null;
+}
+
+/** Highest expected value first; an unpriced deal last, since nobody knows what it is worth. */
+function byValue(a: RelationListItem, b: RelationListItem): number {
+  if (a.expectedValue === b.expectedValue) return 0;
+  if (a.expectedValue === null) return 1;
+  if (b.expectedValue === null) return -1;
+  return b.expectedValue - a.expectedValue;
+}
+
+/** The longest untouched first, so the lead going coldest is pushed first. */
+function byQuietest(a: RelationListItem, b: RelationListItem): number {
+  const aTime = parseInstant(a.updatedAt)?.getTime() ?? 0;
+  const bTime = parseInstant(b.updatedAt)?.getTime() ?? 0;
+  return aTime - bTime;
+}
+
+/**
+ * Relations in the order a signal's list shows them: quiet leads oldest
+ * first, hot and unowned leads by value with the unpriced last. Kept apart
+ * from the filter, so a lead that left the signal can keep its place.
+ */
+export function sortBySignal(
+  relations: readonly RelationListItem[],
+  signal: BattlefieldSignal
+): RelationListItem[] {
+  return [...relations].sort(signal === "quiet" ? byQuietest : byValue);
+}
+
+/** The leads a signal points at, in the order they should be worked. */
+export function signalRelations(
+  relations: readonly RelationListItem[],
+  signal: BattlefieldSignal,
+  now: Date
+): RelationListItem[] {
+  return sortBySignal(
+    relations.filter((relation) => hasSignal(relation, signal, now)),
+    signal
+  );
+}
+
+/**
+ * The relations of one owner, or with `NO_OWNER` of nobody; null keeps
+ * everyone's, so a salesperson can look at their own deals or at all.
+ */
+export function filterByOwner(
+  relations: readonly RelationListItem[],
+  owner: string | null
+): RelationListItem[] {
+  if (owner === null) return [...relations];
+  if (owner === NO_OWNER) return relations.filter((relation) => relation.owner === null);
+  return relations.filter((relation) => relation.owner?.id === owner);
+}
+
+/** Whole days since the relation last changed, for a "21 days" label; null without a valid time. */
+export function daysSinceUpdate(relation: RelationListItem, now: Date): number | null {
+  const updatedAt = parseInstant(relation.updatedAt);
+  if (updatedAt === null) return null;
+  return Math.floor((now.getTime() - updatedAt.getTime()) / DAY_MS);
 }

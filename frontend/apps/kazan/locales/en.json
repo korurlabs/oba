@@ -1687,12 +1687,20 @@
       "instructions": "Instructions",
       "command": "Command",
       "commandHint": "Optional. The shell command the agent runs for this step.",
-      "expectedOutcome": "Expected outcome"
+      "expectedOutcome": "Expected outcome",
+      "controls": "Controls",
+      "controlsHint": "Optional. The controls this runbook implements.",
+      "controlsPlaceholder": "Choose controls",
+      "assets": "Assets",
+      "assetsHint": "Optional. The active inventory assets this runbook acts on.",
+      "assetsPlaceholder": "Search assets"
     },
     "detail": {
       "updatedAt": "Updated",
       "updatedBy": "Updated by",
-      "noDescription": "No description."
+      "noDescription": "No description.",
+      "noControls": "No controls linked.",
+      "noAssets": "No assets linked."
     },
     "filter": {
       "search": "Search key or title",
@@ -1733,7 +1741,13 @@
       "instructionsTooLong": "The instructions can have at most 5000 characters.",
       "commandTooLong": "The command can have at most 5000 characters.",
       "expectedOutcomeRequired": "Enter the expected outcome.",
-      "expectedOutcomeTooLong": "The expected outcome can have at most 1000 characters."
+      "expectedOutcomeTooLong": "The expected outcome can have at most 1000 characters.",
+      "controlNotFound": "A control was deleted or belongs to another organization. Remove it and try again.",
+      "assetNotLinkable": "An asset is retired, not in the inventory or of another organization. Remove it and try again.",
+      "controlsRefused": "These controls cannot be linked: {keys}. Remove them and try again.",
+      "assetsRefused": "These assets cannot be linked: {keys}. Remove them and try again.",
+      "controlsTooMany": "A runbook links at most 50 controls.",
+      "assetsTooMany": "A runbook links at most 50 assets."
     },
     "noAccess": {
       "title": "Runbooks are for organization members",

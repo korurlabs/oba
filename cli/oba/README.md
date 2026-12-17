@@ -1012,17 +1012,19 @@ oba kazan vulnerability get KVE-03                          # with the risks it 
 ```sh
 oba kazan runbook list --search restore
 oba kazan runbook get KRBK-01                               # every step in full
-oba kazan runbook create < runbook.json                     # owner or admin
+oba kazan runbook create --control KCTL-07 --asset KAST-03 < runbook.json   # owner or admin
 oba kazan runbook update KRBK-01 <<'EOF'
 {"description": null}
 EOF
+oba kazan runbook update KRBK-01 --control KCTL-07 --control KCTL-12 --clear-assets
 oba kazan runbook delete KRBK-01 --yes                      # owner or admin
 ```
 
 - A runbook belongs to the organization, not to a board, and is named by its whole key (`KRBK-01`, case ignored), read through the exact `key` filter of `GET /kazan/runbooks`, never `search`. A key that matches nothing exits 2 (`KAZ_NOT_032`), several matches are refused with their ids, and a bare number is refused before any call with the padded key it most likely means.
 - `list` prints `KEY  TITLE  STEPS  UPDATED` by key, or `No runbooks found.`; `--search` matches part of the key or the title and only lists. `--json` prints the array.
-- `get <key>` prints the runbook, its description and each step in full: title, step id, instructions, shell command (when the step has one) and expected outcome, line breaks kept and nothing shortened. This is where the agent working a `PROCEDURE_TEST` drill ticket reads its steps. `--json` prints the detail as the API sends it, with `steps` and `version`.
+- `get <key>` prints the runbook, the controls it implements and the inventory assets it acts on (key and name, or `none`), its description and each step in full: title, step id, instructions, shell command (when the step has one) and expected outcome, line breaks kept and nothing shortened. This is where the agent working a `PROCEDURE_TEST` drill ticket reads its steps. `--json` prints the detail as the API sends it, with `controls`, `assets`, `steps` and `version`.
 - `create` and `update` take one JSON object on stdin, as `oba kazan vulnerability create` does; `--help` lists the fields of the runbook and of a step from the live API. A key the API does not know, at the top or in any step, is refused before any call; a step's `id`, as `get --json` prints it, is accepted and not sent, since an update replaces the steps as a whole and they get new ids. `update` reads the runbook, lays the given keys over it (`steps`, when given, is the whole new list; `null` clears the description) and sends every field with the version it read; when every key already has its value nothing is sent. A change by someone else in between is refused with `KAZ_STA_037`.
+- Every write sends the whole set of controls (`controlIds`) and of inventory assets (`assetIds`) the runbook links. `--control` and `--asset`, repeatable, each take a key (`KCTL-07`, `KAST-03`) or an id; a key resolves to exactly one row of the organization through the exact `key` filter or exits 2 before anything is written, and a name is refused. They exclude the `controlIds` and `assetIds` keys of the JSON object. `create` without them sends empty sets. On `update` they give the whole new set, `--clear-controls` and `--clear-assets` unlink all, and without any of them the stored links are read and sent back, so a plain update never unlinks them; with one of these flags the JSON object may be left out. A control that is no control of the organization is refused with `KAZ_VAL_106`, and an asset that is no active inventory asset of it with `KAZ_VAL_107`; the error names the refused ids.
 - `delete` asks on a terminal unless `--yes`. The API refuses it with `KAZ_STA_040` while an open drill ticket, a vulnerability or a playbook uses the runbook, and the error lists their keys under `ticketKeys`, `vulnerabilityKeys` and `playbookKeys`.
 
 ## Kazan playbooks

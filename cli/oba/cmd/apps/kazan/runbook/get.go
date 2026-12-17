@@ -13,9 +13,10 @@ import (
 	"github.com/korurlabs/oba-cli/internal/shrine/session"
 )
 
-const getHelp = `Shows a runbook and every step in full: its title, id, instructions, shell command and
-expected outcome, nothing shortened, so that the agent working a drill ticket reads its steps here.
---json prints the runbook as the API sends it, with its steps and its version.
+const getHelp = `Shows a runbook, the controls it implements and the assets it acts on (key and name), and every
+step in full: its title, id, instructions, shell command and expected outcome, nothing shortened,
+so that the agent working a drill ticket reads its steps here. --json prints the runbook as the
+API sends it, with its controls, assets, steps and version.
 
   oba kazan runbook get KRBK-01
 
@@ -69,6 +70,16 @@ func printRunbook(out io.Writer, p client.Runbook) {
 	}
 	line("Version:", fmt.Sprint(p.Version))
 	line("ID:", p.ID)
+	controls := make([][2]string, len(p.Controls))
+	for i, ct := range p.Controls {
+		controls[i] = [2]string{ct.Key, ct.Name}
+	}
+	links(out, "Controls", controls)
+	assets := make([][2]string, len(p.Assets))
+	for i, a := range p.Assets {
+		assets[i] = [2]string{a.Key, a.Name}
+	}
+	links(out, "Assets", assets)
 	if p.Description != nil && strings.TrimSpace(*p.Description) != "" {
 		_, _ = fmt.Fprintf(out, "\nDescription:\n%s\n", indent(*p.Description, "  "))
 	}
@@ -83,6 +94,18 @@ func printRunbook(out io.Writer, p client.Runbook) {
 			block(out, "Command:", *s.Command)
 		}
 		block(out, "Expected outcome:", s.ExpectedOutcome)
+	}
+}
+
+// links writes the heading with the number of rows, then one "key  name" line per row, or "none".
+func links(out io.Writer, heading string, rows [][2]string) {
+	if len(rows) == 0 {
+		_, _ = fmt.Fprintf(out, "\n%s: none\n", heading)
+		return
+	}
+	_, _ = fmt.Fprintf(out, "\n%s (%d):\n", heading, len(rows))
+	for _, row := range rows {
+		_, _ = fmt.Fprintf(out, "  %s  %s\n", guardrail.OneLine(row[0]), guardrail.OneLine(row[1]))
 	}
 }
 
