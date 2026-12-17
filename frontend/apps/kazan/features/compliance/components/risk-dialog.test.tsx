@@ -291,3 +291,27 @@ describe("RiskDialog owner", () => {
     }
   });
 });
+
+describe("RiskDialog rating scales", () => {
+  const scales = en.compliance.risks.scales;
+
+  test("shows the definition of the chosen likelihood and impact under their fields", () => {
+    const html = render(makeRisk({ likelihood: 2, impact: 5 }));
+    expect(html).toContain(scales.likelihood["2"].definition);
+    expect(html).toContain(scales.impact["5"].definition);
+    expect(html).toContain(fields.impactRule);
+    expect(html).not.toContain(scales.likelihood["3"].definition);
+  });
+
+  test("a new risk starts at 3 and shows that rating's definitions", () => {
+    const html = render();
+    expect(html).toContain(scales.likelihood["3"].definition);
+    expect(html).toContain(scales.impact["3"].definition);
+  });
+
+  test("names the chosen ratings in the pickers", () => {
+    const html = render(makeRisk({ likelihood: 4, impact: 1 }));
+    expect(html).toContain(`4 ${scales.likelihood["4"].name}`);
+    expect(html).toContain(`1 ${scales.impact["1"].name}`);
+  });
+});
