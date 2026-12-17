@@ -43,7 +43,8 @@ class TicketIncidentPlaybookIT extends AbstractAgentIT {
 
     private String createPlaybook(Tenant owner, String title) throws Exception {
         String runbookId = read(mockMvc.perform(in(owner, post("/kazan/runbooks"), ownerJwt(owner),
-                        "{\"title\":\"Fail over\",\"steps\":[{\"title\":\"Fail over\",\"instructions\":"
+                        "{\"title\":\"Fail over\","
+                        + "\"controlIds\":[],\"assetIds\":[],\"steps\":[{\"title\":\"Fail over\",\"instructions\":"
                                 + "\"Promote the replica.\",\"expectedOutcome\":\"Writes succeed.\"}]}"))
                 .andExpect(status().isCreated()).andReturn(), "$.data.id");
         return read(mockMvc.perform(in(owner, post("/kazan/playbooks"), ownerJwt(owner),

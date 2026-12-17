@@ -80,7 +80,8 @@ class TicketDrillIT extends AbstractAgentIT {
 
     private String createRunbook(Tenant owner) throws Exception {
         return read(mockMvc.perform(in(owner, post("/kazan/runbooks"), ownerJwt(owner),
-                        "{\"title\":\"Backup restore\",\"steps\":[{\"title\":\"Restore\",\"instructions\":"
+                        "{\"title\":\"Backup restore\","
+                        + "\"controlIds\":[],\"assetIds\":[],\"steps\":[{\"title\":\"Restore\",\"instructions\":"
                                 + "\"Restore the latest backup.\",\"expectedOutcome\":\"Rows match.\"}]}"))
                 .andExpect(status().isCreated()).andReturn(), "$.data.id");
     }
