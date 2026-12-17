@@ -18,6 +18,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetResourceType;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
 
 /**
  * Purpose:
@@ -45,7 +46,9 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
  * @param number the number the key is built from, or null when the key is
  * @param name the asset name
  * @param category the kind of asset
- * @param ownerId the user id of the member who owns the asset, or null for a discovered asset not yet in scope
+ * @param owner the member who owns the asset, or null for a discovered asset not yet in scope
+ * @param ownerPositions the positions the owner holds in the organization, in the order of the position list;
+ *        empty when none is set or the asset has no owner
  * @param location where the asset lives, or null
  * @param confidentiality the confidentiality level, or null
  * @param integrity the integrity level, or null
@@ -110,9 +113,14 @@ public record ComplianceAssetListResponse(
         ComplianceAssetCategory category,
 
         // The member who owns the asset, or null for a discovered asset not yet in scope.
-        @Schema(description = "User id of the owner, a member of the organization; null for a discovered asset "
-                + "not yet in scope", nullable = true, example = "0e1f2a3b-4c5d-4e6f-9a7b-8c9d0e1f2a3b")
-        UUID ownerId,
+        @Schema(description = "Owner, a member of the organization; null for a discovered asset not yet in scope",
+                nullable = true)
+        ComplianceAssetOwnerResponse owner,
+
+        // The positions the owner holds in the organization, read from the owner's membership on every read.
+        @Schema(description = "Positions the owner holds in the organization, in the order of the position list; "
+                + "empty when none is set or the asset has no owner", nullable = false, example = "[\"CISO\"]")
+        List<OrganizationMemberPosition> ownerPositions,
 
         // Where the asset lives, or null.
         @Schema(description = "Location", nullable = true, example = "Azure West Europe")

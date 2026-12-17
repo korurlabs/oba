@@ -49,9 +49,6 @@ const riskData: RiskCreateRequest = {
   treatmentPlan: null,
   residualLevel: null,
   status: "OPEN",
-  approval: "DRAFT",
-  approvedOn: null,
-  approvedBy: null,
   acceptanceJustification: null,
   assetIds: ["a-1"],
 };

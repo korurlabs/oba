@@ -19,6 +19,7 @@ describe("assetReviewErrorKey", () => {
     expect(assetReviewErrorKey(refusal(404, "KAZ_NOT_029"))).toBe("notDiscovered");
     expect(assetReviewErrorKey(refusal(422, "KAZ_VAL_077"))).toBe("incomplete");
     expect(assetReviewErrorKey(refusal(422, "KAZ_VAL_079"))).toBe("reasonRequired");
+    expect(assetReviewErrorKey(refusal(422, "KAZ_VAL_105"))).toBe("ownerNotMember");
   });
 
   test("leaves any other failure to the server's message", () => {

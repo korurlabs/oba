@@ -31,7 +31,7 @@ import com.korur.oba.dojo.repository.SoftDeleteRepository;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-17
  */
 @Repository
 public interface RunbookRepository
@@ -93,4 +93,30 @@ public interface RunbookRepository
      * @return the live runbooks of the organization among them; foreign and deleted ones are left out
      */
     List<Runbook> findByOrganizationIdAndIdIn(UUID organizationId, Collection<UUID> ids);
+
+    /**
+     * Purpose:
+     * Finds the distinct inventory assets the live runbooks among the given IDs act on.
+     *
+     * Bigger picture:
+     * Lets a playbook show the assets of all its runbooks with one query. Both sides are held to the organization,
+     * so a link can never show an asset of another organization, and a deleted runbook yields no assets.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-17
+     * @updated 2026-12-17
+     * @param organizationId the organization of the request
+     * @param runbookIds     the runbook IDs, not empty
+     * @return the ID of each asset at least one of the runbooks acts on, once
+     */
+    @Query("""
+            SELECT DISTINCT a.id
+            FROM Runbook r
+            JOIN r.assets a
+            WHERE r.organizationId = :organizationId AND a.organizationId = :organizationId
+            AND r.id IN :runbookIds
+            """)
+    List<UUID> findAssetIdsByRunbookIds(@Param("organizationId") UUID organizationId,
+            @Param("runbookIds") Collection<UUID> runbookIds);
 }

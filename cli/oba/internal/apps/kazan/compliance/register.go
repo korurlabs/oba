@@ -40,7 +40,6 @@ const (
 	maxOwnerRoleLength        = 100
 	maxCategoryLength         = 100
 	maxMarkdownLength         = 20000
-	maxApprovedByLength       = 255
 	maxReasonLength           = 2000
 	maxRetirementReasonLength = 2000
 	minRiskValue              = 1

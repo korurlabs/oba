@@ -96,6 +96,13 @@ beforeEach(() => {
     createdAt: "2026-12-01T09:00:00Z",
     htmlUrl: null,
     pdfUrl: null,
+    kind: "HTML",
+    fileName: null,
+    contentType: null,
+    fileSize: null,
+    sourceModifiedAt: null,
+    sourceModifiedBy: null,
+    fileUrl: null,
     snapshots: [],
   };
   folders = [folder("f-sales", "Sales", null), folder("f-offers", "Offers", "f-sales")];
@@ -150,5 +157,52 @@ describe("DocumentDetailView breadcrumb", () => {
     const screen = await render();
 
     expect(trail(screen)).toEqual({ links: [["Documents", "/documents"]], page: "Offer 2026" });
+  });
+});
+
+describe("DocumentDetailView of a stored file", () => {
+  beforeEach(() => {
+    stored = {
+      ...stored,
+      type: null,
+      language: null,
+      entityType: null,
+      entityId: null,
+      relationId: null,
+      relationName: null,
+      legalEntityId: null,
+      legalEntityShortName: null,
+      kind: "FILE",
+      fileName: "Offerte Fabrikam.docx",
+      contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      fileSize: 1572864,
+      sourceModifiedAt: "2025-03-02T14:10:00Z",
+      sourceModifiedBy: "Jan de Vries",
+      fileUrl: "https://blob.example/offerte.docx?sig=1",
+    };
+  });
+
+  test("shows the file card with its download in place of the preview", async () => {
+    const screen = await render();
+
+    expect(screen.text()).toContain(tr.detail.file);
+    expect(screen.text()).toContain("Offerte Fabrikam.docx");
+    expect(screen.text()).toContain("1.5 MB");
+    expect(screen.text()).toContain("Jan de Vries");
+    expect(screen.byText(tr.detail.downloadFile)?.attribute("href")).toBe(
+      "https://blob.example/offerte.docx?sig=1"
+    );
+    expect(screen.text()).not.toContain(tr.detail.preview);
+    expect(screen.text()).not.toContain(tr.detail.commandHint);
+  });
+
+  test("offers no edit or file replacement, which the server refuses, and no owner", async () => {
+    const screen = await render();
+
+    expect(screen.byText(tr.detail.edit)).toBeNull();
+    expect(screen.byText(tr.detail.replaceFiles)).toBeNull();
+    expect(screen.byText(tr.detail.delete)).not.toBeNull();
+    expect(screen.text()).not.toContain(tr.noRelation);
+    expect(screen.text()).not.toContain(tr.detail.noFiles);
   });
 });

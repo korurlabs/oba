@@ -1,13 +1,17 @@
 {"openapi": "3.1.0", "info": {"title": "Oba API", "version": "v1"}, "paths": {}, "components": {"schemas": {
-  "RunbookCreateRequest": {"type": "object", "description": "Runbook create request", "required": ["steps", "title"], "properties": {
-    "title": {"type": "string", "description": "Title", "maxLength": 255, "minLength": 0},
-    "description": {"type": ["string", "null"], "description": "Description, Markdown", "maxLength": 20000, "minLength": 0},
-    "steps": {"type": "array", "description": "Steps in the order the agent works them, 1 to 50", "items": {"$ref": "#/components/schemas/RunbookStepRequest"}, "maxItems": 50, "minItems": 1}
-  }},
-  "RunbookUpdateRequest": {"type": "object", "description": "Runbook update request", "required": ["steps", "title", "version"], "properties": {
+  "RunbookCreateRequest": {"type": "object", "description": "Runbook create request", "required": ["assetIds", "controlIds", "steps", "title"], "properties": {
     "title": {"type": "string", "description": "Title", "maxLength": 255, "minLength": 0},
     "description": {"type": ["string", "null"], "description": "Description, Markdown", "maxLength": 20000, "minLength": 0},
     "steps": {"type": "array", "description": "Steps in the order the agent works them, 1 to 50", "items": {"$ref": "#/components/schemas/RunbookStepRequest"}, "maxItems": 50, "minItems": 1},
+    "controlIds": {"type": "array", "description": "IDs of the controls the runbook implements, the whole set, at most 50; an empty list for none", "items": {"type": "string", "format": "uuid"}, "maxItems": 50},
+    "assetIds": {"type": "array", "description": "IDs of the inventory assets the runbook acts on, the whole set, at most 50; an empty list for none", "items": {"type": "string", "format": "uuid"}, "maxItems": 50}
+  }},
+  "RunbookUpdateRequest": {"type": "object", "description": "Runbook update request", "required": ["assetIds", "controlIds", "steps", "title", "version"], "properties": {
+    "title": {"type": "string", "description": "Title", "maxLength": 255, "minLength": 0},
+    "description": {"type": ["string", "null"], "description": "Description, Markdown", "maxLength": 20000, "minLength": 0},
+    "steps": {"type": "array", "description": "Steps in the order the agent works them, 1 to 50", "items": {"$ref": "#/components/schemas/RunbookStepRequest"}, "maxItems": 50, "minItems": 1},
+    "controlIds": {"type": "array", "description": "IDs of the controls the runbook implements, the whole set, at most 50; an empty list for none", "items": {"type": "string", "format": "uuid"}, "maxItems": 50},
+    "assetIds": {"type": "array", "description": "IDs of the inventory assets the runbook acts on, the whole set, at most 50; an empty list for none", "items": {"type": "string", "format": "uuid"}, "maxItems": 50},
     "version": {"type": "integer", "format": "int64", "description": "The runbook version the change is based on"}
   }},
   "RunbookStepRequest": {"type": "object", "description": "A runbook step the agent performs", "required": ["expectedOutcome", "instructions", "title"], "properties": {

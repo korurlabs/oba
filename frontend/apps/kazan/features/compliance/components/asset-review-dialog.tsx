@@ -13,21 +13,16 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import {
-  SelectField,
-  TextField,
-  TextareaField,
-  type SelectOption,
-} from "@oba/shared/features/form";
+import { SelectField, TextareaField, type SelectOption } from "@oba/shared/features/form";
 import { useAssetPicker } from "../hooks/use-asset-picker";
 import { useReviewAssets } from "../hooks/use-discovery";
+import { assetReviewErrorKey } from "../lib/discovery-errors";
 import {
   assetReviewFormDefaults,
   assetReviewFormToRequest,
   reviewLevelsRequired,
 } from "../lib/asset-review";
 import {
-  ASSET_OWNER_ROLE_MAX_LENGTH,
   ASSET_REVIEW_NOTE_MAX_LENGTH,
   AssetDiscoveryStatus,
   AssetStatus,
@@ -37,6 +32,7 @@ import {
   type AssetReviewFormInput,
   type AssetReviewFormValues,
 } from "../schemas";
+import { AssetOwnerField } from "./asset-owner-field";
 import { PickerLoadError } from "./picker-load-error";
 
 interface AssetReviewDialogProps {
@@ -52,7 +48,7 @@ interface AssetReviewDialogProps {
 
 /**
  * Reviews one or more discovered assets at once. In scope asks for the owner
- * role and levels (required when a selected asset lacks them), linked for
+ * and levels (required when a selected asset lacks them), linked for
  * the keyed, active asset they become part of, ignored for the reason; back
  * to new only confirms. Each asset goes with the version of its row, so a
  * find changed in between refuses the whole review instead of being
@@ -113,11 +109,18 @@ export function AssetReviewDialog({
     if (open) void form.trigger();
   }, [open, levelsRequired, form]);
 
+  // A refused review is surfaced by the mutation's toast; an owner who is no
+  // longer an active member is also marked on the owner field.
   const onSubmit = (values: AssetReviewFormValues) => {
     review.mutate(assetReviewFormToRequest(values, assets), {
       onSuccess: () => {
         onReviewed();
         onOpenChange(false);
+      },
+      onError: (error) => {
+        if (assetReviewErrorKey(error) === "ownerNotMember") {
+          form.setError("ownerId", { message: tReview("errors.ownerNotMember") });
+        }
       },
     });
   };
@@ -140,16 +143,9 @@ export function AssetReviewDialog({
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 py-2">
             {status === AssetDiscoveryStatus.IN_SCOPE && (
               <>
-                <TextField
-                  name="ownerRole"
-                  label={tAssets("fields.ownerRole")}
-                  description={
-                    levelsRequired ? tAssets("fields.ownerRoleHint") : tReview("keepHint")
-                  }
-                  control={form.control}
+                <AssetOwnerField
+                  description={levelsRequired ? tAssets("fields.ownerHint") : tReview("keepHint")}
                   required={levelsRequired}
-                  autoComplete="off"
-                  maxLength={ASSET_OWNER_ROLE_MAX_LENGTH}
                   disabled={isPending}
                 />
                 <div className="grid gap-4 sm:grid-cols-3">

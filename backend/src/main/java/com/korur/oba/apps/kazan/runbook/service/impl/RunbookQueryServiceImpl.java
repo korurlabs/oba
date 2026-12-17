@@ -20,6 +20,12 @@ import java.util.UUID;
 // 4. Internal
 import static com.korur.oba.apps.kazan.runbook.constant.service.RunbookServiceLogConstant.*;
 
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetQueryService;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
 import com.korur.oba.apps.kazan.runbook.dto.request.RunbookQueryRequest;
 import com.korur.oba.apps.kazan.runbook.dto.response.RunbookDetailResponse;
 import com.korur.oba.apps.kazan.runbook.dto.response.RunbookListResponse;
@@ -41,13 +47,14 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
  * Reads the runbooks of an organization: the list, one detail, and the keys other domains show.
  *
  * Bigger picture:
- * Read-only transactions. Depends on no service of another domain except the user lookup, so the vulnerability and
- * ticket services can depend on it without a cycle.
+ * Read-only transactions. Depends on no service of another domain except the user lookup and the compliance control
+ * and asset reads, none of which reads runbooks, so the vulnerability, ticket and playbook services can depend on it
+ * without a cycle.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-09
+ * @updated 2026-12-17
  */
 @Service
 @RequiredArgsConstructor
@@ -68,6 +75,12 @@ public class RunbookQueryServiceImpl implements RunbookQueryService {
 
     // Loads the last editor of a runbook for its detail.
     private final UserQueryService userQueryService;
+
+    // Reads the summaries of the controls a runbook implements, never the compliance repository.
+    private final ComplianceControlQueryService controlQueryService;
+
+    // Reads the summaries of the assets a runbook acts on, never the compliance repository.
+    private final ComplianceAssetQueryService assetQueryService;
 
     // Turns the sortBy and direction of the request into a Spring sort.
     private final SortResolver sortResolver;
@@ -110,11 +123,15 @@ public class RunbookQueryServiceImpl implements RunbookQueryService {
                 runbook.getOrganizationId());
         // Load the member who last saved the runbook; a deleted member leaves no name.
         User lastEditor = findLastEditor(runbook);
-        // Put the detail together with the editor's name.
-        RunbookDetailResponse runbookDetail = runbookMapper.toDetailResponse(runbook, lastEditor);
-        // Record how many steps the detail shows.
+        // Describe the controls the runbook implements with their key and name, by control number.
+        List<ComplianceRequirementControlResponse> controls = buildControls(runbook);
+        // Describe the assets the runbook acts on with their key and name, by asset number.
+        List<ComplianceAssetSummaryResponse> assets = buildAssets(runbook);
+        // Put the detail together with the editor's name and the links.
+        RunbookDetailResponse runbookDetail = runbookMapper.toDetailResponse(runbook, lastEditor, controls, assets);
+        // Record how many steps and links the detail shows.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RUNBOOK_DETAIL_BUILT, runbook.getId(),
-                runbook.getOrganizationId(), runbookDetail.steps().size());
+                runbook.getOrganizationId(), runbookDetail.steps().size(), controls.size(), assets.size());
         return runbookDetail;
     }
 
@@ -154,6 +171,17 @@ public class RunbookQueryServiceImpl implements RunbookQueryService {
         return runbooksById;
     }
 
+    @Override
+    public List<UUID> listAssetIdsByRunbookIds(UUID organizationId, Collection<UUID> runbookIds) {
+        // Record for how many runbooks another domain asks the assets.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RUNBOOK_ASSETS_READING, organizationId, runbookIds.size());
+        // Read the distinct assets of the live runbooks of the organization among the IDs in one query.
+        List<UUID> assetIds = findAssetsOfRunbooks(organizationId, runbookIds);
+        // Record how many distinct assets the runbooks act on.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RUNBOOK_ASSETS_READ, organizationId, assetIds.size());
+        return assetIds;
+    }
+
     private List<RunbookListResponse> buildRunbookList(List<Runbook> runbooks) {
         List<RunbookListResponse> runbookList = new ArrayList<>();
         // Describe every runbook in the order of the query, with how many steps it has.
@@ -161,6 +189,35 @@ public class RunbookQueryServiceImpl implements RunbookQueryService {
             runbookList.add(runbookMapper.toListResponse(runbook, runbook.getSteps().size()));
         }
         return runbookList;
+    }
+
+    private List<ComplianceRequirementControlResponse> buildControls(Runbook runbook) {
+        List<UUID> controlIds = new ArrayList<>();
+        for (ComplianceControl control : runbook.getControls()) {
+            controlIds.add(control.getId());
+        }
+        // The compliance domain reads every summary in one query, by control number, and leaves out a control of
+        // another organization, so a link can never show one.
+        return new ArrayList<>(controlQueryService.getSummariesByIds(runbook.getOrganizationId(), controlIds).values());
+    }
+
+    private List<ComplianceAssetSummaryResponse> buildAssets(Runbook runbook) {
+        List<UUID> assetIds = new ArrayList<>();
+        for (ComplianceAsset asset : runbook.getAssets()) {
+            assetIds.add(asset.getId());
+        }
+        // The compliance domain reads every summary in one query, by asset number, and leaves out an asset of
+        // another organization, so a link can never show one.
+        return new ArrayList<>(assetQueryService.getAssetSummariesByIds(runbook.getOrganizationId(), assetIds)
+                .values());
+    }
+
+    private List<UUID> findAssetsOfRunbooks(UUID organizationId, Collection<UUID> runbookIds) {
+        // Without runbooks there are no assets to read, so no query runs.
+        if (runbookIds.isEmpty()) {
+            return new ArrayList<>();
+        }
+        return runbookRepository.findAssetIdsByRunbookIds(organizationId, runbookIds);
     }
 
     private User findLastEditor(Runbook runbook) {

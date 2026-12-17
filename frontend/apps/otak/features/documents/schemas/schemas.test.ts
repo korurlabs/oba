@@ -7,6 +7,7 @@ import {
   documentListItemSchema,
   documentToEditFormValues,
   emptyDocumentCreateFormValues,
+  isFileDocument,
   toDocumentCreateRequest,
   toDocumentUpdateRequest,
   type DocumentDetail,
@@ -32,12 +33,40 @@ const LIST_ITEM = {
   updatedBy: { id: "user-1", displayName: "Merthan Tukus" },
   updatedAt: "2026-11-20T09:15:00Z",
   createdAt: "2026-11-18T12:00:00Z",
+  kind: "HTML",
+  fileName: null,
+  contentType: null,
+  fileSize: null,
+  sourceModifiedAt: null,
+  sourceModifiedBy: null,
+};
+
+/** A file imported from another library: no owner, legal entity, type or language. */
+const FILE_ITEM = {
+  ...LIST_ITEM,
+  type: null,
+  language: null,
+  entityType: null,
+  entityId: null,
+  relationId: null,
+  relationName: null,
+  legalEntityId: null,
+  legalEntityShortName: null,
+  ready: false,
+  snapshotCount: 0,
+  kind: "FILE",
+  fileName: "Offerte Fabrikam.docx",
+  contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  fileSize: 48213,
+  sourceModifiedAt: "2025-03-02T14:10:00Z",
+  sourceModifiedBy: "Jan de Vries",
 };
 
 const DETAIL: DocumentDetail = {
   ...(LIST_ITEM as DocumentDetail),
   htmlUrl: "https://blob.example/doc.html",
   pdfUrl: "https://blob.example/doc.pdf",
+  fileUrl: null,
   snapshots: [
     {
       attachmentId: "att-1",
@@ -79,6 +108,27 @@ describe("document responses", () => {
       snapshots: [{ ...DETAIL.snapshots[0], outreachTitle: null }],
     };
     expect(documentDetailSchema.safeParse(detail).success).toBe(true);
+  });
+
+  test("a stored file without owner, legal entity, type or language parses", () => {
+    expect(documentListItemSchema.safeParse(FILE_ITEM).success).toBe(true);
+    const detail = {
+      ...FILE_ITEM,
+      htmlUrl: null,
+      pdfUrl: null,
+      fileUrl: "https://blob.example/f",
+      snapshots: [],
+    };
+    expect(documentDetailSchema.safeParse(detail).success).toBe(true);
+  });
+
+  test("a list item without its kind is refused", () => {
+    expect(documentListItemSchema.safeParse({ ...LIST_ITEM, kind: undefined }).success).toBe(false);
+  });
+
+  test("isFileDocument tells a stored file from a designed document", () => {
+    expect(isFileDocument({ kind: "FILE" })).toBe(true);
+    expect(isFileDocument({ kind: "HTML" })).toBe(false);
   });
 
   test("a CONTRACT document parses", () => {

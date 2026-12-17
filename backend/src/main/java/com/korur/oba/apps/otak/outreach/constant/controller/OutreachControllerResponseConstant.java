@@ -14,6 +14,7 @@ public final class OutreachControllerResponseConstant {
     public static final String RESPONSE_OUTREACH_CREATED = "Outreach created successfully";
     public static final String RESPONSE_OUTREACH_RETRIEVED = "Outreach retrieved successfully";
     public static final String RESPONSE_OUTREACH_UPDATED = "Outreach updated successfully";
+    public static final String RESPONSE_OUTREACH_PURPOSE_CHANGED = "Outreach purpose changed successfully";
     public static final String RESPONSE_OUTREACH_SENT = "Outreach sent successfully";
     public static final String RESPONSE_OUTREACH_COMPLETED = "Outreach recorded as done successfully";
     public static final String RESPONSE_OUTREACH_DELETED = "Outreach deleted successfully";

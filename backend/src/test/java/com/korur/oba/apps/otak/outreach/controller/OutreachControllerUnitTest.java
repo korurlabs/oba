@@ -30,11 +30,13 @@ import java.util.stream.Collectors;
 // 4. Internal
 import com.korur.oba.apps.otak.outreach.constant.controller.OutreachControllerResponseConstant;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachCreateRequest;
+import com.korur.oba.apps.otak.outreach.dto.request.OutreachPurposeRequest;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachQueryRequest;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachSendRequest;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachUpdateRequest;
 import com.korur.oba.apps.otak.outreach.dto.response.OutreachDetailResponse;
 import com.korur.oba.apps.otak.outreach.dto.response.OutreachListResponse;
+import com.korur.oba.apps.otak.outreach.enums.OutreachPurpose;
 import com.korur.oba.apps.otak.outreach.service.OutreachQueryService;
 import com.korur.oba.apps.otak.outreach.service.OutreachService;
 import com.korur.oba.dojo.dto.CustomResponse;
@@ -75,6 +77,7 @@ class OutreachControllerUnitTest {
                 "updateOutreach", OrganizationMemberRole.ADMIN,
                 "sendOutreach", OrganizationMemberRole.ADMIN,
                 "completeOutreach", OrganizationMemberRole.ADMIN,
+                "changeOutreachPurpose", OrganizationMemberRole.ADMIN,
                 "deleteOutreach", OrganizationMemberRole.ADMIN);
 
         // Act
@@ -204,6 +207,25 @@ class OutreachControllerUnitTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody().message())
                 .isEqualTo(OutreachControllerResponseConstant.RESPONSE_OUTREACH_SENT);
+        assertThat(response.getBody().data()).isSameAs(detail);
+    }
+
+    @Test
+    void changeOutreachPurpose_delegatesWithPathIdAndReturns200() {
+        // Arrange
+        UUID outreachId = UUID.randomUUID();
+        OutreachPurposeRequest request = new OutreachPurposeRequest(OutreachPurpose.TEST);
+        OutreachDetailResponse detail = mock(OutreachDetailResponse.class);
+        when(outreachService.changePurpose(organizationId, outreachId, request)).thenReturn(detail);
+
+        // Act
+        ResponseEntity<CustomResponse<OutreachDetailResponse>> response =
+                controller.changeOutreachPurpose(organizationId, outreachId, request);
+
+        // Assert
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().message())
+                .isEqualTo(OutreachControllerResponseConstant.RESPONSE_OUTREACH_PURPOSE_CHANGED);
         assertThat(response.getBody().data()).isSameAs(detail);
     }
 }

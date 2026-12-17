@@ -15,6 +15,9 @@ const (
 	idKPBK1     = "e0000000-0000-4000-8000-000000000001"
 	idKRBK1     = "f0000000-0000-4000-8000-000000000001"
 	idKRBK4     = "f0000000-0000-4000-8000-000000000004"
+	idKCTL7     = "c0000000-0000-4000-8000-000000000007"
+	idKCTL12    = "c0000000-0000-4000-8000-000000000012"
+	idKAST3     = "a0000000-0000-4000-8000-000000000003"
 	listURL     = "/kazan/playbooks"
 	itemURL     = "/kazan/playbooks/" + idKPBK1
 	runbooksURL = "/kazan/runbooks"
@@ -25,6 +28,8 @@ const (
 		`"description":"Files are encrypted.\nA ransom note appears.",` +
 		`"runbooks":[{"runbookId":"` + idKRBK1 + `","runbookKey":"KRBK-01","runbookTitle":"Restore database"},` +
 		`{"runbookId":"` + idKRBK4 + `","runbookKey":"KRBK-04","runbookTitle":"Isolate hosts"}],` +
+		`"controls":[{"id":"` + idKCTL7 + `","key":"KCTL-07","name":"Backups","outcome":"EFFECTIVE"}],` +
+		`"assets":[{"id":"` + idKAST3 + `","key":"KAST-03","name":"Production database","criticality":"HIGH"}],` +
 		`"updatedById":"u1","updatedByFirstName":"Ada","updatedByLastName":"Lovelace",` +
 		`"createdAt":"2026-12-08T08:15:00Z","updatedAt":"2026-12-08T09:02:00Z","version":3}`
 	kpbk1Body = `{"data":` + kpbk1JSON + `}`

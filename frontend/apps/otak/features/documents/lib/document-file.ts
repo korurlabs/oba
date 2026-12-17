@@ -1,0 +1,71 @@
+import {
+  File,
+  FileArchive,
+  FileAudio,
+  FileImage,
+  FileSpreadsheet,
+  FileText,
+  FileVideo,
+  Presentation,
+  type LucideIcon,
+} from "lucide-react";
+
+/** The icon of each family of files, by the extensions a library usually holds. */
+const ICON_BY_EXTENSION: Partial<Record<string, LucideIcon>> = {
+  pdf: FileText,
+  doc: FileText,
+  docx: FileText,
+  odt: FileText,
+  rtf: FileText,
+  txt: FileText,
+  md: FileText,
+  xls: FileSpreadsheet,
+  xlsx: FileSpreadsheet,
+  xlsm: FileSpreadsheet,
+  ods: FileSpreadsheet,
+  csv: FileSpreadsheet,
+  ppt: Presentation,
+  pptx: Presentation,
+  odp: Presentation,
+  png: FileImage,
+  jpg: FileImage,
+  jpeg: FileImage,
+  gif: FileImage,
+  svg: FileImage,
+  webp: FileImage,
+  zip: FileArchive,
+  rar: FileArchive,
+  "7z": FileArchive,
+  mp3: FileAudio,
+  wav: FileAudio,
+  mp4: FileVideo,
+  mov: FileVideo,
+};
+
+/** The extension of a file name, lower case; empty without one. */
+function fileExtension(fileName: string): string {
+  const dot = fileName.lastIndexOf(".");
+  return dot <= 0 ? "" : fileName.slice(dot + 1).toLowerCase();
+}
+
+/** The icon of a stored file by its extension; a plain file icon for an unknown or missing one. */
+export function fileIconFor(fileName: string | null): LucideIcon {
+  return ICON_BY_EXTENSION[fileExtension(fileName ?? "")] ?? File;
+}
+
+const SIZE_UNITS = ["B", "KB", "MB", "GB"] as const;
+
+/**
+ * A size in bytes as people read it, in steps of 1024 with at most one
+ * decimal in the number format of `locale`: "512 B", "47,1 KB", "1.2 MB".
+ */
+export function formatFileSize(bytes: number, locale: string): string {
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < SIZE_UNITS.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  const number = new Intl.NumberFormat(locale, { maximumFractionDigits: unit === 0 ? 0 : 1 });
+  return `${number.format(value)} ${SIZE_UNITS[unit]}`;
+}

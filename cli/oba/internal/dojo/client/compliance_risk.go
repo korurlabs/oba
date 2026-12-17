@@ -26,8 +26,8 @@ type ComplianceRiskReviewer struct {
 	LastName  string `json:"lastName"`
 }
 
-// ComplianceRiskOwner is the user who owns a risk.
-type ComplianceRiskOwner struct {
+// ComplianceOwner is the user who owns a risk or an asset, a member of the organization.
+type ComplianceOwner struct {
 	ID        string `json:"id"`
 	FirstName string `json:"firstName"`
 	LastName  string `json:"lastName"`
@@ -54,7 +54,10 @@ type ComplianceRiskReview struct {
 // the latest review, null before the first one. ReviewOverdue says whether the next review day has
 // passed or was never set, decided by the API on the business calendar. Owner is the user who owns
 // the risk and OwnerPositions that user's positions in the organization, such as CISO, empty when
-// none is set. Score is likelihood × impact and Level its band, both derived by the API. Controls are
+// none is set. Approval is DRAFT, IN_REVIEW or APPROVED; only the risk's owner approves it, so
+// ApprovedBy is the owner who gave the last approval, with null names once that user is gone, and
+// ApprovedOn its day. Both stay while a changed risk is back IN_REVIEW, and both are null when the
+// risk was never approved. Score is likelihood × impact and Level its band, both derived by the API. Controls are
 // the organization's controls chosen to treat the risk; Requirements are the distinct requirements
 // those controls meet, derived by the API and never sent. Raw keeps the risk as the API sent it.
 type ComplianceRisk struct {
@@ -64,7 +67,7 @@ type ComplianceRisk struct {
 	Title                   string                        `json:"title"`
 	Category                *string                       `json:"category"`
 	Description             *string                       `json:"description"`
-	Owner                   ComplianceRiskOwner           `json:"owner"`
+	Owner                   ComplianceOwner               `json:"owner"`
 	OwnerPositions          []string                      `json:"ownerPositions"`
 	Likelihood              int                           `json:"likelihood"`
 	Impact                  int                           `json:"impact"`
@@ -76,7 +79,7 @@ type ComplianceRisk struct {
 	Status                  string                        `json:"status"`
 	Approval                string                        `json:"approval"`
 	ApprovedOn              *string                       `json:"approvedOn"`
-	ApprovedBy              *string                       `json:"approvedBy"`
+	ApprovedBy              *ComplianceOwner              `json:"approvedBy"`
 	AcceptanceJustification *string                       `json:"acceptanceJustification"`
 	Assets                  []ComplianceAssetSummary      `json:"assets"`
 	Requirements            []ComplianceRiskRequirement   `json:"requirements"`
@@ -109,7 +112,8 @@ func (r *ComplianceRisk) UnmarshalJSON(data []byte) error {
 // ComplianceRiskRequest is the body of POST /risks (ComplianceRiskCreateRequest), and the fields of
 // ComplianceRiskUpdateRequest; the PUT replaces every field. OwnerID is the id of the user who owns
 // the risk, a member of the organization. AssetIDs needs at least one asset: every risk is a
-// scenario on an asset.
+// scenario on an asset. The approval is not part of it: a new risk is a DRAFT, and only its owner
+// approves it, with ComplianceRiskApprovalRequest.
 type ComplianceRiskRequest struct {
 	Title                   string   `json:"title"`
 	Category                *string  `json:"category"`
@@ -121,9 +125,6 @@ type ComplianceRiskRequest struct {
 	TreatmentPlan           *string  `json:"treatmentPlan"`
 	ResidualLevel           *string  `json:"residualLevel"`
 	Status                  string   `json:"status"`
-	Approval                string   `json:"approval"`
-	ApprovedOn              *string  `json:"approvedOn"`
-	ApprovedBy              *string  `json:"approvedBy"`
 	AcceptanceJustification *string  `json:"acceptanceJustification"`
 	AssetIDs                []string `json:"assetIds"`
 }
@@ -189,14 +190,36 @@ func (c *Client) UpdateComplianceRisk(id string, req any) (ComplianceRisk, error
 }
 
 // ReviewComplianceRisk records a review of risk id with a ComplianceRiskReviewCreateRequest body,
-// which carries the risk version it is based on, and returns the risk detail with the new review,
-// approval and next review date.
+// which carries the risk version it is based on, and returns the risk detail with the new review
+// and next review date. A review is CHANGED or NO_CHANGE and keeps the approval as it is.
 func (c *Client) ReviewComplianceRisk(id string, req any) (ComplianceRisk, error) {
 	body, err := c.Post(complianceRiskPath(id)+"/reviews", req)
 	if err != nil {
 		return ComplianceRisk{}, err
 	}
 	return parseData[ComplianceRisk](body, "the reviewed risk")
+}
+
+// ComplianceRiskApprovalRequest is the body of POST /risks/{id}/approval: the risk owner approves
+// the treatment plan and accepts the residual risk, as ISO/IEC 27001 6.1.3 f) asks of the owner.
+// The API sets the day and the approver itself. NextReviewOn plans the next review, after today and
+// at most 24 months later; Note is optional; Version is the risk version the owner read.
+type ComplianceRiskApprovalRequest struct {
+	NextReviewOn string  `json:"nextReviewOn"`
+	Note         *string `json:"note,omitempty"`
+	Version      int64   `json:"version"`
+}
+
+// ApproveComplianceRisk records the owner's approval of risk id and returns the risk detail, now
+// APPROVED, with the approval in its review history. A caller who does not own the risk is a 403
+// with CodeComplianceRiskNotOwner; a risk changed since the version sent is a 409 with
+// CodeComplianceRiskStale.
+func (c *Client) ApproveComplianceRisk(id string, req ComplianceRiskApprovalRequest) (ComplianceRisk, error) {
+	body, err := c.Post(complianceRiskPath(id)+"/approval", req)
+	if err != nil {
+		return ComplianceRisk{}, err
+	}
+	return parseData[ComplianceRisk](body, "the approved risk")
 }
 
 // DeleteComplianceRisk deletes risk id with its links.

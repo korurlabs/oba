@@ -231,4 +231,30 @@ class OutreachAccessIT extends AbstractOtakDocumentsIT {
         assertThat(count("SELECT count(*) FROM otak.outreaches WHERE id = ?::uuid AND title = ?",
                 outreachId, title)).isEqualTo(1L);
     }
+
+    @Test
+    void member_changePurpose_answers403AndChangesNothing() throws Exception {
+        mockMvc.perform(in(tenant, put(OUTREACHES_PATH + "/" + outreachId + "/purpose"), member.jwt(),
+                "{\"purpose\":\"TEST\"}")).andExpect(status().isForbidden());
+
+        assertThat(count("SELECT count(*) FROM otak.outreaches WHERE id = ?::uuid AND purpose::text = 'REAL'",
+                outreachId)).isEqualTo(1L);
+    }
+
+    @Test
+    void admin_changePurpose_answers200AndStoresIt() throws Exception {
+        MvcResult result = mockMvc.perform(in(tenant, put(OUTREACHES_PATH + "/" + outreachId + "/purpose"),
+                        admin.jwt(), "{\"purpose\":\"TEST\"}"))
+                .andExpect(status().isOk()).andReturn();
+
+        assertThat(read(result, "$.data.purpose")).isEqualTo("TEST");
+        assertThat(count("SELECT count(*) FROM otak.outreaches WHERE id = ?::uuid AND purpose::text = 'TEST'",
+                outreachId)).isEqualTo(1L);
+    }
+
+    @Test
+    void admin_changePurposeWithoutPurpose_answers422() throws Exception {
+        mockMvc.perform(in(tenant, put(OUTREACHES_PATH + "/" + outreachId + "/purpose"), admin.jwt(), "{}"))
+                .andExpect(status().isUnprocessableEntity());
+    }
 }

@@ -65,3 +65,13 @@ export function refusedRunbookIds(error: unknown): string[] {
   }
   return [];
 }
+
+/**
+ * The control ids a playbook write was refused for, because they are no
+ * controls of the organization (`KAZ_VAL_108`), named by the server in
+ * errorValues `controlIds`. Empty for any other failure.
+ */
+export function refusedControlIds(error: unknown): string[] {
+  if (!isApiError(error) || error.code !== PLAYBOOK_ERROR_CODES.controlNotFound) return [];
+  return keysOf(error.errorValues.controlIds);
+}

@@ -14,6 +14,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -23,6 +25,7 @@ import static org.mockito.Mockito.when;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -30,6 +33,8 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.alertroute.service.AlertRouteQueryService;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookCreateRequest;
 import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookUpdateRequest;
@@ -109,6 +114,10 @@ class PlaybookServiceImplUnitTest {
     @Mock
     private AlertRouteQueryService alertRouteQueryService;
 
+    // Answers which controls are controls of the organization, and their summaries.
+    @Mock
+    private ComplianceControlQueryService controlQueryService;
+
     // Takes the logs, which the tests do not check.
     @Mock
     private LoggingService loggingService;
@@ -124,7 +133,8 @@ class PlaybookServiceImplUnitTest {
 
     @BeforeEach
     void setUp() {
-        PlaybookValidator validator = new PlaybookValidator(playbookRepository, runbookQueryService, loggingService);
+        PlaybookValidator validator = new PlaybookValidator(playbookRepository, runbookQueryService,
+                controlQueryService, loggingService);
         PlaybookMapper mapper = new PlaybookMapperImpl();
         service = new PlaybookServiceImpl(playbookRepository, mapper, new PlaybookMapperHelper(),
                 validator, playbookQueryService, keySequenceService, keySequenceQueryService, ticketQueryService,
@@ -184,7 +194,7 @@ class PlaybookServiceImplUnitTest {
             when(keySequenceService.nextNumber(organizationId, KeySequenceKind.PLAYBOOK)).thenReturn(1);
             when(keySequenceQueryService.getPrefix(organizationId, KeySequenceKind.PLAYBOOK)).thenReturn("KPBK");
             theSaveAnswersTheSavedPlaybook();
-            PlaybookCreateRequest request = new PlaybookCreateRequest(" Outage ", "  ", oneEntry());
+            PlaybookCreateRequest request = new PlaybookCreateRequest(" Outage ", "  ", oneEntry(), new ArrayList<>());
 
             // Act: an admin creates the playbook.
             service.createPlaybook(admin, organizationId, request);
@@ -206,13 +216,69 @@ class PlaybookServiceImplUnitTest {
         void unknownRunbook_isRefusedBeforeANumberIsTaken() {
             // Arrange: the runbook is no live runbook of the organization.
             when(runbookQueryService.getEntitiesByIds(organizationId, oneEntry())).thenReturn(Map.of());
-            PlaybookCreateRequest request = new PlaybookCreateRequest("Outage", null, oneEntry());
+            PlaybookCreateRequest request = new PlaybookCreateRequest("Outage", null, oneEntry(), new ArrayList<>());
 
             // Act and Assert: the create is refused with KAZ_VAL_095, no number is used and nothing is saved.
             assertThatThrownBy(() -> service.createPlaybook(admin, organizationId, request))
                     .isInstanceOf(ValidationException.class)
                     .satisfies(exception -> assertThat(codeOf(exception))
                             .isEqualTo(ExceptionDomainKazanError.VAL_PLAYBOOK_NOT_FOUND.getCode()));
+            verifyNoInteractions(keySequenceService);
+            verify(playbookRepository, never()).saveAndFlush(any(Playbook.class));
+        }
+
+        /**
+         * A create links the checked controls of the organization to the new playbook.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-17
+         * @updated 2026-12-17
+         */
+        @Test
+        @DisplayName("A new playbook is stored with the controls it implements")
+        void controls_areLinkedToTheNewPlaybook() {
+            // Arrange: the runbook is live and the organization has the named control.
+            theRunbookIsLive();
+            ComplianceControl control = ComplianceControl.builder().id(UUID.randomUUID()).build();
+            when(controlQueryService.getEntitiesByIds(eq(organizationId), anyCollection()))
+                    .thenReturn(List.of(control));
+            when(keySequenceService.nextNumber(organizationId, KeySequenceKind.PLAYBOOK)).thenReturn(1);
+            when(keySequenceQueryService.getPrefix(organizationId, KeySequenceKind.PLAYBOOK)).thenReturn("KPBK");
+            theSaveAnswersTheSavedPlaybook();
+            PlaybookCreateRequest request = new PlaybookCreateRequest("Outage", null, oneEntry(),
+                    List.of(control.getId()));
+
+            // Act: an admin creates the playbook.
+            service.createPlaybook(admin, organizationId, request);
+
+            // Assert: the stored playbook links exactly the control.
+            ArgumentCaptor<Playbook> saved = ArgumentCaptor.forClass(Playbook.class);
+            verify(playbookRepository).saveAndFlush(saved.capture());
+            assertThat(saved.getValue().getControls()).containsExactly(control);
+        }
+
+        /**
+         * A control of another organization refuses the create before a number is taken.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-17
+         * @updated 2026-12-17
+         */
+        @Test
+        @DisplayName("A control of another organization refuses the create and nothing is saved")
+        void foreignControl_refusesTheCreate() {
+            // Arrange: the runbook is live but the named control is no control of the organization.
+            theRunbookIsLive();
+            PlaybookCreateRequest request = new PlaybookCreateRequest("Outage", null, oneEntry(),
+                    List.of(UUID.randomUUID()));
+
+            // Act and Assert: the create is refused with KAZ_VAL_108, no number is used and nothing is saved.
+            assertThatThrownBy(() -> service.createPlaybook(admin, organizationId, request))
+                    .isInstanceOf(ValidationException.class)
+                    .satisfies(exception -> assertThat(codeOf(exception))
+                            .isEqualTo(ExceptionDomainKazanError.VAL_PLAYBOOK_CONTROL_NOT_FOUND.getCode()));
             verifyNoInteractions(keySequenceService);
             verify(playbookRepository, never()).saveAndFlush(any(Playbook.class));
         }
@@ -229,7 +295,8 @@ class PlaybookServiceImplUnitTest {
             Playbook storedPlaybook = aLockedPlaybookAtVersion(3);
             theRunbookIsLive();
             theSaveAnswersTheSavedPlaybook();
-            PlaybookUpdateRequest request = new PlaybookUpdateRequest("New", "Scenario", oneEntry(), 3);
+            PlaybookUpdateRequest request = new PlaybookUpdateRequest("New", "Scenario", oneEntry(),
+                    new ArrayList<>(), 3);
 
             // Act: an admin updates the playbook.
             service.updatePlaybook(admin, organizationId, playbookId, request);
@@ -243,12 +310,37 @@ class PlaybookServiceImplUnitTest {
             assertThat(storedPlaybook.getRunbooks()).extracting(Runbook::getId).containsExactly(runbookId);
         }
 
+        /**
+         * An update makes the linked controls exactly the request's controls.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-17
+         * @updated 2026-12-17
+         */
+        @Test
+        @DisplayName("An update replaces the linked controls as a whole")
+        void update_replacesTheControls() {
+            // Arrange: the playbook links an old control, and the edit names none.
+            Playbook storedPlaybook = aLockedPlaybookAtVersion(3);
+            storedPlaybook.getControls().add(ComplianceControl.builder().id(UUID.randomUUID()).build());
+            theRunbookIsLive();
+            theSaveAnswersTheSavedPlaybook();
+            PlaybookUpdateRequest request = new PlaybookUpdateRequest("New", null, oneEntry(), new ArrayList<>(), 3);
+
+            // Act: an admin updates the playbook.
+            service.updatePlaybook(admin, organizationId, playbookId, request);
+
+            // Assert: the playbook links no control any more.
+            assertThat(storedPlaybook.getControls()).isEmpty();
+        }
+
         @Test
         @DisplayName("An update based on an older version is refused with 409 and changes nothing")
         void olderVersion_isRefused() {
             // Arrange: the playbook is stored at version 3, the client read version 2.
             Playbook storedPlaybook = aLockedPlaybookAtVersion(3);
-            PlaybookUpdateRequest request = new PlaybookUpdateRequest("New", null, oneEntry(), 2);
+            PlaybookUpdateRequest request = new PlaybookUpdateRequest("New", null, oneEntry(), new ArrayList<>(), 2);
 
             // Act and Assert: the update is refused with KAZ_STA_041 and the playbook keeps its title.
             assertThatThrownBy(() -> service.updatePlaybook(admin, organizationId, playbookId, request))

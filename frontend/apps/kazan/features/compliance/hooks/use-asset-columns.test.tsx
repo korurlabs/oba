@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import type { ColumnDef } from "@tanstack/react-table";
+import shared from "@oba/shared/locales/en.json";
 import en from "@/locales/en.json";
 import { NO_VALUE } from "../lib/display";
 import type { AssetListResponse, AssetTab } from "../schemas";
@@ -13,7 +14,7 @@ const assets = en.compliance.assets;
 
 function wrap(children: ReactNode) {
   return (
-    <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+    <NextIntlClientProvider locale="en" messages={{ ...shared, ...en }} timeZone="UTC">
       {children}
     </NextIntlClientProvider>
   );
@@ -53,7 +54,17 @@ function cellMarkup(
   return renderToStaticMarkup(wrap(<Cell />));
 }
 
-const IDS = ["key", "name", "category", "source", "ownerRole", "cia", "criticality", "status"];
+const IDS = [
+  "key",
+  "name",
+  "category",
+  "source",
+  "owner",
+  "ownerPositions",
+  "cia",
+  "criticality",
+  "status",
+];
 
 describe("useAssetColumns", () => {
   test("a member gets no edit or delete controls; an admin gets the actions column", () => {
@@ -71,6 +82,18 @@ describe("useAssetColumns", () => {
     expect(cellMarkup("category", makeAsset())).toContain(assets.categories.INFRASTRUCTURE);
     expect(cellMarkup("criticality", makeAsset())).toContain(assets.cia.HIGH);
     expect(cellMarkup("criticality", makeAsset({ criticality: null }))).toContain(NO_VALUE);
+  });
+
+  test("shows the owner by name with their positions, a dash without them", () => {
+    expect(cellMarkup("owner", makeAsset())).toContain("Ada Lovelace");
+    expect(cellMarkup("ownerPositions", makeAsset({ ownerPositions: ["CTO", "DPO"] }))).toContain(
+      "CTO, DPO"
+    );
+    const unowned = makeAsset({ owner: null, ownerPositions: [] });
+    expect(cellMarkup("owner", unowned)).toContain(NO_VALUE);
+    expect(cellMarkup("ownerPositions", unowned)).toContain(NO_VALUE);
+    const unnamed = makeAsset({ owner: { id: "u-9", firstName: null, lastName: null } });
+    expect(cellMarkup("owner", unnamed)).toContain("u-9");
   });
 
   test("a retired asset reads as retired", () => {

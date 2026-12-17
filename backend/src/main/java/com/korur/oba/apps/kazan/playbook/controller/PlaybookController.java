@@ -88,14 +88,15 @@ public class PlaybookController {
      * Lists the playbooks of the organization.
      *
      * Bigger picture:
-     * Unpaged, by number unless sortBy says otherwise; key looks one playbook up.
+     * Unpaged, by number unless sortBy says otherwise; key looks one playbook up. A control screen lists the
+     * playbooks behind it through controlId.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-09
-     * @updated 2026-12-09
+     * @updated 2026-12-17
      * @param organizationId the organization of the request
-     * @param query          the search, key and sort
+     * @param query          the search, key and control filters and the sort
      * @return the playbooks
      */
     @GetMapping
@@ -103,7 +104,7 @@ public class PlaybookController {
     @Operation(summary = "List playbooks", description = "Every playbook of the organization with its runbook count, "
             + "by number unless sortBy (key, title, updatedAt) says otherwise. Optional filters, combined: search "
             + "matches the key or the title, partial and case ignored; key keeps the one playbook with exactly that "
-            + "key, case ignored")
+            + "key, case ignored; controlId keeps the playbooks that carry out that control")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
@@ -199,8 +200,9 @@ public class PlaybookController {
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as a blank "
                     + "title, no runbook IDs, more than 20, a null ID, or a runbook named twice (error values "
-                    + "runbookIds name them); a runbook that is no live runbook of the organization (KAZ_VAL_095, "
-                    + "error values runbookIds name them)"),
+                    + "runbookIds name them), or no controlIds; a runbook that is no live runbook of the organization "
+                    + "(KAZ_VAL_095, error values runbookIds name them); a control of another organization "
+                    + "(KAZ_VAL_108, error values controlIds name them)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<PlaybookDetailResponse>> createPlaybook(
@@ -254,7 +256,8 @@ public class PlaybookController {
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as no version, "
                     + "a blank title, no runbook IDs or a runbook named twice (error values runbookIds name them); a "
                     + "runbook that is no live runbook of the organization (KAZ_VAL_095, error values runbookIds name "
-                    + "them)"),
+                    + "them), no controlIds, or a control of another organization (KAZ_VAL_108, error values "
+                    + "controlIds name them)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<PlaybookDetailResponse>> updatePlaybook(

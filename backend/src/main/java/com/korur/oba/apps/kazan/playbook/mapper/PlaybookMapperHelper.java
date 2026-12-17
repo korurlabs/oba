@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.playbook.entity.Playbook;
 import com.korur.oba.apps.kazan.runbook.entity.Runbook;
 
@@ -24,12 +25,13 @@ import com.korur.oba.apps.kazan.runbook.entity.Runbook;
  * The set is the plain join table kazan.playbook_runbooks, so it is mutated in place, never replaced, and Hibernate
  * writes only the join rows that change. The runbooks were loaded and checked by the playbook validator (live
  * runbooks of the organization, each once) before this runs. After an update the set is exactly the request's
- * runbooks; their order is not kept, since the agent decides which apply and their order.
+ * runbooks; their order is not kept, since the agent decides which apply and their order. The controls the
+ * playbook implements are set the same way, as a whole set.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-09
- * @updated 2026-12-09
+ * @updated 2026-12-17
  */
 @Component
 public class PlaybookMapperHelper {
@@ -91,6 +93,27 @@ public class PlaybookMapperHelper {
                 playbook.getRunbooks().add(runbook);
             }
         }
+    }
+
+    /**
+     * Purpose:
+     * Makes the playbook's controls exactly the checked ones, changing the managed set in place.
+     *
+     * Bigger picture:
+     * Called by the playbook create and update after the playbook validator has checked the controls. The set is
+     * mutated, never replaced, so Hibernate keeps tracking it and writes the join rows on the next flush.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-17
+     * @updated 2026-12-17
+     * @param playbook the new or stored playbook
+     * @param controls the checked controls the playbook implements
+     */
+    public void setControls(Playbook playbook, List<ComplianceControl> controls) {
+        // Replace the controls as a whole.
+        playbook.getControls().clear();
+        playbook.getControls().addAll(controls);
     }
 
     private static Set<UUID> collectIds(List<Runbook> runbooks) {

@@ -21,13 +21,13 @@ type ComplianceAssetReviewItem struct {
 
 // ComplianceAssetReviewRequest is the body of PUT /assets/review
 // (ComplianceAssetReviewUpdateRequest): the assets, 1 to 200, move to DiscoveryStatus together.
-// IN_SCOPE takes OwnerRole and the C/I/A levels (a nil level keeps the asset's own), LINKED takes
-// PartOfAssetID, IGNORED takes ReviewNote as its reason. A stale version of any asset refuses the
-// whole review.
+// IN_SCOPE takes OwnerID, the user id of the owner, and the C/I/A levels (a nil one keeps the
+// asset's own), LINKED takes PartOfAssetID, IGNORED takes ReviewNote as its reason. A stale version
+// of any asset refuses the whole review.
 type ComplianceAssetReviewRequest struct {
 	Assets          []ComplianceAssetReviewItem `json:"assets"`
 	DiscoveryStatus string                      `json:"discoveryStatus"`
-	OwnerRole       *string                     `json:"ownerRole"`
+	OwnerID         *string                     `json:"ownerId"`
 	Confidentiality *string                     `json:"confidentiality"`
 	Integrity       *string                     `json:"integrity"`
 	Availability    *string                     `json:"availability"`

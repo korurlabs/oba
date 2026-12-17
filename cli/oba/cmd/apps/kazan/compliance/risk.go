@@ -20,18 +20,22 @@ const riskRefHelp = "A risk is named by its key, such as KRSK-07, read through t
 func newRiskCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "risk",
-		Short: "List, read, create, change, delete, link, review and import the risks of the register",
+		Short: "List, read, create, change, delete, link, review, approve and import the risks of the register",
 		Long: "A risk is a scenario on one or more assets: its key (such as KRSK-07, handed out by the API), title, " +
-			"owner (a user of the organization, shown with the position set for that user, such as CISO), likelihood and impact from 1 to 5, the score (likelihood × impact) and level the API " +
+			"owner (a user of the organization, shown with the position set for that user, such as CISO), likelihood " +
+			"(1 Rare, 2 Unlikely, 3 Possible, 4 Likely, 5 Almost certain) and impact (1 Negligible, 2 Minor, 3 Moderate, " +
+			"4 Major, 5 Severe), the score (likelihood × impact) and level the API " +
 			"derives from them (1-5 LOW, 6-10 MEDIUM, 11-15 HIGH, 16-25 CRITICAL), the treatment option and plan, " +
 			"the residual level, the status, the approval (DRAFT, IN_REVIEW or APPROVED) and the dates of its last " +
-			"and next review, which each recorded review sets. It links to the organization's controls that treat it, " +
+			"and next review, which each recorded review and each approval set. A new risk is a DRAFT; only its owner " +
+			"approves it, with risk approve, and a change to its likelihood, impact, treatment, treatment plan, residual " +
+			"level or owner sends an APPROVED risk back to IN_REVIEW. It links to the organization's controls that treat it, " +
 			"whose ISO 27001 requirements the API derives as the risk's requirements, and to the vulnerabilities " +
 			"that make it more likely.\n\n" +
 			riskRefHelp,
 	}
 	cmd.AddCommand(newRiskListCmd(), newRiskGetCmd(), newRiskCreateCmd(), newRiskUpdateCmd(), newRiskDeleteCmd(),
-		newRiskLinkCmd(true), newRiskLinkCmd(false), newRiskReviewCmd(), newRiskImportCmd())
+		newRiskLinkCmd(true), newRiskLinkCmd(false), newRiskReviewCmd(), newRiskApproveCmd(), newRiskImportCmd())
 	return cmd
 }
 
@@ -96,7 +100,8 @@ func newRiskGetCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "get <key|id>",
 		Short: "Show a risk with its assets, controls, requirements and vulnerabilities",
-		Long: "Shows every field of a risk, its owner's name and position, the dates of its last and next review, its assets, the controls that treat it, the requirement codes those " +
+		Long: "Shows every field of a risk, its owner's name and position, its likelihood and impact with the name of " +
+			"each rating, such as 4 Likely, its approval with the day and the owner who gave it, the dates of its last and next review, its assets, the controls that treat it, the requirement codes those " +
 			"controls meet (derived, never linked directly) and its vulnerabilities. A key no risk has exits 2.\n\n" +
 			riskRefHelp + "\n\n" +
 			"  oba kazan compliance risk get KRSK-07\n" +
@@ -124,14 +129,13 @@ func newRiskGetCmd() *cobra.Command {
 const riskCreateHelp = `Creates one risk from one JSON object on stdin and prints the key the API hands out, with the
 score and level it derives. The keys are the API's field names and the values go to the API
 unchanged; a key the API does not know is refused before anything is sent. Enum values are written
-as the API names them, such as REDUCTION or IN_TREATMENT; dates as YYYY-MM-DD. An APPROVED risk
-needs approvedOn and approvedBy, an IN_REVIEW risk takes both or neither, a DRAFT takes neither;
-treatment ACCEPTANCE needs an acceptanceJustification.
+as the API names them, such as REDUCTION or IN_TREATMENT; dates as YYYY-MM-DD. Treatment
+ACCEPTANCE needs an acceptanceJustification. A new risk is a DRAFT: approval, approvedOn and
+approvedBy are refused, since only the risk's owner approves it, with risk approve.
 
 A risk needs an owner, a user of the organization. --owner names the user by e-mail (case
 ignored) or user id; the user id replaces any ownerId in the object, which otherwise holds the
-owner's user id. The owner must be among the reviewers of a review that approves the risk or
-accepts its residual risk.
+owner's user id. The owner is the one person who approves the risk.
 
 A risk needs at least one asset. --asset names one by its key and may be repeated; the keys are
 resolved exactly and their ids replace any assetIds in the object, which otherwise holds the asset
@@ -142,7 +146,7 @@ quoted 'EOF' stops the shell from expanding $ and backticks inside it:
 
   oba kazan compliance risk create --owner ciso@example.com --asset KAST-03 --asset KAST-04 <<'EOF'
   {"title": "No single source of truth for infrastructure",
-   "likelihood": 4, "impact": 4, "treatment": "REDUCTION", "status": "OPEN", "approval": "DRAFT"}
+   "likelihood": 4, "impact": 4, "treatment": "REDUCTION", "status": "OPEN"}
   EOF
 
 People typing by hand write the object to a file and redirect it, because a heredoc typed at
@@ -199,10 +203,11 @@ or --asset names assets, which then replace them (with --asset alone, pass only 
 the controls and vulnerabilities unless controlIds or vulnerabilityIds is given; [] unlinks all,
 though a risk keeps at least one asset. The owner goes back too unless ownerId (a user id) is
 given or --owner names a user by e-mail or user id (with --owner alone, pass only the version).
-The requirements follow from the controls and are not sent. null clears an optional field. An approval
-of DRAFT clears the approval date and approvers unless they are given. A change of likelihood or
-impact does not reset the approval. IN_REVIEW keeps the approval date and approvers, so that the
-last approval stays visible while the risk is reviewed; record the review with risk review add.
+The requirements follow from the controls and are not sent. null clears an optional field.
+approval, approvedOn and approvedBy are refused: only the risk's owner approves, with risk approve.
+A change of likelihood, impact, treatment, treatmentPlan, residualLevel or the owner sends an
+APPROVED risk back to IN_REVIEW, which keeps the last approval day and approver visible until the
+owner approves again.
 A key the API does not know is refused before anything is sent, and when every key already has
 its value nothing is sent.
 
@@ -210,8 +215,7 @@ Agents and scripts pass the object as a quoted heredoc: stdin does not show in '
 quoted 'EOF' stops the shell from expanding $ and backticks inside it:
 
   oba kazan compliance risk update KRSK-07 <<'EOF'
-  {"version": 5, "likelihood": 2, "residualLevel": "LOW", "approval": "APPROVED", "approvedOn": "2026-11-18",
-   "approvedBy": "Merthan Tukus (CISO) and Berkhan Tukus (CEO)"}
+  {"version": 5, "likelihood": 2, "residualLevel": "LOW"}
   EOF
 
   oba kazan compliance risk update KRSK-07 --owner ciso@example.com <<'EOF'
@@ -353,22 +357,62 @@ func newRiskLinkCmd(add bool) *cobra.Command {
 	return cmd
 }
 
+func newRiskApproveCmd() *cobra.Command {
+	var a compliance.RiskApproval
+	cmd := &cobra.Command{
+		Use:   "approve <key|id> --next-review YYYY-MM-DD [--note TEXT]",
+		Short: "Approve a risk as its owner",
+		Long: "Records your approval, as the risk's owner, of its treatment plan and your acceptance of its residual " +
+			"risk, as ISO/IEC 27001 6.1.3 f) asks of the risk owner. The risk becomes APPROVED today with you as " +
+			"approver, the approval is added to its review history, and --next-review sets the day of its next " +
+			"review: after today and at most 24 months later. --note goes on record with the approval; without it " +
+			"the API records a default note. Approving an approved risk again is allowed.\n\n" +
+			"Only the risk's owner may approve it; anyone else, an admin included, is refused. The command reads " +
+			"the risk and approves the version it read, so when someone changes the risk in between, nothing is " +
+			"written and the command says so. A later change of its likelihood, impact, treatment, treatment plan, " +
+			"residual level or owner sends the risk back to IN_REVIEW for a new approval. With --json it prints " +
+			"the risk.\n\n" + riskRefHelp + "\n\n" +
+			"  oba kazan compliance risk approve KRSK-07 --next-review 2027-12-17\n" +
+			"  oba kazan compliance risk approve KRSK-07 --next-review 2027-06-17 --note \"Residual MEDIUM accepted.\"",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if _, err := a.Check(); err != nil {
+				return err
+			}
+			c, err := session.OrganizationClient()
+			if err != nil {
+				return err
+			}
+			approved, err := compliance.ApproveRisk(c, args[0], a)
+			if err != nil {
+				return err
+			}
+			compliance.PrintRiskApproved(cmd.OutOrStdout(), approved)
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&a.NextReview, "next-review", "", "the day of the next review, YYYY-MM-DD (required)")
+	cmd.Flags().StringVar(&a.Note, "note", "", "what you want on record with the approval")
+	return cmd
+}
+
 func newRiskImportCmd() *cobra.Command {
 	var dryRun, yes bool
 	cmd := &cobra.Command{
 		Use:   "import <file.csv>",
 		Short: "Create and update risks and their links from a CSV file",
 		Long: "Reads a CSV file (RFC 4180, UTF-8, Markdown fields quoted, newlines allowed) with the header " +
-			"kalkan_id,title,category,owner,likelihood,impact,score,treatment,status,residual_level,approval," +
-			"approved_on,approved_by,acceptance_justification,assets,description,treatment_plan and optionally " +
+			"kalkan_id,title,category,owner,likelihood,impact,score,treatment,status,residual_level," +
+			"acceptance_justification,assets,description,treatment_plan and optionally " +
 			"controls and vulnerabilities, in any order, one risk per line. owner is the e-mail (case ignored) or " +
 			"the user id of the risk's owner, a member of the organization; each distinct owner is resolved once, " +
-			"and a file with an owner_role column is refused. Lists are ;-separated (BM-03;BM-04, " +
+			"and a file with an owner_role column is refused. A file with an approval, approved_on or approved_by " +
+			"column is refused too: a new risk is a DRAFT, and only its owner approves it, with risk approve. Lists are ;-separated (BM-03;BM-04, " +
 			"KCTL-01;KCTL-04). kalkan_id is the risk's key in Kalkan, such as R-07, assets holds Kalkan asset keys " +
 			"and controls holds the keys of the organization's controls that treat the risk. A file with a " +
 			"requirements column is refused: a risk's requirements follow from its controls.\n\n" +
-			"Every row is checked first: an invalid value, a score that is not likelihood × impact, inconsistent " +
-			"approval fields, an owner who is not a member of the organization, a risk without an asset, an asset that is not imported, a control key no control of " +
+			"Every row is checked first: an invalid value, a score that is not likelihood × impact, " +
+			"an owner who is not a member of the organization, a risk without an asset, an asset that is not imported, a control key no control of " +
 			"the organization has or a vulnerability key no vulnerability has refuses the whole file, with every " +
 			"bad row listed, before any write, also in a dry run. Keys are matched exactly, never in part. score " +
 			"is checked, never sent.\n\n" +
