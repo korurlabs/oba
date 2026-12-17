@@ -757,7 +757,8 @@ class ComplianceRiskServiceImplUnitTest {
             LocalDate approvedOn = LocalDate.of(2026, 6, 1);
             risk.setApproval(ComplianceRiskApproval.APPROVED);
             risk.setApprovedOn(approvedOn);
-            risk.setApprovedBy("CISO");
+            UUID approverId = UUID.randomUUID();
+            risk.setApprovedById(approverId);
             ComplianceRiskReviewCreateRequest request = aReview(outcome);
             when(riskValidator.ensureReviewIsValid(organizationId, risk, request, user)).thenReturn(List.of(user));
 
@@ -768,7 +769,7 @@ class ComplianceRiskServiceImplUnitTest {
             ComplianceRisk savedRisk = theSavedRisk();
             assertThat(savedRisk.getApproval()).isEqualTo(ComplianceRiskApproval.APPROVED);
             assertThat(savedRisk.getApprovedOn()).isEqualTo(approvedOn);
-            assertThat(savedRisk.getApprovedBy()).isEqualTo("CISO");
+            assertThat(savedRisk.getApprovedById()).isEqualTo(approverId);
             assertThat(savedRisk.getLastReviewedOn()).isEqualTo(reviewedOn);
             assertThat(savedRisk.getNextReviewOn()).isEqualTo(nextReviewOn);
         }
