@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { ApiError } from "@oba/shared/api/axios";
 import type { OrganizationMemberRow } from "@/features/users/schemas";
-import { riskFormDefaults, riskFormToRequest } from "../lib/register-forms";
+import { riskFormDefaults } from "../lib/register-forms";
 import {
   defaultNextReviewOn,
   followedNextReviewOn,
@@ -61,48 +61,6 @@ describe("risk approval and list query", () => {
   });
 });
 
-describe("risk form under review", () => {
-  const schema = createRiskFormSchema(t, TODAY);
-  const form = (overrides: Partial<RiskFormInput>): RiskFormInput => ({
-    ...riskFormDefaults(),
-    ownerId: USER_ID,
-    assetIds: ["asset-1"],
-    title: "Leaked deploy key",
-    approval: "IN_REVIEW",
-    ...overrides,
-  });
-
-  test("takes the last approval's date and approvers, or neither", () => {
-    expect(schema.safeParse(form({})).success).toBe(true);
-    expect(
-      schema.safeParse(form({ approvedOn: "2026-06-01", approvedBy: "CISO and CEO" })).success
-    ).toBe(true);
-  });
-
-  test("refuses only one of the two, and a date in the future", () => {
-    expect(issuesOf(schema.safeParse(form({ approvedOn: "2026-06-01" })))).toEqual([
-      "approvedBy:risks.errors.approvalPairIncomplete",
-    ]);
-    expect(issuesOf(schema.safeParse(form({ approvedBy: "CISO" })))).toEqual([
-      "approvedOn:risks.errors.approvalPairIncomplete",
-    ]);
-    expect(
-      issuesOf(schema.safeParse(form({ approvedOn: "2026-12-10", approvedBy: "CISO" })))
-    ).toEqual(["approvedOn:risks.errors.approvedOnFuture"]);
-  });
-
-  test("sends the last approval with the risk, which a draft never does", () => {
-    const values = schema.parse(form({ approvedOn: "2026-06-01", approvedBy: "CISO" }));
-    const request = riskFormToRequest(values);
-    expect(request.approval).toBe("IN_REVIEW");
-    expect(request.approvedOn).toBe("2026-06-01");
-    expect(request.approvedBy).toBe("CISO");
-    const draft = riskFormToRequest({ ...values, approval: "DRAFT" });
-    expect(draft.approvedOn).toBeNull();
-    expect(draft.approvedBy).toBeNull();
-  });
-});
-
 describe("risk review form", () => {
   const schema = createRiskReviewFormSchema(t, TODAY);
 
@@ -132,13 +90,16 @@ describe("risk review form", () => {
     expect(riskReviewCreateRequestSchema.safeParse(request).success).toBe(true);
   });
 
-  test("requires an outcome, chosen from the four", () => {
+  test("requires an outcome, a reassessment and never an approval", () => {
     expect(issuesOf(schema.safeParse(reviewForm({ outcome: "" })))).toContain(
       "outcome:risks.review.errors.outcomeRequired"
     );
     expect(schema.safeParse(reviewForm({ outcome: "SIGNED" })).success).toBe(false);
-    for (const outcome of ["APPROVED", "RESIDUAL_ACCEPTED", "CHANGED", "NO_CHANGE"]) {
+    for (const outcome of ["CHANGED", "NO_CHANGE"]) {
       expect(schema.safeParse(reviewForm({ outcome })).success).toBe(true);
+    }
+    for (const outcome of ["APPROVED", "RESIDUAL_ACCEPTED"]) {
+      expect(schema.safeParse(reviewForm({ outcome })).success).toBe(false);
     }
   });
 
@@ -189,8 +150,8 @@ describe("risk review form", () => {
 describe("risk review request", () => {
   const request = {
     reviewedOn: TODAY,
-    outcome: "APPROVED",
-    note: "Treatment plan approved.",
+    outcome: "NO_CHANGE",
+    note: "Treatment plan still fits.",
     reviewerIds: [SEEDED_ID],
     nextReviewOn: "2027-06-09",
     version: 0,
@@ -201,6 +162,12 @@ describe("risk review request", () => {
     expect(
       riskReviewCreateRequestSchema.safeParse({ ...request, reviewerIds: ["not-an-id"] }).success
     ).toBe(false);
+  });
+
+  test("refuses an approving outcome, which only the owner gives", () => {
+    for (const outcome of ["APPROVED", "RESIDUAL_ACCEPTED"]) {
+      expect(riskReviewCreateRequestSchema.safeParse({ ...request, outcome }).success).toBe(false);
+    }
   });
 
   test("refuses a date that is not a calendar day and an empty note", () => {
@@ -329,89 +296,13 @@ describe("reviewer options", () => {
   });
 });
 
-describe("an approving review needs the owner", () => {
-  const OWNER_ID = SEEDED_ID;
-  const schema = createRiskReviewFormSchema(t, TODAY, { ownerId: OWNER_ID, recorderId: USER_ID });
-
-  test.each(["APPROVED", "RESIDUAL_ACCEPTED"])(
-    "%s without the owner among the reviewers is marked on the reviewers",
-    (outcome) => {
-      expect(issuesOf(schema.safeParse(reviewForm({ outcome, reviewerIds: [USER_ID] })))).toEqual([
-        "reviewerIds:risks.review.errors.ownerNotReviewer",
-      ]);
-      expect(
-        schema.safeParse(reviewForm({ outcome, reviewerIds: [USER_ID, OWNER_ID] })).success
-      ).toBe(true);
-    }
-  );
-
-  test("no reviewers stand for the member recording it, who may be the owner", () => {
-    expect(schema.safeParse(reviewForm({ outcome: "APPROVED", reviewerIds: [] })).success).toBe(
-      false
-    );
-    const byOwner = createRiskReviewFormSchema(t, TODAY, {
-      ownerId: OWNER_ID,
-      recorderId: OWNER_ID,
-    });
-    expect(byOwner.safeParse(reviewForm({ outcome: "APPROVED", reviewerIds: [] })).success).toBe(
-      true
-    );
-  });
-
-  test("a review that approves nothing needs no owner", () => {
-    for (const outcome of ["CHANGED", "NO_CHANGE"]) {
-      expect(schema.safeParse(reviewForm({ outcome, reviewerIds: [USER_ID] })).success).toBe(true);
-    }
-  });
-
-  test("the owner is marked even while another field is still empty", () => {
-    const issues = issuesOf(
-      schema.safeParse(reviewForm({ outcome: "APPROVED", reviewerIds: [USER_ID], note: "" }))
-    );
-    expect(issues).toContain("reviewerIds:risks.review.errors.ownerNotReviewer");
-  });
-});
-
 describe("an internal auditor stays independent", () => {
   const OWNER_ID = SEEDED_ID;
   const AUDITOR_ID = "7d1f4a0e-6a3b-4c0e-9a55-2f0c1b8d9e11";
   const auditors: ReadonlySet<string> = new Set([AUDITOR_ID]);
-  const schema = createRiskReviewFormSchema(t, TODAY, {
-    ownerId: OWNER_ID,
-    recorderId: USER_ID,
-    internalAuditorIds: auditors,
-  });
-
-  test.each(["APPROVED", "RESIDUAL_ACCEPTED"])(
-    "%s with an internal auditor among the reviewers is marked on the reviewers",
-    (outcome) => {
-      expect(
-        issuesOf(schema.safeParse(reviewForm({ outcome, reviewerIds: [OWNER_ID, AUDITOR_ID] })))
-      ).toEqual(["reviewerIds:risks.errors.reviewInternalAuditor"]);
-    }
-  );
-
-  test("an internal auditor may take part in a review that approves nothing", () => {
-    for (const outcome of ["CHANGED", "NO_CHANGE"]) {
-      expect(
-        schema.safeParse(reviewForm({ outcome, reviewerIds: [OWNER_ID, AUDITOR_ID] })).success
-      ).toBe(true);
-    }
-  });
-
-  test("an internal auditor recording an approval without reviewers is refused", () => {
-    const byAuditor = createRiskReviewFormSchema(t, TODAY, {
-      ownerId: AUDITOR_ID,
-      recorderId: AUDITOR_ID,
-      internalAuditorIds: auditors,
-    });
-    expect(
-      issuesOf(byAuditor.safeParse(reviewForm({ outcome: "APPROVED", reviewerIds: [] })))
-    ).toEqual(["reviewerIds:risks.errors.reviewInternalAuditor"]);
-  });
 
   test("the risk form refuses an internal auditor as the owner", () => {
-    const form = createRiskFormSchema(t, TODAY, auditors);
+    const form = createRiskFormSchema(t, auditors);
     const values: RiskFormInput = {
       ...riskFormDefaults(),
       title: "Leaked deploy key",
@@ -428,8 +319,7 @@ describe("review refusals on a field", () => {
     ["KAZ_VAL_097", "reviewedOn", "reviewDateInFuture"],
     ["KAZ_VAL_098", "nextReviewOn", "nextReviewOutOfRange"],
     ["KAZ_VAL_099", "reviewerIds", "reviewerNotMember"],
-    ["KAZ_VAL_101", "reviewerIds", "reviewOwnerMissing"],
-    ["KAZ_VAL_103", "reviewerIds", "reviewInternalAuditor"],
+    ["KAZ_VAL_109", "outcome", "reviewOutcomeReserved"],
   ])("%s is marked on %s", (code, field, key) => {
     expect(reviewFieldError(new ApiError("refused", { code }))).toEqual({
       field: field as "reviewedOn",

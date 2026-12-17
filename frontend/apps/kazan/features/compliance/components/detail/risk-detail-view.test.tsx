@@ -114,3 +114,23 @@ describe("RiskDetailView ratings", () => {
     expect(html).toContain("2 × 5 = 10");
   });
 });
+
+describe("RiskDetailView approval", () => {
+  test("names the member who approved", () => {
+    const approver = {
+      id: "0b6d2f4e-1c3a-4e5b-8f9a-1d2c3b4a5e6f",
+      firstName: "Grace",
+      lastName: "Hopper",
+    };
+    const html = render(
+      makeRisk({ approval: "APPROVED", approvedOn: "2026-12-01", approvedBy: approver })
+    );
+    expect(html).toContain("Approved on");
+    expect(html).toContain("by Grace Hopper");
+    const inReview = render(
+      makeRisk({ approval: "IN_REVIEW", approvedOn: "2026-12-01", approvedBy: approver })
+    );
+    expect(inReview).toContain("In review, last approved on");
+    expect(inReview).toContain("by Grace Hopper");
+  });
+});

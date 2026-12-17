@@ -211,7 +211,7 @@ export function RiskDetailView({ riskKey }: { riskKey: string }) {
             {risk.approvedOn && risk.approvedBy
               ? t(risk.approval === RiskApproval.IN_REVIEW ? "inReviewSince" : "approvedOnBy", {
                   date: formatDateOnly(risk.approvedOn, locale),
-                  by: risk.approvedBy,
+                  by: reviewerName(risk.approvedBy),
                 })
               : t(`approvals.${risk.approval}`)}
           </DetailRow>
