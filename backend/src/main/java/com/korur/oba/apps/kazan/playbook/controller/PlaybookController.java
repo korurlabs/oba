@@ -88,14 +88,15 @@ public class PlaybookController {
      * Lists the playbooks of the organization.
      *
      * Bigger picture:
-     * Unpaged, by number unless sortBy says otherwise; key looks one playbook up.
+     * Unpaged, by number unless sortBy says otherwise; key looks one playbook up. A control screen lists the
+     * playbooks behind it through controlId.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-09
-     * @updated 2026-12-09
+     * @updated 2026-12-17
      * @param organizationId the organization of the request
-     * @param query          the search, key and sort
+     * @param query          the search, key and control filters and the sort
      * @return the playbooks
      */
     @GetMapping
@@ -103,7 +104,7 @@ public class PlaybookController {
     @Operation(summary = "List playbooks", description = "Every playbook of the organization with its runbook count, "
             + "by number unless sortBy (key, title, updatedAt) says otherwise. Optional filters, combined: search "
             + "matches the key or the title, partial and case ignored; key keeps the one playbook with exactly that "
-            + "key, case ignored")
+            + "key, case ignored; controlId keeps the playbooks that carry out that control")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),

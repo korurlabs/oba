@@ -51,6 +51,9 @@ public final class PlaybookConstant {
     // Last change time, offered as a sort.
     public static final String FIELD_UPDATED_AT = "updatedAt";
 
+    // The controls a playbook carries out, joined by the control filter of the list.
+    public static final String FIELD_CONTROLS = "controls";
+
     // The name of sortBy that sorts by number, since the text of a key puts KPBK-100 before KPBK-99.
     public static final String SORT_BY_KEY = FIELD_KEY;
 
