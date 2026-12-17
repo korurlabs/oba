@@ -6,12 +6,13 @@ import shared from "@oba/shared/locales/en.json";
 import en from "@/locales/en.json";
 import type { RiskListResponse } from "../../schemas";
 
-// The risk read, the viewer, the router and both dialogs are replaced, so the
-// page renders the risk it is given.
+// The risk read, the viewer, the router and the dialogs are replaced, so the
+// page renders the risk it is given to the member signed in.
 const actualRisks = { ...(await import("../../hooks/use-risks")) };
 const actualMe = { ...(await import("@oba/shared/features/users/hooks/use-get-me")) };
 const actualRiskDialog = { ...(await import("../risk-dialog")) };
 const actualReviewDialog = { ...(await import("../risk-review-dialog")) };
+const actualApprovalDialog = { ...(await import("../risk-approval-dialog")) };
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
 
 function makeRisk(overrides: Partial<RiskListResponse> = {}): RiskListResponse {
@@ -66,14 +67,23 @@ mock.module("../../hooks/use-risks", () => ({
   useRiskByKey: () => loaded([risk]),
   useRiskDetail: () => loaded({ ...risk, reviews: [] }),
 }));
+const OWNER_ID = "0b6d2f4e-1c3a-4e5b-8f9a-1d2c3b4a5e6f";
+// The signed-in member's id; undefined while the member is unknown.
+let meId: string | undefined;
 mock.module("@oba/shared/features/users/hooks/use-get-me", () => ({
   ...actualMe,
-  useGetMe: () => ({ data: undefined }),
+  useGetMe: () => ({
+    data: meId ? { success: true, message: "ok", data: { id: meId } } : undefined,
+  }),
 }));
 mock.module("../risk-dialog", () => ({ ...actualRiskDialog, RiskDialog: () => null }));
 mock.module("../risk-review-dialog", () => ({
   ...actualReviewDialog,
   RiskReviewDialog: () => null,
+}));
+mock.module("../risk-approval-dialog", () => ({
+  ...actualApprovalDialog,
+  RiskApprovalDialog: () => null,
 }));
 mock.module("@oba/shared/libs/i18n/navigation", () => ({
   ...actualNavigation,
@@ -88,13 +98,15 @@ afterAll(() => {
   mock.module("@oba/shared/features/users/hooks/use-get-me", () => actualMe);
   mock.module("../risk-dialog", () => actualRiskDialog);
   mock.module("../risk-review-dialog", () => actualReviewDialog);
+  mock.module("../risk-approval-dialog", () => actualApprovalDialog);
   mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
 });
 
 const { RiskDetailView } = await import("./risk-detail-view");
 
-function render(shown: RiskListResponse): string {
+function render(shown: RiskListResponse, viewerId?: string): string {
   risk = shown;
+  meId = viewerId;
   return renderToStaticMarkup(
     <NextIntlClientProvider locale="en" messages={{ ...shared, ...en }} timeZone="UTC">
       <RiskDetailView riskKey="KRSK-03" />
@@ -115,13 +127,26 @@ describe("RiskDetailView ratings", () => {
   });
 });
 
-describe("RiskDetailView approval", () => {
+describe("RiskDetailView owner approval", () => {
+  // The button ends with its label; the approval state "Approved" never does.
+  const approveButton = `${en.compliance.risks.approve.open}</button>`;
+
+  test("the owner may approve a draft and a risk back in review", () => {
+    expect(render(makeRisk(), OWNER_ID)).toContain(approveButton);
+    expect(render(makeRisk({ approval: "IN_REVIEW" }), OWNER_ID)).toContain(approveButton);
+  });
+
+  test("an approved risk offers no approval, even to its owner", () => {
+    expect(render(makeRisk({ approval: "APPROVED" }), OWNER_ID)).not.toContain(approveButton);
+  });
+
+  test("a member who does not own the risk, or an unknown viewer, cannot approve it", () => {
+    expect(render(makeRisk(), "7d1f4a0e-6a3b-4c0e-9a55-2f0c1b8d9e10")).not.toContain(approveButton);
+    expect(render(makeRisk())).not.toContain(approveButton);
+  });
+
   test("names the member who approved", () => {
-    const approver = {
-      id: "0b6d2f4e-1c3a-4e5b-8f9a-1d2c3b4a5e6f",
-      firstName: "Grace",
-      lastName: "Hopper",
-    };
+    const approver = { id: OWNER_ID, firstName: "Grace", lastName: "Hopper" };
     const html = render(
       makeRisk({ approval: "APPROVED", approvedOn: "2026-12-01", approvedBy: approver })
     );

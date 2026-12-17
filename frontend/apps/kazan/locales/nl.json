@@ -2714,7 +2714,8 @@
         "reviewerNotMember": "Een beoordelaar is geen persoon die actief lid is van deze organisatie.",
         "ownerNotMember": "De eigenaar moet een persoon zijn die actief lid is van deze organisatie.",
         "ownerInternalAuditor": "Een interne auditor kan geen eigenaar van een risico zijn: de auditor moet onafhankelijk blijven van de risico's die de audit beoordeelt. Kies een andere eigenaar.",
-        "reviewOutcomeReserved": "Alleen de risico-eigenaar keurt een risico goed of accepteert het restrisico, met Goedkeuren. Een beoordeling is Opnieuw beoordeeld of Geen wijziging."
+        "reviewOutcomeReserved": "Alleen de risico-eigenaar keurt een risico goed of accepteert het restrisico, met Goedkeuren. Een beoordeling is Opnieuw beoordeeld of Geen wijziging.",
+        "notOwner": "Alleen de eigenaar van dit risico kan het goedkeuren."
       },
       "toast": {
         "created": "Risico toegevoegd",
@@ -2769,6 +2770,22 @@
         "toast": {
           "recorded": "Beoordeling vastgelegd",
           "error": "De beoordeling kon niet worden vastgelegd."
+        }
+      },
+      "approve": {
+        "open": "Goedkeuren",
+        "title": "{key} goedkeuren",
+        "description": "Als risico-eigenaar keur je het behandelplan goed en accepteer je het restrisico. De goedkeuring krijgt de datum van vandaag, op jouw naam, en komt bij de beoordelingen.",
+        "submit": "Risico goedkeuren",
+        "nextReviewHint": "Na vandaag en uiterlijk 24 maanden later.",
+        "noteHint": "Optioneel. Wat je bij je goedkeuring wilt vastleggen.",
+        "errors": {
+          "nextReviewNotAfterToday": "De volgende beoordeling moet na vandaag liggen.",
+          "stale": "Dit risico is gewijzigd nadat je het opende. Laad het opnieuw, bekijk wat er veranderde en keur het opnieuw goed."
+        },
+        "toast": {
+          "approved": "Risico goedgekeurd",
+          "error": "Het risico kon niet worden goedgekeurd."
         }
       }
     },
