@@ -10,6 +10,7 @@ const NO_FILTERS: OutreachFilterParams = {
   search: null,
   channel: null,
   status: null,
+  purpose: null,
   sender: null,
   campaign: null,
   page: 1,
@@ -30,6 +31,22 @@ describe("toOutreachQuery", () => {
 
   test("an unknown status is left out", () => {
     expect(toOutreachQuery(loadOutreachFilterParams("?status=SENDING"))).toEqual({
+      page: 1,
+      amount: 25,
+    });
+  });
+
+  test("the purpose goes out as purpose", () => {
+    expect(toOutreachQuery(loadOutreachFilterParams("?purpose=TEST"))).toEqual({
+      purpose: "TEST",
+      page: 1,
+      amount: 25,
+    });
+    expect(toOutreachQuery(loadOutreachFilterParams("?purpose=REAL")).purpose).toBe("REAL");
+  });
+
+  test("an unknown purpose is left out", () => {
+    expect(toOutreachQuery(loadOutreachFilterParams("?purpose=DEMO"))).toEqual({
       page: 1,
       amount: 25,
     });
@@ -98,7 +115,16 @@ describe("hasActiveOutreachFilter", () => {
     expect(hasActiveOutreachFilter({ ...NO_FILTERS, search: "acme" })).toBe(true);
     expect(hasActiveOutreachFilter({ ...NO_FILTERS, channel: "CALL" })).toBe(true);
     expect(hasActiveOutreachFilter({ ...NO_FILTERS, status: "DRAFT" })).toBe(true);
+    expect(hasActiveOutreachFilter({ ...NO_FILTERS, purpose: "TEST" })).toBe(true);
     expect(hasActiveOutreachFilter({ ...NO_FILTERS, sender: "s-1" })).toBe(true);
     expect(hasActiveOutreachFilter({ ...NO_FILTERS, campaign: "c-1" })).toBe(true);
+  });
+});
+
+describe("cleared purpose filter", () => {
+  test("the cleared state has no purpose and is no active filter", () => {
+    expect(NO_FILTERS.purpose).toBeNull();
+    expect(hasActiveOutreachFilter(NO_FILTERS)).toBe(false);
+    expect(toOutreachQuery(NO_FILTERS).purpose).toBeUndefined();
   });
 });

@@ -3,15 +3,25 @@
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import type { ColumnDef } from "@tanstack/react-table";
-import { CircleCheck, Eye, Pencil, Send, Trash2 } from "lucide-react";
+import {
+  CircleCheck,
+  Eye,
+  FlaskConical,
+  FlaskConicalOff,
+  Pencil,
+  Send,
+  Trash2,
+} from "lucide-react";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { Link } from "@oba/shared/libs/i18n/navigation";
+import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@oba/ui/sky/button";
 import { OutreachStatusBadge } from "../components/outreach-status-badge";
 import {
   canCompleteOutreach,
   canSendOutreach,
   isOutreachEditable,
+  OutreachPurpose,
   type OutreachListItem,
 } from "../schemas";
 
@@ -24,6 +34,11 @@ export interface OutreachRowActions {
   onSend: ((outreach: OutreachListItem) => void) | null;
   /** Null hides the done action: only an admin marks a WhatsApp message or a call as done. */
   onComplete: ((outreach: OutreachListItem) => void) | null;
+  /**
+   * Marks a real outreach as test and a test one as real, in every status;
+   * null hides the action: only an admin marks.
+   */
+  onChangePurpose: ((outreach: OutreachListItem) => void) | null;
   /** Null hides the delete action: only an admin deletes. */
   onDelete: ((outreach: OutreachListItem) => void) | null;
 }
@@ -34,11 +49,13 @@ interface OutreachColumnsOptions extends OutreachRowActions {
 }
 
 /**
- * The outreach table. The title takes the free width and opens the view;
- * then the channel, the contact, the status, when and from which mailbox it
+ * The outreach table. The title takes the free width and opens the view, with
+ * a Test badge after it on a test outreach; then the channel, the contact, the status, when and from which mailbox it
  * was sent, and the last change. Edit, delete and either send (a mail) or
  * mark as done (a WhatsApp message or a call) show only on an outreach that
- * is not SENT yet, as the server refuses them afterwards.
+ * is not SENT yet, as the server refuses them afterwards. Marking as test or
+ * real shows in every status, because the purpose is a label and not part of
+ * what the contact received.
  */
 export function useOutreachColumns({
   showLead,
@@ -46,6 +63,7 @@ export function useOutreachColumns({
   onEdit,
   onSend,
   onComplete,
+  onChangePurpose,
   onDelete,
 }: OutreachColumnsOptions) {
   const t = useTranslations("outreaches");
@@ -53,7 +71,12 @@ export function useOutreachColumns({
 
   return useMemo<ColumnDef<OutreachListItem, unknown>[]>(() => {
     // Send and done never show on the same row, so they share one slot.
-    const actionCount = 1 + (onEdit ? 1 : 0) + (onSend || onComplete ? 1 : 0) + (onDelete ? 1 : 0);
+    const actionCount =
+      1 +
+      (onEdit ? 1 : 0) +
+      (onSend || onComplete ? 1 : 0) +
+      (onChangePurpose ? 1 : 0) +
+      (onDelete ? 1 : 0);
     const columns: ColumnDef<OutreachListItem, unknown>[] = [
       {
         id: "title",
@@ -61,16 +84,21 @@ export function useOutreachColumns({
         header: t("columns.title"),
         // A button, so the keyboard reaches the view; the row's click is for the mouse.
         cell: ({ row }) => (
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              onView(row.original);
-            }}
-            className="text-foreground block max-w-full truncate text-left text-sm font-medium hover:underline"
-          >
-            {row.original.title}
-          </button>
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                onView(row.original);
+              }}
+              className="text-foreground block min-w-0 truncate text-left text-sm font-medium hover:underline"
+            >
+              {row.original.title}
+            </button>
+            {row.original.purpose === OutreachPurpose.TEST && (
+              <Badge variant="warning">{t("testBadge")}</Badge>
+            )}
+          </div>
         ),
         meta: { flex: true },
       },
@@ -220,6 +248,26 @@ export function useOutreachColumns({
                   <CircleCheck aria-hidden="true" />
                 </Button>
               )}
+              {onChangePurpose && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t(
+                    outreach.purpose === OutreachPurpose.TEST ? "markReal" : "markTest",
+                    { title: outreach.title }
+                  )}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onChangePurpose(outreach);
+                  }}
+                >
+                  {outreach.purpose === OutreachPurpose.TEST ? (
+                    <FlaskConicalOff aria-hidden="true" />
+                  ) : (
+                    <FlaskConical aria-hidden="true" />
+                  )}
+                </Button>
+              )}
               {onDelete && editable && (
                 <Button
                   variant="ghost"
@@ -240,5 +288,5 @@ export function useOutreachColumns({
     );
 
     return columns;
-  }, [t, formatDateTime, showLead, onView, onEdit, onSend, onComplete, onDelete]);
+  }, [t, formatDateTime, showLead, onView, onEdit, onSend, onComplete, onChangePurpose, onDelete]);
 }
