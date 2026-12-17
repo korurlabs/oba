@@ -318,12 +318,12 @@ public class ComplianceRiskValidator {
      * Checks a review of a risk and returns its reviewers.
      *
      * Step 1 - Check the version:
-     * The review changes the risk's approval and review dates, so it is refused with 409 like an edit when the risk
-     * changed since the client read it, through {@link #ensureVersion}.
+     * The review changes the risk's review dates, so it is refused with 409 like an edit when the risk changed since
+     * the client read it, through {@link #ensureVersion}.
      *
      * Step 2 - Check the outcome is a reassessment:
-     * Only the risk owner approves a risk or accepts its residual risk (ISO/IEC 27001 6.1.3 f), with the approve
-     * action, so a recorded review is CHANGED or NO_CHANGE (KAZ_VAL_109).
+     * Only the risk owner approves a risk or accepts its residual risk (ISO/IEC 27001 6.1.3 f), so a recorded review
+     * is CHANGED or NO_CHANGE (KAZ_VAL_109).
      *
      * Step 3 - Check the review day:
      * A review records a meeting that took place, so its day is not after today on the business calendar, the day
@@ -404,12 +404,12 @@ public class ComplianceRiskValidator {
      * Ensures a review day is not after today on the business calendar.
      *
      * Bigger picture:
-     * A review in the future would record an approval that has not happened yet.
+     * A review in the future would record a reassessment that has not happened yet.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-09
-     * @updated 2026-12-09
+     * @updated 2026-12-17
      * @param risk the reviewed risk, for the log
      * @param reviewedOn the review day
      * @param today the current day on the business calendar

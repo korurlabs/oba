@@ -53,7 +53,7 @@ public final class ComplianceRiskServiceLogConstant {
     // Logged when an admin starts to record a review of a risk.
     public static final String RISK_REVIEWING = "Recording risk review: id={}, userId={}, organizationId={}";
 
-    // Logged after a review is stored and the risk's approval and review dates are set.
+    // Logged after a review is stored and the risk's review dates are set; the approval is logged as it stands.
     public static final String RISK_REVIEWED = "Risk reviewed: id={}, organizationId={}, reviewId={}, outcome={}, "
             + "reviewers={}, approval={}, nextReviewOn={}";
 
