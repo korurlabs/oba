@@ -19,10 +19,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { PickerLoadError } from "@/features/compliance/components/picker-load-error";
+import { useControls } from "@/features/compliance/hooks/use-controls";
 import { useRunbooks } from "@/features/runbooks/hooks/use-runbooks";
 import { RunbookSortBy, type RunbookListParams } from "@/features/runbooks/schemas";
 import { useCreatePlaybook, useUpdatePlaybook } from "../hooks/use-playbooks";
-import { refusedRunbookIds } from "../lib/playbook-errors";
+import { refusedControlIds, refusedRunbookIds } from "../lib/playbook-errors";
 import { playbookFormDefaults, playbookFormToRequest } from "../lib/playbook-form";
 import {
   PLAYBOOK_DESCRIPTION_MAX_LENGTH,
@@ -50,12 +52,15 @@ interface PlaybookDialogProps {
 
 /**
  * Writes or edits a playbook: its title, its scenario with any guidance for
- * the agent, and the 1 to 20 runbooks the agent may choose from. The agent
+ * the agent, the 1 to 20 runbooks the agent may choose from, and the controls
+ * it implements, which are optional. The agent
  * decides which of them apply and in what order, so the dialog keeps no order
  * and no condition per runbook. An edit sends the version it was opened on;
  * if someone else saved the playbook meanwhile, the server refuses it and the
  * error toast says so. Runbooks the server refuses (deleted meanwhile, or
- * listed twice) are named by key under the runbook select.
+ * listed twice) are named by key under the runbook select, and controls it
+ * refuses (deleted meanwhile, or of another organization) under the control
+ * picker.
  */
 export function PlaybookDialog({ playbook, open, onOpenChange, onSaved }: PlaybookDialogProps) {
   const t = useTranslations("playbooks");
@@ -100,12 +105,38 @@ export function PlaybookDialog({ playbook, open, onOpenChange, onSaved }: Playbo
     [runbooksById]
   );
 
-  /** Names the runbooks the server refused under the select, after the error toast. */
-  const markRefusedRunbooks = (error: Error) => {
-    const refused = refusedRunbookIds(error);
-    if (refused.length === 0) return;
-    const keys = refused.map((id) => runbooksById.get(id)?.key ?? id).join(", ");
-    form.setError("runbookIds", { message: t("errors.runbookRefused", { keys }) });
+  // The control picker reads only while the dialog is open. The stored
+  // controls keep their labels before the list loads.
+  const controlsQuery = useControls(undefined, { enabled: open });
+  const controlsById = useMemo((): Map<string, { key: string; name: string }> => {
+    const byId = new Map<string, { key: string; name: string }>();
+    for (const control of [...(playbook?.controls ?? []), ...(controlsQuery.data?.data ?? [])]) {
+      byId.set(control.id, { key: control.key, name: control.name });
+    }
+    return byId;
+  }, [playbook?.controls, controlsQuery.data?.data]);
+
+  const controlOptions = useMemo(
+    (): SelectOption[] =>
+      [...controlsById.entries()].map(([id, control]) => ({
+        value: id,
+        label: `${control.key} · ${control.name}`,
+      })),
+    [controlsById]
+  );
+
+  /** Names the runbooks and controls the server refused under their pickers, after the error toast. */
+  const markRefusedLinks = (error: Error) => {
+    const refusedRunbooks = refusedRunbookIds(error);
+    if (refusedRunbooks.length > 0) {
+      const keys = refusedRunbooks.map((id) => runbooksById.get(id)?.key ?? id).join(", ");
+      form.setError("runbookIds", { message: t("errors.runbookRefused", { keys }) });
+    }
+    const refusedControls = refusedControlIds(error);
+    if (refusedControls.length > 0) {
+      const keys = refusedControls.map((id) => controlsById.get(id)?.key ?? id).join(", ");
+      form.setError("controlIds", { message: t("errors.controlsRefused", { keys }) });
+    }
   };
 
   // A failed request is surfaced by the mutation's error toast; the dialog
@@ -119,11 +150,11 @@ export function PlaybookDialog({ playbook, open, onOpenChange, onSaved }: Playbo
     if (playbook) {
       updatePlaybook.mutate(
         { playbookId: playbook.id, data: { ...data, version: playbook.version } },
-        { onSuccess, onError: markRefusedRunbooks }
+        { onSuccess, onError: markRefusedLinks }
       );
       return;
     }
-    createPlaybook.mutate(data, { onSuccess, onError: markRefusedRunbooks });
+    createPlaybook.mutate(data, { onSuccess, onError: markRefusedLinks });
   };
 
   const handleOpenChange = (isOpen: boolean) => {
@@ -183,6 +214,28 @@ export function PlaybookDialog({ playbook, open, onOpenChange, onSaved }: Playbo
                 <p role="alert" className="text-destructive text-xs">
                   {t("runbooksLoadError")}
                 </p>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <SelectField
+                isMulti
+                name="controlIds"
+                label={t("fields.controls")}
+                description={t("fields.controlsHint")}
+                control={form.control}
+                options={controlOptions}
+                placeholder={t("fields.controlsPlaceholder")}
+                searchPlaceholder={tCommon("search")}
+                isLoading={controlsQuery.isPending}
+                contentClassName="w-80 min-w-64 max-w-[calc(100vw-2rem)]"
+                disabled={isPending}
+              />
+              {controlsQuery.isError && (
+                <PickerLoadError
+                  isRetrying={controlsQuery.isFetching}
+                  onRetry={() => void controlsQuery.refetch()}
+                />
               )}
             </div>
 

@@ -3,6 +3,7 @@ import type { Values } from "nuqs";
 import {
   OUTREACH_LIMITS,
   OUTREACHES_PAGE_SIZE,
+  OutreachPurposeSchema,
   OutreachStatusSchema,
   OutreachTypeSchema,
   type OutreachQueryRequest,
@@ -17,6 +18,8 @@ export const outreachFilterParams = {
   search: parseAsString,
   channel: parseAsStringEnum(OutreachTypeSchema.options),
   status: parseAsStringEnum(OutreachStatusSchema.options),
+  /** Real or test outreaches; none shows both. */
+  purpose: parseAsStringEnum(OutreachPurposeSchema.options),
   /** The id of the mail sender the outreaches were sent from. */
   sender: parseAsString,
   /** The id of the campaign the outreaches belong to. */
@@ -33,6 +36,7 @@ export const CLEARED_OUTREACH_FILTERS = {
   search: null,
   channel: null,
   status: null,
+  purpose: null,
   sender: null,
   campaign: null,
   page: 1,
@@ -42,6 +46,7 @@ export const CLEARED_OUTREACH_FILTERS = {
 export const CLEARED_OUTREACH_POPOVER_FILTERS = {
   channel: null,
   status: null,
+  purpose: null,
   sender: null,
   campaign: null,
   page: 1,
@@ -62,6 +67,7 @@ export function toOutreachQuery(filters: OutreachFilterParams): OutreachQueryReq
   if (search) query.search = search;
   if (filters.channel) query.channel = filters.channel;
   if (filters.status) query.status = filters.status;
+  if (filters.purpose) query.purpose = filters.purpose;
   if (filters.sender) query.mailSenderId = filters.sender;
   if (filters.campaign) query.campaignId = filters.campaign;
   return query;
@@ -73,6 +79,7 @@ export function hasActiveOutreachFilter(filters: OutreachFilterParams): boolean 
     !!filters.search?.trim() ||
     !!filters.channel ||
     !!filters.status ||
+    !!filters.purpose ||
     !!filters.sender ||
     !!filters.campaign
   );

@@ -19,6 +19,7 @@ import type {
   RiskDetailResponse,
   RiskListResponse,
   RiskListParams,
+  RiskApprovalCreateRequest,
   RiskCreateRequest,
   RiskReviewCreateRequest,
   RiskUpdateRequest,
@@ -267,6 +268,20 @@ export async function updateRisk(riskId: string, data: RiskUpdateRequest) {
 export async function reviewRisk(riskId: string, data: RiskReviewCreateRequest) {
   const res = await api.post<ApiResponse<RiskDetailResponse>>(
     API_ROUTES.compliance.riskReviews(riskId),
+    data
+  );
+  return res.data;
+}
+
+/**
+ * The risk owner's approval of the risk, based on the version the owner read.
+ * Answers the approved risk with its new version and history; 403
+ * `KAZ_SEC_015` for anyone but the owner, 409 `KAZ_STA_033` when the risk
+ * changed since it was read.
+ */
+export async function approveRisk(riskId: string, data: RiskApprovalCreateRequest) {
+  const res = await api.post<ApiResponse<RiskDetailResponse>>(
+    API_ROUTES.compliance.riskApproval(riskId),
     data
   );
   return res.data;

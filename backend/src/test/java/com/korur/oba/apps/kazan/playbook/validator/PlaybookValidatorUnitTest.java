@@ -17,12 +17,16 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.playbook.entity.Playbook;
 import com.korur.oba.apps.kazan.playbook.repository.PlaybookRepository;
@@ -67,6 +71,10 @@ class PlaybookValidatorUnitTest {
     @Mock
     private RunbookQueryService runbookQueryService;
 
+    // Answers which controls are controls of the organization, and their summaries.
+    @Mock
+    private ComplianceControlQueryService controlQueryService;
+
     // Takes the refusal logs, which the tests do not check.
     @Mock
     private LoggingService loggingService;
@@ -76,7 +84,8 @@ class PlaybookValidatorUnitTest {
 
     @BeforeEach
     void setUp() {
-        validator = new PlaybookValidator(playbookRepository, runbookQueryService, loggingService);
+        validator = new PlaybookValidator(playbookRepository, runbookQueryService,
+                controlQueryService, loggingService);
     }
 
     private Playbook storedPlaybookAtVersion(long version) {
@@ -312,6 +321,66 @@ class PlaybookValidatorUnitTest {
                         assertThat(asApplicationException(exception).getErrorValues())
                                 .containsEntry("alertRouteSystemKeys", List.of("kagi"))
                                 .containsEntry("ticketKeys", List.of());
+                    });
+        }
+    }
+
+    @Nested
+    @DisplayName("Checking the controls a playbook implements")
+    class EnsureControlsCanBeLinked {
+
+        /**
+         * Controls of the organization are returned, and an ID named twice is asked for once.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-17
+         * @updated 2026-12-17
+         */
+        @Test
+        @DisplayName("Controls of the organization are linked, and a control named twice counts once")
+        void controlsOfTheOrganization_areReturnedOnce() {
+            // Arrange: the request names one control twice and the organization has it.
+            UUID controlId = UUID.randomUUID();
+            ComplianceControl control = ComplianceControl.builder().id(controlId).organizationId(organizationId)
+                    .build();
+            Set<UUID> askedOnce = new LinkedHashSet<>();
+            askedOnce.add(controlId);
+            when(controlQueryService.getEntitiesByIds(organizationId, askedOnce)).thenReturn(List.of(control));
+
+            // Act: the controls are checked.
+            List<ComplianceControl> controls = validator.ensureControlsCanBeLinked(organizationId,
+                    List.of(controlId, controlId));
+
+            // Assert: the control is linked once.
+            assertThat(controls).containsExactly(control);
+        }
+
+        /**
+         * A control the organization does not have refuses the write and is named in the error values.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-17
+         * @updated 2026-12-17
+         */
+        @Test
+        @DisplayName("A control of another organization refuses the write with KAZ_VAL_108 and names its ID")
+        void foreignControl_isRefusedAndNamed() {
+            // Arrange: the named control is no control of the organization.
+            UUID foreignControlId = UUID.randomUUID();
+            Set<UUID> asked = new LinkedHashSet<>();
+            asked.add(foreignControlId);
+            when(controlQueryService.getEntitiesByIds(organizationId, asked)).thenReturn(List.of());
+
+            // Act and Assert: the write is refused, naming the control.
+            assertThatThrownBy(() -> validator.ensureControlsCanBeLinked(organizationId, List.of(foreignControlId)))
+                    .isInstanceOf(ValidationException.class)
+                    .satisfies(exception -> {
+                        assertThat(asApplicationException(exception).getErrorCode())
+                                .isEqualTo(ExceptionDomainKazanError.VAL_PLAYBOOK_CONTROL_NOT_FOUND.getCode());
+                        assertThat(asApplicationException(exception).getErrorValues())
+                                .containsEntry("controlIds", List.of(foreignControlId));
                     });
         }
     }

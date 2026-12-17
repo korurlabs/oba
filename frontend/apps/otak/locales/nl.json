@@ -561,16 +561,19 @@
       "yesterday": "Gisteren",
       "by": "{time} door {name}"
     },
+    "modified": {
+      "today": "Vandaag {time}",
+      "yesterday": "Gisteren {time}",
+      "unknownEditor": "Onbekend"
+    },
     "columns": {
       "title": "Titel",
       "relation": "Relatie",
       "legalEntity": "Rechtspersoon",
       "type": "Type",
-      "language": "Taal",
-      "updatedAt": "Bewerkt",
-      "snapshotCount": "Verstuurde kopieën",
-      "actions": "Acties",
-      "fileSize": "Grootte"
+      "updatedAt": "Gewijzigd",
+      "updatedBy": "Gewijzigd door",
+      "actions": "Acties"
     },
     "filters": {
       "searchLabel": "Documenten zoeken",
@@ -1027,6 +1030,8 @@
     "edit": "{title} bewerken",
     "send": "{title} versturen",
     "delete": "{title} verwijderen",
+    "markTest": "{title} als test markeren",
+    "markReal": "{title} als echt markeren",
     "deleteTitle": "Outreach verwijderen",
     "deleteConfirm": "{title} met de mail en de bijlagen van de mail verwijderen? Dit kan niet ongedaan worden gemaakt.",
     "deleteAction": "Verwijderen",
@@ -1034,10 +1039,15 @@
     "contactDeleted": "Verwijderde contactpersoon",
     "notSent": "Niet verstuurd",
     "noSender": "Geen",
+    "testBadge": "Test",
     "statuses": {
       "DRAFT": "Concept",
       "SENT": "Verstuurd",
       "FAILED": "Mislukt"
+    },
+    "purposes": {
+      "REAL": "Echt",
+      "TEST": "Test"
     },
     "types": {
       "MAIL": "Mail",
@@ -1067,7 +1077,8 @@
       "sendersLoadError": "De afzenders konden niet worden geladen.",
       "clear": "Filters wissen",
       "campaignLabel": "Campagne",
-      "campaignsLoadError": "De campagnes konden niet worden geladen."
+      "campaignsLoadError": "De campagnes konden niet worden geladen.",
+      "purposeLabel": "Doel"
     },
     "pagination": {
       "label": "Pagina's",
@@ -1104,7 +1115,9 @@
       "signaturePlaceholder": "Geen handtekening",
       "signatureHint": "Komt onder de mail. Alleen handtekeningen in de taal van de mail staan in de lijst.",
       "signaturesLoadError": "De handtekeningen konden niet worden geladen.",
-      "signatureUnavailable": "Handtekening (niet beschikbaar)"
+      "signatureUnavailable": "Handtekening (niet beschikbaar)",
+      "isTest": "Dit is een test",
+      "isTestHint": "Testoutreaches kunnen uit de lijst worden gefilterd"
     },
     "attachments": {
       "filesLegend": "Bestanden bijvoegen",
@@ -1120,7 +1133,9 @@
       "sendError": "De outreach kon niet worden verstuurd",
       "completed": "Benadering als gedaan gemarkeerd",
       "completeError": "De benadering kon niet als gedaan worden gemarkeerd",
-      "attachmentsUploadError": "De benadering is opgeslagen, maar de bijlagen konden niet worden geüpload. Voeg ze toe bij de benadering."
+      "attachmentsUploadError": "De benadering is opgeslagen, maar de bijlagen konden niet worden geüpload. Voeg ze toe bij de benadering.",
+      "purposeChanged": "Outreach gemarkeerd als {purpose}",
+      "purposeError": "De outreach kon niet worden gemarkeerd"
     },
     "errors": {
       "relationNotFound": "Deze relatie bestaat niet meer.",

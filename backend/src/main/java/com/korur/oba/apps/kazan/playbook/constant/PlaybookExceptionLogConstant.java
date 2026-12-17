@@ -11,7 +11,7 @@ package com.korur.oba.apps.kazan.playbook.constant;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-09
- * @updated 2026-12-09
+ * @updated 2026-12-17
  */
 public final class PlaybookExceptionLogConstant {
 
@@ -45,4 +45,7 @@ public final class PlaybookExceptionLogConstant {
 
     // Logged when a delete is refused because open incident or drill tickets still use the playbook.
     public static final String PLAYBOOK_IN_USE = "Playbook in use: playbookId={}, organizationId={}, ticketKeys={}, alertRouteSystemKeys={}";
+
+    // Logged when a write names controls that are no controls of the organization.
+    public static final String CONTROLS_NOT_FOUND = "Playbook controls not found: controlIds={}, organizationId={}";
 }

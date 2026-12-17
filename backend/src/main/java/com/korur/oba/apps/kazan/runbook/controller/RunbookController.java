@@ -87,14 +87,15 @@ public class RunbookController {
      * Lists the runbooks of the organization.
      *
      * Bigger picture:
-     * Unpaged, by number unless sortBy says otherwise; key looks one runbook up.
+     * Unpaged, by number unless sortBy says otherwise; key looks one runbook up. A control or an asset screen lists
+     * the runbooks behind it through controlId or assetId.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-08
-     * @updated 2026-12-08
+     * @updated 2026-12-17
      * @param organizationId the organization of the request
-     * @param query          the search, key and sort
+     * @param query          the search, key, control and asset filters and the sort
      * @return the runbooks
      */
     @GetMapping
@@ -102,7 +103,8 @@ public class RunbookController {
     @Operation(summary = "List runbooks", description = "Every runbook of the organization with its step count, "
             + "by number unless sortBy (key, title, updatedAt) says otherwise. Optional filters, combined: search "
             + "matches the key or the title, partial and case ignored; key keeps the one runbook with exactly that "
-            + "key, case ignored")
+            + "key, case ignored; controlId keeps the runbooks that carry out that control; assetId keeps the "
+            + "runbooks that act on that asset")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),

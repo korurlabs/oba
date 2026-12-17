@@ -1,7 +1,6 @@
 package com.korur.oba.apps.otak.outreach.dto.request;
 
 // 1. Framework-level
-import com.korur.oba.apps.otak.outreach.enums.OutreachPurpose;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -25,6 +24,7 @@ import java.util.stream.Collectors;
 import com.korur.oba.apps.otak.mail.constant.MailConstant;
 import com.korur.oba.apps.otak.mail.dto.request.MailRequest;
 import com.korur.oba.apps.otak.outreach.constant.OutreachConstant;
+import com.korur.oba.apps.otak.outreach.enums.OutreachPurpose;
 import com.korur.oba.apps.otak.outreach.enums.OutreachType;
 import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
 

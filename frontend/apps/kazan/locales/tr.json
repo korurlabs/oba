@@ -1785,13 +1785,20 @@
       "descriptionHint": "Bu playbook'un yanıtladığı durum, nasıl tanınacağı ve \"önce sınırla\" gibi ajan için yönlendirmeler, Markdown ile. Runbook'ları ve sıralarını ajan seçer.",
       "runbooks": "Runbook'lar",
       "runbooksHint": "Ajanın seçebileceği 1 ila 20 runbook, her biri bir kez. Hangilerinin geçerli olduğuna ve sıralarına ajan karar verir.",
-      "runbooksPlaceholder": "Runbook'ları seçin"
+      "runbooksPlaceholder": "Runbook'ları seçin",
+      "controls": "Kontroller",
+      "controlsHint": "İsteğe bağlı. Bu playbook'un uyguladığı kontroller.",
+      "controlsPlaceholder": "Kontrol seçin",
+      "assets": "Varlıklar"
     },
     "detail": {
       "updatedAt": "Güncellendi",
       "updatedBy": "Güncelleyen",
       "noDescription": "Senaryo yok.",
-      "noRunbooks": "Bu playbook'un tüm runbook'ları silindi. Runbook eklemek için düzenleyin."
+      "noRunbooks": "Bu playbook'un tüm runbook'ları silindi. Runbook eklemek için düzenleyin.",
+      "noControls": "Bağlı kontrol yok.",
+      "noAssets": "Varlık yok. Bu playbook'un runbook'larına varlık bağlayın.",
+      "assetsFromRunbooks": "Bu varlıklar bu playbook'un runbook'larından gelir. Onları bir runbook üzerinde değiştirin."
     },
     "filter": {
       "search": "Anahtar veya başlık ara",
@@ -1826,7 +1833,10 @@
       "descriptionTooLong": "Senaryo en fazla 20000 karakter olabilir.",
       "runbooksRequired": "En az bir runbook ekleyin.",
       "runbooksTooMany": "Bir playbook'ta en fazla 20 runbook olur.",
-      "runbookRefused": "Bu runbook'lar kullanılamaz: {keys}. Bunları kaldırıp başkalarını seçin."
+      "runbookRefused": "Bu runbook'lar kullanılamaz: {keys}. Bunları kaldırıp başkalarını seçin.",
+      "controlNotFound": "Bir kontrol silinmiş veya başka bir organizasyona ait. Kaldırıp tekrar deneyin.",
+      "controlsRefused": "Bu kontroller bağlanamaz: {keys}. Kaldırıp tekrar deneyin.",
+      "controlsTooMany": "Bir playbook en fazla 50 kontrol bağlar."
     },
     "noAccess": {
       "title": "Playbook'lar organizasyon üyeleri içindir",
@@ -2714,7 +2724,8 @@
         "reviewerNotMember": "İnceleyenlerden biri bu kuruluşun aktif üyesi olan bir kişi değil.",
         "ownerNotMember": "Sahip bu kuruluşun aktif üyesi olan bir kişi olmalıdır.",
         "ownerInternalAuditor": "Bir iç denetçi risk sahibi olamaz: denetçi, denetimin kapsadığı risklerden bağımsız kalmalıdır. Başka bir sahip seçin.",
-        "reviewOutcomeReserved": "Bir riski yalnızca risk sahibi Onayla ile onaylar veya artık riskini kabul eder. Bir inceleme Yeniden değerlendirildi veya Değişiklik yok olur."
+        "reviewOutcomeReserved": "Bir riski yalnızca risk sahibi Onayla ile onaylar veya artık riskini kabul eder. Bir inceleme Yeniden değerlendirildi veya Değişiklik yok olur.",
+        "notOwner": "Bu riski yalnızca sahibi onaylayabilir."
       },
       "toast": {
         "created": "Risk eklendi",
@@ -2769,6 +2780,22 @@
         "toast": {
           "recorded": "İnceleme kaydedildi",
           "error": "İnceleme kaydedilemedi."
+        }
+      },
+      "approve": {
+        "open": "Onayla",
+        "title": "{key} onayı",
+        "description": "Risk sahibi olarak işleme planını onaylar ve artık riski kabul edersiniz. Onay bugünün tarihiyle sizin adınıza kaydedilir ve incelemelere eklenir.",
+        "submit": "Riski onayla",
+        "nextReviewHint": "Bugünden sonra ve en fazla 24 ay içinde.",
+        "noteHint": "İsteğe bağlı. Onayınızla birlikte kayda geçmesini istediğiniz not.",
+        "errors": {
+          "nextReviewNotAfterToday": "Sonraki inceleme bugünden sonra olmalıdır.",
+          "stale": "Bu risk siz açtıktan sonra değiştirildi. Yeniden yükleyin, neyin değiştiğini kontrol edin ve yeniden onaylayın."
+        },
+        "toast": {
+          "approved": "Risk onaylandı",
+          "error": "Risk onaylanamadı."
         }
       }
     },

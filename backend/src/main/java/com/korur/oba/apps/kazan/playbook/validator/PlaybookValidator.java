@@ -17,6 +17,8 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.playbook.constant.PlaybookConstant;
 import com.korur.oba.apps.kazan.playbook.constant.PlaybookExceptionLogConstant;
@@ -35,17 +37,20 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 /**
  * Purpose:
  * Holds the checks of the playbook writes and reads: the playbook exists in the organization, an update is based on
- * the stored version, and the runbook IDs name each live runbook of the organization once.
+ * the stored version, the runbook IDs name each live runbook of the organization once, and the control IDs name
+ * controls of the organization.
  *
  * Bigger picture:
  * Called by the playbook command and query services as one step each. Runbooks are read only through
  * {@link RunbookQueryService}, never the runbook repository or command service, so the runbook domain can ask the
- * playbook query service which playbooks use a runbook without a cycle.
+ * playbook query service which playbooks use a runbook without a cycle. Controls are read only through
+ * {@link ComplianceControlQueryService}; the playbook_controls join table carries no organization column, so this
+ * check is the only guard against a playbook naming another organization's control.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-09
- * @updated 2026-12-09
+ * @updated 2026-12-17
  */
 @Component
 @RequiredArgsConstructor
@@ -59,6 +64,9 @@ public class PlaybookValidator {
 
     // Tells which runbooks are live runbooks of the organization.
     private final RunbookQueryService runbookQueryService;
+
+    // Tells which controls are controls of the organization, never through the compliance repository.
+    private final ComplianceControlQueryService controlQueryService;
 
     // Logs each refusal before it is thrown.
     private final LoggingService loggingService;
@@ -212,6 +220,64 @@ public class PlaybookValidator {
         errorValues.put(PlaybookConstant.FIELD_TICKET_KEYS, ticketKeys);
         errorValues.put(PlaybookConstant.FIELD_ALERT_ROUTE_SYSTEM_KEYS, alertRouteSystemKeys);
         throw new ConflictException(ExceptionDomainKazanError.STA_PLAYBOOK_IN_USE, errorValues);
+    }
+
+    /**
+     * Purpose:
+     * Ensures every ID names a control of the organization and returns those controls. Duplicate IDs count once.
+     *
+     * Bigger picture:
+     * Controls are deleted for good, so a control the organization has is a live one. The refused IDs travel in the
+     * error values, so the client can mark them.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-17
+     * @updated 2026-12-17
+     * @param organizationId organization of the request
+     * @param controlIds     the control IDs the playbook should implement, possibly with duplicates
+     * @return the controls to link, by control number; empty for no IDs
+     * @throws ValidationException with {@link ExceptionDomainKazanError#VAL_PLAYBOOK_CONTROL_NOT_FOUND} if an ID is
+     *         unknown or of another organization, naming the IDs under {@code controlIds}
+     */
+    public List<ComplianceControl> ensureControlsCanBeLinked(UUID organizationId, List<UUID> controlIds) {
+        // A repeated ID names the same control, so each one is checked once.
+        Set<UUID> wantedControls = new LinkedHashSet<>(controlIds);
+        // Read the controls of the organization among them; a foreign or unknown ID is absent from the answer.
+        List<ComplianceControl> controls = controlQueryService.getEntitiesByIds(organizationId, wantedControls);
+        // Refuse the whole write when one of them is no control of the organization.
+        refuseMissingControls(organizationId, wantedControls, controls);
+        return controls;
+    }
+
+    /**
+     * Throws the refusal that names the wanted IDs no control of the organization was found for, when there are
+     * any.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-17
+     * @updated 2026-12-17
+     * @param organizationId organization of the request, for the log
+     * @param wantedControls the wanted IDs, each once
+     * @param controls       the controls of the organization found among them
+     * @throws ValidationException if an ID names no control of the organization
+     */
+    private void refuseMissingControls(UUID organizationId, Set<UUID> wantedControls,
+                                       List<ComplianceControl> controls) {
+        // Every wanted ID was found, so the whole replace may go ahead.
+        if (controls.size() == wantedControls.size()) {
+            return;
+        }
+        Set<UUID> missingControls = new LinkedHashSet<>(wantedControls);
+        // What stays after taking out every control found is what the client must fix.
+        for (ComplianceControl control : controls) {
+            missingControls.remove(control.getId());
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, PlaybookExceptionLogConstant.CONTROLS_NOT_FOUND,
+                missingControls, organizationId);
+        throw new ValidationException(ExceptionDomainKazanError.VAL_PLAYBOOK_CONTROL_NOT_FOUND,
+                Map.of(PlaybookConstant.FIELD_CONTROL_IDS, new ArrayList<>(missingControls)));
     }
 
     private void refuseRepeatedRunbooks(UUID organizationId, List<UUID> runbookIds) {

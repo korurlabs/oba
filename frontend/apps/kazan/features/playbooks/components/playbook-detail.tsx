@@ -11,7 +11,15 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ComplianceLoadError } from "@/features/compliance/components/compliance-load-error";
+import { ControlOutcomeChip } from "@/features/compliance/components/control-outcome-chip";
+import {
+  LinkedItemList,
+  LinkedItemRow,
+} from "@/features/compliance/components/detail/compliance-detail-layout";
+import { ItemKeyLink } from "@/features/compliance/components/detail/item-link";
 import { DetailRow } from "@/features/compliance/components/detail-row";
+import { CriticalityChip } from "@/features/compliance/components/register-chips";
+import { assetHref, controlHref } from "@/features/compliance/lib/compliance-routes";
 import { runbookDetailHref } from "@/features/runbooks/lib/runbook-routes";
 import { usePlaybook } from "../hooks/use-playbooks";
 import { canWritePlaybooks } from "../lib/playbook-access";
@@ -55,6 +63,58 @@ function RunbookItem({ runbook }: { runbook: PlaybookRunbook }) {
   );
 }
 
+/**
+ * The controls the playbook implements and the inventory assets its runbooks
+ * act on, each linked to its page, so an auditor follows an incident response
+ * to what it protects. A playbook links no asset itself, so its assets are
+ * changed on its runbooks.
+ */
+function PlaybookLinks({ playbook }: { playbook: Playbook }) {
+  const t = useTranslations("playbooks");
+  return (
+    <>
+      <section className="flex flex-col gap-2">
+        <h2 className="kazan-grid-heading">{t("fields.controls")}</h2>
+        {playbook.controls.length === 0 ? (
+          <p className="text-muted-foreground text-sm">{t("detail.noControls")}</p>
+        ) : (
+          <LinkedItemList>
+            {playbook.controls.map((control) => (
+              <LinkedItemRow
+                key={control.id}
+                link={<ItemKeyLink href={controlHref(control.key)}>{control.key}</ItemKeyLink>}
+                name={control.name}
+                trailing={<ControlOutcomeChip outcome={control.outcome} />}
+              />
+            ))}
+          </LinkedItemList>
+        )}
+      </section>
+
+      <section className="flex flex-col gap-2">
+        <h2 className="kazan-grid-heading">{t("fields.assets")}</h2>
+        {playbook.assets.length === 0 ? (
+          <p className="text-muted-foreground text-sm">{t("detail.noAssets")}</p>
+        ) : (
+          <>
+            <p className="text-muted-foreground text-xs">{t("detail.assetsFromRunbooks")}</p>
+            <LinkedItemList>
+              {playbook.assets.map((asset) => (
+                <LinkedItemRow
+                  key={asset.id}
+                  link={<ItemKeyLink href={assetHref(asset.key)}>{asset.key}</ItemKeyLink>}
+                  name={asset.name}
+                  trailing={<CriticalityChip criticality={asset.criticality} />}
+                />
+              ))}
+            </LinkedItemList>
+          </>
+        )}
+      </section>
+    </>
+  );
+}
+
 function PlaybookDetailSkeleton() {
   return (
     <div className="flex flex-col gap-4" aria-busy="true">
@@ -67,8 +127,9 @@ function PlaybookDetailSkeleton() {
 }
 
 /**
- * One playbook: its scenario with any guidance for the agent, and the
- * runbooks the agent may choose from, by runbook number. The agent decides
+ * One playbook: its scenario with any guidance for the agent, the runbooks
+ * the agent may choose from, by runbook number, the controls it implements
+ * and the assets of its runbooks. The agent decides
  * which apply and their order, so the list shows no order of its own. An
  * OWNER or ADMIN of the default organization may edit and delete it, as the
  * server enforces; a delete returns to the list.
@@ -178,6 +239,8 @@ export function PlaybookDetail({ playbookId }: PlaybookDetailProps) {
           </ul>
         )}
       </section>
+
+      <PlaybookLinks playbook={playbook} />
 
       {canWrite && (
         <>
