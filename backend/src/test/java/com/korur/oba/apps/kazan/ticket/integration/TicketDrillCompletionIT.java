@@ -227,7 +227,7 @@ class TicketDrillCompletionIT extends AbstractAgentIT {
     void responseExerciseDone_opensTheNextTicketWithThePlaybook() throws Exception {
         // Arrange: a response exercise on a playbook, worked by a person.
         String playbookId = read(mockMvc.perform(in(tenant, post("/kazan/playbooks"), ownerJwt(tenant),
-                        "{\"title\":\"Ransomware\",\"runbookIds\":[\"" + runbookId + "\"]}"))
+                        "{\"title\":\"Ransomware\",\"controlIds\":[],\"runbookIds\":[\"" + runbookId + "\"]}"))
                 .andExpect(status().isCreated()).andReturn(), "$.data.id");
         String ticketId = createTicketWithDrill("TODO", tenant.owner().getUser().getId().toString(),
                 "{\"type\":\"RESPONSE_EXERCISE\",\"playbookId\":\"" + playbookId + "\",\"intervalMonths\":12}");

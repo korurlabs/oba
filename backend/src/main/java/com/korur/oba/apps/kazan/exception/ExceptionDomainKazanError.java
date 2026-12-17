@@ -198,6 +198,9 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // A runbook acts only on active inventory assets of its own organization, so an auditor finds every system a procedure touches in the inventory; errorValues assetIds names the refused IDs.
     VAL_RUNBOOK_ASSET_NOT_LINKABLE("KAZ_VAL_107", "Link only active inventory assets of this organization.", ExceptionCategory.VAL),
 
+    // A playbook implements only controls of its own organization, so an incident response never points at a foreign control; errorValues controlIds names the refused IDs.
+    VAL_PLAYBOOK_CONTROL_NOT_FOUND("KAZ_VAL_108", "Every control must be a control of this organization.", ExceptionCategory.VAL),
+
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),
     NOT_BOARD_MEMBER_FOUND("KAZ_NOT_002", "Board member not found.", ExceptionCategory.NOT),

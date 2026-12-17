@@ -65,7 +65,8 @@ public final class PlaybookServiceLogConstant {
     public static final String PLAYBOOK_DETAIL_BUILDING = "Building playbook detail: id={}, organizationId={}";
 
     // Logged after the detail of a playbook is put together, with its number of runbooks.
-    public static final String PLAYBOOK_DETAIL_BUILT = "Playbook detail built: id={}, organizationId={}, runbooks={}";
+    public static final String PLAYBOOK_DETAIL_BUILT = "Playbook detail built: id={}, organizationId={}, runbooks={}, "
+            + "controls={}, assets={}";
 
     // Logged when another domain asks for the keys of some playbooks.
     public static final String PLAYBOOK_KEYS_READING = "Reading playbook keys: organizationId={}, playbooks={}";

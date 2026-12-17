@@ -21,6 +21,11 @@ import java.util.UUID;
 // 4. Internal
 import static com.korur.oba.apps.kazan.playbook.constant.service.PlaybookServiceLogConstant.*;
 
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetQueryService;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
 import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookQueryRequest;
 import com.korur.oba.apps.kazan.playbook.dto.response.PlaybookDetailResponse;
 import com.korur.oba.apps.kazan.playbook.dto.response.PlaybookListResponse;
@@ -32,6 +37,7 @@ import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.apps.kazan.playbook.specification.PlaybookSpecification;
 import com.korur.oba.apps.kazan.playbook.validator.PlaybookValidator;
 import com.korur.oba.apps.kazan.runbook.entity.Runbook;
+import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -45,13 +51,14 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
  * use a runbook.
  *
  * Bigger picture:
- * Read-only transactions. Reads runbooks only through the playbook's runbook set and depends on no command service,
- * so the runbook command service can ask it which playbooks use a runbook without a cycle.
+ * Read-only transactions. Reads runbooks through the playbook's runbook set and the runbook query service, and
+ * depends on no command service, so the runbook command service can ask it which playbooks use a runbook without a
+ * cycle. A playbook links no asset itself: the detail shows the assets of its runbooks, so the two never disagree.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-09
- * @updated 2026-12-09
+ * @updated 2026-12-17
  */
 @Service
 @RequiredArgsConstructor
@@ -72,6 +79,15 @@ public class PlaybookQueryServiceImpl implements PlaybookQueryService {
 
     // Loads the last editor of a playbook for its detail.
     private final UserQueryService userQueryService;
+
+    // Reads the assets the playbook's runbooks act on, never the runbook repository.
+    private final RunbookQueryService runbookQueryService;
+
+    // Reads the summaries of the controls a playbook implements, never the compliance repository.
+    private final ComplianceControlQueryService controlQueryService;
+
+    // Reads the summaries of the assets of a playbook's runbooks, never the compliance repository.
+    private final ComplianceAssetQueryService assetQueryService;
 
     // Turns the sortBy and direction of the request into a Spring sort.
     private final SortResolver sortResolver;
@@ -115,11 +131,20 @@ public class PlaybookQueryServiceImpl implements PlaybookQueryService {
         List<PlaybookRunbookResponse> runbooks = buildRunbooks(playbook);
         // Load the member who last saved the playbook; a deleted member leaves no name.
         User lastEditor = findLastEditor(playbook);
-        // Put the detail together with the runbooks and the editor's name.
-        PlaybookDetailResponse playbookDetail = playbookMapper.toDetailResponse(playbook, lastEditor, runbooks);
-        // Record how many runbooks the detail shows.
+        // Describe the controls the playbook implements with their key and name, by control number.
+        List<ComplianceRequirementControlResponse> controls = buildControls(playbook);
+        // Read in one query the distinct assets its live runbooks act on; the playbook links none itself.
+        List<UUID> runbookAssetIds = runbookQueryService.listAssetIdsByRunbookIds(playbook.getOrganizationId(),
+                collectRunbookIds(playbook));
+        // Describe those assets with their key and name, by asset number.
+        List<ComplianceAssetSummaryResponse> assets = new ArrayList<>(
+                assetQueryService.getAssetSummariesByIds(playbook.getOrganizationId(), runbookAssetIds).values());
+        // Put the detail together with the runbooks, the links and the editor's name.
+        PlaybookDetailResponse playbookDetail = playbookMapper.toDetailResponse(playbook, lastEditor, runbooks,
+                controls, assets);
+        // Record how many runbooks and links the detail shows.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PLAYBOOK_DETAIL_BUILT, playbook.getId(),
-                playbook.getOrganizationId(), runbooks.size());
+                playbook.getOrganizationId(), runbooks.size(), controls.size(), assets.size());
         return playbookDetail;
     }
 
@@ -193,6 +218,26 @@ public class PlaybookQueryServiceImpl implements PlaybookQueryService {
             runbooks.add(playbookMapper.toRunbookResponse(runbook));
         }
         return runbooks;
+    }
+
+    private List<ComplianceRequirementControlResponse> buildControls(Playbook playbook) {
+        List<UUID> controlIds = new ArrayList<>();
+        for (ComplianceControl control : playbook.getControls()) {
+            controlIds.add(control.getId());
+        }
+        // The compliance domain reads every summary in one query, by control number, and leaves out a control of
+        // another organization, so a link can never show one.
+        return new ArrayList<>(controlQueryService.getSummariesByIds(playbook.getOrganizationId(), controlIds)
+                .values());
+    }
+
+    private static List<UUID> collectRunbookIds(Playbook playbook) {
+        List<UUID> runbookIds = new ArrayList<>();
+        // The set holds the live runbooks only, so a runbook soft deleted behind the delete check adds no assets.
+        for (Runbook runbook : playbook.getRunbooks()) {
+            runbookIds.add(runbook.getId());
+        }
+        return runbookIds;
     }
 
     private User findLastEditor(Playbook playbook) {
