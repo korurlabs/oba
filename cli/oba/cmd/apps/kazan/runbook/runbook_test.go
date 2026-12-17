@@ -134,7 +134,9 @@ func TestGetBareNumberIsRefusedBeforeAnyCall(t *testing.T) {
 	}
 }
 
-func TestCreateSendsStdinUnchanged(t *testing.T) {
+// Without --control and --asset the runbook is created with empty sets, which the API needs on
+// every write; the values of stdin go out as they were given.
+func TestCreateSendsStdinValuesAndEmptyLinks(t *testing.T) {
 	api := newRunbookAPI(t)
 	api.Respond("POST "+listURL, http.StatusCreated, krbk1Body)
 	in := `{"title": "Restore database", "steps": [{"title": "a", "instructions": "b", "command": null, "expectedOutcome": "c"}]}`
@@ -145,7 +147,7 @@ func TestCreateSendsStdinUnchanged(t *testing.T) {
 	if out != "Created runbook KRBK-01 \"Restore database\"\n" {
 		t.Errorf("out = %q", out)
 	}
-	want := `{"title":"Restore database","steps":[{"title":"a","instructions":"b","command":null,"expectedOutcome":"c"}]}`
+	want := `{"assetIds":[],"controlIds":[],"steps":[{"title":"a","instructions":"b","command":null,"expectedOutcome":"c"}],"title":"Restore database"}`
 	if got := api.Request("POST " + listURL).Body; got != want {
 		t.Errorf("body = %s", got)
 	}
@@ -185,7 +187,7 @@ func TestCreateHelpListsTheLiveFieldsAndTheStepFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"title": string,  (required)`, `"steps": array  (required)`, "Each step:",
+	for _, want := range []string{`"title": string,  (required)`, `"steps": array,  (required)`, `"controlIds": array,  (required)`, "Each step:",
 		`"command": string | null,`, `"expectedOutcome": string  (required)`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("help lacks %q:\n%s", want, out)
@@ -207,6 +209,7 @@ func TestUpdateMergesGivenKeysAndSendsTheVersionRead(t *testing.T) {
 	}
 	body := api.Request("PUT " + itemURL).Body
 	for _, want := range []string{`"description":null`, `"title":"Restore database"`, `"version":3`,
+		`"controlIds":["` + idKCTL7 + `"]`, `"assetIds":["` + idKAST3 + `"]`,
 		`"title":"Find the restore point"`, `"title":"Check the data"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("body lacks %s: %s", want, body)

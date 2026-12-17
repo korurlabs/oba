@@ -42,6 +42,17 @@ func ResolveControl(c *client.Client, arg string) (client.ComplianceControlListI
 	return matchControl(controls, arg)
 }
 
+// ResolveControlByKeyOrID finds the control arg names by its key, through the exact key filter, or
+// by its id, never by its name: a write that links a control must not land on a near match. The
+// read stays out of --json.
+func ResolveControlByKeyOrID(c *client.Client, arg string) (client.ComplianceControlListItem, error) {
+	arg = strings.TrimSpace(arg)
+	if _, ok := controlKey(arg); !ok && !userinput.IsID(arg) && arg != "" && !isDigits(arg) {
+		return client.ComplianceControlListItem{}, fmt.Errorf("%q is not a control key, such as KCTL-07, nor an id", guardrail.OneLine(arg))
+	}
+	return ResolveControl(c, arg)
+}
+
 // ResolveControlDetail reads the control arg names with its version and requirement ids, which every
 // write of the control sends back. An id is read directly; a key or a name is first resolved to the
 // id through the control list, as ResolveControl does. The reads stay out of --json.
