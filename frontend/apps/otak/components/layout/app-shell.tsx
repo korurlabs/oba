@@ -106,6 +106,10 @@ export function OtakAppShell({
         sections={sections}
         pathname={pathname}
         linkComponent={LocaleLink}
+        // The battlefield sizes its stage tiles to the window so the whole
+        // pipeline fits on one screen, so it takes the whole space beside the
+        // menu instead of the centred page column.
+        fill={pathname === "/battlefield"}
       >
         <AccountSessionSync />
         <OrganizationGate>{children}</OrganizationGate>

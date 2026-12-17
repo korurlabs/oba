@@ -195,7 +195,9 @@ public class RunbookController {
                     + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as a blank "
-                    + "title, no steps, more than 50 steps or a step without title, instructions or expected outcome"),
+                    + "title, no steps, more than 50 steps or a step without title, instructions or expected outcome, "
+                    + "or no controlIds or assetIds; a control of another organization (KAZ_VAL_106) or an asset that "
+                    + "is no active inventory asset of the organization (KAZ_VAL_107), error values name the IDs"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<RunbookDetailResponse>> createRunbook(
@@ -247,7 +249,9 @@ public class RunbookController {
             @ApiResponse(responseCode = "409", description = "The runbook changed since the client read it "
                     + "(KAZ_STA_037, error values carry the stored version)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as no version, "
-                    + "a blank title or no steps"),
+                    + "a blank title, no steps, or no controlIds or assetIds; a control of another organization "
+                    + "(KAZ_VAL_106) or a new asset that is no active inventory asset of the organization "
+                    + "(KAZ_VAL_107), error values name the IDs"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<RunbookDetailResponse>> updateRunbook(

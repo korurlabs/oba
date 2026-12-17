@@ -65,7 +65,8 @@ public final class RunbookServiceLogConstant {
     public static final String RUNBOOK_DETAIL_BUILDING = "Building runbook detail: id={}, organizationId={}";
 
     // Logged after the detail of a runbook is put together, with its number of steps.
-    public static final String RUNBOOK_DETAIL_BUILT = "Runbook detail built: id={}, organizationId={}, steps={}";
+    public static final String RUNBOOK_DETAIL_BUILT = "Runbook detail built: id={}, organizationId={}, steps={}, "
+            + "controls={}, assets={}";
 
     // Logged when another domain asks for the keys of some runbooks.
     public static final String RUNBOOK_KEYS_READING = "Reading runbook keys: organizationId={}, runbooks={}";
