@@ -84,7 +84,8 @@ class TicketDrillCompletionIT extends AbstractAgentIT {
                         "{\"name\":\"Backups restore " + prefix + "\",\"expected\":\"Restored\",\"weight\":5}"))
                 .andExpect(status().isCreated()).andReturn(), "$.data.id");
         runbookId = read(mockMvc.perform(in(tenant, post("/kazan/runbooks"), ownerJwt(tenant),
-                        "{\"title\":\"Backup restore\",\"steps\":[{\"title\":\"Restore\",\"instructions\":"
+                        "{\"title\":\"Backup restore\","
+                        + "\"controlIds\":[],\"assetIds\":[],\"steps\":[{\"title\":\"Restore\",\"instructions\":"
                                 + "\"Restore the latest backup.\",\"expectedOutcome\":\"Rows match.\"}]}"))
                 .andExpect(status().isCreated()).andReturn(), "$.data.id");
     }
@@ -226,7 +227,7 @@ class TicketDrillCompletionIT extends AbstractAgentIT {
     void responseExerciseDone_opensTheNextTicketWithThePlaybook() throws Exception {
         // Arrange: a response exercise on a playbook, worked by a person.
         String playbookId = read(mockMvc.perform(in(tenant, post("/kazan/playbooks"), ownerJwt(tenant),
-                        "{\"title\":\"Ransomware\",\"runbookIds\":[\"" + runbookId + "\"]}"))
+                        "{\"title\":\"Ransomware\",\"controlIds\":[],\"runbookIds\":[\"" + runbookId + "\"]}"))
                 .andExpect(status().isCreated()).andReturn(), "$.data.id");
         String ticketId = createTicketWithDrill("TODO", tenant.owner().getUser().getId().toString(),
                 "{\"type\":\"RESPONSE_EXERCISE\",\"playbookId\":\"" + playbookId + "\",\"intervalMonths\":12}");

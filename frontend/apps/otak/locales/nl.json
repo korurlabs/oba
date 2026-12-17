@@ -225,24 +225,44 @@
     },
     "battlefield": {
       "title": "Battlefield",
-      "subtitle": "Waar elke lead en klant staat. Sleep een lead of kies de fase om hem te verplaatsen.",
+      "subtitle": "Waar elke lead en klant staat. Open een fase om de leads te verplaatsen.",
       "newLead": "Nieuwe lead",
       "loading": "Het Battlefield wordt geladen",
       "loadError": "Het Battlefield kon niet worden geladen.",
       "reloadError": "Het Battlefield kon niet worden ververst; het is mogelijk niet actueel.",
       "empty": "Voeg een lead toe om hem hier te zien.",
-      "emptyColumn": "Niets hier",
       "columnCount": "{count, plural, one {# relatie} other {# relaties}}",
-      "columnTotal": "Verwachte waarde {value}",
       "capped": "Het Battlefield toont de eerste {max} relaties.",
+      "openPipeline": "Open pijplijn: {count, plural, one {# lead} other {# leads}}, {value}",
+      "leadCount": "{count, plural, one {# lead} other {# leads}}",
+      "tileLabel": "{stage}, {count}, {value}",
+      "tileLabelWithRate": "{stage}, {count}, {value}, {rate}",
+      "noValue": "Geen waarde",
+      "winRate": "{rate} gewonnen, aller tijden",
+      "openInList": "Openen in Relaties",
+      "drawerEmpty": "Niets in deze fase",
+      "act": {
+        "hot": "Heetste",
+        "quiet": "Stilgevallen",
+        "unowned": "Geen eigenaar",
+        "all": "Alle {count}",
+        "none": "Niets te doen",
+        "age": "{days, plural, one {# dag} other {# dagen}}"
+      },
+      "quietCount": "{count} stil",
+      "unownedCount": "{count} zonder eigenaar",
+      "owner": {
+        "everyone": "Iedereen"
+      },
+      "draftsError": "Concepten konden niet worden geladen",
+      "drafts": "{count, plural, one {# outreachconcept} other {# outreachconcepten}} niet verzonden",
       "stageOf": "Fase van {name}",
       "moved": "{name} is verplaatst naar {stage}.",
       "emptyTitle": "Nog geen leads of klanten",
-      "closedHint": "Sleep een lead hierheen als hij gewonnen is. Hij wordt een klant.",
       "closeOption": "Gesloten (gewonnen): wordt een klant",
       "closedAsCustomer": "{name} is nu een klant (fase Gesloten (gewonnen)). Het is geen lead meer.",
       "dropRefused": {
-        "directNotForLead": "Direct is voor klanten die nooit een lead waren. Sleep {name} naar Gesloten (gewonnen) om er een klant van te maken.",
+        "directNotForLead": "Direct is voor klanten die nooit een lead waren. Kies Gesloten (gewonnen) voor {name} om er een klant van te maken.",
         "notLead": "{name} is een klant; Otak bepaalt de fase."
       }
     },
@@ -513,7 +533,7 @@
   },
   "documents": {
     "title": "Documenten",
-    "subtitle": "De documenten van je relaties, elk uitgegeven door een van je rechtspersonen. Bewerk de inhoud met de CLI; stuur een PDF-kopie mee met een mail.",
+    "subtitle": "Alle bedrijfsbestanden in één bibliotheek, in mappen. Upload hier bestanden of sleep ze op de lijst.",
     "new": "Nieuw document",
     "newTitle": "Nieuw document",
     "newDescription": "Kies de relatie, de rechtspersoon die het uitgeeft en eventueel een sjabloon om mee te beginnen. De inhoud bewerk je daarna met de CLI.",
@@ -541,14 +561,18 @@
       "yesterday": "Gisteren",
       "by": "{time} door {name}"
     },
+    "modified": {
+      "today": "Vandaag {time}",
+      "yesterday": "Gisteren {time}",
+      "unknownEditor": "Onbekend"
+    },
     "columns": {
       "title": "Titel",
       "relation": "Relatie",
       "legalEntity": "Rechtspersoon",
       "type": "Type",
-      "language": "Taal",
-      "updatedAt": "Bewerkt",
-      "snapshotCount": "Verstuurde kopieën",
+      "updatedAt": "Gewijzigd",
+      "updatedBy": "Gewijzigd door",
       "actions": "Acties"
     },
     "filters": {
@@ -610,7 +634,28 @@
       "deleted": "Document verwijderd",
       "saveError": "Het document kon niet worden opgeslagen",
       "uploadError": "De bestanden konden niet worden geüpload",
-      "deleteError": "Het document kon niet worden verwijderd"
+      "deleteError": "Het document kon niet worden verwijderd",
+      "downloadError": "Het bestand kon niet worden gedownload"
+    },
+    "upload": {
+      "button": "Uploaden",
+      "dropHint": "Laat de bestanden los om ze naar {name} te uploaden",
+      "progressLabel": "Upload",
+      "summary": "{done} van {total} geüpload",
+      "close": "Sluiten",
+      "state": {
+        "waiting": "Wacht",
+        "uploading": "Uploaden, {percent}%",
+        "done": "Geüpload",
+        "tooLarge": "Groter dan 250 MB",
+        "failed": "Niet geüpload"
+      },
+      "toast": {
+        "done": "{count, plural, one {# bestand geüpload} other {# bestanden geüpload}}",
+        "tooLarge": "{name} is groter dan 250 MB en is niet geüpload.",
+        "failed": "{name} is niet geüpload: {reason}",
+        "failedReason": "het uploaden is mislukt."
+      }
     },
     "errors": {
       "notFound": "Dit document bestaat niet meer.",
@@ -627,7 +672,8 @@
       "folderNotFound": "Deze map bestaat niet meer.",
       "folderNameTaken": "Hier bestaat al een map met deze naam.",
       "folderNotEmpty": "Deze map bevat nog mappen of documenten. Verplaats of verwijder die eerst.",
-      "folderIntoOwnSubtree": "Een map kan niet naar zichzelf of een van zijn submappen worden verplaatst."
+      "folderIntoOwnSubtree": "Een map kan niet naar zichzelf of een van zijn submappen worden verplaatst.",
+      "fileTooLarge": "Het bestand is groter dan 250 MB, het maximum van de bibliotheek."
     },
     "detail": {
       "title": "Document",
@@ -665,11 +711,22 @@
       "commandCopyError": "De opdracht kon niet worden gekopieerd",
       "snapshots": "Verstuurde kopieën ({count})",
       "noSnapshots": "Er is nog geen PDF-kopie van dit document met een mail verstuurd.",
-      "mailWithoutOutreach": "Mail zonder outreach"
+      "mailWithoutOutreach": "Mail zonder outreach",
+      "file": "Bestand",
+      "fileType": "Bestandstype",
+      "fileSize": "Grootte",
+      "sourceModifiedAt": "Laatst gewijzigd in de bronbibliotheek",
+      "sourceModifiedBy": "Gewijzigd door",
+      "downloadFile": "Downloaden"
     },
     "folders": {
       "breadcrumb": "Mappad",
-      "documentCount": "{count, plural, =0 {Geen documenten} one {# document} other {# documenten}}",
+      "contents": {
+        "folders": "{count, plural, one {# map} other {# mappen}}",
+        "documents": "{count, plural, one {# document} other {# documenten}}",
+        "both": "{folders, plural, one {# map} other {# mappen}}, {documents, plural, one {# document} other {# documenten}}",
+        "empty": "Leeg"
+      },
       "empty": "Deze map is leeg",
       "emptyHint": "In deze map staat nog niets.",
       "notFoundTitle": "Map niet gevonden",
@@ -682,7 +739,8 @@
         "rename": "Naam wijzigen",
         "move": "Verplaatsen",
         "moveToFolder": "Naar map verplaatsen",
-        "delete": "Verwijderen"
+        "delete": "Verwijderen",
+        "openDetails": "Details openen"
       },
       "toast": {
         "created": "Map aangemaakt",
@@ -704,7 +762,7 @@
         "save": "Naam opslaan",
         "errors": {
           "nameRequired": "Naam is verplicht",
-          "nameMax": "Naam mag maximaal 100 tekens bevatten",
+          "nameMax": "Naam mag maximaal 255 tekens bevatten",
           "nameSlash": "Naam mag geen / of \\ bevatten"
         }
       },

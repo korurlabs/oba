@@ -36,16 +36,18 @@ public record AgentRunResponse(
         @Schema(description = "ID of the approved plan a build or fix run works from; null for a plan run",
                 nullable = true, example = "7c6d5e4f-3a2b-4c1d-9e8f-7a6b5c4d3e2f")
         UUID planId,
-        @Schema(description = "URL of the session that runs it; null before a fire or start stored one",
+        @Schema(description = "URL of the session that runs it; null before a fire or start stored one, "
+                + "and null when the session is not yours to read",
                 nullable = true, example = "https://claude.ai/code/session_01AbCdEfGhIjKlMnOpQrStUv")
         String sessionUrl,
         @Schema(description = "Claude Code session id of the Kaya session that recorded the run's session on the "
                 + "web, the key of its Kaya session page; null before the start or while Kaya holds no recording "
-                + "of it", nullable = true, example = "3f1c2a9e-1b7d-4c55-9f0a-2d7e8c1b4a60")
+                + "of it, and null when the session is not yours to read", nullable = true,
+                example = "3f1c2a9e-1b7d-4c55-9f0a-2d7e8c1b4a60")
         String kayaSessionId,
         @Schema(description = "Whether the run waits for a person: it is RUNNING and its Kaya session finished "
                 + "its turn and has not ended, the state the session page shows as waiting; false for a run "
-                + "without a Kaya session", example = "false")
+                + "without a Kaya session, and false when the session is not yours to read", example = "false")
         boolean waiting,
         @Schema(description = "Why the run failed or was cancelled; null for an open or succeeded run",
                 nullable = true, example = "VERIFICATION_FAILED")

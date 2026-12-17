@@ -13,6 +13,8 @@ public final class DocumentFileLogConstant {
 
     public static final String FILE_UPLOADED = "Document file uploaded: blobName={}, size={}";
     public static final String FILE_READ_FAILED = "Document file could not be read from the request: part={}";
+    public static final String STORING_FILE = "Storing document file: size={}";
+    public static final String FILE_STORED = "Document file stored: blobName={}, size={}";
     public static final String FILE_BLOB_DELETE_FAILED = "Document blob could not be deleted and is orphaned: url={}";
 
     /**

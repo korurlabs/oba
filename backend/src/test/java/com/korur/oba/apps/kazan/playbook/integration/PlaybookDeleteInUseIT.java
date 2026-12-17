@@ -34,11 +34,12 @@ class PlaybookDeleteInUseIT extends AbstractAgentIT {
         sprintId = read(mockMvc.perform(in(tenant, post("/kazan/boards/" + boardId + "/sprints"), ownerJwt(tenant),
                 "{\"name\":\"Sprint\"}")).andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
         String runbookId = read(mockMvc.perform(in(tenant, post("/kazan/runbooks"), ownerJwt(tenant),
-                        "{\"title\":\"Fail over\",\"steps\":[{\"title\":\"Fail over\",\"instructions\":"
+                        "{\"title\":\"Fail over\","
+                        + "\"controlIds\":[],\"assetIds\":[],\"steps\":[{\"title\":\"Fail over\",\"instructions\":"
                                 + "\"Promote the replica.\",\"expectedOutcome\":\"Writes succeed.\"}]}"))
                 .andExpect(status().isCreated()).andReturn(), "$.data.id");
         playbookId = read(mockMvc.perform(in(tenant, post("/kazan/playbooks"), ownerJwt(tenant),
-                        "{\"title\":\"Database outage\",\"runbookIds\":[\"" + runbookId + "\"]}"))
+                        "{\"title\":\"Database outage\",\"controlIds\":[],\"runbookIds\":[\"" + runbookId + "\"]}"))
                 .andExpect(status().isCreated()).andReturn(), "$.data.id");
     }
 

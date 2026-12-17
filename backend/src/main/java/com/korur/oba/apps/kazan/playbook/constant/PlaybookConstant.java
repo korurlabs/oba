@@ -13,7 +13,7 @@ package com.korur.oba.apps.kazan.playbook.constant;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-09
- * @updated 2026-12-09
+ * @updated 2026-12-17
  */
 public final class PlaybookConstant {
 
@@ -51,6 +51,9 @@ public final class PlaybookConstant {
     // Last change time, offered as a sort.
     public static final String FIELD_UPDATED_AT = "updatedAt";
 
+    // The controls a playbook carries out, joined by the control filter of the list.
+    public static final String FIELD_CONTROLS = "controls";
+
     // The name of sortBy that sorts by number, since the text of a key puts KPBK-100 before KPBK-99.
     public static final String SORT_BY_KEY = FIELD_KEY;
 
@@ -80,6 +83,9 @@ public final class PlaybookConstant {
     // organization, is refused on it, naming the runbook IDs.
     public static final String FIELD_RUNBOOK_IDS = "runbookIds";
 
+    // Names the control IDs a write refused because they are no controls of the organization.
+    public static final String FIELD_CONTROL_IDS = "controlIds";
+
     // Names the keys of the open incident and drill tickets that still use a playbook an admin tries to delete.
     public static final String FIELD_TICKET_KEYS = "ticketKeys";
 
@@ -108,6 +114,9 @@ public final class PlaybookConstant {
     // Most runbooks, which bounds what an agent weighs in one response.
     public static final int RUNBOOK_IDS_MAX_SIZE = 20;
 
+    // Most controls one playbook may name, so one body cannot make the link check read an unbounded number of rows.
+    public static final int CONTROL_IDS_MAX_SIZE = 50;
+
     // Longest search text.
     public static final int SEARCH_MAX_LENGTH = 255;
 
@@ -135,6 +144,16 @@ public final class PlaybookConstant {
 
     // A null element of the list names no runbook.
     public static final String RUNBOOK_ID_REQUIRED_MESSAGE = "Runbook id is required";
+
+    // The controls are part of every full write, so an empty list is sent for none.
+    public static final String CONTROL_IDS_REQUIRED_MESSAGE = "Control ids are required; send an empty list for none";
+
+    // Bounds the control list.
+    public static final String CONTROL_IDS_SIZE_MESSAGE = "A playbook may name at most " + CONTROL_IDS_MAX_SIZE
+            + " controls";
+
+    // A null entry in the control list names no control.
+    public static final String CONTROL_ID_REQUIRED_MESSAGE = "A control id must not be null";
 
     // The search text stays within a bounded LIKE pattern.
     public static final String SEARCH_SIZE_MESSAGE = "Search must not exceed " + SEARCH_MAX_LENGTH + " characters";

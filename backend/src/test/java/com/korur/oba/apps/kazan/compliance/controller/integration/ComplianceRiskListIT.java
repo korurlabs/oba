@@ -71,11 +71,11 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
 
     /**
      * Purpose:
-     * Builds a risk request on one asset with the given owner, scores, treatment and status, approved or draft.
+     * Builds a risk request on one asset with the given owner, scores, treatment and status.
      *
      * Bigger picture:
-     * The list tests seed risks that differ in the fields they filter, sort and search on; an approved risk
-     * carries its approval date and approvers.
+     * The list tests seed risks that differ in the fields they filter, sort and search on. A request carries no
+     * approval: only the risk owner approves, so a seeded approval is written to the row.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -87,20 +87,14 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
      * @param impact the impact, 1 to 5
      * @param treatment the treatment
      * @param status the status
-     * @param approved whether the risk is approved
      * @param assetId ID of the asset
      * @return the JSON body
      */
     private static String body(String title, String ownerId, int likelihood, int impact, String treatment,
-                               String status, boolean approved, String assetId) {
-        String approval = "\"approval\":\"DRAFT\"";
-        if (approved) {
-            approval = "\"approval\":\"APPROVED\",\"approvedOn\":\"2026-11-18\",\"approvedBy\":\"CISO and CEO\"";
-        }
+                               String status, String assetId) {
         return """
-                {"title":"%s","ownerId":"%s","likelihood":%d,"impact":%d,"treatment":"%s","status":"%s",%s,
-                 "assetIds":["%s"]}""".formatted(title, ownerId, likelihood, impact, treatment, status, approval,
-                assetId);
+                {"title":"%s","ownerId":"%s","likelihood":%d,"impact":%d,"treatment":"%s","status":"%s",
+                 "assetIds":["%s"]}""".formatted(title, ownerId, likelihood, impact, treatment, status, assetId);
     }
 
     /**
@@ -287,8 +281,8 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
      * KRSK-01 "Data leak" (CISO, 16, REDUCTION, OPEN, first asset), KRSK-02 "100% outage" (CTO, 10,
      * TRANSFER, IN_TREATMENT, APPROVED, second asset), KRSK-03 "Backup_restore gap" (CISO, 16, AVOIDANCE, CONTROLLED,
      * first asset, two controls that both meet requirement A.5.9), KRSK-04 "Phishing" (Lead Engineer, 1, REDUCTION, OPEN, second asset, one
-     * vulnerability) and KRSK-10 "Malware" (Lead Engineer, 6, REDUCTION, IN_TREATMENT, second asset). All but KRSK-02
-     * are drafts.
+     * vulnerability) and KRSK-10 "Malware" (Lead Engineer, 6, REDUCTION, IN_TREATMENT, second asset). All but KRSK-02,
+     * which its owner the CTO approved on 2026-11-18, are drafts.
      *
      * Bigger picture:
      * The counter is moved to 9 before the last risk, so an exact key differs from a partial one; two risks share
@@ -308,15 +302,18 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
         String ciso = tenant.owner().getUser().getId().toString();
         String cto = tenant.admin().getUser().getId().toString();
         String leadEngineer = tenant.member().getUser().getId().toString();
-        create(tenant, body("Data leak", ciso, 4, 4, "REDUCTION", "OPEN", false, firstAsset));
-        create(tenant, body("100% outage", cto, 2, 5, "TRANSFER", "IN_TREATMENT", true, secondAsset));
-        String thirdBody = body("Backup_restore gap", ciso, 4, 4, "AVOIDANCE", "CONTROLLED", false, firstAsset);
+        create(tenant, body("Data leak", ciso, 4, 4, "REDUCTION", "OPEN", firstAsset));
+        String second = create(tenant, body("100% outage", cto, 2, 5, "TRANSFER", "IN_TREATMENT", secondAsset));
+        // The CTO owns KRSK-02 and approved it; a request cannot carry an approval, so the row is set directly.
+        jdbcTemplate.update("UPDATE kazan.compliance_risks SET approval = 'APPROVED', approved_on = DATE '2026-11-18', "
+                + "approved_by_id = ? WHERE id = ?::uuid", tenant.admin().getUser().getId(), second);
+        String thirdBody = body("Backup_restore gap", ciso, 4, 4, "AVOIDANCE", "CONTROLLED", firstAsset);
         String third = create(tenant, thirdBody);
-        String fourthBody = body("Phishing", leadEngineer, 1, 1, "REDUCTION", "OPEN", false, secondAsset);
+        String fourthBody = body("Phishing", leadEngineer, 1, 1, "REDUCTION", "OPEN", secondAsset);
         String fourth = create(tenant, fourthBody);
         jdbcTemplate.update("UPDATE shrine.key_sequences SET counter = 9 WHERE organization_id = ? AND kind = 'RISK'",
                 tenant.organization().getId());
-        create(tenant, body("Malware", leadEngineer, 3, 2, "REDUCTION", "IN_TREATMENT", false, secondAsset));
+        create(tenant, body("Malware", leadEngineer, 3, 2, "REDUCTION", "IN_TREATMENT", secondAsset));
 
         String requirement = requirementId(tenant, "A.5.9");
         String firstControl = aControlMeeting(tenant, "Backup policy", requirement);
@@ -424,6 +421,11 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
             assertThat(openRisks).containsExactly("KRSK-01", "KRSK-04");
             assertThat(avoidedRisks).containsExactly("KRSK-03");
             assertThat(approvedRisks).containsExactly("KRSK-02");
+            // The approved row names its approver, the owner who approved it, as a member.
+            MvcResult approvedRow = mockMvc.perform(in(tenant, get(RISKS + "?approval=APPROVED"),
+                    jwtOf(tenant.member().getUser()), null)).andExpect(status().isOk()).andReturn();
+            assertThat(JsonPath.<String>read(approvedRow.getResponse().getContentAsString(),
+                    "$.data[0].approvedBy.id")).isEqualTo(tenant.admin().getUser().getId().toString());
             assertThat(risksOwnedByTheCiso).containsExactly("KRSK-01", "KRSK-03");
             assertThat(risksOfAnUnknownOwner).isEmpty();
             assertThat(risksOnTheFirstAsset).containsExactly("KRSK-01", "KRSK-03");

@@ -22,6 +22,8 @@ public final class DocumentControllerLogConstant {
     public static final String DOCUMENT_UPDATE_REQUEST = "Received request to update document";
     public static final String DOCUMENT_UPDATE_COMPLETED = "Update document request completed";
 
+    public static final String DOCUMENT_UPLOAD_REQUEST = "Received request to upload a file document";
+    public static final String DOCUMENT_UPLOAD_COMPLETED = "Upload file document request completed";
     public static final String DOCUMENT_FILES_REQUEST = "Received request to replace document files";
     public static final String DOCUMENT_FILES_COMPLETED = "Replace document files request completed";
 

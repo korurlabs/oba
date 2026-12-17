@@ -80,11 +80,11 @@ func TestRiskCreateOwnerFlagReplacesOwnerID(t *testing.T) {
 	api.Respond("GET "+membersURL, http.StatusOK, membersJSON)
 	api.Respond("POST "+risksURL, http.StatusCreated, one(krsk07JSON))
 	in := `{"title": "Single source", "ownerId": "` + idOwner + `", "likelihood": 4, "impact": 4, "treatment": "REDUCTION",
-	  "status": "OPEN", "approval": "DRAFT", "assetIds": ["` + idKAST03 + `"]}`
+	  "status": "OPEN", "assetIds": ["` + idKAST03 + `"]}`
 	if _, _, err := runCLI(t, in, "kazan", "compliance", "risk", "create", "--owner", "ceo@example.com"); err != nil {
 		t.Fatal(err)
 	}
-	want := `{"approval":"DRAFT","assetIds":["` + idKAST03 + `"],"impact":4,"likelihood":4,` +
+	want := `{"assetIds":["` + idKAST03 + `"],"impact":4,"likelihood":4,` +
 		`"ownerId":"` + idCEO + `","status":"OPEN","title":"Single source","treatment":"REDUCTION"}`
 	if body := api.Request("POST " + risksURL).Body; body != want {
 		t.Errorf("body = %s", body)
@@ -101,12 +101,12 @@ func TestRiskUpdateOwnerFlagWithOnlyTheVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := api.Request("PUT " + risksURL + "/" + idKRSK07).Body
-	for _, s := range []string{`"ownerId":"` + idCEO + `"`, `"approval":"APPROVED"`, `"likelihood":4`, `"version":4`} {
+	for _, s := range []string{`"ownerId":"` + idCEO + `"`, `"likelihood":4`, `"version":4`} {
 		if !strings.Contains(body, s) {
 			t.Errorf("body lacks %s: %s", s, body)
 		}
 	}
-	if strings.Contains(body, `"owner":`) || strings.Contains(body, `"ownerPositions"`) {
+	if strings.Contains(body, `"owner":`) || strings.Contains(body, `"ownerPositions"`) || strings.Contains(body, `"approv`) {
 		t.Errorf("body carries the read-only owner: %s", body)
 	}
 }

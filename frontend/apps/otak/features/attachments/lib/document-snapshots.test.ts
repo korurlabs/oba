@@ -38,6 +38,12 @@ function document(id: string, ready: boolean): DocumentListItem {
     updatedBy: { id: "user-1", displayName: "Merthan Tukus" },
     updatedAt: "2026-11-20T09:15:00Z",
     createdAt: "2026-11-18T12:00:00Z",
+    kind: "HTML",
+    fileName: null,
+    contentType: null,
+    fileSize: null,
+    sourceModifiedAt: null,
+    sourceModifiedBy: null,
   };
 }
 

@@ -22,6 +22,7 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskUpdateReque
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlRequirementResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskApproverResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskListResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskOwnerResponse;
@@ -57,7 +58,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-09
+ * @updated 2026-12-17
  */
 @Mapper(componentModel = "spring", injectionStrategy = InjectionStrategy.CONSTRUCTOR)
 public interface ComplianceRiskMapper {
@@ -94,6 +95,9 @@ public interface ComplianceRiskMapper {
     @Mapping(target = "version", ignore = true)
     @Mapping(target = "lastReviewedOn", ignore = true)
     @Mapping(target = "nextReviewOn", ignore = true)
+    @Mapping(target = "approval", ignore = true)
+    @Mapping(target = "approvedOn", ignore = true)
+    @Mapping(target = "approvedById", ignore = true)
     ComplianceRisk toEntity(ComplianceRiskCreateRequest request);
 
     /**
@@ -129,6 +133,9 @@ public interface ComplianceRiskMapper {
     @Mapping(target = "version", ignore = true)
     @Mapping(target = "lastReviewedOn", ignore = true)
     @Mapping(target = "nextReviewOn", ignore = true)
+    @Mapping(target = "approval", ignore = true)
+    @Mapping(target = "approvedOn", ignore = true)
+    @Mapping(target = "approvedById", ignore = true)
     void updateEntity(@MappingTarget ComplianceRisk risk, ComplianceRiskUpdateRequest request);
 
     /**
@@ -156,6 +163,7 @@ public interface ComplianceRiskMapper {
      * @param owner            the owner of the risk, built by {@link #toOwnerResponse}
      * @param ownerPositions   the positions the owner holds in the organization, in the order of the position
      *                         list; empty when none is set
+     * @param approvedBy       the member who approved the risk, built by {@link #toApproverResponse}, or null
      * @param level            the level of the risk's score
      * @param assets           the risk's assets with their criticality, by asset number
      * @param requirementLinks the distinct requirements met by the risk's controls, in framework and document order
@@ -182,7 +190,7 @@ public interface ComplianceRiskMapper {
     @Mapping(target = "status", source = "risk.status")
     @Mapping(target = "approval", source = "risk.approval")
     @Mapping(target = "approvedOn", source = "risk.approvedOn")
-    @Mapping(target = "approvedBy", source = "risk.approvedBy")
+    @Mapping(target = "approvedBy", source = "approvedBy")
     @Mapping(target = "acceptanceJustification", source = "risk.acceptanceJustification")
     @Mapping(target = "assets", source = "assets")
     @Mapping(target = "requirements", source = "requirementLinks")
@@ -199,6 +207,7 @@ public interface ComplianceRiskMapper {
     ComplianceRiskListResponse toListResponse(ComplianceRisk risk, User updatedBy,
                                               ComplianceRiskOwnerResponse owner,
                                               List<OrganizationMemberPosition> ownerPositions,
+                                              ComplianceRiskApproverResponse approvedBy,
                                               ComplianceRiskLevel level,
                                               List<ComplianceAssetSummaryResponse> assets,
                                               List<ComplianceRiskRequirementLinkProjection> requirementLinks,
@@ -229,6 +238,7 @@ public interface ComplianceRiskMapper {
      * @param owner            the owner of the risk, built by {@link #toOwnerResponse}
      * @param ownerPositions   the positions the owner holds in the organization, in the order of the position
      *                         list; empty when none is set
+     * @param approvedBy       the member who approved the risk, built by {@link #toApproverResponse}, or null
      * @param level            the level of the risk's score
      * @param assets           the risk's assets with their criticality, by asset number
      * @param requirementLinks the distinct requirements met by the risk's controls, in framework and document order
@@ -259,7 +269,7 @@ public interface ComplianceRiskMapper {
     @Mapping(target = "status", source = "risk.status")
     @Mapping(target = "approval", source = "risk.approval")
     @Mapping(target = "approvedOn", source = "risk.approvedOn")
-    @Mapping(target = "approvedBy", source = "risk.approvedBy")
+    @Mapping(target = "approvedBy", source = "approvedBy")
     @Mapping(target = "acceptanceJustification", source = "risk.acceptanceJustification")
     @Mapping(target = "assets", source = "assets")
     @Mapping(target = "requirements", source = "requirementLinks")
@@ -281,6 +291,7 @@ public interface ComplianceRiskMapper {
     ComplianceRiskDetailResponse toDetailResponse(ComplianceRisk risk, User updatedBy,
                                                   ComplianceRiskOwnerResponse owner,
                                                   List<OrganizationMemberPosition> ownerPositions,
+                                                  ComplianceRiskApproverResponse approvedBy,
                                                   ComplianceRiskLevel level,
                                                   List<ComplianceAssetSummaryResponse> assets,
                                                   List<ComplianceRiskRequirementLinkProjection> requirementLinks,
@@ -386,6 +397,29 @@ public interface ComplianceRiskMapper {
     @Mapping(target = "firstName", source = "owner.profile.firstName")
     @Mapping(target = "lastName", source = "owner.profile.lastName")
     ComplianceRiskOwnerResponse toOwnerResponse(UUID ownerId, User owner);
+
+    /**
+     * Purpose:
+     * Maps the approver id of a risk and the user behind it to a {@link ComplianceRiskApproverResponse}. A missing
+     * user or profile leaves the names null.
+     *
+     * Bigger picture:
+     * An approval is an audit record and keeps its approver id after the user leaves, so the id comes from the risk
+     * and the names from the user the caller found, if any. The caller passes no id for a risk without an approver
+     * and shows no approver then.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-17
+     * @updated 2026-12-17
+     * @param approvedById the approver id stored on the risk
+     * @param approver the {@link User} behind the id, or null when it is gone
+     * @return the approver response
+     */
+    @Mapping(target = "id", source = "approvedById")
+    @Mapping(target = "firstName", source = "approver.profile.firstName")
+    @Mapping(target = "lastName", source = "approver.profile.lastName")
+    ComplianceRiskApproverResponse toApproverResponse(UUID approvedById, User approver);
 
     /**
      * Purpose:

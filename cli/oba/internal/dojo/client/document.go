@@ -18,7 +18,9 @@ const DocumentEntityTypeRelation = "RELATION"
 // which get, create and the files upload return, adds the signed file URLs, nil without files,
 // and the mails it was attached to. TemplateID names the template it was made from, nil when it
 // was made from a file or the template is gone. FolderID names the folder it is filed in, nil at
-// the root.
+// the root. Kind is HTML for a designed document and FILE for one stored file, such as a Word file
+// moved in from another library; only a FILE document has FileName, ContentType, FileSize and,
+// in the detail, the signed FileURL.
 type Document struct {
 	ID                   string             `json:"id"`
 	Title                string             `json:"title"`
@@ -39,6 +41,11 @@ type Document struct {
 	CreatedAt            string             `json:"createdAt"`
 	HTMLURL              *string            `json:"htmlUrl,omitempty"`
 	PDFURL               *string            `json:"pdfUrl,omitempty"`
+	Kind                 string             `json:"kind"`
+	FileName             *string            `json:"fileName"`
+	ContentType          *string            `json:"contentType"`
+	FileSize             *int64             `json:"fileSize"`
+	FileURL              *string            `json:"fileUrl,omitempty"`
 	Snapshots            []DocumentSnapshot `json:"snapshots,omitempty"`
 }
 

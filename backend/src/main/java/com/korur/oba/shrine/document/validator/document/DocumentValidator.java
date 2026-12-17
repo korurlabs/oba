@@ -1,7 +1,9 @@
 package com.korur.oba.shrine.document.validator.document;
 
 // 1. Framework-level
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.web.multipart.MultipartFile;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
@@ -11,22 +13,26 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.dojo.exception.enums.ExceptionApiError;
 import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.document.constant.common.DocumentFileConstant;
 import com.korur.oba.shrine.document.constant.document.DocumentConstant;
 import com.korur.oba.shrine.document.constant.document.DocumentExceptionLogConstant;
 import com.korur.oba.shrine.document.entity.document.Document;
+import com.korur.oba.shrine.document.enums.document.DocumentKind;
 import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
 import com.korur.oba.shrine.document.repository.document.DocumentRepository;
 import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
 
 /**
  * Business rules of documents that a request annotation can not check: the lookup within the
- * organization, and the conditions of a PDF snapshot on a mail. Each failure is a client
+ * organization, the actions only an HTML document has, and the conditions of a PDF snapshot on a mail. Each failure is a client
  * error, logged at warn level and thrown as a business exception for the global handler.
  *
  * Callers: {@link com.korur.oba.shrine.document.service.document.impl.DocumentServiceImpl}
@@ -58,6 +64,29 @@ public class DocumentValidator {
                     return new NotFoundException(ExceptionDomainDocumentError.NOT_DOCUMENT_FOUND,
                             Map.of(DocumentConstant.FIELD_DOCUMENT_ID, documentId));
                 });
+    }
+
+    /**
+     * Purpose:
+     * Ensures the document is an HTML document before an action that only an HTML document has.
+     *
+     * Bigger picture:
+     * A FILE document is one stored file without fields, an owner or a PDF, so editing its fields,
+     * replacing its HTML and PDF or attaching it to a mail is refused. Moving and deleting stay open.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     * @param document the document of the organization, after the access check
+     * @throws ValidationException {@link ExceptionDomainDocumentError#VAL_ACTION_NOT_ALLOWED_FOR_KIND} (DOC_VAL_007)
+     */
+    public void ensureHtmlKind(Document document) {
+        if (document.getKind() != DocumentKind.HTML) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DocumentExceptionLogConstant.ACTION_REFUSED_FOR_KIND,
+                    document.getId(), document.getKind());
+            throw new ValidationException(ExceptionDomainDocumentError.VAL_ACTION_NOT_ALLOWED_FOR_KIND);
+        }
     }
 
     /**
@@ -107,6 +136,75 @@ public class DocumentValidator {
                     document.getId(), mailId, document.getEntityId(), mailRelationId);
             throw new ValidationException(ExceptionDomainDocumentError.VAL_DOCUMENT_OTHER_RELATION,
                     Map.of(DocumentConstant.FIELD_ENTITY_ID, DocumentConstant.MAIL_OF_OTHER_RELATION_MESSAGE));
+        }
+    }
+
+    /**
+     * Purpose:
+     * Ensures an uploaded file is present, not empty and at most {@link DocumentFileConstant#FILE_MAX_BYTES}.
+     *
+     * Bigger picture:
+     * The per-file limit of the upload endpoint, 413 GEN_API_008 like the multipart resolver's refusal;
+     * a missing part is GEN_VAL_001. Neither the content nor the file name is logged.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     */
+    public void ensureUploadableFile(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DocumentExceptionLogConstant.UPLOAD_FILE_MISSING);
+            throw new ValidationException(ExceptionValidationError.VALIDATION,
+                    Map.of(DocumentFileConstant.PART_FILE, DocumentFileConstant.FILE_REQUIRED_MESSAGE));
+        }
+        if (file.getSize() > DocumentFileConstant.FILE_MAX_BYTES) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DocumentExceptionLogConstant.UPLOAD_FILE_TOO_LARGE,
+                    file.getSize(), DocumentFileConstant.FILE_MAX_BYTES);
+            throw new ApplicationException(HttpStatus.PAYLOAD_TOO_LARGE, ExceptionApiError.FILE_TOO_LARGE,
+                    Map.of(DocumentFileConstant.FIELD_LIMIT_BYTES, DocumentFileConstant.FILE_MAX_BYTES));
+        }
+    }
+
+    /**
+     * Purpose:
+     * Ensures the cleaned name of an uploaded file is not blank and fits its column (GEN_VAL_001).
+     *
+     * Bigger picture:
+     * The file is downloaded under this name, so a file without one is refused, not given a made-up one.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     */
+    public void ensureUploadFileName(String fileName) {
+        if (fileName.isBlank() || fileName.length() > DocumentFileConstant.FILE_NAME_MAX_LENGTH) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DocumentExceptionLogConstant.UPLOAD_FILE_NAME_REFUSED,
+                    fileName.length());
+            throw new ValidationException(ExceptionValidationError.VALIDATION,
+                    Map.of(DocumentFileConstant.PART_FILE, DocumentFileConstant.FILE_NAME_MESSAGE));
+        }
+    }
+
+    /**
+     * Purpose:
+     * Ensures the title of an uploaded file fits its column of 255 characters (GEN_VAL_001).
+     *
+     * Bigger picture:
+     * The title defaults to the file name, so a FILE document allows more than an HTML document's 200.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     */
+    public void ensureUploadTitle(String title) {
+        if (title.length() > DocumentFileConstant.FILE_TITLE_MAX_LENGTH) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DocumentExceptionLogConstant.UPLOAD_TITLE_TOO_LONG,
+                    title.length(), DocumentFileConstant.FILE_TITLE_MAX_LENGTH);
+            throw new ValidationException(ExceptionValidationError.VALIDATION,
+                    Map.of(DocumentConstant.FIELD_TITLE, DocumentFileConstant.FILE_TITLE_SIZE_MESSAGE));
         }
     }
 }

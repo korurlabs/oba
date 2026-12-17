@@ -19,7 +19,9 @@ import java.util.UUID;
  *
  * @param organizationId the organization of the session; only its streams receive the event
  * @param sessionId      the Claude Code session id
+ * @param userId         the user the session is recorded under; a stream sends the event only to a
+ *                       reader who may read that user's sessions
  * @param lastEventAt    the session's last event after the change; null when the session was deleted
  */
-public record SessionUpdatedEvent(UUID organizationId, String sessionId, Instant lastEventAt) {
+public record SessionUpdatedEvent(UUID organizationId, String sessionId, UUID userId, Instant lastEventAt) {
 }

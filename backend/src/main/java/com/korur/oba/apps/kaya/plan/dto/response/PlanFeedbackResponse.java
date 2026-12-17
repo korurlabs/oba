@@ -45,7 +45,8 @@ public record PlanFeedbackResponse(
         @Schema(description = "When a session received it; null while it waits", nullable = true)
         Instant deliveredAt,
 
-        @Schema(description = "Claude Code session id of the session that received it", nullable = true)
+        @Schema(description = "Claude Code session id of the session that received it; null while it waits, and null "
+                + "when the session is not yours to read", nullable = true)
         String deliveredSessionId
 ) {
 }

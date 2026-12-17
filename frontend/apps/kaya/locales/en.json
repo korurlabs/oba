@@ -772,7 +772,7 @@
       "allPlans": "All plans",
       "sessionEnded": "(ended)",
       "sessionRunning": "(running)",
-      "sessionDeleted": "Deleted",
+      "sessionDeleted": "Not available",
       "branchUnknown": "Unknown",
       "version": "Version",
       "versionNumber": "Version {number}",
@@ -784,7 +784,7 @@
       },
       "versionSession": "session {id}",
       "versionNoSession": "no session",
-      "versionSessionDeleted": "session deleted",
+      "versionSessionDeleted": "session not available",
       "latest": "(latest)",
       "tabOutline": "Outline",
       "tabDocument": "Document",
@@ -811,6 +811,7 @@
     "outline": {
       "specNotFormatted": "This spec does not follow the spec format, so it is shown in full.",
       "planNotFormatted": "This plan does not follow the plan format, so it is shown in full.",
+      "ownHandoffsOnly": "Only handoffs written in your own sessions or your agents' are shown.",
       "goal": "Goal",
       "steps": "Steps",
       "files": "Files",
@@ -907,6 +908,7 @@
     "wall": {
       "title": "Sessions",
       "description": "Every Claude Code session recorded in your organization, newest activity first.",
+      "descriptionOwn": "Your Claude Code sessions and those of your agents, newest activity first.",
       "searchLabel": "Search sessions",
       "searchPlaceholder": "Title, branch or ticket key",
       "optionsFailed": "The user, machine, model and subscription lists could not be loaded: {reason}",
@@ -914,8 +916,10 @@
       "loadFailed": "Could not load the sessions",
       "emptyTitle": "No sessions yet",
       "emptyDescription": "Sessions appear here once a machine of your organization records one.",
+      "emptyDescriptionOwn": "Your sessions appear here once one of your machines records one.",
       "filteredTitle": "No session matches",
       "filteredDescription": "No session of your organization matches the search and filters.",
+      "filteredDescriptionOwn": "None of your sessions matches the search and filters.",
       "reloadFailed": "The latest reload failed, showing the previous sessions: {reason}",
       "pageNoun": "sessions",
       "loading": "Loading sessions"
@@ -992,7 +996,7 @@
       "deletedDescription": "Its events, links and handoffs are gone.",
       "notFoundTitle": "Session not found",
       "notFoundNoId": "The link names no session.",
-      "notFound": "Your organization has no session with the id <code>{id}</code>.",
+      "notFound": "No session with the id <code>{id}</code> exists or you may not open it.",
       "errorTitle": "Could not load this session",
       "retry": "Try again",
       "backToSessions": "Back to the sessions"

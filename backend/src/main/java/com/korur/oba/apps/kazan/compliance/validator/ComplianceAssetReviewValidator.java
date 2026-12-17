@@ -116,7 +116,7 @@ public class ComplianceAssetReviewValidator {
 
     /**
      * Purpose:
-     * Validates that every asset of an IN_SCOPE review ends with an owner role, confidentiality, integrity and
+     * Validates that every asset of an IN_SCOPE review ends with an owner, confidentiality, integrity and
      * availability, taken from the review or kept from an earlier review.
      *
      * Bigger picture:
@@ -126,7 +126,7 @@ public class ComplianceAssetReviewValidator {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-07
+     * @updated 2026-12-16
      * @param organizationId organization of the request
      * @param assets the reviewed assets
      * @param request the review with the values it sets on every asset
@@ -134,12 +134,11 @@ public class ComplianceAssetReviewValidator {
      */
     public void validateInScopeComplete(UUID organizationId, List<ComplianceAsset> assets,
                                         ComplianceAssetReviewUpdateRequest request) {
-        // An owner role of only spaces counts as none, as the review service treats it.
-        boolean ownerRoleGiven = request.ownerRole() != null && !request.ownerRole().isBlank();
+        boolean ownerGiven = request.ownerId() != null;
         // Look at every reviewed asset, since each must end up owned and rated.
         for (ComplianceAsset asset : assets) {
             // Each of the four comes from the review or stays from an earlier review of the asset.
-            boolean complete = (ownerRoleGiven || asset.getOwnerRole() != null)
+            boolean complete = (ownerGiven || asset.getOwnerId() != null)
                     && (request.confidentiality() != null || asset.getConfidentiality() != null)
                     && (request.integrity() != null || asset.getIntegrity() != null)
                     && (request.availability() != null || asset.getAvailability() != null);

@@ -29,6 +29,7 @@ export const API_ROUTES = {
   },
   documents: {
     list: "/documents",
+    upload: "/documents/files",
     detail: (documentId: string) => `/documents/${documentId}`,
     files: (documentId: string) => `/documents/${documentId}/files`,
     attachments: (documentId: string) => `/documents/${documentId}/attachments`,

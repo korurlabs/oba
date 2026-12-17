@@ -10,7 +10,7 @@ import (
 )
 
 const documentFolderCreateHelp = `Creates a folder at the root, or under the folder that --parent names by its ID. The name is
-trimmed, holds 1 to 100 characters and no / or \, and must be free among the new folder's
+trimmed, holds 1 to 255 characters and no / or \, and must be free among the new folder's
 siblings, case ignored.
 
   oba document folder create Legal

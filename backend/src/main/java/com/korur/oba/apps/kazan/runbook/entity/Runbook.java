@@ -6,6 +6,10 @@ package com.korur.oba.apps.kazan.runbook.entity;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
@@ -20,10 +24,14 @@ import org.hibernate.annotations.BatchSize;
 
 // 3. Java SDK
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.runbook.constant.RunbookConstant;
 import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
 
@@ -48,6 +56,11 @@ import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
  * and the write is refused with 409 when the stored version differs, so two admins who
  * edit the same runbook cannot overwrite each other unseen.
  *
+ * A runbook is how controls are carried out (ISO/IEC 27001:2022 A.8.13 backup, A.5.37 documented operating
+ * procedures), so it links to the controls it implements and to the inventory assets it acts on. The join tables
+ * carry no organization column, so {@link com.korur.oba.apps.kazan.runbook.validator.RunbookLinkValidator} is the
+ * guard against a link to another organization's control or asset.
+ *
  * The members who created and last saved the runbook are plain user ids, not
  * relations, as on a compliance risk; the foreign keys clear an id when its user is
  * deleted.
@@ -55,7 +68,7 @@ import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-17
  */
 @Entity
 @Table(name = "runbooks", schema = "kazan")
@@ -113,4 +126,23 @@ public class Runbook extends SoftDeleteBaseEntity {
     @OneToMany(mappedBy = "runbook", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("position ASC")
     private List<RunbookStep> steps = new ArrayList<>();
+
+    // The controls this runbook implements, each once; an update replaces the set as a whole.
+    // No cascade: a control lives in the compliance domain and is never written through a runbook; only the join
+    // rows change. The database deletes the links of a deleted control, and a soft deleted runbook keeps its rows.
+    @Builder.Default
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(name = "runbook_controls", schema = "kazan",
+            joinColumns = @JoinColumn(name = "runbook_id", nullable = false),
+            inverseJoinColumns = @JoinColumn(name = "control_id", nullable = false))
+    private Set<ComplianceControl> controls = new HashSet<>();
+
+    // The inventory assets this runbook acts on, each once; an update replaces the set as a whole.
+    // No cascade, for the same reason as the controls. A playbook reads its assets from these rows of its runbooks.
+    @Builder.Default
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(name = "runbook_assets", schema = "kazan",
+            joinColumns = @JoinColumn(name = "runbook_id", nullable = false),
+            inverseJoinColumns = @JoinColumn(name = "asset_id", nullable = false))
+    private Set<ComplianceAsset> assets = new HashSet<>();
 }

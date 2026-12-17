@@ -84,7 +84,7 @@ class SessionServiceImplUnitAgentTest {
         Session session = Session.builder().organizationId(organizationId).userId(person.getId())
                 .sessionId(SESSION_ID).build();
         session.setId(UUID.randomUUID());
-        when(sessionQueryService.getEntityBySessionId(organizationId, SESSION_ID)).thenReturn(session);
+        when(sessionQueryService.getReadableEntityBySessionId(person, organizationId, SESSION_ID)).thenReturn(session);
 
         sessionService.deleteSession(person, organizationId, SESSION_ID);
 

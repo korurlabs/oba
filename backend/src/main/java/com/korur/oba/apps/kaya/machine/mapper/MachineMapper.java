@@ -31,12 +31,11 @@ import com.korur.oba.apps.kaya.machine.dto.response.embedded.MachineUsageWindowR
 import com.korur.oba.apps.kaya.machine.entity.Machine;
 import com.korur.oba.apps.kaya.machine.entity.MachineUsageSnapshot;
 import com.korur.oba.apps.kaya.machine.enums.MachineUsageState;
-import com.korur.oba.apps.kaya.session.dto.response.SessionCountSummaryResponse;
 import com.korur.oba.dojo.security.token.entity.ApiToken;
 
 /**
  * Maps machines to responses. The live token and the session count are passed in by the caller, which
- * loads them for a whole list at once.
+ * loads them for a whole list at once and leaves the count null where the reader may not see it.
  */
 @Mapper(componentModel = "spring", imports = UserDisplayNameHelper.class)
 public interface MachineMapper {
@@ -52,10 +51,10 @@ public interface MachineMapper {
     @Mapping(target = "lastSeenAt", source = "machine.lastSeenAt")
     @Mapping(target = "token", source = "token")
     @Mapping(target = "usage", source = "usage")
-    @Mapping(target = "sessionCount", source = "sessionSummary.sessions", defaultValue = "0")
+    @Mapping(target = "sessionCount", source = "sessionCount")
     @Mapping(target = "createdAt", source = "machine.createdAt")
     @Mapping(target = "updatedAt", source = "machine.updatedAt")
-    MachineResponse toResponse(Machine machine, ApiToken token, MachineUsageResponse usage, SessionCountSummaryResponse sessionSummary);
+    MachineResponse toResponse(Machine machine, ApiToken token, MachineUsageResponse usage, Long sessionCount);
 
     @Mapping(target = "usedPercentage", source = "usedPercentage")
     @Mapping(target = "resetsAt", source = "resetsAt")

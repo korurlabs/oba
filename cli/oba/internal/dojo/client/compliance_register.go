@@ -37,6 +37,11 @@ const (
 	CodeComplianceEvidenceStale = "KAZ_STA_034"
 )
 
+// CodeComplianceRiskNotOwner is the API's refusal of a risk approval by anyone but the risk's
+// owner: ISO/IEC 27001 6.1.3 f) gives the approval to the owner alone, so an admin is refused too.
+// Its errorValues carry riskId, and nothing was written.
+const CodeComplianceRiskNotOwner = "KAZ_SEC_015"
+
 // CodeComplianceEvidenceDrillTicketInvalid is the API's refusal of DRILL evidence whose ticketId is
 // not a DRILL ticket of the organization on a board the user can read. Missing, foreign, hidden and
 // other ticket types get this one answer, so that a hidden ticket is not given away; its

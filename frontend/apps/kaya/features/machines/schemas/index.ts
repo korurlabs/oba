@@ -101,7 +101,8 @@ export const machineResponseSchema = z.object({
   lastSeenAt: z.string().nullish(),
   token: machineTokenSchema.nullish(),
   usage: machineUsageResponseSchema.nullish(),
-  sessionCount: z.number(),
+  /** Null when the machine's sessions are not the viewer's to read. */
+  sessionCount: z.number().nullable(),
   createdAt: z.string(),
   updatedAt: z.string().nullish(),
 });

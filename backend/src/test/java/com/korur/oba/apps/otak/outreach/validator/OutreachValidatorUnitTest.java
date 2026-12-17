@@ -59,7 +59,7 @@ class OutreachValidatorUnitTest {
     }
 
     private OutreachCreateRequest request(UUID mailTemplateId, MailRequest mail) {
-        return new OutreachCreateRequest(relationId, UUID.randomUUID(), "Title", OutreachType.MAIL, mailTemplateId, mail, List.of(), null, null);
+        return new OutreachCreateRequest(relationId, UUID.randomUUID(), "Title", OutreachType.MAIL, mailTemplateId, mail, List.of(), null, null, null);
     }
 
     private void mailFitsType(OutreachCreateRequest request) {
@@ -230,6 +230,26 @@ class OutreachValidatorUnitTest {
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
                             assertThat(exception.getErrorCode())
                                     .isEqualTo(ExceptionDomainOtakError.STA_OUTREACH_NOT_EDITABLE.getCode()));
+        }
+    }
+
+    @Nested
+    class EnsurePurposeChanged {
+
+        @Test
+        void oneRow_passes() {
+            assertThatCode(() -> validator.ensurePurposeChanged(organizationId, UUID.randomUUID(), 1))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        void zeroRows_throwsNotFound() {
+            UUID outreachId = UUID.randomUUID();
+
+            assertThatThrownBy(() -> validator.ensurePurposeChanged(organizationId, outreachId, 0))
+                    .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
+                            assertThat(exception.getErrorCode())
+                                    .isEqualTo(ExceptionDomainOtakError.NOT_OUTREACH_FOUND.getCode()));
         }
     }
 

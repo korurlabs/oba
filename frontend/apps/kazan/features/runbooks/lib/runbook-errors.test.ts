@@ -4,7 +4,7 @@ import en from "@/locales/en.json";
 import nl from "@/locales/nl.json";
 import tr from "@/locales/tr.json";
 import { RUNBOOK_ERROR_CODES } from "../schemas";
-import { runbookErrorKey, runbookUsage } from "./runbook-errors";
+import { refusedRunbookLinks, runbookErrorKey, runbookUsage } from "./runbook-errors";
 
 describe("runbookErrorKey", () => {
   test.each([
@@ -13,6 +13,8 @@ describe("runbookErrorKey", () => {
     ["KAZ_STA_040", "inUse"],
     ["ORG_SEC_003", "notAllowed"],
     ["GEN_VAL_001", "invalid"],
+    ["KAZ_VAL_106", "controlNotFound"],
+    ["KAZ_VAL_107", "assetNotLinkable"],
   ])("%s maps to %s", (code, key) => {
     expect(runbookErrorKey(new ApiError("refused", { code }))).toBe(key as "invalid");
   });
@@ -61,5 +63,40 @@ describe("runbookUsage", () => {
     const none = { ticketKeys: [], vulnerabilityKeys: [], playbookKeys: [] };
     expect(runbookUsage(new ApiError("refused", { code: "KAZ_STA_040" }))).toEqual(none);
     expect(runbookUsage(new Error("boom"))).toEqual(none);
+  });
+});
+
+describe("refusedRunbookLinks", () => {
+  test("reads the foreign or deleted controls of KAZ_VAL_106", () => {
+    const error = new ApiError("refused", {
+      code: "KAZ_VAL_106",
+      errorValues: { controlIds: ["ct-1", "ct-3"] },
+    });
+    expect(refusedRunbookLinks(error)).toEqual({ controlIds: ["ct-1", "ct-3"], assetIds: [] });
+  });
+
+  test("reads the assets that cannot be linked of KAZ_VAL_107", () => {
+    const error = new ApiError("refused", {
+      code: "KAZ_VAL_107",
+      errorValues: { assetIds: ["as-2"] },
+    });
+    expect(refusedRunbookLinks(error)).toEqual({ controlIds: [], assetIds: ["as-2"] });
+  });
+
+  test("is empty for any other failure", () => {
+    const none = { controlIds: [], assetIds: [] };
+    expect(
+      refusedRunbookLinks(
+        new ApiError("refused", { code: "GEN_VAL_001", errorValues: { controlIds: ["ct-1"] } })
+      )
+    ).toEqual(none);
+    expect(refusedRunbookLinks(new Error("boom"))).toEqual(none);
+  });
+
+  test("names each refusal under its picker in each locale", () => {
+    for (const messages of [en, tr, nl]) {
+      expect(messages.runbooks.errors.controlsRefused).toContain("{keys}");
+      expect(messages.runbooks.errors.assetsRefused).toContain("{keys}");
+    }
   });
 });

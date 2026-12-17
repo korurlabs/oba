@@ -66,6 +66,8 @@ export const ASSET_ERROR_CODES = {
   hasRisks: "KAZ_STA_026",
   /** A retired asset without a reason, or an active one with a reason (422). */
   retirementInconsistent: "KAZ_VAL_073",
+  /** The owner is not a person who is an active member of the organization (422). */
+  ownerNotMember: "KAZ_VAL_105",
   /** Someone changed the asset after this copy was read (409); nothing was written. */
   stale: "KAZ_STA_032",
   /** The member is not an organization admin (403). */
@@ -84,8 +86,10 @@ export const ASSET_REVIEW_ERROR_CODES = {
   notDiscovered: "KAZ_NOT_029",
   /** The parent is gone, or belongs to another organization (404). */
   parentNotFound: "KAZ_NOT_027",
-  /** In scope without an owner role or all three levels (422). */
+  /** In scope without an owner or all three levels (422). */
   incomplete: "KAZ_VAL_077",
+  /** The owner is not a person who is an active member of the organization (422). */
+  ownerNotMember: "KAZ_VAL_105",
   /** The parent is not keyed, active and unlinked, or is one of the assets (422). */
   parentInvalid: "KAZ_VAL_078",
   /** Ignored without a reason (422). */
@@ -113,8 +117,6 @@ export const DISCOVERY_SYNC_ERROR_CODES = {
 export const RISK_ERROR_CODES = {
   /** The risk is gone, or belongs to another organization (404). */
   notFound: "KAZ_NOT_026",
-  /** Approval date and approvers do not match the approval (422). */
-  approvalInconsistent: "KAZ_VAL_069",
   /** Acceptance without a justification (422). */
   justificationRequired: "KAZ_VAL_070",
   /** A linked vulnerability is not a live vulnerability of the organization (422). */
@@ -133,12 +135,12 @@ export const RISK_ERROR_CODES = {
   reviewerNotMember: "KAZ_VAL_099",
   /** The owner is not an active member of the organization (422). */
   ownerNotMember: "KAZ_VAL_100",
-  /** An approving review without the owner among its reviewers (422). */
-  reviewOwnerMissing: "KAZ_VAL_101",
   /** The owner holds the internal auditor position (422). */
   ownerInternalAuditor: "KAZ_VAL_102",
-  /** An approving review names a reviewer who holds the internal auditor position (422). */
-  reviewInternalAuditor: "KAZ_VAL_103",
+  /** A recorded review claims an approval or an acceptance, which only the risk owner gives (422). */
+  reviewOutcomeReserved: "KAZ_VAL_109",
+  /** The member approving the risk is not its owner (403). */
+  notOwner: "KAZ_SEC_015",
   /** Someone changed the risk after this copy was read (409); nothing was written. */
   stale: "KAZ_STA_033",
   /** The member is not an organization admin (403). */
@@ -606,7 +608,6 @@ export const REGISTER_KEY_MAX_LENGTH = 32;
 // ── Limits (mirror the asset request on the server) ──────────────────
 
 export const ASSET_NAME_MAX_LENGTH = 255;
-export const ASSET_OWNER_ROLE_MAX_LENGTH = 100;
 export const ASSET_LOCATION_MAX_LENGTH = 500;
 export const ASSET_DESCRIPTION_MAX_LENGTH = 20000;
 export const ASSET_RETIREMENT_REASON_MAX_LENGTH = 2000;
@@ -730,6 +731,8 @@ export const assetListParamsSchema = z.object({
   partOfAssetId: z.string().optional(),
   /** True keeps the finds their source no longer returns, false every other asset. */
   missing: z.boolean().optional(),
+  /** Keeps the assets this member owns. */
+  ownerId: z.string().optional(),
   sortBy: AssetSortBySchema,
   sortDirection: SortDirectionSchema,
 });
@@ -749,7 +752,8 @@ const registerVersionSchema = z.number().int().min(0);
 export const assetCreateRequestSchema = z.object({
   name: z.string().min(1).max(ASSET_NAME_MAX_LENGTH),
   category: AssetCategorySchema,
-  ownerRole: z.string().min(1).max(ASSET_OWNER_ROLE_MAX_LENGTH),
+  /** A person who is an active member of the organization, who answers for the asset. */
+  ownerId: z.guid(),
   location: z.string().max(ASSET_LOCATION_MAX_LENGTH).nullable(),
   confidentiality: CiaLevelSchema,
   integrity: CiaLevelSchema,
@@ -779,11 +783,7 @@ export const createAssetFormSchema = (t: (key: string) => string) =>
         .min(1, t("assets.errors.nameRequired"))
         .max(ASSET_NAME_MAX_LENGTH, t("assets.errors.tooLong")),
       category: AssetCategorySchema,
-      ownerRole: z
-        .string()
-        .trim()
-        .min(1, t("assets.errors.ownerRoleRequired"))
-        .max(ASSET_OWNER_ROLE_MAX_LENGTH, t("assets.errors.tooLong")),
+      ownerId: z.string().min(1, t("assets.errors.ownerRequired")),
       location: z.string().trim().max(ASSET_LOCATION_MAX_LENGTH, t("assets.errors.tooLong")),
       confidentiality: CiaLevelSchema,
       integrity: CiaLevelSchema,
@@ -835,11 +835,18 @@ export const assetPartOfSchema = z.object({
   criticality: CiaLevelSchema.nullable(),
 });
 
+/** The member who answers for an asset. */
+export const assetOwnerSchema = z.object({
+  id: z.string(),
+  firstName: z.string().nullable(),
+  lastName: z.string().nullable(),
+});
+
 /**
  * An asset row as the server returns it. `criticality` is derived on every
  * read as the median of confidentiality, integrity and availability. A
  * discovered find that is not in the inventory yet has no key, number, owner
- * role or levels; the provider fields are set only on a discovered asset.
+ * or levels; the provider fields are set only on a discovered asset.
  * Unlike the other register rows it carries `version`, because a discovery
  * review sends it back per asset.
  */
@@ -849,7 +856,9 @@ export const assetListResponseSchema = z.object({
   number: z.number().int().nullable(),
   name: z.string(),
   category: AssetCategorySchema,
-  ownerRole: z.string().nullable(),
+  owner: assetOwnerSchema.nullable(),
+  /** The owner's positions in the organization, such as CISO, in enum order; empty when unset or unowned. */
+  ownerPositions: z.array(MemberPositionSchema),
   location: z.string().nullable(),
   confidentiality: CiaLevelSchema.nullable(),
   integrity: CiaLevelSchema.nullable(),
@@ -900,6 +909,7 @@ export type AssetCreateRequest = z.infer<typeof assetCreateRequestSchema>;
 export type AssetUpdateRequest = z.infer<typeof assetUpdateRequestSchema>;
 export type AssetFormInput = z.input<ReturnType<typeof createAssetFormSchema>>;
 export type AssetFormValues = z.output<ReturnType<typeof createAssetFormSchema>>;
+export type AssetOwner = z.infer<typeof assetOwnerSchema>;
 export type AssetRisk = z.infer<typeof assetRiskSchema>;
 export type AssetPartOf = z.infer<typeof assetPartOfSchema>;
 export type AssetListResponse = z.infer<typeof assetListResponseSchema>;
@@ -925,14 +935,15 @@ export const assetReviewItemSchema = z.object({
 });
 
 /**
- * Body of the bulk review. In scope takes the owner role and levels for
+ * Body of the bulk review. In scope takes the owner and levels for
  * every selected asset (null keeps an asset's own); linked takes the parent;
  * ignored takes the reason; new undoes a review.
  */
 export const assetReviewRequestSchema = z.object({
   assets: z.array(assetReviewItemSchema).min(1).max(ASSET_REVIEW_MAX),
   discoveryStatus: AssetDiscoveryStatusSchema,
-  ownerRole: z.string().max(ASSET_OWNER_ROLE_MAX_LENGTH).nullable(),
+  /** The user id of the owner, an active member of the organization. */
+  ownerId: z.string().nullable(),
   confidentiality: CiaLevelSchema.nullable(),
   integrity: CiaLevelSchema.nullable(),
   availability: CiaLevelSchema.nullable(),
@@ -948,7 +959,7 @@ const reviewLevelFieldSchema = z.union([CiaLevelSchema, z.literal("")]);
 /**
  * The review form with translated messages; `t` is the `compliance`
  * translator. `levelsRequired` is true when a selected asset lacks an owner
- * role or a level, since the server refuses to take such an asset into scope.
+ * or a level, since the server refuses to take such an asset into scope.
  */
 export const createAssetReviewFormSchema = (
   t: (key: string) => string,
@@ -957,7 +968,7 @@ export const createAssetReviewFormSchema = (
   z
     .object({
       discoveryStatus: AssetDiscoveryStatusSchema,
-      ownerRole: z.string().trim().max(ASSET_OWNER_ROLE_MAX_LENGTH, t("assets.errors.tooLong")),
+      ownerId: z.string(),
       confidentiality: reviewLevelFieldSchema,
       integrity: reviewLevelFieldSchema,
       availability: reviewLevelFieldSchema,
@@ -966,11 +977,11 @@ export const createAssetReviewFormSchema = (
     })
     .superRefine((values, ctx) => {
       if (values.discoveryStatus === AssetDiscoveryStatus.IN_SCOPE && options.levelsRequired) {
-        if (values.ownerRole.length === 0) {
+        if (values.ownerId === "") {
           ctx.addIssue({
             code: "custom",
-            path: ["ownerRole"],
-            message: t("assets.errors.ownerRoleRequired"),
+            path: ["ownerId"],
+            message: t("assets.errors.ownerRequired"),
           });
         }
         for (const field of ["confidentiality", "integrity", "availability"] as const) {
@@ -1031,11 +1042,12 @@ export type DiscoverySourceResponse = z.infer<typeof discoverySourceResponseSche
 export const RISK_TITLE_MAX_LENGTH = 255;
 export const RISK_CATEGORY_MAX_LENGTH = 100;
 export const RISK_TEXT_MAX_LENGTH = 20000;
-export const RISK_APPROVED_BY_MAX_LENGTH = 255;
 export const RISK_JUSTIFICATION_MAX_LENGTH = 2000;
 /** Most ids one link list of a risk may hold: assets, controls or vulnerabilities. */
 export const RISK_LINKS_MAX = 200;
 export const RISK_REVIEW_NOTE_MAX_LENGTH = 2000;
+/** The owner's note on an approval, kept in the review history. */
+export const RISK_APPROVAL_NOTE_MAX_LENGTH = 2000;
 /** Most reviewers one review may name; none means the member who records it. */
 export const RISK_REVIEW_REVIEWERS_MAX = 10;
 /** The next review lies after the review and at most this many months later. */
@@ -1076,10 +1088,10 @@ export const RiskApproval = RiskApprovalSchema.enum;
 export const RISK_APPROVALS: readonly RiskApproval[] = RiskApprovalSchema.options;
 
 /**
- * What a review decided. `APPROVED` and `RESIDUAL_ACCEPTED` approve the risk
- * on the review's date in the reviewers' names; `CHANGED` and `NO_CHANGE`
- * leave its approval as it is, and a change of the risk's fields goes through
- * its edit.
+ * What a review decided. `APPROVED` is the risk owner's own approval, which
+ * the history also shows for approvals recorded before only the owner could
+ * approve, as `RESIDUAL_ACCEPTED` is; a review recorded now is `CHANGED` or
+ * `NO_CHANGE` and leaves the risk's approval as it is.
  */
 export const RiskReviewOutcomeSchema = z.enum([
   "APPROVED",
@@ -1089,7 +1101,18 @@ export const RiskReviewOutcomeSchema = z.enum([
 ]);
 export type RiskReviewOutcome = z.infer<typeof RiskReviewOutcomeSchema>;
 export const RiskReviewOutcome = RiskReviewOutcomeSchema.enum;
-export const RISK_REVIEW_OUTCOMES: readonly RiskReviewOutcome[] = RiskReviewOutcomeSchema.options;
+
+/**
+ * The outcomes a recorded review may have. Only the risk owner approves the
+ * treatment plan and accepts the residual risk, through the approval, so the
+ * server refuses the other two on a review (`KAZ_VAL_109`).
+ */
+export const RiskRecordableReviewOutcomeSchema = RiskReviewOutcomeSchema.extract([
+  "CHANGED",
+  "NO_CHANGE",
+]);
+export const RISK_RECORDABLE_REVIEW_OUTCOMES: readonly RiskReviewOutcome[] =
+  RiskRecordableReviewOutcomeSchema.options;
 
 /** Server sort keys of the risk list; `key` sorts by the number behind it. */
 export const RiskSortBySchema = z.enum([
@@ -1135,8 +1158,9 @@ export const riskListParamsSchema = z.object({
 
 /**
  * Body of create, with the asset links: a risk is a scenario on at least one
- * asset. The request has no key, number or score. Control and
- * vulnerability links are set by the update.
+ * asset. The request has no key, number, score or approval: a new risk is a
+ * draft, and only its owner approves it. Control and vulnerability links are
+ * set by the update.
  */
 export const riskCreateRequestSchema = z.object({
   title: z.string().min(1).max(RISK_TITLE_MAX_LENGTH),
@@ -1150,9 +1174,6 @@ export const riskCreateRequestSchema = z.object({
   treatmentPlan: z.string().max(RISK_TEXT_MAX_LENGTH).nullable(),
   residualLevel: RiskLevelSchema.nullable(),
   status: RiskStatusSchema,
-  approval: RiskApprovalSchema,
-  approvedOn: dateOnlySchema.nullable(),
-  approvedBy: z.string().max(RISK_APPROVED_BY_MAX_LENGTH).nullable(),
   acceptanceJustification: z.string().max(RISK_JUSTIFICATION_MAX_LENGTH).nullable(),
   assetIds: z.array(z.string()).min(1).max(RISK_LINKS_MAX),
 });
@@ -1176,10 +1197,22 @@ export const riskUpdateRequestSchema = riskCreateRequestSchema.extend({
  */
 export const riskReviewCreateRequestSchema = z.object({
   reviewedOn: dateOnlySchema,
-  outcome: RiskReviewOutcomeSchema,
+  outcome: RiskRecordableReviewOutcomeSchema,
   note: z.string().min(1).max(RISK_REVIEW_NOTE_MAX_LENGTH),
   reviewerIds: z.array(z.guid()).max(RISK_REVIEW_REVIEWERS_MAX),
   nextReviewOn: dateOnlySchema,
+  version: registerVersionSchema,
+});
+
+/**
+ * Body of the owner's approval, based on the version of the risk the owner
+ * read, so a risk changed since is refused (409) rather than approved
+ * unseen. The day of the approval and the approver are the server's: today
+ * and the caller. A missing note records the server's default note.
+ */
+export const riskApprovalCreateRequestSchema = z.object({
+  nextReviewOn: dateOnlySchema,
+  note: z.string().min(1).max(RISK_APPROVAL_NOTE_MAX_LENGTH).optional(),
   version: registerVersionSchema,
 });
 
@@ -1195,16 +1228,14 @@ const ratingField = (message: string) =>
 
 /**
  * The risk form with translated messages; `t` is the `compliance`
- * translator. At least one asset is required. Approval date and approvers are
- * required when approved; under review they are the last approval's, so both
- * or neither; a given date may not lie in the future. A justification is
- * required only for acceptance. The owner is not one of `internalAuditorIds`,
- * the members who hold the internal auditor position: an auditor stays
- * independent of the risks the audit covers.
+ * translator. At least one asset is required. A justification is required
+ * only for acceptance. The owner is not one of `internalAuditorIds`, the
+ * members who hold the internal auditor position: an auditor stays
+ * independent of the risks the audit covers. The form has no approval: only
+ * the risk owner approves, with the approval of its own.
  */
 export const createRiskFormSchema = (
   t: (key: string) => string,
-  today: string = todayDateOnly(),
   internalAuditorIds: ReadonlySet<string> = new Set()
 ) =>
   z
@@ -1223,9 +1254,6 @@ export const createRiskFormSchema = (
       treatmentPlan: z.string().trim().max(RISK_TEXT_MAX_LENGTH, t("risks.errors.tooLong")),
       residualLevel: RiskLevelSchema.nullable(),
       status: RiskStatusSchema,
-      approval: RiskApprovalSchema,
-      approvedOn: z.string().trim(),
-      approvedBy: z.string().trim().max(RISK_APPROVED_BY_MAX_LENGTH, t("risks.errors.tooLong")),
       acceptanceJustification: z
         .string()
         .trim()
@@ -1238,51 +1266,6 @@ export const createRiskFormSchema = (
       vulnerabilityIds: z.array(z.string()).max(RISK_LINKS_MAX, t("risks.errors.tooManyLinks")),
     })
     .superRefine((values, ctx) => {
-      if (values.approval === RiskApproval.IN_REVIEW) {
-        const hasDate = values.approvedOn.length > 0;
-        const hasApprovers = values.approvedBy.length > 0;
-        if (hasDate !== hasApprovers) {
-          ctx.addIssue({
-            code: "custom",
-            path: [hasDate ? "approvedBy" : "approvedOn"],
-            message: t("risks.errors.approvalPairIncomplete"),
-          });
-        } else if (hasDate && !dateOnlySchema.safeParse(values.approvedOn).success) {
-          ctx.addIssue({
-            code: "custom",
-            path: ["approvedOn"],
-            message: t("risks.errors.approvedOnRequired"),
-          });
-        } else if (hasDate && values.approvedOn > today) {
-          ctx.addIssue({
-            code: "custom",
-            path: ["approvedOn"],
-            message: t("risks.errors.approvedOnFuture"),
-          });
-        }
-      }
-      if (values.approval === RiskApproval.APPROVED) {
-        if (!dateOnlySchema.safeParse(values.approvedOn).success) {
-          ctx.addIssue({
-            code: "custom",
-            path: ["approvedOn"],
-            message: t("risks.errors.approvedOnRequired"),
-          });
-        } else if (values.approvedOn > today) {
-          ctx.addIssue({
-            code: "custom",
-            path: ["approvedOn"],
-            message: t("risks.errors.approvedOnFuture"),
-          });
-        }
-        if (values.approvedBy.length === 0) {
-          ctx.addIssue({
-            code: "custom",
-            path: ["approvedBy"],
-            message: t("risks.errors.approvedByRequired"),
-          });
-        }
-      }
       if (
         values.treatment === RiskTreatment.ACCEPTANCE &&
         values.acceptanceJustification.length === 0
@@ -1302,35 +1285,17 @@ export const createRiskFormSchema = (
       }
     });
 
-/** Review outcomes that approve the risk, which only a review with its owner may decide. */
-export const RISK_APPROVING_REVIEW_OUTCOMES: readonly RiskReviewOutcome[] = [
-  RiskReviewOutcome.APPROVED,
-  RiskReviewOutcome.RESIDUAL_ACCEPTED,
-];
-
-/**
- * Who a review is checked against: the risk's owner, the member recording
- * it, who is the reviewer when the review names none, and the members who
- * hold the internal auditor position, who take no part in an approval.
- */
-export interface RiskReviewParticipants {
-  ownerId: string;
-  recorderId: string | null;
-  internalAuditorIds?: ReadonlySet<string>;
-}
-
 /**
  * The review form with translated messages; `t` is the `compliance`
  * translator. It mirrors the server: the review day is not after the
  * viewer's today, a quick check the server repeats on its own calendar; the
  * next review lies after it and at most two years later; the note is
- * required; an approving outcome needs the owner among the reviewers. The
- * outcome select starts empty, so an approval is always a choice.
+ * required; the outcome is a reassessment, never an approval. The outcome
+ * select starts empty, so the outcome is always a choice.
  */
 export const createRiskReviewFormSchema = (
   t: (key: string) => string,
-  today: string = todayDateOnly(),
-  participants?: RiskReviewParticipants
+  today: string = todayDateOnly()
 ) =>
   z
     .object({
@@ -1338,7 +1303,7 @@ export const createRiskReviewFormSchema = (
       outcome: z
         .string()
         .min(1, t("risks.review.errors.outcomeRequired"))
-        .pipe(RiskReviewOutcomeSchema),
+        .pipe(RiskRecordableReviewOutcomeSchema),
       note: z
         .string()
         .trim()
@@ -1350,29 +1315,6 @@ export const createRiskReviewFormSchema = (
       nextReviewOn: z.string().trim(),
     })
     .superRefine((values, ctx) => {
-      if (participants && RISK_APPROVING_REVIEW_OUTCOMES.includes(values.outcome)) {
-        const reviewers =
-          values.reviewerIds.length > 0
-            ? values.reviewerIds
-            : participants.recorderId
-              ? [participants.recorderId]
-              : [];
-        if (!reviewers.includes(participants.ownerId)) {
-          ctx.addIssue({
-            code: "custom",
-            path: ["reviewerIds"],
-            message: t("risks.review.errors.ownerNotReviewer"),
-          });
-        }
-        const auditors = participants.internalAuditorIds;
-        if (auditors && reviewers.some((reviewerId) => auditors.has(reviewerId))) {
-          ctx.addIssue({
-            code: "custom",
-            path: ["reviewerIds"],
-            message: t("risks.errors.reviewInternalAuditor"),
-          });
-        }
-      }
       const reviewedOnValid = dateOnlySchema.safeParse(values.reviewedOn).success;
       if (!reviewedOnValid) {
         ctx.addIssue({
@@ -1414,6 +1356,45 @@ export const createRiskReviewFormSchema = (
       }
     });
 
+/**
+ * The owner's approval form with translated messages; `t` is the
+ * `compliance` translator. The approval is dated today on the server, so the
+ * next review lies after the viewer's today and at most two years later, a
+ * quick check the server repeats on its own calendar. The note is optional.
+ */
+export const createRiskApprovalFormSchema = (
+  t: (key: string) => string,
+  today: string = todayDateOnly()
+) =>
+  z
+    .object({
+      nextReviewOn: z.string().trim(),
+      note: z.string().trim().max(RISK_APPROVAL_NOTE_MAX_LENGTH, t("risks.errors.tooLong")),
+    })
+    .superRefine((values, ctx) => {
+      if (!dateOnlySchema.safeParse(values.nextReviewOn).success) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["nextReviewOn"],
+          message: t("risks.review.errors.nextReviewRequired"),
+        });
+      } else if (values.nextReviewOn <= today) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["nextReviewOn"],
+          message: t("risks.approve.errors.nextReviewNotAfterToday"),
+        });
+      } else if (
+        values.nextReviewOn > addMonthsToDateOnly(today, RISK_REVIEW_INTERVAL_MAX_MONTHS)
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["nextReviewOn"],
+          message: t("risks.review.errors.nextReviewTooLate"),
+        });
+      }
+    });
+
 // ── Response Schemas ────────────────────────────────────────────────
 
 export const riskAssetSchema = z.object({
@@ -1426,6 +1407,16 @@ export const riskAssetSchema = z.object({
 
 /** The member who answers for a risk. */
 export const riskOwnerSchema = z.object({
+  id: z.string(),
+  firstName: z.string().nullable(),
+  lastName: z.string().nullable(),
+});
+
+/**
+ * The member who approved a risk, its owner at that moment. The names are
+ * null once the member is gone; the id stays.
+ */
+export const riskApproverSchema = z.object({
   id: z.string(),
   firstName: z.string().nullable(),
   lastName: z.string().nullable(),
@@ -1475,8 +1466,10 @@ export const riskListResponseSchema = z.object({
   residualLevel: RiskLevelSchema.nullable(),
   status: RiskStatusSchema,
   approval: RiskApprovalSchema,
+  /** The day of the owner's last approval, kept while the risk is back in review. */
   approvedOn: dateOnlySchema.nullable(),
-  approvedBy: z.string().nullable(),
+  /** Null for a risk never approved, and for an approval typed before owners approved. */
+  approvedBy: riskApproverSchema.nullable(),
   acceptanceJustification: z.string().nullable(),
   assets: z.array(riskAssetSchema),
   requirements: z.array(riskRequirementSchema),
@@ -1544,6 +1537,10 @@ export type RiskDetailResponse = z.infer<typeof riskDetailResponseSchema>;
 export type RiskReviewCreateRequest = z.infer<typeof riskReviewCreateRequestSchema>;
 export type RiskReviewFormInput = z.input<ReturnType<typeof createRiskReviewFormSchema>>;
 export type RiskReviewFormValues = z.output<ReturnType<typeof createRiskReviewFormSchema>>;
+export type RiskApprovalCreateRequest = z.infer<typeof riskApprovalCreateRequestSchema>;
+export type RiskApprovalFormInput = z.input<ReturnType<typeof createRiskApprovalFormSchema>>;
+export type RiskApprovalFormValues = z.output<ReturnType<typeof createRiskApprovalFormSchema>>;
+export type RiskApprover = z.infer<typeof riskApproverSchema>;
 export type RiskReviewer = z.infer<typeof riskReviewerSchema>;
 export type RiskOwner = z.infer<typeof riskOwnerSchema>;
 export type RiskReview = z.infer<typeof riskReviewSchema>;

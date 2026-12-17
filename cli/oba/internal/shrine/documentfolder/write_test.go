@@ -26,16 +26,16 @@ func TestCheckNameTrimsAndAppliesTheAPIRules(t *testing.T) {
 		"empty":           "   ",
 		"slash":           "a/b",
 		"backslash":       `a\b`,
-		"101 characters":  strings.Repeat("a", 101),
-		"51 emoji (102)":  strings.Repeat("\U0001F4C1", 51),
-		"spaces then 101": " " + strings.Repeat("a", 101) + " ",
+		"256 characters":  strings.Repeat("a", 256),
+		"128 emoji (256)": strings.Repeat("\U0001F4C1", 128),
+		"spaces then 256": " " + strings.Repeat("a", 256) + " ",
 	}
 	for label, name := range refused {
 		if _, err := CheckName(name); err == nil {
 			t.Errorf("%s: want an error", label)
 		}
 	}
-	for _, name := range []string{strings.Repeat("a", 100), strings.Repeat("\U0001F4C1", 50)} {
+	for _, name := range []string{strings.Repeat("a", 255), strings.Repeat("\U0001F4C1", 127)} {
 		if _, err := CheckName(name); err != nil {
 			t.Errorf("%d runes: %v", len([]rune(name)), err)
 		}

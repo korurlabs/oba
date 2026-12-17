@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.otak.outreach.enums.OutreachPurpose;
 import com.korur.oba.apps.otak.outreach.enums.OutreachStatus;
 import com.korur.oba.apps.otak.outreach.enums.OutreachType;
 
@@ -36,6 +37,7 @@ import com.korur.oba.apps.otak.outreach.enums.OutreachType;
  *                          or {@link OutreachType#CALL}
  * @param status            {@link OutreachStatus#DRAFT}, {@link OutreachStatus#SENT} (for
  *                          WHATSAPP and CALL: done) or {@link OutreachStatus#FAILED} (MAIL only)
+ * @param purpose           {@link OutreachPurpose#REAL} or {@link OutreachPurpose#TEST}; never null
  * @param relationId        the relation the outreach goes to
  * @param campaignId        the campaign the outreach belongs to, or null for none
  * @param contact           the contact the outreach goes to, or null once the contact was deleted
@@ -62,6 +64,9 @@ public record OutreachDetailResponse(
 
         @Schema(description = "Where the outreach stands in sending", example = "DRAFT")
         OutreachStatus status,
+
+        @Schema(description = "Whether the outreach is a real reach-out or a test", example = "REAL")
+        OutreachPurpose purpose,
 
         @Schema(description = "Relation the outreach goes to", example = "3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b")
         UUID relationId,

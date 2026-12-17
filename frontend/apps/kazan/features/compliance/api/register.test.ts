@@ -118,7 +118,7 @@ describe("register API", () => {
     const asset = {
       name: "Vault",
       category: "SOFTWARE" as const,
-      ownerRole: "CTO",
+      ownerId: "0b6d2f4e-1c3a-4e5b-8f9a-1d2c3b4a5e6f",
       location: null,
       confidentiality: "LOW" as const,
       integrity: "LOW" as const,
@@ -178,7 +178,7 @@ describe("register API", () => {
         { assetId: "a-2", version: 0 },
       ],
       discoveryStatus: "IGNORED" as const,
-      ownerRole: null,
+      ownerId: null,
       confidentiality: null,
       integrity: null,
       availability: null,

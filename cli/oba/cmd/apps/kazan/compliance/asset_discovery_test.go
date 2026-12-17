@@ -36,13 +36,14 @@ func TestAssetReviewInScopeSendsEachAssetWithItsVersion(t *testing.T) {
 	api := reviewAPI(t)
 	reviewed := strings.Replace(strings.Replace(foundJSON, `"key":null`, `"key":"KAST-10"`, 1), `"NEW"`, `"IN_SCOPE"`, 1)
 	api.Respond("PUT "+reviewURL, http.StatusOK, data(reviewed))
+	api.Respond("GET "+membersURL, http.StatusOK, membersJSON)
 	out, _, err := runCLI(t, "", "kazan", "compliance", "asset", "review", idFound, idFound2, "--in-scope",
-		"--owner", "Lead Engineer", "--c", "high", "--i", "high", "--a", "medium", "--yes")
+		"--owner", "CEO@example.com", "--c", "high", "--i", "high", "--a", "medium", "--yes")
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := `{"assets":[{"assetId":"` + idFound + `","version":0},{"assetId":"` + idFound2 + `","version":4}],` +
-		`"discoveryStatus":"IN_SCOPE","ownerRole":"Lead Engineer","confidentiality":"HIGH","integrity":"HIGH",` +
+		`"discoveryStatus":"IN_SCOPE","ownerId":"` + idCEO + `","confidentiality":"HIGH","integrity":"HIGH",` +
 		`"availability":"MEDIUM","partOfAssetId":null,"reviewNote":null}`
 	if body := api.Request("PUT " + reviewURL).Body; body != want {
 		t.Errorf("body = %s", body)

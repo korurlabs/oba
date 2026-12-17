@@ -9,6 +9,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachCreateRequest;
+import com.korur.oba.apps.otak.outreach.dto.request.OutreachPurposeRequest;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachSendRequest;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachUpdateRequest;
 import com.korur.oba.apps.otak.outreach.dto.response.OutreachDetailResponse;
@@ -207,6 +208,28 @@ public interface OutreachService {
      * @see com.korur.oba.apps.otak.outreach.service.impl.OutreachServiceImpl#complete
      */
     OutreachDetailResponse complete(UUID organizationId, UUID outreachId);
+
+    /**
+     * Marks an outreach as real or test, in every status: DRAFT, SENT and FAILED alike.
+     *
+     * The purpose labels the outreach and is not part of what the contact received, so a SENT
+     * outreach may be marked too; only the purpose and the moment of the change are written,
+     * through {@link com.korur.oba.apps.otak.outreach.repository.OutreachRepository#updatePurpose},
+     * and the title, contact, mail and send columns stay as they are. Marking to the purpose
+     * the outreach already has succeeds and changes only the moment of the change.
+     *
+     * Called by {@link com.korur.oba.apps.otak.outreach.controller.OutreachController#changeOutreachPurpose}.
+     *
+     * @param organizationId the organization that owns the outreach, from the checked request header
+     * @param outreachId     the outreach identifier
+     * @param request        the new purpose
+     * @return the outreach with its new purpose, read back through {@link OutreachQueryService#get}
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
+     *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#NOT_OUTREACH_FOUND} if the
+     *         organization has no such outreach
+     * @see com.korur.oba.apps.otak.outreach.service.impl.OutreachServiceImpl#changePurpose
+     */
+    OutreachDetailResponse changePurpose(UUID organizationId, UUID outreachId, OutreachPurposeRequest request);
 
     /**
      * Deletes an outreach that was not sent, together with its mail, which belongs to this

@@ -36,7 +36,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-08
+ * @updated 2026-12-16
  */
 public final class ComplianceAssetSpecification {
 
@@ -294,6 +294,29 @@ public final class ComplianceAssetSpecification {
 
     /**
      * Purpose:
+     * Keeps the assets this member owns. Returns no-op if ownerId is null.
+     *
+     * Bigger picture:
+     * Lets an asset owner list the assets they answer for. A discovered asset not yet in scope has no owner, so it
+     * never matches an owner.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     * @param ownerId the user id of the owner
+     * @return the owner filter
+     */
+    private static Specification<ComplianceAsset> byOwner(UUID ownerId) {
+        // An absent filter adds no condition, so the list is not narrowed by it.
+        if (ownerId == null) {
+            return noOp();
+        }
+        return (root, query, cb) -> cb.equal(root.get(ComplianceAssetConstant.FIELD_OWNER_ID), ownerId);
+    }
+
+    /**
+     * Purpose:
      * Keeps the missing finds when missing is true, and every other asset when it is false. Returns no-op if
      * missing is null.
      *
@@ -429,7 +452,7 @@ public final class ComplianceAssetSpecification {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-08
+     * @updated 2026-12-16
      * @param organizationId the request's organization
      * @param request        the query request containing filter criteria
      * @return combined specification with all applicable filters
@@ -449,6 +472,7 @@ public final class ComplianceAssetSpecification {
                 .and(byInventory(request.getInventory()))
                 .and(byExternalId(request.getExternalId()))
                 .and(byPartOfAsset(request.getPartOfAssetId()))
+                .and(byOwner(request.getOwnerId()))
                 .and(byMissing(request.getMissing()))
                 .and(byKey(request.getKey()))
                 .and(bySearch(request.getSearch()));

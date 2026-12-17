@@ -13,6 +13,7 @@ public final class OutreachServiceLogConstant {
     public static final String OUTREACH_CREATED = "Outreach created: id={}, organizationId={}, relationId={}, type={}, mailId={}, createdBy={}";
     public static final String OUTREACH_COMPLETED = "Outreach recorded as done: id={}, organizationId={}, type={}";
     public static final String OUTREACH_UPDATED = "Outreach updated: id={}, organizationId={}";
+    public static final String OUTREACH_PURPOSE_CHANGED = "Outreach purpose changed: id={}, organizationId={}, purpose={}";
     public static final String OUTREACH_DELETED = "Outreach deleted: id={}, organizationId={}, mailId={}";
     public static final String OUTREACH_SEND_CLAIMED = "Outreach claimed for sending: id={}, organizationId={}, mailSenderId={}, attachments={}";
     public static final String OUTREACH_SENT = "Outreach sent: id={}, organizationId={}, mailSenderId={}";

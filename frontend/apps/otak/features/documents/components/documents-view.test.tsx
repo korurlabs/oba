@@ -1,4 +1,13 @@
-import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  setSystemTime,
+  test,
+} from "bun:test";
 import type { ReactNode } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import { ApiError } from "@oba/shared/api/axios";
@@ -19,6 +28,7 @@ let documents: Query;
 let folders: Query;
 const filterUpdates: unknown[][] = [];
 const pushed: string[] = [];
+const downloaded: string[] = [];
 /** The props the create dialog was last rendered with. */
 let createDialog: { open: boolean; folderId: string | null } | null = null;
 
@@ -30,6 +40,7 @@ const actualFolders = {
 const actualFilterParams = { ...(await import("../hooks/use-document-filter-params")) };
 const actualLegalEntities = { ...(await import("../hooks/use-legal-entities")) };
 const actualRelationOptions = { ...(await import("../hooks/use-relation-options")) };
+const actualUpload = { ...(await import("../hooks/use-upload-document-files")) };
 const actualCreateDialog = { ...(await import("./document-create-dialog")) };
 const actualFolderForm = {
   ...(await import("@/features/document-folders/components/folder-form-dialog")),
@@ -51,18 +62,27 @@ const query = (state: Query) => ({
 
 mock.module("@oba/shared/libs/i18n/navigation", () => ({
   ...actualNavigation,
-  Link: ({ href, children }: { href: string; children: ReactNode }) => (
-    <a href={href}>{children}</a>
+  Link: ({ href, title, children }: { href: string; title?: string; children: ReactNode }) => (
+    <a href={href} title={title}>
+      {children}
+    </a>
   ),
   useRouter: () => ({ push: (href: string) => pushed.push(href), replace: () => undefined }),
 }));
 mock.module("../hooks/use-documents", () => ({
   ...actualDocuments,
   useDocuments: () => query(documents),
+  useDownloadDocumentFile: () => (documentId: string) => {
+    downloaded.push(documentId);
+    return Promise.resolve();
+  },
 }));
 mock.module("@/features/document-folders/hooks/use-document-folders", () => ({
   ...actualFolders,
   useDocumentFolders: () => query(folders),
+  // The drag and drop moves through these; the moves themselves are covered by the drop rules.
+  useMoveDocumentFolder: () => ({ mutate: () => undefined, isPending: false }),
+  useAssignDocumentFolder: () => ({ mutate: () => undefined, isPending: false }),
 }));
 mock.module("../hooks/use-document-filter-params", () => ({
   ...actualFilterParams,
@@ -85,6 +105,15 @@ mock.module("../hooks/use-relation-options", () => ({
     isLoading: false,
     onSearchChange: () => undefined,
     error: null,
+  }),
+}));
+mock.module("../hooks/use-upload-document-files", () => ({
+  ...actualUpload,
+  useUploadDocumentFiles: () => ({
+    items: [],
+    isUploading: false,
+    start: () => Promise.resolve(),
+    clear: () => undefined,
   }),
 }));
 mock.module("./document-create-dialog", () => ({
@@ -123,6 +152,7 @@ afterAll(() => {
   mock.module("../hooks/use-document-filter-params", () => actualFilterParams);
   mock.module("../hooks/use-legal-entities", () => actualLegalEntities);
   mock.module("../hooks/use-relation-options", () => actualRelationOptions);
+  mock.module("../hooks/use-upload-document-files", () => actualUpload);
   mock.module("./document-create-dialog", () => actualCreateDialog);
   mock.module("@/features/document-folders/components/folder-form-dialog", () => actualFolderForm);
   mock.module(
@@ -169,11 +199,42 @@ const OFFER: DocumentListItem = {
   updatedBy: null,
   updatedAt: "2026-12-02T09:00:00Z",
   createdAt: "2026-12-01T09:00:00Z",
+  kind: "HTML",
+  fileName: null,
+  contentType: null,
+  fileSize: null,
+  sourceModifiedAt: null,
+  sourceModifiedBy: null,
+};
+
+/** A file imported from another library: no relation, legal entity, type or language. */
+const IMPORTED_FILE: DocumentListItem = {
+  ...OFFER,
+  id: "d-2",
+  title: "Prijslijst.xlsx",
+  type: null,
+  language: null,
+  entityType: null,
+  entityId: null,
+  relationId: null,
+  relationName: null,
+  legalEntityId: null,
+  legalEntityShortName: null,
+  ready: false,
+  snapshotCount: 0,
+  kind: "FILE",
+  fileName: "Prijslijst.xlsx",
+  contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  fileSize: 48213,
+  sourceModifiedAt: "2025-03-02T14:10:00Z",
+  sourceModifiedBy: "Jan de Vries",
 };
 
 const FOLDERS = [folder("f-sales", "Sales", null, 3), folder("f-offers", "Offers", "f-sales")];
 
 beforeEach(() => {
+  // The rows' changes fall in this year, so they read as "Dec 1" without the year.
+  setSystemTime(new Date("2026-12-17T12:00:00Z"));
   filters = {
     folder: null,
     search: null,
@@ -191,10 +252,12 @@ beforeEach(() => {
   folders = { data: { data: FOLDERS }, isError: false, error: null };
   filterUpdates.length = 0;
   pushed.length = 0;
+  downloaded.length = 0;
   createDialog = null;
 });
 
 afterEach(async () => {
+  setSystemTime();
   await cleanup();
 });
 
@@ -221,8 +284,10 @@ describe("DocumentsView", () => {
     const [folderRow, documentRow] = rowTexts(screen);
     expect(rowTexts(screen)).toHaveLength(2);
     expect(folderRow).toContain("Sales");
-    expect(folderRow).toContain("3 documents");
-    expect(folderRow).toContain("by Merthan Tukus");
+    // Sales holds the folder Offers and three documents of its own.
+    expect(folderRow).toContain("1 folder, 3 documents");
+    expect(folderRow).toContain("Dec 1");
+    expect(folderRow).toContain("Merthan T.");
     expect(folderRow).not.toContain("Acme BV");
     expect(folderRow).not.toContain("4");
     expect(documentRow).toContain("Offer 2026");
@@ -230,6 +295,63 @@ describe("DocumentsView", () => {
     expect(screen.byText("Sales")?.attribute("href")).toBe("/documents?folder=f-sales");
     expect(screen.byTag("h1")[0]?.text).toBe(tr.title);
     expect(screen.byAttribute("aria-label", tr.folders.breadcrumb)).toHaveLength(0);
+  });
+
+  test("the table shows the name, owner, type and last change, and leaves language, size and copies sent to the page", async () => {
+    documents = { data: { data: [OFFER, IMPORTED_FILE] }, isError: false, error: null };
+    const screen = await render();
+
+    const headers = screen.byTag("th").map((header) => header.text.trim());
+    expect(headers).toEqual([
+      tr.columns.title,
+      tr.columns.relation,
+      tr.columns.legalEntity,
+      tr.columns.type,
+      tr.columns.updatedAt,
+      tr.columns.updatedBy,
+      tr.columns.actions,
+    ]);
+    expect(headers).not.toContain("Language");
+    expect(headers).not.toContain("Size");
+    expect(headers).not.toContain("Sent copies");
+    // The offer was sent four times and is in English; the file is 47.1 KB.
+    expect(rowTexts(screen)[1]).not.toContain("4");
+    expect(rowTexts(screen)[1]).not.toContain("English");
+    expect(rowTexts(screen)[2]).not.toContain("47.1 KB");
+  });
+
+  test("a name and a folder's contents keep their full text on hover, and the last change its exact time", async () => {
+    documents = { data: { data: [OFFER, IMPORTED_FILE] }, isError: false, error: null };
+    const screen = await render();
+
+    expect(screen.byAttribute("title", "Sales")).toHaveLength(1);
+    expect(screen.byAttribute("title", "1 folder, 3 documents")).toHaveLength(1);
+    expect(screen.byAttribute("title", "Offer 2026")).toHaveLength(1);
+    expect(screen.byAttribute("title", "Prijslijst.xlsx")).toHaveLength(1);
+    expect(screen.byAttribute("title", "Dec 1, 2026, 09:00")).toHaveLength(1);
+    expect(screen.byAttribute("title", "Dec 2, 2026, 09:00")).toHaveLength(2);
+    expect(screen.byAttribute("title", "Merthan Tukus")).toHaveLength(1);
+  });
+
+  test("the last change shows its day and a short name, and a change nobody is recorded for a dash", async () => {
+    documents = { data: { data: [OFFER] }, isError: false, error: null };
+    const screen = await render();
+
+    const [folderRow, documentRow] = rowTexts(screen);
+    expect(folderRow).toContain("Dec 1");
+    expect(folderRow).not.toContain("2026");
+    expect(folderRow).toContain("MT");
+    expect(folderRow).toContain("Merthan T.");
+    expect(folderRow).not.toContain("Merthan Tukus");
+    expect(documentRow).toContain("Dec 2");
+    expect(screen.byAttribute("title", tr.modified.unknownEditor)).toHaveLength(1);
+  });
+
+  test("the root offers an upload beside New, under the library's subtitle", async () => {
+    const screen = await render();
+
+    expect(screen.text()).toContain(tr.subtitle);
+    expect(screen.byText(tr.upload.button)?.disabled).toBe(false);
   });
 
   test("a click on a folder row opens it in place, on page 1 with the search cleared", async () => {
@@ -290,6 +412,23 @@ describe("DocumentsView", () => {
     expect(rowTexts(screen)[0]).not.toContain(tr.folders.actions.moveToFolder);
     expect(rowTexts(screen)[1]).not.toContain(tr.folders.actions.rename);
     expect(rowTexts(screen)[1]).toContain(tr.folders.actions.moveToFolder);
+  });
+
+  test("a stored file shows blank owner columns, and a click downloads it", async () => {
+    documents = { data: { data: [OFFER, IMPORTED_FILE] }, isError: false, error: null };
+    const screen = await render();
+
+    const fileRow = rowTexts(screen)[2];
+    expect(fileRow).toContain("Prijslijst.xlsx");
+    expect(fileRow).not.toContain(tr.noRelation);
+    expect(fileRow).toContain(tr.folders.actions.openDetails);
+    expect(rowTexts(screen)[1]).not.toContain(tr.folders.actions.openDetails);
+
+    await screen.byTag("tr")[3]?.click();
+    await screen.byText("Prijslijst.xlsx")?.click();
+
+    expect(downloaded).toEqual(["d-2", "d-2"]);
+    expect(pushed).toEqual([]);
   });
 
   test("a folder the list does not hold shows the not-found state with a link to the root", async () => {

@@ -145,7 +145,7 @@ class ComplianceAssetRepositoryIT extends ObaIntegrationTest {
     private ComplianceAsset anActiveAsset(int number) {
         return assetRepository.saveAndFlush(ComplianceAsset.builder().organizationId(organizationId)
                 .number(number).key("KAST-" + number).name("Asset " + number)
-                .category(ComplianceAssetCategory.THIRD_PARTY_SERVICE).ownerRole("CTO").location("Azure")
+                .category(ComplianceAssetCategory.THIRD_PARTY_SERVICE).ownerId(UUID.randomUUID()).location("Azure")
                 .confidentiality(ComplianceAssetLevel.HIGH).integrity(ComplianceAssetLevel.MEDIUM)
                 .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.ACTIVE).build());
     }
@@ -247,7 +247,7 @@ class ComplianceAssetRepositoryIT extends ObaIntegrationTest {
             // Act and Assert: saving an active asset with a retirement reason is refused.
             assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
                     assetRepository.saveAndFlush(ComplianceAsset.builder().organizationId(organizationId).number(1)
-                            .key("KAST-1").name("Laptop").category(ComplianceAssetCategory.HARDWARE).ownerRole("CTO")
+                            .key("KAST-1").name("Laptop").category(ComplianceAssetCategory.HARDWARE).ownerId(UUID.randomUUID())
                             .confidentiality(ComplianceAssetLevel.LOW).integrity(ComplianceAssetLevel.LOW)
                             .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.ACTIVE)
                             .retirementReason("Still in use").build())));
@@ -261,7 +261,7 @@ class ComplianceAssetRepositoryIT extends ObaIntegrationTest {
             // Act and Assert: saving an asset with a blank name is refused.
             assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
                     assetRepository.saveAndFlush(ComplianceAsset.builder().organizationId(organizationId).number(1)
-                            .key("KAST-1").name("  ").category(ComplianceAssetCategory.HARDWARE).ownerRole("CTO")
+                            .key("KAST-1").name("  ").category(ComplianceAssetCategory.HARDWARE).ownerId(UUID.randomUUID())
                             .confidentiality(ComplianceAssetLevel.LOW).integrity(ComplianceAssetLevel.LOW)
                             .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.ACTIVE).build())));
         }
@@ -274,7 +274,7 @@ class ComplianceAssetRepositoryIT extends ObaIntegrationTest {
             // Act and Assert: saving an asset numbered 0 is refused.
             assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
                     assetRepository.saveAndFlush(ComplianceAsset.builder().organizationId(organizationId).number(0)
-                            .key("KAST-0").name("Laptop").category(ComplianceAssetCategory.HARDWARE).ownerRole("CTO")
+                            .key("KAST-0").name("Laptop").category(ComplianceAssetCategory.HARDWARE).ownerId(UUID.randomUUID())
                             .confidentiality(ComplianceAssetLevel.LOW).integrity(ComplianceAssetLevel.LOW)
                             .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.ACTIVE).build())));
         }
@@ -288,7 +288,7 @@ class ComplianceAssetRepositoryIT extends ObaIntegrationTest {
             assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
                     assetRepository.saveAndFlush(ComplianceAsset.builder().organizationId(organizationId).number(1)
                             .key("KAST-1").name("Old laptop").category(ComplianceAssetCategory.HARDWARE)
-                            .ownerRole("CTO").confidentiality(ComplianceAssetLevel.LOW)
+                            .ownerId(UUID.randomUUID()).confidentiality(ComplianceAssetLevel.LOW)
                             .integrity(ComplianceAssetLevel.LOW).availability(ComplianceAssetLevel.LOW)
                             .status(ComplianceAssetStatus.RETIRED).build())));
         }

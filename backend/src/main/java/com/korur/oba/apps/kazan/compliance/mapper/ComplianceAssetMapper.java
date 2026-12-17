@@ -12,6 +12,7 @@ import org.mapstruct.NullValuePropertyMappingStrategy;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
@@ -20,6 +21,7 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetCreateRequ
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetOwnerResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
@@ -27,6 +29,7 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskLevel;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
 
 /**
  * Purpose:
@@ -45,7 +48,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-07
+ * @updated 2026-12-16
  */
 @Mapper(componentModel = "spring", injectionStrategy = InjectionStrategy.CONSTRUCTOR)
 public interface ComplianceAssetMapper {
@@ -145,12 +148,12 @@ public interface ComplianceAssetMapper {
 
     /**
      * Purpose:
-     * Copies the owner role and C/I/A of an IN_SCOPE review onto a find; a value that is
+     * Copies the owner and C/I/A of an IN_SCOPE review onto a find; a value that is
      * null keeps the asset's own.
      *
      * Bigger picture:
      * Lets a find that was IN_SCOPE before go back in scope without retyping its ratings.
-     * The caller passes the owner role already stripped, with a blank one as null, so this
+     * The caller has checked that an owner it passes is an active member, so this
      * method only copies; the null check that keeps a value is MapStruct's
      * {@link NullValuePropertyMappingStrategy#IGNORE}. Every other field of the asset
      * belongs to the sync, the review service or an edit, so nothing else is touched.
@@ -158,19 +161,19 @@ public interface ComplianceAssetMapper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-07
-     * @updated 2026-12-07
+     * @updated 2026-12-16
      * @param asset           the find being put in scope, changed in place
-     * @param ownerRole       the stripped owner role of the review, or null to keep the asset's
+     * @param ownerId         the user id of the owner the review names, or null to keep the asset's
      * @param confidentiality the confidentiality of the review, or null to keep the asset's
      * @param integrity       the integrity of the review, or null to keep the asset's
      * @param availability    the availability of the review, or null to keep the asset's
      */
     @BeanMapping(ignoreByDefault = true, nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
-    @Mapping(target = "ownerRole", source = "ownerRole")
+    @Mapping(target = "ownerId", source = "ownerId")
     @Mapping(target = "confidentiality", source = "confidentiality")
     @Mapping(target = "integrity", source = "integrity")
     @Mapping(target = "availability", source = "availability")
-    void applyInScope(@MappingTarget ComplianceAsset asset, String ownerRole, ComplianceAssetLevel confidentiality,
+    void applyInScope(@MappingTarget ComplianceAsset asset, UUID ownerId, ComplianceAssetLevel confidentiality,
                       ComplianceAssetLevel integrity, ComplianceAssetLevel availability);
 
     /**
@@ -196,10 +199,13 @@ public interface ComplianceAssetMapper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-08
+     * @updated 2026-12-16
      * @param asset       the asset
      * @param updatedBy   the {@link User} behind the asset's updatedById, or null when there is none
      * @param reviewedBy  the {@link User} behind the asset's reviewedById, or null when there is none
+     * @param owner       the owner of the asset, built by {@link #toOwnerResponse}, or null when it has none
+     * @param ownerPositions the positions the owner holds in the organization, in the order of the position
+     *                    list; empty when none is set or the asset has no owner
      * @param partOf      the summary of the keyed asset behind the asset's partOfId, or null when it is not LINKED
      * @param criticality the asset's criticality, derived from its three levels
      * @param risks       the asset's risks with their levels, by risk number
@@ -214,7 +220,8 @@ public interface ComplianceAssetMapper {
     @Mapping(target = "number", source = "asset.number")
     @Mapping(target = "name", source = "asset.name")
     @Mapping(target = "category", source = "asset.category")
-    @Mapping(target = "ownerRole", source = "asset.ownerRole")
+    @Mapping(target = "owner", source = "owner")
+    @Mapping(target = "ownerPositions", source = "ownerPositions")
     @Mapping(target = "location", source = "asset.location")
     @Mapping(target = "confidentiality", source = "asset.confidentiality")
     @Mapping(target = "integrity", source = "asset.integrity")
@@ -253,6 +260,8 @@ public interface ComplianceAssetMapper {
     @Mapping(target = "version", source = "asset.version")
     @Mapping(target = "updatedAt", source = "asset.updatedAt")
     ComplianceAssetListResponse toListResponse(ComplianceAsset asset, User updatedBy, User reviewedBy,
+                                               ComplianceAssetOwnerResponse owner,
+                                               List<OrganizationMemberPosition> ownerPositions,
                                                ComplianceAssetSummaryResponse partOf, ComplianceAssetLevel criticality,
                                                List<ComplianceRiskSummaryResponse> risks,
                                                List<ComplianceControlLinkProjection> controls, boolean missing,
@@ -274,10 +283,13 @@ public interface ComplianceAssetMapper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-08
+     * @updated 2026-12-16
      * @param asset       the asset
      * @param updatedBy   the {@link User} behind the asset's updatedById, or null when there is none
      * @param reviewedBy  the {@link User} behind the asset's reviewedById, or null when there is none
+     * @param owner       the owner of the asset, built by {@link #toOwnerResponse}, or null when it has none
+     * @param ownerPositions the positions the owner holds in the organization, in the order of the position
+     *                    list; empty when none is set or the asset has no owner
      * @param partOf      the summary of the keyed asset behind the asset's partOfId, or null when it is not LINKED
      * @param criticality the asset's criticality, derived from its three levels
      * @param risks       the asset's risks with their levels, by risk number
@@ -292,7 +304,8 @@ public interface ComplianceAssetMapper {
     @Mapping(target = "number", source = "asset.number")
     @Mapping(target = "name", source = "asset.name")
     @Mapping(target = "category", source = "asset.category")
-    @Mapping(target = "ownerRole", source = "asset.ownerRole")
+    @Mapping(target = "owner", source = "owner")
+    @Mapping(target = "ownerPositions", source = "ownerPositions")
     @Mapping(target = "location", source = "asset.location")
     @Mapping(target = "confidentiality", source = "asset.confidentiality")
     @Mapping(target = "integrity", source = "asset.integrity")
@@ -331,11 +344,36 @@ public interface ComplianceAssetMapper {
     @Mapping(target = "version", source = "asset.version")
     @Mapping(target = "updatedAt", source = "asset.updatedAt")
     ComplianceAssetDetailResponse toDetailResponse(ComplianceAsset asset, User updatedBy, User reviewedBy,
+                                                   ComplianceAssetOwnerResponse owner,
+                                                   List<OrganizationMemberPosition> ownerPositions,
                                                    ComplianceAssetSummaryResponse partOf,
                                                    ComplianceAssetLevel criticality,
                                                    List<ComplianceRiskSummaryResponse> risks,
                                                    List<ComplianceControlLinkProjection> controls, boolean missing,
                                                    int partCount, int missingPartCount);
+
+    /**
+     * Purpose:
+     * Maps the owner id of an asset and the user behind it to a {@link ComplianceAssetOwnerResponse}. A missing user or
+     * profile leaves the names null; an asset without an owner gets no owner at all.
+     *
+     * Bigger picture:
+     * An asset keeps its owner id after the user leaves, so the id comes from the asset and the names from the user
+     * the caller found, if any. A discovered asset not yet in scope has no owner id and no user, and MapStruct then
+     * returns null, so the response shows no owner instead of an owner without an id.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     * @param ownerId the owner id stored on the asset, or null when it has none
+     * @param owner the {@link User} behind the id, or null when it is gone or there is no id
+     * @return the owner response, or null when both are null
+     */
+    @Mapping(target = "id", source = "ownerId")
+    @Mapping(target = "firstName", source = "owner.profile.firstName")
+    @Mapping(target = "lastName", source = "owner.profile.lastName")
+    ComplianceAssetOwnerResponse toOwnerResponse(UUID ownerId, User owner);
 
     /**
      * Purpose:

@@ -61,7 +61,7 @@ class AgentRunSessionListenerUnitTest {
     private final UUID organizationId = UUID.randomUUID();
     private final UUID agentUserId = UUID.randomUUID();
     private final SessionUpdatedEvent event =
-            new SessionUpdatedEvent(organizationId, SESSION_ID, Instant.parse("2026-12-01T09:00:00Z"));
+            new SessionUpdatedEvent(organizationId, SESSION_ID, agentUserId, Instant.parse("2026-12-01T09:00:00Z"));
 
     @BeforeEach
     void setUp() {
@@ -134,7 +134,7 @@ class AgentRunSessionListenerUnitTest {
      */
     @Test
     void onSessionUpdated_sessionDeleted_readsNothing() {
-        listener.onSessionUpdated(new SessionUpdatedEvent(organizationId, SESSION_ID, null));
+        listener.onSessionUpdated(new SessionUpdatedEvent(organizationId, SESSION_ID, agentUserId, null));
 
         verifyNoInteractions(sessionQueryService, agentRunRepository, sessionService);
     }

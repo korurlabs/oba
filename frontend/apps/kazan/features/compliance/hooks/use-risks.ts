@@ -4,13 +4,22 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import type { ApiResponse } from "@oba/shared/schema";
-import { createRisk, deleteRisk, getRisk, listRisks, reviewRisk, updateRisk } from "../api";
+import {
+  approveRisk,
+  createRisk,
+  deleteRisk,
+  getRisk,
+  listRisks,
+  reviewRisk,
+  updateRisk,
+} from "../api";
 import { showStaleToast } from "../lib/control-error-toast";
 import { riskByKeyParams } from "../lib/compliance-detail-params";
 import { riskErrorKey } from "../lib/register-errors";
 import {
   RiskSortBy,
   SortDirection,
+  type RiskApprovalCreateRequest,
   type RiskCreateRequest,
   type RiskDetailResponse,
   type RiskListParams,
@@ -257,8 +266,7 @@ interface ReviewRiskVariables {
 }
 
 /*
- * A review moves the risk's approval and review dates, which only the risk
- * pages show, so it refreshes the risks alone. A refusal is reported as for
+ * A review moves the risk's review dates, which only the risk pages show, so it refreshes the risks alone. A refusal is reported as for
  * any risk write: a stale version reloads the risk, so the open dialog sends
  * the new version on the next try with the entered values kept.
  */
@@ -275,5 +283,46 @@ export function useReviewRisk() {
       return queryClient.invalidateQueries({ queryKey: RISK_KEYS.all });
     },
     onError: (error: Error) => showError(error, "review.toast.error"),
+  });
+}
+
+interface ApproveRiskVariables {
+  riskId: string;
+  data: RiskApprovalCreateRequest;
+}
+
+/*
+ * The owner's approval moves the risk's approval, review dates and history,
+ * which the risk pages show, so it refreshes the risks: the list, the detail
+ * and the reviews it carries. A risk changed since the owner read it is not
+ * reloaded on its own: the owner approves the assessment as read, so the
+ * toast asks them to reload and look at the change before approving again.
+ */
+export function useApproveRisk() {
+  const queryClient = useQueryClient();
+  const t = useTranslations("compliance.risks");
+  const tCompliance = useTranslations("compliance");
+
+  return useMutation({
+    mutationFn: async ({ riskId, data }: ApproveRiskVariables): Promise<RiskDetailResponse> =>
+      riskOf(await approveRisk(riskId, data), t("approve.toast.error")),
+    onSuccess: () => {
+      toast.success(t("approve.toast.approved"));
+      return queryClient.invalidateQueries({ queryKey: RISK_KEYS.all });
+    },
+    onError: (error: Error) => {
+      const key = riskErrorKey(error);
+      if (key === "stale") {
+        showStaleToast({
+          id: RISK_STALE_TOAST_ID,
+          message: t("approve.errors.stale"),
+          reloadLabel: tCompliance("toast.reload"),
+          reload: () => void queryClient.invalidateQueries({ queryKey: RISK_KEYS.all }),
+        });
+        return;
+      }
+      toast.error(key ? t(`errors.${key}`) : error.message || t("approve.toast.error"));
+      if (key === "notFound") void invalidateRisksAndAssets(queryClient);
+    },
   });
 }

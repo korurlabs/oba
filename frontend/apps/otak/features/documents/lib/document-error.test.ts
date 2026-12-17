@@ -21,6 +21,7 @@ describe("documentErrorText", () => {
     ["LGE_NOT_001", "t:errors.legalEntityNotFound"],
     ["OTK_NOT_001", "t:errors.relationNotFound"],
     ["AZR_UPS_001", "t:errors.uploadFailed"],
+    ["GEN_API_008", "t:errors.fileTooLarge"],
     ["APP_SEC_001", "t:errors.noOtakAccess"],
     ["APP_SEC_002", "t:errors.forbidden"],
     ["ORG_SEC_003", "t:errors.forbidden"],

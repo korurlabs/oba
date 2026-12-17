@@ -46,7 +46,7 @@ public interface PlanQueryService {
      * @param request        paging (25 by default, at most 100) and filters
      * @return one page of plans with the names of their repository, pack and user
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
-     *         request names a session the organization does not have
+     *         request names a session the organization does not have or the user may not read
      */
     Page<PlanListResponse> listPlans(User user, UUID organizationId, PlanQueryRequest request);
 
@@ -67,6 +67,11 @@ public interface PlanQueryService {
      * keeps its key, and shows what people asked of the agent about the ticket, read through
      * {@link com.korur.oba.apps.kaya.agentwork.service.AgentChatInputQueryService#findNewestChatInputs}, so the
      * people who decide the plan see the text its next plan run reads.
+     * <p>
+     * The plan is team-visible, its sessions are not: an OWNER or ADMIN sees every session part, anyone
+     * else only those of their own sessions and their agents'. Otherwise the latest session and a
+     * version's session id are null, a feedback's delivered session id is null unless the user may read
+     * the plan user's sessions, and the feature's handoffs come only from readable sessions.
      *
      * @param user           the signed-in user
      * @param organizationId the organization of the request

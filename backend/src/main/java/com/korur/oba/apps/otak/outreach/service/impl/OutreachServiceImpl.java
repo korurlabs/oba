@@ -32,6 +32,7 @@ import com.korur.oba.apps.otak.mailsender.validator.MailSenderValidator;
 import com.korur.oba.apps.otak.outreach.constant.OutreachConstant;
 import com.korur.oba.apps.otak.outreach.dto.internal.RenderedMailBodyInternal;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachCreateRequest;
+import com.korur.oba.apps.otak.outreach.dto.request.OutreachPurposeRequest;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachSendRequest;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachUpdateRequest;
 import com.korur.oba.apps.otak.outreach.dto.response.OutreachDetailResponse;
@@ -570,6 +571,41 @@ public class OutreachServiceImpl implements OutreachService {
                 outreach.getType());
 
         // The claim cleared the persistence context, so this reads the stored SENT row.
+        return outreachQueryService.get(organizationId, outreachId);
+    }
+
+    /**
+     * Marks an outreach as real or test with one conditional UPDATE,
+     * {@link OutreachRepository#updatePurpose}, scoped to the organization. No status check
+     * ({@link OutreachValidator#ensureEditable} is not called): the purpose labels the outreach
+     * and is not part of what the contact received, so a SENT outreach may be marked. No row
+     * lock either: the UPDATE locks the row itself and touches no column a send or an edit
+     * writes. When it changes no row the organization has no such outreach, and
+     * {@link OutreachValidator#ensurePurposeChanged} answers the not found error.
+     *
+     * Called by {@link com.korur.oba.apps.otak.outreach.controller.OutreachController#changeOutreachPurpose}
+     * through {@link OutreachService#changePurpose}.
+     *
+     * @param organizationId the organization that owns the outreach, from the checked request header
+     * @param outreachId     the outreach identifier
+     * @param request        the new purpose
+     * @return the outreach with its new purpose, read back through {@link OutreachQueryService#get}
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
+     *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#NOT_OUTREACH_FOUND} if the
+     *         organization has no such outreach
+     * @see OutreachService#changePurpose
+     */
+    @Override
+    @Transactional
+    public OutreachDetailResponse changePurpose(UUID organizationId, UUID outreachId, OutreachPurposeRequest request) {
+        int changedRows = outreachRepository.updatePurpose(outreachId, organizationId, request.purpose().name(),
+                Instant.now(clock));
+        outreachValidator.ensurePurposeChanged(organizationId, outreachId, changedRows);
+
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, OUTREACH_PURPOSE_CHANGED, outreachId, organizationId,
+                request.purpose());
+
+        // The update cleared the persistence context, so this reads the stored purpose.
         return outreachQueryService.get(organizationId, outreachId);
     }
 

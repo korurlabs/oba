@@ -5,7 +5,6 @@ import {
   AssetStatus,
   CiaLevel,
   EvidenceType,
-  RiskApproval,
   RiskStatus,
   RiskTreatment,
   type AssetDetailResponse,
@@ -47,7 +46,7 @@ function orNull(value: string): string | null {
 
 /**
  * Form values of the create dialog, or of the edit dialog for `asset`. A
- * discovered find not yet reviewed has no owner role or levels; the form
+ * discovered find not yet reviewed has no owner or levels; the form
  * starts those as for a new asset.
  */
 export function assetFormDefaults(asset?: AssetDetailResponse): AssetFormInput {
@@ -55,7 +54,7 @@ export function assetFormDefaults(asset?: AssetDetailResponse): AssetFormInput {
     return {
       name: "",
       category: AssetCategory.SOFTWARE,
-      ownerRole: "",
+      ownerId: "",
       location: "",
       confidentiality: CiaLevel.MEDIUM,
       integrity: CiaLevel.MEDIUM,
@@ -68,7 +67,7 @@ export function assetFormDefaults(asset?: AssetDetailResponse): AssetFormInput {
   return {
     name: asset.name,
     category: asset.category,
-    ownerRole: asset.ownerRole ?? "",
+    ownerId: asset.owner?.id ?? "",
     location: asset.location ?? "",
     confidentiality: asset.confidentiality ?? CiaLevel.MEDIUM,
     integrity: asset.integrity ?? CiaLevel.MEDIUM,
@@ -93,7 +92,7 @@ export function assetFormToRequest(values: AssetFormValues): AssetCreateRequest 
   return {
     name: values.name,
     category: values.category,
-    ownerRole: values.ownerRole,
+    ownerId: values.ownerId,
     location: orNull(values.location),
     confidentiality: values.confidentiality,
     integrity: values.integrity,
@@ -133,9 +132,6 @@ export function riskFormDefaults(risk?: RiskDetailResponse): RiskFormInput {
       treatmentPlan: "",
       residualLevel: null,
       status: RiskStatus.OPEN,
-      approval: RiskApproval.DRAFT,
-      approvedOn: "",
-      approvedBy: "",
       acceptanceJustification: "",
       assetIds: [],
       controlIds: [],
@@ -153,9 +149,6 @@ export function riskFormDefaults(risk?: RiskDetailResponse): RiskFormInput {
     treatmentPlan: risk.treatmentPlan ?? "",
     residualLevel: risk.residualLevel,
     status: risk.status,
-    approval: risk.approval,
-    approvedOn: risk.approvedOn ?? "",
-    approvedBy: risk.approvedBy ?? "",
     acceptanceJustification: risk.acceptanceJustification ?? "",
     assetIds: [...risk.assetIds],
     controlIds: [...risk.controlIds],
@@ -164,13 +157,11 @@ export function riskFormDefaults(risk?: RiskDetailResponse): RiskFormInput {
 }
 
 /**
- * The request body. A draft sends no approval date or approvers, which the
- * server refuses on a draft; a risk under review keeps those of its last
- * approval. The justification is always sent, so switching the treatment
- * back and forth loses nothing.
+ * The request body. It carries no approval, which only the risk owner gives.
+ * The justification is always sent, so switching the treatment back and
+ * forth loses nothing.
  */
 export function riskFormToRequest(values: RiskFormValues): RiskCreateRequest {
-  const approved = values.approval !== RiskApproval.DRAFT;
   return {
     title: values.title,
     category: orNull(values.category),
@@ -182,9 +173,6 @@ export function riskFormToRequest(values: RiskFormValues): RiskCreateRequest {
     treatmentPlan: orNull(values.treatmentPlan),
     residualLevel: values.residualLevel,
     status: values.status,
-    approval: values.approval,
-    approvedOn: approved ? orNull(values.approvedOn) : null,
-    approvedBy: approved ? orNull(values.approvedBy) : null,
     acceptanceJustification: orNull(values.acceptanceJustification),
     assetIds: values.assetIds,
   };

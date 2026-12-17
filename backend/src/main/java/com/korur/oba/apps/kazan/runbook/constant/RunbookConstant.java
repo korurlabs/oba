@@ -14,7 +14,7 @@ package com.korur.oba.apps.kazan.runbook.constant;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-17
  */
 public final class RunbookConstant {
 
@@ -52,6 +52,12 @@ public final class RunbookConstant {
     // Last change time, offered as a sort.
     public static final String FIELD_UPDATED_AT = "updatedAt";
 
+    // The controls a runbook carries out, joined by the control filter of the list.
+    public static final String FIELD_CONTROLS = "controls";
+
+    // The assets a runbook acts on, joined by the asset filter of the list.
+    public static final String FIELD_ASSETS = "assets";
+
     // The name of sortBy that sorts by number, since the text of a key puts KRBK-100 before KRBK-99.
     public static final String SORT_BY_KEY = FIELD_KEY;
 
@@ -86,6 +92,12 @@ public final class RunbookConstant {
     // Names the keys of the playbooks that still list a runbook an admin tries to delete.
     public static final String FIELD_PLAYBOOK_KEYS = "playbookKeys";
 
+    // Names the control IDs a write refused because they are no controls of the organization.
+    public static final String FIELD_CONTROL_IDS = "controlIds";
+
+    // Names the asset IDs a write refused because they are no active inventory assets of the organization.
+    public static final String FIELD_ASSET_IDS = "assetIds";
+
     // -------------------------------------------------------------------------
     // Limits
     // -------------------------------------------------------------------------
@@ -107,6 +119,12 @@ public final class RunbookConstant {
 
     // Most steps, which bounds what an agent works through in one drill.
     public static final int STEPS_MAX_SIZE = 50;
+
+    // Most controls one runbook may name, so one body cannot make the link check read an unbounded number of rows.
+    public static final int CONTROL_IDS_MAX_SIZE = 50;
+
+    // Most assets one runbook may name, for the same reason.
+    public static final int ASSET_IDS_MAX_SIZE = 50;
 
     // Longest step title.
     public static final int STEP_TITLE_MAX_LENGTH = 255;
@@ -174,6 +192,26 @@ public final class RunbookConstant {
     // The expected outcome fits its limit.
     public static final String STEP_EXPECTED_OUTCOME_SIZE_MESSAGE = "Step expected outcome must not exceed "
             + STEP_EXPECTED_OUTCOME_MAX_LENGTH + " characters";
+
+    // The controls are part of every full write, so an empty list is sent for none.
+    public static final String CONTROL_IDS_REQUIRED_MESSAGE = "Control ids are required; send an empty list for none";
+
+    // Bounds the control list.
+    public static final String CONTROL_IDS_SIZE_MESSAGE = "A runbook may name at most " + CONTROL_IDS_MAX_SIZE
+            + " controls";
+
+    // A null entry in the control list names no control.
+    public static final String CONTROL_ID_REQUIRED_MESSAGE = "A control id must not be null";
+
+    // The assets are part of every full write, so an empty list is sent for none.
+    public static final String ASSET_IDS_REQUIRED_MESSAGE = "Asset ids are required; send an empty list for none";
+
+    // Bounds the asset list.
+    public static final String ASSET_IDS_SIZE_MESSAGE = "A runbook may name at most " + ASSET_IDS_MAX_SIZE
+            + " assets";
+
+    // A null entry in the asset list names no asset.
+    public static final String ASSET_ID_REQUIRED_MESSAGE = "An asset id must not be null";
 
     // The search text stays within a bounded LIKE pattern.
     public static final String SEARCH_SIZE_MESSAGE = "Search must not exceed " + SEARCH_MAX_LENGTH + " characters";

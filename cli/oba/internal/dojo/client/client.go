@@ -235,15 +235,51 @@ func (c *Client) send(method, path string, body []byte, contentType string, allo
 // exchange sends body, when not nil, with the given Content-Type. A retry after a refresh or a
 // 429 sends the same bytes again.
 func (c *Client) exchange(method, path string, body []byte, contentType string, allowRetry bool) ([]byte, error) {
+	var open openBody
+	if body != nil {
+		open = func() (io.ReadCloser, int64, error) {
+			return io.NopCloser(bytes.NewReader(body)), int64(len(body)), nil
+		}
+	}
+	return c.exchangeWith(c.httpClient, method, path, open, contentType, allowRetry)
+}
+
+// openBody opens a request body from its start and gives its length; a retry opens it again, so
+// that a file is streamed twice rather than held in memory.
+type openBody func() (io.ReadCloser, int64, error)
+
+// exchangeWith sends the body open gives, when open is not nil, through hc.
+func (c *Client) exchangeWith(hc *http.Client, method, path string, open openBody, contentType string,
+	allowRetry bool) ([]byte, error) {
 	url := c.BaseURL + path
 
 	var bodyReader io.Reader
-	if body != nil {
-		bodyReader = bytes.NewReader(body)
+	var length int64
+	if open != nil {
+		rc, n, err := open()
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = rc.Close() }()
+		bodyReader, length = rc, n
+		if n == 0 {
+			bodyReader = http.NoBody
+		}
 	}
 	req, err := http.NewRequest(method, url, bodyReader)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
+	}
+	if open != nil {
+		req.ContentLength = length
+		// The transport replays the body on a stale keep-alive connection or a 307 or 308
+		// redirect only through GetBody, so each replay opens the body again from its start.
+		if length != 0 {
+			req.GetBody = func() (io.ReadCloser, error) {
+				replay, _, openErr := open()
+				return replay, openErr
+			}
+		}
 	}
 
 	if c.tokenFunc != nil {
@@ -254,14 +290,14 @@ func (c *Client) exchange(method, path string, body []byte, contentType string, 
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	req.Header.Set("Accept", "application/json")
-	if body != nil {
+	if open != nil {
 		req.Header.Set("Content-Type", contentType)
 	}
 	if c.OrgID != "" {
 		req.Header.Set("X-Organization-ID", c.OrgID)
 	}
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := hc.Do(req)
 	if err != nil {
 		if os.IsTimeout(err) || strings.Contains(err.Error(), "connection refused") {
 			return nil, fmt.Errorf("could not connect to %s. Check your network or whether the API is running", c.BaseURL)
@@ -281,7 +317,7 @@ func (c *Client) exchange(method, path string, body []byte, contentType string, 
 			return nil, fmt.Errorf("%w and could not be refreshed (%w). Run 'oba login'", ErrSessionExpired, refreshErr)
 		}
 		c.tokenFunc = func() (string, error) { return newToken, nil }
-		return c.exchange(method, path, body, contentType, false)
+		return c.exchangeWith(hc, method, path, open, contentType, false)
 	}
 
 	if resp.StatusCode == http.StatusTooManyRequests && allowRetry && !c.noRateWait {
@@ -290,7 +326,7 @@ func (c *Client) exchange(method, path string, body []byte, contentType string, 
 			waitSeconds = parsed
 		}
 		time.Sleep(time.Duration(waitSeconds) * time.Second)
-		return c.exchange(method, path, body, contentType, false)
+		return c.exchangeWith(hc, method, path, open, contentType, false)
 	}
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {

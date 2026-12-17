@@ -4,20 +4,26 @@ package com.korur.oba.apps.kazan.runbook.specification;
 import org.springframework.data.jpa.domain.Specification;
 
 // 2. Third-party
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 
 // 3. Java SDK
 import java.util.Locale;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.runbook.constant.RunbookConstant;
 import com.korur.oba.apps.kazan.runbook.dto.request.RunbookQueryRequest;
 import com.korur.oba.apps.kazan.runbook.entity.Runbook;
+import com.korur.oba.dojo.constant.CommonConstant;
 
 /**
  * Purpose:
- * Builds the filter of the runbook list from its query request: the organization, a partial search and an exact
- * key.
+ * Builds the filter of the runbook list from its query request: the organization, a partial search, an exact
+ * key, a control the runbook carries out and an asset it acts on.
  *
  * Bigger picture:
  * Every filter is null-guarded and ANDed, so a request without filters lists every live runbook of the
@@ -26,7 +32,7 @@ import com.korur.oba.apps.kazan.runbook.entity.Runbook;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-17
  */
 public final class RunbookSpecification {
 
@@ -141,6 +147,72 @@ public final class RunbookSpecification {
 
     /**
      * Purpose:
+     * Keeps the runbooks that carry out this control, or adds no condition when controlId is null.
+     *
+     * Bigger picture:
+     * The subquery has its own runbook root, matched to the outer one by ID, as the vulnerability list
+     * filters on its assets: Hibernate fails on a subquery root correlated to a soft deleted entity when it adds a
+     * join. The outer query is held to the organization and leaves deleted runbooks out, and a runbook
+     * links only controls of its own organization, so a control of another organization keeps no runbook.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-17
+     * @updated 2026-12-17
+     * @param controlId the control, or null for no filter
+     * @return the control condition
+     */
+    private static Specification<Runbook> byControl(UUID controlId) {
+        // No control chosen means the filter adds no condition, so the list is not narrowed by it.
+        if (controlId == null) {
+            return noOp();
+        }
+        return (root, query, cb) -> {
+            Subquery<UUID> links = query.subquery(UUID.class);
+            Root<Runbook> linkedRunbook = links.from(Runbook.class);
+            Join<Runbook, ComplianceControl> control = linkedRunbook.join(RunbookConstant.FIELD_CONTROLS);
+            links.select(linkedRunbook.get(CommonConstant.ID))
+                    .where(cb.equal(linkedRunbook.get(CommonConstant.ID), root.get(CommonConstant.ID)),
+                            cb.equal(control.get(CommonConstant.ID), controlId));
+            return cb.exists(links);
+        };
+    }
+
+    /**
+     * Purpose:
+     * Keeps the runbooks that act on this asset, or adds no condition when assetId is null.
+     *
+     * Bigger picture:
+     * The subquery has its own runbook root, matched to the outer one by ID, as the vulnerability list
+     * filters on its assets: Hibernate fails on a subquery root correlated to a soft deleted entity when it adds a
+     * join. The outer query is held to the organization and leaves deleted runbooks out, and a runbook
+     * links only assets of its own organization, so an asset of another organization keeps no runbook.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-17
+     * @updated 2026-12-17
+     * @param assetId the asset, or null for no filter
+     * @return the asset condition
+     */
+    private static Specification<Runbook> byAsset(UUID assetId) {
+        // No asset chosen means the filter adds no condition, so the list is not narrowed by it.
+        if (assetId == null) {
+            return noOp();
+        }
+        return (root, query, cb) -> {
+            Subquery<UUID> links = query.subquery(UUID.class);
+            Root<Runbook> linkedRunbook = links.from(Runbook.class);
+            Join<Runbook, ComplianceAsset> asset = linkedRunbook.join(RunbookConstant.FIELD_ASSETS);
+            links.select(linkedRunbook.get(CommonConstant.ID))
+                    .where(cb.equal(linkedRunbook.get(CommonConstant.ID), root.get(CommonConstant.ID)),
+                            cb.equal(asset.get(CommonConstant.ID), assetId));
+            return cb.exists(links);
+        };
+    }
+
+    /**
+     * Purpose:
      * Combines every filter of the request with the organization.
      *
      * Bigger picture:
@@ -163,6 +235,8 @@ public final class RunbookSpecification {
         }
         return spec
                 .and(byKey(request.getKey()))
-                .and(bySearch(request.getSearch()));
+                .and(bySearch(request.getSearch()))
+                .and(byControl(request.getControlId()))
+                .and(byAsset(request.getAssetId()));
     }
 }

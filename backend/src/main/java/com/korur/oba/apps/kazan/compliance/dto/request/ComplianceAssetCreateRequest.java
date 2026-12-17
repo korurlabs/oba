@@ -9,6 +9,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 // 3. Java SDK
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceAssetConstant;
@@ -30,10 +31,10 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-16
  * @param name the asset name
  * @param category the kind of asset
- * @param ownerRole the role that owns the asset, a role rather than a person
+ * @param ownerId the user id of the member who owns the asset; an active member of the organization (KAZ_VAL_105)
  * @param location where the asset lives; optional
  * @param confidentiality the confidentiality level
  * @param integrity the integrity level
@@ -57,13 +58,11 @@ public record ComplianceAssetCreateRequest(
         @NotNull(message = ComplianceAssetConstant.CATEGORY_REQUIRED_MESSAGE)
         ComplianceAssetCategory category,
 
-        // A role, never a person, so the inventory stays valid when someone changes role.
-        @Schema(description = "Owner, a role rather than a person", requiredMode = Schema.RequiredMode.REQUIRED,
-                example = "Lead Engineer")
-        @NotBlank(message = ComplianceAssetConstant.OWNER_ROLE_REQUIRED_MESSAGE)
-        @Size(max = ComplianceAssetConstant.OWNER_ROLE_MAX_LENGTH,
-                message = ComplianceAssetConstant.OWNER_ROLE_SIZE_MESSAGE)
-        String ownerRole,
+        // The member accountable for the asset's protection; an active member of the organization.
+        @Schema(description = "User id of the owner, an active member of the organization (KAZ_VAL_105)",
+                requiredMode = Schema.RequiredMode.REQUIRED, example = "0e1f2a3b-4c5d-4e6f-9a7b-8c9d0e1f2a3b")
+        @NotNull(message = ComplianceAssetConstant.OWNER_ID_REQUIRED_MESSAGE)
+        UUID ownerId,
 
         // Where the asset lives; optional, a blank one is stored as null.
         @Schema(description = "Location", nullable = true, example = "Azure West Europe")

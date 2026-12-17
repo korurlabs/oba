@@ -1,6 +1,7 @@
 package com.korur.oba.connect.azure.client.unit;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -11,6 +12,7 @@ import com.azure.core.util.Context;
 import com.azure.storage.blob.BlobClient;
 import com.azure.storage.blob.BlobContainerClient;
 import com.azure.storage.blob.BlobContainerClientBuilder;
+import com.azure.storage.blob.models.ParallelTransferOptions;
 import com.azure.storage.blob.options.BlobParallelUploadOptions;
 import com.azure.storage.common.StorageSharedKeyCredential;
 import com.azure.storage.common.sas.SasProtocol;
@@ -152,6 +154,47 @@ class AzureBlobStorageClientUnitTest {
             assertNull(options.getRequestConditions(),
                     "An upload must overwrite a blob of the same name, as before");
         }
+
+        /**
+         * Purpose:
+         * Proves that a stream upload carries fixed block, single-put and concurrency limits.
+         *
+         * Bigger picture:
+         * With the SDK defaults a file of up to 256 MiB is buffered whole in heap before one put,
+         * so a few concurrent large uploads would exhaust the pod's memory.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("A stream upload goes up in bounded blocks instead of one buffered put")
+        void anyFile_uploadsInBoundedBlocks() {
+            // Arrange
+            BlobContainerClient containerClient = mock(BlobContainerClient.class);
+            BlobClient blobClient = mock(BlobClient.class);
+            when(containerClient.getBlobContainerUrl()).thenReturn(HTTPS_ENDPOINT + "/" + CONTAINER_NAME);
+            when(containerClient.getBlobClient(PDF_BLOB_NAME)).thenReturn(blobClient);
+            AzureBlobStorageClient client = new AzureBlobStorageClient(containerClient, SAS_TTL_MINUTES);
+            byte[] content = new byte[] {1, 2, 3};
+            InputStream fileData = new ByteArrayInputStream(content);
+
+            // Act
+            client.uploadFile(PDF_BLOB_NAME, fileData, content.length);
+
+            // Assert
+            ArgumentCaptor<BlobParallelUploadOptions> optionsCaptor = ArgumentCaptor.forClass(BlobParallelUploadOptions.class);
+            verify(blobClient).uploadWithResponse(optionsCaptor.capture(), isNull(), eq(Context.NONE));
+            ParallelTransferOptions transferOptions = optionsCaptor.getValue().getParallelTransferOptions();
+            assertEquals(AzureBlobStorageClientConstant.UPLOAD_BLOCK_SIZE_BYTES, transferOptions.getBlockSizeLong(),
+                    "Each block must have the fixed block size");
+            assertEquals(AzureBlobStorageClientConstant.UPLOAD_MAX_SINGLE_PUT_SIZE_BYTES,
+                    transferOptions.getMaxSingleUploadSizeLong(),
+                    "A file above the single-put size must go up in blocks, not be buffered whole");
+            assertEquals(AzureBlobStorageClientConstant.UPLOAD_MAX_CONCURRENCY, transferOptions.getMaxConcurrency(),
+                    "Only a bounded number of blocks may be in flight");
+        }
     }
 
     @Nested
@@ -219,6 +262,121 @@ class AzureBlobStorageClientUnitTest {
         void octetStream_returnsAttachment() {
             assertEquals(AzureBlobStorageClientConstant.CONTENT_DISPOSITION_ATTACHMENT,
                     AzureBlobStorageClient.resolveContentDisposition(MediaType.APPLICATION_OCTET_STREAM_VALUE));
+        }
+    }
+
+    /**
+     * Purpose:
+     * Groups the tests of a signed download URL that names the file.
+     *
+     * Bigger picture:
+     * Imported files are stored under a UUID name; the user must still get the original file name.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     */
+    @Nested
+    @DisplayName("Signing a download URL with the original file name")
+    class GenerateDownloadSasUrl {
+
+        /**
+         * Purpose:
+         * Proves that a Word file downloads as an attachment under its original name, with the content
+         * type taken from the blob name.
+         *
+         * Bigger picture:
+         * Without the name the browser saves the file under its UUID blob name.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("A Word file is signed as an attachment that carries its original name")
+        void wordFile_servesAsAttachmentUnderTheOriginalName() {
+            // Arrange
+            AzureBlobStorageClient client = new AzureBlobStorageClient(buildContainerClient(HTTPS_ENDPOINT), SAS_TTL_MINUTES);
+
+            // Act
+            String sasUrl = client.generateDownloadSasUrl("3f1c2a90.docx", "Offerte Fabrikam.docx");
+
+            // Assert
+            assertTrue(sasUrl.startsWith(HTTPS_ENDPOINT + "/" + CONTAINER_NAME + "/3f1c2a90.docx?"),
+                    "The signed URL should point at the blob, not at the original name");
+            assertEquals(Optional.of("application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+                    queryParam(sasUrl, CONTENT_TYPE_OVERRIDE_PARAM), "The content type comes from the blob name");
+            assertEquals(Optional.of("attachment; filename=\"Offerte Fabrikam.docx\"; "
+                    + "filename*=UTF-8''Offerte%20Fabrikam.docx"),
+                    queryParam(sasUrl, CONTENT_DISPOSITION_OVERRIDE_PARAM),
+                    "A Word file is saved under its original name");
+        }
+    }
+
+    /**
+     * Purpose:
+     * Groups the tests of the disposition that names the file.
+     *
+     * Bigger picture:
+     * File names come from the source library and may hold spaces, quotes and non-ASCII letters.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     */
+    @Nested
+    @DisplayName("Resolving the disposition of a named download")
+    class ResolveNamedContentDisposition {
+
+        /**
+         * Purpose:
+         * Proves that spaces and non-ASCII letters are percent-encoded as UTF-8, with an ASCII fallback name.
+         *
+         * Bigger picture:
+         * A raw non-ASCII name is not valid in a header and would reach the browser garbled.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("Spaces and non-ASCII letters in the name are percent-encoded as UTF-8")
+        void nonAsciiNameWithSpaces_isPercentEncodedAsUtf8() {
+            // Act
+            String disposition = AzureBlobStorageClient.resolveContentDisposition(MediaType.APPLICATION_PDF_VALUE,
+                    "Sözleşme één.pdf");
+
+            // Assert
+            assertEquals("inline; filename=\"Soezlesme een.pdf\"; "
+                    + "filename*=UTF-8''S%C3%B6zle%C5%9Fme%20%C3%A9%C3%A9n.pdf", disposition);
+        }
+
+        /**
+         * Purpose:
+         * Proves that quotes and semicolons in a name can not add a parameter to the header: the fallback
+         * name escapes the quote and the encoded name percent-encodes both.
+         *
+         * Bigger picture:
+         * A file name is data from outside; it must never change the meaning of the header.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("Quotes and semicolons in the name are encoded, so they can not add a header parameter")
+        void nameWithQuoteAndSemicolon_isEncoded() {
+            // Act
+            String disposition = AzureBlobStorageClient.resolveContentDisposition(
+                    MediaType.APPLICATION_OCTET_STREAM_VALUE, "a\";b=c.txt");
+
+            // Assert
+            assertEquals("attachment; filename=\"a\\\";b=c.txt\"; filename*=UTF-8''a%22%3Bb%3Dc.txt", disposition);
         }
     }
 

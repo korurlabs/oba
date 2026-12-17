@@ -462,4 +462,128 @@ class PlanControllerIT extends AbstractIngestIT {
                     .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
         }
     }
+
+    /** What a reader below ADMIN sees of the sessions behind a plan that stays team-visible. */
+    @Nested
+    class SessionVisibility {
+
+        private static final String BO_HANDOFF_PATH = "kaya-plans/backend/bo-unit.md";
+        private static final String BO_HANDOFF_CONTENT = "# Bo unit\n\n**Status:** DONE\n\n## Scope given\n\nTask: unit 2 of the spec.\n";
+
+        /** Bo's own session in the same repository wrote a handoff of the plan's feature. */
+        private String boWritesAHandoff(Fixture fixture) throws Exception {
+            Machine boMachine = registerMachine(fixture.tenant(), fixture.bo(), "desk");
+            String boSession = sessionId();
+            Map<String, Object> batch = batch(boMachine, boSession, fixture.remote(), events(1, 1));
+            batch.put("handoffs", List.of(Map.of("path", BO_HANDOFF_PATH, "content", BO_HANDOFF_CONTENT,
+                    "capturedAt", "2026-10-25T10:00:00Z")));
+            send(boMachine.token(), batch).andExpect(status().isOk());
+            return boSession;
+        }
+
+        /** Bo comments on the plan, and Ada's session receives the comment. */
+        private void feedbackDeliveredToAdasSession(Fixture fixture) throws Exception {
+            String comment = read(give(fixture, fixture.bo().jwt(), feedback(1, "COMMENT", "Nice", null, null), 201), "$.data.id");
+            jdbcTemplate.update("UPDATE kaya.plan_feedback SET delivered_at = now(), delivered_session_id = ? WHERE id = ?::uuid",
+                    fixture.session(), comment);
+        }
+
+        @Test
+        void getPlan_memberReadingAColleaguesPlan_seesNoSessionOfHers() throws Exception {
+            Fixture fixture = newFixture();
+            feedbackDeliveredToAdasSession(fixture);
+
+            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans/" + fixture.planId()), fixture.bo().jwt(), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.latestSession").doesNotExist())
+                    .andExpect(jsonPath("$.data.versions.length()").value(1))
+                    .andExpect(jsonPath("$.data.versions[0].number").value(1))
+                    .andExpect(jsonPath("$.data.versions[0].sessionId").doesNotExist())
+                    .andExpect(jsonPath("$.data.feedback.length()").value(1))
+                    .andExpect(jsonPath("$.data.feedback[0].comment").value("Nice"))
+                    .andExpect(jsonPath("$.data.feedback[0].deliveredAt").isNotEmpty())
+                    .andExpect(jsonPath("$.data.feedback[0].deliveredSessionId").doesNotExist())
+                    .andExpect(jsonPath("$.data.handoffs.length()").value(0))
+                    .andExpect(jsonPath("$.data.planningHandoffPath").doesNotExist());
+        }
+
+        @Test
+        void getPlan_memberReadingAColleaguesPlan_seesOnlyHisOwnFeatureHandoffs() throws Exception {
+            Fixture fixture = newFixture();
+            boWritesAHandoff(fixture);
+
+            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans/" + fixture.planId()), fixture.bo().jwt(), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.handoffs.length()").value(1))
+                    .andExpect(jsonPath("$.data.handoffs[0].path").value(BO_HANDOFF_PATH))
+                    .andExpect(jsonPath("$.data.planningHandoffPath").doesNotExist());
+        }
+
+        @Test
+        void getPlan_theUserOfThePlan_seesHerSessionsHandoffsAndDelivery() throws Exception {
+            Fixture fixture = newFixture();
+            feedbackDeliveredToAdasSession(fixture);
+
+            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans/" + fixture.planId()), fixture.adaJwt(), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.latestSession.sessionId").value(fixture.session()))
+                    .andExpect(jsonPath("$.data.versions[0].sessionId").value(fixture.session()))
+                    .andExpect(jsonPath("$.data.feedback[0].deliveredSessionId").value(fixture.session()))
+                    .andExpect(jsonPath("$.data.handoffs.length()").value(2))
+                    .andExpect(jsonPath("$.data.planningHandoffPath").value(PLANNING_PATH));
+        }
+
+        @Test
+        void getPlan_adminAndOwner_seeEverySessionOfTheColleague() throws Exception {
+            Fixture fixture = newFixture();
+            feedbackDeliveredToAdasSession(fixture);
+            boWritesAHandoff(fixture);
+
+            for (RequestPostProcessor jwt : List.of(jwtOf(fixture.tenant().admin().getUser()),
+                    jwtOf(fixture.tenant().owner().getUser()))) {
+                mockMvc.perform(in(fixture.tenant(), get("/kaya/plans/" + fixture.planId()), jwt, null))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.latestSession.sessionId").value(fixture.session()))
+                        .andExpect(jsonPath("$.data.versions[0].sessionId").value(fixture.session()))
+                        .andExpect(jsonPath("$.data.feedback[0].deliveredSessionId").value(fixture.session()))
+                        .andExpect(jsonPath("$.data.handoffs.length()").value(3))
+                        .andExpect(jsonPath("$.data.planningHandoffPath").value(PLANNING_PATH));
+            }
+        }
+
+        @Test
+        void getPlans_memberFilteringByAColleaguesSession_returns404LikeAnUnknownId() throws Exception {
+            Fixture fixture = newFixture();
+
+            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans").param("sessionId", fixture.session()),
+                            fixture.bo().jwt(), null))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans").param("sessionId", sessionId()),
+                            fixture.bo().jwt(), null))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+        }
+
+        @Test
+        void getPlans_memberFilteringByHisOwnSession_isAnswered() throws Exception {
+            Fixture fixture = newFixture();
+            String boSession = boWritesAHandoff(fixture);
+
+            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans").param("sessionId", boSession), fixture.bo().jwt(), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(0));
+        }
+
+        @Test
+        void getPlans_adminFilteringByAColleaguesSession_listsItsPlans() throws Exception {
+            Fixture fixture = newFixture();
+
+            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans").param("sessionId", fixture.session()),
+                            jwtOf(fixture.tenant().admin().getUser()), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(1))
+                    .andExpect(jsonPath("$.data[0].id").value(fixture.planId()));
+        }
+    }
 }

@@ -146,7 +146,8 @@ public class SessionIngestServiceImpl implements SessionIngestService {
         long acknowledgedSeq = sessionEventRepository.findContiguousSeq(session.getId());
         // Handled after the ingest transaction commits, so the wall reads the batch it is told about.
         applicationEventPublisher.publishEvent(
-                new SessionUpdatedEvent(session.getOrganizationId(), session.getSessionId(), session.getLastEventAt()));
+                new SessionUpdatedEvent(session.getOrganizationId(), session.getSessionId(), session.getUserId(),
+                        session.getLastEventAt()));
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, SessionServiceLogConstant.BATCH_APPLIED,
                 session.getId(), stored, session.getEventCount(), acknowledgedSeq);
         return acknowledgedSeq;

@@ -18,6 +18,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetResourceType;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
 
 /**
  * Purpose:
@@ -39,13 +40,15 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-08
+ * @updated 2026-12-16
  * @param id the asset ID
  * @param key the asset key, such as KAST-03, or null for a discovered asset never in scope
  * @param number the number the key is built from, or null when the key is
  * @param name the asset name
  * @param category the kind of asset
- * @param ownerRole the role that owns the asset, or null for a discovered asset not yet in scope
+ * @param owner the member who owns the asset, or null for a discovered asset not yet in scope
+ * @param ownerPositions the positions the owner holds in the organization, in the order of the position list;
+ *        empty when none is set or the asset has no owner
  * @param location where the asset lives, or null
  * @param confidentiality the confidentiality level, or null
  * @param integrity the integrity level, or null
@@ -109,10 +112,15 @@ public record ComplianceAssetListResponse(
         @Schema(description = "Category", example = "INFRASTRUCTURE")
         ComplianceAssetCategory category,
 
-        // The role that owns the asset, or null for a discovered asset not yet in scope.
-        @Schema(description = "Owner, a role rather than a person; null for a discovered asset not yet in scope",
-                nullable = true, example = "Lead Engineer")
-        String ownerRole,
+        // The member who owns the asset, or null for a discovered asset not yet in scope.
+        @Schema(description = "Owner, a member of the organization; null for a discovered asset not yet in scope",
+                nullable = true)
+        ComplianceAssetOwnerResponse owner,
+
+        // The positions the owner holds in the organization, read from the owner's membership on every read.
+        @Schema(description = "Positions the owner holds in the organization, in the order of the position list; "
+                + "empty when none is set or the asset has no owner", nullable = false, example = "[\"CISO\"]")
+        List<OrganizationMemberPosition> ownerPositions,
 
         // Where the asset lives, or null.
         @Schema(description = "Location", nullable = true, example = "Azure West Europe")

@@ -14,6 +14,7 @@ public final class DocumentControllerResponseConstant {
     public static final String RESPONSE_DOCUMENT_CREATED = "Document created successfully";
     public static final String RESPONSE_DOCUMENT_RETRIEVED = "Document retrieved successfully";
     public static final String RESPONSE_DOCUMENT_UPDATED = "Document updated successfully";
+    public static final String RESPONSE_DOCUMENT_FILE_UPLOADED = "File document uploaded successfully";
     public static final String RESPONSE_DOCUMENT_FILES_REPLACED = "Document files replaced successfully";
     public static final String RESPONSE_DOCUMENT_DELETED = "Document deleted successfully";
     public static final String RESPONSE_DOCUMENT_ATTACHED = "Document attached successfully";

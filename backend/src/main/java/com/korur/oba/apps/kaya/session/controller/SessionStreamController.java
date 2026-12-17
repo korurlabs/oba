@@ -54,7 +54,9 @@ public class SessionStreamController {
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Stream session changes",
             description = "Server-sent events: session-updated with {sessionId, lastEventAt} after each committed change "
-                    + "(lastEventAt null when the session was deleted), and heartbeat with {at} on open and every 25 seconds")
+                    + "to a session the caller may read (every session for an OWNER or ADMIN, otherwise their own and "
+                    + "their agents'; lastEventAt null when the session was deleted), and heartbeat with {at} on open "
+                    + "and every 25 seconds")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "The stream is open"),
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID"),

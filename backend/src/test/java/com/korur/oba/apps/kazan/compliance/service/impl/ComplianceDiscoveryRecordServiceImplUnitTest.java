@@ -203,7 +203,7 @@ class ComplianceDiscoveryRecordServiceImplUnitTest {
             assertThat(asset.getSubscriptionId()).isEqualTo(subscriptionId);
             assertThat(asset.getTags()).isEqualTo(Map.of("env", "prod"));
             assertThat(asset.getKey()).isNull();
-            assertThat(asset.getOwnerRole()).isNull();
+            assertThat(asset.getOwnerId()).isNull();
             assertThat(asset.getConfidentiality()).isNull();
             // Assert: the run ends as a success.
             verify(sourceRepository).recordSucceeded(organizationId, "AZURE", RUN_START);
