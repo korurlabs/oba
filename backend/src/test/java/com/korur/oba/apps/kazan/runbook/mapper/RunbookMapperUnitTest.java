@@ -13,6 +13,12 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.runbook.dto.request.RunbookCreateRequest;
 import com.korur.oba.apps.kazan.runbook.dto.request.RunbookStepRequest;
 import com.korur.oba.apps.kazan.runbook.dto.request.RunbookUpdateRequest;
@@ -36,7 +42,7 @@ import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-17
  */
 @DisplayName("Mapping runbooks")
 class RunbookMapperUnitTest {
@@ -64,16 +70,23 @@ class RunbookMapperUnitTest {
         @DisplayName("Texts are stripped, a blank description is none and the steps are left to the mapper helper")
         void createRequest_isStoredStripped() {
             // Arrange: every text carries spaces and the description is blank.
+            List<UUID> controlIds = new ArrayList<>();
+            controlIds.add(UUID.randomUUID());
+            List<UUID> assetIds = new ArrayList<>();
+            assetIds.add(UUID.randomUUID());
             RunbookCreateRequest request = new RunbookCreateRequest(" Ransomware ", "   ",
-                    stepsWithSpaces());
+                    stepsWithSpaces(), controlIds, assetIds);
 
             // Act: the mapper builds the new runbook.
             Runbook runbook = mapper.toEntity(request);
 
-            // Assert: the stored texts are stripped and the step list is empty, ready for the mapper helper.
+            // Assert: the stored texts are stripped; the steps and the links are empty, left to the mapper helper
+            // after the links are checked.
             assertThat(runbook.getTitle()).isEqualTo("Ransomware");
             assertThat(runbook.getDescription()).isNull();
             assertThat(runbook.getSteps()).isEmpty();
+            assertThat(runbook.getControls()).isEmpty();
+            assertThat(runbook.getAssets()).isEmpty();
             assertThat(runbook.getKey()).isNull();
             assertThat(runbook.getOrganizationId()).isNull();
         }
@@ -84,7 +97,8 @@ class RunbookMapperUnitTest {
     class UpdateEntity {
 
         @Test
-        @DisplayName("Title and description are replaced while the steps, key, number and version stay as stored")
+        @DisplayName("Title and description are replaced while the steps, links, key, number and version stay as "
+                + "stored")
         void updateRequest_replacesTheContentOnly() {
             // Arrange: a stored runbook with one step and an update with two.
             List<RunbookStep> storedSteps = new ArrayList<>();
@@ -92,8 +106,12 @@ class RunbookMapperUnitTest {
             storedSteps.add(oldStep);
             Runbook runbook = Runbook.builder().number(4).key("KRBK-04").title("Old")
                     .description("Old").steps(storedSteps).version(7).build();
+            ComplianceControl storedControl = ComplianceControl.builder().id(UUID.randomUUID()).build();
+            runbook.getControls().add(storedControl);
+            ComplianceAsset storedAsset = ComplianceAsset.builder().id(UUID.randomUUID()).build();
+            runbook.getAssets().add(storedAsset);
             RunbookUpdateRequest request = new RunbookUpdateRequest(" New ", null,
-                    stepsWithSpaces(), 1);
+                    stepsWithSpaces(), new ArrayList<>(), new ArrayList<>(), 1);
 
             // Act: the mapper copies the update.
             mapper.updateEntity(runbook, request);
@@ -102,6 +120,8 @@ class RunbookMapperUnitTest {
             assertThat(runbook.getTitle()).isEqualTo("New");
             assertThat(runbook.getDescription()).isNull();
             assertThat(runbook.getSteps()).containsExactly(oldStep);
+            assertThat(runbook.getControls()).containsExactly(storedControl);
+            assertThat(runbook.getAssets()).containsExactly(storedAsset);
             assertThat(runbook.getKey()).isEqualTo("KRBK-04");
             assertThat(runbook.getNumber()).isEqualTo(4);
             assertThat(runbook.getVersion()).isEqualTo(7);
@@ -184,10 +204,19 @@ class RunbookMapperUnitTest {
             Runbook runbook = Runbook.builder().id(UUID.randomUUID()).key("KRBK-01")
                     .title("Ransomware").steps(steps).updatedById(editor.getId()).version(5).build();
 
-            // Act: the mapper builds the detail.
-            RunbookDetailResponse detail = mapper.toDetailResponse(runbook, editor);
+            List<ComplianceRequirementControlResponse> controls = new ArrayList<>();
+            controls.add(new ComplianceRequirementControlResponse(UUID.randomUUID(), "KCTL-13", "Immutable backups",
+                    ComplianceControlOutcome.PASS));
+            List<ComplianceAssetSummaryResponse> assets = new ArrayList<>();
+            assets.add(new ComplianceAssetSummaryResponse(UUID.randomUUID(), "KAST-03", "Production database",
+                    ComplianceAssetLevel.HIGH));
 
-            // Assert: the editor, the version and the runbook's own ID come through.
+            // Act: the mapper builds the detail.
+            RunbookDetailResponse detail = mapper.toDetailResponse(runbook, editor, controls, assets);
+
+            // Assert: the editor, the version, the links and the runbook's own ID come through.
+            assertThat(detail.controls()).containsExactlyElementsOf(controls);
+            assertThat(detail.assets()).containsExactlyElementsOf(assets);
             assertThat(detail.updatedByFirstName()).isEqualTo("Ada");
             assertThat(detail.updatedByLastName()).isEqualTo("Lovelace");
             assertThat(detail.version()).isEqualTo(5);
@@ -207,7 +236,7 @@ class RunbookMapperUnitTest {
                     .title("Ransomware").build();
 
             // Act: the mapper builds the detail without an editor.
-            RunbookDetailResponse detail = mapper.toDetailResponse(runbook, null);
+            RunbookDetailResponse detail = mapper.toDetailResponse(runbook, null, new ArrayList<>(), new ArrayList<>());
 
             // Assert: no name is shown.
             assertThat(detail.updatedByFirstName()).isNull();

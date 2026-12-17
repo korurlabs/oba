@@ -11,6 +11,7 @@ import { ItemTitleLink } from "../components/detail/item-link";
 import { riskHref } from "../lib/compliance-routes";
 import { NextReviewValue, RiskLevelChip } from "../components/register-chips";
 import { NO_VALUE } from "../lib/display";
+import { riskRatingText } from "../lib/risk-register";
 import { reviewerName } from "../lib/risk-review";
 import type { RiskListResponse } from "../schemas";
 
@@ -99,19 +100,29 @@ export function useRiskColumns({ canManage, onEdit, onDelete }: RiskColumnsOptio
         id: "likelihood",
         accessorKey: "likelihood",
         header: t("columns.likelihood"),
-        size: 96,
-        cell: ({ row }) => (
-          <span className="font-mono text-xs tabular-nums">{row.original.likelihood}</span>
-        ),
+        size: 140,
+        cell: ({ row }) => {
+          const text = riskRatingText(t, "likelihood", row.original.likelihood);
+          return (
+            <span className="text-sm" title={text?.definition}>
+              {text?.label ?? row.original.likelihood}
+            </span>
+          );
+        },
       },
       {
         id: "impact",
         accessorKey: "impact",
         header: t("columns.impact"),
-        size: 80,
-        cell: ({ row }) => (
-          <span className="font-mono text-xs tabular-nums">{row.original.impact}</span>
-        ),
+        size: 140,
+        cell: ({ row }) => {
+          const text = riskRatingText(t, "impact", row.original.impact);
+          return (
+            <span className="text-sm" title={text?.definition}>
+              {text?.label ?? row.original.impact}
+            </span>
+          );
+        },
       },
       {
         id: "score",

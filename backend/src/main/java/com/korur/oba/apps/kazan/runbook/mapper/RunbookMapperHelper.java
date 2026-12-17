@@ -10,6 +10,8 @@ import lombok.RequiredArgsConstructor;
 import java.util.List;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.runbook.dto.request.RunbookCreateRequest;
 import com.korur.oba.apps.kazan.runbook.dto.request.RunbookStepRequest;
 import com.korur.oba.apps.kazan.runbook.dto.request.RunbookUpdateRequest;
@@ -24,12 +26,13 @@ import com.korur.oba.apps.kazan.runbook.entity.RunbookStep;
  * The steps are child rows owned by the runbook with orphan removal, so the list is mutated in place, never
  * replaced, and each step points back at its runbook. The place of a step in the request is its stored position.
  * An update replaces the list as a whole: after it, the stored steps are exactly the request's steps in the
- * request's order, and step IDs in the request are not read.
+ * request's order, and step IDs in the request are not read. The linked controls and assets are set the same way,
+ * as whole sets.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-17
  */
 @Component
 @RequiredArgsConstructor
@@ -85,6 +88,32 @@ public class RunbookMapperHelper {
         for (int position = 0; position < stepRequests.size(); position++) {
             addStep(runbook, stepRequests.get(position), position);
         }
+    }
+
+    /**
+     * Purpose:
+     * Makes the runbook's controls and assets exactly the checked ones, changing the managed sets in place.
+     *
+     * Bigger picture:
+     * Called by the runbook create and update after {@link com.korur.oba.apps.kazan.runbook.validator.RunbookLinkValidator}
+     * has checked the links. The sets are mutated, never replaced, so Hibernate keeps tracking them and writes the
+     * join rows on the next flush.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-17
+     * @updated 2026-12-17
+     * @param runbook  the new or stored runbook
+     * @param controls the checked controls the runbook implements
+     * @param assets   the checked assets the runbook acts on
+     */
+    public void setLinks(Runbook runbook, List<ComplianceControl> controls, List<ComplianceAsset> assets) {
+        // Replace the controls as a whole.
+        runbook.getControls().clear();
+        runbook.getControls().addAll(controls);
+        // Replace the assets as a whole.
+        runbook.getAssets().clear();
+        runbook.getAssets().addAll(assets);
     }
 
     private void addStep(Runbook runbook, RunbookStepRequest stepRequest, int position) {

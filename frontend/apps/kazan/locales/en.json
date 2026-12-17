@@ -2557,6 +2557,22 @@
       "dialogDescription": "A risk is a scenario on one or more assets, rated before the organization's own controls.",
       "noCategory": "No category",
       "scoreFormula": "{likelihood} × {impact} = {score}",
+      "scales": {
+        "likelihood": {
+          "1": { "name": "Rare", "definition": "Less than once in 10 years." },
+          "2": { "name": "Unlikely", "definition": "Once in 5 to 10 years." },
+          "3": { "name": "Possible", "definition": "More often than once in 5 years, but less than once a year." },
+          "4": { "name": "Likely", "definition": "Once or twice a year." },
+          "5": { "name": "Almost certain", "definition": "More than twice a year." }
+        },
+        "impact": {
+          "1": { "name": "Negligible", "definition": "Under 1,000 euro, under 1 hour of downtime, no personal data, no legal or reputational effect." },
+          "2": { "name": "Minor", "definition": "Under 10,000 euro, under 4 hours, internal data only, a complaint at most." },
+          "3": { "name": "Moderate", "definition": "Under 50,000 euro, up to 1 day, data of a few customers, local or short media attention." },
+          "4": { "name": "Major", "definition": "Under 250,000 euro, up to 1 week, data of many customers, a report to the data protection authority, national attention." },
+          "5": { "name": "Severe", "definition": "More than that, longer than a week, a breach with fines or legal action, or the continuity of the company at stake." }
+        }
+      },
       "residualNotAssessed": "Not assessed yet",
       "approvedOnBy": "Approved on {date} by {by}",
       "inReviewSince": "In review, last approved on {date} by {by}",
@@ -2606,6 +2622,7 @@
         "impact": "Impact (1–5)",
         "score": "Score",
         "inherentHint": "Inherent: before the organization's own controls.",
+        "impactRule": "The worst of these consequences decides.",
         "treatment": "Treatment",
         "status": "Status",
         "acceptanceJustification": "Acceptance justification",

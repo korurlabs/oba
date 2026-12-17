@@ -84,7 +84,8 @@ class TicketDrillCompletionIT extends AbstractAgentIT {
                         "{\"name\":\"Backups restore " + prefix + "\",\"expected\":\"Restored\",\"weight\":5}"))
                 .andExpect(status().isCreated()).andReturn(), "$.data.id");
         runbookId = read(mockMvc.perform(in(tenant, post("/kazan/runbooks"), ownerJwt(tenant),
-                        "{\"title\":\"Backup restore\",\"steps\":[{\"title\":\"Restore\",\"instructions\":"
+                        "{\"title\":\"Backup restore\","
+                        + "\"controlIds\":[],\"assetIds\":[],\"steps\":[{\"title\":\"Restore\",\"instructions\":"
                                 + "\"Restore the latest backup.\",\"expectedOutcome\":\"Rows match.\"}]}"))
                 .andExpect(status().isCreated()).andReturn(), "$.data.id");
     }

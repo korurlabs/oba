@@ -14,6 +14,8 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.runbook.dto.request.RunbookCreateRequest;
 import com.korur.oba.apps.kazan.runbook.dto.request.RunbookStepRequest;
 import com.korur.oba.apps.kazan.runbook.dto.request.RunbookUpdateRequest;
@@ -58,7 +60,7 @@ class RunbookMapperHelperUnitTest {
             // Arrange: a new runbook and a request with two steps.
             Runbook runbook = Runbook.builder().title("Ransomware").build();
             RunbookCreateRequest request = new RunbookCreateRequest("Ransomware", null,
-                    stepRequests("Isolate", "Restore"));
+                    stepRequests("Isolate", "Restore"), new ArrayList<>(), new ArrayList<>());
 
             // Act: the helper adds the steps.
             helper.setCreateRelations(request, runbook);
@@ -89,7 +91,7 @@ class RunbookMapperHelperUnitTest {
                 managedSteps.add(step);
             }
             RunbookUpdateRequest request = new RunbookUpdateRequest("Ransomware", null,
-                    stepRequests("Notify", "Restore"), 0);
+                    stepRequests("Notify", "Restore"), new ArrayList<>(), new ArrayList<>(), 0);
 
             // Act: the helper replaces the steps.
             helper.setUpdateRelations(request, runbook);
@@ -101,6 +103,37 @@ class RunbookMapperHelperUnitTest {
                     .extracting(RunbookStep::getId, RunbookStep::getPosition, RunbookStep::getTitle,
                             RunbookStep::getRunbook)
                     .containsExactly(tuple(null, 0, "Notify", runbook), tuple(null, 1, "Restore", runbook));
+        }
+    }
+
+    @Nested
+    @DisplayName("Replacing the controls and assets of a runbook")
+    class SetLinks {
+
+        /**
+         * The links become exactly the checked controls and assets; earlier links are dropped.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-17
+         * @updated 2026-12-17
+         */
+        @Test
+        @DisplayName("The controls and assets are replaced as a whole")
+        void links_areReplacedAsAWhole() {
+            // Arrange: the runbook links an old control and an old asset.
+            Runbook runbook = Runbook.builder().build();
+            runbook.getControls().add(ComplianceControl.builder().id(UUID.randomUUID()).build());
+            runbook.getAssets().add(ComplianceAsset.builder().id(UUID.randomUUID()).build());
+            ComplianceControl newControl = ComplianceControl.builder().id(UUID.randomUUID()).build();
+            ComplianceAsset newAsset = ComplianceAsset.builder().id(UUID.randomUUID()).build();
+
+            // Act: the links are replaced.
+            helper.setLinks(runbook, List.of(newControl), List.of(newAsset));
+
+            // Assert: only the new control and asset are linked.
+            assertThat(runbook.getControls()).containsExactly(newControl);
+            assertThat(runbook.getAssets()).containsExactly(newAsset);
         }
     }
 }

@@ -28,7 +28,7 @@ import com.korur.oba.apps.kazan.runbook.entity.Runbook;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-17
  */
 public interface RunbookQueryService {
 
@@ -71,12 +71,13 @@ public interface RunbookQueryService {
      * Builds the detail of a runbook the caller already holds.
      *
      * Bigger picture:
-     * Used by the command service, so a write answers in the same shape as a read.
+     * Used by the command service, so a write answers in the same shape as a read. The linked controls and assets
+     * are read as summaries from the compliance domain, one query each.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-08
-     * @updated 2026-12-08
+     * @updated 2026-12-17
      * @param runbook  the runbook
      * @return the runbook detail
      */
