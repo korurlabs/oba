@@ -561,12 +561,18 @@
       "yesterday": "Gisteren",
       "by": "{time} door {name}"
     },
+    "modified": {
+      "today": "Vandaag {time}",
+      "yesterday": "Gisteren {time}",
+      "unknownEditor": "Onbekend"
+    },
     "columns": {
       "title": "Titel",
       "relation": "Relatie",
       "legalEntity": "Rechtspersoon",
       "type": "Type",
-      "updatedAt": "Bewerkt",
+      "updatedAt": "Gewijzigd",
+      "updatedBy": "Gewijzigd door",
       "actions": "Acties"
     },
     "filters": {

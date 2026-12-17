@@ -1,4 +1,13 @@
-import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  setSystemTime,
+  test,
+} from "bun:test";
 import type { ReactNode } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import { ApiError } from "@oba/shared/api/axios";
@@ -224,6 +233,8 @@ const IMPORTED_FILE: DocumentListItem = {
 const FOLDERS = [folder("f-sales", "Sales", null, 3), folder("f-offers", "Offers", "f-sales")];
 
 beforeEach(() => {
+  // The rows' changes fall in this year, so they read as "Dec 1" without the year.
+  setSystemTime(new Date("2026-12-17T12:00:00Z"));
   filters = {
     folder: null,
     search: null,
@@ -246,6 +257,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  setSystemTime();
   await cleanup();
 });
 
@@ -274,7 +286,8 @@ describe("DocumentsView", () => {
     expect(folderRow).toContain("Sales");
     // Sales holds the folder Offers and three documents of its own.
     expect(folderRow).toContain("1 folder, 3 documents");
-    expect(folderRow).toContain("by Merthan Tukus");
+    expect(folderRow).toContain("Dec 1");
+    expect(folderRow).toContain("Merthan T.");
     expect(folderRow).not.toContain("Acme BV");
     expect(folderRow).not.toContain("4");
     expect(documentRow).toContain("Offer 2026");
@@ -295,6 +308,7 @@ describe("DocumentsView", () => {
       tr.columns.legalEntity,
       tr.columns.type,
       tr.columns.updatedAt,
+      tr.columns.updatedBy,
       tr.columns.actions,
     ]);
     expect(headers).not.toContain("Language");
@@ -314,9 +328,23 @@ describe("DocumentsView", () => {
     expect(screen.byAttribute("title", "1 folder, 3 documents")).toHaveLength(1);
     expect(screen.byAttribute("title", "Offer 2026")).toHaveLength(1);
     expect(screen.byAttribute("title", "Prijslijst.xlsx")).toHaveLength(1);
-    expect(
-      screen.byAttribute("title", "Dec 1, 2026, 09:00 by Merthan Tukus").length
-    ).toBeGreaterThan(0);
+    expect(screen.byAttribute("title", "Dec 1, 2026, 09:00")).toHaveLength(1);
+    expect(screen.byAttribute("title", "Dec 2, 2026, 09:00")).toHaveLength(2);
+    expect(screen.byAttribute("title", "Merthan Tukus")).toHaveLength(1);
+  });
+
+  test("the last change shows its day and a short name, and a change nobody is recorded for a dash", async () => {
+    documents = { data: { data: [OFFER] }, isError: false, error: null };
+    const screen = await render();
+
+    const [folderRow, documentRow] = rowTexts(screen);
+    expect(folderRow).toContain("Dec 1");
+    expect(folderRow).not.toContain("2026");
+    expect(folderRow).toContain("MT");
+    expect(folderRow).toContain("Merthan T.");
+    expect(folderRow).not.toContain("Merthan Tukus");
+    expect(documentRow).toContain("Dec 2");
+    expect(screen.byAttribute("title", tr.modified.unknownEditor)).toHaveLength(1);
   });
 
   test("the root offers an upload beside New, under the library's subtitle", async () => {

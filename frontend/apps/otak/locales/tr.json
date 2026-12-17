@@ -561,12 +561,18 @@
       "yesterday": "Dün",
       "by": "{time}, {name} tarafından"
     },
+    "modified": {
+      "today": "Bugün {time}",
+      "yesterday": "Dün {time}",
+      "unknownEditor": "Bilinmiyor"
+    },
     "columns": {
       "title": "Başlık",
       "relation": "İlişki",
       "legalEntity": "Tüzel kişi",
       "type": "Tür",
-      "updatedAt": "Düzenlendi",
+      "updatedAt": "Değiştirildi",
+      "updatedBy": "Değiştiren",
       "actions": "İşlemler"
     },
     "filters": {

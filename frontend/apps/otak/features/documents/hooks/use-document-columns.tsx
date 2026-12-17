@@ -5,18 +5,25 @@ import { useTranslations } from "next-intl";
 import type { CellContext, ColumnDef } from "@tanstack/react-table";
 import { FileText, Folder } from "lucide-react";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
+import { getInitials } from "@oba/shared/lib/utils";
 import { Link } from "@oba/shared/libs/i18n/navigation";
+import { Avatar, AvatarFallback } from "@oba/ui/components/avatar";
 import { DocumentRowActions } from "@/features/document-folders/components/document-row-actions";
 import { FolderRowActions } from "@/features/document-folders/components/folder-row-actions";
 import { folderContentsText } from "@/features/document-folders/lib/folder-contents";
 import { documentFolderHref } from "@/features/document-folders/lib/folder-tree";
 import { FileTypeIcon } from "../components/file-type-icon";
 import type { DocumentLibraryRow } from "../lib/document-library-rows";
-import { isFileDocument, type DocumentListItem } from "../schemas";
+import { isFileDocument, type DocumentListItem, type DocumentUser } from "../schemas";
 import { useDownloadDocumentFile } from "./use-documents";
-import { useEditedText } from "./use-edited-text";
+import { useModifiedText } from "./use-modified-text";
 
 type LibraryCell = CellContext<DocumentLibraryRow, unknown>;
+
+/** The folder or the document behind a row, for the columns both fill. */
+function rowItem(row: LibraryCell["row"]) {
+  return row.original.kind === "folder" ? row.original.folder : row.original.document;
+}
 
 /** A cell only a document fills; a folder row leaves it blank, as a file library does. */
 function documentCell(render: (document: DocumentListItem) => ReactNode) {
@@ -38,8 +45,9 @@ const NAME_LINK_CLASS = "text-foreground min-w-0 truncate text-sm font-medium ho
  * the folder, or a document linking to its page, or a stored file that
  * downloads, with an icon by its extension. A name cut short carries its full
  * text on hover. Then, for documents only, the relation, the legal entity that
- * issues it and the type, each empty where the document has none; for both the
- * last change and who made it; and the row's menu. The language, the file size
+ * issues it and the type, each empty where the document has none; for both
+ * when it last changed and who changed it, in two columns as a file library
+ * shows them; and the row's menu. The language, the file size
  * and the copies sent by mail live on the document's page, so the names keep
  * their room.
  */
@@ -47,7 +55,7 @@ export function useDocumentColumns() {
   const t = useTranslations("documents");
   const tTemplates = useTranslations("documentTemplates");
   const { formatDateTime } = useDateFormat();
-  const editedText = useEditedText();
+  const modifiedText = useModifiedText();
   const downloadFile = useDownloadDocumentFile();
 
   return useMemo<ColumnDef<DocumentLibraryRow, unknown>[]>(
@@ -126,22 +134,28 @@ export function useDocumentColumns() {
       {
         id: "updatedAt",
         header: t("columns.updatedAt"),
-        // Wide enough for "Today by" and a first and last name; a longer one is cut, and the
-        // hover shows the exact time with the full name.
-        size: 220,
+        // Fits "Yesterday 09:10" in every locale; the hover gives the exact date and time.
+        size: 150,
         cell: ({ row }) => {
-          const item = row.original.kind === "folder" ? row.original.folder : row.original.document;
-          const exactTime = formatDateTime(item.updatedAt);
-          const editor = item.updatedBy?.displayName;
+          const updatedAt = rowItem(row).updatedAt;
           return (
             <span
               className="text-muted-foreground block truncate text-sm tabular-nums"
-              title={editor ? t("edited.by", { time: exactTime, name: editor }) : exactTime}
+              title={formatDateTime(updatedAt)}
             >
-              {editedText(item.updatedAt, item.updatedBy)}
+              {modifiedText(updatedAt)}
             </span>
           );
         },
+      },
+      {
+        id: "updatedBy",
+        header: t("columns.updatedBy"),
+        // Fits the avatar and a first name with an initial, such as "Merthan T.".
+        size: 170,
+        cell: ({ row }) => (
+          <ModifiedBy user={rowItem(row).updatedBy} unknownLabel={t("modified.unknownEditor")} />
+        ),
       },
       {
         id: "actions",
@@ -155,7 +169,7 @@ export function useDocumentColumns() {
           ),
       },
     ],
-    [t, tTemplates, formatDateTime, editedText, downloadFile]
+    [t, tTemplates, formatDateTime, modifiedText, downloadFile]
   );
 }
 
@@ -204,5 +218,38 @@ function FolderContents({ text }: { text: string }) {
     >
       {text}
     </span>
+  );
+}
+
+/**
+ * The first name and the initial of the last name, "Merthan T.", so the column
+ * stays narrow; a name of one word is kept whole.
+ */
+function shortName(displayName: string): string {
+  const words = displayName.trim().split(/\s+/);
+  const last = words[words.length - 1];
+  return words.length > 1 && last ? `${words[0]} ${last.charAt(0)}.` : displayName.trim();
+}
+
+/**
+ * Who changed a row last: initials and a short name, with the full name on
+ * hover. A user who is gone, or a change nobody is recorded for, shows a dash.
+ */
+function ModifiedBy({ user, unknownLabel }: { user: DocumentUser | null; unknownLabel: string }) {
+  const name = user?.displayName?.trim();
+  if (!name) {
+    return (
+      <span className="text-muted-foreground text-sm" title={unknownLabel}>
+        -
+      </span>
+    );
+  }
+  return (
+    <div className="flex min-w-0 items-center gap-2" title={name}>
+      <Avatar size="sm">
+        <AvatarFallback className="font-medium">{getInitials(name)}</AvatarFallback>
+      </Avatar>
+      <span className="truncate text-sm">{shortName(name)}</span>
+    </div>
   );
 }
