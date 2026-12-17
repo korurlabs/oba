@@ -33,6 +33,7 @@ import java.util.UUID;
 import com.korur.oba.apps.otak.outreach.constant.controller.OutreachControllerLogConstant;
 import com.korur.oba.apps.otak.outreach.constant.controller.OutreachControllerResponseConstant;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachCreateRequest;
+import com.korur.oba.apps.otak.outreach.dto.request.OutreachPurposeRequest;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachQueryRequest;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachSendRequest;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachUpdateRequest;
@@ -411,6 +412,50 @@ public class OutreachController {
                 OutreachControllerLogConstant.OUTREACH_COMPLETE_COMPLETED);
 
         return ResponseUtil.ok(OutreachControllerResponseConstant.RESPONSE_OUTREACH_COMPLETED, response);
+    }
+
+    /**
+     * Marks an outreach as real or test, in every status. Admins and owners only. Only the
+     * purpose and the moment of the change are written, so a SENT outreach stays the record
+     * of what the contact received.
+     *
+     * Calls {@link OutreachService#changePurpose}.
+     *
+     * @param organizationId the organization the caller acts in, from the X-Organization-ID header
+     * @param outreachId     the outreach identifier
+     * @param request        the new purpose
+     * @return the outreach with its new purpose
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
+     *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#NOT_OUTREACH_FOUND} if the
+     *         organization has no such outreach
+     */
+    @PutMapping("/{outreachId}/purpose")
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Change outreach purpose",
+            description = "Marks an outreach as a real reach-out (REAL) or a test (TEST), in every status. Only the "
+                    + "purpose and updatedAt change. Organization admins and owners only.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), not a "
+                    + "member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "404", description = "Outreach not found or of another organization "
+                    + "(OTK_NOT_005)"),
+            @ApiResponse(responseCode = "422", description = "Missing or unknown purpose (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<OutreachDetailResponse>> changeOutreachPurpose(
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID outreachId,
+            @RequestBody @Valid OutreachPurposeRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, OutreachControllerLogConstant.OUTREACH_PURPOSE_REQUEST);
+
+        OutreachDetailResponse response = outreachService.changePurpose(organizationId, outreachId, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                OutreachControllerLogConstant.OUTREACH_PURPOSE_COMPLETED);
+
+        return ResponseUtil.ok(OutreachControllerResponseConstant.RESPONSE_OUTREACH_PURPOSE_CHANGED, response);
     }
 
     /**

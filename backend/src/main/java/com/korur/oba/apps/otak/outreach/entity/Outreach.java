@@ -174,9 +174,10 @@ public class Outreach extends BaseEntity {
 
     /**
      * Whether the outreach is a real reach-out or a test. Inserted from the create request
-     * ({@link OutreachPurpose#REAL} when it gives none) and never updated through the entity,
-     * so an edit never writes a stale purpose back. Stored as the PostgreSQL enum
-     * otak_outreach_purpose_enum.
+     * ({@link OutreachPurpose#REAL} when it gives none) and never updated through the entity:
+     * only {@link com.korur.oba.apps.otak.outreach.repository.OutreachRepository#updatePurpose}
+     * changes it, so an edit never writes a stale purpose back and marking a SENT outreach
+     * never rewrites its other columns. Stored as the PostgreSQL enum otak_outreach_purpose_enum.
      */
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)

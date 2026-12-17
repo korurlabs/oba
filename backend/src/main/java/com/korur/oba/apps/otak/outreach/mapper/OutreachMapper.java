@@ -28,7 +28,8 @@ import com.korur.oba.apps.otak.outreach.entity.Outreach;
  *
  * Every field that the server owns is ignored on the request-to-entity mappings: the id
  * and timestamps, the organization (taken from the checked request header, never from a
- * body), the status, the mail link and the send columns. The type and the purpose are mapped on create only. A client therefore
+ * body), the status, the mail link and the send columns. The type and the purpose are mapped on create only;
+ * the purpose changes afterwards only through its own conditional update. A client therefore
  * cannot set an outreach to SENT, move it to another organization or point it at another
  * mail through a request.
  *
@@ -67,7 +68,8 @@ public interface OutreachMapper {
      * Writes the contact, the title and the campaign of an update request onto the outreach;
      * a null campaign clears it. The mail
      * lives in the outreach's own mail and is written through the mail service. The type is
-     * fixed after create and not in the request, and so is the purpose. The relation is ignored as well: the mail and its attachments belong to that relation, so it is
+     * fixed after create and not in the request, and the purpose changes only through
+     * {@link com.korur.oba.apps.otak.outreach.repository.OutreachRepository#updatePurpose}. The relation is ignored as well: the mail and its attachments belong to that relation, so it is
      * fixed after create. A null contact in the request is not possible,
      * because the update request requires it.
      *

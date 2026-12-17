@@ -234,6 +234,26 @@ class OutreachValidatorUnitTest {
     }
 
     @Nested
+    class EnsurePurposeChanged {
+
+        @Test
+        void oneRow_passes() {
+            assertThatCode(() -> validator.ensurePurposeChanged(organizationId, UUID.randomUUID(), 1))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        void zeroRows_throwsNotFound() {
+            UUID outreachId = UUID.randomUUID();
+
+            assertThatThrownBy(() -> validator.ensurePurposeChanged(organizationId, outreachId, 0))
+                    .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
+                            assertThat(exception.getErrorCode())
+                                    .isEqualTo(ExceptionDomainOtakError.NOT_OUTREACH_FOUND.getCode()));
+        }
+    }
+
+    @Nested
     class EnsureMailFitsTypeOfAChannel {
 
         private Map<String, Object> refusedFields(ValidationException exception) {

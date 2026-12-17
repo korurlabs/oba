@@ -1,6 +1,7 @@
 package com.korur.oba.apps.otak.outreach.dto.request;
 
 // 1. Framework-level
+import com.korur.oba.apps.otak.outreach.enums.OutreachPurpose;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -122,4 +123,14 @@ class OutreachCreateRequestValidationUnitTest {
         assertThat(violationMessages(request)).isEmpty();
     }
 
+    @Test
+    void purposeRequest_withoutPurpose_hasTheRequiredViolation() {
+        assertThat(violationMessages(new OutreachPurposeRequest(null)))
+                .containsExactly(OutreachConstant.PURPOSE_REQUIRED_MESSAGE);
+    }
+
+    @Test
+    void purposeRequest_withPurpose_hasNoViolation() {
+        assertThat(violationMessages(new OutreachPurposeRequest(OutreachPurpose.TEST))).isEmpty();
+    }
 }
