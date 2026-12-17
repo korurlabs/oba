@@ -35,8 +35,6 @@ import {
   riskFormToUpdateRequest,
 } from "../lib/register-forms";
 import {
-  RISK_APPROVALS,
-  RISK_APPROVED_BY_MAX_LENGTH,
   RISK_CATEGORY_MAX_LENGTH,
   RISK_JUSTIFICATION_MAX_LENGTH,
   RISK_LEVELS,
@@ -133,7 +131,7 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
   const membersQuery = useOrganizationMembers();
   const members = membersQuery.data?.data;
   const auditorIds = useMemo(() => internalAuditorIds(members ?? []), [members]);
-  const schema = useMemo(() => createRiskFormSchema(t, undefined, auditorIds), [t, auditorIds]);
+  const schema = useMemo(() => createRiskFormSchema(t, auditorIds), [t, auditorIds]);
   const ownerOptions = useMemo(() => {
     const auditorLabel = tRisks("fields.ownerInternalAuditor");
     const savedOwner: SelectOption[] = target
@@ -216,11 +214,6 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
       RISK_STATUSES.map((value) => ({ value, label: tRisks(`statuses.${value}`) })),
     [tRisks]
   );
-  const approvalOptions = useMemo(
-    (): SelectOption[] =>
-      RISK_APPROVALS.map((value) => ({ value, label: tRisks(`approvals.${value}`) })),
-    [tRisks]
-  );
   const levelOptions = useMemo(
     (): SelectOption[] => RISK_LEVELS.map((value) => ({ value, label: tRisks(`levels.${value}`) })),
     [tRisks]
@@ -239,9 +232,9 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
   });
   const likelihoodText = riskRatingText(tRisks, "likelihood", Number(likelihood));
   const impactText = riskRatingText(tRisks, "impact", Number(impact));
-  const [approval, treatment, assetIds] = useWatch({
+  const [treatment, assetIds] = useWatch({
     control: form.control,
-    name: ["approval", "treatment", "assetIds"],
+    name: ["treatment", "assetIds"],
   });
   // The saved links keep their labels while the search shows other assets.
   const linkedAssetOptions = useMemo(
@@ -282,6 +275,9 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
           {target ? tRisks("editTitle", { key: target.key }) : tRisks("add")}
         </DialogTitle>
         <DialogDescription>{tRisks("dialogDescription")}</DialogDescription>
+        {target?.approval === RiskApproval.APPROVED && (
+          <p className="text-muted-foreground text-xs">{tRisks("approvalResetHint")}</p>
+        )}
       </DialogHeader>
 
       <FormProvider {...form}>
@@ -451,40 +447,6 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
             )}
           />
 
-          <SelectField
-            name="approval"
-            label={tRisks("fields.approval")}
-            control={form.control}
-            required
-            options={approvalOptions}
-            disabled={isPending}
-          />
-
-          {/* A risk in review keeps its last approval, so it may carry the
-              pair or leave both empty; only an approved risk needs them. */}
-          {approval !== RiskApproval.DRAFT && (
-            <div className="grid gap-4 sm:grid-cols-2">
-              <TextField
-                name="approvedOn"
-                type="date"
-                label={tRisks("fields.approvedOn")}
-                control={form.control}
-                required={approval === RiskApproval.APPROVED}
-                disabled={isPending}
-              />
-              <TextField
-                name="approvedBy"
-                label={tRisks("fields.approvedBy")}
-                description={tRisks("fields.approvedByHint")}
-                control={form.control}
-                required={approval === RiskApproval.APPROVED}
-                autoComplete="off"
-                maxLength={RISK_APPROVED_BY_MAX_LENGTH}
-                disabled={isPending}
-              />
-            </div>
-          )}
-
           <div className="flex flex-col gap-1">
             <SelectField
               isMulti
@@ -559,10 +521,11 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
 /**
  * Adds or edits a risk: a scenario on at least one asset, rated for
  * likelihood and impact before the organization's own controls, with its
- * treatment, approval and links to the organization's controls that treat it
- * and to vulnerabilities. The score and level preview live; approval date
- * and approvers show only for an approved risk, the justification only for
- * acceptance. The Annex A requirements of the risk follow from its saved
+ * treatment and links to the organization's controls that treat it and to
+ * vulnerabilities. The score and level preview live; the justification shows
+ * only for acceptance. The approval is not edited here: only the risk owner
+ * approves, and a change of the assessment sends an approved risk back to
+ * review. The Annex A requirements of the risk follow from its saved
  * controls and are shown read-only.
  */
 export function RiskDialog({ risk, open, onOpenChange }: RiskDialogProps) {

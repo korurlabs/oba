@@ -199,8 +199,9 @@ public class PlaybookController {
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as a blank "
                     + "title, no runbook IDs, more than 20, a null ID, or a runbook named twice (error values "
-                    + "runbookIds name them); a runbook that is no live runbook of the organization (KAZ_VAL_095, "
-                    + "error values runbookIds name them)"),
+                    + "runbookIds name them), or no controlIds; a runbook that is no live runbook of the organization "
+                    + "(KAZ_VAL_095, error values runbookIds name them); a control of another organization "
+                    + "(KAZ_VAL_108, error values controlIds name them)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<PlaybookDetailResponse>> createPlaybook(
@@ -254,7 +255,8 @@ public class PlaybookController {
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as no version, "
                     + "a blank title, no runbook IDs or a runbook named twice (error values runbookIds name them); a "
                     + "runbook that is no live runbook of the organization (KAZ_VAL_095, error values runbookIds name "
-                    + "them)"),
+                    + "them), no controlIds, or a control of another organization (KAZ_VAL_108, error values "
+                    + "controlIds name them)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<PlaybookDetailResponse>> updatePlaybook(

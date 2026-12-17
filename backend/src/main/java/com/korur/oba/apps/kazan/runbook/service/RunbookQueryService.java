@@ -136,4 +136,22 @@ public interface RunbookQueryService {
      * @return each live runbook of the organization, by ID
      */
     Map<UUID, Runbook> getEntitiesByIds(UUID organizationId, Collection<UUID> runbookIds);
+
+    /**
+     * Purpose:
+     * Returns the distinct inventory assets that the live runbooks of the organization among the given IDs act on.
+     *
+     * Bigger picture:
+     * A playbook has no asset link of its own: its assets are those of its runbooks, so the two never disagree. The
+     * playbook domain reads them here in one query, never through the runbook repository.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-17
+     * @updated 2026-12-17
+     * @param organizationId the organization of the request
+     * @param runbookIds     the runbook IDs; empty answers without a query
+     * @return the ID of each asset at least one of the runbooks acts on, once
+     */
+    List<UUID> listAssetIdsByRunbookIds(UUID organizationId, Collection<UUID> runbookIds);
 }

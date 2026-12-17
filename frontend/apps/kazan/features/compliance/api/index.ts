@@ -262,7 +262,7 @@ export async function updateRisk(riskId: string, data: RiskUpdateRequest) {
 
 /**
  * Records a review of the risk, based on the version it was recorded on, and
- * answers the risk with its new approval, review dates and history.
+ * answers the risk with its new review dates and history.
  */
 export async function reviewRisk(riskId: string, data: RiskReviewCreateRequest) {
   const res = await api.post<ApiResponse<RiskDetailResponse>>(

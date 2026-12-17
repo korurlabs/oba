@@ -24,15 +24,14 @@ import { useOrganizationMembers } from "@/features/users/hooks/use-organization-
 import { useReviewRisk, useRiskDetail } from "../hooks/use-risks";
 import {
   followedNextReviewOn,
-  internalAuditorIds,
   reviewFieldError,
   reviewerOptions as toReviewerOptions,
   riskReviewFormDefaults,
   riskReviewFormToRequest,
 } from "../lib/risk-review";
 import {
+  RISK_RECORDABLE_REVIEW_OUTCOMES,
   RISK_REVIEW_NOTE_MAX_LENGTH,
-  RISK_REVIEW_OUTCOMES,
   createRiskReviewFormSchema,
   type RiskDetailResponse,
   type RiskListResponse,
@@ -71,24 +70,17 @@ function RiskReviewForm({ risk, reviewRisk, onClose }: RiskReviewFormProps) {
   const { data: meResponse } = useGetMe();
   const me = meResponse?.data;
   const membersQuery = useOrganizationMembers();
-  const members = membersQuery.data?.data;
-  const auditorIds = useMemo(() => internalAuditorIds(members ?? []), [members]);
-  const schema = useMemo(
-    () =>
-      createRiskReviewFormSchema(t, undefined, {
-        ownerId: risk.owner.id,
-        recorderId: me?.id ?? null,
-        internalAuditorIds: auditorIds,
-      }),
-    [t, risk.owner.id, me?.id, auditorIds]
-  );
+  const schema = useMemo(() => createRiskReviewFormSchema(t), [t]);
   const reviewerOptions = useMemo(
     (): SelectOption[] => toReviewerOptions(membersQuery.data?.data ?? []),
     [membersQuery.data?.data]
   );
   const outcomeOptions = useMemo(
     (): SelectOption[] =>
-      RISK_REVIEW_OUTCOMES.map((value) => ({ value, label: tReview(`outcomes.${value}`) })),
+      RISK_RECORDABLE_REVIEW_OUTCOMES.map((value) => ({
+        value,
+        label: tReview(`outcomes.${value}`),
+      })),
     [tReview]
   );
 
@@ -112,15 +104,6 @@ function RiskReviewForm({ risk, reviewRisk, onClose }: RiskReviewFormProps) {
     nextReviewProposal.current = proposal;
     form.setValue("nextReviewOn", proposal, { shouldValidate: true });
   }, [form, reviewedOn]);
-
-  // An approving outcome needs the owner and no internal auditor among the
-  // reviewers, so choosing one marks the reviewers at once rather than only
-  // disabling the submit; so does the member list once it shows who audits.
-  const outcome = useWatch({ control: form.control, name: "outcome" });
-  useEffect(() => {
-    if (outcome === "") return;
-    void form.trigger("reviewerIds");
-  }, [form, outcome, auditorIds]);
 
   // A failed request is surfaced by the mutation's toast; the dialog then
   // stays open with the entered values. A refusal of one field is also
@@ -222,10 +205,10 @@ function RiskReviewForm({ risk, reviewRisk, onClose }: RiskReviewFormProps) {
 }
 
 /**
- * Records a review of a risk: the day it was held, who took part, what it
- * decided, a note for the record and the day of the next review. An approval
- * or an accepted residual level approves the risk in the reviewers' names.
- * Reviews are never edited; a correction is a new review.
+ * Records a review of a risk: the day it was held, who took part, whether
+ * the risk was reassessed or stays as it is, a note for the record and the
+ * day of the next review. A review never approves the risk; only its owner
+ * does. Reviews are never edited; a correction is a new review.
  */
 export function RiskReviewDialog({ risk, open, onOpenChange }: RiskReviewDialogProps) {
   const tReview = useTranslations("compliance.risks.review");

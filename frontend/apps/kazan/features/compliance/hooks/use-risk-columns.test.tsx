@@ -31,7 +31,11 @@ function makeRisk(overrides: Partial<RiskListResponse> = {}): RiskListResponse {
     status: "IN_TREATMENT",
     approval: "APPROVED",
     approvedOn: "2026-12-01",
-    approvedBy: "CISO and CEO",
+    approvedBy: {
+      id: "0b6d2f4e-1c3a-4e5b-8f9a-1d2c3b4a5e6f",
+      firstName: "Ada",
+      lastName: "Lovelace",
+    },
     acceptanceJustification: null,
     assets: [{ id: "asset-1", key: "KAST-07", name: "GitHub organization", criticality: "HIGH" }],
     requirements: [],

@@ -49,7 +49,7 @@ function issuesOf(result: {
 }
 
 describe("risk form", () => {
-  const schema = createRiskFormSchema(t, TODAY);
+  const schema = createRiskFormSchema(t);
 
   test("accepts a risk on one asset", () => {
     expect(schema.safeParse(riskForm()).success).toBe(true);
@@ -75,32 +75,11 @@ describe("risk form", () => {
     expect(parsed.impact).toBe(5);
   });
 
-  test("an approved risk needs a date that is not in the future and its approvers", () => {
-    const missing = schema.safeParse(riskForm({ approval: "APPROVED" }));
-    expect(issuesOf(missing)).toEqual(
-      expect.arrayContaining([
-        "approvedOn:risks.errors.approvedOnRequired",
-        "approvedBy:risks.errors.approvedByRequired",
-      ])
-    );
-    const future = schema.safeParse(
-      riskForm({ approval: "APPROVED", approvedOn: "2026-12-07", approvedBy: "CISO" })
-    );
-    expect(issuesOf(future)).toContain("approvedOn:risks.errors.approvedOnFuture");
-    expect(
-      schema.safeParse(
-        riskForm({ approval: "APPROVED", approvedOn: TODAY, approvedBy: "CISO and CEO" })
-      ).success
-    ).toBe(true);
-  });
-
-  test("a draft ignores the approval fields and does not send them", () => {
-    const values = schema.parse(
-      riskForm({ approval: "DRAFT", approvedOn: "2026-11-18", approvedBy: "CISO" })
-    );
-    const request = riskFormToRequest(values);
-    expect(request.approvedOn).toBeNull();
-    expect(request.approvedBy).toBeNull();
+  test("the request carries no approval, which only the risk owner gives", () => {
+    const request = riskFormToRequest(schema.parse(riskForm()));
+    expect(request).not.toHaveProperty("approval");
+    expect(request).not.toHaveProperty("approvedOn");
+    expect(request).not.toHaveProperty("approvedBy");
   });
 
   test("acceptance needs a justification, which is kept when the treatment changes", () => {
@@ -335,7 +314,7 @@ describe("register version", () => {
   const asset = assetFormToRequest(
     createAssetFormSchema(t).parse({ ...assetFormDefaults(), name: "Vault", ownerId: OWNER_ID })
   );
-  const risk = riskFormToRequest(createRiskFormSchema(t, TODAY).parse(riskForm()));
+  const risk = riskFormToRequest(createRiskFormSchema(t).parse(riskForm()));
   const evidence = evidenceFormToRequest(
     createEvidenceFormSchema(t, { requireStagedFiles: false }).parse({
       ...evidenceFormDefaults(),
@@ -359,7 +338,7 @@ describe("register version", () => {
       ownerId: OWNER_ID,
     });
     expect(assetFormToUpdateRequest(values, 0)).toEqual({ ...asset, version: 0 });
-    expect(riskFormToUpdateRequest(createRiskFormSchema(t, TODAY).parse(riskForm()), 0)).toEqual({
+    expect(riskFormToUpdateRequest(createRiskFormSchema(t).parse(riskForm()), 0)).toEqual({
       ...risk,
       controlIds: [],
       vulnerabilityIds: [],

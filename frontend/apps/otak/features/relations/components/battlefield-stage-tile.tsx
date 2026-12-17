@@ -29,7 +29,8 @@ interface BattlefieldStageTileProps {
 
 /**
  * A stage at a glance: its count and expected value, and for an open stage its
- * share of the pipeline. A tile is a button that opens the stage's drawer,
+ * share of the pipeline and how many of its leads went quiet or have no owner.
+ * A tile is a button that opens the stage's drawer,
  * named in full for a screen reader. A stage without relations keeps its tile,
  * muted, so the pipeline always shows every stage in the same place.
  */
@@ -52,12 +53,19 @@ export function BattlefieldStageTile({
     winRate === null || winRate === undefined
       ? null
       : t("battlefield.winRate", { rate: format.number(winRate, { style: "percent" }) });
+  // Only an open stage has leads that need a push; a zero says nothing, so it is left out.
+  const signalTexts = isOpenStage
+    ? [
+        summary.quiet > 0 ? t("battlefield.quietCount", { count: summary.quiet }) : null,
+        summary.unowned > 0 ? t("battlefield.unownedCount", { count: summary.unowned }) : null,
+      ].filter((text) => text !== null)
+    : [];
 
   return (
     <button
       type="button"
       aria-haspopup="dialog"
-      aria-label={
+      aria-label={[
         rateText === null
           ? t("battlefield.tileLabel", { stage: stageName, count: countText, value })
           : t("battlefield.tileLabelWithRate", {
@@ -65,12 +73,13 @@ export function BattlefieldStageTile({
               count: countText,
               value,
               rate: rateText,
-            })
-      }
+            }),
+        ...signalTexts,
+      ].join(", ")}
       onClick={() => onOpen(summary.stage)}
       className={cn(
         "bg-card focus-visible:ring-ring flex min-w-0 flex-col rounded-xl border text-left shadow-xs transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:outline-none",
-        isOpenStage ? "h-30 gap-1 p-3" : "h-14 justify-center px-3 py-2",
+        isOpenStage ? "h-34 gap-1 p-3" : "h-14 justify-center px-3 py-2",
         summary.count === 0 && "text-muted-foreground bg-muted/50 shadow-none"
       )}
     >
@@ -84,6 +93,9 @@ export function BattlefieldStageTile({
         <>
           <span className="text-2xl font-semibold tabular-nums">{summary.count}</span>
           <span className="text-muted-foreground truncate text-xs tabular-nums">{value}</span>
+          <span className="text-warning-text h-4 truncate text-xs tabular-nums">
+            {signalTexts.join(" · ")}
+          </span>
           <span className="bg-muted mt-auto h-1.5 w-full overflow-hidden rounded-full">
             <span
               className="bg-primary block h-full rounded-full"

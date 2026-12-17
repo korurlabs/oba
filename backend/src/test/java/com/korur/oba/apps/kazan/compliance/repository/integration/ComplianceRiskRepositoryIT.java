@@ -15,6 +15,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -611,7 +612,7 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
                     riskRepository.saveAndFlush(ComplianceRisk.builder().organizationId(organizationId).number(1)
                             .key("KRSK-1").title("Risk").ownerId(RISK_OWNER_ID).likelihood(2).impact(2)
                             .treatment(ComplianceRiskTreatment.REDUCTION).status(ComplianceRiskStatus.OPEN)
-                            .approval(ComplianceRiskApproval.APPROVED).approvedBy("CEO").build())));
+                            .approval(ComplianceRiskApproval.APPROVED).approvedById(RISK_OWNER_ID).build())));
         }
 
         @Test
@@ -946,16 +947,33 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
         }
 
         @Test
-        @DisplayName("A risk in review with an approval date but no approvers is refused by the database")
-        void inReviewWithDateOnly_isRefused() {
+        @DisplayName("A risk in review with an approver but no approval day is refused by the database")
+        void inReviewWithApproverOnly_isRefused() {
             // Arrange: the organization exists (see setUp).
 
-            // Act and Assert: saving a risk in review with half an approval is refused.
+            // Act and Assert: saving a risk in review with an approver and no day is refused.
             assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
                     riskRepository.saveAndFlush(ComplianceRisk.builder().organizationId(organizationId).number(1)
                             .key("KRSK-1").title("Risk").ownerId(RISK_OWNER_ID).likelihood(2).impact(2)
                             .treatment(ComplianceRiskTreatment.REDUCTION).status(ComplianceRiskStatus.OPEN)
-                            .approval(ComplianceRiskApproval.IN_REVIEW).approvedOn(TODAY).build())));
+                            .approval(ComplianceRiskApproval.IN_REVIEW).approvedById(RISK_OWNER_ID).build())));
+        }
+
+        @Test
+        @DisplayName("A risk in review keeps the day of an approval from before owners approved risks without an approver")
+        void inReviewWithLegacyDateOnly_isStored() {
+            // Arrange: the organization exists (see setUp).
+
+            // Act: a risk in review with only the day of its old approval is saved.
+            ComplianceRisk storedRisk = inTransaction(() ->
+                    riskRepository.saveAndFlush(ComplianceRisk.builder().organizationId(organizationId).number(1)
+                            .key("KRSK-1").title("Risk").ownerId(RISK_OWNER_ID).likelihood(2).impact(2)
+                            .treatment(ComplianceRiskTreatment.REDUCTION).status(ComplianceRiskStatus.OPEN)
+                            .approval(ComplianceRiskApproval.IN_REVIEW).approvedOn(TODAY).build()));
+
+            // Assert: the risk is stored with the day and no approver.
+            assertEquals(TODAY, storedRisk.getApprovedOn());
+            assertNull(storedRisk.getApprovedById());
         }
     }
 }
