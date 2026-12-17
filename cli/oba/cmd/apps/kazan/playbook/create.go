@@ -66,7 +66,7 @@ func runCreate(cmd *cobra.Command, title, desc string, runbooks runbookFlags, co
 	if err != nil {
 		return err
 	}
-	// The controls resolve first, so that a control name is refused before any call.
+	// The controls resolve first, so that a refused control stops the command before anything is written.
 	controlIDs, err := controls.resolve(c)
 	if err != nil {
 		return err

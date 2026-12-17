@@ -103,7 +103,7 @@ func runUpdate(cmd *cobra.Command, arg string, in updateInput) error {
 	if err != nil {
 		return err
 	}
-	// The controls resolve first, so that a control name is refused before any call.
+	// The controls resolve first, so that a refused control stops the command before anything is written.
 	var controlIDs []string
 	if in.controls.sets() {
 		if controlIDs, err = in.controls.resolve(c); err != nil {
