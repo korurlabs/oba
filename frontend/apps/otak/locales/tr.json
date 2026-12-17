@@ -566,11 +566,8 @@
       "relation": "İlişki",
       "legalEntity": "Tüzel kişi",
       "type": "Tür",
-      "language": "Dil",
       "updatedAt": "Düzenlendi",
-      "snapshotCount": "Gönderilen kopyalar",
-      "actions": "İşlemler",
-      "fileSize": "Boyut"
+      "actions": "İşlemler"
     },
     "filters": {
       "searchLabel": "Belgelerde ara",

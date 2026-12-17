@@ -566,11 +566,8 @@
       "relation": "Relatie",
       "legalEntity": "Rechtspersoon",
       "type": "Type",
-      "language": "Taal",
       "updatedAt": "Bewerkt",
-      "snapshotCount": "Verstuurde kopieën",
-      "actions": "Acties",
-      "fileSize": "Grootte"
+      "actions": "Acties"
     },
     "filters": {
       "searchLabel": "Documenten zoeken",

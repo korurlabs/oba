@@ -53,8 +53,10 @@ const query = (state: Query) => ({
 
 mock.module("@oba/shared/libs/i18n/navigation", () => ({
   ...actualNavigation,
-  Link: ({ href, children }: { href: string; children: ReactNode }) => (
-    <a href={href}>{children}</a>
+  Link: ({ href, title, children }: { href: string; title?: string; children: ReactNode }) => (
+    <a href={href} title={title}>
+      {children}
+    </a>
   ),
   useRouter: () => ({ push: (href: string) => pushed.push(href), replace: () => undefined }),
 }));
@@ -282,6 +284,41 @@ describe("DocumentsView", () => {
     expect(screen.byAttribute("aria-label", tr.folders.breadcrumb)).toHaveLength(0);
   });
 
+  test("the table shows the name, owner, type and last change, and leaves language, size and copies sent to the page", async () => {
+    documents = { data: { data: [OFFER, IMPORTED_FILE] }, isError: false, error: null };
+    const screen = await render();
+
+    const headers = screen.byTag("th").map((header) => header.text.trim());
+    expect(headers).toEqual([
+      tr.columns.title,
+      tr.columns.relation,
+      tr.columns.legalEntity,
+      tr.columns.type,
+      tr.columns.updatedAt,
+      tr.columns.actions,
+    ]);
+    expect(headers).not.toContain("Language");
+    expect(headers).not.toContain("Size");
+    expect(headers).not.toContain("Sent copies");
+    // The offer was sent four times and is in English; the file is 47.1 KB.
+    expect(rowTexts(screen)[1]).not.toContain("4");
+    expect(rowTexts(screen)[1]).not.toContain("English");
+    expect(rowTexts(screen)[2]).not.toContain("47.1 KB");
+  });
+
+  test("a name and a folder's contents keep their full text on hover, and the last change its exact time", async () => {
+    documents = { data: { data: [OFFER, IMPORTED_FILE] }, isError: false, error: null };
+    const screen = await render();
+
+    expect(screen.byAttribute("title", "Sales")).toHaveLength(1);
+    expect(screen.byAttribute("title", "1 folder, 3 documents")).toHaveLength(1);
+    expect(screen.byAttribute("title", "Offer 2026")).toHaveLength(1);
+    expect(screen.byAttribute("title", "Prijslijst.xlsx")).toHaveLength(1);
+    expect(
+      screen.byAttribute("title", "Dec 1, 2026, 09:00 by Merthan Tukus").length
+    ).toBeGreaterThan(0);
+  });
+
   test("the root offers an upload beside New, under the library's subtitle", async () => {
     const screen = await render();
 
@@ -349,13 +386,12 @@ describe("DocumentsView", () => {
     expect(rowTexts(screen)[1]).toContain(tr.folders.actions.moveToFolder);
   });
 
-  test("a stored file shows its size and blank owner columns, and a click downloads it", async () => {
+  test("a stored file shows blank owner columns, and a click downloads it", async () => {
     documents = { data: { data: [OFFER, IMPORTED_FILE] }, isError: false, error: null };
     const screen = await render();
 
     const fileRow = rowTexts(screen)[2];
     expect(fileRow).toContain("Prijslijst.xlsx");
-    expect(fileRow).toContain("47.1 KB");
     expect(fileRow).not.toContain(tr.noRelation);
     expect(fileRow).toContain(tr.folders.actions.openDetails);
     expect(rowTexts(screen)[1]).not.toContain(tr.folders.actions.openDetails);

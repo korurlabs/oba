@@ -566,11 +566,8 @@
       "relation": "Relation",
       "legalEntity": "Legal entity",
       "type": "Type",
-      "language": "Language",
       "updatedAt": "Edited",
-      "snapshotCount": "Sent copies",
-      "actions": "Actions",
-      "fileSize": "Size"
+      "actions": "Actions"
     },
     "filters": {
       "searchLabel": "Search documents",
