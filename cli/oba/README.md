@@ -457,10 +457,15 @@ oba otak outreach create --relation <relationId> --contact <contactId> --type ma
 oba otak outreach create --relation <relationId> --contact <contactId> --type mail --title "Follow-up" \
   --mail-file followup.md --lang nl
 oba otak outreach create --relation <relationId> --contact <contactId> --type call --title "Intro call"
+oba otak outreach create --relation <relationId> --contact <contactId> --type call --title "Dry run" --test
 oba otak outreach send <outreachId> --sender sales@example.com
 oba otak outreach complete <outreachId>
 oba otak outreach list --relation <relationId> --status draft
 oba otak outreach list --campaign <campaignId>
+oba otak outreach list --purpose real
+oba otak outreach list --search test
+oba otak outreach mark <outreachId> <outreachId> --test
+oba otak outreach mark <outreachId> --real
 ```
 
 `outreach create` stores one DRAFT reach-out to one contact of a relation in `POST /otak/outreaches`; nothing is sent. `--relation`, `--contact`, `--title` and `--type` are required. `--type` is the channel: `mail`, `whatsapp` or `call`, case ignored. It prints `Created outreach <id> (<title>, <TYPE>, DRAFT)`, and for a MAIL also `Mail <mailId>: <subject>`.
@@ -469,6 +474,7 @@ oba otak outreach list --campaign <campaignId>
 - `--signature <documentTemplateId>`, MAIL only, is sent as `signatureTemplateId`: the send puts that signature between the body and the footer, read at send time. It must be a SIGNATURE document template with its HTML (`OTK_VAL_018` otherwise) in the mail's language, that of `--lang` or of the `--template` mail template (`OTK_VAL_019` otherwise); `oba document template list --type signature --language <lang>` lists them. One of another organization answers `DOC_NOT_001`.
 - A WHATSAPP or CALL happens outside Oba and takes none of `--template`, `--mail-file`, `--lang`, `--attach` and `--signature`; given ones are named and refused before any call.
 - `--campaign <id>`, on any channel, links the outreach to a campaign (`campaignId`); one of another organization answers `OTK_NOT_012`.
+- `--test`, on any channel, stores the outreach as a test (`purpose` `TEST`), so that `oba otak outreach list --purpose real` leaves it out; without it the API stores it as REAL. `outreach mark` changes it later.
 
 `outreach send <outreachId> --sender <mailSenderId|mailAddress>` sends the mail of a DRAFT or FAILED MAIL outreach, with its attachments, to the contact's mail address. It reads the outreach (`GET /otak/outreaches/{id}`) and resolves the sender as `mail-sender delete` does, asks `Send outreach "<title>" to <contact> from <mailAddress>?` (a sent mail cannot be recalled), then sends `POST /otak/outreaches/{id}/send` with `{"mailSenderId":"<id>"}` and prints `Sent outreach <id> (<title>, MAIL, SENT to <sentTo> from <mailSenderAddress>)`. With `--json` it prints the outreach the send returned.
 
@@ -478,7 +484,13 @@ oba otak outreach list --campaign <campaignId>
 
 `outreach complete <outreachId>` records a DRAFT WHATSAPP or CALL as done with `POST /otak/outreaches/{id}/complete`: it becomes SENT, now, to the contact's phone, and the command prints `Recorded outreach <id> as done (<title>, <TYPE>, SENT to <phone>)`. The API refuses a MAIL with `OTK_VAL_014`, an outreach already done with `OTK_STA_011` and a contact without a phone with `OTK_VAL_015`.
 
-`outreach list` prints `TITLE  TYPE  STATUS  CONTACT  SENT TO  SENT AT  SENDER  ID`, newest first, every page; `--relation`, `--status` (DRAFT, SENT, FAILED) and `--campaign` narrow it. SENT TO is the mail address of a MAIL and the phone of a WHATSAPP or CALL.
+`outreach list` prints `TITLE  TYPE  STATUS  PURPOSE  CONTACT  SENT TO  SENT AT  SENDER  ID`, newest first, every page; `--relation`, `--status` (DRAFT, SENT, FAILED), `--campaign` and `--purpose` (`real` or `test`, case ignored) narrow it, and `--search <text>` finds outreaches by text, as the API's search does. An unknown purpose is refused with `unknown outreach purpose "<value>"; use real or test` before any call. SENT TO is the mail address of a MAIL and the phone of a WHATSAPP or CALL.
+
+`outreach mark <outreachId>... --test|--real` marks one or more outreaches as a test or as a real reach-out, in any status (DRAFT, SENT and FAILED alike), with `PUT /otak/outreaches/{id}/purpose` and `{"purpose":"TEST"}` or `{"purpose":"REAL"}`. Only the purpose changes: a SENT outreach keeps its title, contact and mail. Exactly one of `--test` and `--real` is required.
+
+- The outreaches are marked in the order given, each printing `Marked outreach <id> (<title>) as <PURPOSE>`, and the run stops at the first error (`failed to mark outreach <id>: ...`); the ones before it stay marked. An empty id is refused with `an outreach id is empty` before any call.
+- With `--json` it prints the array of the outreaches marked, also those marked before a failure.
+- Marking needs the ADMIN role (an admin or owner of the organization); a member gets 403 (exit 3).
 
 ## Otak attachments
 
