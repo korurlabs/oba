@@ -20,12 +20,14 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskConstant;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskExceptionLogConstant;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskApprovalCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskReviewCreateRequest;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskReviewOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -320,6 +322,54 @@ public class ComplianceRiskValidator {
     }
 
     /**
+     * Checks that the caller may approve the risk now, and returns the day of the approval.
+     *
+     * Step 1 - Check the version:
+     * The owner approves the assessment they read, so a risk changed since is refused with 409 (KAZ_STA_033).
+     *
+     * Step 2 - Check that the caller owns the risk:
+     * ISO/IEC 27000 defines the risk owner as the person accountable for the risk and with the authority to manage
+     * it, and 6.1.3 f) of ISO/IEC 27001 asks for that owner's approval, so any other member, an administrator
+     * included, is refused with 403 (KAZ_SEC_015). The owner approving is the control itself, not a self-approval.
+     *
+     * Step 3 - Check the owner's independence:
+     * An internal auditor stays impartial towards the risks the audit covers, so an owner who became one since the
+     * risk was assigned approves nothing until the risk is reassigned (KAZ_VAL_102).
+     *
+     * Step 4 - Check the next review day:
+     * The approval is the reassessment of today on the business calendar, so the next review lies after today and at
+     * most 24 months after it (KAZ_VAL_098), as for a recorded review.
+     *
+     * @docType GUIDE
+     * @author Merthan Tukus
+     * @since 2026-12-17
+     * @updated 2026-12-17
+     * @param organizationId the organization of the request
+     * @param risk the loaded risk
+     * @param request the approval
+     * @param approver the member who approves
+     * @return today on the business calendar, the day of the approval
+     * @throws ConflictException with {@link ExceptionDomainKazanError#STA_COMPLIANCE_RISK_VERSION_OUTDATED} if the
+     *         risk changed since the client read it
+     * @throws ForbiddenException with {@link ExceptionDomainKazanError#SEC_COMPLIANCE_RISK_NOT_OWNER} if the caller
+     *         does not own the risk
+     * @throws ValidationException if the owner is an internal auditor or the next review is out of range
+     */
+    public LocalDate ensureApprovalIsValid(UUID organizationId, ComplianceRisk risk,
+                                           ComplianceRiskApprovalCreateRequest request, User approver) {
+        // 1. Refuse an approval based on an older version of the risk.
+        ensureVersion(organizationId, risk, request.version());
+        // 2. Refuse every member but the risk owner.
+        ensureApproverOwnsTheRisk(risk, approver);
+        // 3. Refuse an owner who is an internal auditor.
+        ensureOwnerIsNotInternalAuditor(organizationId, risk.getOwnerId());
+        // 4. Refuse a next review that is not after today or lies too far after it.
+        LocalDate today = businessCalendar.today();
+        ensureNextReviewIsPlannedInRange(risk, today, request.nextReviewOn());
+        return today;
+    }
+
+    /**
      * Purpose:
      * Ensures a review an admin records only reassesses the risk: its outcome is CHANGED or NO_CHANGE.
      *
@@ -348,6 +398,34 @@ public class ComplianceRiskValidator {
                 ComplianceRiskExceptionLogConstant.REVIEW_OUTCOME_RESERVED_FOR_OWNER, risk.getId(), outcome);
         throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_REVIEW_OUTCOME_RESERVED_FOR_OWNER,
                 Map.of(ComplianceRiskConstant.FIELD_OUTCOME, outcome));
+    }
+
+    /**
+     * Purpose:
+     * Refuses an approval by any member but the risk owner.
+     *
+     * Bigger picture:
+     * Only the owner, accountable for the risk, approves its treatment plan and accepts its residual risk; the error
+     * values name only the risk, never its owner, so the answer reveals nothing the caller could not read.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-17
+     * @updated 2026-12-17
+     * @param risk the risk to approve
+     * @param approver the member who approves
+     * @throws ForbiddenException with {@link ExceptionDomainKazanError#SEC_COMPLIANCE_RISK_NOT_OWNER} if the approver
+     *         does not own the risk
+     */
+    private void ensureApproverOwnsTheRisk(ComplianceRisk risk, User approver) {
+        // The owner of the risk may approve it.
+        if (approver.getId().equals(risk.getOwnerId())) {
+            return;
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceRiskExceptionLogConstant.APPROVER_NOT_OWNER,
+                risk.getId(), approver.getId(), risk.getOwnerId());
+        throw new ForbiddenException(ExceptionDomainKazanError.SEC_COMPLIANCE_RISK_NOT_OWNER,
+                Map.of(ComplianceRiskConstant.FIELD_RISK_ID, risk.getId().toString()));
     }
 
     /**
