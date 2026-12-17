@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import type { PipelineStage, RelationListItem } from "../schemas";
-import { openPipeline, summarizeStages, winRate } from "./battlefield-overview";
+import {
+  daysSinceUpdate,
+  filterByOwner,
+  openPipeline,
+  signalRelations,
+  summarizeStages,
+  winRate,
+} from "./battlefield-overview";
 
 const NOW = new Date("2026-12-17T12:00:00Z");
 
@@ -184,5 +191,100 @@ describe("winRate", () => {
     );
 
     expect(winRate(summaries)).toBe(0.75);
+  });
+});
+
+function ids(relations: readonly RelationListItem[]): string[] {
+  return relations.map((relation) => relation.id);
+}
+
+describe("signalRelations", () => {
+  /** The deals closest to money come first; one nobody priced cannot be ranked, so it goes last. */
+  test("hot lists warm and proposal leads by value, the unpriced last", () => {
+    const hot = signalRelations(
+      [
+        lead("1", "WARM"),
+        lead("2", "PROPOSAL", { expectedValue: 100 }),
+        lead("3", "WARM", { expectedValue: 900 }),
+        lead("4", "CONTACTED", { expectedValue: 5000 }),
+        customer("5", "CLOSED", { expectedValue: 9000 }),
+      ],
+      "hot",
+      NOW
+    );
+
+    expect(ids(hot)).toEqual(["3", "2", "1"]);
+  });
+
+  /** The lead going coldest is pushed first, and the 14-day boundary matches the tile count. */
+  test("quiet lists leads untouched for 14 days or more, oldest first", () => {
+    const quiet = signalRelations(
+      [
+        lead("1", "NEW", { updatedAt: "2026-12-03T13:00:00Z" }),
+        lead("2", "NEW", { updatedAt: "2026-12-03T12:00:00Z" }),
+        lead("3", "WARM", { updatedAt: "2026-10-01T12:00:00Z" }),
+        lead("4", "QUALIFIED", { updatedAt: "2026-11-20T12:00:00Z" }),
+      ],
+      "quiet",
+      NOW
+    );
+
+    expect(ids(quiet)).toEqual(["3", "4", "2"]);
+  });
+
+  /** An unowned deal with the most money at stake is claimed first. */
+  test("unowned lists leads without an owner by value, the unpriced last", () => {
+    const unowned = signalRelations(
+      [
+        lead("1", "NEW", { owner: null }),
+        lead("2", "WARM", { owner: null, expectedValue: 50 }),
+        lead("3", "PROPOSAL", { owner: null, expectedValue: 700 }),
+        lead("4", "WARM", { expectedValue: 9000 }),
+      ],
+      "unowned",
+      NOW
+    );
+
+    expect(ids(unowned)).toEqual(["3", "2", "1"]);
+  });
+
+  /** Customers and leads nobody works any more need no push. */
+  test("quiet and unowned ignore customers and lost or parked leads", () => {
+    const old = { owner: null, updatedAt: "2026-01-01T00:00:00Z", expectedValue: 10 };
+    const relations = [
+      customer("1", "CLOSED", old),
+      customer("2", "DIRECT", old),
+      lead("3", "LOST", old),
+      lead("4", "PARKED", old),
+      lead("5", "NEW", old),
+    ];
+
+    expect(ids(signalRelations(relations, "quiet", NOW))).toEqual(["5"]);
+    expect(ids(signalRelations(relations, "unowned", NOW))).toEqual(["5"]);
+    expect(ids(signalRelations(relations, "hot", NOW))).toEqual([]);
+  });
+});
+
+describe("filterByOwner", () => {
+  const relations = [
+    lead("1", "NEW"),
+    lead("2", "NEW", { owner: { id: "user-2", name: "Bob" } }),
+    lead("3", "NEW", { owner: null }),
+  ];
+
+  /** One salesperson's deals, nobody's deals, or everyone's. */
+  test("keeps one owner's relations, the unowned for none, and all for null", () => {
+    expect(ids(filterByOwner(relations, "user-2"))).toEqual(["2"]);
+    expect(ids(filterByOwner(relations, "none"))).toEqual(["3"]);
+    expect(ids(filterByOwner(relations, null))).toEqual(["1", "2", "3"]);
+    expect(ids(filterByOwner(relations, "user-9"))).toEqual([]);
+  });
+});
+
+describe("daysSinceUpdate", () => {
+  /** The age label counts whole days, so 13 days and 23 hours still reads 13 days. */
+  test("counts whole days since the last change", () => {
+    expect(daysSinceUpdate(lead("1", "NEW", { updatedAt: "2026-12-03T13:00:00Z" }), NOW)).toBe(13);
+    expect(daysSinceUpdate(lead("1", "NEW", { updatedAt: "2026-12-03T12:00:00Z" }), NOW)).toBe(14);
   });
 });

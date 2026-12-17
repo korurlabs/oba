@@ -563,6 +563,7 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
                 Map.entry("ComplianceRiskController#createRisk", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceRiskController#updateRisk", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceRiskController#reviewRisk", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceRiskController#approveRisk", OrganizationMemberRole.MEMBER),
                 Map.entry("ComplianceRiskController#deleteRisk", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceEvidenceController#listEvidence", OrganizationMemberRole.MEMBER),
                 Map.entry("ComplianceEvidenceController#getEvidence", OrganizationMemberRole.MEMBER),
