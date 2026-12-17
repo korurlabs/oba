@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { useOrganizationId } from "@/hooks/use-organization-id";
 import {
+  changeOutreachPurpose,
   completeOutreach,
   createOutreach,
   deleteOutreach,
@@ -14,7 +15,12 @@ import {
   updateOutreach,
 } from "../api";
 import { outreachErrorText } from "../lib/outreach-error";
-import type { OutreachQueryRequest, OutreachRequest, OutreachUpdateRequest } from "../schemas";
+import type {
+  OutreachPurpose,
+  OutreachQueryRequest,
+  OutreachRequest,
+  OutreachUpdateRequest,
+} from "../schemas";
 import { OUTREACH_KEYS } from "./query-keys";
 
 export { OUTREACH_KEYS };
@@ -126,6 +132,24 @@ export function useCompleteOutreach() {
     },
     onError: (error: unknown) => {
       toast.error(outreachErrorText(error, t, "toast.completeError"));
+    },
+  });
+}
+
+/** Marks an outreach as real or test, in every status. */
+export function useChangeOutreachPurpose() {
+  const invalidate = useInvalidateOutreaches();
+  const t = useTranslations("outreaches");
+
+  return useMutation({
+    mutationFn: ({ outreachId, purpose }: { outreachId: string; purpose: OutreachPurpose }) =>
+      changeOutreachPurpose(outreachId, { purpose }),
+    onSuccess: (_result, { purpose }) => {
+      toast.success(t("toast.purposeChanged", { purpose: t(`purposes.${purpose}`) }));
+      invalidate();
+    },
+    onError: (error: unknown) => {
+      toast.error(outreachErrorText(error, t, "toast.purposeError"));
     },
   });
 }

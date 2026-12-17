@@ -20,6 +20,7 @@ import {
   DialogTrigger,
 } from "@oba/ui/sky/dialog";
 import { Field, Input, NativeSelect, Textarea } from "@oba/ui/sky/field";
+import { Checkbox } from "@oba/ui/components/checkbox";
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { FilterLabel } from "@oba/ui/sky/filter-label";
 import { useSearchClearLabel } from "@/components/list-labels";
@@ -52,7 +53,7 @@ import {
   type ReachOutSelection,
   type ReachOutStep,
 } from "../lib/reach-out";
-import { OUTREACH_LIMITS, OutreachType, OutreachTypeSchema } from "../schemas";
+import { OUTREACH_LIMITS, OutreachPurpose, OutreachType, OutreachTypeSchema } from "../schemas";
 
 /** The id of the Contacts card heading on the relation page, which the empty state points to. */
 const CONTACTS_SECTION_ID = "contacts";
@@ -183,6 +184,8 @@ function ReachOutSteps({
   const [campaignError, setCampaignError] = useState<string | null>(null);
   const [signatureError, setSignatureError] = useState<string | null>(null);
   const campaigns = useCampaignOptions();
+  const isTestId = useId();
+  const isTestHintId = useId();
   const select = (change: Partial<ReachOutSelection>) =>
     setSelection((current) => ({ ...current, ...change }));
 
@@ -371,6 +374,28 @@ function ReachOutSteps({
                 ))}
               </NativeSelect>
             </Field>
+            <div className="flex items-start gap-2">
+              <Checkbox
+                id={isTestId}
+                className="mt-0.5"
+                checked={selection.purpose === OutreachPurpose.TEST}
+                disabled={isPending}
+                aria-describedby={isTestHintId}
+                onCheckedChange={(checked) =>
+                  select({
+                    purpose: checked === true ? OutreachPurpose.TEST : OutreachPurpose.REAL,
+                  })
+                }
+              />
+              <div className="flex flex-col gap-0.5">
+                <label htmlFor={isTestId} className="text-sm font-medium">
+                  {tForm("isTest")}
+                </label>
+                <p id={isTestHintId} className="text-muted-foreground text-xs">
+                  {tForm("isTestHint")}
+                </p>
+              </div>
+            </div>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
               <dt className="text-muted-foreground">{t("summary.channel")}</dt>
               <dd>{tOutreaches(`types.${selection.type}`)}</dd>

@@ -1027,6 +1027,8 @@
     "edit": "Edit {title}",
     "send": "Send {title}",
     "delete": "Delete {title}",
+    "markTest": "Mark {title} as test",
+    "markReal": "Mark {title} as real",
     "deleteTitle": "Delete outreach",
     "deleteConfirm": "Delete {title} with its mail and the mail's attachments? This cannot be undone.",
     "deleteAction": "Delete",
@@ -1034,10 +1036,15 @@
     "contactDeleted": "Deleted contact",
     "notSent": "Not sent",
     "noSender": "None",
+    "testBadge": "Test",
     "statuses": {
       "DRAFT": "Draft",
       "SENT": "Sent",
       "FAILED": "Failed"
+    },
+    "purposes": {
+      "REAL": "Real",
+      "TEST": "Test"
     },
     "types": {
       "MAIL": "Mail",
@@ -1067,7 +1074,8 @@
       "sendersLoadError": "The senders could not be loaded.",
       "clear": "Clear filters",
       "campaignLabel": "Campaign",
-      "campaignsLoadError": "The campaigns could not be loaded."
+      "campaignsLoadError": "The campaigns could not be loaded.",
+      "purposeLabel": "Purpose"
     },
     "pagination": {
       "label": "Pages",
@@ -1104,7 +1112,9 @@
       "signaturePlaceholder": "No signature",
       "signatureHint": "Placed under the mail. Only signatures in the mail's language are listed.",
       "signaturesLoadError": "The signatures could not be loaded.",
-      "signatureUnavailable": "Signature (unavailable)"
+      "signatureUnavailable": "Signature (unavailable)",
+      "isTest": "This is a test",
+      "isTestHint": "Test outreaches can be filtered out of the list"
     },
     "attachments": {
       "filesLegend": "Attach files",
@@ -1120,7 +1130,9 @@
       "sendError": "The outreach could not be sent",
       "completed": "Outreach marked as done",
       "completeError": "The outreach could not be marked as done",
-      "attachmentsUploadError": "The outreach was saved, but its attachments could not be uploaded. Add them on the outreach."
+      "attachmentsUploadError": "The outreach was saved, but its attachments could not be uploaded. Add them on the outreach.",
+      "purposeChanged": "Outreach marked as {purpose}",
+      "purposeError": "The outreach could not be marked"
     },
     "errors": {
       "relationNotFound": "This relation no longer exists.",

@@ -1027,6 +1027,8 @@
     "edit": "{title} düzenle",
     "send": "{title} gönder",
     "delete": "{title} sil",
+    "markTest": "{title} erişimini test olarak işaretle",
+    "markReal": "{title} erişimini gerçek olarak işaretle",
     "deleteTitle": "Erişimi sil",
     "deleteConfirm": "{title}, e-postası ve e-postanın ekleri silinsin mi? Bu işlem geri alınamaz.",
     "deleteAction": "Sil",
@@ -1034,10 +1036,15 @@
     "contactDeleted": "Silinmiş kişi",
     "notSent": "Gönderilmedi",
     "noSender": "Yok",
+    "testBadge": "Test",
     "statuses": {
       "DRAFT": "Taslak",
       "SENT": "Gönderildi",
       "FAILED": "Başarısız"
+    },
+    "purposes": {
+      "REAL": "Gerçek",
+      "TEST": "Test"
     },
     "types": {
       "MAIL": "E-posta",
@@ -1067,7 +1074,8 @@
       "sendersLoadError": "Gönderenler yüklenemedi.",
       "clear": "Filtreleri temizle",
       "campaignLabel": "Kampanya",
-      "campaignsLoadError": "Kampanyalar yüklenemedi."
+      "campaignsLoadError": "Kampanyalar yüklenemedi.",
+      "purposeLabel": "Amaç"
     },
     "pagination": {
       "label": "Sayfalar",
@@ -1104,7 +1112,9 @@
       "signaturePlaceholder": "İmza yok",
       "signatureHint": "E-postanın altına eklenir. Yalnızca e-postanın dilindeki imzalar listelenir.",
       "signaturesLoadError": "İmzalar yüklenemedi.",
-      "signatureUnavailable": "İmza (kullanılamıyor)"
+      "signatureUnavailable": "İmza (kullanılamıyor)",
+      "isTest": "Bu bir test",
+      "isTestHint": "Test erişimleri listeden filtrelenebilir"
     },
     "attachments": {
       "filesLegend": "Dosya ekle",
@@ -1120,7 +1130,9 @@
       "sendError": "Erişim gönderilemedi",
       "completed": "Erişim yapıldı olarak işaretlendi",
       "completeError": "Erişim yapıldı olarak işaretlenemedi",
-      "attachmentsUploadError": "Erişim kaydedildi, ancak ekleri yüklenemedi. Ekleri erişimin üzerinden ekle."
+      "attachmentsUploadError": "Erişim kaydedildi, ancak ekleri yüklenemedi. Ekleri erişimin üzerinden ekle.",
+      "purposeChanged": "Erişim {purpose} olarak işaretlendi",
+      "purposeError": "Erişim işaretlenemedi"
     },
     "errors": {
       "relationNotFound": "Bu ilişki artık mevcut değil.",
