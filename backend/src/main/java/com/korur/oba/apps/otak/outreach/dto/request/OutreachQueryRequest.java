@@ -15,6 +15,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.otak.outreach.constant.OutreachConstant;
+import com.korur.oba.apps.otak.outreach.enums.OutreachPurpose;
 import com.korur.oba.apps.otak.outreach.enums.OutreachStatus;
 import com.korur.oba.apps.otak.outreach.enums.OutreachType;
 import com.korur.oba.apps.otak.outreach.entity.Outreach;
@@ -53,6 +54,12 @@ public class OutreachQueryRequest extends QueryRequest {
      */
     @Schema(description = "Only outreaches with this status; null for every status", nullable = true, example = "DRAFT")
     private OutreachStatus status;
+
+    /**
+     * Only outreaches with this {@link OutreachPurpose}, real or test; null for every purpose.
+     */
+    @Schema(description = "Only outreaches with this purpose; null for every purpose", nullable = true, example = "REAL")
+    private OutreachPurpose purpose;
 
     /**
      * Only outreaches of this campaign; null for every campaign and for none.

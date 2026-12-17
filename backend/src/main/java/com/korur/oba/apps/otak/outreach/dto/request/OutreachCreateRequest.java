@@ -16,6 +16,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.otak.mail.dto.request.MailRequest;
 import com.korur.oba.apps.otak.outreach.constant.OutreachConstant;
+import com.korur.oba.apps.otak.outreach.enums.OutreachPurpose;
 import com.korur.oba.apps.otak.outreach.enums.OutreachType;
 
 /**
@@ -53,6 +54,8 @@ import com.korur.oba.apps.otak.outreach.enums.OutreachType;
  * @param signatureTemplateId the SIGNATURE document template of the organization the mail is sent
  *                       with, in the mail's language (the mail template's or the written mail's),
  *                       or null for none; always null for WHATSAPP and CALL
+ * @param purpose        whether the outreach is real or a test; null stores
+ *                       {@link OutreachPurpose#REAL}, so clients that do not send it keep working
  * @see com.korur.oba.apps.otak.outreach.service.impl.OutreachServiceImpl#create
  */
 @Schema(description = "Outreach create request; a MAIL outreach gives exactly one of mailTemplateId and mail, "
@@ -99,6 +102,10 @@ public record OutreachCreateRequest(
         @Schema(description = "SIGNATURE document template of the organization placed below the mail's body when "
                 + "it is sent; in the mail's language; null for no signature and for WHATSAPP and CALL", nullable = true,
                 example = "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a")
-        UUID signatureTemplateId
+        UUID signatureTemplateId,
+
+        @Schema(description = "Whether the outreach is a real reach-out or a test; null stores REAL",
+                nullable = true, example = "TEST")
+        OutreachPurpose purpose
 ) {
 }

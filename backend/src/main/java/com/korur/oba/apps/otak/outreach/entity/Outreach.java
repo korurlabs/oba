@@ -21,6 +21,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.otak.outreach.enums.OutreachPurpose;
 import com.korur.oba.apps.otak.outreach.enums.OutreachStatus;
 import com.korur.oba.apps.otak.outreach.enums.OutreachType;
 import com.korur.oba.dojo.entity.BaseEntity;
@@ -170,4 +171,15 @@ public class Outreach extends BaseEntity {
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "status", nullable = false, updatable = false)
     private OutreachStatus status;
+
+    /**
+     * Whether the outreach is a real reach-out or a test. Inserted from the create request
+     * ({@link OutreachPurpose#REAL} when it gives none) and never updated through the entity,
+     * so an edit never writes a stale purpose back. Stored as the PostgreSQL enum
+     * otak_outreach_purpose_enum.
+     */
+    @Enumerated(EnumType.STRING)
+    @JdbcType(PostgreSQLEnumJdbcType.class)
+    @Column(name = "purpose", nullable = false, updatable = false)
+    private OutreachPurpose purpose;
 }
