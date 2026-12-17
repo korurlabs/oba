@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type SyntheticEvent } from "react";
 import { useTranslations } from "next-intl";
 import { FolderInput, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@oba/ui/sky/button";
@@ -15,10 +15,12 @@ import { FolderDeleteDialog } from "./folder-delete-dialog";
 import { FolderFormDialog } from "./folder-form-dialog";
 import { FolderPickerDialog } from "./folder-picker-dialog";
 
+const stopAtActions = (event: SyntheticEvent) => event.stopPropagation();
+
 /**
  * The menu of a folder row. React passes events from the menu and the
  * dialog, though portalled, up to the row, so they stop here: a click on
- * them must not open the folder.
+ * them must not open the folder, and a press on them must not drag it.
  */
 export function FolderRowActions({ folder }: { folder: DocumentFolder }) {
   const t = useTranslations("documents");
@@ -27,7 +29,13 @@ export function FolderRowActions({ folder }: { folder: DocumentFolder }) {
   const [deleteOpen, setDeleteOpen] = useState(false);
 
   return (
-    <div className="flex justify-end" onClick={(event) => event.stopPropagation()}>
+    <div
+      className="flex justify-end"
+      onClick={stopAtActions}
+      onPointerDown={stopAtActions}
+      onMouseDown={stopAtActions}
+      onTouchStart={stopAtActions}
+    >
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button

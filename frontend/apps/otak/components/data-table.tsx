@@ -1,5 +1,6 @@
 "use client";
 
+import { Fragment, type ComponentProps, type ReactNode } from "react";
 import {
   flexRender,
   getCoreRowModel,
@@ -69,6 +70,12 @@ interface DataTableProps<T> {
   label: string;
   /** Marks the rows as stale while a newer page loads. */
   isFetching?: boolean;
+  /**
+   * Draws a body row in place of the plain one, such as a row that can be
+   * dragged. It renders a `TableRow` with the props it gets, which hold the
+   * cells, the click and the classes.
+   */
+  renderRow?: (row: T, props: ComponentProps<typeof TableRow>) => ReactNode;
 }
 
 /**
@@ -82,6 +89,7 @@ export function DataTable<T>({
   onRowClick,
   label,
   isFetching = false,
+  renderRow,
 }: DataTableProps<T>) {
   const table = useReactTable<T>({
     columns,
@@ -121,22 +129,25 @@ export function DataTable<T>({
           ))}
         </TableHeader>
         <TableBody className={cn(isFetching && "opacity-60")}>
-          {table.getRowModel().rows.map((row: Row<T>) => (
-            <TableRow
-              key={row.id}
-              onClick={onRowClick ? () => onRowClick(row.original) : undefined}
-              className={cn(onRowClick && "cursor-pointer")}
-            >
-              {row.getVisibleCells().map((cell: Cell<T, unknown>) => {
+          {table.getRowModel().rows.map((row: Row<T>) => {
+            const props: ComponentProps<typeof TableRow> = {
+              onClick: onRowClick ? () => onRowClick(row.original) : undefined,
+              className: cn(onRowClick && "cursor-pointer"),
+              children: row.getVisibleCells().map((cell: Cell<T, unknown>) => {
                 const align = columnMeta(cell.column.columnDef.meta).align ?? "left";
                 return (
                   <TableCell key={cell.id} className={cn("h-12 px-4", ALIGN_CLASS[align])}>
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}
                   </TableCell>
                 );
-              })}
-            </TableRow>
-          ))}
+              }),
+            };
+            return renderRow ? (
+              <Fragment key={row.id}>{renderRow(row.original, props)}</Fragment>
+            ) : (
+              <TableRow key={row.id} {...props} />
+            );
+          })}
         </TableBody>
       </Table>
     </div>
