@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { instantSchema } from "@oba/shared/lib/date-schemas";
+import { CiaLevelSchema, linkedControlSchema } from "@/features/compliance/schemas";
 
 // ── Limits (mirror the runbook request on the server) ──────────────
 
@@ -14,6 +15,8 @@ export const RUNBOOK_STEP_EXPECTED_OUTCOME_MAX_LENGTH = 1000;
 export const RUNBOOK_SEARCH_MAX_LENGTH = 255;
 /** The longest key filter the server takes. */
 export const RUNBOOK_KEY_MAX_LENGTH = 32;
+/** The most controls, and the most assets, one runbook links. */
+export const RUNBOOK_LINKS_MAX = 50;
 
 // ── Error Codes ─────────────────────────────────────────────────────
 
@@ -29,6 +32,10 @@ export const RUNBOOK_ERROR_CODES = {
   notAllowed: "ORG_SEC_003",
   /** A field broke a limit the form did not catch (422). */
   invalid: "GEN_VAL_001",
+  /** A linked control was deleted or belongs to another organization (422). */
+  controlNotFound: "KAZ_VAL_106",
+  /** A linked asset is retired, not in the inventory, or of another organization (422). */
+  assetNotLinkable: "KAZ_VAL_107",
 } as const;
 
 // ── Enum Schemas ────────────────────────────────────────────────────
@@ -50,14 +57,24 @@ export const runbookStepSchema = z.object({
   expectedOutcome: z.string().trim().min(1).max(RUNBOOK_STEP_EXPECTED_OUTCOME_MAX_LENGTH),
 });
 
-/** Body of create: the steps in the order they are worked. */
+/**
+ * Body of create: the steps in the order they are worked, and the controls
+ * the runbook implements and the assets it acts on. The server requires both
+ * lists, so an empty list is sent for none.
+ */
 export const runbookCreateRequestSchema = z.object({
   title: z.string().trim().min(1).max(RUNBOOK_TITLE_MAX_LENGTH),
   description: z.string().max(RUNBOOK_DESCRIPTION_MAX_LENGTH).nullable(),
   steps: z.array(runbookStepSchema).min(RUNBOOK_STEPS_MIN).max(RUNBOOK_STEPS_MAX),
+  controlIds: z.array(z.string().min(1)).max(RUNBOOK_LINKS_MAX),
+  assetIds: z.array(z.string().min(1)).max(RUNBOOK_LINKS_MAX),
 });
 
-/** Body of the full edit: create plus the version that was read. A null description clears it. */
+/**
+ * Body of the full edit: create plus the version that was read. A null
+ * description clears it, and the control and asset lists replace the stored
+ * links as a whole.
+ */
 export const runbookUpdateRequestSchema = runbookCreateRequestSchema.extend({
   version: z.number().int(),
 });
@@ -115,6 +132,8 @@ export const createRunbookFormSchema = (t: (key: string) => string) =>
       )
       .min(RUNBOOK_STEPS_MIN, t("errors.stepsRequired"))
       .max(RUNBOOK_STEPS_MAX, t("errors.stepsTooMany")),
+    controlIds: z.array(z.string()).max(RUNBOOK_LINKS_MAX, t("errors.controlsTooMany")),
+    assetIds: z.array(z.string()).max(RUNBOOK_LINKS_MAX, t("errors.assetsTooMany")),
   });
 
 // ── Response Schemas ────────────────────────────────────────────────
@@ -137,6 +156,15 @@ export const runbookListItemSchema = z.object({
   updatedAt: instantSchema,
 });
 
+/** An inventory asset the runbook acts on. */
+export const runbookAssetSchema = z.object({
+  id: z.string(),
+  key: z.string(),
+  name: z.string(),
+  /** Null while a level is unset, as on a discovered asset not yet reviewed. */
+  criticality: CiaLevelSchema.nullable(),
+});
+
 export const runbookSchema = z.object({
   id: z.string(),
   key: z.string(),
@@ -144,6 +172,10 @@ export const runbookSchema = z.object({
   title: z.string(),
   description: z.string().nullable(),
   steps: z.array(runbookStepResponseSchema),
+  /** The controls the runbook implements, by control number. */
+  controls: z.array(linkedControlSchema),
+  /** The inventory assets the runbook acts on, by asset number. */
+  assets: z.array(runbookAssetSchema),
   updatedById: z.string().nullable(),
   updatedByFirstName: z.string().nullable(),
   updatedByLastName: z.string().nullable(),
@@ -155,6 +187,7 @@ export const runbookSchema = z.object({
 // ── Inferred Types ──────────────────────────────────────────────────
 
 export type RunbookStep = z.infer<typeof runbookStepResponseSchema>;
+export type RunbookAsset = z.infer<typeof runbookAssetSchema>;
 export type RunbookCreateRequest = z.infer<typeof runbookCreateRequestSchema>;
 export type RunbookUpdateRequest = z.infer<typeof runbookUpdateRequestSchema>;
 export type RunbookListParams = z.infer<typeof runbookListParamsSchema>;

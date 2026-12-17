@@ -14,11 +14,18 @@ export function emptyRunbookStep(): RunbookFormStep {
 
 /**
  * Form values of the create dialog, which starts with one empty step since a
- * runbook needs at least one, or of the edit dialog for `runbook`.
+ * runbook needs at least one and with no links, or of the edit dialog for
+ * `runbook`, with its stored controls and assets selected so a save keeps them.
  */
 export function runbookFormDefaults(runbook?: Runbook): RunbookFormInput {
   if (!runbook) {
-    return { title: "", description: "", steps: [emptyRunbookStep()] };
+    return {
+      title: "",
+      description: "",
+      steps: [emptyRunbookStep()],
+      controlIds: [],
+      assetIds: [],
+    };
   }
   return {
     title: runbook.title,
@@ -29,13 +36,16 @@ export function runbookFormDefaults(runbook?: Runbook): RunbookFormInput {
       command: step.command ?? "",
       expectedOutcome: step.expectedOutcome,
     })),
+    controlIds: runbook.controls.map((control) => control.id),
+    assetIds: runbook.assets.map((asset) => asset.id),
   };
 }
 
 /**
  * The request body of validated form values. An empty description is sent as
  * null, which clears it, and an empty command as null, since the server
- * refuses a blank one.
+ * refuses a blank one. The control and asset lists are always sent, empty
+ * for none, since the server requires both and replaces the stored links.
  */
 export function runbookFormToRequest(values: RunbookFormValues): RunbookCreateRequest {
   return {
@@ -47,6 +57,8 @@ export function runbookFormToRequest(values: RunbookFormValues): RunbookCreateRe
       command: step.command === "" ? null : step.command,
       expectedOutcome: step.expectedOutcome,
     })),
+    controlIds: [...values.controlIds],
+    assetIds: [...values.assetIds],
   };
 }
 
