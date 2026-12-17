@@ -1,6 +1,7 @@
 package compliance
 
 import (
+	"encoding/json"
 	"errors"
 	"reflect"
 	"strings"
@@ -201,8 +202,8 @@ func TestValidateAssetImportGuardsAgainstDuplicates(t *testing.T) {
 	}
 }
 
-const riskHeader = "kalkan_id,title,category,owner,likelihood,impact,score,treatment,status,residual_level,approval," +
-	"approved_on,approved_by,acceptance_justification,assets,controls,description,treatment_plan\n"
+const riskHeader = "kalkan_id,title,category,owner,likelihood,impact,score,treatment,status,residual_level," +
+	"acceptance_justification,assets,controls,description,treatment_plan\n"
 
 func riskData() RiskImportData {
 	return RiskImportData{
@@ -231,15 +232,15 @@ func parseRisks(t *testing.T, body string) []RiskRow {
 
 func TestValidateRiskImportListsEveryBadRow(t *testing.T) {
 	rows := parseRisks(t, ""+
-		"R-01,No asset,Access,ciso@example.com,4,4,16,REDUCTION,OPEN,,DRAFT,,,,,KCTL-01,,\n"+
-		"R-02,Unknown asset,Access,ciso@example.com,4,4,16,REDUCTION,OPEN,,DRAFT,,,,BM-99,KCTL-01,,\n"+
-		"R-03,Bad control,Access,ciso@example.com,4,4,16,REDUCTION,OPEN,,DRAFT,,,,BM-03,KCTL-1;A.8.13,,\n"+
-		"R-04,Bad score,Access,ciso@example.com,4,4,15,REDUCTION,OPEN,,DRAFT,,,,BM-03,,,\n"+
-		"R-05,Approved without date,Access,ciso@example.com,2,2,4,REDUCTION,OPEN,,APPROVED,,Someone,,BM-03,,,\n"+
-		"R-06,Accepted without reason,Access,ciso@example.com,1,2,2,ACCEPTANCE,ACCEPTED,LOW,DRAFT,,,,BM-03,,,\n"+
-		"R-07,Out of range,Access,ciso@example.com,6,x,,REDUCTION,OPEN,,DRAFT,,,,BM-03,,,\n"+
-		"R-07,Repeated,Access,ciso@example.com,1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03,,,\n"+
-		"X,Bad id,Access,ciso@example.com,1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03,,,\n")
+		"R-01,No asset,Access,ciso@example.com,4,4,16,REDUCTION,OPEN,,,,KCTL-01,,\n"+
+		"R-02,Unknown asset,Access,ciso@example.com,4,4,16,REDUCTION,OPEN,,,BM-99,KCTL-01,,\n"+
+		"R-03,Bad control,Access,ciso@example.com,4,4,16,REDUCTION,OPEN,,,BM-03,KCTL-1;A.8.13,,\n"+
+		"R-04,Bad score,Access,ciso@example.com,4,4,15,REDUCTION,OPEN,,,BM-03,,,\n"+
+		"R-05,Bad status,Access,ciso@example.com,2,2,4,REDUCTION,DONE,,,BM-03,,,\n"+
+		"R-06,Accepted without reason,Access,ciso@example.com,1,2,2,ACCEPTANCE,ACCEPTED,LOW,,BM-03,,,\n"+
+		"R-07,Out of range,Access,ciso@example.com,6,x,,REDUCTION,OPEN,,,BM-03,,,\n"+
+		"R-07,Repeated,Access,ciso@example.com,1,1,1,REDUCTION,OPEN,,,BM-03,,,\n"+
+		"X,Bad id,Access,ciso@example.com,1,1,1,REDUCTION,OPEN,,,BM-03,,,\n")
 	_, err := ValidateRiskImport(rows, riskData())
 	var ie *ImportError
 	if !errors.As(err, &ie) {
@@ -250,7 +251,7 @@ func TestValidateRiskImportListsEveryBadRow(t *testing.T) {
 		`line 3: R-02: asset BM-99 is not imported: no asset has the note "Kalkan: BM-99" or the key BM-99; import the assets first`,
 		"line 4: R-03: control KCTL-1 not found in this organization; control A.8.13 not found in this organization",
 		"line 5: R-04: score 15 is not likelihood 4 × impact 4",
-		"line 6: R-05: an APPROVED risk needs approved_on and approved_by",
+		"line 6: R-05: invalid status",
 		"line 7: R-06: treatment ACCEPTANCE needs an acceptance_justification",
 		"line 8: R-07: impact must be a whole number from 1 to 5",
 		"line 9: R-07 is already on line 8",
@@ -271,9 +272,9 @@ func TestValidateRiskImportListsEveryBadRow(t *testing.T) {
 
 func TestValidateRiskImportPlansAndIsIdempotent(t *testing.T) {
 	rows := parseRisks(t, ""+
-		"R-02,Backups untested,Operations,ciso@example.com,3,5,15,REDUCTION,IN_TREATMENT,MEDIUM,APPROVED,2026-11-18,"+
-		"\"Merthan Tukus (CISO) and Berkhan Tukus (CEO)\",,BM-04,KCTL-03,\"Summary\n\nScenario\",\"| Action |\"\n"+
-		"R-01,Single source,Configuration,ciso@example.com,4,4,16,REDUCTION,CONTROLLED,MEDIUM,DRAFT,,,,BM-03;bm-04,KCTL-02;kctl-01,,\n")
+		"R-02,Backups untested,Operations,ciso@example.com,3,5,15,REDUCTION,IN_TREATMENT,MEDIUM,"+
+		",BM-04,KCTL-03,\"Summary\n\nScenario\",\"| Action |\"\n"+
+		"R-01,Single source,Configuration,ciso@example.com,4,4,16,REDUCTION,CONTROLLED,MEDIUM,,BM-03;bm-04,KCTL-02;kctl-01,,\n")
 	d := riskData()
 	plan, err := ValidateRiskImport(rows, d)
 	if err != nil {
@@ -292,7 +293,7 @@ func TestValidateRiskImportPlansAndIsIdempotent(t *testing.T) {
 		t.Errorf("first = %+v", first)
 	}
 	second := plan.Items[1].request
-	if second.ApprovedOn == nil || *second.ApprovedOn != "2026-11-18" || second.Description == nil ||
+	if second.Status != "IN_TREATMENT" || second.Description == nil ||
 		*second.Description != "Summary\n\nScenario\n\nKalkan: R-02" {
 		t.Errorf("second = %+v", second)
 	}
@@ -307,7 +308,8 @@ func TestValidateRiskImportPlansAndIsIdempotent(t *testing.T) {
 			Controls: []client.ComplianceItemControl{{ID: "c1", Key: "KCTL-01"}, {ID: "c2", Key: "KCTL-02"}}},
 		{ID: "k2", Key: "KRSK-02", Number: 2, Title: "Backups untested", Category: strPtr("Operations"), Owner: client.ComplianceOwner{ID: "u1"},
 			Likelihood: 3, Impact: 5, Treatment: "REDUCTION", ResidualLevel: &medium, Status: "IN_TREATMENT",
-			Approval: "APPROVED", ApprovedOn: strPtr("2026-11-18"), ApprovedBy: strPtr("Merthan Tukus (CISO) and Berkhan Tukus (CEO)"),
+			Approval: "APPROVED", ApprovedOn: strPtr("2026-11-18"),
+			ApprovedBy:  &client.ComplianceOwner{ID: "u1", FirstName: "Merthan", LastName: "Tukus"},
 			Description: strPtr("Summary\n\nScenario\n\nKalkan: R-02"), TreatmentPlan: strPtr("| Action |"),
 			Assets:   []client.ComplianceAssetSummary{{ID: "a4", Key: "KAST-04"}},
 			Controls: []client.ComplianceItemControl{{ID: "c3", Key: "KCTL-03"}}},
@@ -340,7 +342,7 @@ func TestParseRiskFileRefusesARequirementsColumn(t *testing.T) {
 	for _, column := range []string{"requirements", "requirement_codes", "annex_a"} {
 		header := strings.Replace(riskHeader, ",controls,", ","+column+",", 1)
 		_, err := ParseRiskFile(strings.NewReader(header +
-			"R-01,Single source,Access,ciso@example.com,1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03,A.5.9,,\n"))
+			"R-01,Single source,Access,ciso@example.com,1,1,1,REDUCTION,OPEN,,,BM-03,A.5.9,,\n"))
 		if !errors.Is(err, errRequirementsColumn) {
 			t.Errorf("%s: err = %v", column, err)
 		}
@@ -354,7 +356,7 @@ func TestParseRiskFileRefusesARequirementsColumn(t *testing.T) {
 func TestValidateRiskImportWithoutControlsColumnKeepsControls(t *testing.T) {
 	header := strings.Replace(riskHeader, ",controls,", ",", 1)
 	rows, err := ParseRiskFile(strings.NewReader(header +
-		"R-01,Single source,Access,ciso@example.com,1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03,,\n"))
+		"R-01,Single source,Access,ciso@example.com,1,1,1,REDUCTION,OPEN,,,BM-03,,\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -377,8 +379,8 @@ func TestValidateRiskImportWithoutControlsColumnKeepsControls(t *testing.T) {
 // key no note names may be the Kazan key of an asset.
 func TestValidateRiskImportMatchesByNoteAndLinksKazanKeys(t *testing.T) {
 	rows := parseRisks(t, ""+
-		"R-07,Gap,Access,ciso@example.com,1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03;KAST-05,,,\n"+
-		"R-09,After a deleted one,Access,ciso@example.com,1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03,,,\n")
+		"R-07,Gap,Access,ciso@example.com,1,1,1,REDUCTION,OPEN,,,BM-03;KAST-05,,,\n"+
+		"R-09,After a deleted one,Access,ciso@example.com,1,1,1,REDUCTION,OPEN,,,BM-03,,,\n")
 	d := riskData()
 	d.Risks = []client.ComplianceRisk{
 		{ID: "k3", Key: "KRSK-03", Number: 3, Title: "Old", Owner: client.ComplianceOwner{ID: "u1"}, Description: strPtr("Kalkan: R-07"),
@@ -408,9 +410,9 @@ func TestValidateRiskImportGuardsAgainstDuplicateTitles(t *testing.T) {
 		Likelihood: 1, Impact: 1, Treatment: "REDUCTION", Status: "OPEN", Approval: "DRAFT",
 		Assets: []client.ComplianceAssetSummary{{ID: "a3", Key: "KAST-03"}}}}
 	rows := parseRisks(t, ""+
-		"R-01,single source ,Access,ciso@example.com,1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03,,,\n"+
-		"R-02,Backups untested,Access,ciso@example.com,1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03,,,\n"+
-		"R-03,Backups Untested,Access,ciso@example.com,1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03,,,\n")
+		"R-01,single source ,Access,ciso@example.com,1,1,1,REDUCTION,OPEN,,,BM-03,,,\n"+
+		"R-02,Backups untested,Access,ciso@example.com,1,1,1,REDUCTION,OPEN,,,BM-03,,,\n"+
+		"R-03,Backups Untested,Access,ciso@example.com,1,1,1,REDUCTION,OPEN,,,BM-03,,,\n")
 	_, err := ValidateRiskImport(rows, d)
 	var ie *ImportError
 	if !errors.As(err, &ie) || len(ie.Problems) != 2 ||
@@ -419,7 +421,7 @@ func TestValidateRiskImportGuardsAgainstDuplicateTitles(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 
-	fresh := parseRisks(t, "R-02,Backups untested,Access,ciso@example.com,1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03,,,\n")
+	fresh := parseRisks(t, "R-02,Backups untested,Access,ciso@example.com,1,1,1,REDUCTION,OPEN,,,BM-03,,,\n")
 	plan, err := ValidateRiskImport(fresh, d)
 	if err != nil || len(plan.Items) != 1 || plan.Items[0].Action != ActionCreate {
 		t.Errorf("plan = %+v err %v", plan.Items, err)
@@ -464,34 +466,39 @@ func TestParseSort(t *testing.T) {
 	}
 }
 
-func TestRiskInputApprovalAndAssets(t *testing.T) {
+// The input has no approval: a row's request goes out without one, since only the risk's owner
+// approves a risk, and its enums are read case ignored.
+func TestRiskInputHasNoApproval(t *testing.T) {
 	in := RiskInput{Title: "T", Owner: "ciso@example.com", Likelihood: 2, Impact: 3, Treatment: "reduction", Status: "open",
-		ApprovedOn: "2026-11-18", Assets: []string{"BM-03"}}
-	if _, err := in.Request(); err == nil || !strings.Contains(err.Error(), "a DRAFT risk takes no approved_on") {
-		t.Errorf("err = %v", err)
-	}
-	in.Approval, in.ApprovedBy = "approved", "CISO"
+		Assets: []string{"BM-03"}}
 	req, err := in.Request()
-	if err != nil || req.Approval != "APPROVED" || req.Treatment != "REDUCTION" || req.Status != "OPEN" {
-		t.Errorf("req = %+v err %v", req, err)
+	if err != nil || req.Treatment != "REDUCTION" || req.Status != "OPEN" {
+		t.Fatalf("req = %+v err %v", req, err)
+	}
+	body, err := json.Marshal(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{`"approval"`, `"approvedOn"`, `"approvedBy"`} {
+		if strings.Contains(string(body), key) {
+			t.Errorf("body has %s: %s", key, body)
+		}
 	}
 }
 
-// An IN_REVIEW risk keeps its last approval visible, so it takes the date and the approvers
-// together or neither.
-func TestRiskInputInReviewTakesBothApprovalFieldsOrNeither(t *testing.T) {
-	in := RiskInput{Title: "T", Owner: "ciso@example.com", Likelihood: 2, Impact: 3, Treatment: "reduction", Status: "open",
-		Approval: "in review", ApprovedOn: "2026-11-18", Assets: []string{"BM-03"}}
-	if _, err := in.Request(); err == nil || !strings.Contains(err.Error(), "an IN_REVIEW risk takes approved_on and approved_by together or neither") {
-		t.Errorf("err = %v", err)
+// A file that states who approved a risk is refused: only the risk's owner approves it, so the
+// import never records an approval the owner did not give.
+func TestParseRiskFileRefusesApprovalColumns(t *testing.T) {
+	row := "R-01,Single source,Access,ciso@example.com,1,1,1,REDUCTION,OPEN,,APPROVED,,BM-03,,,\n"
+	for _, column := range []string{"approval", "approved_on", "approved_by"} {
+		header := strings.Replace(riskHeader, ",residual_level,", ",residual_level,"+column+",", 1)
+		_, err := ParseRiskFile(strings.NewReader(header + row))
+		if !errors.Is(err, errApprovalColumns) {
+			t.Errorf("%s: err = %v", column, err)
+		}
 	}
-	in.ApprovedBy = "CISO"
-	if req, err := in.Request(); err != nil || req.Approval != "IN_REVIEW" {
-		t.Errorf("req = %+v err %v", req, err)
-	}
-	in.ApprovedOn, in.ApprovedBy = "", ""
-	if _, err := in.Request(); err != nil {
-		t.Errorf("err = %v", err)
+	if !strings.Contains(errApprovalColumns.Error(), "oba kazan compliance risk approve") {
+		t.Errorf("message = %q", errApprovalColumns)
 	}
 }
 
@@ -500,10 +507,10 @@ func TestRiskInputInReviewTakesBothApprovalFieldsOrNeither(t *testing.T) {
 func TestValidateRiskImportResolvesOwners(t *testing.T) {
 	const ownerID = "0b6f5c2e-3a1d-4f7e-9c8b-2d4e6f8a0b1c"
 	rows := parseRisks(t, ""+
-		"R-01,Single source,Access,CEO@Example.com,1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03,,,\n"+
-		"R-02,Backups untested,Access,"+ownerID+",1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03,,,\n"+
-		"R-03,Nobody,Access,nobody@example.com,1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03,,,\n"+
-		"R-04,No owner,Access,,1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03,,,\n")
+		"R-01,Single source,Access,CEO@Example.com,1,1,1,REDUCTION,OPEN,,,BM-03,,,\n"+
+		"R-02,Backups untested,Access,"+ownerID+",1,1,1,REDUCTION,OPEN,,,BM-03,,,\n"+
+		"R-03,Nobody,Access,nobody@example.com,1,1,1,REDUCTION,OPEN,,,BM-03,,,\n"+
+		"R-04,No owner,Access,,1,1,1,REDUCTION,OPEN,,,BM-03,,,\n")
 	_, err := ValidateRiskImport(rows, riskData())
 	var ie *ImportError
 	if !errors.As(err, &ie) || len(ie.Problems) != 2 ||
@@ -537,7 +544,7 @@ func TestValidateRiskImportResolvesOwners(t *testing.T) {
 // A file that names owners by role is refused rather than guessing a person from the role, and a
 // file without an owner column is refused before any row is checked.
 func TestParseRiskFileRefusesOwnerRoleAndMissingOwner(t *testing.T) {
-	row := "R-01,Single source,Access,CISO,1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03,,,\n"
+	row := "R-01,Single source,Access,CISO,1,1,1,REDUCTION,OPEN,,,BM-03,,,\n"
 	header := strings.Replace(riskHeader, ",owner,", ",owner_role,", 1)
 	if _, err := ParseRiskFile(strings.NewReader(header + row)); !errors.Is(err, errOwnerRoleColumn) {
 		t.Errorf("owner_role: err = %v", err)

@@ -29,7 +29,8 @@ var riskColumns = []csvColumn{
 	{Name: "treatment", Required: true},
 	{Name: "status", Required: true},
 	{Name: "residual_level", Aliases: []string{"residual"}},
-	{Name: "approval", Required: true},
+	// Read only to refuse them: only the risk's owner approves it, see errApprovalColumns.
+	{Name: "approval"},
 	{Name: "approved_on"},
 	{Name: "approved_by"},
 	{Name: "acceptance_justification"},
@@ -53,6 +54,16 @@ var errRequirementsColumn = errors.New("the risk file has a requirements column,
 var errOwnerRoleColumn = errors.New("the risk file has an owner_role column, which is no longer read: " +
 	"a risk's owner is a user; give the owner's e-mail or user id in an owner column")
 
+// approvalColumns are the columns a risk file once used to state an approval.
+var approvalColumns = []string{"approval", "approved_on", "approved_by"}
+
+// errApprovalColumns refuses a file that states who approved a risk. ISO/IEC 27001 6.1.3 f) gives
+// the approval to the risk's owner, so a typed approval would record one the owner never gave; a
+// new risk is a DRAFT until its owner approves it.
+var errApprovalColumns = errors.New("the risk file has an approval, approved_on or approved_by column, which is " +
+	"no longer read: only the risk's owner approves a risk, with 'oba kazan compliance risk approve'; " +
+	"remove those columns")
+
 // errNoOwnerColumn refuses a file without the owner of its risks.
 var errNoOwnerColumn = errors.New("the header of the risk file has no column owner: " +
 	"give the e-mail or the user id of each risk's owner")
@@ -75,11 +86,11 @@ type RiskRow struct {
 // ParseRiskFile reads a risk import file (RFC 4180, Markdown fields quoted and newlines allowed)
 // with the columns kalkan_id,
 // title, category, owner (or owner_email), likelihood, impact, score, treatment, status, residual_level,
-// approval, approved_on, approved_by, acceptance_justification, assets (or asset_keys), and
+// acceptance_justification, assets (or asset_keys), and
 // optionally controls (or control_keys), vulnerabilities, description and treatment_plan.
 // kalkan_id and the assets hold Kalkan keys (R-07, BM-03); controls hold Kazan control keys
 // (KCTL-01); owner holds the e-mail or the user id of each risk's owner. Lists are ;-separated. A
-// requirements or an owner_role column is refused. It checks the layout only;
+// requirements, an owner_role, an approval, an approved_on or an approved_by column is refused. It checks the layout only;
 // ValidateRiskImport checks the values.
 func ParseRiskFile(r io.Reader) ([]RiskRow, error) {
 	records, err := readCSV(r, "risk", riskColumns)
@@ -95,6 +106,11 @@ func ParseRiskFile(r io.Reader) ([]RiskRow, error) {
 		if _, hasRole := rec.Values["owner_role"]; hasRole {
 			return nil, errOwnerRoleColumn
 		}
+		for _, column := range approvalColumns {
+			if _, has := rec.Values[column]; has {
+				return nil, errApprovalColumns
+			}
+		}
 		if _, hasOwner := rec.Values["owner"]; !hasOwner {
 			return nil, errNoOwnerColumn
 		}
@@ -106,8 +122,7 @@ func ParseRiskFile(r io.Reader) ([]RiskRow, error) {
 				Title: rec.get("title"), Category: rec.get("category"), Description: rec.get("description"),
 				Owner: rec.get("owner"), Treatment: rec.get("treatment"),
 				TreatmentPlan: rec.get("treatment_plan"), ResidualLevel: rec.get("residual_level"),
-				Status: rec.get("status"), Approval: rec.get("approval"), ApprovedOn: rec.get("approved_on"),
-				ApprovedBy: rec.get("approved_by"), AcceptanceJustification: rec.get("acceptance_justification"),
+				Status: rec.get("status"), AcceptanceJustification: rec.get("acceptance_justification"),
 				Assets: upper(splitList(rec.get("assets"))),
 			},
 			Likelihood:         rec.get("likelihood"),
@@ -441,9 +456,6 @@ func riskChanges(have, want client.ComplianceRiskRequest) []string {
 	diff("treatmentPlan", deref(have.TreatmentPlan), deref(want.TreatmentPlan))
 	diff("residualLevel", deref(have.ResidualLevel), deref(want.ResidualLevel))
 	diff("status", have.Status, want.Status)
-	diff("approval", have.Approval, want.Approval)
-	diff("approvedOn", deref(have.ApprovedOn), deref(want.ApprovedOn))
-	diff("approvedBy", deref(have.ApprovedBy), deref(want.ApprovedBy))
 	diff("acceptanceJustification", deref(have.AcceptanceJustification), deref(want.AcceptanceJustification))
 	a, b := setOf(have.AssetIDs), setOf(want.AssetIDs)
 	same := len(a) == len(b)

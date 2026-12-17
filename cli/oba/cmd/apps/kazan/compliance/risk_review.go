@@ -18,14 +18,12 @@ YYYY-MM-DD. "reviewedOn", "outcome", "note" and "nextReviewOn" are required; nex
 after reviewedOn and at most 24 months after it. "reviewerIds" holds the user ids of the
 reviewers, at most 10; without them you are the reviewer.
 
-The outcome is APPROVED (the treatment plan is approved) or RESIDUAL_ACCEPTED (the owner accepts
-the residual level), which both make the risk APPROVED on reviewedOn by the reviewers, or CHANGED
-(reassessed; change the fields with risk update) or NO_CHANGE, which keep the approval as it is.
-An APPROVED or RESIDUAL_ACCEPTED review must have the risk's owner among its reviewers and may
-not include an internal auditor, who stays independent of the risks the audit checks; the API
-refuses it otherwise (KAZ_VAL_103 for an internal auditor). The owner may not be an internal
-auditor either (KAZ_VAL_102). Every review sets the risk's last and next review dates. A review is never changed or deleted; a
-correction is a new review.
+A review is a reassessment: the outcome is CHANGED (reassessed; change the fields with risk
+update) or NO_CHANGE, and either keeps the risk's approval as it is. Any other outcome, APPROVED
+or RESIDUAL_ACCEPTED included, is refused before anything is sent: as ISO/IEC 27001 6.1.3 f)
+asks, only the risk's owner approves the treatment plan and accepts the residual risk, with
+'oba kazan compliance risk approve'. Every review sets the risk's last and next review dates. A
+review is never changed or deleted; a correction is a new review.
 
 "version" is the risk's version; without it the command reads the risk and sends the version of
 that read. When someone changed the risk since that version, nothing is written and the command
@@ -35,8 +33,8 @@ Agents and scripts pass the object as a quoted heredoc: stdin does not show in '
 quoted 'EOF' stops the shell from expanding $ and backticks inside it:
 
   oba kazan compliance risk review add KRSK-07 <<'EOF'
-  {"reviewedOn": "2026-12-09", "outcome": "RESIDUAL_ACCEPTED", "nextReviewOn": "2027-06-09",
-   "note": "Residual MEDIUM accepted by the CISO in the weekly ISMS meeting."}
+  {"reviewedOn": "2026-12-09", "outcome": "NO_CHANGE", "nextReviewOn": "2027-06-09",
+   "note": "Reassessed in the weekly ISMS meeting; rating and treatment still hold."}
   EOF
 
 People typing by hand write the object to a file and redirect it, because a heredoc typed at
@@ -50,8 +48,9 @@ func newRiskReviewCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "review",
 		Short: "Record and list the reviews of a risk",
-		Long: "A review is a dated record that the risk's owner and the other reviewers looked at the risk: " +
-			"the outcome, a note and the date of the next review. The reviews of a risk form its history, " +
+		Long: "A review is a dated record that the reviewers reassessed the risk: the outcome, CHANGED or " +
+			"NO_CHANGE, a note and the date of the next review. The owner's approvals, given with risk approve, " +
+			"are in the same history as APPROVED reviews. The reviews of a risk form its history, " +
 			"newest first.\n\n" + riskRefHelp,
 	}
 	list := &cobra.Command{
