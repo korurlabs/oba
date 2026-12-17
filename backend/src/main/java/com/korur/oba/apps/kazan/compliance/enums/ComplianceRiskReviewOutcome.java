@@ -6,9 +6,9 @@ package com.korur.oba.apps.kazan.compliance.enums;
  *
  * Bigger picture:
  * ISO/IEC 27001 asks that the risk owners approve the treatment plan and accept the residual risk, and that risks
- * are reassessed at planned intervals. APPROVED and RESIDUAL_ACCEPTED are owner approvals, which a review an admin
- * records cannot give: such a review is CHANGED or NO_CHANGE and leaves the risk's approval as it is. Both values
- * stay for the reviews recorded with them.
+ * are reassessed at planned intervals. APPROVED is written only by the owner's approval of the risk; a review an
+ * admin records is CHANGED or NO_CHANGE and leaves the risk's approval as it is. RESIDUAL_ACCEPTED is no longer
+ * written and stays for the reviews recorded with it.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -17,10 +17,10 @@ package com.korur.oba.apps.kazan.compliance.enums;
  */
 public enum ComplianceRiskReviewOutcome {
 
-    // The owners approved the treatment plan.
+    // The owner approved the treatment plan and accepted the residual risk.
     APPROVED,
 
-    // The owners accepted the residual level of the risk.
+    // The owners accepted the residual level of the risk; kept for reviews recorded before the owner approved risks.
     RESIDUAL_ACCEPTED,
 
     // The risk was reassessed; the changed fields go through the risk update.

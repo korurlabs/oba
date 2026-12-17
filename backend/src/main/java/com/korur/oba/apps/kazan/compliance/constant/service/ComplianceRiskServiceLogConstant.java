@@ -57,6 +57,17 @@ public final class ComplianceRiskServiceLogConstant {
     public static final String RISK_REVIEWED = "Risk reviewed: id={}, organizationId={}, reviewId={}, outcome={}, "
             + "reviewers={}, approval={}, nextReviewOn={}";
 
+    // Logged when the owner starts to approve a risk.
+    public static final String RISK_APPROVING = "Approving risk: id={}, userId={}, organizationId={}";
+
+    // Logged after the owner's approval is stored as a review and set on the risk.
+    public static final String RISK_APPROVED = "Risk approved by its owner: id={}, organizationId={}, reviewId={}, "
+            + "approvedOn={}, nextReviewOn={}";
+
+    // Logged when a change of the assessment sends an approved risk back to the owner's review.
+    public static final String RISK_APPROVAL_RESET = "Risk assessment changed, approval back to IN_REVIEW: id={}, "
+            + "organizationId={}, approvedOn={}";
+
     // Logged when the risk register is asked for.
     public static final String RISKS_LISTING = "Listing risks: organizationId={}";
 

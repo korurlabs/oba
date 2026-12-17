@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -22,6 +23,7 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskCreateReque
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskApproverResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskListResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskOwnerResponse;
@@ -85,8 +87,7 @@ class ComplianceRiskMapperUnitTest {
                                                                   ComplianceRiskTreatment treatment,
                                                                   String justification) {
         return new ComplianceRiskCreateRequest(title, category, "   ", OWNER_ID, 4, 3, treatment, "  plan  ",
-                ComplianceRiskLevel.LOW, ComplianceRiskStatus.OPEN, ComplianceRiskApproval.DRAFT, null, "  ",
-                justification, List.of(UUID.randomUUID()));
+                ComplianceRiskLevel.LOW, ComplianceRiskStatus.OPEN, justification, List.of(UUID.randomUUID()));
     }
 
     /**
@@ -110,8 +111,8 @@ class ComplianceRiskMapperUnitTest {
      */
     private static ComplianceRiskUpdateRequest aRiskUpdateRequest(String title, String category, long version) {
         return new ComplianceRiskUpdateRequest(title, category, null, OWNER_ID, 4, 3, ComplianceRiskTreatment.REDUCTION,
-                "  plan  ", ComplianceRiskLevel.LOW, ComplianceRiskStatus.OPEN, ComplianceRiskApproval.DRAFT, null, "  ",
-                null, List.of(UUID.randomUUID()), List.of(UUID.randomUUID()), List.of(UUID.randomUUID()), version);
+                "  plan  ", ComplianceRiskLevel.LOW, ComplianceRiskStatus.OPEN, null, List.of(UUID.randomUUID()),
+                List.of(UUID.randomUUID()), List.of(UUID.randomUUID()), version);
     }
 
     /**
@@ -261,6 +262,22 @@ class ComplianceRiskMapperUnitTest {
             assertThat(newRisk.getAcceptanceJustification()).isEqualTo("  small  ");
             assertThat(newRisk.getVersion()).isZero();
         }
+
+        @Test
+        @DisplayName("A new risk gets no approval from the request, because only its owner approves it")
+        void createRequest_setsNoApproval() {
+            // Arrange: a request for a new risk.
+            ComplianceRiskCreateRequest createRequest = aRiskCreateRequest("t", null,
+                    ComplianceRiskTreatment.REDUCTION, null);
+
+            // Act: the request is mapped to a new risk.
+            ComplianceRisk newRisk = riskMapper.toEntity(createRequest);
+
+            // Assert: the approval, its day and its approver stay unset for the service.
+            assertThat(newRisk.getApproval()).isNull();
+            assertThat(newRisk.getApprovedOn()).isNull();
+            assertThat(newRisk.getApprovedById()).isNull();
+        }
     }
 
     @Nested
@@ -287,6 +304,23 @@ class ComplianceRiskMapperUnitTest {
             assertThat(storedRisk.getAssets()).isEmpty();
             assertThat(storedRisk.getControls()).isEmpty();
             assertThat(storedRisk.getVulnerabilities()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("An edit keeps the stored approval, its day and its approver, because only the risk owner approves")
+        void approvedRisk_keepsItsApproval() {
+            // Arrange: a risk its owner approved on 1 December 2026.
+            UUID approverId = UUID.randomUUID();
+            ComplianceRisk storedRisk = ComplianceRisk.builder().approval(ComplianceRiskApproval.APPROVED)
+                    .approvedOn(LocalDate.of(2026, 12, 1)).approvedById(approverId).build();
+
+            // Act: an edit is applied to the stored risk.
+            riskMapper.updateEntity(storedRisk, aRiskUpdateRequest("new", null, 0));
+
+            // Assert: the approval, its day and its approver are as stored.
+            assertThat(storedRisk.getApproval()).isEqualTo(ComplianceRiskApproval.APPROVED);
+            assertThat(storedRisk.getApprovedOn()).isEqualTo(LocalDate.of(2026, 12, 1));
+            assertThat(storedRisk.getApprovedById()).isEqualTo(approverId);
         }
     }
 
@@ -317,7 +351,8 @@ class ComplianceRiskMapperUnitTest {
             // Act: the register row of the risk is built with a high level.
             ComplianceRiskListResponse riskRow = riskMapper.toListResponse(risk, null,
                     riskMapper.toOwnerResponse(OWNER_ID, null),
-                    List.of(OrganizationMemberPosition.CISO, OrganizationMemberPosition.DPO), ComplianceRiskLevel.HIGH,
+                    List.of(OrganizationMemberPosition.CISO, OrganizationMemberPosition.DPO),
+                    riskMapper.toApproverResponse(OWNER_ID, null), ComplianceRiskLevel.HIGH,
                     List.of(threatenedAsset), List.of(anAccessControlRequirementLink(risk.getId(), requirementId)),
                     List.of(treatingControl), List.of(linkedVulnerability), true);
 
@@ -334,6 +369,7 @@ class ComplianceRiskMapperUnitTest {
             assertThat(riskRow.updatedByFirstName()).isNull();
             assertThat(riskRow.reviewOverdue()).isTrue();
             assertThat(riskRow.owner().id()).isEqualTo(OWNER_ID);
+            assertThat(riskRow.approvedBy().id()).isEqualTo(OWNER_ID);
             assertThat(riskRow.ownerPositions())
                     .containsExactly(OrganizationMemberPosition.CISO, OrganizationMemberPosition.DPO);
         }
@@ -368,6 +404,38 @@ class ComplianceRiskMapperUnitTest {
             assertThat(riskOwner.id()).isEqualTo(OWNER_ID);
             assertThat(riskOwner.firstName()).isNull();
             assertThat(riskOwner.lastName()).isNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("Describing the member who approved a risk")
+    class ToApproverResponse {
+
+        @Test
+        @DisplayName("The approver is shown with the id stored on the risk and the names of the user behind it")
+        void foundApprover_isShownWithNames() {
+            // Arrange: Ada approved the risk as its owner.
+            User approver = anEditor("Ada", "Lovelace");
+
+            // Act: the approver is described.
+            ComplianceRiskApproverResponse riskApprover = riskMapper.toApproverResponse(approver.getId(), approver);
+
+            // Assert: the id and names are shown.
+            assertThat(riskApprover.id()).isEqualTo(approver.getId());
+            assertThat(riskApprover.firstName()).isEqualTo("Ada");
+            assertThat(riskApprover.lastName()).isEqualTo("Lovelace");
+        }
+
+        @Test
+        @DisplayName("An approver whose user is gone keeps the stored id and shows no name, as the approval is an audit record")
+        void missingApprover_keepsTheIdWithoutNames() {
+            // Act: the approver is described without a user.
+            ComplianceRiskApproverResponse riskApprover = riskMapper.toApproverResponse(OWNER_ID, null);
+
+            // Assert: the id stays and the names are empty.
+            assertThat(riskApprover.id()).isEqualTo(OWNER_ID);
+            assertThat(riskApprover.firstName()).isNull();
+            assertThat(riskApprover.lastName()).isNull();
         }
     }
 
@@ -430,7 +498,7 @@ class ComplianceRiskMapperUnitTest {
 
             // Act: the detail of the risk is built.
             ComplianceRiskDetailResponse riskDetail = riskMapper.toDetailResponse(risk, editor,
-                    riskMapper.toOwnerResponse(editor.getId(), editor), List.of(), ComplianceRiskLevel.LOW,
+                    riskMapper.toOwnerResponse(editor.getId(), editor), List.of(), null, ComplianceRiskLevel.LOW,
                     List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), false, List.of());
 
             // Assert: the editor and the version are shown.
@@ -438,6 +506,7 @@ class ComplianceRiskMapperUnitTest {
             assertThat(riskDetail.updatedByFirstName()).isEqualTo("Ada");
             assertThat(riskDetail.updatedByLastName()).isEqualTo("Lovelace");
             assertThat(riskDetail.version()).isEqualTo(5);
+            assertThat(riskDetail.approvedBy()).isNull();
         }
 
         @Test
@@ -450,7 +519,7 @@ class ComplianceRiskMapperUnitTest {
 
             // Act: the detail of the risk is built with those IDs.
             ComplianceRiskDetailResponse riskDetail = riskMapper.toDetailResponse(risk, null,
-                    riskMapper.toOwnerResponse(OWNER_ID, null), List.of(), ComplianceRiskLevel.LOW,
+                    riskMapper.toOwnerResponse(OWNER_ID, null), List.of(), null, ComplianceRiskLevel.LOW,
                     List.of(), List.of(), List.of(), List.of(), List.of(firstId, secondId), List.of(secondId),
                     List.of(), false, List.of());
 

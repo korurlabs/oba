@@ -36,10 +36,6 @@ public final class ComplianceRiskExceptionLogConstant {
     // Logged when the organization has no risk with the requested ID.
     public static final String RISK_NOT_FOUND = "Risk not found: riskId={}, organizationId={}";
 
-    // Logged when the approval date and approvers do not match the approval state.
-    public static final String RISK_APPROVAL_INCONSISTENT = "Risk approval inconsistent: approval={}, approvedOn={}, "
-            + "approversGiven={}";
-
     // Logged when a risk is accepted without a justification.
     public static final String RISK_ACCEPTANCE_JUSTIFICATION_MISSING =
             "Risk acceptance without justification: treatment={}";
@@ -72,6 +68,10 @@ public final class ComplianceRiskExceptionLogConstant {
     // Logged when a recorded review claims an outcome that only the owner's approval gives.
     public static final String REVIEW_OUTCOME_RESERVED_FOR_OWNER =
             "Risk review outcome reserved for the owner's approval: riskId={}, outcome={}";
+
+    // Logged when a member who does not own the risk tries to approve it.
+    public static final String APPROVER_NOT_OWNER =
+            "Risk approval by a member who is not its owner: riskId={}, userId={}, ownerId={}";
 
     // Logged when the owner a write names holds the internal auditor position.
     public static final String OWNER_INTERNAL_AUDITOR =

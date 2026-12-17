@@ -154,9 +154,6 @@ public final class ComplianceRiskConstant {
     // Longest description or treatment plan.
     public static final int TEXT_MAX_LENGTH = 20000;
 
-    // Longest approvers text.
-    public static final int APPROVED_BY_MAX_LENGTH = 255;
-
     // Longest justification for accepting a risk.
     public static final int ACCEPTANCE_JUSTIFICATION_MAX_LENGTH = 2000;
 
@@ -214,12 +211,6 @@ public final class ComplianceRiskConstant {
 
     // Every risk has a lifecycle status.
     public static final String STATUS_REQUIRED_MESSAGE = "Status is required";
-
-    // Every risk is either a draft or approved by its owner.
-    public static final String APPROVAL_REQUIRED_MESSAGE = "Approval is required";
-
-    // The approvers text fits its column.
-    public static final String APPROVED_BY_SIZE_MESSAGE = "Approved by must not exceed " + APPROVED_BY_MAX_LENGTH + " characters";
 
     // The acceptance justification fits its column.
     public static final String ACCEPTANCE_JUSTIFICATION_SIZE_MESSAGE = "Acceptance justification must not exceed "
