@@ -77,18 +77,18 @@ updates:
       # supports TypeScript 7 only from 7.1, which this rule lets through.
       - dependency-name: typescript
         versions: ["7.0.x"]
-      # Expo SDK 58 pins these native packages; the versions held back here are
-      # the ones Expo SDK 59 pins, and `expo install --check` refuses them while
+      # Expo SDK 58 pins these native packages; every version past its pin is held
+      # back, because `expo install --check` refuses anything but the pin while
       # the app runs SDK 58. Remove these rules in the SDK 59 upgrade, which
       # moves them together and is tested on a device.
       - dependency-name: react-native
-        versions: [">=0.89.0"]
+        versions: [">0.88.2"]
       - dependency-name: react-native-gesture-handler
         versions: [">=3.4.0"]
       - dependency-name: react-native-reanimated
-        versions: [">=4.8.0"]
+        versions: [">4.7.1"]
       - dependency-name: react-native-worklets
-        versions: [">=0.14.0"]
+        versions: [">0.13.3"]
       - dependency-name: react-native-svg
         versions: [">15.16.0"]
       - dependency-name: "@react-native-community/datetimepicker"
