@@ -308,4 +308,54 @@ class RunbookQueryServiceImplUnitTest {
             assertThat(detail.assets()).containsExactly(assetSummary);
         }
     }
+
+    @Nested
+    @DisplayName("Reading the assets several runbooks act on")
+    class ListAssetIdsByRunbookIds {
+
+        /**
+         * The assets of the runbooks are read in one query, scoped to the organization.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-17
+         * @updated 2026-12-17
+         */
+        @Test
+        @DisplayName("The assets of the runbooks are read in one query of the organization")
+        void runbooks_haveTheirAssetsReadInOneQuery() {
+            // Arrange: two runbooks of the organization act on one asset.
+            List<UUID> runbookIds = List.of(UUID.randomUUID(), UUID.randomUUID());
+            UUID assetId = UUID.randomUUID();
+            when(runbookRepository.findAssetIdsByRunbookIds(organizationId, runbookIds)).thenReturn(List.of(assetId));
+
+            // Act: the assets are read.
+            List<UUID> assetIds = service.listAssetIdsByRunbookIds(organizationId, runbookIds);
+
+            // Assert: the asset is answered.
+            assertThat(assetIds).containsExactly(assetId);
+        }
+
+        /**
+         * Without runbooks there is nothing to read and no query runs.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-17
+         * @updated 2026-12-17
+         */
+        @Test
+        @DisplayName("Without runbooks no query runs and no asset is answered")
+        void noRunbooks_runNoQuery() {
+            // Arrange: no runbook is named.
+            List<UUID> runbookIds = new ArrayList<>();
+
+            // Act: the assets are read.
+            List<UUID> assetIds = service.listAssetIdsByRunbookIds(organizationId, runbookIds);
+
+            // Assert: nothing is answered and the repository was not asked.
+            assertThat(assetIds).isEmpty();
+            verify(runbookRepository, never()).findAssetIdsByRunbookIds(eq(organizationId), anyCollection());
+        }
+    }
 }

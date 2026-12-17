@@ -11,10 +11,12 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 
 /**
  * Purpose:
- * One playbook with its runbooks, its last editor and the version an update sends back.
+ * One playbook with its runbooks, the controls it implements, the assets of its runbooks, its last editor and the version an update sends back.
  *
  * Bigger picture:
  * Returned by the read of one playbook and by every write, so the screen needs no second read after a save. The
@@ -24,13 +26,15 @@ import java.util.UUID;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-09
- * @updated 2026-12-09
+ * @updated 2026-12-17
  * @param id                 the playbook ID
  * @param key                the key, such as KPBK-01
  * @param number             the number the key is built from
  * @param title              the title
  * @param description        the scenario in Markdown, or null
  * @param runbooks           the runbooks the agent may choose from, by runbook number
+ * @param controls           the controls the playbook implements, by control number
+ * @param assets             the distinct assets its runbooks act on, by asset number
  * @param updatedById        the ID of the last editor, or null
  * @param updatedByFirstName the first name of the last editor, or null
  * @param updatedByLastName  the last name of the last editor, or null
@@ -66,6 +70,15 @@ public record PlaybookDetailResponse(
         @Schema(description = "Runbooks the agent may choose from, by runbook number; the agent decides which apply "
                 + "and their order")
         List<PlaybookRunbookResponse> runbooks,
+
+        // The controls the playbook implements, by control number; empty when none.
+        @Schema(description = "Controls the playbook implements, by control number; empty when none")
+        List<ComplianceRequirementControlResponse> controls,
+
+        // The assets the playbook's runbooks act on, each once, by asset number; a playbook links no asset itself.
+        @Schema(description = "Inventory assets its runbooks act on, each once, by asset number; derived from the "
+                + "runbooks, empty when none")
+        List<ComplianceAssetSummaryResponse> assets,
 
         // The ID of the last editor, or null.
         @Schema(description = "User id of the member who last saved it", nullable = true,

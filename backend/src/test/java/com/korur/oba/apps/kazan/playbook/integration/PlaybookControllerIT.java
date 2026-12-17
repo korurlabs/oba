@@ -62,7 +62,8 @@ class PlaybookControllerIT extends AbstractTenantIT {
         if (version != null) {
             versionJson = ",\"version\":" + version;
         }
-        return "{\"title\":\"Database outage\",\"description\":\"The database is down.\",\"runbookIds\":["
+        return "{\"title\":\"Database outage\",\"description\":\"The database is down.\","
+                + "\"controlIds\":[],\"runbookIds\":["
                 + String.join(",", entries) + "]" + versionJson + "}";
     }
 

@@ -13,6 +13,8 @@ import org.mapstruct.Named;
 import java.util.List;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookCreateRequest;
 import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookUpdateRequest;
 import com.korur.oba.apps.kazan.playbook.dto.response.PlaybookDetailResponse;
@@ -37,7 +39,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-09
- * @updated 2026-12-09
+ * @updated 2026-12-17
  */
 @Mapper(componentModel = "spring", injectionStrategy = InjectionStrategy.CONSTRUCTOR)
 public interface PlaybookMapper {
@@ -69,6 +71,7 @@ public interface PlaybookMapper {
     @Mapping(target = "title", source = "title", qualifiedByName = "strip")
     @Mapping(target = "description", source = "description", qualifiedByName = "blankToNull")
     @Mapping(target = "runbooks", ignore = true)
+    @Mapping(target = "controls", ignore = true)
     Playbook toEntity(PlaybookCreateRequest request);
 
     /**
@@ -99,6 +102,7 @@ public interface PlaybookMapper {
     @Mapping(target = "title", source = "title", qualifiedByName = "strip")
     @Mapping(target = "description", source = "description", qualifiedByName = "blankToNull")
     @Mapping(target = "runbooks", ignore = true)
+    @Mapping(target = "controls", ignore = true)
     void updateEntity(@MappingTarget Playbook playbook, PlaybookUpdateRequest request);
 
     /**
@@ -126,19 +130,21 @@ public interface PlaybookMapper {
 
     /**
      * Purpose:
-     * Builds the detail of one playbook with its runbooks and its last editor's name.
+     * Builds the detail of one playbook with its runbooks, controls, derived assets and its last editor's name.
      *
      * Bigger picture:
-     * The runbook responses are built by the query service in runbook number order, and the editor is loaded by it;
-     * the editor is null when the user is deleted or unknown.
+     * The runbook responses are built by the query service in runbook number order, and the editor and the control
+     * and asset summaries are loaded by it; the editor is null when the user is deleted or unknown.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-09
-     * @updated 2026-12-09
+     * @updated 2026-12-17
      * @param playbook  the playbook
      * @param updatedBy the member who last saved it, or null
      * @param runbooks  the runbook responses by runbook number
+     * @param controls  the controls the playbook implements, by control number
+     * @param assets    the distinct assets its runbooks act on, by asset number
      * @return the detail
      */
     @Mapping(target = "id", source = "playbook.id")
@@ -147,13 +153,17 @@ public interface PlaybookMapper {
     @Mapping(target = "title", source = "playbook.title")
     @Mapping(target = "description", source = "playbook.description")
     @Mapping(target = "runbooks", source = "runbooks")
+    @Mapping(target = "controls", source = "controls")
+    @Mapping(target = "assets", source = "assets")
     @Mapping(target = "updatedById", source = "playbook.updatedById")
     @Mapping(target = "updatedByFirstName", source = "updatedBy.profile.firstName")
     @Mapping(target = "updatedByLastName", source = "updatedBy.profile.lastName")
     @Mapping(target = "createdAt", source = "playbook.createdAt")
     @Mapping(target = "updatedAt", source = "playbook.updatedAt")
     @Mapping(target = "version", source = "playbook.version")
-    PlaybookDetailResponse toDetailResponse(Playbook playbook, User updatedBy, List<PlaybookRunbookResponse> runbooks);
+    PlaybookDetailResponse toDetailResponse(Playbook playbook, User updatedBy, List<PlaybookRunbookResponse> runbooks,
+                                            List<ComplianceRequirementControlResponse> controls,
+                                            List<ComplianceAssetSummaryResponse> assets);
 
     /**
      * Purpose:

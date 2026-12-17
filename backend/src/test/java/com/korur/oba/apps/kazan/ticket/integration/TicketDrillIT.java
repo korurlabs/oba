@@ -66,7 +66,7 @@ class TicketDrillIT extends AbstractAgentIT {
 
     private String createPlaybook(Tenant owner, String runbook) throws Exception {
         return read(mockMvc.perform(in(owner, post("/kazan/playbooks"), ownerJwt(owner),
-                        "{\"title\":\"Database outage\",\"runbookIds\":[\"" + runbook + "\"]}"))
+                        "{\"title\":\"Database outage\",\"controlIds\":[],\"runbookIds\":[\"" + runbook + "\"]}"))
                 .andExpect(status().isCreated()).andReturn(), "$.data.id");
     }
 

@@ -171,6 +171,17 @@ public class RunbookQueryServiceImpl implements RunbookQueryService {
         return runbooksById;
     }
 
+    @Override
+    public List<UUID> listAssetIdsByRunbookIds(UUID organizationId, Collection<UUID> runbookIds) {
+        // Record for how many runbooks another domain asks the assets.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RUNBOOK_ASSETS_READING, organizationId, runbookIds.size());
+        // Read the distinct assets of the live runbooks of the organization among the IDs in one query.
+        List<UUID> assetIds = findAssetsOfRunbooks(organizationId, runbookIds);
+        // Record how many distinct assets the runbooks act on.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RUNBOOK_ASSETS_READ, organizationId, assetIds.size());
+        return assetIds;
+    }
+
     private List<RunbookListResponse> buildRunbookList(List<Runbook> runbooks) {
         List<RunbookListResponse> runbookList = new ArrayList<>();
         // Describe every runbook in the order of the query, with how many steps it has.
@@ -199,6 +210,14 @@ public class RunbookQueryServiceImpl implements RunbookQueryService {
         // another organization, so a link can never show one.
         return new ArrayList<>(assetQueryService.getAssetSummariesByIds(runbook.getOrganizationId(), assetIds)
                 .values());
+    }
+
+    private List<UUID> findAssetsOfRunbooks(UUID organizationId, Collection<UUID> runbookIds) {
+        // Without runbooks there are no assets to read, so no query runs.
+        if (runbookIds.isEmpty()) {
+            return new ArrayList<>();
+        }
+        return runbookRepository.findAssetIdsByRunbookIds(organizationId, runbookIds);
     }
 
     private User findLastEditor(Runbook runbook) {
