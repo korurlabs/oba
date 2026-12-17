@@ -2561,9 +2561,9 @@
         "likelihood": {
           "1": { "name": "Zeldzaam", "definition": "Minder dan eens per 10 jaar." },
           "2": { "name": "Onwaarschijnlijk", "definition": "Eens per 5 tot 10 jaar." },
-          "3": { "name": "Mogelijk", "definition": "Eens per 1 tot 5 jaar." },
-          "4": { "name": "Waarschijnlijk", "definition": "Ongeveer eens per jaar." },
-          "5": { "name": "Vrijwel zeker", "definition": "Meerdere keren per jaar." }
+          "3": { "name": "Mogelijk", "definition": "Vaker dan eens per 5 jaar, maar minder dan eens per jaar." },
+          "4": { "name": "Waarschijnlijk", "definition": "Een of twee keer per jaar." },
+          "5": { "name": "Vrijwel zeker", "definition": "Meer dan twee keer per jaar." }
         },
         "impact": {
           "1": { "name": "Verwaarloosbaar", "definition": "Minder dan 1.000 euro, minder dan 1 uur uitval, geen persoonsgegevens, geen juridisch gevolg of reputatieschade." },

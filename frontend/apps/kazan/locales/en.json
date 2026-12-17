@@ -2561,9 +2561,9 @@
         "likelihood": {
           "1": { "name": "Rare", "definition": "Less than once in 10 years." },
           "2": { "name": "Unlikely", "definition": "Once in 5 to 10 years." },
-          "3": { "name": "Possible", "definition": "Once in 1 to 5 years." },
-          "4": { "name": "Likely", "definition": "About once a year." },
-          "5": { "name": "Almost certain", "definition": "Several times a year." }
+          "3": { "name": "Possible", "definition": "More often than once in 5 years, but less than once a year." },
+          "4": { "name": "Likely", "definition": "Once or twice a year." },
+          "5": { "name": "Almost certain", "definition": "More than twice a year." }
         },
         "impact": {
           "1": { "name": "Negligible", "definition": "Under 1,000 euro, under 1 hour of downtime, no personal data, no legal or reputational effect." },

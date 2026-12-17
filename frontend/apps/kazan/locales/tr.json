@@ -2561,9 +2561,9 @@
         "likelihood": {
           "1": { "name": "Nadir", "definition": "10 yılda bir defadan az." },
           "2": { "name": "Düşük olasılık", "definition": "5 ila 10 yılda bir." },
-          "3": { "name": "Olası", "definition": "1 ila 5 yılda bir." },
-          "4": { "name": "Muhtemel", "definition": "Yılda yaklaşık bir kez." },
-          "5": { "name": "Neredeyse kesin", "definition": "Yılda birkaç kez." }
+          "3": { "name": "Olası", "definition": "5 yılda birden sık, ama yılda birden az." },
+          "4": { "name": "Muhtemel", "definition": "Yılda bir veya iki kez." },
+          "5": { "name": "Neredeyse kesin", "definition": "Yılda ikiden fazla." }
         },
         "impact": {
           "1": { "name": "İhmal edilebilir", "definition": "1.000 euronun altında, 1 saatten kısa kesinti, kişisel veri yok, hukuki veya itibari etki yok." },

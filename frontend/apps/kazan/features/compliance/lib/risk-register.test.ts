@@ -39,7 +39,7 @@ describe("riskRatingText", () => {
   test("names a likelihood and gives its fixed definition", () => {
     expect(riskRatingText(t, "likelihood", 4)).toEqual({
       label: "4 Likely",
-      definition: "About once a year.",
+      definition: "Once or twice a year.",
     });
     expect(riskRatingText(t, "likelihood", 1)?.label).toBe("1 Rare");
     expect(riskRatingText(t, "likelihood", 5)?.label).toBe("5 Almost certain");
