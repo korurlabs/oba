@@ -1785,13 +1785,20 @@
       "descriptionHint": "De situatie waarop dit playbook antwoordt, hoe je die herkent en eventuele aanwijzingen voor de agent, zoals \"eerst indammen\", in Markdown. De agent kiest de runbooks en hun volgorde.",
       "runbooks": "Runbooks",
       "runbooksHint": "1 tot 20 runbooks waaruit de agent mag kiezen, elk één keer. De agent bepaalt welke van toepassing zijn en in welke volgorde.",
-      "runbooksPlaceholder": "Kies runbooks"
+      "runbooksPlaceholder": "Kies runbooks",
+      "controls": "Controls",
+      "controlsHint": "Optioneel. De controls die dit playbook uitvoert.",
+      "controlsPlaceholder": "Kies controls",
+      "assets": "Assets"
     },
     "detail": {
       "updatedAt": "Bijgewerkt",
       "updatedBy": "Bijgewerkt door",
       "noDescription": "Geen scenario.",
-      "noRunbooks": "Elk runbook van dit playbook is verwijderd. Bewerk het om runbooks toe te voegen."
+      "noRunbooks": "Elk runbook van dit playbook is verwijderd. Bewerk het om runbooks toe te voegen.",
+      "noControls": "Geen controls gekoppeld.",
+      "noAssets": "Geen assets. Koppel assets aan de runbooks van dit playbook.",
+      "assetsFromRunbooks": "Deze assets komen van de runbooks van dit playbook. Wijzig ze op een runbook."
     },
     "filter": {
       "search": "Zoek op sleutel of titel",
@@ -1826,7 +1833,10 @@
       "descriptionTooLong": "Het scenario mag hoogstens 20000 tekens hebben.",
       "runbooksRequired": "Voeg minstens één runbook toe.",
       "runbooksTooMany": "Een playbook heeft hoogstens 20 runbooks.",
-      "runbookRefused": "Deze runbooks kunnen niet worden gebruikt: {keys}. Haal ze weg en kies andere."
+      "runbookRefused": "Deze runbooks kunnen niet worden gebruikt: {keys}. Haal ze weg en kies andere.",
+      "controlNotFound": "Een control is verwijderd of hoort bij een andere organisatie. Haal hem weg en probeer het opnieuw.",
+      "controlsRefused": "Deze controls kunnen niet worden gekoppeld: {keys}. Haal ze weg en probeer het opnieuw.",
+      "controlsTooMany": "Een playbook koppelt hoogstens 50 controls."
     },
     "noAccess": {
       "title": "Playbooks zijn voor leden van de organisatie",

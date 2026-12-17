@@ -1785,13 +1785,20 @@
       "descriptionHint": "The situation this playbook answers, how to recognise it and any guidance for the agent, such as \"contain first\", in Markdown. The agent picks the runbooks and their order.",
       "runbooks": "Runbooks",
       "runbooksHint": "1 to 20 runbooks the agent may choose from, each once. The agent decides which apply and in what order.",
-      "runbooksPlaceholder": "Choose runbooks"
+      "runbooksPlaceholder": "Choose runbooks",
+      "controls": "Controls",
+      "controlsHint": "Optional. The controls this playbook implements.",
+      "controlsPlaceholder": "Choose controls",
+      "assets": "Assets"
     },
     "detail": {
       "updatedAt": "Updated",
       "updatedBy": "Updated by",
       "noDescription": "No scenario.",
-      "noRunbooks": "Every runbook of this playbook was deleted. Edit it to add runbooks."
+      "noRunbooks": "Every runbook of this playbook was deleted. Edit it to add runbooks.",
+      "noControls": "No controls linked.",
+      "noAssets": "No assets. Link assets to the runbooks of this playbook.",
+      "assetsFromRunbooks": "These assets come from the runbooks of this playbook. Change them on a runbook."
     },
     "filter": {
       "search": "Search key or title",
@@ -1826,7 +1833,10 @@
       "descriptionTooLong": "The scenario can have at most 20000 characters.",
       "runbooksRequired": "Add at least one runbook.",
       "runbooksTooMany": "A playbook holds at most 20 runbooks.",
-      "runbookRefused": "These runbooks cannot be used: {keys}. Remove them and choose others."
+      "runbookRefused": "These runbooks cannot be used: {keys}. Remove them and choose others.",
+      "controlNotFound": "A control was deleted or belongs to another organization. Remove it and try again.",
+      "controlsRefused": "These controls cannot be linked: {keys}. Remove them and try again.",
+      "controlsTooMany": "A playbook links at most 50 controls."
     },
     "noAccess": {
       "title": "Playbooks are for organization members",
