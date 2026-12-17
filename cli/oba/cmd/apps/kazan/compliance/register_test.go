@@ -278,7 +278,7 @@ func TestRiskLinkResolvesExactlyAndReplaces(t *testing.T) {
 	}
 	want := `{"title":"Single source","category":"Configuration","description":null,"ownerId":"` + idOwner + `",` +
 		`"likelihood":4,"impact":4,"treatment":"REDUCTION","treatmentPlan":null,"residualLevel":"MEDIUM","status":"CONTROLLED",` +
-		`"approval":"DRAFT","approvedOn":null,"approvedBy":null,"acceptanceJustification":null,` +
+		`"acceptanceJustification":null,` +
 		`"assetIds":["` + idAKS + `","` + idCloud + `"],"controlIds":["` + idMFA + `","` + idBackup + `"],` +
 		`"vulnerabilityIds":[],"version":2}`
 	if body := api.Request("PUT " + risksURL + "/" + idKRSK01).Body; body != want {
@@ -318,7 +318,8 @@ func TestRiskGetPrintsLinks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range []string{"Score:           16 (CRITICAL), likelihood 4 × impact 4", "  KAST-03  HIGH  AKS production cluster",
+	for _, s := range []string{"Likelihood:      4 Likely\n", "Impact:          4 Major\n",
+		"Score:           16 (CRITICAL), likelihood × impact\n", "Approved on:     -\n", "Approved by:     -\n", "  KAST-03  HIGH  AKS production cluster",
 		"  A.5.16  Identity management", "  KCTL-01  PASS  MFA enforced", "Vulnerabilities: -"} {
 		if !strings.Contains(out, s) {
 			t.Errorf("out lacks %q:\n%s", s, out)

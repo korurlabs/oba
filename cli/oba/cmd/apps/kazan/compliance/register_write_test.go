@@ -28,7 +28,7 @@ const (
 	krsk07JSON = `{"id":"` + idKRSK07 + `","key":"KRSK-07","number":7,"title":"Single source","category":"Configuration",` +
 		`"description":null,` + ownerJSON + `"likelihood":4,"impact":4,"score":16,"level":"CRITICAL","treatment":"REDUCTION",` +
 		`"treatmentPlan":null,"residualLevel":"MEDIUM","status":"CONTROLLED","approval":"APPROVED","approvedOn":"2026-11-18",` +
-		`"approvedBy":"CISO and CEO","acceptanceJustification":null,` +
+		`"approvedBy":{"id":"` + idOwner + `","firstName":"Merthan","lastName":"Tukus"},"acceptanceJustification":null,` +
 		`"assets":[{"id":"` + idKAST03 + `","key":"KAST-03","name":"AKS production cluster","criticality":"HIGH"}],` +
 		`"requirements":[],"controls":[],"vulnerabilities":[],"assetIds":["` + idKAST03 + `"],"controlIds":[],` +
 		`"vulnerabilityIds":[],"version":4,"updatedAt":"2026-12-05T10:00:00Z"}`
@@ -123,12 +123,12 @@ func TestRiskCreateResolvesAssetFlagsIntoAssetIDs(t *testing.T) {
 	api.Respond("GET "+assetsURL+"?key=KAST-04", http.StatusOK, data(kast04JSON))
 	api.Respond("POST "+risksURL, http.StatusCreated, one(krsk07JSON))
 	in := `{"title": "Single source", "ownerId": "` + idOwner + `", "likelihood": 4, "impact": 4, "treatment": "REDUCTION",
-	  "status": "OPEN", "approval": "DRAFT", "assetIds": ["` + idKAST03 + `"]}`
+	  "status": "OPEN", "assetIds": ["` + idKAST03 + `"]}`
 	out, _, err := runCLI(t, in, "kazan", "compliance", "risk", "create", "--asset", "kast-03,KAST-04")
 	if err != nil || out != `Created risk KRSK-07 "Single source" (`+idKRSK07+"), score 16 (CRITICAL)\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
-	want := `{"approval":"DRAFT","assetIds":["` + idKAST03 + `","` + idKAST04 + `"],"impact":4,"likelihood":4,` +
+	want := `{"assetIds":["` + idKAST03 + `","` + idKAST04 + `"],"impact":4,"likelihood":4,` +
 		`"ownerId":"` + idOwner + `","status":"OPEN","title":"Single source","treatment":"REDUCTION"}`
 	if body := api.Request("POST " + risksURL).Body; body != want {
 		t.Errorf("body = %s", body)
@@ -139,7 +139,7 @@ func TestRiskCreateWithAssetIDsSendsStdinUnchanged(t *testing.T) {
 	api := newWriteAPI(t)
 	api.Respond("POST "+risksURL, http.StatusCreated, one(krsk07JSON))
 	in := `{"title":"Single source","ownerId":"` + idOwner + `","likelihood":4,"impact":4,"treatment":"REDUCTION",` +
-		`"status":"OPEN","approval":"DRAFT","assetIds":["` + idKAST03 + `"]}`
+		`"status":"OPEN","assetIds":["` + idKAST03 + `"]}`
 	if _, _, err := runCLI(t, in, "kazan", "compliance", "risk", "create"); err != nil {
 		t.Fatal(err)
 	}
@@ -156,11 +156,15 @@ func TestRiskCreateRefusals(t *testing.T) {
 	assertWriteRefused(t, `{"title": "Single source", "ownerId": "`+idOwner+`"}`, "a risk needs at least one asset", args...)
 	assertWriteRefused(t, `{"title": "Single source", "assetIds": ["`+idKAST03+`"]}`, "a risk needs an owner", args...)
 	assertWriteRefused(t, `{"title": "Single source", "ownerRole": "CISO"}`, `unknown field "ownerRole"`, args...)
+	for _, key := range []string{"approval", "approvedOn", "approvedBy"} {
+		assertWriteRefused(t, `{"title": "Single source", "`+key+`": null}`,
+			"only its owner approves it, with 'oba kazan compliance risk approve'", args...)
+	}
 	assertWriteRefused(t, `"Single source"`, "stdin must hold one JSON object, not a string", args...)
 	assertWriteRefused(t, `{}`, "unknown flag: --likelihood", append(args, "--likelihood", "4")...)
 }
 
-func TestRiskUpdatePartialKeepsAssetsAndApproval(t *testing.T) {
+func TestRiskUpdatePartialKeepsAssets(t *testing.T) {
 	api := newWriteAPI(t)
 	serveItem(api, risksURL, "KRSK-07", idKRSK07, krsk07JSON)
 	api.Respond("PUT "+risksURL+"/"+idKRSK07, http.StatusOK, one(krsk07JSON))
@@ -168,8 +172,7 @@ func TestRiskUpdatePartialKeepsAssetsAndApproval(t *testing.T) {
 	if err != nil || out != `Updated risk KRSK-07 "Single source" (`+idKRSK07+"), score 16 (CRITICAL)\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
-	want := `{"acceptanceJustification":null,"approval":"APPROVED","approvedBy":"CISO and CEO","approvedOn":"2026-11-18",` +
-		`"assetIds":["` + idKAST03 + `"],"category":"Configuration","controlIds":[],"description":null,"impact":4,` +
+	want := `{"acceptanceJustification":null,"assetIds":["` + idKAST03 + `"],"category":"Configuration","controlIds":[],"description":null,"impact":4,` +
 		`"likelihood":2,"ownerId":"` + idOwner + `","residualLevel":"MEDIUM","status":"CONTROLLED","title":"Single source",` +
 		`"treatment":"REDUCTION","treatmentPlan":null,"version":4,"vulnerabilityIds":[]}`
 	if body := api.Request("PUT " + risksURL + "/" + idKRSK07).Body; body != want {
@@ -177,18 +180,13 @@ func TestRiskUpdatePartialKeepsAssetsAndApproval(t *testing.T) {
 	}
 }
 
-func TestRiskUpdateDraftClearsTheApproval(t *testing.T) {
-	api := newWriteAPI(t)
-	serveItem(api, risksURL, "KRSK-07", idKRSK07, krsk07JSON)
-	api.Respond("PUT "+risksURL+"/"+idKRSK07, http.StatusOK, one(krsk07JSON))
-	if _, _, err := runCLI(t, `{"version": 4, "approval": "DRAFT"}`, "kazan", "compliance", "risk", "update", "KRSK-07"); err != nil {
-		t.Fatal(err)
-	}
-	body := api.Request("PUT " + risksURL + "/" + idKRSK07).Body
-	for _, s := range []string{`"approval":"DRAFT"`, `"approvedOn":null`, `"approvedBy":null`, `"likelihood":4`} {
-		if !strings.Contains(body, s) {
-			t.Errorf("body lacks %s: %s", s, body)
-		}
+// The approval is the owner's alone, so an update that states one is refused before any call,
+// with the command that approves a risk.
+func TestRiskUpdateRefusesApprovalKeys(t *testing.T) {
+	args := []string{"kazan", "compliance", "risk", "update", "KRSK-07"}
+	for _, in := range []string{`{"version": 4, "approval": "DRAFT"}`, `{"version": 4, "approvedOn": "2026-11-18"}`,
+		`{"version": 4, "approvedBy": "CISO"}`} {
+		assertWriteRefused(t, in, "approval, approvedOn and approvedBy are no longer sent", args...)
 	}
 }
 
@@ -201,7 +199,7 @@ func TestRiskUpdateAssetFlagWithOnlyTheVersionReplacesTheAssets(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := api.Request("PUT " + risksURL + "/" + idKRSK07).Body
-	if !strings.Contains(body, `"assetIds":["`+idKAST04+`"]`) || !strings.Contains(body, `"approval":"APPROVED"`) {
+	if !strings.Contains(body, `"assetIds":["`+idKAST04+`"]`) || !strings.Contains(body, `"likelihood":4`) {
 		t.Errorf("body = %s", body)
 	}
 }

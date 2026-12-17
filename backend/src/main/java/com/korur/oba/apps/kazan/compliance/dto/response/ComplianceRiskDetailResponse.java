@@ -37,7 +37,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-09
+ * @updated 2026-12-17
  * @param id the risk ID
  * @param key the risk key, such as KRSK-07
  * @param number the number the key is built from
@@ -56,8 +56,9 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
  * @param residualLevel the level left after treatment, or null until assessed
  * @param status the lifecycle status
  * @param approval whether the risk owners approved the risk
- * @param approvedOn the approval date, or null for a draft
- * @param approvedBy the approvers with their roles, or null for a draft
+ * @param approvedOn the day of the owner's last approval, or null when the risk was never approved
+ * @param approvedBy the member who approved the risk, or null for a draft, an unapproved risk or an approval from
+ *        before the owner approved risks
  * @param acceptanceJustification why the risk is accepted, or null
  * @param assets the assets the risk is a scenario on
  * @param requirements the requirements met by the risk's controls, derived
@@ -151,14 +152,15 @@ public record ComplianceRiskDetailResponse(
         @Schema(description = "Approval", example = "APPROVED")
         ComplianceRiskApproval approval,
 
-        // The approval date, or null for a draft.
-        @Schema(description = "Approval date; null for a draft", nullable = true, example = "2026-11-18")
+        // The day of the owner's last approval, kept while the risk is back IN_REVIEW.
+        @Schema(description = "Day of the owner's last approval; kept while IN_REVIEW, null when never approved",
+                nullable = true, example = "2026-11-18")
         LocalDate approvedOn,
 
-        // The approvers with their roles, or null for a draft.
-        @Schema(description = "Approvers; null for a draft", nullable = true,
-                example = "Ada Lovelace (CISO) and Grace Hopper (CEO)")
-        String approvedBy,
+        // The member who approved, or null; names are null once the user is gone.
+        @Schema(description = "Member who approved the risk, always its owner at that moment; null for a draft, a "
+                + "risk never approved, or an approval from before the owner approved risks", nullable = true)
+        ComplianceRiskApproverResponse approvedBy,
 
         // Why the risk is accepted, or null.
         @Schema(description = "Acceptance justification", nullable = true,

@@ -1,11 +1,16 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
-import { FormProvider, useFieldArray, useForm } from "react-hook-form";
+import { FormProvider, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
-import { TextField, TextareaField } from "@oba/shared/features/form";
+import {
+  SelectField,
+  TextField,
+  TextareaField,
+  type SelectOption,
+} from "@oba/shared/features/form";
 import {
   Dialog,
   DialogContent,
@@ -15,7 +20,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { PickerLoadError } from "@/features/compliance/components/picker-load-error";
+import { useAssetPicker } from "@/features/compliance/hooks/use-asset-picker";
+import { useControls } from "@/features/compliance/hooks/use-controls";
+import { assetOption } from "@/features/compliance/lib/asset-inventory";
+import { AssetStatus } from "@/features/compliance/schemas";
 import { useCreateRunbook, useUpdateRunbook } from "../hooks/use-runbooks";
+import { refusedRunbookLinks } from "../lib/runbook-errors";
 import { emptyRunbookStep, runbookFormDefaults, runbookFormToRequest } from "../lib/runbook-form";
 import {
   RUNBOOK_DESCRIPTION_MAX_LENGTH,
@@ -41,13 +52,23 @@ interface RunbookDialogProps {
   onSaved?: (runbook: Runbook) => void;
 }
 
+/** The label of each picked id, or the id itself when no option names it. */
+function labelsOf(ids: readonly string[], options: readonly SelectOption[]): string {
+  const labelById = new Map<string, string>();
+  for (const option of options) labelById.set(option.value, String(option.label));
+  return ids.map((id) => labelById.get(id) ?? id).join(", ");
+}
+
 /**
- * Writes or edits a runbook: its title, its description and its steps in the
- * order they are worked. A runbook holds 1 to 50 steps, so the last step
+ * Writes or edits a runbook: its title, its description, its steps in the
+ * order they are worked, and the controls it implements and the inventory
+ * assets it acts on, both optional. A runbook holds 1 to 50 steps, so the last step
  * cannot be removed and no step can be added past the fiftieth. The key is
  * given by the server on create and never changes, so the edit title names it.
  * An edit sends the version it was opened on; if someone else saved the
  * runbook meanwhile, the server refuses it and the error toast says so.
+ * Controls and assets the server refuses (deleted meanwhile, retired, or of
+ * another organization) are named under their picker.
  */
 export function RunbookDialog({ runbook, open, onOpenChange, onSaved }: RunbookDialogProps) {
   const t = useTranslations("runbooks");
@@ -68,11 +89,55 @@ export function RunbookDialog({ runbook, open, onOpenChange, onSaved }: RunbookD
     keyName: "fieldKey",
   });
 
+  // The pickers read only while the dialog is open. The stored links keep
+  // their labels before the lists load, and a linked asset retired since
+  // stays shown although the picker offers only active ones.
+  const controlsQuery = useControls(undefined, { enabled: open });
+  const controlOptions = useMemo((): SelectOption[] => {
+    const byId = new Map<string, SelectOption>();
+    const controls = [...(runbook?.controls ?? []), ...(controlsQuery.data?.data ?? [])];
+    for (const control of controls) {
+      byId.set(control.id, { value: control.id, label: `${control.key} · ${control.name}` });
+    }
+    return [...byId.values()];
+  }, [runbook?.controls, controlsQuery.data?.data]);
+  const assetIds = useWatch({ control: form.control, name: "assetIds" });
+  const linkedAssetOptions = useMemo(
+    () => (runbook?.assets ?? []).map((asset) => assetOption(asset)),
+    [runbook?.assets]
+  );
+  const assetPicker = useAssetPicker({
+    selectedIds: assetIds,
+    known: linkedAssetOptions,
+    status: AssetStatus.ACTIVE,
+    enabled: open,
+  });
+  const assetsQuery = assetPicker.query;
+
   // The dialog stays mounted between uses, so each opening starts from the
   // runbook it was opened for.
   useEffect(() => {
     if (open) form.reset(runbookFormDefaults(runbook));
   }, [open, runbook, form]);
+
+  /** Names the controls and assets the server refused under their pickers, after the error toast. */
+  const markRefusedLinks = (error: Error) => {
+    const refused = refusedRunbookLinks(error);
+    if (refused.controlIds.length > 0) {
+      form.setError("controlIds", {
+        message: t("errors.controlsRefused", {
+          keys: labelsOf(refused.controlIds, controlOptions),
+        }),
+      });
+    }
+    if (refused.assetIds.length > 0) {
+      form.setError("assetIds", {
+        message: t("errors.assetsRefused", {
+          keys: labelsOf(refused.assetIds, assetPicker.options),
+        }),
+      });
+    }
+  };
 
   // A failed request is surfaced by the mutation's error toast; the dialog
   // then stays open with the entered values.
@@ -85,11 +150,11 @@ export function RunbookDialog({ runbook, open, onOpenChange, onSaved }: RunbookD
     if (runbook) {
       updateRunbook.mutate(
         { runbookId: runbook.id, data: { ...data, version: runbook.version } },
-        { onSuccess }
+        { onSuccess, onError: markRefusedLinks }
       );
       return;
     }
-    createRunbook.mutate(data, { onSuccess });
+    createRunbook.mutate(data, { onSuccess, onError: markRefusedLinks });
   };
 
   const handleOpenChange = (isOpen: boolean) => {
@@ -132,6 +197,51 @@ export function RunbookDialog({ runbook, open, onOpenChange, onSaved }: RunbookD
               maxLength={RUNBOOK_DESCRIPTION_MAX_LENGTH}
               disabled={isPending}
             />
+
+            <div className="flex flex-col gap-1">
+              <SelectField
+                isMulti
+                name="controlIds"
+                label={t("fields.controls")}
+                description={t("fields.controlsHint")}
+                control={form.control}
+                options={controlOptions}
+                placeholder={t("fields.controlsPlaceholder")}
+                searchPlaceholder={tCommon("search")}
+                isLoading={controlsQuery.isPending}
+                contentClassName="w-80 min-w-64 max-w-[calc(100vw-2rem)]"
+                disabled={isPending}
+              />
+              {controlsQuery.isError && (
+                <PickerLoadError
+                  isRetrying={controlsQuery.isFetching}
+                  onRetry={() => void controlsQuery.refetch()}
+                />
+              )}
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <SelectField
+                isMulti
+                name="assetIds"
+                label={t("fields.assets")}
+                description={t("fields.assetsHint")}
+                control={form.control}
+                options={assetPicker.options}
+                placeholder={t("fields.assetsPlaceholder")}
+                searchPlaceholder={tCommon("search")}
+                isLoading={assetPicker.isLoading}
+                onSearchChange={assetPicker.onSearchChange}
+                contentClassName="w-80 min-w-64 max-w-[calc(100vw-2rem)]"
+                disabled={isPending}
+              />
+              {assetsQuery.isError && (
+                <PickerLoadError
+                  isRetrying={assetsQuery.isFetching}
+                  onRetry={() => void assetsQuery.refetch()}
+                />
+              )}
+            </div>
 
             <section className="flex flex-col gap-3" aria-label={t("fields.steps")}>
               <div className="flex items-center justify-between gap-2">

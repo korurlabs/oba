@@ -15,8 +15,29 @@ import (
 var errRiskNeedsAsset = errors.New("a risk needs at least one asset: give --asset KAST-03, or assetIds in the object")
 
 // errRiskNeedsOwner refuses a risk without an owner before any write: every risk is owned by a
-// user of the organization, who must take part in its approving review.
+// user of the organization, the one person who approves it.
 var errRiskNeedsOwner = errors.New("a risk needs an owner: give --owner with an e-mail or a user id, or ownerId in the object")
+
+// approvalKeys are the keys a risk object once used to state its approval.
+var approvalKeys = []string{"approval", "approvedOn", "approvedBy"}
+
+// errApprovalKeys refuses a risk object that states its approval. ISO/IEC 27001 6.1.3 f) gives the
+// approval to the risk's owner, so the API takes none in a create or an update: a new risk is a
+// DRAFT, and a change to its rating, treatment, residual level or owner sends an approved risk back
+// to IN_REVIEW.
+var errApprovalKeys = errors.New("approval, approvedOn and approvedBy are no longer sent: a new risk is a DRAFT " +
+	"and only its owner approves it, with 'oba kazan compliance risk approve'; remove those keys")
+
+// refuseApprovalKeys refuses obj before any call when it has one of approvalKeys, so that the user
+// learns how a risk is approved now instead of reading an unknown-key refusal.
+func refuseApprovalKeys(obj map[string]json.RawMessage) error {
+	for _, key := range approvalKeys {
+		if _, ok := obj[key]; ok {
+			return errApprovalKeys
+		}
+	}
+	return nil
+}
 
 // ownerIDField is the request key of the user who owns a risk or an asset.
 const ownerIDField = "ownerId"
@@ -29,6 +50,9 @@ const ownerIDField = "ownerId"
 // re-encoded.
 func CreateRisk(c *client.Client, fields []apidocs.Field, body json.RawMessage, obj map[string]json.RawMessage,
 	assetKeys []string, owner string) (client.ComplianceRisk, error) {
+	if err := refuseApprovalKeys(obj); err != nil {
+		return client.ComplianceRisk{}, err
+	}
 	if err := apidocs.CheckKeys(obj, fields); err != nil {
 		return client.ComplianceRisk{}, err
 	}

@@ -11,13 +11,11 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 // 3. Java SDK
-import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskConstant;
-import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskApproval;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskLevel;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
@@ -43,14 +41,16 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
  * one body, so one write is checked against one version. The version is
  * the one the client read from the risk response: when the risk changed since, the
  * edit is refused with 409 and the stored version instead of overwriting the newer
- * change. The approval and acceptance rules of {@link ComplianceRiskCreateRequest}
- * apply here too. Likelihood and impact are primitives: a missing or null value is
+ * change. The acceptance rule of {@link ComplianceRiskCreateRequest} applies here too.
+ * The approval is never sent: only the risk owner approves, and a change of likelihood,
+ * impact, treatment, treatment plan, residual level or owner sends an approved risk back
+ * to IN_REVIEW for the owner's approval. Likelihood and impact are primitives: a missing or null value is
  * refused with 422 GEN_VAL_001 naming the field, never read as 0.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-09
+ * @updated 2026-12-17
  * @param title the risk title
  * @param category the category, free text; optional
  * @param description the description in Markdown; optional
@@ -61,11 +61,6 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
  * @param treatmentPlan the treatment plan with its actions, in Markdown; optional
  * @param residualLevel the level left after treatment; null until assessed
  * @param status the lifecycle status
- * @param approval whether the risk owners approved the risk
- * @param approvedOn the approval date, not in the future; required when APPROVED, refused when DRAFT, both or
- *        neither when IN_REVIEW
- * @param approvedBy the approvers with their roles; required when APPROVED, refused when DRAFT, both or
- *        neither when IN_REVIEW
  * @param acceptanceJustification why the risk is accepted; required when the treatment is ACCEPTANCE
  * @param assetIds the IDs of the assets the risk is about; at least one, a full replace
  * @param controlIds the IDs of the organization's controls that treat the risk; a full replace,
@@ -137,25 +132,6 @@ public record ComplianceRiskUpdateRequest(
         @Schema(description = "Status", requiredMode = Schema.RequiredMode.REQUIRED, example = "IN_TREATMENT")
         @NotNull(message = ComplianceRiskConstant.STATUS_REQUIRED_MESSAGE)
         ComplianceRiskStatus status,
-
-        // Draft, under review or approved by the risk owners.
-        @Schema(description = "Approval", requiredMode = Schema.RequiredMode.REQUIRED, example = "APPROVED")
-        @NotNull(message = ComplianceRiskConstant.APPROVAL_REQUIRED_MESSAGE)
-        ComplianceRiskApproval approval,
-
-        // Approval date; required when APPROVED, refused when DRAFT, both or neither when IN_REVIEW.
-        @Schema(description = "Approval date, not in the future; required when APPROVED, refused when DRAFT, "
-                + "both or neither when IN_REVIEW",
-                nullable = true, example = "2026-11-18")
-        LocalDate approvedOn,
-
-        // Approvers with their roles; required when APPROVED, refused when DRAFT, both or neither when IN_REVIEW.
-        @Schema(description = "Approvers with their roles; required when APPROVED, refused when DRAFT, "
-                + "both or neither when IN_REVIEW",
-                nullable = true, example = "Ada Lovelace (CISO) and Grace Hopper (CEO)")
-        @Size(max = ComplianceRiskConstant.APPROVED_BY_MAX_LENGTH,
-                message = ComplianceRiskConstant.APPROVED_BY_SIZE_MESSAGE)
-        String approvedBy,
 
         // Why the risk is accepted; required for ACCEPTANCE, kept for the other treatments.
         @Schema(description = "Acceptance justification; required when the treatment is ACCEPTANCE", nullable = true,
