@@ -178,6 +178,9 @@ public final class ComplianceRiskConstant {
     // Furthest the next review may lie after the review, in months, so a risk is reassessed at least every two years.
     public static final int NEXT_REVIEW_MAX_MONTHS = 24;
 
+    // Note of the owner's approval in the review history when the owner writes none; the column needs a note.
+    public static final String APPROVAL_DEFAULT_NOTE = "Approved by the risk owner.";
+
     // -------------------------------------------------------------------------
     // Validation Messages
     // -------------------------------------------------------------------------

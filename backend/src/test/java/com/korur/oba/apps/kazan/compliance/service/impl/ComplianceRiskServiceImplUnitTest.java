@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mapstruct.factory.Mappers;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
@@ -37,6 +38,8 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskConstant;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskApprovalCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskReviewCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskUpdateRequest;
@@ -60,6 +63,7 @@ import com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskLinkValidator
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.vulnerability.service.VulnerabilityQueryService;
+import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -93,6 +97,9 @@ class ComplianceRiskServiceImplUnitTest {
 
     // The member who owns the risks of the requests.
     private static final UUID OWNER_ID = UUID.fromString("0e1f2a3b-4c5d-4e6f-9a7b-8c9d0e1f2a3b");
+
+    // The day of the owner's last approval of an approved risk.
+    private static final LocalDate APPROVED_ON = LocalDate.of(2025, 12, 1);
 
     // The risk that the update and delete tests change.
     private final UUID riskId = UUID.randomUUID();
@@ -572,6 +579,109 @@ class ComplianceRiskServiceImplUnitTest {
             // The check saw no justification.
             verify(riskValidator).validateAcceptance(ComplianceRiskTreatment.REDUCTION, null);
         }
+
+        /**
+         * Purpose:
+         * Builds an APPROVED risk whose assessment matches the update request of {@link #anUpdateRequest} with
+         * REDUCTION, except for the one named field, which differs.
+         *
+         * Bigger picture:
+         * Each reset case changes exactly one approved field, so the test shows that this field alone resets.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-17
+         * @updated 2026-12-17
+         * @param differingField the approved field that differs from the request, or null for none
+         * @return the approved risk, returned by the locked lookup
+         */
+        private ComplianceRisk anApprovedRiskDifferingIn(String differingField) {
+            ComplianceRisk risk = ComplianceRisk.builder().id(riskId).organizationId(organizationId).number(2)
+                    .key("KRSK-02").title("Old title").category("Old").description("Old description")
+                    .ownerId(OWNER_ID).likelihood(4).impact(3).treatment(ComplianceRiskTreatment.REDUCTION)
+                    .residualLevel(ComplianceRiskLevel.LOW).status(ComplianceRiskStatus.IN_TREATMENT)
+                    .approval(ComplianceRiskApproval.APPROVED).approvedOn(APPROVED_ON).approvedById(OWNER_ID).build();
+            // Make the one field differ from what the request sends.
+            if ("likelihood".equals(differingField)) {
+                risk.setLikelihood(2);
+            } else if ("impact".equals(differingField)) {
+                risk.setImpact(5);
+            } else if ("treatment".equals(differingField)) {
+                risk.setTreatment(ComplianceRiskTreatment.AVOIDANCE);
+            } else if ("treatmentPlan".equals(differingField)) {
+                risk.setTreatmentPlan("Encrypt the backups.");
+            } else if ("residualLevel".equals(differingField)) {
+                risk.setResidualLevel(ComplianceRiskLevel.MEDIUM);
+            } else if ("ownerId".equals(differingField)) {
+                risk.setOwnerId(UUID.randomUUID());
+            }
+            when(riskValidator.ensureRiskExistsForUpdate(organizationId, riskId)).thenReturn(risk);
+            when(assetValidator.ensureAssetsExist(organizationId, List.of(asset.getId()))).thenReturn(List.of(asset));
+            return risk;
+        }
+
+        /**
+         * Purpose:
+         * Pins that a change to any field the owner approved moves an APPROVED risk to IN_REVIEW and keeps the day
+         * and the approver of that approval.
+         *
+         * Bigger picture:
+         * ISO/IEC 27001 6.1.3 f): the owner approved one rating, treatment, plan, residual level and owner of record;
+         * a different one waits for the owner's new approval.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-17
+         * @updated 2026-12-17
+         * @param field the approved field the edit changes
+         */
+        @ParameterizedTest
+        @ValueSource(strings = {"likelihood", "impact", "treatment", "treatmentPlan", "residualLevel", "ownerId"})
+        @DisplayName("A change to an approved field sends an approved risk back to IN_REVIEW, keeping the last approval")
+        void approvedFieldChanged_movesTheRiskToInReview(String field) {
+            // Arrange: an approved risk that differs from the request in the one field.
+            anApprovedRiskDifferingIn(field);
+
+            // Act: the admin saves the edit.
+            service.updateRisk(user, organizationId, riskId,
+                    anUpdateRequest(ComplianceRiskTreatment.REDUCTION, null, List.of(asset.getId()), 0L));
+
+            // Assert: the risk is IN_REVIEW, with the day and the approver of its last approval.
+            ComplianceRisk savedRisk = theSavedRisk();
+            assertThat(savedRisk.getApproval()).isEqualTo(ComplianceRiskApproval.IN_REVIEW);
+            assertThat(savedRisk.getApprovedOn()).isEqualTo(APPROVED_ON);
+            assertThat(savedRisk.getApprovedById()).isEqualTo(OWNER_ID);
+        }
+
+        /**
+         * Purpose:
+         * Pins that an edit of the title, category, description and status keeps an APPROVED risk approved.
+         *
+         * Bigger picture:
+         * Wording and progress are not what the owner approved, so editing them needs no new approval.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-17
+         * @updated 2026-12-17
+         */
+        @Test
+        @DisplayName("An edit of the title, category, description or status keeps the approval")
+        void otherFieldsChanged_keepTheApproval() {
+            // Arrange: an approved risk with the request's assessment and other texts and status.
+            anApprovedRiskDifferingIn(null);
+
+            // Act: the admin saves the edit, which changes only the texts and the status.
+            service.updateRisk(user, organizationId, riskId,
+                    anUpdateRequest(ComplianceRiskTreatment.REDUCTION, null, List.of(asset.getId()), 0L));
+
+            // Assert: the risk keeps its approval and takes the new texts.
+            ComplianceRisk savedRisk = theSavedRisk();
+            assertThat(savedRisk.getApproval()).isEqualTo(ComplianceRiskApproval.APPROVED);
+            assertThat(savedRisk.getApprovedOn()).isEqualTo(APPROVED_ON);
+            assertThat(savedRisk.getTitle()).isEqualTo("Leak");
+            assertThat(savedRisk.getStatus()).isEqualTo(ComplianceRiskStatus.OPEN);
+        }
     }
 
     /**
@@ -799,6 +909,173 @@ class ComplianceRiskServiceImplUnitTest {
             // Act and Assert: the review is refused as a conflict.
             assertThatThrownBy(() -> service.reviewRisk(user, organizationId, riskId, request))
                     .isInstanceOf(ConflictException.class);
+
+            // Assert: nothing was saved.
+            verify(reviewRepository, never()).save(any());
+            verify(riskRepository, never()).saveAndFlush(any());
+        }
+    }
+
+    /**
+     * Purpose:
+     * Pins how {@link ComplianceRiskServiceImpl#approveRisk} records the owner's approval.
+     *
+     * Bigger picture:
+     * ISO/IEC 27001 6.1.3 f): the risk owner approves the treatment plan and accepts the residual risk; the approval
+     * must show on the risk and stay in its history.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-17
+     * @updated 2026-12-17
+     */
+    @Nested
+    @DisplayName("Approving a risk")
+    class ApproveRisk {
+
+        // The day of the approval, as the validator returns it.
+        private final LocalDate today = LocalDate.of(2026, 12, 9);
+
+        // The next review the owner plans.
+        private final LocalDate nextReviewOn = LocalDate.of(2027, 12, 9);
+
+        /**
+         * Purpose:
+         * Makes the locked lookup return the risk and the review save return its argument.
+         *
+         * Bigger picture:
+         * The approval reads the risk under the row lock and stores one review.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-17
+         * @updated 2026-12-17
+         * @param risk the risk to approve
+         */
+        private void givenTheRisk(ComplianceRisk risk) {
+            when(riskValidator.ensureRiskExistsForUpdate(organizationId, riskId)).thenReturn(risk);
+            when(reviewRepository.save(any(ComplianceRiskReview.class)))
+                    .thenAnswer(invocation -> invocation.getArgument(0));
+        }
+
+        /**
+         * Purpose:
+         * Pins that the owner's approval of a draft approves it today by the owner, moves its review days, and stores
+         * an APPROVED review by the owner with the default note when none is given.
+         *
+         * Bigger picture:
+         * The register shows who approved and when, and the history keeps every approval.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-17
+         * @updated 2026-12-17
+         */
+        @Test
+        @DisplayName("The owner's approval approves the risk today, moves its review days and is kept in the history")
+        void ownerApproval_approvesTheRiskAndStoresTheReview() {
+            // Arrange: a draft risk owned by the user, and a valid approval without a note.
+            ComplianceRisk risk = ComplianceRisk.builder().id(riskId).organizationId(organizationId)
+                    .ownerId(user.getId()).approval(ComplianceRiskApproval.DRAFT).version(4L).build();
+            givenTheRisk(risk);
+            ComplianceRiskApprovalCreateRequest request = new ComplianceRiskApprovalCreateRequest(nextReviewOn, " ",
+                    4L);
+            when(riskValidator.ensureApprovalIsValid(organizationId, risk, request, user)).thenReturn(today);
+
+            // Act: the owner approves.
+            service.approveRisk(user, organizationId, riskId, request);
+
+            // Assert
+            // The risk is read under the row lock and checked before the review is stored.
+            InOrder order = inOrder(riskValidator, reviewRepository);
+            order.verify(riskValidator).ensureRiskExistsForUpdate(organizationId, riskId);
+            order.verify(riskValidator).ensureApprovalIsValid(organizationId, risk, request, user);
+            order.verify(reviewRepository).save(any(ComplianceRiskReview.class));
+            // The review is the owner's APPROVED review of today, with the default note.
+            ArgumentCaptor<ComplianceRiskReview> storedReview = ArgumentCaptor.forClass(ComplianceRiskReview.class);
+            verify(reviewRepository).save(storedReview.capture());
+            ComplianceRiskReview review = storedReview.getValue();
+            assertThat(review.getOrganizationId()).isEqualTo(organizationId);
+            assertThat(review.getRiskId()).isEqualTo(riskId);
+            assertThat(review.getOutcome()).isEqualTo(ComplianceRiskReviewOutcome.APPROVED);
+            assertThat(review.getReviewedOn()).isEqualTo(today);
+            assertThat(review.getNextReviewOn()).isEqualTo(nextReviewOn);
+            assertThat(review.getNote()).isEqualTo(ComplianceRiskConstant.APPROVAL_DEFAULT_NOTE);
+            assertThat(review.getCreatedById()).isEqualTo(user.getId());
+            assertThat(review.getReviewerIds()).containsExactly(user.getId());
+            // The risk is approved today by the owner, and its review days follow the approval.
+            ComplianceRisk savedRisk = theSavedRisk();
+            assertThat(savedRisk.getApproval()).isEqualTo(ComplianceRiskApproval.APPROVED);
+            assertThat(savedRisk.getApprovedOn()).isEqualTo(today);
+            assertThat(savedRisk.getApprovedById()).isEqualTo(user.getId());
+            assertThat(savedRisk.getLastReviewedOn()).isEqualTo(today);
+            assertThat(savedRisk.getNextReviewOn()).isEqualTo(nextReviewOn);
+            assertThat(savedRisk.getUpdatedById()).isEqualTo(user.getId());
+            assertThat(savedRisk.getUpdatedAt()).isEqualTo(NOW);
+        }
+
+        /**
+         * Purpose:
+         * Pins that the owner approves an APPROVED risk again, moving its approval day, with the stripped note.
+         *
+         * Bigger picture:
+         * ISO/IEC 27001 8.2: the owner re-approves at planned intervals, so an approved risk is not refused.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-17
+         * @updated 2026-12-17
+         */
+        @Test
+        @DisplayName("The owner approves an approved risk again, with the new day and the stripped note")
+        void approvedRisk_isApprovedAgain() {
+            // Arrange: a risk the owner approved a year ago.
+            ComplianceRisk risk = ComplianceRisk.builder().id(riskId).organizationId(organizationId)
+                    .ownerId(user.getId()).approval(ComplianceRiskApproval.APPROVED).approvedOn(APPROVED_ON)
+                    .approvedById(user.getId()).version(7L).build();
+            givenTheRisk(risk);
+            ComplianceRiskApprovalCreateRequest request = new ComplianceRiskApprovalCreateRequest(nextReviewOn,
+                    "  Residual risk still accepted.  ", 7L);
+            when(riskValidator.ensureApprovalIsValid(organizationId, risk, request, user)).thenReturn(today);
+
+            // Act: the owner approves again.
+            service.approveRisk(user, organizationId, riskId, request);
+
+            // Assert: the risk carries today's approval and the review the stripped note.
+            ComplianceRisk savedRisk = theSavedRisk();
+            assertThat(savedRisk.getApproval()).isEqualTo(ComplianceRiskApproval.APPROVED);
+            assertThat(savedRisk.getApprovedOn()).isEqualTo(today);
+            ArgumentCaptor<ComplianceRiskReview> storedReview = ArgumentCaptor.forClass(ComplianceRiskReview.class);
+            verify(reviewRepository).save(storedReview.capture());
+            assertThat(storedReview.getValue().getNote()).isEqualTo("Residual risk still accepted.");
+        }
+
+        /**
+         * Purpose:
+         * Pins that a refused approval stores nothing and leaves the risk unsaved.
+         *
+         * Bigger picture:
+         * A member who is not the owner must leave no trace in the history and raise no version.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-17
+         * @updated 2026-12-17
+         */
+        @Test
+        @DisplayName("A refused approval stores nothing and leaves the risk unsaved")
+        void refusedApproval_storesNothing() {
+            // Arrange: the caller does not own the risk.
+            ComplianceRisk risk = ComplianceRisk.builder().id(riskId).ownerId(OWNER_ID).version(1L).build();
+            when(riskValidator.ensureRiskExistsForUpdate(organizationId, riskId)).thenReturn(risk);
+            ComplianceRiskApprovalCreateRequest request = new ComplianceRiskApprovalCreateRequest(nextReviewOn, null,
+                    1L);
+            doThrow(new ForbiddenException(ExceptionDomainKazanError.SEC_COMPLIANCE_RISK_NOT_OWNER, Map.of()))
+                    .when(riskValidator).ensureApprovalIsValid(organizationId, risk, request, user);
+
+            // Act and Assert: the approval is refused.
+            assertThatThrownBy(() -> service.approveRisk(user, organizationId, riskId, request))
+                    .isInstanceOf(ForbiddenException.class);
 
             // Assert: nothing was saved.
             verify(reviewRepository, never()).save(any());

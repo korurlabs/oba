@@ -32,6 +32,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskConstant;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskApprovalCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskReviewCreateRequest;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskApproval;
@@ -39,6 +40,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskReviewOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -455,7 +457,8 @@ class ComplianceRiskValidatorUnitTest {
      * Groups the checks of a review: the version, the review day, the next review day and the reviewers.
      *
      * Bigger picture:
-     * A review approves a risk on behalf of its owners, so it must be dated, planned and signed by members.
+     * A review is the dated reassessment of a risk, so it must be dated, planned and signed by members, and it
+     * never approves: only the risk owner does.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -1038,6 +1041,209 @@ class ComplianceRiskValidatorUnitTest {
                         assertThat(exception.getErrorValues())
                                 .isEqualTo(Map.of(ComplianceRiskConstant.FIELD_OWNER_ID, auditorId.toString()));
                     });
+        }
+    }
+
+    /**
+     * Purpose:
+     * Groups the checks of the owner's approval: the version, the approver, the owner's independence and the next
+     * review day.
+     *
+     * Bigger picture:
+     * ISO/IEC 27001 6.1.3 f): only the risk owner approves the treatment plan and accepts the residual risk, so an
+     * approval by anyone else, an administrator included, is refused.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-17
+     * @updated 2026-12-17
+     */
+    @Nested
+    @DisplayName("Checking the owner's approval of a risk")
+    class EnsureApprovalIsValid {
+
+        // The member who owns the risk.
+        private final User owner = User.builder().id(UUID.randomUUID()).build();
+
+        // The approved risk, stored at version 2 and owned by the owner.
+        private final ComplianceRisk risk = ComplianceRisk.builder().id(riskId).version(2L).ownerId(owner.getId())
+                .build();
+
+        /**
+         * Purpose:
+         * Builds an approval at the given version with the given next review.
+         *
+         * Bigger picture:
+         * The cases differ only in the version and the next review.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-17
+         * @updated 2026-12-17
+         * @param nextReviewOn the planned next review
+         * @param version the version the approval is based on
+         * @return the approval
+         */
+        private static ComplianceRiskApprovalCreateRequest anApproval(LocalDate nextReviewOn, long version) {
+            return new ComplianceRiskApprovalCreateRequest(nextReviewOn, null, version);
+        }
+
+        /**
+         * Purpose:
+         * Gives the owner no position in the organization.
+         *
+         * Bigger picture:
+         * An owner without the internal auditor position may approve.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-17
+         * @updated 2026-12-17
+         */
+        private void givenOwnerWithoutPositions() {
+            when(organizationMemberQueryService.findPositionsByUserIds(organizationId, List.of(owner.getId())))
+                    .thenReturn(Map.of());
+        }
+
+        /**
+         * Purpose:
+         * Checks that the owner approves with a next review 24 months after today, and that the approval day is
+         * today on the business calendar.
+         *
+         * Bigger picture:
+         * The approval is dated on the Istanbul business day, not the UTC day of the server.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-17
+         * @updated 2026-12-17
+         */
+        @Test
+        @DisplayName("The owner approves on the business day, with a next review up to 24 months later")
+        void owner_approvesOnTheBusinessDay() {
+            // Arrange: the owner holds no position.
+            givenOwnerWithoutPositions();
+
+            // Act: the owner approves with the latest allowed next review.
+            LocalDate approvedOn = validator.ensureApprovalIsValid(organizationId, risk,
+                    anApproval(TODAY.plusMonths(24), 2L), owner);
+
+            // Assert: the approval day is the Istanbul day, one after the UTC day.
+            assertThat(approvedOn).isEqualTo(TODAY).isNotEqualTo(UTC_DAY);
+        }
+
+        /**
+         * Purpose:
+         * Checks that a member who does not own the risk is refused with KAZ_SEC_015 naming only the risk, before
+         * any position is looked up.
+         *
+         * Bigger picture:
+         * The owner's approval is the control; an administrator cannot give it in the owner's place.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-17
+         * @updated 2026-12-17
+         */
+        @Test
+        @DisplayName("A member who does not own the risk is refused with 403 naming the risk")
+        void notTheOwner_isRefused() {
+            // Arrange: another member of the organization.
+            User admin = User.builder().id(UUID.randomUUID()).build();
+
+            // Act and Assert: the approval is refused naming the risk, and no position is looked up.
+            assertThatThrownBy(() -> validator.ensureApprovalIsValid(organizationId, risk,
+                    anApproval(TODAY.plusMonths(12), 2L), admin))
+                    .isInstanceOfSatisfying(ForbiddenException.class, exception -> {
+                        assertCode(exception, ExceptionDomainKazanError.SEC_COMPLIANCE_RISK_NOT_OWNER);
+                        assertThat(exception.getErrorValues())
+                                .isEqualTo(Map.of(ComplianceRiskConstant.FIELD_RISK_ID, riskId.toString()));
+                    });
+            verify(organizationMemberQueryService, never()).findPositionsByUserIds(any(), any());
+        }
+
+        /**
+         * Purpose:
+         * Checks that an approval based on an older version is refused with 409.
+         *
+         * Bigger picture:
+         * The owner approves the assessment they read, never one changed since.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-17
+         * @updated 2026-12-17
+         */
+        @Test
+        @DisplayName("An approval based on an older version is refused with 409")
+        void staleVersion_isRefused() {
+            // Arrange: the risk is at version 2 (see the fixture).
+
+            // Act and Assert: an approval based on version 1 is refused.
+            assertThatThrownBy(() -> validator.ensureApprovalIsValid(organizationId, risk,
+                    anApproval(TODAY.plusMonths(12), 1L), owner))
+                    .isInstanceOfSatisfying(ConflictException.class, exception ->
+                            assertCode(exception, ExceptionDomainKazanError.STA_COMPLIANCE_RISK_VERSION_OUTDATED));
+        }
+
+        /**
+         * Purpose:
+         * Checks that an owner who became an internal auditor is refused with KAZ_VAL_102.
+         *
+         * Bigger picture:
+         * ISO/IEC 27001 9.2: internal auditors stay impartial, so they approve no risk the audit covers.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-17
+         * @updated 2026-12-17
+         */
+        @Test
+        @DisplayName("An owner who is an internal auditor is refused")
+        void internalAuditorOwner_isRefused() {
+            // Arrange: the owner holds the internal auditor position.
+            when(organizationMemberQueryService.findPositionsByUserIds(organizationId, List.of(owner.getId())))
+                    .thenReturn(Map.of(owner.getId(), List.of(OrganizationMemberPosition.INTERNAL_AUDITOR)));
+
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensureApprovalIsValid(organizationId, risk,
+                    anApproval(TODAY.plusMonths(12), 2L), owner))
+                    .isInstanceOfSatisfying(ValidationException.class, exception ->
+                            assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_OWNER_INTERNAL_AUDITOR));
+        }
+
+        /**
+         * Purpose:
+         * Checks that a next review today, or one day past 24 months, is refused with KAZ_VAL_098 naming it.
+         *
+         * Bigger picture:
+         * The approval is today's reassessment, so the next one lies after today and within two years.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-17
+         * @updated 2026-12-17
+         */
+        @Test
+        @DisplayName("A next review today, or one day past 24 months, is refused naming the next review")
+        void nextReviewOutOfRange_isRefused() {
+            // Arrange: the owner holds no position.
+            givenOwnerWithoutPositions();
+            LocalDate tooLate = TODAY.plusMonths(24).plusDays(1);
+
+            // Act and Assert: a next review today is refused.
+            assertThatThrownBy(() -> validator.ensureApprovalIsValid(organizationId, risk, anApproval(TODAY, 2L),
+                    owner))
+                    .isInstanceOfSatisfying(ValidationException.class, exception -> {
+                        assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_NEXT_REVIEW_OUT_OF_RANGE);
+                        assertThat(exception.getErrorValues()).isEqualTo(Map.of(
+                                ComplianceRiskConstant.FIELD_NEXT_REVIEW_ON, TODAY.toString()));
+                    });
+            // Act and Assert: a next review one day past 24 months is refused.
+            assertThatThrownBy(() -> validator.ensureApprovalIsValid(organizationId, risk, anApproval(tooLate, 2L),
+                    owner))
+                    .isInstanceOfSatisfying(ValidationException.class, exception ->
+                            assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_NEXT_REVIEW_OUT_OF_RANGE));
         }
     }
 }
