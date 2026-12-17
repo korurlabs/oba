@@ -113,7 +113,7 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
         // The refusals under test come from the request shape, before the owner's membership is read, so any
         // owner ID will do.
         return "\"title\":\"Token leak\",\"ownerId\":\"" + UUID.randomUUID() + "\"," + ratingFields + ","
-                + "\"treatment\":\"REDUCTION\",\"status\":\"OPEN\",\"approval\":\"DRAFT\"";
+                + "\"treatment\":\"REDUCTION\",\"status\":\"OPEN\"";
     }
 
     /**

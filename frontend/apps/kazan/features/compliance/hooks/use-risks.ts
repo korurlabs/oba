@@ -257,8 +257,7 @@ interface ReviewRiskVariables {
 }
 
 /*
- * A review moves the risk's approval and review dates, which only the risk
- * pages show, so it refreshes the risks alone. A refusal is reported as for
+ * A review moves the risk's review dates, which only the risk pages show, so it refreshes the risks alone. A refusal is reported as for
  * any risk write: a stale version reloads the risk, so the open dialog sends
  * the new version on the next try with the entered values kept.
  */

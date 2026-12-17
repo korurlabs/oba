@@ -39,13 +39,13 @@ func TestRiskReviewAddFillsTheVersionFromTheRead(t *testing.T) {
 	api := newWriteAPI(t)
 	serveItem(api, risksURL, "KRSK-07", idKRSK07, krsk07JSON)
 	api.Respond(reviewRoute(idKRSK07), http.StatusCreated, one(krsk07Reviewed()))
-	in := `{"reviewedOn": "2026-12-09", "outcome": "RESIDUAL_ACCEPTED", "note": "Accepted", "nextReviewOn": "2027-06-09",
+	in := `{"reviewedOn": "2026-12-09", "outcome": "NO_CHANGE", "note": "Reassessed", "nextReviewOn": "2027-06-09",
 	  "reviewerIds": ["` + idReviewer + `"]}`
 	out, _, err := runCLI(t, in, "kazan", "compliance", "risk", "review", "add", "krsk-07")
 	if err != nil || out != `Reviewed risk KRSK-07 "Single source" (`+idKRSK07+"): approval APPROVED, next review 2027-06-09\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
-	want := `{"nextReviewOn":"2027-06-09","note":"Accepted","outcome":"RESIDUAL_ACCEPTED","reviewedOn":"2026-12-09",` +
+	want := `{"nextReviewOn":"2027-06-09","note":"Reassessed","outcome":"NO_CHANGE","reviewedOn":"2026-12-09",` +
 		`"reviewerIds":["` + idReviewer + `"],"version":4}`
 	if body := api.Request(reviewRoute(idKRSK07)).Body; body != want {
 		t.Errorf("body = %s", body)
@@ -91,7 +91,7 @@ func TestRiskReviewAddJSONIsThePost(t *testing.T) {
 	var buf bytes.Buffer
 	jsonout.Start(&buf)
 	t.Cleanup(jsonout.Stop)
-	in := `{"reviewedOn": "2026-12-09", "outcome": "APPROVED", "note": "Plan approved", "nextReviewOn": "2027-06-09"}`
+	in := `{"reviewedOn": "2026-12-09", "outcome": "CHANGED", "note": "Likelihood lowered", "nextReviewOn": "2027-06-09"}`
 	if _, _, err := runCLI(t, in, "kazan", "compliance", "risk", "review", "add", "KRSK-07"); err != nil {
 		t.Fatal(err)
 	}
@@ -108,6 +108,11 @@ func TestRiskReviewAddRefusals(t *testing.T) {
 	assertWriteRefused(t, `{"reviewedOn": "2026-12-09", "comment": "x"}`, `unknown field "comment"`, args...)
 	assertWriteRefused(t, `{"reviewedOn": "2026-12-09", "nextReviewAt": "2027-06-09"}`, `Did you mean "nextReviewOn"?`, args...)
 	assertWriteRefused(t, `{"note": "x"`, "stdin is not valid JSON", args...)
+	// Approving and accepting the residual risk are the owner's, with risk approve.
+	for _, outcome := range []string{`"APPROVED"`, `"RESIDUAL_ACCEPTED"`, `"changed"`, `null`} {
+		assertWriteRefused(t, `{"reviewedOn": "2026-12-09", "outcome": `+outcome+`}`,
+			"use CHANGED or NO_CHANGE; only the risk's owner approves a risk", args...)
+	}
 	assertWriteRefused(t, `[{"note": "x"}]`, "stdin must hold one JSON object", args...)
 	assertWriteRefused(t, "", "no JSON on stdin", args...)
 }

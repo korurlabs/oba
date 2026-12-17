@@ -18,6 +18,7 @@ import java.util.UUID;
 import static com.korur.oba.apps.kazan.playbook.constant.service.PlaybookServiceLogConstant.*;
 
 import com.korur.oba.apps.kazan.alertroute.service.AlertRouteQueryService;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.playbook.constant.PlaybookConstant;
 import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookCreateRequest;
 import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookUpdateRequest;
@@ -48,12 +49,13 @@ import com.korur.oba.shrine.keysequence.service.KeySequenceService;
  * joins it with the prefix in force. Every write checks that its runbook IDs name each live runbook of the
  * organization once; the mapper helper puts those runbooks on the playbook's set, and the save writes the join rows
  * with it. The set keeps no order: the agent decides which runbooks apply and their order. An update is checked
- * against the version the client read and makes the set exactly the request's runbooks.
+ * against the version the client read and makes the set exactly the request's runbooks. The controls the playbook
+ * implements are checked against the organization and replace the stored set as a whole in the same way.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-09
- * @updated 2026-12-09
+ * @updated 2026-12-17
  */
 @Service
 @RequiredArgsConstructor
@@ -106,6 +108,10 @@ public class PlaybookServiceImpl implements PlaybookService {
         Playbook playbook = playbookMapper.toEntity(request);
         // Add the runbooks to the set; the save writes their join rows.
         playbookMapperHelper.setCreateRelations(playbook, runbooks);
+        // Refuse a control the organization does not have, and link the named ones; the save writes their join rows.
+        List<ComplianceControl> controls = playbookValidator.ensureControlsCanBeLinked(organizationId,
+                request.controlIds());
+        playbookMapperHelper.setControls(playbook, controls);
         // The counter's upsert holds the key sequence row lock, so two creates at once never get the same number.
         int number = keySequenceService.nextNumber(organizationId, KeySequenceKind.PLAYBOOK);
         // Read the prefix after that lock and join it with the number into the key.
@@ -138,8 +144,12 @@ public class PlaybookServiceImpl implements PlaybookService {
         playbookMapper.updateEntity(playbook, request);
         // Make the set exactly the request's runbooks; a runbook that stays keeps its join row.
         playbookMapperHelper.setUpdateRelations(playbook, runbooks);
+        // Refuse a control the organization does not have, and make the links exactly the request's controls.
+        List<ComplianceControl> controls = playbookValidator.ensureControlsCanBeLinked(organizationId,
+                request.controlIds());
+        playbookMapperHelper.setControls(playbook, controls);
         // Store the editor and the time of this save; the new time always writes the playbook row, so the version is
-        // raised exactly once, also when only the runbooks changed.
+        // raised exactly once, also when only the runbooks or the controls changed.
         playbook.setUpdatedById(user.getId());
         playbook.setUpdatedAt(Instant.now(clock));
         playbook = playbookRepository.saveAndFlush(playbook);

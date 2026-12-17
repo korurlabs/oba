@@ -9,10 +9,6 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 )
 
-// riskDraft is the approval of a risk nobody has approved yet, which takes no approval date or
-// approvers.
-const riskDraft = "DRAFT"
-
 var riskUpdate = recordUpdate{kind: "risk", group: "risk", linkFields: riskLinkFields}
 
 // UpdateRisk changes only the given keys of the risk arg names, against the version given: it
@@ -20,12 +16,16 @@ var riskUpdate = recordUpdate{kind: "risk", group: "risk", linkFields: riskLinkF
 // request field with PUT, since the API replaces them all. The link sets (assetIds,
 // controlIds, vulnerabilityIds) go back as the detail has them unless given; assetKeys, when
 // any, name assets whose ids replace assetIds, and owner, when given, is an e-mail or a user id
-// whose user id replaces ownerId. The owner goes back as the detail's owner unless given. An approval of DRAFT without approvedOn or
-// approvedBy clears the stored ones, which the API refuses on a draft. The bool reports whether a
+// whose user id replaces ownerId. The owner goes back as the detail's owner unless given. The
+// approval is never sent: an object with approval, approvedOn or approvedBy is refused, and the API
+// moves an APPROVED risk back to IN_REVIEW when its assessment changes. The bool reports whether a
 // call was sent: when every given key already has its value, nothing is, and the read is the
 // command's result.
 func UpdateRisk(c *client.Client, fields []apidocs.Field, arg string, given map[string]json.RawMessage,
 	assetKeys []string, owner string) (client.ComplianceRisk, bool, error) {
+	if err := refuseApprovalKeys(given); err != nil {
+		return client.ComplianceRisk{}, false, err
+	}
 	given, refs, err := riskUpdate.check(given, fields, len(assetKeys) > 0 || strings.TrimSpace(owner) != "")
 	if err != nil {
 		return client.ComplianceRisk{}, false, err
@@ -47,9 +47,6 @@ func UpdateRisk(c *client.Client, fields []apidocs.Field, arg string, given map[
 	}
 	if !changed {
 		return current, false, nil
-	}
-	if givenString(given, "approval") == riskDraft {
-		clearUnlessGiven(body, given, "approvedOn", "approvedBy")
 	}
 	updated, err := c.UpdateComplianceRisk(current.ID, body)
 	if err != nil {

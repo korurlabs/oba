@@ -25,6 +25,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.playbook.constant.PlaybookConstant;
 import com.korur.oba.apps.kazan.runbook.entity.Runbook;
 import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
@@ -49,13 +50,17 @@ import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
  * The version is Hibernate's optimistic lock. Every update names the version it read, and the write is refused with
  * 409 when the stored version differs, so two admins who edit the same playbook cannot overwrite each other unseen.
  *
+ * A playbook answers incidents (ISO/IEC 27001:2022 A.5.24 to A.5.26), so it links to the controls it implements.
+ * It has no asset link of its own: its assets are the assets of its runbooks, read when it is shown, so the two can
+ * never disagree.
+ *
  * The members who created and last saved the playbook are plain user ids, not relations; the foreign keys clear an
  * id when its user is deleted.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-09
- * @updated 2026-12-09
+ * @updated 2026-12-17
  */
 @Entity
 @Table(name = "playbooks", schema = "kazan")
@@ -116,4 +121,14 @@ public class Playbook extends SoftDeleteBaseEntity {
             joinColumns = @JoinColumn(name = "playbook_id", nullable = false),
             inverseJoinColumns = @JoinColumn(name = "runbook_id", nullable = false))
     private Set<Runbook> runbooks = new HashSet<>();
+
+    // The controls this playbook implements, each once; an update replaces the set as a whole.
+    // No cascade: a control lives in the compliance domain and is never written through a playbook; only the join
+    // rows change. The database deletes the links of a deleted control, and a soft deleted playbook keeps its rows.
+    @Builder.Default
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(name = "playbook_controls", schema = "kazan",
+            joinColumns = @JoinColumn(name = "playbook_id", nullable = false),
+            inverseJoinColumns = @JoinColumn(name = "control_id", nullable = false))
+    private Set<ComplianceControl> controls = new HashSet<>();
 }
