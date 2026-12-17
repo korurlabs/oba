@@ -19,6 +19,7 @@ const defaultMailLanguage = "NL"
 // copies onto the new mail as attachments. SignatureTemplateID is a SIGNATURE document template
 // in the mail's language that the send puts under the body; empty for none. A WHATSAPP or CALL
 // takes none of them. CampaignID, any type, links the outreach to a campaign; empty for none.
+// Test stores the outreach as TEST; without it the API stores REAL.
 type CreateInput struct {
 	RelationID          string
 	ContactID           string
@@ -30,6 +31,7 @@ type CreateInput struct {
 	DocumentTemplateIDs []string
 	CampaignID          string
 	SignatureTemplateID string
+	Test                bool
 }
 
 // Create stores a DRAFT outreach. The flags are checked against the type, and the mail file is
@@ -45,6 +47,9 @@ func Create(c *client.Client, in CreateInput) (client.Outreach, error) {
 		Title:               in.Title,
 		Type:                outreachType,
 		DocumentTemplateIDs: documentTemplateIDs(in.DocumentTemplateIDs),
+	}
+	if in.Test {
+		req.Purpose = client.OutreachPurposeTest
 	}
 	if campaignID := strings.TrimSpace(in.CampaignID); campaignID != "" {
 		req.CampaignID = &campaignID

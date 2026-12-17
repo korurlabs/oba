@@ -1,5 +1,6 @@
 // Package outreach builds oba otak outreach: prepare reach-outs to a contact of a relation, list
-// them, send a mail from a mail sender and record a WhatsApp message or a call as done.
+// them, send a mail from a mail sender, record a WhatsApp message or a call as done and mark
+// outreaches as real or test.
 package outreach
 
 import (
@@ -15,9 +16,14 @@ import (
 
 const (
 	outreachListHelp = `Lists the outreaches of the current organization, newest first: TITLE, TYPE (MAIL, WHATSAPP
-or CALL), STATUS (DRAFT, SENT or FAILED), CONTACT, SENT TO, SENT AT, SENDER, ID. SENT TO is the
-mail address of a MAIL and the phone of a WHATSAPP or CALL; SENT is "done" for those two.
---relation narrows to one relation, --status to one status and --campaign to one campaign.`
+or CALL), STATUS (DRAFT, SENT or FAILED), PURPOSE (REAL or TEST), CONTACT, SENT TO, SENT AT,
+SENDER, ID. SENT TO is the mail address of a MAIL and the phone of a WHATSAPP or CALL; SENT is
+"done" for those two. --relation narrows to one relation, --status to one status, --campaign to
+one campaign and --purpose to real or test outreaches. --search finds outreaches by text, as the
+API's search does.
+
+  oba otak outreach list --purpose real
+  oba otak outreach list --search test`
 	outreachCreateHelp = `Prepares one reach-out to one contact of a relation and stores it as a DRAFT. Nothing is
 sent. --type is the channel: mail, whatsapp or call.
 
@@ -41,6 +47,9 @@ time, so a corrected template reaches every later send.
 
 --campaign links the outreach to a campaign ('oba otak campaign list'), on any channel.
 
+--test stores the outreach as a test, so that it can be filtered out with 'oba otak outreach
+list --purpose real'; without it the outreach is real. 'oba otak outreach mark' changes it later.
+
 A WHATSAPP or CALL happens outside Oba and takes none of these flags; record it as done with
 'oba otak outreach complete <outreachId>'. 'oba otak contact list <relationId>' lists the
 contacts.
@@ -61,22 +70,30 @@ done is refused with OTK_STA_011, and a contact without a phone with OTK_VAL_015
 func NewCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "outreach",
-		Short: "Prepare, list, send and complete reach-outs to the contacts of a relation",
+		Short: "Prepare, list, send, complete and mark reach-outs to the contacts of a relation",
 	}
 
-	var listRelation, listStatus, listCampaign string
+	var listRelation, listStatus, listCampaign, listPurpose, listSearch string
 	listCmd := &cobra.Command{
 		Use:   "list",
 		Short: "List the outreaches",
 		Long:  outreachListHelp,
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runOutreachList(cmd, strings.TrimSpace(listRelation), listStatus, strings.TrimSpace(listCampaign))
+			return runOutreachList(cmd, outreach.ListFilter{
+				RelationID: strings.TrimSpace(listRelation),
+				Status:     listStatus,
+				CampaignID: strings.TrimSpace(listCampaign),
+				Purpose:    listPurpose,
+				Search:     listSearch,
+			})
 		},
 	}
 	listCmd.Flags().StringVar(&listRelation, "relation", "", "only outreaches of this relation")
 	listCmd.Flags().StringVar(&listStatus, "status", "", "only outreaches with this status: DRAFT, SENT or FAILED")
 	listCmd.Flags().StringVar(&listCampaign, "campaign", "", "only outreaches linked to this campaign")
+	listCmd.Flags().StringVar(&listPurpose, "purpose", "", "only outreaches with this purpose: real or test")
+	listCmd.Flags().StringVar(&listSearch, "search", "", "only outreaches that match this text")
 
 	var create outreach.CreateInput
 	createCmd := &cobra.Command{
@@ -106,6 +123,7 @@ func NewCmd() *cobra.Command {
 	createCmd.Flags().StringVar(&create.SignatureTemplateID, "signature", "",
 		"a SIGNATURE document template in the mail's language to put under the body (MAIL only)")
 	createCmd.Flags().StringVar(&create.CampaignID, "campaign", "", "the campaign to link the outreach to")
+	createCmd.Flags().BoolVar(&create.Test, "test", false, "store the outreach as a test, not a real reach-out")
 	for _, name := range []string{"relation", "contact", "title", "type"} {
 		_ = createCmd.MarkFlagRequired(name)
 	}
@@ -120,16 +138,21 @@ func NewCmd() *cobra.Command {
 		},
 	}
 
-	cmd.AddCommand(listCmd, createCmd, newSendCmd(), completeCmd)
+	cmd.AddCommand(listCmd, createCmd, newSendCmd(), completeCmd, newMarkCmd())
 	return cmd
 }
 
-func runOutreachList(cmd *cobra.Command, relationID, status, campaignID string) error {
+func runOutreachList(cmd *cobra.Command, filter outreach.ListFilter) error {
+	if filter.Purpose != "" {
+		if _, err := outreach.Purpose(filter.Purpose); err != nil {
+			return err
+		}
+	}
 	c, err := session.OrganizationClient()
 	if err != nil {
 		return err
 	}
-	outreaches, err := outreach.List(c, relationID, status, campaignID)
+	outreaches, err := outreach.List(c, filter)
 	if err != nil {
 		return err
 	}

@@ -12,10 +12,17 @@ const (
 	OutreachTypeCall     = "CALL"
 )
 
+// The purposes of an outreach (OutreachPurpose). A REAL outreach reached a relation for business;
+// a TEST outreach tried a template, a signature or the send path and is no business contact.
+const (
+	OutreachPurposeReal = "REAL"
+	OutreachPurposeTest = "TEST"
+)
+
 // Outreach is one reach-out to one contact of a relation as the outreach endpoints return it.
 // Contact is nil once the contact was deleted. SentTo and SentAt are set once it was sent or
 // recorded as done: SentTo is the mail address of a MAIL, the phone of a WHATSAPP or CALL.
-// MailSenderAddress is set for a sent MAIL only. Mail comes with the detail only (get, create,
+// MailSenderAddress is set for a sent MAIL only. Purpose is REAL or TEST, never empty. Mail comes with the detail only (get, create,
 // complete) and is nil for a WHATSAPP or CALL. The attachments of the mail are shrine
 // attachments of entity type MAIL on Mail.ID, listed with ListAttachments.
 type Outreach struct {
@@ -23,6 +30,7 @@ type Outreach struct {
 	Title             string              `json:"title"`
 	Type              string              `json:"type"`
 	Status            string              `json:"status"`
+	Purpose           string              `json:"purpose"`
 	RelationID        string              `json:"relationId"`
 	Contact           *OutreachContact    `json:"contact"`
 	SentTo            *string             `json:"sentTo"`
@@ -56,7 +64,8 @@ type OutreachMailDetail struct {
 // document templates. The API copies the PDF of each DocumentTemplateIDs entry onto the new mail
 // as an attachment, in the create's transaction. CampaignID links the outreach to a campaign of
 // the organization, nil for none. SignatureTemplateID, MAIL only, is a SIGNATURE document
-// template in the mail's language, nil for none.
+// template in the mail's language, nil for none. Purpose is REAL or TEST; empty leaves it out,
+// and the API stores REAL.
 type NewOutreach struct {
 	RelationID          string        `json:"relationId"`
 	ContactID           string        `json:"contactId"`
@@ -67,6 +76,7 @@ type NewOutreach struct {
 	DocumentTemplateIDs []string      `json:"documentTemplateIds"`
 	CampaignID          *string       `json:"campaignId,omitempty"`
 	SignatureTemplateID *string       `json:"signatureTemplateId,omitempty"`
+	Purpose             string        `json:"purpose,omitempty"`
 }
 
 // OutreachMail is a mail written for one outreach. The API requires its language.
@@ -77,7 +87,7 @@ type OutreachMail struct {
 }
 
 // ListOutreaches reads every outreach of the organization, newest first, filtered by the
-// non-empty query values (relationId, status, campaignId).
+// non-empty query values (relationId, status, campaignId, purpose, search).
 func (c *Client) ListOutreaches(query url.Values) ([]Outreach, error) {
 	return ListPages[Outreach](c, outreachesPath, query)
 }
@@ -104,6 +114,21 @@ func (c *Client) CreateOutreach(outreach NewOutreach) (Outreach, error) {
 // to the contact's phone, and returns its detail.
 func (c *Client) CompleteOutreach(outreachID string) (Outreach, error) {
 	body, err := c.Post(outreachesPath+"/"+url.PathEscape(outreachID)+"/complete", nil)
+	if err != nil {
+		return Outreach{}, err
+	}
+	return parseData[Outreach](body, "outreach "+outreachID)
+}
+
+// OutreachPurposeChange is the body of an outreach purpose change (OutreachPurposeRequest).
+type OutreachPurposeChange struct {
+	Purpose string `json:"purpose"`
+}
+
+// ChangeOutreachPurpose sets the purpose of an outreach, REAL or TEST, in any status, and returns
+// its detail. The API changes nothing else, so a SENT outreach keeps what the contact received.
+func (c *Client) ChangeOutreachPurpose(outreachID, purpose string) (Outreach, error) {
+	body, err := c.Put(outreachesPath+"/"+url.PathEscape(outreachID)+"/purpose", OutreachPurposeChange{Purpose: purpose})
 	if err != nil {
 		return Outreach{}, err
 	}
