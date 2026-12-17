@@ -10,6 +10,9 @@ import { isAgent } from "@/lib/agent-member";
 import type { OrganizationMemberRow } from "@/features/users/schemas";
 import {
   RISK_REVIEW_INTERVAL_DEFAULT_MONTHS,
+  type RiskApprovalCreateRequest,
+  type RiskApprovalFormInput,
+  type RiskApprovalFormValues,
   type RiskApprover,
   type RiskReviewCreateRequest,
   type RiskReviewFormInput,
@@ -133,6 +136,26 @@ export function riskReviewFormToRequest(
     note: values.note,
     reviewerIds: values.reviewerIds,
     nextReviewOn: values.nextReviewOn,
+    version,
+  };
+}
+
+/**
+ * The form the owner's approval opens with: no note, and the next review the
+ * usual interval after today, the day the server dates the approval.
+ */
+export function riskApprovalFormDefaults(today: string = todayDateOnly()): RiskApprovalFormInput {
+  return { nextReviewOn: defaultNextReviewOn(today), note: "" };
+}
+
+/** The approval body, based on the risk copy at `version`; a blank note is left out. */
+export function riskApprovalFormToRequest(
+  values: RiskApprovalFormValues,
+  version: number
+): RiskApprovalCreateRequest {
+  return {
+    nextReviewOn: values.nextReviewOn,
+    ...(values.note ? { note: values.note } : {}),
     version,
   };
 }

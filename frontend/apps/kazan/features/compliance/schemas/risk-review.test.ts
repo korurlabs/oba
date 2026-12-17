@@ -10,17 +10,22 @@ import {
   ownerFilterOptions,
   reviewerOptions,
   internalAuditorIds,
+  riskApprovalFormDefaults,
+  riskApprovalFormToRequest,
   riskOwnerOptions,
   riskReviewFormDefaults,
   riskReviewFormToRequest,
 } from "../lib/risk-review";
 import {
   RISK_APPROVALS,
+  RISK_APPROVAL_NOTE_MAX_LENGTH,
   RISK_REVIEW_NOTE_MAX_LENGTH,
   RISK_REVIEW_REVIEWERS_MAX,
   RISK_SORT_BY,
+  createRiskApprovalFormSchema,
   createRiskFormSchema,
   createRiskReviewFormSchema,
+  riskApprovalCreateRequestSchema,
   riskListParamsSchema,
   riskReviewCreateRequestSchema,
   type RiskFormInput,
@@ -58,6 +63,60 @@ describe("risk approval and list query", () => {
     expect(RISK_SORT_BY).toContain("nextReviewOn");
     const params = { reviewOverdue: true, sortBy: "nextReviewOn", sortDirection: "asc" };
     expect(riskListParamsSchema.safeParse(params).success).toBe(true);
+  });
+});
+
+describe("risk approval form", () => {
+  const schema = createRiskApprovalFormSchema(t, TODAY);
+
+  test("starts without a note and the next review six months after today", () => {
+    expect(riskApprovalFormDefaults(TODAY)).toEqual({ nextReviewOn: "2027-06-09", note: "" });
+  });
+
+  test("builds the request on the risk's version, a blank note left out", () => {
+    const values = schema.parse(riskApprovalFormDefaults(TODAY));
+    const request = riskApprovalFormToRequest(values, 4);
+    expect(request).toEqual({ nextReviewOn: "2027-06-09", version: 4 });
+    expect(riskApprovalCreateRequestSchema.safeParse(request).success).toBe(true);
+    const noted = schema.parse({ nextReviewOn: "2027-06-09", note: "  Plan agreed.  " });
+    expect(riskApprovalFormToRequest(noted, 4)).toEqual({
+      nextReviewOn: "2027-06-09",
+      note: "Plan agreed.",
+      version: 4,
+    });
+  });
+
+  test("the next review lies after today and at most 24 months later", () => {
+    const form = (nextReviewOn: string) => ({ nextReviewOn, note: "" });
+    expect(issuesOf(schema.safeParse(form("")))).toEqual([
+      "nextReviewOn:risks.review.errors.nextReviewRequired",
+    ]);
+    expect(issuesOf(schema.safeParse(form(TODAY)))).toEqual([
+      "nextReviewOn:risks.approve.errors.nextReviewNotAfterToday",
+    ]);
+    expect(schema.safeParse(form("2026-12-10")).success).toBe(true);
+    expect(schema.safeParse(form("2028-12-09")).success).toBe(true);
+    expect(issuesOf(schema.safeParse(form("2028-12-10")))).toEqual([
+      "nextReviewOn:risks.review.errors.nextReviewTooLate",
+    ]);
+  });
+
+  test("refuses a note over the server's limit", () => {
+    const long = "x".repeat(RISK_APPROVAL_NOTE_MAX_LENGTH + 1);
+    expect(issuesOf(schema.safeParse({ nextReviewOn: "2027-06-09", note: long }))).toEqual([
+      "note:risks.errors.tooLong",
+    ]);
+  });
+
+  test("the request needs a version and a calendar day", () => {
+    const body = { nextReviewOn: "2027-06-09", version: 0 };
+    expect(riskApprovalCreateRequestSchema.safeParse({ nextReviewOn: "2027-06-09" }).success).toBe(
+      false
+    );
+    expect(
+      riskApprovalCreateRequestSchema.safeParse({ ...body, nextReviewOn: "2027-06-09T00:00:00Z" })
+        .success
+    ).toBe(false);
   });
 });
 

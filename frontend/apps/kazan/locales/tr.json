@@ -2714,7 +2714,8 @@
         "reviewerNotMember": "İnceleyenlerden biri bu kuruluşun aktif üyesi olan bir kişi değil.",
         "ownerNotMember": "Sahip bu kuruluşun aktif üyesi olan bir kişi olmalıdır.",
         "ownerInternalAuditor": "Bir iç denetçi risk sahibi olamaz: denetçi, denetimin kapsadığı risklerden bağımsız kalmalıdır. Başka bir sahip seçin.",
-        "reviewOutcomeReserved": "Bir riski yalnızca risk sahibi Onayla ile onaylar veya artık riskini kabul eder. Bir inceleme Yeniden değerlendirildi veya Değişiklik yok olur."
+        "reviewOutcomeReserved": "Bir riski yalnızca risk sahibi Onayla ile onaylar veya artık riskini kabul eder. Bir inceleme Yeniden değerlendirildi veya Değişiklik yok olur.",
+        "notOwner": "Bu riski yalnızca sahibi onaylayabilir."
       },
       "toast": {
         "created": "Risk eklendi",
@@ -2769,6 +2770,22 @@
         "toast": {
           "recorded": "İnceleme kaydedildi",
           "error": "İnceleme kaydedilemedi."
+        }
+      },
+      "approve": {
+        "open": "Onayla",
+        "title": "{key} onayı",
+        "description": "Risk sahibi olarak işleme planını onaylar ve artık riski kabul edersiniz. Onay bugünün tarihiyle sizin adınıza kaydedilir ve incelemelere eklenir.",
+        "submit": "Riski onayla",
+        "nextReviewHint": "Bugünden sonra ve en fazla 24 ay içinde.",
+        "noteHint": "İsteğe bağlı. Onayınızla birlikte kayda geçmesini istediğiniz not.",
+        "errors": {
+          "nextReviewNotAfterToday": "Sonraki inceleme bugünden sonra olmalıdır.",
+          "stale": "Bu risk siz açtıktan sonra değiştirildi. Yeniden yükleyin, neyin değiştiğini kontrol edin ve yeniden onaylayın."
+        },
+        "toast": {
+          "approved": "Risk onaylandı",
+          "error": "Risk onaylanamadı."
         }
       }
     },

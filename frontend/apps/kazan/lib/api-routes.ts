@@ -106,6 +106,7 @@ export const API_ROUTES = {
     risks: "/kazan/compliance/risks",
     riskDetail: (riskId: string) => `/kazan/compliance/risks/${riskId}`,
     riskReviews: (riskId: string) => `/kazan/compliance/risks/${riskId}/reviews`,
+    riskApproval: (riskId: string) => `/kazan/compliance/risks/${riskId}/approval`,
     policies: "/kazan/compliance/policies",
     policyDetail: (policyId: string) => `/kazan/compliance/policies/${policyId}`,
     evidence: "/kazan/compliance/evidence",
