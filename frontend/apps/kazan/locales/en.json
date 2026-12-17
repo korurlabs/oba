@@ -2714,7 +2714,8 @@
         "reviewerNotMember": "A reviewer is not a person who is an active member of this organization.",
         "ownerNotMember": "The owner must be a person who is an active member of this organization.",
         "ownerInternalAuditor": "An internal auditor cannot own a risk: the auditor must stay independent of the risks the audit covers. Choose another owner.",
-        "reviewOutcomeReserved": "Only the risk owner approves a risk or accepts its residual risk, with Approve. A review is Reassessed or No change."
+        "reviewOutcomeReserved": "Only the risk owner approves a risk or accepts its residual risk, with Approve. A review is Reassessed or No change.",
+        "notOwner": "Only the owner of this risk can approve it."
       },
       "toast": {
         "created": "Risk added",
@@ -2769,6 +2770,22 @@
         "toast": {
           "recorded": "Review recorded",
           "error": "Could not record the review."
+        }
+      },
+      "approve": {
+        "open": "Approve",
+        "title": "Approve {key}",
+        "description": "As the risk owner, you approve the treatment plan and accept the residual risk. The approval is dated today in your name and added to the reviews.",
+        "submit": "Approve risk",
+        "nextReviewHint": "After today and at most 24 months later.",
+        "noteHint": "Optional. What you want on record with your approval.",
+        "errors": {
+          "nextReviewNotAfterToday": "The next review must be after today.",
+          "stale": "This risk changed after you opened it. Reload it, check what changed and approve again."
+        },
+        "toast": {
+          "approved": "Risk approved",
+          "error": "Could not approve the risk."
         }
       }
     },
