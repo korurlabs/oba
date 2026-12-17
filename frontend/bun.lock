@@ -323,6 +323,7 @@
       "name": "otak",
       "version": "0.0.1",
       "dependencies": {
+        "@dnd-kit/core": "catalog:",
         "@hookform/resolvers": "catalog:",
         "@oba/shared": "workspace:*",
         "@oba/ui": "workspace:*",
