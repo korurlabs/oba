@@ -27,7 +27,7 @@ import { useAssetPicker } from "../hooks/use-asset-picker";
 import { useCreateRisk, useRiskDetail, useUpdateRisk, type SavedRisk } from "../hooks/use-risks";
 import { useControls } from "../hooks/use-controls";
 import { assetOption } from "../lib/asset-inventory";
-import { riskLevelFromScore } from "../lib/risk-register";
+import { riskLevelFromScore, riskRatingText } from "../lib/risk-register";
 import { internalAuditorIds, reviewerName, riskOwnerOptions } from "../lib/risk-review";
 import {
   riskFormDefaults,
@@ -190,10 +190,21 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
     [target?.vulnerabilities, vulnerabilitiesQuery.data?.data]
   );
 
-  const ratingOptions = useMemo(
+  const likelihoodOptions = useMemo(
     (): SelectOption[] =>
-      RISK_RATINGS.map((value) => ({ value: String(value), label: String(value) })),
-    []
+      RISK_RATINGS.map((value) => ({
+        value: String(value),
+        label: riskRatingText(tRisks, "likelihood", value)?.label ?? String(value),
+      })),
+    [tRisks]
+  );
+  const impactOptions = useMemo(
+    (): SelectOption[] =>
+      RISK_RATINGS.map((value) => ({
+        value: String(value),
+        label: riskRatingText(tRisks, "impact", value)?.label ?? String(value),
+      })),
+    [tRisks]
   );
   const treatmentOptions = useMemo(
     (): SelectOption[] =>
@@ -220,6 +231,14 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
     defaultValues: riskFormDefaults(risk),
     mode: "onChange",
   });
+  // The chosen rating's definition shows under its field, so it is rated
+  // against the organization's fixed criteria.
+  const [likelihood, impact] = useWatch({
+    control: form.control,
+    name: ["likelihood", "impact"],
+  });
+  const likelihoodText = riskRatingText(tRisks, "likelihood", Number(likelihood));
+  const impactText = riskRatingText(tRisks, "impact", Number(impact));
   const [approval, treatment, assetIds] = useWatch({
     control: form.control,
     name: ["approval", "treatment", "assetIds"],
@@ -342,17 +361,23 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
             <SelectField
               name="likelihood"
               label={tRisks("fields.likelihood")}
+              description={likelihoodText?.definition}
               control={form.control}
               required
-              options={ratingOptions}
+              options={likelihoodOptions}
               disabled={isPending}
             />
             <SelectField
               name="impact"
               label={tRisks("fields.impact")}
+              description={
+                impactText
+                  ? `${impactText.definition} ${tRisks("fields.impactRule")}`
+                  : tRisks("fields.impactRule")
+              }
               control={form.control}
               required
-              options={ratingOptions}
+              options={impactOptions}
               disabled={isPending}
             />
           </div>
