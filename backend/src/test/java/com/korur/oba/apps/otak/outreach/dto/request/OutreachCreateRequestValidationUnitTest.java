@@ -24,6 +24,7 @@ import java.util.stream.Collectors;
 import com.korur.oba.apps.otak.mail.constant.MailConstant;
 import com.korur.oba.apps.otak.mail.dto.request.MailRequest;
 import com.korur.oba.apps.otak.outreach.constant.OutreachConstant;
+import com.korur.oba.apps.otak.outreach.enums.OutreachPurpose;
 import com.korur.oba.apps.otak.outreach.enums.OutreachType;
 import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
 
@@ -122,4 +123,14 @@ class OutreachCreateRequestValidationUnitTest {
         assertThat(violationMessages(request)).isEmpty();
     }
 
+    @Test
+    void purposeRequest_withoutPurpose_hasTheRequiredViolation() {
+        assertThat(violationMessages(new OutreachPurposeRequest(null)))
+                .containsExactly(OutreachConstant.PURPOSE_REQUIRED_MESSAGE);
+    }
+
+    @Test
+    void purposeRequest_withPurpose_hasNoViolation() {
+        assertThat(violationMessages(new OutreachPurposeRequest(OutreachPurpose.TEST))).isEmpty();
+    }
 }

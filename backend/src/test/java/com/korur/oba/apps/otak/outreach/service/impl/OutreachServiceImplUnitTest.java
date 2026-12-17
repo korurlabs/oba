@@ -44,6 +44,7 @@ import com.korur.oba.apps.otak.contact.entity.Contact;
 import com.korur.oba.apps.otak.campaign.service.CampaignQueryService;
 import com.korur.oba.apps.otak.contact.validator.ContactValidator;
 import com.korur.oba.apps.otak.exception.ExceptionDomainOtakError;
+import com.korur.oba.apps.otak.outreach.dto.request.OutreachPurposeRequest;
 import com.korur.oba.apps.otak.outreach.enums.OutreachPurpose;
 import com.korur.oba.apps.otak.mail.dto.request.MailRequest;
 import com.korur.oba.apps.otak.mail.service.MailQueryService;
@@ -1045,6 +1046,39 @@ class OutreachServiceImplUnitTest {
             // Act and assert
             assertThatThrownBy(() -> service.complete(organizationId, outreachId))
                     .isInstanceOf(ConflictException.class);
+        }
+    }
+
+    @Nested
+    class ChangePurpose {
+
+        @Test
+        void existingOutreach_updatesPurposeAndReturnsDetailWithoutLockingOrEditableCheck() {
+            // Arrange
+            when(outreachRepository.updatePurpose(outreachId, organizationId, "TEST", NOW)).thenReturn(1);
+            when(outreachQueryService.get(organizationId, outreachId)).thenReturn(detail);
+
+            // Act
+            OutreachDetailResponse result = service.changePurpose(organizationId, outreachId,
+                    new OutreachPurposeRequest(OutreachPurpose.TEST));
+
+            // Assert
+            assertThat(result).isSameAs(detail);
+            verify(outreachRepository, never()).findByIdAndOrganizationIdForUpdate(any(), any());
+        }
+
+        @Test
+        void noRowChanged_throwsNotFound() {
+            // Arrange
+            when(outreachRepository.updatePurpose(outreachId, organizationId, "REAL", NOW)).thenReturn(0);
+
+            // Act and assert
+            assertThatThrownBy(() -> service.changePurpose(organizationId, outreachId,
+                    new OutreachPurposeRequest(OutreachPurpose.REAL)))
+                    .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
+                            assertThat(exception.getErrorCode())
+                                    .isEqualTo(ExceptionDomainOtakError.NOT_OUTREACH_FOUND.getCode()));
+            verify(outreachQueryService, never()).get(any(), any());
         }
     }
 
