@@ -1687,12 +1687,20 @@
       "instructions": "Talimatlar",
       "command": "Komut",
       "commandHint": "İsteğe bağlı. Ajanın bu adım için çalıştırdığı kabuk komutu.",
-      "expectedOutcome": "Beklenen sonuç"
+      "expectedOutcome": "Beklenen sonuç",
+      "controls": "Kontroller",
+      "controlsHint": "İsteğe bağlı. Bu runbook'un uyguladığı kontroller.",
+      "controlsPlaceholder": "Kontrol seçin",
+      "assets": "Varlıklar",
+      "assetsHint": "İsteğe bağlı. Bu runbook'un üzerinde çalıştığı aktif envanter varlıkları.",
+      "assetsPlaceholder": "Varlık arayın"
     },
     "detail": {
       "updatedAt": "Güncellendi",
       "updatedBy": "Güncelleyen",
-      "noDescription": "Açıklama yok."
+      "noDescription": "Açıklama yok.",
+      "noControls": "Bağlı kontrol yok.",
+      "noAssets": "Bağlı varlık yok."
     },
     "filter": {
       "search": "Anahtar veya başlık ara",
@@ -1733,7 +1741,13 @@
       "instructionsTooLong": "Talimatlar en fazla 5000 karakter olabilir.",
       "commandTooLong": "Komut en fazla 5000 karakter olabilir.",
       "expectedOutcomeRequired": "Beklenen sonucu girin.",
-      "expectedOutcomeTooLong": "Beklenen sonuç en fazla 1000 karakter olabilir."
+      "expectedOutcomeTooLong": "Beklenen sonuç en fazla 1000 karakter olabilir.",
+      "controlNotFound": "Bir kontrol silinmiş veya başka bir organizasyona ait. Kaldırıp tekrar deneyin.",
+      "assetNotLinkable": "Bir varlık kullanımdan kaldırılmış, envanterde değil veya başka bir organizasyona ait. Kaldırıp tekrar deneyin.",
+      "controlsRefused": "Bu kontroller bağlanamaz: {keys}. Kaldırıp tekrar deneyin.",
+      "assetsRefused": "Bu varlıklar bağlanamaz: {keys}. Kaldırıp tekrar deneyin.",
+      "controlsTooMany": "Bir runbook en fazla 50 kontrol bağlar.",
+      "assetsTooMany": "Bir runbook en fazla 50 varlık bağlar."
     },
     "noAccess": {
       "title": "Runbook'lar organizasyon üyeleri içindir",
@@ -2557,6 +2571,22 @@
       "dialogDescription": "Risk, bir veya daha fazla varlık üzerindeki bir senaryodur; kuruluşun kendi kontrollerinden önce değerlendirilir.",
       "noCategory": "Kategori yok",
       "scoreFormula": "{likelihood} × {impact} = {score}",
+      "scales": {
+        "likelihood": {
+          "1": { "name": "Nadir", "definition": "10 yılda bir defadan az." },
+          "2": { "name": "Düşük olasılık", "definition": "5 ila 10 yılda bir." },
+          "3": { "name": "Olası", "definition": "5 yılda birden sık, ama yılda birden az." },
+          "4": { "name": "Muhtemel", "definition": "Yılda bir veya iki kez." },
+          "5": { "name": "Neredeyse kesin", "definition": "Yılda ikiden fazla." }
+        },
+        "impact": {
+          "1": { "name": "İhmal edilebilir", "definition": "1.000 euronun altında, 1 saatten kısa kesinti, kişisel veri yok, hukuki veya itibari etki yok." },
+          "2": { "name": "Küçük", "definition": "10.000 euronun altında, 4 saatten kısa, yalnızca dahili veri, en fazla bir şikâyet." },
+          "3": { "name": "Orta", "definition": "50.000 euronun altında, 1 güne kadar, birkaç müşterinin verisi, yerel veya kısa süreli medya ilgisi." },
+          "4": { "name": "Büyük", "definition": "250.000 euronun altında, 1 haftaya kadar, çok sayıda müşterinin verisi, veri koruma otoritesine bildirim, ulusal ilgi." },
+          "5": { "name": "Ciddi", "definition": "Bundan fazlası, bir haftadan uzun, para cezası veya hukuki işlemle sonuçlanan bir ihlal ya da şirketin sürekliliğinin tehlikeye girmesi." }
+        }
+      },
       "residualNotAssessed": "Henüz değerlendirilmedi",
       "approvedOnBy": "{date} tarihinde {by} tarafından onaylandı",
       "inReviewSince": "İncelemede, en son {date} tarihinde {by} tarafından onaylandı",
@@ -2606,6 +2636,7 @@
         "impact": "Etki (1–5)",
         "score": "Puan",
         "inherentHint": "Doğal risk: kuruluşun kendi kontrollerinden önce.",
+        "impactRule": "Bu sonuçlardan en ağırı belirleyicidir.",
         "treatment": "İşleme",
         "status": "Durum",
         "acceptanceJustification": "Kabul gerekçesi",

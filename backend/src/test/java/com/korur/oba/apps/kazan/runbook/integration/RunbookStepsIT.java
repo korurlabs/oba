@@ -54,7 +54,8 @@ class RunbookStepsIT extends AbstractTenantIT {
         if (version != null) {
             versionJson = ",\"version\":" + version;
         }
-        return "{\"title\":\"Backup restore\",\"steps\":[" + String.join(",", steps) + "]" + versionJson + "}";
+        return "{\"title\":\"Backup restore\","
+                + "\"controlIds\":[],\"assetIds\":[],\"steps\":[" + String.join(",", steps) + "]" + versionJson + "}";
     }
 
     private MvcResult create(List<String> steps) throws Exception {

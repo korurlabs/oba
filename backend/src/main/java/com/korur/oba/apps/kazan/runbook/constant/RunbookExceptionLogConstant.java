@@ -11,7 +11,7 @@ package com.korur.oba.apps.kazan.runbook.constant;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-17
  */
 public final class RunbookExceptionLogConstant {
 
@@ -40,4 +40,10 @@ public final class RunbookExceptionLogConstant {
     // Logged when a delete is refused because open drill tickets, vulnerabilities or playbooks still use the runbook.
     public static final String RUNBOOK_IN_USE = "Runbook in use: runbookId={}, organizationId={}, ticketKeys={}, "
             + "vulnerabilityKeys={}, playbookKeys={}";
+
+    // Logged when a write names controls that are no controls of the organization.
+    public static final String CONTROLS_NOT_FOUND = "Runbook controls not found: controlIds={}, organizationId={}";
+
+    // Logged when a write names assets that are no active inventory assets of the organization.
+    public static final String ASSETS_NOT_LINKABLE = "Runbook assets not linkable: assetIds={}, organizationId={}";
 }

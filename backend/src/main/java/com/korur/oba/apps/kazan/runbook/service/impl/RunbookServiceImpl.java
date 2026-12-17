@@ -17,6 +17,8 @@ import java.util.UUID;
 // 4. Internal
 import static com.korur.oba.apps.kazan.runbook.constant.service.RunbookServiceLogConstant.*;
 
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.apps.kazan.runbook.constant.RunbookConstant;
 import com.korur.oba.apps.kazan.runbook.dto.request.RunbookCreateRequest;
@@ -28,6 +30,7 @@ import com.korur.oba.apps.kazan.runbook.mapper.RunbookMapperHelper;
 import com.korur.oba.apps.kazan.runbook.repository.RunbookRepository;
 import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
 import com.korur.oba.apps.kazan.runbook.service.RunbookService;
+import com.korur.oba.apps.kazan.runbook.validator.RunbookLinkValidator;
 import com.korur.oba.apps.kazan.runbook.validator.RunbookValidator;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.apps.kazan.vulnerability.service.VulnerabilityQueryService;
@@ -47,14 +50,15 @@ import com.korur.oba.shrine.keysequence.service.KeySequenceService;
  * The number of a new runbook comes from the organization's runbook key sequence under its row lock, and the key
  * joins it with the prefix in force. The steps are child rows the mapper helper puts on the runbook, and the save
  * writes them with it. An update is checked against the version the client read and replaces the steps as a
- * whole. A delete asks the
+ * whole. The controls the runbook implements and the assets it acts on are checked against the organization and
+ * replace the stored sets as a whole on create and update. A delete asks the
  * ticket, vulnerability and playbook features, through their query services, which open drill tickets,
  * vulnerabilities and playbooks still name the runbook, and the validator refuses the delete while any do.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-17
  */
 @Service
 @RequiredArgsConstructor
@@ -74,6 +78,9 @@ public class RunbookServiceImpl implements RunbookService {
 
     // Checks that the runbook exists, that an update is based on the stored version and that a delete is allowed.
     private final RunbookValidator runbookValidator;
+
+    // Checks that the linked controls and assets belong to the organization.
+    private final RunbookLinkValidator runbookLinkValidator;
 
     // Builds the answer of a write in the same shape as a read.
     private final RunbookQueryService runbookQueryService;
@@ -109,6 +116,13 @@ public class RunbookServiceImpl implements RunbookService {
         Runbook runbook = runbookMapper.toEntity(request);
         // Add the steps in request order; the save cascades them.
         runbookMapperHelper.setCreateRelations(request, runbook);
+        // Refuse a control or an asset the organization does not have, and load the named ones.
+        List<ComplianceControl> controls = runbookLinkValidator.ensureControlsCanBeLinked(organizationId,
+                request.controlIds());
+        List<ComplianceAsset> assets = runbookLinkValidator.ensureAssetsCanBeLinked(organizationId, runbook,
+                request.assetIds());
+        // Link the checked controls and assets; the save writes their join rows.
+        runbookMapperHelper.setLinks(runbook, controls, assets);
         // The counter's upsert holds the key sequence row lock, so two creates at once never get the same number.
         int number = keySequenceService.nextNumber(organizationId, KeySequenceKind.RUNBOOK);
         // Read the prefix after that lock and join it with the number into the key.
@@ -138,8 +152,16 @@ public class RunbookServiceImpl implements RunbookService {
         runbookMapper.updateEntity(runbook, request);
         // Replace the steps as a whole; the steps that leave the list are deleted.
         runbookMapperHelper.setUpdateRelations(request, runbook);
+        // Refuse a control or an asset the organization does not have, and load the named ones; an asset the runbook
+        // already links stays accepted after it was retired.
+        List<ComplianceControl> controls = runbookLinkValidator.ensureControlsCanBeLinked(organizationId,
+                request.controlIds());
+        List<ComplianceAsset> assets = runbookLinkValidator.ensureAssetsCanBeLinked(organizationId, runbook,
+                request.assetIds());
+        // Make the links exactly the request's controls and assets.
+        runbookMapperHelper.setLinks(runbook, controls, assets);
         // Store the editor and the time of this save; the new time always writes the runbook row, so the version is
-        // raised exactly once, also when only the steps changed.
+        // raised exactly once, also when only the steps or the links changed.
         runbook.setUpdatedById(user.getId());
         runbook.setUpdatedAt(Instant.now(clock));
         runbook = runbookRepository.saveAndFlush(runbook);

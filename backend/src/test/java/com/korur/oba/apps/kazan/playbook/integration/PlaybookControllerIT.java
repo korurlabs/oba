@@ -43,7 +43,8 @@ class PlaybookControllerIT extends AbstractTenantIT {
     }
 
     private String createRunbook(Tenant target, String title) throws Exception {
-        String body = "{\"title\":\"" + title + "\",\"steps\":[{\"title\":\"Do it\",\"instructions\":\"Do it.\","
+        String body = "{\"title\":\"" + title + "\","
+                + "\"controlIds\":[],\"assetIds\":[],\"steps\":[{\"title\":\"Do it\",\"instructions\":\"Do it.\","
                 + "\"command\":null,\"expectedOutcome\":\"Done.\"}]}";
         MvcResult created = mockMvc.perform(in(target, post("/kazan/runbooks"), jwtOf(target.owner().getUser()),
                         body))

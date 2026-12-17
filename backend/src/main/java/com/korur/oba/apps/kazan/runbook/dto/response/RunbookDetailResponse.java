@@ -11,10 +11,12 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 
 /**
  * Purpose:
- * One runbook with its steps, its last editor and the version an update sends back.
+ * One runbook with its steps, the controls it implements, the assets it acts on, its last editor and the version an update sends back.
  *
  * Bigger picture:
  * Returned by the read of one runbook and by every write, so the screen needs no second read after a save.
@@ -22,13 +24,15 @@ import java.util.UUID;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-17
  * @param id                 the runbook ID
  * @param key                the key, such as KRBK-01
  * @param number             the number the key is built from
  * @param title              the title
  * @param description        the description in Markdown, or null
  * @param steps              the steps in the order the agent works them, each with its ID
+ * @param controls           the controls the runbook implements, by control number
+ * @param assets             the inventory assets the runbook acts on, by asset number
  * @param updatedById        the ID of the last editor, or null
  * @param updatedByFirstName the first name of the last editor, or null
  * @param updatedByLastName  the last name of the last editor, or null
@@ -63,6 +67,14 @@ public record RunbookDetailResponse(
         // The steps in order; never empty.
         @Schema(description = "Steps in the order the agent works them")
         List<RunbookStepResponse> steps,
+
+        // The controls the runbook implements, by control number; empty when none.
+        @Schema(description = "Controls the runbook implements, by control number; empty when none")
+        List<ComplianceRequirementControlResponse> controls,
+
+        // The inventory assets the runbook acts on, by asset number; empty when none.
+        @Schema(description = "Inventory assets the runbook acts on, by asset number; empty when none")
+        List<ComplianceAssetSummaryResponse> assets,
 
         // The ID of the last editor, or null.
         @Schema(description = "User id of the member who last saved it", nullable = true,

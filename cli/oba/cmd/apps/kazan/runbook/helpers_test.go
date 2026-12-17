@@ -15,6 +15,9 @@ const (
 	idKRBK1   = "f0000000-0000-4000-8000-000000000001"
 	idStep1   = "f1000000-0000-4000-8000-000000000001"
 	idStep2   = "f1000000-0000-4000-8000-000000000002"
+	idKCTL7   = "c0000000-0000-4000-8000-000000000007"
+	idKCTL12  = "c0000000-0000-4000-8000-000000000012"
+	idKAST3   = "a0000000-0000-4000-8000-000000000003"
 	listURL   = "/kazan/runbooks"
 	itemURL   = "/kazan/runbooks/" + idKRBK1
 	krbk1Row  = `{"id":"` + idKRBK1 + `","key":"KRBK-01","number":1,"title":"Restore database","stepCount":2,"updatedAt":"2026-12-08T09:02:00Z"}`
@@ -26,6 +29,8 @@ const (
 		`"command":"az postgres flexible-server show --name production-db","expectedOutcome":"Both times are printed."},` +
 		`{"id":"` + idStep2 + `","title":"Check the data","instructions":"Count the rows of the orders table.","command":null,` +
 		`"expectedOutcome":"The count matches production."}],` +
+		`"controls":[{"id":"` + idKCTL7 + `","key":"KCTL-07","name":"Backups","outcome":"EFFECTIVE"}],` +
+		`"assets":[{"id":"` + idKAST3 + `","key":"KAST-03","name":"Production database","criticality":"HIGH"}],` +
 		`"updatedById":"u1","updatedByFirstName":"Ada","updatedByLastName":"Lovelace",` +
 		`"createdAt":"2026-12-08T08:15:00Z","updatedAt":"2026-12-08T09:02:00Z","version":3}`
 	krbk1Body = `{"data":` + krbk1JSON + `}`

@@ -514,7 +514,8 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
         private UUID createDrillTicketOnTheAdminsBoard(Tenant tenant, String controlId) throws Exception {
             // 1. A runbook, which a procedure test runs.
             String runbookId = createdId(postAsAdmin(tenant, "/kazan/runbooks",
-                    "{\"title\":\"Backup restore\",\"steps\":[{\"title\":\"Restore\",\"instructions\":"
+                    "{\"title\":\"Backup restore\","
+                    + "\"controlIds\":[],\"assetIds\":[],\"steps\":[{\"title\":\"Restore\",\"instructions\":"
                             + "\"Restore the latest backup.\",\"expectedOutcome\":\"Rows match.\"}]}"));
             // 2. A board with a prefix no other test uses; its creator, the admin, becomes its member.
             String prefix = "R" + uniqueSuffix().substring(0, 8).toUpperCase();

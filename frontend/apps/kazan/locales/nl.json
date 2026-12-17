@@ -1687,12 +1687,20 @@
       "instructions": "Instructies",
       "command": "Opdracht",
       "commandHint": "Optioneel. De shellopdracht die de agent voor deze stap uitvoert.",
-      "expectedOutcome": "Verwacht resultaat"
+      "expectedOutcome": "Verwacht resultaat",
+      "controls": "Controls",
+      "controlsHint": "Optioneel. De controls die dit runbook uitvoert.",
+      "controlsPlaceholder": "Kies controls",
+      "assets": "Assets",
+      "assetsHint": "Optioneel. De actieve inventarisassets waarop dit runbook werkt.",
+      "assetsPlaceholder": "Zoek assets"
     },
     "detail": {
       "updatedAt": "Bijgewerkt",
       "updatedBy": "Bijgewerkt door",
-      "noDescription": "Geen beschrijving."
+      "noDescription": "Geen beschrijving.",
+      "noControls": "Geen controls gekoppeld.",
+      "noAssets": "Geen assets gekoppeld."
     },
     "filter": {
       "search": "Zoek op sleutel of titel",
@@ -1733,7 +1741,13 @@
       "instructionsTooLong": "De instructies mogen hoogstens 5000 tekens hebben.",
       "commandTooLong": "De opdracht mag hoogstens 5000 tekens hebben.",
       "expectedOutcomeRequired": "Vul het verwachte resultaat in.",
-      "expectedOutcomeTooLong": "Het verwachte resultaat mag hoogstens 1000 tekens hebben."
+      "expectedOutcomeTooLong": "Het verwachte resultaat mag hoogstens 1000 tekens hebben.",
+      "controlNotFound": "Een control is verwijderd of hoort bij een andere organisatie. Haal hem weg en probeer het opnieuw.",
+      "assetNotLinkable": "Een asset is uit gebruik, staat niet in de inventaris of hoort bij een andere organisatie. Haal hem weg en probeer het opnieuw.",
+      "controlsRefused": "Deze controls kunnen niet worden gekoppeld: {keys}. Haal ze weg en probeer het opnieuw.",
+      "assetsRefused": "Deze assets kunnen niet worden gekoppeld: {keys}. Haal ze weg en probeer het opnieuw.",
+      "controlsTooMany": "Een runbook koppelt hoogstens 50 controls.",
+      "assetsTooMany": "Een runbook koppelt hoogstens 50 assets."
     },
     "noAccess": {
       "title": "Runbooks zijn voor leden van de organisatie",
@@ -2557,6 +2571,22 @@
       "dialogDescription": "Een risico is een scenario op een of meer assets, beoordeeld vóór de eigen maatregelen van de organisatie.",
       "noCategory": "Geen categorie",
       "scoreFormula": "{likelihood} × {impact} = {score}",
+      "scales": {
+        "likelihood": {
+          "1": { "name": "Zeldzaam", "definition": "Minder dan eens per 10 jaar." },
+          "2": { "name": "Onwaarschijnlijk", "definition": "Eens per 5 tot 10 jaar." },
+          "3": { "name": "Mogelijk", "definition": "Vaker dan eens per 5 jaar, maar minder dan eens per jaar." },
+          "4": { "name": "Waarschijnlijk", "definition": "Een of twee keer per jaar." },
+          "5": { "name": "Vrijwel zeker", "definition": "Meer dan twee keer per jaar." }
+        },
+        "impact": {
+          "1": { "name": "Verwaarloosbaar", "definition": "Minder dan 1.000 euro, minder dan 1 uur uitval, geen persoonsgegevens, geen juridisch gevolg of reputatieschade." },
+          "2": { "name": "Klein", "definition": "Minder dan 10.000 euro, minder dan 4 uur, alleen interne gegevens, hooguit een klacht." },
+          "3": { "name": "Matig", "definition": "Minder dan 50.000 euro, tot 1 dag, gegevens van enkele klanten, lokale of korte media-aandacht." },
+          "4": { "name": "Groot", "definition": "Minder dan 250.000 euro, tot 1 week, gegevens van veel klanten, een melding bij de toezichthouder voor gegevensbescherming, landelijke aandacht." },
+          "5": { "name": "Ernstig", "definition": "Meer dan dat, langer dan een week, een datalek met boetes of juridische stappen, of de continuïteit van het bedrijf op het spel." }
+        }
+      },
       "residualNotAssessed": "Nog niet beoordeeld",
       "approvedOnBy": "Goedgekeurd op {date} door {by}",
       "inReviewSince": "In beoordeling, laatst goedgekeurd op {date} door {by}",
@@ -2606,6 +2636,7 @@
         "impact": "Impact (1–5)",
         "score": "Score",
         "inherentHint": "Inherent: vóór de eigen maatregelen van de organisatie.",
+        "impactRule": "Het zwaarste van deze gevolgen beslist.",
         "treatment": "Behandeling",
         "status": "Status",
         "acceptanceJustification": "Onderbouwing van acceptatie",

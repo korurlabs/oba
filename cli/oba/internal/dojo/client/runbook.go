@@ -23,11 +23,16 @@ func runbookPath(id string) string {
 // The API's codes for a runbook: missing, deleted or of another organization; a write based on
 // another version than the stored one (errorValues runbookId and version); and a delete refused
 // because open drill tickets, vulnerabilities or playbooks use it (errorValues ticketKeys,
-// vulnerabilityKeys and playbookKeys).
+// vulnerabilityKeys and playbookKeys). A write naming a control that is no control of the
+// organization is refused with CodeRunbookControlNotFound (errorValues controlIds), and one naming
+// an asset that is no active inventory asset of it with CodeRunbookAssetNotLinkable (errorValues
+// assetIds).
 const (
-	CodeRunbookNotFound = "KAZ_NOT_032"
-	CodeRunbookStale    = "KAZ_STA_037"
-	CodeRunbookInUse    = "KAZ_STA_040"
+	CodeRunbookNotFound         = "KAZ_NOT_032"
+	CodeRunbookStale            = "KAZ_STA_037"
+	CodeRunbookInUse            = "KAZ_STA_040"
+	CodeRunbookControlNotFound  = "KAZ_VAL_106"
+	CodeRunbookAssetNotLinkable = "KAZ_VAL_107"
 )
 
 // RunbookListItem is one row of the runbook list (RunbookListResponse). UpdatedAt is an RFC
@@ -52,24 +57,27 @@ type RunbookStep struct {
 	ExpectedOutcome string  `json:"expectedOutcome"`
 }
 
-// Runbook is one runbook with its steps (RunbookDetailResponse). Description is nil when it
-// has none; the editor fields are nil when the last editor is unknown. Version goes back with the
+// Runbook is one runbook with its steps (RunbookDetailResponse). Controls are the controls it
+// implements and Assets the inventory assets it acts on, each empty when none; every write sends
+// both sets whole, as controlIds and assetIds. Description is nil when it has none; the editor fields are nil when the last editor is unknown. Version goes back with the
 // next update. Values keeps every property as the API sent it, so that an update writes back the
 // unchanged fields as they are, since the API replaces them all.
 type Runbook struct {
-	ID                 string                     `json:"id"`
-	Key                string                     `json:"key"`
-	Number             int                        `json:"number"`
-	Title              string                     `json:"title"`
-	Description        *string                    `json:"description"`
-	Steps              []RunbookStep              `json:"steps"`
-	UpdatedByID        *string                    `json:"updatedById"`
-	UpdatedByFirstName *string                    `json:"updatedByFirstName"`
-	UpdatedByLastName  *string                    `json:"updatedByLastName"`
-	CreatedAt          string                     `json:"createdAt"`
-	UpdatedAt          string                     `json:"updatedAt"`
-	Version            int64                      `json:"version"`
-	Values             map[string]json.RawMessage `json:"-"`
+	ID                 string                         `json:"id"`
+	Key                string                         `json:"key"`
+	Number             int                            `json:"number"`
+	Title              string                         `json:"title"`
+	Description        *string                        `json:"description"`
+	Steps              []RunbookStep                  `json:"steps"`
+	Controls           []ComplianceRequirementControl `json:"controls"`
+	Assets             []ComplianceAssetSummary       `json:"assets"`
+	UpdatedByID        *string                        `json:"updatedById"`
+	UpdatedByFirstName *string                        `json:"updatedByFirstName"`
+	UpdatedByLastName  *string                        `json:"updatedByLastName"`
+	CreatedAt          string                         `json:"createdAt"`
+	UpdatedAt          string                         `json:"updatedAt"`
+	Version            int64                          `json:"version"`
+	Values             map[string]json.RawMessage     `json:"-"`
 }
 
 // UnmarshalJSON reads the typed fields and keeps every property in Values.
@@ -115,7 +123,7 @@ func (c *Client) CreateRunbook(req any) (Runbook, error) {
 	return parseData[Runbook](body, "the created runbook")
 }
 
-// UpdateRunbook replaces title, description and steps of runbook id with a
+// UpdateRunbook replaces title, description, steps, controls and assets of runbook id with a
 // RunbookUpdateRequest body, which carries the version it is based on, and returns it.
 func (c *Client) UpdateRunbook(id string, req any) (Runbook, error) {
 	body, err := c.Put(runbookPath(id), req)

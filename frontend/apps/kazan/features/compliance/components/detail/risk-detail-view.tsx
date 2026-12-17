@@ -15,6 +15,7 @@ import type {
   VulnerabilityStatus,
 } from "@/features/vulnerabilities/schemas";
 import { useRiskByKey, useRiskDetail } from "../../hooks/use-risks";
+import { riskRatingText, type RiskRatingScale } from "../../lib/risk-register";
 import { reviewerName } from "../../lib/risk-review";
 import { RiskApproval, type RiskReview } from "../../schemas";
 import {
@@ -58,6 +59,19 @@ function VulnerabilityStateChips({
         {t(`severities.${severity}`)}
       </span>
       <span className="text-muted-foreground text-xs">{t(`statuses.${status}`)}</span>
+    </span>
+  );
+}
+
+/** A rating with its name and the fixed definition it was rated against. */
+function RiskRatingValue({ scale, rating }: { scale: RiskRatingScale; rating: number }) {
+  const t = useTranslations("compliance.risks");
+  const text = riskRatingText(t, scale, rating);
+  if (!text) return <span className="font-mono tabular-nums">{rating}</span>;
+  return (
+    <span className="flex flex-col">
+      <span>{text.label}</span>
+      <span className="text-muted-foreground text-xs">{text.definition}</span>
     </span>
   );
 }
@@ -173,6 +187,12 @@ export function RiskDetailView({ riskKey }: { riskKey: string }) {
               </span>
               <RiskLevelChip level={risk.level} />
             </span>
+          </DetailRow>
+          <DetailRow label={t("columns.likelihood")}>
+            <RiskRatingValue scale="likelihood" rating={risk.likelihood} />
+          </DetailRow>
+          <DetailRow label={t("columns.impact")}>
+            <RiskRatingValue scale="impact" rating={risk.impact} />
           </DetailRow>
           <DetailRow label={t("columns.owner")}>{reviewerName(risk.owner)}</DetailRow>
           <DetailRow label={t("columns.position")}>
