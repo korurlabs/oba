@@ -241,6 +241,21 @@
       "winRate": "{rate} won, all time",
       "openInList": "Open in Relations",
       "drawerEmpty": "Nothing at this stage",
+      "act": {
+        "hot": "Hottest",
+        "quiet": "Gone quiet",
+        "unowned": "No owner",
+        "all": "All {count}",
+        "none": "Nothing to do here",
+        "age": "{days, plural, one {# day} other {# days}}"
+      },
+      "quietCount": "{count} quiet",
+      "unownedCount": "{count} no owner",
+      "owner": {
+        "everyone": "Everyone"
+      },
+      "draftsError": "Drafts could not be loaded",
+      "drafts": "{count, plural, one {# outreach draft} other {# outreach drafts}} not sent",
       "stageOf": "Stage of {name}",
       "moved": "{name} moved to {stage}.",
       "emptyTitle": "No leads or customers yet",
