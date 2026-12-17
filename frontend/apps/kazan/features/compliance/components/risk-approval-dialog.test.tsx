@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import shared from "@oba/shared/locales/en.json";
 import { addMonthsToDateOnly, todayDateOnly } from "@oba/shared/lib/date-only";
@@ -88,12 +89,15 @@ function makeRisk(): RiskDetailResponse {
   };
 }
 
-function render(read: RiskDetailResponse | null): string {
+// The page shows the risk as makeRisk() builds it, unless a test passes its own copy.
+function render(read: RiskDetailResponse | null, shown: RiskDetailResponse = makeRisk()): string {
   detail = read;
   return renderToStaticMarkup(
-    <NextIntlClientProvider locale="en" messages={{ ...shared, ...en }} timeZone="UTC">
-      <RiskApprovalDialog risk={makeRisk()} open onOpenChange={() => undefined} />
-    </NextIntlClientProvider>
+    <QueryClientProvider client={new QueryClient()}>
+      <NextIntlClientProvider locale="en" messages={{ ...shared, ...en }} timeZone="UTC">
+        <RiskApprovalDialog risk={shown} open onOpenChange={() => undefined} />
+      </NextIntlClientProvider>
+    </QueryClientProvider>
   );
 }
 
@@ -112,6 +116,15 @@ describe("RiskApprovalDialog", () => {
   test("proposes the next review six months after today", () => {
     const html = render(makeRisk());
     expect(html).toContain(`value="${addMonthsToDateOnly(todayDateOnly(), 6)}"`);
+  });
+
+  test("a risk changed since the page read it asks the owner to reload instead of approving", () => {
+    const changed = { ...makeRisk(), updatedAt: "2026-11-26T09:00:00Z", version: 5 };
+    const html = render(changed);
+    expect(html).toContain(approve.errors.stale);
+    expect(html).toContain(en.compliance.toast.reload);
+    expect(html).not.toContain(approve.submit);
+    expect(html).not.toContain(reviewFields.nextReviewOn);
   });
 
   test("a risk whose detail cannot be read shows the error instead of the form", () => {

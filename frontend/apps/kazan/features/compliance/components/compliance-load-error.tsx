@@ -10,6 +10,8 @@ interface ComplianceLoadErrorProps {
   message: string;
   isRetrying: boolean;
   onRetry: () => void;
+  /** The retry button's label; "Try again" when unset. */
+  retryLabel?: string;
   className?: string;
 }
 
@@ -22,6 +24,7 @@ export function ComplianceLoadError({
   message,
   isRetrying,
   onRetry,
+  retryLabel,
   className,
 }: ComplianceLoadErrorProps) {
   const tErrors = useTranslations("errors");
@@ -46,7 +49,7 @@ export function ComplianceLoadError({
         onClick={onRetry}
       >
         <RotateCw aria-hidden className={cn("size-4", isRetrying && "animate-spin")} />
-        {tErrors("tryAgain")}
+        {retryLabel ?? tErrors("tryAgain")}
       </Button>
     </div>
   );

@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { FormProvider, useForm } from "react-hook-form";
+import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import {
@@ -14,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { TextField, TextareaField } from "@oba/shared/features/form";
+import { RISK_KEYS } from "../hooks/query-keys";
 import { useApproveRisk, useRiskDetail } from "../hooks/use-risks";
 import { riskErrorKey } from "../lib/register-errors";
 import { riskApprovalFormDefaults, riskApprovalFormToRequest } from "../lib/risk-review";
@@ -25,10 +27,11 @@ import {
   type RiskDetailResponse,
   type RiskListResponse,
 } from "../schemas";
+import { ComplianceLoadError } from "./compliance-load-error";
 import { RegisterDetailLoader } from "./register-detail-loader";
 
 interface RiskApprovalDialogProps {
-  /** The risk to approve, as the page shows it; the dialog reads its current version. */
+  /** The risk to approve, as the page shows it; the dialog reads its current version and change time. */
   risk: RiskListResponse;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -36,19 +39,31 @@ interface RiskApprovalDialogProps {
 
 interface RiskApprovalFormProps {
   risk: RiskDetailResponse;
+  /** When the copy of the risk the page shows was last changed. */
+  shownUpdatedAt: string;
   approveRisk: ReturnType<typeof useApproveRisk>;
   onClose: () => void;
 }
 
 /**
- * The form inside the open dialog. The approval is sent with the version of
- * the risk the page shows, so the owner approves the assessment they read.
+ * The form inside the open dialog. The page shows the risk from the list,
+ * which has no version, so the approval is sent with the version of the
+ * risk's detail read here. That detail can be newer than the page's copy:
+ * the detail is fetched again when the dialog opens after the cache went
+ * stale. When the two copies were last changed at different times, the
+ * owner did not read the assessment the version stands for, so the form is
+ * not offered: the dialog asks the owner to reload and check the change
+ * first, as it does when the server refuses the version. The owner then
+ * approves exactly the assessment they read.
  */
-function RiskApprovalForm({ risk, approveRisk, onClose }: RiskApprovalFormProps) {
+function RiskApprovalForm({ risk, shownUpdatedAt, approveRisk, onClose }: RiskApprovalFormProps) {
+  const queryClient = useQueryClient();
+  const isReloading = useIsFetching({ queryKey: RISK_KEYS.all }) > 0;
   const t = useTranslations("compliance");
   const tApprove = useTranslations("compliance.risks.approve");
   const tReview = useTranslations("compliance.risks.review");
   const tCommon = useTranslations("common");
+  const isStale = risk.updatedAt !== shownUpdatedAt;
   const isPending = approveRisk.isPending;
   const schema = useMemo(() => createRiskApprovalFormSchema(t), [t]);
 
@@ -86,38 +101,47 @@ function RiskApprovalForm({ risk, approveRisk, onClose }: RiskApprovalFormProps)
         <DialogDescription>{tApprove("description")}</DialogDescription>
       </DialogHeader>
 
-      <FormProvider {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 py-2">
-          <TextField
-            name="nextReviewOn"
-            type="date"
-            label={tReview("fields.nextReviewOn")}
-            description={tApprove("nextReviewHint")}
-            control={form.control}
-            required
-            disabled={isPending}
-          />
+      {isStale ? (
+        <ComplianceLoadError
+          message={tApprove("errors.stale")}
+          retryLabel={t("toast.reload")}
+          isRetrying={isReloading}
+          onRetry={() => void queryClient.invalidateQueries({ queryKey: RISK_KEYS.all })}
+        />
+      ) : (
+        <FormProvider {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 py-2">
+            <TextField
+              name="nextReviewOn"
+              type="date"
+              label={tReview("fields.nextReviewOn")}
+              description={tApprove("nextReviewHint")}
+              control={form.control}
+              required
+              disabled={isPending}
+            />
 
-          <TextareaField
-            name="note"
-            label={tReview("fields.note")}
-            description={tApprove("noteHint")}
-            control={form.control}
-            rows={3}
-            maxLength={RISK_APPROVAL_NOTE_MAX_LENGTH}
-            disabled={isPending}
-          />
+            <TextareaField
+              name="note"
+              label={tReview("fields.note")}
+              description={tApprove("noteHint")}
+              control={form.control}
+              rows={3}
+              maxLength={RISK_APPROVAL_NOTE_MAX_LENGTH}
+              disabled={isPending}
+            />
 
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={onClose} disabled={isPending}>
-              {tCommon("cancel")}
-            </Button>
-            <Button type="submit" disabled={isPending || !form.formState.isValid}>
-              {isPending ? tCommon("saving") : tApprove("submit")}
-            </Button>
-          </DialogFooter>
-        </form>
-      </FormProvider>
+            <DialogFooter>
+              <Button type="button" variant="ghost" onClick={onClose} disabled={isPending}>
+                {tCommon("cancel")}
+              </Button>
+              <Button type="submit" disabled={isPending || !form.formState.isValid}>
+                {isPending ? tCommon("saving") : tApprove("submit")}
+              </Button>
+            </DialogFooter>
+          </form>
+        </FormProvider>
+      )}
     </>
   );
 }
@@ -146,6 +170,7 @@ export function RiskApprovalDialog({ risk, open, onOpenChange }: RiskApprovalDia
             <RiskApprovalForm
               key={detail.id}
               risk={detail}
+              shownUpdatedAt={risk.updatedAt}
               approveRisk={approveRisk}
               onClose={() => onOpenChange(false)}
             />
