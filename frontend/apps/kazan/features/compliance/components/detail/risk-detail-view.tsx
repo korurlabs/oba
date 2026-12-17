@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { ClipboardCheck, Pencil } from "lucide-react";
+import { BadgeCheck, ClipboardCheck, Pencil } from "lucide-react";
 import { formatDateOnly } from "@oba/shared/lib/date-only";
 import { formatMemberPositions } from "@oba/shared/features/organizations/lib/member-positions";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
@@ -28,6 +28,7 @@ import {
 import { ControlOutcomeChip } from "../control-outcome-chip";
 import { DetailRow } from "../detail-row";
 import { CriticalityChip, NextReviewValue, RiskLevelChip } from "../register-chips";
+import { RiskApprovalDialog } from "../risk-approval-dialog";
 import { RiskDialog } from "../risk-dialog";
 import { RiskReviewDialog } from "../risk-review-dialog";
 import {
@@ -106,7 +107,7 @@ function ReviewItem({ review }: { review: RiskReview }) {
  * to treat it, the requirements those controls meet (derived, read-only) and
  * the vulnerabilities that make it more likely, and its review history,
  * which only the risk read by id carries. The risk is found by its key;
- * organization admins edit and review it.
+ * organization admins edit and review it, and only its owner approves it.
  */
 export function RiskDetailView({ riskKey }: { riskKey: string }) {
   const t = useTranslations("compliance.risks");
@@ -117,6 +118,7 @@ export function RiskDetailView({ riskKey }: { riskKey: string }) {
   const canManage = isOrganizationAdmin(me, me?.defaultOrganizationId);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isReviewOpen, setIsReviewOpen] = useState(false);
+  const [isApproveOpen, setIsApproveOpen] = useState(false);
 
   const query = useRiskByKey(riskKey);
   const risk = query.data?.data?.[0];
@@ -144,6 +146,13 @@ export function RiskDetailView({ riskKey }: { riskKey: string }) {
   if (query.isPending) return <DetailLoading register={register} />;
   if (!risk) return <DetailNotFound register={register} />;
 
+  // The server lets only the risk's owner approve it; an approved risk needs
+  // no approval until a change of its assessment sends it back to review. The
+  // dialog stays mounted for the owner, so it closes after the approval it
+  // sent has turned the risk APPROVED.
+  const isOwner = !!me && me.id === risk.owner.id;
+  const canApprove = isOwner && risk.approval !== RiskApproval.APPROVED;
+
   return (
     <ComplianceDetailLayout
       register={register}
@@ -151,26 +160,36 @@ export function RiskDetailView({ riskKey }: { riskKey: string }) {
       title={risk.title}
       subtitle={risk.category ?? t("noCategory")}
       actions={
-        canManage && (
+        (canManage || canApprove) && (
           <span className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              className="gap-1.5"
-              onClick={() => setIsReviewOpen(true)}
-            >
-              <ClipboardCheck className="size-4" aria-hidden />
-              {t("review.open")}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="gap-1.5"
-              onClick={() => setIsEditOpen(true)}
-            >
-              <Pencil className="size-4" aria-hidden />
-              {t("edit")}
-            </Button>
+            {canApprove && (
+              <Button size="sm" className="gap-1.5" onClick={() => setIsApproveOpen(true)}>
+                <BadgeCheck className="size-4" aria-hidden />
+                {t("approve.open")}
+              </Button>
+            )}
+            {canManage && (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5"
+                  onClick={() => setIsReviewOpen(true)}
+                >
+                  <ClipboardCheck className="size-4" aria-hidden />
+                  {t("review.open")}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5"
+                  onClick={() => setIsEditOpen(true)}
+                >
+                  <Pencil className="size-4" aria-hidden />
+                  {t("edit")}
+                </Button>
+              </>
+            )}
           </span>
         )
       }
@@ -328,6 +347,9 @@ export function RiskDetailView({ riskKey }: { riskKey: string }) {
           <RiskDialog risk={risk} open={isEditOpen} onOpenChange={setIsEditOpen} />
           <RiskReviewDialog risk={risk} open={isReviewOpen} onOpenChange={setIsReviewOpen} />
         </>
+      )}
+      {isOwner && (
+        <RiskApprovalDialog risk={risk} open={isApproveOpen} onOpenChange={setIsApproveOpen} />
       )}
     </ComplianceDetailLayout>
   );

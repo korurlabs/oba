@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.playbook.entity.Playbook;
 import com.korur.oba.apps.kazan.runbook.entity.Runbook;
 
@@ -81,6 +82,34 @@ class PlaybookMapperHelperUnitTest {
 
             // Assert: B kept its stored instance, C joined, A is gone.
             assertThat(playbook.getRunbooks()).containsExactlyInAnyOrder(storedB, requestedC);
+        }
+    }
+
+    @Nested
+    @DisplayName("Replacing the controls of a playbook")
+    class SetControls {
+
+        /**
+         * The links become exactly the checked controls; earlier links are dropped.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-17
+         * @updated 2026-12-17
+         */
+        @Test
+        @DisplayName("The controls are replaced as a whole")
+        void controls_areReplacedAsAWhole() {
+            // Arrange: the playbook links an old control.
+            Playbook playbook = Playbook.builder().build();
+            playbook.getControls().add(ComplianceControl.builder().id(UUID.randomUUID()).build());
+            ComplianceControl newControl = ComplianceControl.builder().id(UUID.randomUUID()).build();
+
+            // Act: the controls are replaced.
+            helper.setControls(playbook, List.of(newControl));
+
+            // Assert: only the new control is linked.
+            assertThat(playbook.getControls()).containsExactly(newControl);
         }
     }
 }

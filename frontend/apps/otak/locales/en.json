@@ -561,16 +561,19 @@
       "yesterday": "Yesterday",
       "by": "{time} by {name}"
     },
+    "modified": {
+      "today": "Today {time}",
+      "yesterday": "Yesterday {time}",
+      "unknownEditor": "Unknown"
+    },
     "columns": {
       "title": "Title",
       "relation": "Relation",
       "legalEntity": "Legal entity",
       "type": "Type",
-      "language": "Language",
-      "updatedAt": "Edited",
-      "snapshotCount": "Sent copies",
-      "actions": "Actions",
-      "fileSize": "Size"
+      "updatedAt": "Modified",
+      "updatedBy": "Modified by",
+      "actions": "Actions"
     },
     "filters": {
       "searchLabel": "Search documents",

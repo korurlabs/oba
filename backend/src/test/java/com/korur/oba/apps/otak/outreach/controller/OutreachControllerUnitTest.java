@@ -1,8 +1,6 @@
 package com.korur.oba.apps.otak.outreach.controller;
 
 // 1. Framework-level
-import com.korur.oba.apps.otak.outreach.enums.OutreachPurpose;
-import com.korur.oba.apps.otak.outreach.dto.request.OutreachPurposeRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,11 +30,13 @@ import java.util.stream.Collectors;
 // 4. Internal
 import com.korur.oba.apps.otak.outreach.constant.controller.OutreachControllerResponseConstant;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachCreateRequest;
+import com.korur.oba.apps.otak.outreach.dto.request.OutreachPurposeRequest;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachQueryRequest;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachSendRequest;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachUpdateRequest;
 import com.korur.oba.apps.otak.outreach.dto.response.OutreachDetailResponse;
 import com.korur.oba.apps.otak.outreach.dto.response.OutreachListResponse;
+import com.korur.oba.apps.otak.outreach.enums.OutreachPurpose;
 import com.korur.oba.apps.otak.outreach.service.OutreachQueryService;
 import com.korur.oba.apps.otak.outreach.service.OutreachService;
 import com.korur.oba.dojo.dto.CustomResponse;

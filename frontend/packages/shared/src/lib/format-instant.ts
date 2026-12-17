@@ -7,10 +7,12 @@
 
 /**
  * The display shapes an instant can take. `date` is a medium date
- * ("Nov 3, 2026"), `dateLong` spells the month out ("November 3, 2026"), and the
- * `dateTime` variants add the time of day in the locale's 12 or 24 hour clock.
+ * ("Nov 3, 2026"), `dateLong` spells the month out ("November 3, 2026"),
+ * `monthDay` leaves the year out ("Nov 3") for a list where the year goes
+ * without saying, and the `dateTime` variants add the time of day in the
+ * locale's 12 or 24 hour clock.
  */
-export type InstantStyle = "date" | "dateLong" | "dateTime" | "dateTimeLong";
+export type InstantStyle = "date" | "dateLong" | "monthDay" | "dateTime" | "dateTimeLong";
 
 export interface InstantFormatOptions {
   /** A BCP 47 tag, normally the result of {@link resolveFormatLocale}. */
@@ -25,6 +27,7 @@ export interface InstantFormatOptions {
 const STYLE_OPTIONS: Record<InstantStyle, Intl.DateTimeFormatOptions> = {
   date: { year: "numeric", month: "short", day: "numeric" },
   dateLong: { year: "numeric", month: "long", day: "numeric" },
+  monthDay: { month: "short", day: "numeric" },
   dateTime: { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" },
   dateTimeLong: {
     year: "numeric",
@@ -62,7 +65,7 @@ function pad(value: number): string {
 // which reads as a correct local time while being hours off.
 function formatLocalFallback(date: Date, style: InstantStyle): string {
   const day: string = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-  if (style === "date" || style === "dateLong") return day;
+  if (style === "date" || style === "dateLong" || style === "monthDay") return day;
   return `${day} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 

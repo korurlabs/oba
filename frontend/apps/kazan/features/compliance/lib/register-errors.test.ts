@@ -22,6 +22,7 @@ describe("riskErrorKey", () => {
     ["KAZ_VAL_100", "ownerNotMember"],
     ["KAZ_VAL_102", "ownerInternalAuditor"],
     ["KAZ_VAL_109", "reviewOutcomeReserved"],
+    ["KAZ_SEC_015", "notOwner"],
     ["KAZ_STA_033", "stale"],
     ["ORG_SEC_003", "notAllowed"],
     ["GEN_VAL_001", "invalid"],

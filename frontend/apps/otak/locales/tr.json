@@ -561,16 +561,19 @@
       "yesterday": "Dün",
       "by": "{time}, {name} tarafından"
     },
+    "modified": {
+      "today": "Bugün {time}",
+      "yesterday": "Dün {time}",
+      "unknownEditor": "Bilinmiyor"
+    },
     "columns": {
       "title": "Başlık",
       "relation": "İlişki",
       "legalEntity": "Tüzel kişi",
       "type": "Tür",
-      "language": "Dil",
-      "updatedAt": "Düzenlendi",
-      "snapshotCount": "Gönderilen kopyalar",
-      "actions": "İşlemler",
-      "fileSize": "Boyut"
+      "updatedAt": "Değiştirildi",
+      "updatedBy": "Değiştiren",
+      "actions": "İşlemler"
     },
     "filters": {
       "searchLabel": "Belgelerde ara",

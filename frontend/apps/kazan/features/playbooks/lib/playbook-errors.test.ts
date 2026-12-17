@@ -1,9 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { ApiError } from "@oba/shared/api/axios";
+import en from "@/locales/en.json";
+import nl from "@/locales/nl.json";
+import tr from "@/locales/tr.json";
 import { PLAYBOOK_ERROR_CODES } from "../schemas";
 import {
   playbookErrorKey,
   playbookUsage,
+  refusedControlIds,
   refusedRunbookIds,
   type PlaybookErrorKey,
 } from "./playbook-errors";
@@ -85,5 +89,31 @@ describe("refusedRunbookIds", () => {
       )
     ).toEqual([]);
     expect(refusedRunbookIds(new Error("boom"))).toEqual([]);
+  });
+});
+
+describe("refusedControlIds", () => {
+  test("reads the controls of KAZ_VAL_108 that are no controls of the organization", () => {
+    const error = new ApiError("refused", {
+      code: "KAZ_VAL_108",
+      errorValues: { controlIds: ["ct-1", "ct-3"] },
+    });
+    expect(refusedControlIds(error)).toEqual(["ct-1", "ct-3"]);
+  });
+
+  test("is empty for any other failure", () => {
+    expect(
+      refusedControlIds(
+        new ApiError("refused", { code: "GEN_VAL_001", errorValues: { controlIds: ["ct-1"] } })
+      )
+    ).toEqual([]);
+    expect(refusedControlIds(new Error("boom"))).toEqual([]);
+  });
+
+  test("names the refused controls and words the refusal in each locale", () => {
+    for (const messages of [en, nl, tr]) {
+      expect(messages.playbooks.errors.controlsRefused).toContain("{keys}");
+      expect(messages.playbooks.errors.controlNotFound).not.toBe("");
+    }
   });
 });

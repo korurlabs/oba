@@ -17,13 +17,15 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -31,6 +33,13 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetQueryService;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
 import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookQueryRequest;
 import com.korur.oba.apps.kazan.playbook.dto.response.PlaybookDetailResponse;
 import com.korur.oba.apps.kazan.playbook.dto.response.PlaybookListResponse;
@@ -77,13 +86,21 @@ class PlaybookQueryServiceImplUnitTest {
     @Mock
     private PlaybookRepository playbookRepository;
 
-    // Backs the validator the service reads a single playbook through; the detail reads no runbook.
+    // Backs the validator the service reads a single playbook through, and answers the assets of its runbooks.
     @Mock
     private RunbookQueryService runbookQueryService;
 
     // Answers the name of the last editor of a detail.
     @Mock
     private UserQueryService userQueryService;
+
+    // Answers which controls are controls of the organization, and their summaries.
+    @Mock
+    private ComplianceControlQueryService controlQueryService;
+
+    // Answers which assets may be linked, and their summaries.
+    @Mock
+    private ComplianceAssetQueryService assetQueryService;
 
     // Takes the logs, which the tests do not check.
     @Mock
@@ -94,9 +111,11 @@ class PlaybookQueryServiceImplUnitTest {
 
     @BeforeEach
     void setUp() {
-        PlaybookValidator validator = new PlaybookValidator(playbookRepository, runbookQueryService, loggingService);
+        PlaybookValidator validator = new PlaybookValidator(playbookRepository, runbookQueryService,
+                controlQueryService, loggingService);
         service = new PlaybookQueryServiceImpl(playbookRepository, new PlaybookMapperImpl(), validator,
-                userQueryService, new SortResolver(loggingService), loggingService);
+                userQueryService, runbookQueryService, controlQueryService, assetQueryService,
+                new SortResolver(loggingService), loggingService);
     }
 
     private Playbook aPlaybookWithOneEntry(UUID runbookId, UUID editorId) {
@@ -207,7 +226,7 @@ class PlaybookQueryServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("The runbooks are listed by runbook number without any runbook read")
+        @DisplayName("The runbooks are listed by runbook number without any runbook read; only their assets are read")
         void severalRunbooks_areListedByNumberWithoutRead() {
             // Arrange: the playbook also holds a runbook with a lower number.
             UUID firstRunbookId = UUID.randomUUID();
@@ -218,10 +237,52 @@ class PlaybookQueryServiceImplUnitTest {
             // Act: the detail is built.
             PlaybookDetailResponse detail = service.toDetailResponse(playbook);
 
-            // Assert: both runbooks are shown by number, and no runbook was read.
+            // Assert: both runbooks are shown by number, and the runbook domain was asked only for their assets.
             assertThat(detail.runbooks()).extracting(PlaybookRunbookResponse::runbookKey)
                     .containsExactly("KRBK-02", "KRBK-05");
-            verifyNoInteractions(runbookQueryService);
+            verify(runbookQueryService).listAssetIdsByRunbookIds(eq(organizationId), anyCollection());
+            verifyNoMoreInteractions(runbookQueryService);
+        }
+
+        /**
+         * The detail shows the playbook's controls, and its assets as those its runbooks act on.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-17
+         * @updated 2026-12-17
+         */
+        @Test
+        @DisplayName("The detail shows the controls the playbook implements and, as its assets, the assets its "
+                + "runbooks act on")
+        void controlsAndRunbookAssets_areShown() {
+            // Arrange: the playbook links one control, and its runbook acts on one asset.
+            UUID runbookId = UUID.randomUUID();
+            Playbook playbook = aPlaybookWithOneEntry(runbookId, null);
+            ComplianceControl control = ComplianceControl.builder().id(UUID.randomUUID()).build();
+            playbook.getControls().add(control);
+            UUID assetId = UUID.randomUUID();
+            ComplianceRequirementControlResponse controlSummary = new ComplianceRequirementControlResponse(
+                    control.getId(), "KCTL-26", "Incident response", ComplianceControlOutcome.PARTIAL);
+            ComplianceAssetSummaryResponse assetSummary = new ComplianceAssetSummaryResponse(assetId, "KAST-03",
+                    "Production database", ComplianceAssetLevel.HIGH);
+            Map<UUID, ComplianceRequirementControlResponse> controlSummaries = new LinkedHashMap<>();
+            controlSummaries.put(control.getId(), controlSummary);
+            Map<UUID, ComplianceAssetSummaryResponse> assetSummaries = new LinkedHashMap<>();
+            assetSummaries.put(assetId, assetSummary);
+            when(controlQueryService.getSummariesByIds(organizationId, List.of(control.getId())))
+                    .thenReturn(controlSummaries);
+            when(runbookQueryService.listAssetIdsByRunbookIds(organizationId, List.of(runbookId)))
+                    .thenReturn(List.of(assetId));
+            when(assetQueryService.getAssetSummariesByIds(organizationId, List.of(assetId)))
+                    .thenReturn(assetSummaries);
+
+            // Act: the detail is built.
+            PlaybookDetailResponse detail = service.toDetailResponse(playbook);
+
+            // Assert: the control and the runbook's asset are shown.
+            assertThat(detail.controls()).containsExactly(controlSummary);
+            assertThat(detail.assets()).containsExactly(assetSummary);
         }
     }
 

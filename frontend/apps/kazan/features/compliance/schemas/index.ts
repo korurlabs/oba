@@ -139,6 +139,8 @@ export const RISK_ERROR_CODES = {
   ownerInternalAuditor: "KAZ_VAL_102",
   /** A recorded review claims an approval or an acceptance, which only the risk owner gives (422). */
   reviewOutcomeReserved: "KAZ_VAL_109",
+  /** The member approving the risk is not its owner (403). */
+  notOwner: "KAZ_SEC_015",
   /** Someone changed the risk after this copy was read (409); nothing was written. */
   stale: "KAZ_STA_033",
   /** The member is not an organization admin (403). */
@@ -1044,6 +1046,8 @@ export const RISK_JUSTIFICATION_MAX_LENGTH = 2000;
 /** Most ids one link list of a risk may hold: assets, controls or vulnerabilities. */
 export const RISK_LINKS_MAX = 200;
 export const RISK_REVIEW_NOTE_MAX_LENGTH = 2000;
+/** The owner's note on an approval, kept in the review history. */
+export const RISK_APPROVAL_NOTE_MAX_LENGTH = 2000;
 /** Most reviewers one review may name; none means the member who records it. */
 export const RISK_REVIEW_REVIEWERS_MAX = 10;
 /** The next review lies after the review and at most this many months later. */
@@ -1200,6 +1204,18 @@ export const riskReviewCreateRequestSchema = z.object({
   version: registerVersionSchema,
 });
 
+/**
+ * Body of the owner's approval, based on the version of the risk the owner
+ * read, so a risk changed since is refused (409) rather than approved
+ * unseen. The day of the approval and the approver are the server's: today
+ * and the caller. A missing note records the server's default note.
+ */
+export const riskApprovalCreateRequestSchema = z.object({
+  nextReviewOn: dateOnlySchema,
+  note: z.string().min(1).max(RISK_APPROVAL_NOTE_MAX_LENGTH).optional(),
+  version: registerVersionSchema,
+});
+
 // ── Form Schema ─────────────────────────────────────────────────────
 
 /** A 1-to-5 rating; the select holds it as text. */
@@ -1331,6 +1347,45 @@ export const createRiskReviewFormSchema = (
       } else if (
         values.nextReviewOn >
         addMonthsToDateOnly(values.reviewedOn, RISK_REVIEW_INTERVAL_MAX_MONTHS)
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["nextReviewOn"],
+          message: t("risks.review.errors.nextReviewTooLate"),
+        });
+      }
+    });
+
+/**
+ * The owner's approval form with translated messages; `t` is the
+ * `compliance` translator. The approval is dated today on the server, so the
+ * next review lies after the viewer's today and at most two years later, a
+ * quick check the server repeats on its own calendar. The note is optional.
+ */
+export const createRiskApprovalFormSchema = (
+  t: (key: string) => string,
+  today: string = todayDateOnly()
+) =>
+  z
+    .object({
+      nextReviewOn: z.string().trim(),
+      note: z.string().trim().max(RISK_APPROVAL_NOTE_MAX_LENGTH, t("risks.errors.tooLong")),
+    })
+    .superRefine((values, ctx) => {
+      if (!dateOnlySchema.safeParse(values.nextReviewOn).success) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["nextReviewOn"],
+          message: t("risks.review.errors.nextReviewRequired"),
+        });
+      } else if (values.nextReviewOn <= today) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["nextReviewOn"],
+          message: t("risks.approve.errors.nextReviewNotAfterToday"),
+        });
+      } else if (
+        values.nextReviewOn > addMonthsToDateOnly(today, RISK_REVIEW_INTERVAL_MAX_MONTHS)
       ) {
         ctx.addIssue({
           code: "custom",
@@ -1482,6 +1537,9 @@ export type RiskDetailResponse = z.infer<typeof riskDetailResponseSchema>;
 export type RiskReviewCreateRequest = z.infer<typeof riskReviewCreateRequestSchema>;
 export type RiskReviewFormInput = z.input<ReturnType<typeof createRiskReviewFormSchema>>;
 export type RiskReviewFormValues = z.output<ReturnType<typeof createRiskReviewFormSchema>>;
+export type RiskApprovalCreateRequest = z.infer<typeof riskApprovalCreateRequestSchema>;
+export type RiskApprovalFormInput = z.input<ReturnType<typeof createRiskApprovalFormSchema>>;
+export type RiskApprovalFormValues = z.output<ReturnType<typeof createRiskApprovalFormSchema>>;
 export type RiskApprover = z.infer<typeof riskApproverSchema>;
 export type RiskReviewer = z.infer<typeof riskReviewerSchema>;
 export type RiskOwner = z.infer<typeof riskOwnerSchema>;

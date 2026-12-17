@@ -12,6 +12,7 @@ import lombok.Setter;
 
 // 3. Java SDK
 import java.util.Set;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.playbook.constant.PlaybookConstant;
@@ -21,16 +22,19 @@ import com.korur.oba.dojo.dto.QuerySortRequest;
 
 /**
  * Purpose:
- * The filters and sort of the playbook list: a partial search, an exact key and the order.
+ * The filters and sort of the playbook list: a partial search, an exact key, the control a playbook carries out
+ * and the order.
  *
  * Bigger picture:
  * Bound from the query string of the list endpoint; a lookup by key is this filter, not an endpoint of its own. The
- * list is unpaged, ordered by number unless sortBy says otherwise, with the number and the ID as tie-break.
+ * control filter is how a control screen lists the playbooks behind it, the way it lists its tickets and risks, so
+ * the compliance domain never reads playbooks itself. The list is unpaged, ordered by number unless sortBy says
+ * otherwise, with the number and the ID as tie-break.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-09
- * @updated 2026-12-09
+ * @updated 2026-12-17
  */
 @Getter
 @Setter
@@ -51,6 +55,11 @@ public class PlaybookQueryRequest extends QuerySortRequest {
     @Schema(description = "Filter by key, exact and case ignored", nullable = true, example = "KPBK-01")
     @Size(max = PlaybookConstant.KEY_MAX_LENGTH, message = PlaybookConstant.KEY_FILTER_SIZE_MESSAGE)
     private String key;
+
+    // Keeps the playbooks that carry out this control of the organization; a foreign or unknown control keeps none.
+    @Schema(description = "Keep the playbooks that carry out this compliance control", nullable = true,
+            example = "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c")
+    private UUID controlId;
 
     /**
      * Purpose:

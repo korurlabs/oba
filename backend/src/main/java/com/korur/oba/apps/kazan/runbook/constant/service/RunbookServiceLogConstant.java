@@ -79,4 +79,10 @@ public final class RunbookServiceLogConstant {
 
     // Logged after some runbooks are read, with how many are live runbooks of the organization.
     public static final String RUNBOOKS_BY_IDS_READ = "Runbooks read by ids: organizationId={}, found={}";
+
+    // Logged when another domain asks for the assets some runbooks act on.
+    public static final String RUNBOOK_ASSETS_READING = "Reading runbook assets: organizationId={}, runbooks={}";
+
+    // Logged after the assets of some runbooks are read, with how many distinct assets they act on.
+    public static final String RUNBOOK_ASSETS_READ = "Runbook assets read: organizationId={}, assets={}";
 }

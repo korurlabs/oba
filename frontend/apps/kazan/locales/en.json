@@ -1785,13 +1785,20 @@
       "descriptionHint": "The situation this playbook answers, how to recognise it and any guidance for the agent, such as \"contain first\", in Markdown. The agent picks the runbooks and their order.",
       "runbooks": "Runbooks",
       "runbooksHint": "1 to 20 runbooks the agent may choose from, each once. The agent decides which apply and in what order.",
-      "runbooksPlaceholder": "Choose runbooks"
+      "runbooksPlaceholder": "Choose runbooks",
+      "controls": "Controls",
+      "controlsHint": "Optional. The controls this playbook implements.",
+      "controlsPlaceholder": "Choose controls",
+      "assets": "Assets"
     },
     "detail": {
       "updatedAt": "Updated",
       "updatedBy": "Updated by",
       "noDescription": "No scenario.",
-      "noRunbooks": "Every runbook of this playbook was deleted. Edit it to add runbooks."
+      "noRunbooks": "Every runbook of this playbook was deleted. Edit it to add runbooks.",
+      "noControls": "No controls linked.",
+      "noAssets": "No assets. Link assets to the runbooks of this playbook.",
+      "assetsFromRunbooks": "These assets come from the runbooks of this playbook. Change them on a runbook."
     },
     "filter": {
       "search": "Search key or title",
@@ -1826,7 +1833,10 @@
       "descriptionTooLong": "The scenario can have at most 20000 characters.",
       "runbooksRequired": "Add at least one runbook.",
       "runbooksTooMany": "A playbook holds at most 20 runbooks.",
-      "runbookRefused": "These runbooks cannot be used: {keys}. Remove them and choose others."
+      "runbookRefused": "These runbooks cannot be used: {keys}. Remove them and choose others.",
+      "controlNotFound": "A control was deleted or belongs to another organization. Remove it and try again.",
+      "controlsRefused": "These controls cannot be linked: {keys}. Remove them and try again.",
+      "controlsTooMany": "A playbook links at most 50 controls."
     },
     "noAccess": {
       "title": "Playbooks are for organization members",
@@ -2714,7 +2724,8 @@
         "reviewerNotMember": "A reviewer is not a person who is an active member of this organization.",
         "ownerNotMember": "The owner must be a person who is an active member of this organization.",
         "ownerInternalAuditor": "An internal auditor cannot own a risk: the auditor must stay independent of the risks the audit covers. Choose another owner.",
-        "reviewOutcomeReserved": "Only the risk owner approves a risk or accepts its residual risk, with Approve. A review is Reassessed or No change."
+        "reviewOutcomeReserved": "Only the risk owner approves a risk or accepts its residual risk, with Approve. A review is Reassessed or No change.",
+        "notOwner": "Only the owner of this risk can approve it."
       },
       "toast": {
         "created": "Risk added",
@@ -2769,6 +2780,22 @@
         "toast": {
           "recorded": "Review recorded",
           "error": "Could not record the review."
+        }
+      },
+      "approve": {
+        "open": "Approve",
+        "title": "Approve {key}",
+        "description": "As the risk owner, you approve the treatment plan and accept the residual risk. The approval is dated today in your name and added to the reviews.",
+        "submit": "Approve risk",
+        "nextReviewHint": "After today and at most 24 months later.",
+        "noteHint": "Optional. What you want on record with your approval.",
+        "errors": {
+          "nextReviewNotAfterToday": "The next review must be after today.",
+          "stale": "This risk changed after you opened it. Reload it, check what changed and approve again."
+        },
+        "toast": {
+          "approved": "Risk approved",
+          "error": "Could not approve the risk."
         }
       }
     },

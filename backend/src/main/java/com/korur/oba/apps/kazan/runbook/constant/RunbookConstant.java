@@ -52,6 +52,12 @@ public final class RunbookConstant {
     // Last change time, offered as a sort.
     public static final String FIELD_UPDATED_AT = "updatedAt";
 
+    // The controls a runbook carries out, joined by the control filter of the list.
+    public static final String FIELD_CONTROLS = "controls";
+
+    // The assets a runbook acts on, joined by the asset filter of the list.
+    public static final String FIELD_ASSETS = "assets";
+
     // The name of sortBy that sorts by number, since the text of a key puts KRBK-100 before KRBK-99.
     public static final String SORT_BY_KEY = FIELD_KEY;
 
