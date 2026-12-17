@@ -21,7 +21,7 @@ import java.util.UUID;
 /**
  * Purpose:
  * Pins the risk endpoints against the migrated database: a create takes the next number, stores the score and
- * links its assets, the approval and acceptance rules answer 422, an update replaces the asset, control and
+ * links its assets, a create is a draft whatever approval it sends, the acceptance rule answers 422, an update replaces the asset, control and
  * vulnerability sets with the lists in its body, an unknown requirement answers 422, and a delete hides the risk
  * while its row and links stay in the database.
  *
@@ -252,19 +252,23 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
         }
 
         @Test
-        @DisplayName("An approved risk without an approval date is refused with 422, so the register shows when the treatment was accepted")
-        void approvedWithoutDate_isRefused() throws Exception {
+        @DisplayName("A create that sends an approval gets a draft, because only the risk owner approves a risk")
+        void typedApproval_isIgnoredAndTheRiskIsADraft() throws Exception {
             // Arrange: a new organization with one asset.
             Tenant tenant = newTenant();
             String asset = createAsset(tenant, "AKS");
+            String typedApproval = riskBody(tenant, "Leak", asset).replace("\"status\":\"OPEN\"",
+                    "\"status\":\"OPEN\",\"approval\":\"APPROVED\",\"approvedOn\":\"2026-11-18\","
+                            + "\"approvedBy\":\"CISO\"");
 
-            // Act: the admin creates an APPROVED risk without an approval date.
-            ResultActions creation = postAsAdmin(tenant, RISKS,
-                    riskBody(tenant, "Leak", asset).replace("\"DRAFT\"", "\"APPROVED\""));
+            // Act: the admin creates a risk with an approval typed into the body.
+            ResultActions creation = postAsAdmin(tenant, RISKS, typedApproval);
 
-            // Assert: the request is refused with 422 KAZ_VAL_069.
-            creation.andExpect(status().isUnprocessableEntity())
-                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_069"));
+            // Assert: the risk is created as a draft without approval data.
+            creation.andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.approval").value("DRAFT"))
+                    .andExpect(jsonPath("$.data.approvedOn").doesNotExist())
+                    .andExpect(jsonPath("$.data.approvedBy").doesNotExist());
         }
 
         @Test

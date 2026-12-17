@@ -106,7 +106,8 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      * Creates a risk of the organization on its assets, with the next key of its risk counter.
      *
      * Step 1 - Validate the assessment and the assets:
-     * The request is mapped to a new risk, whose approval and acceptance are checked.
+     * The request is mapped to a new risk, which starts as a DRAFT, since only its owner approves it, and whose owner
+     * and acceptance are checked.
      * One {@link ComplianceRiskMapperHelper#replaceAssets} call links the requested
      * assets, and every asset ID must name an asset of the organization. All of this
      * happens before any number is taken, so a refused request never uses up a number.
@@ -143,9 +144,10 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_CREATING, user.getId(), organizationId);
 
         // 1. Validate the assessment and the assets
-        // Copy the request onto a new risk, clean its texts and refuse an outside owner or an inconsistent approval or
-        // acceptance.
+        // Copy the request onto a new risk, clean its texts and refuse an outside owner or an acceptance without its
+        // justification. A new risk waits for its owner's approval.
         ComplianceRisk risk = riskMapper.toEntity(request);
+        risk.setApproval(ComplianceRiskApproval.DRAFT);
         normalizeTexts(risk);
         validateAssessment(organizationId, risk);
         // Link the assets of the organization before a number is taken, so a refused request uses none.
@@ -189,9 +191,9 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      * change of the fields or the links.
      *
      * Step 2 - Copy the fields and check the assessment:
-     * {@link ComplianceRiskMapper#updateEntity} copies the client's fields, and the approval
-     * and acceptance are checked on the result, so an approved risk always names its date
-     * and approvers and an accepted one its justification.
+     * {@link ComplianceRiskMapper#updateEntity} copies the client's fields, and the owner
+     * and acceptance are checked on the result, so an accepted risk always names its
+     * justification. The approval is never copied from a client: only the owner approves.
      *
      * Step 3 - Replace the three link sets:
      * One {@link ComplianceRiskMapperHelper} call per list makes each set exactly the
@@ -233,7 +235,7 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
         riskValidator.ensureVersion(organizationId, risk, request.version());
 
         // 2. Copy the fields and check the assessment
-        // Copy the new fields, clean the texts and refuse an outside owner or an inconsistent approval or acceptance.
+        // Copy the new fields, clean the texts and refuse an outside owner or an acceptance without its justification.
         riskMapper.updateEntity(risk, request);
         normalizeTexts(risk);
         validateAssessment(organizationId, risk);
@@ -364,8 +366,8 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
 
     /**
      * Purpose:
-     * Checks the owner, its independence from the internal audit, the approval and the acceptance of a risk whose
-     * fields the request has just set.
+     * Checks the owner, its independence from the internal audit and the acceptance of a risk whose fields the
+     * request has just set.
      *
      * Bigger picture:
      * Runs on the mapped entity rather than the request, so a create and an update are
@@ -383,15 +385,14 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
         riskValidator.ensureOwnerIsMember(organizationId, risk.getOwnerId());
         // An internal auditor stays impartial towards the risks the audit covers, so it owns none.
         riskValidator.ensureOwnerIsNotInternalAuditor(organizationId, risk.getOwnerId());
-        // An approval needs its date and approver; an accepted risk needs its justification.
-        riskValidator.validateApproval(risk.getApproval(), risk.getApprovedOn(), risk.getApprovedBy());
+        // An accepted risk needs its justification.
         riskValidator.validateAcceptance(risk.getTreatment(), risk.getAcceptanceJustification());
     }
 
     /**
      * Purpose:
      * Normalises the texts the mapper copied onto a risk as sent: strips the required
-     * text (title) and stores a blank optional text (category, description, treatmentPlan, approvedBy, acceptanceJustification) as null, stripping the others.
+     * text (title) and stores a blank optional text (category, description, treatmentPlan, acceptanceJustification) as null, stripping the others.
      *
      * Bigger picture:
      * Runs right after the mapper on a create and an update, before any check reads the
@@ -412,7 +413,6 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
         risk.setCategory(TextUtil.blankToNull(risk.getCategory()));
         risk.setDescription(TextUtil.blankToNull(risk.getDescription()));
         risk.setTreatmentPlan(TextUtil.blankToNull(risk.getTreatmentPlan()));
-        risk.setApprovedBy(TextUtil.blankToNull(risk.getApprovedBy()));
         risk.setAcceptanceJustification(TextUtil.blankToNull(risk.getAcceptanceJustification()));
     }
 

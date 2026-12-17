@@ -22,7 +22,6 @@ import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskConstant;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskExceptionLogConstant;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskReviewCreateRequest;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
-import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskApproval;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskReviewOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
@@ -43,7 +42,7 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
- * Checks risk lookups, the approval and acceptance rules and the reviews of a risk.
+ * Checks risk lookups, the acceptance rule, the reviews of a risk and its approval by its owner.
  *
  * Bigger picture:
  * Holds the business rules of the risk register, so the risk and risk link services ask one place. Of the other
@@ -172,54 +171,6 @@ public class ComplianceRiskValidator {
             errorValues.put(ComplianceRiskConstant.FIELD_VERSION, risk.getVersion());
             throw new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_RISK_VERSION_OUTDATED, errorValues);
         }
-    }
-
-    /**
-     * Purpose:
-     * Ensures an approved risk has its approval date, not after today on the business calendar, and its approvers, a
-     * draft neither, and a risk under review both or neither. The database checks the presence too, but not the date.
-     *
-     * Bigger picture:
-     * Approval by the risk owners is what ISO/IEC 27001 asks of the risk treatment plan, so an approved risk must say
-     * when and by whom. A date in the future would claim an approval that has not happened yet. Today is the day of
-     * {@link BusinessCalendar}, where the risk owners meet, so an approval given in the morning in Istanbul is not
-     * refused as a future one while it is still yesterday in UTC. A risk under review keeps its last approval
-     * visible while the owners reassess it, or has none when it was never approved.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-09
-     * @param approval the approval state
-     * @param approvedOn the approval date, or null
-     * @param approvedBy the stripped approvers, null when none or blank
-     * @throws ValidationException if the fields do not match the approval state
-     */
-    public void validateApproval(ComplianceRiskApproval approval, LocalDate approvedOn, String approvedBy) {
-        LocalDate today = businessCalendar.today();
-        // A full approval has a date that is not in the future and an approver; no approval has neither.
-        boolean fullApproval = approvedOn != null && !approvedOn.isAfter(today) && approvedBy != null;
-        boolean noApproval = approvedOn == null && approvedBy == null;
-        boolean consistent;
-        if (approval == ComplianceRiskApproval.APPROVED) {
-            // An approved risk needs the full approval.
-            consistent = fullApproval;
-        } else if (approval == ComplianceRiskApproval.IN_REVIEW) {
-            // A risk under review keeps its last full approval or has none.
-            consistent = fullApproval || noApproval;
-        } else {
-            // A draft carries neither an approval date nor an approver.
-            consistent = noApproval;
-        }
-        // A consistent approval passes.
-        if (consistent) {
-            return;
-        }
-        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
-                ComplianceRiskExceptionLogConstant.RISK_APPROVAL_INCONSISTENT, approval, approvedOn,
-                approvedBy != null);
-        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_APPROVAL_INCONSISTENT,
-                Map.of(ComplianceRiskConstant.FIELD_APPROVAL, approval));
     }
 
     /**

@@ -32,6 +32,7 @@ import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskVulnerab
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskApproverResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskListResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskReviewResponse;
@@ -455,7 +456,9 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
         for (ComplianceRisk risk : risks) {
             riskList.add(riskMapper.toListResponse(risk, riskLinks.users().get(risk.getUpdatedById()),
                     riskMapper.toOwnerResponse(risk.getOwnerId(), riskLinks.users().get(risk.getOwnerId())),
-                    riskLinks.ownerPositions().getOrDefault(risk.getOwnerId(), List.of()), levelCalculator.levelOf(risk.getScore()), linkGrouper.linksOf(riskLinks.assets(), risk.getId()),
+                    riskLinks.ownerPositions().getOrDefault(risk.getOwnerId(), List.of()),
+                    buildApprover(risk, riskLinks.users()), levelCalculator.levelOf(risk.getScore()),
+                    linkGrouper.linksOf(riskLinks.assets(), risk.getId()),
                     linkGrouper.linksOf(riskLinks.requirements(), risk.getId()),
                     linkGrouper.linksOf(riskLinks.controls(), risk.getId()),
                     linkGrouper.linksOf(riskLinks.vulnerabilities(), risk.getId()),
@@ -493,11 +496,38 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
                 riskLinks.vulnerabilities(), risk.getId());
         return riskMapper.toDetailResponse(risk, riskLinks.users().get(risk.getUpdatedById()),
                 riskMapper.toOwnerResponse(risk.getOwnerId(), riskLinks.users().get(risk.getOwnerId())),
-                riskLinks.ownerPositions().getOrDefault(risk.getOwnerId(), List.of()), levelCalculator.levelOf(risk.getScore()), assetLinks,
+                riskLinks.ownerPositions().getOrDefault(risk.getOwnerId(), List.of()),
+                buildApprover(risk, riskLinks.users()), levelCalculator.levelOf(risk.getScore()), assetLinks,
                 linkGrouper.linksOf(riskLinks.requirements(), risk.getId()), controlLinks,
                 vulnerabilityLinks, listAssetsInTheOrderTheDatabaseSorts(assetLinks),
                 listControlsInTheOrderTheDatabaseSorts(controlLinks),
                 listVulnerabilitiesInTheOrderTheDatabaseSorts(vulnerabilityLinks), reviewOverdue, reviewHistory);
+    }
+
+    /**
+     * Purpose:
+     * Builds the approver of a risk from the users already loaded for its page, or null when the risk has no
+     * approver.
+     *
+     * Bigger picture:
+     * Only the risk owner approves a risk, and the approver id stays on the risk as an audit record, so a member who
+     * left shows with the id and without names, as an owner does. A draft, a risk never approved and an approval from
+     * before the owner approved risks have no approver id and show none.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-17
+     * @updated 2026-12-17
+     * @param risk the risk
+     * @param users the users of the page, by id, loaded by {@link #readLinks}
+     * @return the approver, or null when the risk has no approver
+     */
+    private ComplianceRiskApproverResponse buildApprover(ComplianceRisk risk, Map<UUID, User> users) {
+        // No approver id means nobody approved the risk with the owner's approval, so the response shows none.
+        if (risk.getApprovedById() == null) {
+            return null;
+        }
+        return riskMapper.toApproverResponse(risk.getApprovedById(), users.get(risk.getApprovedById()));
     }
 
     /**
@@ -574,8 +604,8 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      * score with {@link VulnerabilitySeverity#fromScore}, so it matches the severity the
      * vulnerability register shows.
      *
-     * Step 5 - Load the last editors and the owners:
-     * The risks keep their last editor and their owner as plain user IDs, so the users of all risks are
+     * Step 5 - Load the last editors, the owners and the approvers:
+     * The risks keep their last editor, their owner and their approver as plain user IDs, so the users of all risks are
      * loaded in one call through {@link ComplianceUserLookup#usersByIds}, and the positions the owners hold in the
      * organization in one more call through {@link OrganizationMemberQueryService#findPositionsByUserIds}, never
      * one query per row.
@@ -626,14 +656,15 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
                     riskMapper.toVulnerabilityResponse(link, VulnerabilitySeverity.fromScore(link.getImpactScore())));
         }
 
-        // 5. Load the last editors and the owners
+        // 5. Load the last editors, the owners and the approvers
         List<UUID> userIds = new ArrayList<>();
         List<UUID> ownerIds = new ArrayList<>();
-        // Goal: show who saved and who owns each risk without one user query per row. We collect every editor
-        // and owner ID first.
+        // Goal: show who saved, who owns and who approved each risk without one user query per row. We collect
+        // every editor, owner and approver ID first; the lookup skips the null approver of an unapproved risk.
         for (ComplianceRisk risk : risks) {
             userIds.add(risk.getUpdatedById());
             userIds.add(risk.getOwnerId());
+            userIds.add(risk.getApprovedById());
             ownerIds.add(risk.getOwnerId());
         }
         Map<UUID, List<OrganizationMemberPosition>> ownerPositions =

@@ -199,15 +199,16 @@ public class ComplianceRiskController {
     @PostMapping
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Create risk", description = "Adds a risk with the next number and the risk key prefix "
-            + "in force, linked to at least one asset; organization admins only")
+            + "in force, linked to at least one asset. A new risk is a DRAFT: only its owner approves it; "
+            + "organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Resource created successfully"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
             @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
                     + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
-            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), approval fields "
-                    + "inconsistent (KAZ_VAL_069), acceptance without justification (KAZ_VAL_070), an asset of "
+            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), acceptance "
+                    + "without justification (KAZ_VAL_070), an asset of "
                     + "no or another organization (KAZ_VAL_072), or an asset outside the inventory (KAZ_VAL_080)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -262,7 +263,7 @@ public class ComplianceRiskController {
             @ApiResponse(responseCode = "409", description = "The risk changed since the client read it "
                     + "(KAZ_STA_033, error values carry the stored version)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as no version, "
-                    + "a missing link list or no asset; KAZ_VAL_069 or KAZ_VAL_070 as on create; an asset of no or "
+                    + "a missing link list or no asset; KAZ_VAL_070 as on create; an asset of no or "
                     + "another organization (KAZ_VAL_072), an asset outside the inventory (KAZ_VAL_080), an ID that is "
                     + "no control of the organization (KAZ_VAL_076, error values name the controlIds) or no live "
                     + "vulnerability of the organization (KAZ_VAL_071)"),
@@ -285,17 +286,18 @@ public class ComplianceRiskController {
 
     /**
      * Purpose:
-     * Records a reassessment of a risk and applies its review days to the risk.
+     * Records a review of a risk by its owners and applies it to the risk.
      *
      * Bigger picture:
-     * ISO/IEC 27001 8.2 asks for reassessment at planned intervals. A review is append-only, CHANGED or NO_CHANGE,
-     * and sets the risk's last and next review days; only the risk owner approves a risk (6.1.3 f). It is checked
-     * against the risk's version like an edit. The work is done by {@link ComplianceRiskService#reviewRisk}.
+     * ISO/IEC 27001 asks for a dated record of the owners' approval of the treatment plan and acceptance of the
+     * residual risk, and for reassessment at planned intervals. A review is append-only and sets the risk's last and
+     * next review days; an approving outcome approves the risk on the review day. It is checked against the risk's
+     * version like an edit. The work is done by {@link ComplianceRiskService#reviewRisk}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-09
-     * @updated 2026-12-17
+     * @updated 2026-12-09
      * @param user the admin who records the review
      * @param organizationId the organization of the request, from the X-Organization-ID header
      * @param riskId the reviewed risk
@@ -307,7 +309,8 @@ public class ComplianceRiskController {
     @Operation(summary = "Review risk", description = "Records a review of a risk: reviewedOn, outcome, note, "
             + "reviewerIds (empty means the caller) and nextReviewOn, with the risk version read. Sets the risk's "
             + "lastReviewedOn and nextReviewOn and keeps its approval. The outcome is CHANGED or NO_CHANGE: only "
-            + "the risk owner approves. Reviews are never changed or deleted; organization admins only")
+            + "the risk owner approves, with POST /{riskId}/approval. Reviews are never changed or deleted; "
+            + "organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Resource created successfully"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),

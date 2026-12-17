@@ -25,7 +25,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskReviewOutcome;
  * Bigger picture:
  * A review is the dated record ISO/IEC 27001 8.2 asks for when a risk is reassessed at planned intervals. Its
  * outcome is CHANGED or NO_CHANGE (KAZ_VAL_109): the approval of the treatment plan and the acceptance of the
- * residual risk belong to the risk owner (6.1.3 f), so a review recorded by an admin never gives them. The review day is not after today on the business calendar, the
+ * residual risk belong to the risk owner (6.1.3 f) and come only from the owner's approve action. The review day is not after today on the business calendar, the
  * Istanbul day of the owners' meeting (KAZ_VAL_097); the next review lies after it and at most 24 months after it
  * (KAZ_VAL_098). The reviewers are active members of the
  * organization (KAZ_VAL_099); none means the member who records the review. The version is the risk's, as for a
@@ -52,10 +52,10 @@ public record ComplianceRiskReviewCreateRequest(
         @NotNull(message = ComplianceRiskConstant.REVIEWED_ON_REQUIRED_MESSAGE)
         LocalDate reviewedOn,
 
-        // What the reassessment found; only the risk owner approves a risk, so APPROVED and RESIDUAL_ACCEPTED are
-        // refused here.
+        // What the reassessment found; only the risk owner's approval approves a risk, so APPROVED and
+        // RESIDUAL_ACCEPTED are refused here.
         @Schema(description = "Outcome, CHANGED or NO_CHANGE; both keep the risk's approval. APPROVED and "
-                + "RESIDUAL_ACCEPTED are refused (KAZ_VAL_109): only the risk owner approves",
+                + "RESIDUAL_ACCEPTED are refused (KAZ_VAL_109): only the risk owner approves, with the approve action",
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "NO_CHANGE")
         @NotNull(message = ComplianceRiskConstant.REVIEW_OUTCOME_REQUIRED_MESSAGE)
         ComplianceRiskReviewOutcome outcome,

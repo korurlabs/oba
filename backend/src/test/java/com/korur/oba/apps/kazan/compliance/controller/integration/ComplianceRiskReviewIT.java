@@ -37,10 +37,10 @@ import com.korur.oba.dojo.time.BusinessCalendar;
  * NO_CHANGE) and never approves, every review moves the review days and raises the version, the detail lists the
  * reviews newest first, the list carries the review days, sorts by the next review and filters overdue risks. An
  * approving outcome answers 422 KAZ_VAL_109, a stale version 409 KAZ_STA_033, another organization's risk 404
- * KAZ_NOT_026, each invalid field 422, and a member 403. A risk may be IN_REVIEW with or without its last approval.
+ * KAZ_NOT_026, each invalid field 422, and a member 403.
  *
  * Bigger picture:
- * ISO/IEC 27001 8.2 asks for reassessment at planned intervals, and 6.1.3 f) for the risk owner's approval;
+ * ISO/IEC 27001 8.2 asks for reassessment at planned intervals, and 6.1.3 f) for the risk owner's own approval;
  * the review history is the reassessment record, so its rules are pinned end to end.
  *
  * @docType STANDARD
@@ -223,7 +223,7 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
          *
          * Bigger picture:
          * ISO/IEC 27001 6.1.3 f): the risk owner approves the treatment plan and accepts the residual risk through
-         * the owner's own approval, so an admin's record never stands in for it.
+         * the approve action, so an admin's record never stands in for that approval.
          *
          * @docType STANDARD
          * @author Merthan Tukus
@@ -711,59 +711,6 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
             // The detail of the overdue risk says so too.
             mockMvc.perform(in(tenant, get(RISKS + "/" + overdue), jwtOf(tenant.member().getUser()), null))
                     .andExpect(jsonPath("$.data.reviewOverdue").value(true));
-        }
-    }
-
-    /**
-     * Purpose:
-     * Pins the IN_REVIEW approval state on create.
-     *
-     * Bigger picture:
-     * A risk under reassessment keeps its last approval or has none.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-09
-     * @updated 2026-12-09
-     */
-    @Nested
-    @DisplayName("Creating a risk in review")
-    class CreateInReview {
-
-        /**
-         * Purpose:
-         * Pins that IN_REVIEW is accepted with both approval values or neither, and refused with one.
-         *
-         * Bigger picture:
-         * Half an approval is no traceable approval.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-09
-         * @updated 2026-12-09
-         * @throws Exception if the request cannot be performed
-         */
-        @Test
-        @DisplayName("A risk in review is created with both approval values or neither, and refused with only one")
-        void inReview_takesBothOrNeither() throws Exception {
-            // Arrange: an asset.
-            Tenant tenant = newTenant();
-            String asset = createAsset(tenant, "AKS");
-            String inReview = riskBody(tenant, "Leak", asset).replace("\"DRAFT\"", "\"IN_REVIEW\"");
-            String withApproval = inReview.replace("\"IN_REVIEW\"",
-                    "\"IN_REVIEW\",\"approvedOn\":\"" + today() + "\",\"approvedBy\":\"CISO\"");
-            String withDateOnly = inReview.replace("\"IN_REVIEW\"",
-                    "\"IN_REVIEW\",\"approvedOn\":\"" + today() + "\"");
-
-            // Act and Assert: neither and both are accepted.
-            postAsAdmin(tenant, RISKS, inReview).andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.data.approval").value("IN_REVIEW"));
-            postAsAdmin(tenant, RISKS, withApproval).andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.data.approvedBy").value("CISO"));
-
-            // Act and Assert: a date without approvers is refused.
-            postAsAdmin(tenant, RISKS, withDateOnly).andExpect(status().isUnprocessableEntity())
-                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_069"));
         }
     }
 }
