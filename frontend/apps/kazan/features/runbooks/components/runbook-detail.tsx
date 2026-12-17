@@ -11,7 +11,15 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ComplianceLoadError } from "@/features/compliance/components/compliance-load-error";
+import { ControlOutcomeChip } from "@/features/compliance/components/control-outcome-chip";
+import {
+  LinkedItemList,
+  LinkedItemRow,
+} from "@/features/compliance/components/detail/compliance-detail-layout";
+import { ItemKeyLink } from "@/features/compliance/components/detail/item-link";
 import { DetailRow } from "@/features/compliance/components/detail-row";
+import { CriticalityChip } from "@/features/compliance/components/register-chips";
+import { assetHref, controlHref } from "@/features/compliance/lib/compliance-routes";
 import { useRunbook } from "../hooks/use-runbooks";
 import { canWriteRunbooks } from "../lib/runbook-access";
 import { runbookErrorKey } from "../lib/runbook-errors";
@@ -76,6 +84,54 @@ function StepItem({ step, number }: { step: RunbookStep; number: number }) {
   );
 }
 
+/**
+ * The controls the runbook implements and the inventory assets it acts on,
+ * each linked to its page, so an auditor follows a procedure to what it
+ * protects.
+ */
+function RunbookLinks({ runbook }: { runbook: Runbook }) {
+  const t = useTranslations("runbooks");
+  return (
+    <>
+      <section className="flex flex-col gap-2">
+        <h2 className="kazan-grid-heading">{t("fields.controls")}</h2>
+        {runbook.controls.length === 0 ? (
+          <p className="text-muted-foreground text-sm">{t("detail.noControls")}</p>
+        ) : (
+          <LinkedItemList>
+            {runbook.controls.map((control) => (
+              <LinkedItemRow
+                key={control.id}
+                link={<ItemKeyLink href={controlHref(control.key)}>{control.key}</ItemKeyLink>}
+                name={control.name}
+                trailing={<ControlOutcomeChip outcome={control.outcome} />}
+              />
+            ))}
+          </LinkedItemList>
+        )}
+      </section>
+
+      <section className="flex flex-col gap-2">
+        <h2 className="kazan-grid-heading">{t("fields.assets")}</h2>
+        {runbook.assets.length === 0 ? (
+          <p className="text-muted-foreground text-sm">{t("detail.noAssets")}</p>
+        ) : (
+          <LinkedItemList>
+            {runbook.assets.map((asset) => (
+              <LinkedItemRow
+                key={asset.id}
+                link={<ItemKeyLink href={assetHref(asset.key)}>{asset.key}</ItemKeyLink>}
+                name={asset.name}
+                trailing={<CriticalityChip criticality={asset.criticality} />}
+              />
+            ))}
+          </LinkedItemList>
+        )}
+      </section>
+    </>
+  );
+}
+
 function RunbookDetailSkeleton() {
   return (
     <div className="flex flex-col gap-4" aria-busy="true">
@@ -88,8 +144,8 @@ function RunbookDetailSkeleton() {
 }
 
 /**
- * One runbook: its description and its steps in the order the agent works
- * them. An OWNER or ADMIN of the default organization may edit and delete
+ * One runbook: its description, the controls and assets it links, and its
+ * steps in the order the agent works them. An OWNER or ADMIN of the default organization may edit and delete
  * it, as the server enforces; a delete returns to the list.
  */
 export function RunbookDetail({ runbookId }: RunbookDetailProps) {
@@ -178,6 +234,8 @@ export function RunbookDetail({ runbookId }: RunbookDetailProps) {
           <p className="text-muted-foreground text-sm">{t("detail.noDescription")}</p>
         )}
       </section>
+
+      <RunbookLinks runbook={runbook} />
 
       <section className="flex flex-col gap-3">
         <h2 className="kazan-grid-heading">

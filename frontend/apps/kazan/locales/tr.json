@@ -1687,12 +1687,20 @@
       "instructions": "Talimatlar",
       "command": "Komut",
       "commandHint": "İsteğe bağlı. Ajanın bu adım için çalıştırdığı kabuk komutu.",
-      "expectedOutcome": "Beklenen sonuç"
+      "expectedOutcome": "Beklenen sonuç",
+      "controls": "Kontroller",
+      "controlsHint": "İsteğe bağlı. Bu runbook'un uyguladığı kontroller.",
+      "controlsPlaceholder": "Kontrol seçin",
+      "assets": "Varlıklar",
+      "assetsHint": "İsteğe bağlı. Bu runbook'un üzerinde çalıştığı aktif envanter varlıkları.",
+      "assetsPlaceholder": "Varlık arayın"
     },
     "detail": {
       "updatedAt": "Güncellendi",
       "updatedBy": "Güncelleyen",
-      "noDescription": "Açıklama yok."
+      "noDescription": "Açıklama yok.",
+      "noControls": "Bağlı kontrol yok.",
+      "noAssets": "Bağlı varlık yok."
     },
     "filter": {
       "search": "Anahtar veya başlık ara",
@@ -1733,7 +1741,13 @@
       "instructionsTooLong": "Talimatlar en fazla 5000 karakter olabilir.",
       "commandTooLong": "Komut en fazla 5000 karakter olabilir.",
       "expectedOutcomeRequired": "Beklenen sonucu girin.",
-      "expectedOutcomeTooLong": "Beklenen sonuç en fazla 1000 karakter olabilir."
+      "expectedOutcomeTooLong": "Beklenen sonuç en fazla 1000 karakter olabilir.",
+      "controlNotFound": "Bir kontrol silinmiş veya başka bir organizasyona ait. Kaldırıp tekrar deneyin.",
+      "assetNotLinkable": "Bir varlık kullanımdan kaldırılmış, envanterde değil veya başka bir organizasyona ait. Kaldırıp tekrar deneyin.",
+      "controlsRefused": "Bu kontroller bağlanamaz: {keys}. Kaldırıp tekrar deneyin.",
+      "assetsRefused": "Bu varlıklar bağlanamaz: {keys}. Kaldırıp tekrar deneyin.",
+      "controlsTooMany": "Bir runbook en fazla 50 kontrol bağlar.",
+      "assetsTooMany": "Bir runbook en fazla 50 varlık bağlar."
     },
     "noAccess": {
       "title": "Runbook'lar organizasyon üyeleri içindir",

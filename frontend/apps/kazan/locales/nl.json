@@ -1687,12 +1687,20 @@
       "instructions": "Instructies",
       "command": "Opdracht",
       "commandHint": "Optioneel. De shellopdracht die de agent voor deze stap uitvoert.",
-      "expectedOutcome": "Verwacht resultaat"
+      "expectedOutcome": "Verwacht resultaat",
+      "controls": "Controls",
+      "controlsHint": "Optioneel. De controls die dit runbook uitvoert.",
+      "controlsPlaceholder": "Kies controls",
+      "assets": "Assets",
+      "assetsHint": "Optioneel. De actieve inventarisassets waarop dit runbook werkt.",
+      "assetsPlaceholder": "Zoek assets"
     },
     "detail": {
       "updatedAt": "Bijgewerkt",
       "updatedBy": "Bijgewerkt door",
-      "noDescription": "Geen beschrijving."
+      "noDescription": "Geen beschrijving.",
+      "noControls": "Geen controls gekoppeld.",
+      "noAssets": "Geen assets gekoppeld."
     },
     "filter": {
       "search": "Zoek op sleutel of titel",
@@ -1733,7 +1741,13 @@
       "instructionsTooLong": "De instructies mogen hoogstens 5000 tekens hebben.",
       "commandTooLong": "De opdracht mag hoogstens 5000 tekens hebben.",
       "expectedOutcomeRequired": "Vul het verwachte resultaat in.",
-      "expectedOutcomeTooLong": "Het verwachte resultaat mag hoogstens 1000 tekens hebben."
+      "expectedOutcomeTooLong": "Het verwachte resultaat mag hoogstens 1000 tekens hebben.",
+      "controlNotFound": "Een control is verwijderd of hoort bij een andere organisatie. Haal hem weg en probeer het opnieuw.",
+      "assetNotLinkable": "Een asset is uit gebruik, staat niet in de inventaris of hoort bij een andere organisatie. Haal hem weg en probeer het opnieuw.",
+      "controlsRefused": "Deze controls kunnen niet worden gekoppeld: {keys}. Haal ze weg en probeer het opnieuw.",
+      "assetsRefused": "Deze assets kunnen niet worden gekoppeld: {keys}. Haal ze weg en probeer het opnieuw.",
+      "controlsTooMany": "Een runbook koppelt hoogstens 50 controls.",
+      "assetsTooMany": "Een runbook koppelt hoogstens 50 assets."
     },
     "noAccess": {
       "title": "Runbooks zijn voor leden van de organisatie",
