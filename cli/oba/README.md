@@ -1029,11 +1029,13 @@ oba kazan runbook delete KRBK-01 --yes                      # owner or admin
 
 ```sh
 oba kazan playbook list --search ransomware
-oba kazan playbook get KPBK-01                              # every runbook with its key, title and id
+oba kazan playbook get KPBK-01                              # every runbook, its controls and assets
 oba kazan playbook create --title "Ransomware on a file server" \
   --description "Contain first: isolate the infected hosts before restoring." \
-  --runbook KRBK-04 --runbook KRBK-01                       # owner or admin
+  --runbook KRBK-04 --runbook KRBK-01 --control KCTL-07     # owner or admin
 oba kazan playbook update KPBK-01 --runbook KRBK-04 --runbook KRBK-01 --runbook KRBK-07   # owner or admin
+oba kazan playbook update KPBK-01 --control KCTL-07 --control KCTL-12   # owner or admin
+oba kazan playbook update KPBK-01 --clear-controls          # owner or admin
 oba kazan playbook update KPBK-01 --description ""          # owner or admin
 oba kazan playbook delete KPBK-01 --yes                     # owner or admin
 ```
@@ -1041,9 +1043,10 @@ oba kazan playbook delete KPBK-01 --yes                     # owner or admin
 - A playbook is the response to one scenario: a title, a description and a set of 1 to 20 runbooks, with no order and no condition per runbook. The description carries the scenario and any guidance for the agent, such as "contain first". The agent working an `INCIDENT` ticket, or a `RESPONSE_EXERCISE` or `CHAOS_EXPERIMENT` drill, reads it with `get`, reads each runbook with `oba kazan runbook get`, and decides which of the playbook's runbooks apply and in what order; the person who approves its plan sees that choice and order.
 - A playbook belongs to the organization, not to a board, and is named by its whole key (`KPBK-01`, case ignored), read through the exact `key` filter of `GET /kazan/playbooks`, never `search`. A key that matches nothing exits 2 (`KAZ_NOT_033`), several matches are refused with their ids, and a bare number is refused before any call with the padded key it most likely means.
 - `list` prints `KEY  TITLE  RUNBOOKS  UPDATED` by key, or `No playbooks found.`; `--search` matches part of the key or the title and only lists. `--json` prints the array.
-- `get <key>` prints the playbook, its description in full (line breaks kept) and each runbook with its key, title and id, by runbook number. `--json` prints the detail as the API sends it, with `runbooks` (`runbookId`, `runbookKey`, `runbookTitle`) and `version`.
+- `get <key>` prints the playbook, its description in full (line breaks kept), each runbook with its key, title and id, by runbook number, then the controls it implements and the inventory assets its runbooks act on (key and name, or `none`). A playbook links no asset itself: its assets are those of its runbooks. `--json` prints the detail as the API sends it, with `runbooks` (`runbookId`, `runbookKey`, `runbookTitle`), `controls`, `assets` and `version`.
 - `create` takes `--title` (required), `--description` and `--runbook` once per runbook, a runbook key or id each, sent as `runbookIds`. A key resolves to exactly one runbook through the exact `key` filter, or exits 2 before anything is written. No `--runbook` or more than 20, a runbook named twice (also a key and an id of the same runbook, found after the lookup), and a blank title are refused before anything is written; all but the key-and-id case before any call. The order of the `--runbook` values is not kept.
 - `update` changes only what its flags give: `--title`, `--description` (`""` clears it) and, when given, the `--runbook` values as the whole new set of runbooks, checked as on `create`. It reads the playbook and sends all of it back with the version it read; the runbooks are compared with the stored set with order ignored, and when nothing differs nothing is sent. A change by someone else in between is refused with `KAZ_STA_041`.
+- Every write sends the whole set of controls the playbook implements (`controlIds`). `--control`, repeatable, takes a control key (`KCTL-07`) or an id; a key resolves to exactly one control of the organization through the exact `key` filter or exits 2 before anything is written, and a name is refused before any call. A playbook has at most 50 controls. `create` without `--control` sends an empty set. On `update` the `--control` values give the whole new set, `--clear-controls` unlinks all, and without either the stored controls are read and sent back, so a plain update never unlinks them. A control that is no control of the organization is refused with `KAZ_VAL_108`, and the error names the refused ids.
 - `delete` asks on a terminal unless `--yes`. The API refuses it with `KAZ_STA_042` while an open incident or drill ticket or an alert route uses the playbook, and the error lists the tickets under `ticketKeys` and the routed systems under `alertRouteSystemKeys`. The runbooks stay.
 
 ## Kazan incident playbooks

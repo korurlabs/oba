@@ -23,21 +23,26 @@ between the read and the write is refused with KAZ_STA_041; run the command agai
 
 ` + runbooksHelp + `
 
+` + controlsHelp + ` On update the --control values give the whole new set of controls;
+without them the controls stay as they are. --clear-controls unlinks all of them.
+
   oba kazan playbook update KPBK-01 --title "Ransomware on a file server or a laptop"
   oba kazan playbook update KPBK-01 --runbook KRBK-04 --runbook KRBK-01 --runbook KRBK-07
+  oba kazan playbook update KPBK-01 --control KCTL-07 --control KCTL-12
 
 ` + keyHelp
 
 func newUpdateCmd() *cobra.Command {
 	var title, desc string
 	var runbooks runbookFlags
+	var controls controlFlags
 	cmd := &cobra.Command{
 		Use:   "update <key>",
-		Short: "Change the title, description or runbooks of a playbook",
+		Short: "Change the title, description, runbooks or controls of a playbook",
 		Long:  updateHelp,
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			in := updateInput{runbooks: runbooks}
+			in := updateInput{runbooks: runbooks, controls: controls}
 			if cmd.Flags().Changed("title") {
 				in.title = &title
 			}
@@ -51,23 +56,27 @@ func newUpdateCmd() *cobra.Command {
 	f.StringVar(&title, "title", "", "new title")
 	f.StringVar(&desc, "description", "", `new description ("" clears it)`)
 	runbooks.add(cmd)
+	controls.add(cmd, true)
 	return cmd
 }
 
-// updateInput is the flags of update; a nil field and no --runbook were not given.
+// updateInput is the flags of update; a nil field, no --runbook and neither --control nor
+// --clear-controls were not given.
 type updateInput struct {
 	title, description *string
 	runbooks           runbookFlags
+	controls           controlFlags
 }
 
 // runUpdate changes what the flags give of one playbook. The lookups by key stay out of --json;
 // the read of the detail and the write are recorded, so the result is the playbook as updated, or
-// as read when nothing was sent.
+// as read when nothing was sent. The controls of the playbook as read go back unless the flags give
+// a new set.
 func runUpdate(cmd *cobra.Command, arg string, in updateInput) error {
 	if _, err := client.ParsePlaybookKey(arg); err != nil {
 		return err
 	}
-	if in.title == nil && in.description == nil && !in.runbooks.given() {
+	if in.title == nil && in.description == nil && !in.runbooks.given() && !in.controls.sets() {
 		return terminal.ErrNothingToUpdate
 	}
 	if in.title != nil {
@@ -87,9 +96,19 @@ func runUpdate(cmd *cobra.Command, arg string, in updateInput) error {
 			return err
 		}
 	}
+	if err := in.controls.check(); err != nil {
+		return err
+	}
 	c, err := session.OrganizationClient()
 	if err != nil {
 		return err
+	}
+	// The controls resolve first, so that a control name is refused before any call.
+	var controlIDs []string
+	if in.controls.sets() {
+		if controlIDs, err = in.controls.resolve(c); err != nil {
+			return err
+		}
 	}
 	row, err := resolve(c, arg)
 	if err != nil {
@@ -112,6 +131,9 @@ func runUpdate(cmd *cobra.Command, arg string, in updateInput) error {
 			return err
 		}
 	}
+	if in.controls.sets() {
+		body.ControlIDs = controlIDs
+	}
 	out := cmd.OutOrStdout()
 	if sameRequest(body, stored) {
 		_, _ = fmt.Fprintf(out, "Nothing to update: %s already has these values.\n", label(current.Key, current.Title))
@@ -119,14 +141,14 @@ func runUpdate(cmd *cobra.Command, arg string, in updateInput) error {
 	}
 	updated, err := c.UpdatePlaybook(current.ID, body)
 	if err != nil {
-		return err
+		return explainControlRefusal(err)
 	}
 	_, _ = fmt.Fprintf(out, "Updated playbook %s\n", label(updated.Key, updated.Title))
 	return nil
 }
 
-// storedRequest is the playbook as read, in the shape of the update request, with the version it
-// was read at.
+// storedRequest is the playbook as read, in the shape of the update request, with its controls and
+// the version it was read at.
 func storedRequest(p client.Playbook) client.PlaybookWriteRequest {
 	ids := make([]string, len(p.Runbooks))
 	for i, r := range p.Runbooks {
@@ -138,14 +160,17 @@ func storedRequest(p client.Playbook) client.PlaybookWriteRequest {
 		value := *p.Description
 		desc = &value
 	}
-	return client.PlaybookWriteRequest{Title: p.Title, Description: desc, RunbookIDs: ids, Version: &version}
+	return client.PlaybookWriteRequest{
+		Title: p.Title, Description: desc, RunbookIDs: ids, ControlIDs: storedControls(p), Version: &version,
+	}
 }
 
-// sameRequest reports whether a and b would store the same playbook. The runbooks are a set, so
-// they are compared with order and the case of the ids ignored.
+// sameRequest reports whether a and b would store the same playbook. The runbooks and the controls
+// are sets, so they are compared with order and the case of the ids ignored.
 func sameRequest(a, b client.PlaybookWriteRequest) bool {
 	return reflect.DeepEqual(a.Title, b.Title) && reflect.DeepEqual(a.Description, b.Description) &&
-		reflect.DeepEqual(a.Version, b.Version) && reflect.DeepEqual(idSet(a.RunbookIDs), idSet(b.RunbookIDs))
+		reflect.DeepEqual(a.Version, b.Version) && reflect.DeepEqual(idSet(a.RunbookIDs), idSet(b.RunbookIDs)) &&
+		reflect.DeepEqual(idSet(a.ControlIDs), idSet(b.ControlIDs))
 }
 
 // idSet is ids in lower case and sorted, so that two lists of the same runbooks compare equal.
