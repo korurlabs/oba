@@ -14,16 +14,15 @@ import {
 describe("riskErrorKey", () => {
   test.each([
     ["KAZ_NOT_026", "notFound"],
-    ["KAZ_VAL_069", "approvalInconsistent"],
     ["KAZ_VAL_070", "justificationRequired"],
     ["KAZ_VAL_076", "controlNotFound"],
     ["KAZ_VAL_097", "reviewDateInFuture"],
     ["KAZ_VAL_098", "nextReviewOutOfRange"],
     ["KAZ_VAL_099", "reviewerNotMember"],
     ["KAZ_VAL_100", "ownerNotMember"],
-    ["KAZ_VAL_101", "reviewOwnerMissing"],
     ["KAZ_VAL_102", "ownerInternalAuditor"],
-    ["KAZ_VAL_103", "reviewInternalAuditor"],
+    ["KAZ_VAL_109", "reviewOutcomeReserved"],
+    ["KAZ_STA_033", "stale"],
     ["ORG_SEC_003", "notAllowed"],
     ["GEN_VAL_001", "invalid"],
   ])("%s maps to %s", (code, key) => {

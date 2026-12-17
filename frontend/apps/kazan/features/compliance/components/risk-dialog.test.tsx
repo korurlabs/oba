@@ -161,58 +161,38 @@ describe("RiskDialog detail read", () => {
       </NextIntlClientProvider>
     );
     expect(html).toContain(en.compliance.register.detailLoadError);
-    expect(html).not.toContain(fields.approval);
+    expect(html).not.toContain(fields.treatmentPlan);
   });
 });
 
-describe("RiskDialog approval fields", () => {
-  test("a draft risk shows no approval date or approvers", () => {
-    const html = render(makeRisk());
-    expect(html).toContain(fields.approval);
-    expect(html).not.toContain(fields.approvedOn);
-    expect(html).not.toContain(fields.approvedByHint);
+describe("RiskDialog approval", () => {
+  const approvalLabel = `>${fields.approval}<`;
+  const resetHint = en.compliance.risks.approvalResetHint;
+
+  test("neither a new nor an edited risk offers the approval, which only its owner gives", () => {
+    expect(render()).not.toContain(approvalLabel);
+    expect(render(makeRisk({ approval: "IN_REVIEW" }))).not.toContain(approvalLabel);
   });
 
-  test("a new risk starts as a draft without them", () => {
-    const html = render();
-    expect(html).not.toContain(fields.approvedOn);
-    expect(html).not.toContain(fields.approvedByHint);
-  });
-
-  test("an approved risk shows the approval date and approvers with their values", () => {
+  test("an approved risk warns that a change of its assessment sends it back to review", () => {
     const html = render(
-      makeRisk({ approval: "APPROVED", approvedOn: "2026-12-01", approvedBy: "CISO and CEO" })
+      makeRisk({
+        approval: "APPROVED",
+        approvedOn: "2026-12-01",
+        approvedBy: {
+          id: "0b6d2f4e-1c3a-4e5b-8f9a-1d2c3b4a5e6f",
+          firstName: "Grace",
+          lastName: "Hopper",
+        },
+      })
     );
-    expect(html).toContain(fields.approvedOn);
-    expect(html).toContain(fields.approvedByHint);
-    expect(html).toContain("2026-12-01");
-    expect(html).toContain("CISO and CEO");
-    expect(requiredMarkBefore(html, fields.approvedOn)).toBe(true);
-  });
-});
-
-/** True when the field labelled `label` carries the required mark. */
-function requiredMarkBefore(html: string, label: string): boolean {
-  const labelAt = html.indexOf(label);
-  return html.slice(labelAt, html.indexOf("<input", labelAt)).includes("text-destructive");
-}
-
-describe("RiskDialog approval fields in review", () => {
-  test("a risk in review shows the last approval, without requiring it", () => {
-    const html = render(
-      makeRisk({ approval: "IN_REVIEW", approvedOn: "2026-12-01", approvedBy: "CISO and CEO" })
-    );
-    expect(html).toContain(fields.approvedOn);
-    expect(html).toContain(fields.approvedByHint);
-    expect(html).toContain("2026-12-01");
-    expect(html).toContain("CISO and CEO");
-    expect(requiredMarkBefore(html, fields.approvedOn)).toBe(false);
+    expect(html).toContain(resetHint);
   });
 
-  test("a risk in review without an approval shows both fields empty", () => {
-    const html = render(makeRisk({ approval: "IN_REVIEW" }));
-    expect(html).toContain(fields.approvedOn);
-    expect(html).toContain(fields.approvedByHint);
+  test("a draft, a risk in review and a new risk show no such warning", () => {
+    expect(render(makeRisk())).not.toContain(resetHint);
+    expect(render(makeRisk({ approval: "IN_REVIEW" }))).not.toContain(resetHint);
+    expect(render()).not.toContain(resetHint);
   });
 });
 

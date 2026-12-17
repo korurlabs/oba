@@ -10,6 +10,7 @@ import { isAgent } from "@/lib/agent-member";
 import type { OrganizationMemberRow } from "@/features/users/schemas";
 import {
   RISK_REVIEW_INTERVAL_DEFAULT_MONTHS,
+  type RiskApprover,
   type RiskReviewCreateRequest,
   type RiskReviewFormInput,
   type RiskReviewFormValues,
@@ -105,8 +106,8 @@ export function ownerFilterOptions(members: readonly OrganizationMember[]): Sele
 
 /**
  * The form a review opens with: held today, by the member recording it when
- * known, with the next review the usual interval later and no outcome, so an
- * approval is always chosen.
+ * known, with the next review the usual interval later and no outcome, so the
+ * outcome is always chosen.
  */
 export function riskReviewFormDefaults(
   currentUserId: string | null | undefined,
@@ -136,8 +137,8 @@ export function riskReviewFormToRequest(
   };
 }
 
-/** A reviewer's or owner's name as the register shows it; the id when the member has no name. */
-export function reviewerName(reviewer: RiskReviewer | RiskOwner): string {
+/** A member's name as the register shows it; the id when the member has no name. */
+export function reviewerName(reviewer: RiskReviewer | RiskOwner | RiskApprover): string {
   const name = [reviewer.firstName, reviewer.lastName]
     .filter((part): part is string => !!part?.trim())
     .join(" ")
@@ -150,8 +151,7 @@ const REVIEW_FIELD_BY_ERROR: Partial<Record<RiskErrorKey, keyof RiskReviewFormIn
   reviewDateInFuture: "reviewedOn",
   nextReviewOutOfRange: "nextReviewOn",
   reviewerNotMember: "reviewerIds",
-  reviewOwnerMissing: "reviewerIds",
-  reviewInternalAuditor: "reviewerIds",
+  reviewOutcomeReserved: "outcome",
 };
 
 /**
