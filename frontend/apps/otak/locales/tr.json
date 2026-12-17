@@ -241,6 +241,21 @@
       "winRate": "{rate} kazanıldı, tüm zamanlar",
       "openInList": "İlişkilerde aç",
       "drawerEmpty": "Bu aşamada kimse yok",
+      "act": {
+        "hot": "En sıcak",
+        "quiet": "Sessizleşenler",
+        "unowned": "Sahibi yok",
+        "all": "Tümü ({count})",
+        "none": "Yapılacak bir şey yok",
+        "age": "{days, plural, other {# gün}}"
+      },
+      "quietCount": "{count} sessiz",
+      "unownedCount": "{count} sahipsiz",
+      "owner": {
+        "everyone": "Herkes"
+      },
+      "draftsError": "Taslaklar yüklenemedi",
+      "drafts": "{count, plural, other {# erişim taslağı}} gönderilmedi",
       "stageOf": "{name} aşaması",
       "moved": "{name}, {stage} aşamasına taşındı.",
       "emptyTitle": "Henüz potansiyel müşteri veya müşteri yok",

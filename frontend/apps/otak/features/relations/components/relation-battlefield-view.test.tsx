@@ -8,7 +8,8 @@ import en from "@/locales/en.json";
 import { battlefieldParams } from "../hooks/use-battlefield-params";
 import { RELATION_KEYS } from "../hooks/query-keys";
 import { battlefieldStageSelectId, type BattlefieldResponse } from "../lib/battlefield";
-import type { PipelineStage, RelationListItem } from "../schemas";
+import type { BattlefieldSignal } from "../lib/battlefield-overview";
+import type { PipelineStage, RelationListItem, RelationOwnerCandidate } from "../schemas";
 
 // The battlefield with its real query, stage move hook, tiles, drawer and
 // cards. The server, the organization, the toasts and the URL state are
@@ -17,12 +18,20 @@ import type { PipelineStage, RelationListItem } from "../schemas";
 // handlers when it mounts and unmounts, as Radix does.
 let server: RelationListItem[];
 let moveAnswer: (relationId: string, stage: PipelineStage) => Promise<unknown>;
-let initialStage: PipelineStage | null;
+type Params = {
+  stage: PipelineStage | null;
+  signal: BattlefieldSignal | null;
+  owner: string | null;
+};
+let initialParams: Params;
+let candidates: RelationOwnerCandidate[];
+let draftsAnswer: () => Promise<unknown>;
 const moves: { relationId: string; stage: PipelineStage }[] = [];
 const paramUpdates: unknown[] = [];
 const toasts: { kind: string; message: string }[] = [];
 
 const actualApi = { ...(await import("../api")) };
+const actualOutreachApi = { ...(await import("@/features/outreaches/api")) };
 const actualOrganization = { ...(await import("@/hooks/use-organization-id")) };
 const actualSonner = { ...(await import("sonner")) };
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
@@ -37,6 +46,12 @@ mock.module("../api", () => ({
     moves.push({ relationId, stage });
     return moveAnswer(relationId, stage);
   },
+  listRelationOwnerCandidates: () =>
+    Promise.resolve({ success: true, message: "", data: candidates }),
+}));
+mock.module("@/features/outreaches/api", () => ({
+  ...actualOutreachApi,
+  listOutreaches: () => draftsAnswer(),
 }));
 mock.module("@/hooks/use-organization-id", () => ({
   ...actualOrganization,
@@ -72,14 +87,13 @@ mock.module("@oba/shared/libs/i18n/navigation", () => ({
 mock.module("../hooks/use-battlefield-params", () => ({
   ...actualParams,
   useBattlefieldParams: () => {
-    const [params, setParams] = useState<{ stage: PipelineStage | null }>({
-      stage: initialStage,
-    });
+    const [params, setParams] = useState<Params>(initialParams);
     return [
       params,
-      (update: { stage: PipelineStage | null }) => {
+      // As nuqs does, an update changes only the keys it names.
+      (update: Partial<Params>) => {
         paramUpdates.push(update);
-        setParams(update);
+        setParams((current) => ({ ...current, ...update }));
         return Promise.resolve();
       },
     ];
@@ -155,6 +169,7 @@ mock.module("@oba/ui/sky/sheet", () => ({
 
 afterAll(() => {
   mock.module("../api", () => actualApi);
+  mock.module("@/features/outreaches/api", () => actualOutreachApi);
   mock.module("@/hooks/use-organization-id", () => actualOrganization);
   mock.module("sonner", () => actualSonner);
   mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
@@ -171,7 +186,8 @@ function relation(
   name: string,
   stage: PipelineStage,
   expectedValue: number | null,
-  type: "LEAD" | "CUSTOMER" = "LEAD"
+  type: "LEAD" | "CUSTOMER" = "LEAD",
+  overrides: Partial<RelationListItem> = {}
 ): RelationListItem {
   return {
     id,
@@ -179,13 +195,25 @@ function relation(
     website: null,
     type,
     stage,
-    owner: null,
+    owner: { id: "u-1", name: "Ann Owner" },
     mainPersonContactName: null,
     mainPersonContactEmail: null,
     mainBusinessContactEmail: null,
     expectedValue,
     campaignId: null,
-    updatedAt: "2026-12-16T10:00:00Z",
+    updatedAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+    ...overrides,
+  };
+}
+
+function candidate(userId: string, firstName: string): RelationOwnerCandidate {
+  return {
+    userId,
+    email: `${userId}@example.com`,
+    firstName,
+    lastName: null,
+    role: "MEMBER",
+    otakAccess: true,
   };
 }
 
@@ -205,7 +233,9 @@ beforeEach(() => {
     );
     return Promise.resolve({ success: true, message: "", data: null });
   };
-  initialStage = null;
+  initialParams = { stage: null, signal: null, owner: null };
+  candidates = [candidate("u-1", "Ann"), candidate("u-2", "Bob")];
+  draftsAnswer = () => Promise.resolve({ success: true, message: "", data: [] });
   moves.length = 0;
   paramUpdates.length = 0;
   toasts.length = 0;
@@ -245,22 +275,19 @@ type RenderedNode = {
 };
 
 /**
- * Puts the focus on the tile, as a keyboard user reaching it with Tab would.
+ * Puts the focus on a control, as a keyboard user reaching it with Tab would.
  * The screen's handles cannot focus, so the rendered node is found by the
  * props React keeps on it, and the stand-in DOM's nodes count as HTMLElement.
  */
-function focusTile(label: string): void {
+function focusControl(label: string, prop = "aria-label"): void {
   const body = (document as unknown as { body: RenderedNode }).body;
   (globalThis as Record<string, unknown>).HTMLElement = body.constructor;
   const nodes = (node: RenderedNode): RenderedNode[] => [node, ...node.childNodes.flatMap(nodes)];
   const found = nodes(body).find((node: RenderedNode) => {
     const propsKey = Object.keys(node).find((key: string) => key.startsWith("__reactProps$"));
-    return (
-      propsKey !== undefined &&
-      (node[propsKey] as Record<string, unknown>)["aria-label"] === label
-    );
+    return propsKey !== undefined && (node[propsKey] as Record<string, unknown>)[prop] === label;
   });
-  if (found === undefined) throw new Error(`No tile named "${label}"`);
+  if (found === undefined) throw new Error(`No control with ${prop} "${label}"`);
   found.focus();
 }
 
@@ -283,7 +310,7 @@ describe("RelationBattlefieldView", () => {
 
     await tile(screen, "Warm, 2 leads, €1,500").click();
 
-    expect(paramUpdates).toEqual([{ stage: "WARM" }]);
+    expect(paramUpdates).toEqual([{ stage: "WARM", signal: null }]);
     const [drawer] = screen.byAttribute("role", "dialog");
     expect(drawer?.text).toContain("Acme BV");
     expect(drawer?.text).toContain("Beta BV");
@@ -295,18 +322,21 @@ describe("RelationBattlefieldView", () => {
   test("Escape closes the drawer and gives the focus back to the tile that opened it", async () => {
     const screen = await render();
     const label = "Warm, 2 leads, €1,500";
-    focusTile(label);
+    focusControl(label);
 
     await tile(screen, label).click();
     await screen.byAttribute("role", "dialog")[0]?.keyDown("Escape");
 
-    expect(paramUpdates).toEqual([{ stage: "WARM" }, { stage: null }]);
+    expect(paramUpdates).toEqual([
+      { stage: "WARM", signal: null },
+      { stage: null, signal: null },
+    ]);
     expect(screen.byAttribute("role", "dialog")).toHaveLength(0);
     expect(tile(screen, label).focused()).toBe(true);
   });
 
   test("a stage in the URL opens its drawer on load", async () => {
-    initialStage = "LOST";
+    initialParams.stage = "LOST";
     const screen = await render();
 
     expect(screen.byAttribute("role", "dialog")[0]?.text).toContain("Epsilon BV");
@@ -319,7 +349,7 @@ describe("RelationBattlefieldView", () => {
   });
 
   test("a lead moved in the drawer stays there with its new stage, and the tiles follow", async () => {
-    initialStage = "WARM";
+    initialParams.stage = "WARM";
     const screen = await render();
 
     await screen.byAttribute("id", battlefieldStageSelectId("r-1"))[0]?.change("PROPOSAL");
@@ -335,7 +365,7 @@ describe("RelationBattlefieldView", () => {
   });
 
   test("a move the server refuses goes back, with a message", async () => {
-    initialStage = "WARM";
+    initialParams.stage = "WARM";
     moveAnswer = () =>
       Promise.reject(new ApiError("conflict", { status: 409, code: "REL_STAGE_001" }));
     const screen = await render();
@@ -350,7 +380,7 @@ describe("RelationBattlefieldView", () => {
   });
 
   test("a lead moved to Closed (won) becomes a customer and says so", async () => {
-    initialStage = "WARM";
+    initialParams.stage = "WARM";
     const screen = await render();
 
     await screen.byAttribute("id", battlefieldStageSelectId("r-2"))[0]?.change("CLOSED");
@@ -364,5 +394,125 @@ describe("RelationBattlefieldView", () => {
         message: "Beta BV is now a customer (stage Closed (won)). It is no longer a lead.",
       },
     ]);
+  });
+
+  /** "All" is the way from a short list to every lead it points at, and only one drawer is ever open. */
+  test("a list's All opens the signal's drawer, puts the signal in the URL and clears the stage", async () => {
+    initialParams.stage = "NEW";
+    const screen = await render();
+
+    await screen.byText("All 2")?.click();
+
+    expect(paramUpdates).toEqual([{ signal: "hot", stage: null }]);
+    const [drawer] = screen.byAttribute("role", "dialog");
+    expect(drawer?.text).toContain(tr.act.hot);
+    expect(drawer?.text).toContain("2 relations · €1,500");
+    expect(drawer?.text.indexOf("Acme BV")).toBeLessThan(drawer?.text.indexOf("Beta BV") ?? -1);
+    expect(drawer?.text).not.toContain("Gamma BV");
+  });
+
+  /** A list emptied from its drawer keeps its All button, so the focus has somewhere to go back to. */
+  test("Escape after the last lead of a list moved away gives the focus back to its All", async () => {
+    server = server.filter((item) => item.id !== "r-2");
+    const screen = await render();
+    focusControl("All 1", "children");
+
+    await screen.byText("All 1")?.click();
+    await screen.byAttribute("id", battlefieldStageSelectId("r-1"))[0]?.change("CLOSED");
+    await screen.settle();
+    await screen.byAttribute("role", "dialog")[0]?.keyDown("Escape");
+
+    expect(screen.byAttribute("role", "dialog")).toHaveLength(0);
+    expect(screen.text()).toContain(`${tr.act.hot} (0)`);
+    // Every list reads "All 0" now; the hot list is the first of them.
+    const [hotAll] = screen.byTag("button").filter((button) => button.text === "All 0");
+    expect(hotAll?.focused()).toBe(true);
+  });
+
+  /** A hand-edited or stale link must not hide deals behind a filter nobody can see. */
+  test("a signal or owner value that is unknown is ignored", async () => {
+    expect(battlefieldParams.signal.parse("cold")).toBeNull();
+    expect(battlefieldParams.signal.parse("quiet")).toBe("quiet");
+    initialParams.owner = "ghost";
+    const screen = await render();
+
+    tile(screen, "Warm, 2 leads, €1,500");
+    expect(screen.byAttribute("aria-label", "Owner")[0]?.value).toBe("");
+  });
+
+  /** One salesperson sees only their own deals, and "No owner" finds the ones nobody works. */
+  test("the owner filter narrows the tiles and the lists", async () => {
+    server = server.map((item) =>
+      item.id === "r-2"
+        ? { ...item, owner: { id: "u-2", name: "Bob" } }
+        : item.id === "r-3"
+          ? { ...item, owner: null }
+          : item
+    );
+    const screen = await render();
+    tile(screen, "New, 1 lead, No value, 1 no owner");
+
+    await screen.byAttribute("aria-label", "Owner")[0]?.change("u-2");
+
+    expect(paramUpdates).toEqual([{ owner: "u-2" }]);
+    tile(screen, "Warm, 1 lead, €500");
+    tile(screen, "New, 0 leads, No value");
+    expect(screen.text()).toContain(`${tr.act.hot} (1)`);
+    expect(screen.text()).not.toContain("Acme BV");
+
+    await screen.byAttribute("aria-label", "Owner")[0]?.change("none");
+
+    tile(screen, "Warm, 0 leads, No value");
+    tile(screen, "New, 1 lead, No value, 1 no owner");
+    expect(screen.text()).toContain(`${tr.act.unowned} (1)`);
+    expect(screen.byText("Gamma BV")?.attribute("href")).toBe("/relations/r-3");
+  });
+
+  /** A lead nobody touched for weeks is counted on its tile and listed with its age. */
+  test("a quiet lead shows on its tile and in Gone quiet with its age", async () => {
+    server = [
+      ...server,
+      relation("r-6", "Zeta BV", "CONTACTED", 300, "LEAD", {
+        updatedAt: new Date(Date.now() - 20 * 24 * 60 * 60 * 1000).toISOString(),
+      }),
+    ];
+    const screen = await render();
+
+    tile(screen, "Contacted, 1 lead, €300, 1 quiet");
+    expect(screen.text()).toContain(`${tr.act.quiet} (1)`);
+    expect(screen.text()).toContain("20 days");
+  });
+
+  /** Unsent drafts are work waiting; the chip links to them. */
+  test("the drafts chip shows the count of unsent drafts and links to them", async () => {
+    draftsAnswer = () =>
+      Promise.resolve({
+        success: true,
+        message: "",
+        data: [],
+        pagination: {
+          totalElements: 3,
+          totalPages: 3,
+          currentPage: 1,
+          pageSize: 1,
+          first: true,
+          last: false,
+          empty: false,
+        },
+      });
+    const screen = await render();
+
+    expect(screen.byText("3 outreach drafts not sent")?.attribute("href")).toBe(
+      "/outreaches?status=DRAFT"
+    );
+  });
+
+  /** A failed count must not look like "no drafts". */
+  test("the drafts chip says so when the count cannot be loaded", async () => {
+    draftsAnswer = () => Promise.reject(new ApiError("down", { status: 500, code: "X" }));
+    const screen = await render();
+
+    expect(screen.text()).toContain(tr.draftsError);
+    expect(screen.text()).not.toContain("not sent");
   });
 });
