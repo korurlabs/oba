@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   createPlaybookFormSchema,
   playbookCreateRequestSchema,
+  PLAYBOOK_CONTROLS_MAX,
   PLAYBOOK_RUNBOOKS_MAX,
   type Playbook,
   type PlaybookFormInput,
@@ -16,6 +17,7 @@ function values(overrides: Partial<PlaybookFormInput> = {}): PlaybookFormInput {
     title: "Ransomware response",
     description: "",
     runbookIds: ["rb-1"],
+    controlIds: [],
     ...overrides,
   };
 }
@@ -43,6 +45,8 @@ const stored: Playbook = {
     { runbookId: "rb-1", runbookKey: "KRBK-01", runbookTitle: "Restore" },
     { runbookId: "rb-2", runbookKey: "KRBK-02", runbookTitle: "Isolate hosts" },
   ],
+  controls: [{ id: "ct-1", key: "KCTL-05", name: "Incident response", outcome: "PASS" }],
+  assets: [{ id: "as-1", key: "KAST-03", name: "Production database", criticality: "HIGH" }],
   updatedById: "u-1",
   updatedByFirstName: "Ada",
   updatedByLastName: "Lovelace",
@@ -71,11 +75,19 @@ describe("playbook form schema", () => {
       { path: "runbookIds", message: "errors.runbooksTooMany" },
     ]);
   });
+
+  test("takes at most fifty controls", () => {
+    const controlIds = Array.from({ length: PLAYBOOK_CONTROLS_MAX + 1 }, (_, i) => `ct-${i}`);
+    expect(issues(values({ controlIds: controlIds.slice(1) }))).toEqual([]);
+    expect(issues(values({ controlIds }))).toEqual([
+      { path: "controlIds", message: "errors.controlsTooMany" },
+    ]);
+  });
 });
 
 describe("playbook create request schema", () => {
   test("takes 1 to 20 runbooks, each once", () => {
-    const body = { title: "Ransomware response", description: null };
+    const body = { title: "Ransomware response", description: null, controlIds: [] };
     expect(playbookCreateRequestSchema.safeParse({ ...body, runbookIds: ["rb-1"] }).success).toBe(
       true
     );
@@ -87,30 +99,49 @@ describe("playbook create request schema", () => {
       playbookCreateRequestSchema.safeParse({ ...body, runbookIds: ["rb-1", "rb-1"] }).success
     ).toBe(false);
   });
+
+  test("requires the control list, which may be empty", () => {
+    const body = { title: "Ransomware response", description: null, runbookIds: ["rb-1"] };
+    expect(playbookCreateRequestSchema.safeParse(body).success).toBe(false);
+    expect(playbookCreateRequestSchema.safeParse({ ...body, controlIds: [] }).success).toBe(true);
+  });
 });
 
 describe("playbookFormDefaults", () => {
   test("a new playbook starts with no runbook chosen", () => {
-    expect(playbookFormDefaults()).toEqual({ title: "", description: "", runbookIds: [] });
+    expect(playbookFormDefaults()).toEqual({
+      title: "",
+      description: "",
+      runbookIds: [],
+      controlIds: [],
+    });
   });
 
-  test("an edit selects the stored runbooks", () => {
+  test("an edit selects the stored runbooks and controls, so saving keeps the links", () => {
     expect(playbookFormDefaults(stored)).toEqual({
       title: "Ransomware response",
       description: "",
       runbookIds: ["rb-1", "rb-2"],
+      controlIds: ["ct-1"],
     });
   });
 });
 
 describe("playbookFormToRequest", () => {
   test("sends the chosen runbooks as runbookIds and an empty description as null", () => {
-    const parsed = schema.parse(values({ runbookIds: ["rb-2", "rb-1"] }));
+    const parsed = schema.parse(values({ runbookIds: ["rb-2", "rb-1"], controlIds: ["ct-1"] }));
     expect(playbookFormToRequest(parsed)).toEqual({
       title: "Ransomware response",
       description: null,
       runbookIds: ["rb-2", "rb-1"],
+      controlIds: ["ct-1"],
     });
+  });
+
+  test("always sends the control list, empty when nothing is linked", () => {
+    const request = playbookFormToRequest(schema.parse(values()));
+    expect(request.controlIds).toEqual([]);
+    expect(playbookCreateRequestSchema.safeParse(request).success).toBe(true);
   });
 
   test("sends a written description as it is", () => {
