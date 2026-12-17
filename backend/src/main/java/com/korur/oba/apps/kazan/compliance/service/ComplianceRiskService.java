@@ -84,15 +84,14 @@ public interface ComplianceRiskService {
 
     /**
      * Purpose:
-     * Records a review of a risk of the organization by its owners and applies it to the risk: the risk's last and
-     * next review days follow the review, and a review that approves the treatment plan or accepts the residual risk
-     * approves the risk on the review day, with the reviewers as approvers.
+     * Records a reassessment of a risk of the organization, CHANGED or NO_CHANGE: the risk's last and next review
+     * days follow the review and its approval stays as it is.
      *
      * Bigger picture:
-     * ISO/IEC 27001 asks for a dated record that the risk owners approved the treatment plan and accepted the
-     * residual risk, and for risk assessment at planned intervals. Reviews are never changed or deleted, so they form
-     * the risk's audit history. The review is checked against the risk's version like an edit, and bumps it, so an
-     * edit screen opened before the review is refused instead of overwriting the approval it set.
+     * ISO/IEC 27001 8.2 asks for risk assessment at planned intervals. Reviews are never changed or deleted, so they
+     * form the risk's audit history. Only the risk owner approves a risk (6.1.3 f). The review is checked against
+     * the risk's version like an edit, and bumps it, so an edit screen opened before the review is refused instead
+     * of overwriting the review days it set.
      *
      * @docType STANDARD
      * @author Merthan Tukus

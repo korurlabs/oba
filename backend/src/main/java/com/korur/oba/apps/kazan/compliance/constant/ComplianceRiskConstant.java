@@ -126,6 +126,9 @@ public final class ComplianceRiskConstant {
     // Names the review day of a review dated in the future.
     public static final String FIELD_REVIEWED_ON = "reviewedOn";
 
+    // Names the outcome of a review that only the risk owner's approval may give.
+    public static final String FIELD_OUTCOME = "outcome";
+
     // Names the reviewer list of a review that holds a user who is no active member of the organization.
     public static final String FIELD_REVIEWER_IDS = "reviewerIds";
 
@@ -177,9 +180,6 @@ public final class ComplianceRiskConstant {
 
     // Furthest the next review may lie after the review, in months, so a risk is reassessed at least every two years.
     public static final int NEXT_REVIEW_MAX_MONTHS = 24;
-
-    // Joins the reviewers' names into the approvers text of a risk a review approves.
-    public static final String APPROVERS_SEPARATOR = " and ";
 
     // -------------------------------------------------------------------------
     // Validation Messages

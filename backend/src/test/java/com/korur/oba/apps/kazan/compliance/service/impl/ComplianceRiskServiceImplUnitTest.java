@@ -31,7 +31,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -72,8 +71,7 @@ import com.korur.oba.shrine.keysequence.service.KeySequenceService;
  * Purpose:
  * Pins the risk writes: every write checks the approval and the acceptance on the fields the request sets and the
  * assets against the organization, a new risk gets its number and key before its first flush, an update replaces the
- * assets, a review is stored and moves the review days (and the approval for an approving outcome), and a delete is a
- * soft delete.
+ * assets, a review is stored and moves the review days but never the approval, and a delete is a soft delete.
  *
  * Bigger picture:
  * The risk register is what an organization presents for ISO/IEC 27001 risk assessment and treatment, so a refused
@@ -652,28 +650,6 @@ class ComplianceRiskServiceImplUnitTest {
 
         /**
          * Purpose:
-         * Builds a reviewer with a name in the profile.
-         *
-         * Bigger picture:
-         * The approvers text of an approving review is built from the reviewers' names.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-09
-         * @updated 2026-12-09
-         * @param firstName the first name
-         * @param lastName the last name
-         * @return the reviewer
-         */
-        private static User aReviewer(String firstName, String lastName) {
-            User reviewer = User.builder().id(UUID.randomUUID()).build();
-            reviewer.getProfile().setFirstName(firstName);
-            reviewer.getProfile().setLastName(lastName);
-            return reviewer;
-        }
-
-        /**
-         * Purpose:
          * Builds a review request at version 4 with a padded note.
          *
          * Bigger picture:
@@ -715,60 +691,6 @@ class ComplianceRiskServiceImplUnitTest {
 
         /**
          * Purpose:
-         * Pins that an APPROVED or RESIDUAL_ACCEPTED review approves the risk on the review day, with the reviewers
-         * joined by " and " as approvers, and stores the review with its stripped note and reviewers.
-         *
-         * Bigger picture:
-         * These outcomes are the owner approvals the standard asks for, so the risk must show them.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-09
-         * @updated 2026-12-09
-         * @param outcome the approving outcome
-         */
-        @ParameterizedTest
-        @EnumSource(value = ComplianceRiskReviewOutcome.class, names = {"APPROVED", "RESIDUAL_ACCEPTED"})
-        @DisplayName("An approving review approves the risk on the review day with the reviewers as approvers")
-        void approvingOutcome_approvesTheRiskWithTheReviewers(ComplianceRiskReviewOutcome outcome) {
-            // Arrange: a draft risk and two reviewers who are members.
-            ComplianceRisk risk = aDraftRisk();
-            User ada = aReviewer("Ada", "Lovelace");
-            User alan = aReviewer("Alan", "Turing");
-            ComplianceRiskReviewCreateRequest request = aReview(outcome);
-            when(riskValidator.ensureReviewIsValid(organizationId, risk, request, user)).thenReturn(List.of(ada, alan));
-
-            // Act: the admin records the review.
-            service.reviewRisk(user, organizationId, riskId, request);
-
-            // Assert
-            // The risk is read under the row lock and checked before the review is stored.
-            InOrder order = inOrder(riskValidator, reviewRepository);
-            order.verify(riskValidator).ensureRiskExistsForUpdate(organizationId, riskId);
-            order.verify(riskValidator).ensureReviewIsValid(organizationId, risk, request, user);
-            order.verify(reviewRepository).save(any(ComplianceRiskReview.class));
-            // The review is stored with the organization, the risk, the stripped note, the creator and the reviewers.
-            ArgumentCaptor<ComplianceRiskReview> storedReview = ArgumentCaptor.forClass(ComplianceRiskReview.class);
-            verify(reviewRepository).save(storedReview.capture());
-            assertThat(storedReview.getValue().getOrganizationId()).isEqualTo(organizationId);
-            assertThat(storedReview.getValue().getRiskId()).isEqualTo(riskId);
-            assertThat(storedReview.getValue().getNote()).isEqualTo("Reviewed with the owners.");
-            assertThat(storedReview.getValue().getOutcome()).isEqualTo(outcome);
-            assertThat(storedReview.getValue().getCreatedById()).isEqualTo(user.getId());
-            assertThat(storedReview.getValue().getReviewerIds()).containsExactly(ada.getId(), alan.getId());
-            // The risk is approved on the review day by both reviewers, and its review days follow the review.
-            ComplianceRisk savedRisk = theSavedRisk();
-            assertThat(savedRisk.getApproval()).isEqualTo(ComplianceRiskApproval.APPROVED);
-            assertThat(savedRisk.getApprovedOn()).isEqualTo(reviewedOn);
-            assertThat(savedRisk.getApprovedBy()).isEqualTo("Ada Lovelace and Alan Turing");
-            assertThat(savedRisk.getLastReviewedOn()).isEqualTo(reviewedOn);
-            assertThat(savedRisk.getNextReviewOn()).isEqualTo(nextReviewOn);
-            assertThat(savedRisk.getUpdatedById()).isEqualTo(user.getId());
-            assertThat(savedRisk.getUpdatedAt()).isEqualTo(NOW);
-        }
-
-        /**
-         * Purpose:
          * Pins that a CHANGED or NO_CHANGE review moves only the review days and keeps the approval.
          *
          * Bigger picture:
@@ -792,7 +714,22 @@ class ComplianceRiskServiceImplUnitTest {
             // Act: the admin records the review.
             service.reviewRisk(user, organizationId, riskId, request);
 
-            // Assert: the risk stays a draft without approval data, and its review days follow the review.
+            // Assert
+            // The risk is read under the row lock and checked before the review is stored.
+            InOrder order = inOrder(riskValidator, reviewRepository);
+            order.verify(riskValidator).ensureRiskExistsForUpdate(organizationId, riskId);
+            order.verify(riskValidator).ensureReviewIsValid(organizationId, risk, request, user);
+            order.verify(reviewRepository).save(any(ComplianceRiskReview.class));
+            // The review is stored with the organization, the risk, the stripped note, the creator and the reviewer.
+            ArgumentCaptor<ComplianceRiskReview> storedReview = ArgumentCaptor.forClass(ComplianceRiskReview.class);
+            verify(reviewRepository).save(storedReview.capture());
+            assertThat(storedReview.getValue().getOrganizationId()).isEqualTo(organizationId);
+            assertThat(storedReview.getValue().getRiskId()).isEqualTo(riskId);
+            assertThat(storedReview.getValue().getNote()).isEqualTo("Reviewed with the owners.");
+            assertThat(storedReview.getValue().getOutcome()).isEqualTo(outcome);
+            assertThat(storedReview.getValue().getCreatedById()).isEqualTo(user.getId());
+            assertThat(storedReview.getValue().getReviewerIds()).containsExactly(user.getId());
+            // The risk stays a draft without approval data, and its review days follow the review.
             ComplianceRisk savedRisk = theSavedRisk();
             assertThat(savedRisk.getApproval()).isEqualTo(ComplianceRiskApproval.DRAFT);
             assertThat(savedRisk.getApprovedOn()).isNull();
@@ -801,37 +738,6 @@ class ComplianceRiskServiceImplUnitTest {
             assertThat(savedRisk.getNextReviewOn()).isEqualTo(nextReviewOn);
             // The time of the review always writes the risk row, so the version is raised once.
             assertThat(savedRisk.getUpdatedAt()).isEqualTo(NOW);
-        }
-
-        /**
-         * Purpose:
-         * Pins that the approvers text is cut to the 255 characters of its column.
-         *
-         * Bigger picture:
-         * Ten reviewers with long names must not make the review fail on the column length.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-09
-         * @updated 2026-12-09
-         */
-        @Test
-        @DisplayName("A long list of approvers is cut to the 255 characters of the column")
-        void longApprovers_areCutToTheColumn() {
-            // Arrange: ten reviewers with 40-character names.
-            ComplianceRisk risk = aDraftRisk();
-            ComplianceRiskReviewCreateRequest request = aReview(ComplianceRiskReviewOutcome.APPROVED);
-            List<User> reviewers = new ArrayList<>();
-            for (int index = 0; index < 10; index++) {
-                reviewers.add(aReviewer("F".repeat(20), "L".repeat(19)));
-            }
-            when(riskValidator.ensureReviewIsValid(organizationId, risk, request, user)).thenReturn(reviewers);
-
-            // Act: the admin records the review.
-            service.reviewRisk(user, organizationId, riskId, request);
-
-            // Assert: the approvers fit the column.
-            assertThat(theSavedRisk().getApprovedBy()).hasSizeLessThanOrEqualTo(255).startsWith("F");
         }
 
         /**
@@ -852,7 +758,7 @@ class ComplianceRiskServiceImplUnitTest {
             // Arrange: the risk changed since the client read it.
             ComplianceRisk risk = ComplianceRisk.builder().id(riskId).version(5L).build();
             when(riskValidator.ensureRiskExistsForUpdate(organizationId, riskId)).thenReturn(risk);
-            ComplianceRiskReviewCreateRequest request = aReview(ComplianceRiskReviewOutcome.APPROVED);
+            ComplianceRiskReviewCreateRequest request = aReview(ComplianceRiskReviewOutcome.NO_CHANGE);
             doThrow(new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_RISK_VERSION_OUTDATED, Map.of()))
                     .when(riskValidator).ensureReviewIsValid(organizationId, risk, request, user);
 

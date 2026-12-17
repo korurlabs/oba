@@ -55,7 +55,7 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-09
+ * @updated 2026-12-17
  */
 @Component
 @RequiredArgsConstructor
@@ -321,28 +321,22 @@ public class ComplianceRiskValidator {
      * The review changes the risk's approval and review dates, so it is refused with 409 like an edit when the risk
      * changed since the client read it, through {@link #ensureVersion}.
      *
-     * Step 2 - Check the review day:
+     * Step 2 - Check the outcome is a reassessment:
+     * Only the risk owner approves a risk or accepts its residual risk (ISO/IEC 27001 6.1.3 f), with the approve
+     * action, so a recorded review is CHANGED or NO_CHANGE (KAZ_VAL_109).
+     *
+     * Step 3 - Check the review day:
      * A review records a meeting that took place, so its day is not after today on the business calendar, the day
      * of the risk owners' meeting (KAZ_VAL_097).
      *
-     * Step 3 - Check the next review day:
+     * Step 4 - Check the next review day:
      * Risks are reassessed at planned intervals: the next review lies after the review day and at most 24 months
      * after it (KAZ_VAL_098).
      *
-     * Step 4 - Resolve the reviewers:
+     * Step 5 - Resolve the reviewers:
      * The requested reviewers, duplicates collapsed, or the member who records the review when none are named. Each
      * must be a person who is an active member of the organization, never an agent; the review is refused naming
      * every one who is not (KAZ_VAL_099), and an unknown user reads the same way, so the check reveals nothing about other organizations.
-     *
-     * Step 5 - Check the owner takes part in an approval:
-     * The risk owner approves the treatment plan and accepts the residual risk (ISO/IEC 27001 6.1.3 f), so an
-     * APPROVED or RESIDUAL_ACCEPTED review must count the owner among its reviewers, after the default to the actor
-     * (KAZ_VAL_101). CHANGED and NO_CHANGE record a reassessment and may be held without the owner.
-     *
-     * Step 6 - Check no internal auditor approves:
-     * ISO/IEC 27001 9.2 asks that internal auditors are objective and impartial, so an APPROVED or RESIDUAL_ACCEPTED
-     * review names no member who holds the internal auditor position (KAZ_VAL_103). The positions of all reviewers
-     * are read in one query. A reassessment may still be held with an auditor present.
      *
      * @docType GUIDE
      * @author Merthan Tukus
@@ -355,110 +349,54 @@ public class ComplianceRiskValidator {
      * @return the reviewers, in the order of the request
      * @throws ConflictException with {@link ExceptionDomainKazanError#STA_COMPLIANCE_RISK_VERSION_OUTDATED} if the
      *         risk changed since the client read it
-     * @throws ValidationException if a date is out of range, a reviewer is no active member of the organization, the
-     *         owner is missing from an approval or an internal auditor takes part in one
+     * @throws ValidationException if the outcome approves or accepts, a date is out of range or a reviewer is no
+     *         active member of the organization
      */
     public List<User> ensureReviewIsValid(UUID organizationId, ComplianceRisk risk,
                                           ComplianceRiskReviewCreateRequest request, User actor) {
         // 1. Refuse a review based on an older version of the risk.
         ensureVersion(organizationId, risk, request.version());
-        // 2. Refuse a review dated after today on the business calendar.
+        // 2. Refuse an approval or an acceptance, which only the owner gives.
+        ensureOutcomeIsReassessment(risk, request.outcome());
+        // 3. Refuse a review dated after today on the business calendar.
         LocalDate today = businessCalendar.today();
         ensureReviewDayHasPassed(risk, request.reviewedOn(), today);
-        // 3. Refuse a next review that is not after the review or lies too far after it.
+        // 4. Refuse a next review that is not after the review or lies too far after it.
         ensureNextReviewIsPlannedInRange(risk, request.reviewedOn(), request.nextReviewOn());
-        // 4. Take the named reviewers, or the actor when none are named, and keep only active members.
+        // 5. Take the named reviewers, or the actor when none are named, and keep only active members.
         List<UUID> wantedReviewers = selectWantedReviewers(request.reviewerIds(), actor);
-        List<User> reviewers = findReviewersOfTheOrganization(organizationId, wantedReviewers);
-        // 5. Refuse an approval or an acceptance the owner took no part in.
-        ensureOwnerTakesPartInApproval(risk, request.outcome(), wantedReviewers);
-        // 6. Refuse an approval or an acceptance an internal auditor took part in.
-        ensureNoInternalAuditorApproves(organizationId, risk, request.outcome(), wantedReviewers);
-        return reviewers;
+        return findReviewersOfTheOrganization(organizationId, wantedReviewers);
     }
 
     /**
      * Purpose:
-     * Ensures a review that approves the risk or accepts its residual risk names no member who holds the internal
-     * auditor position.
+     * Ensures a review an admin records only reassesses the risk: its outcome is CHANGED or NO_CHANGE.
      *
      * Bigger picture:
-     * ISO/IEC 27001 9.2 asks that internal auditors are objective and impartial, so they do not approve the treatment
-     * they later audit. The positions of all reviewers are read in one query, and only for an approving review.
+     * ISO/IEC 27001 6.1.3 f) asks the risk owner, the person accountable for the risk, to approve the treatment plan
+     * and accept the residual risk. A recorded review that claimed APPROVED or RESIDUAL_ACCEPTED would approve the
+     * risk on the owner's behalf, so only the owner's own approval writes an APPROVED review. Both values stay in
+     * the enum for the reviews recorded with them before.
      *
      * @docType STANDARD
      * @author Merthan Tukus
-     * @since 2026-12-09
-     * @updated 2026-12-09
-     * @param organizationId the organization of the request
+     * @since 2026-12-17
+     * @updated 2026-12-17
      * @param risk the reviewed risk, for the log
      * @param outcome the outcome of the review
-     * @param reviewerIds the effective reviewer ids, after the default to the actor
-     * @throws ValidationException with {@link ExceptionDomainKazanError#VAL_COMPLIANCE_RISK_REVIEW_INTERNAL_AUDITOR}
-     *         naming the reviewers who hold the internal auditor position
+     * @throws ValidationException with
+     *         {@link ExceptionDomainKazanError#VAL_COMPLIANCE_RISK_REVIEW_OUTCOME_RESERVED_FOR_OWNER} if the outcome
+     *         approves the risk or accepts its residual risk
      */
-    private void ensureNoInternalAuditorApproves(UUID organizationId, ComplianceRisk risk,
-                                                 ComplianceRiskReviewOutcome outcome, List<UUID> reviewerIds) {
-        boolean approvesOrAccepts = outcome == ComplianceRiskReviewOutcome.APPROVED
-                || outcome == ComplianceRiskReviewOutcome.RESIDUAL_ACCEPTED;
-        // A reassessment may be held with an auditor present, so its reviewers' positions are not read.
-        if (!approvesOrAccepts) {
+    private void ensureOutcomeIsReassessment(ComplianceRisk risk, ComplianceRiskReviewOutcome outcome) {
+        // A reassessment leaves the approval to the owner, so it may be recorded.
+        if (outcome == ComplianceRiskReviewOutcome.CHANGED || outcome == ComplianceRiskReviewOutcome.NO_CHANGE) {
             return;
         }
-        Map<UUID, List<OrganizationMemberPosition>> positions =
-                organizationMemberQueryService.findPositionsByUserIds(organizationId, reviewerIds);
-        List<String> auditors = new ArrayList<>();
-        // Name every reviewer who holds the internal auditor position, in the order of the review.
-        for (UUID reviewerId : reviewerIds) {
-            List<OrganizationMemberPosition> reviewerPositions = positions.getOrDefault(reviewerId, List.of());
-            if (reviewerPositions.contains(OrganizationMemberPosition.INTERNAL_AUDITOR)) {
-                auditors.add(reviewerId.toString());
-            }
-        }
-        // No internal auditor among the reviewers, so they may approve.
-        if (auditors.isEmpty()) {
-            return;
-        }
-        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceRiskExceptionLogConstant.REVIEW_INTERNAL_AUDITORS,
-                risk.getId(), outcome, auditors);
-        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_REVIEW_INTERNAL_AUDITOR,
-                Map.of(ComplianceRiskConstant.FIELD_REVIEWER_IDS, auditors));
-    }
-
-    /**
-     * Purpose:
-     * Ensures a review that approves the risk or accepts its residual risk counts the risk owner among its reviewers.
-     *
-     * Bigger picture:
-     * ISO/IEC 27001 6.1.3 f asks the risk owner to approve the treatment plan and accept the residual risk, so a
-     * record of that approval without the owner would not be one. Reviews that only reassess the risk need no owner.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-09
-     * @updated 2026-12-09
-     * @param risk the reviewed risk
-     * @param outcome the outcome of the review
-     * @param reviewerIds the effective reviewer ids, after the default to the actor
-     * @throws ValidationException with {@link ExceptionDomainKazanError#VAL_COMPLIANCE_RISK_REVIEW_OWNER_MISSING} if
-     *         the outcome approves or accepts and the owner is not a reviewer
-     */
-    private void ensureOwnerTakesPartInApproval(ComplianceRisk risk, ComplianceRiskReviewOutcome outcome,
-                                                List<UUID> reviewerIds) {
-        boolean approvesOrAccepts = outcome == ComplianceRiskReviewOutcome.APPROVED
-                || outcome == ComplianceRiskReviewOutcome.RESIDUAL_ACCEPTED;
-        // A reassessment needs no owner, and an approval the owner took part in passes.
-        if (!approvesOrAccepts || reviewerIds.contains(risk.getOwnerId())) {
-            return;
-        }
-        List<String> reviewerTexts = new ArrayList<>();
-        for (UUID reviewerId : reviewerIds) {
-            reviewerTexts.add(reviewerId.toString());
-        }
-        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceRiskExceptionLogConstant.REVIEW_OWNER_MISSING,
-                risk.getId(), risk.getOwnerId(), outcome, reviewerTexts);
-        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_REVIEW_OWNER_MISSING,
-                Map.of(ComplianceRiskConstant.FIELD_REVIEWER_IDS, reviewerTexts));
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
+                ComplianceRiskExceptionLogConstant.REVIEW_OUTCOME_RESERVED_FOR_OWNER, risk.getId(), outcome);
+        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_REVIEW_OUTCOME_RESERVED_FOR_OWNER,
+                Map.of(ComplianceRiskConstant.FIELD_OUTCOME, outcome));
     }
 
     /**
