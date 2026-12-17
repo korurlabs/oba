@@ -241,6 +241,21 @@
       "winRate": "{rate} gewonnen, aller tijden",
       "openInList": "Openen in Relaties",
       "drawerEmpty": "Niets in deze fase",
+      "act": {
+        "hot": "Heetste",
+        "quiet": "Stilgevallen",
+        "unowned": "Geen eigenaar",
+        "all": "Alle {count}",
+        "none": "Niets te doen",
+        "age": "{days, plural, one {# dag} other {# dagen}}"
+      },
+      "quietCount": "{count} stil",
+      "unownedCount": "{count} zonder eigenaar",
+      "owner": {
+        "everyone": "Iedereen"
+      },
+      "draftsError": "Concepten konden niet worden geladen",
+      "drafts": "{count, plural, one {# outreachconcept} other {# outreachconcepten}} niet verzonden",
       "stageOf": "Fase van {name}",
       "moved": "{name} is verplaatst naar {stage}.",
       "emptyTitle": "Nog geen leads of klanten",

@@ -24,6 +24,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     SEC_NOT_PULL_REQUEST_REVIEWER("KAZ_SEC_010", "Only a reviewer of this pull request share can approve it or withdraw the approval.", ExceptionCategory.SEC),
     SEC_CANNOT_REMOVE_CHANNEL_MEMBER("KAZ_SEC_011", "Only an organization owner or admin can remove another member from a channel.", ExceptionCategory.SEC),
     SEC_CHAT_NOT_GROUP_OWNER("KAZ_SEC_014", "Only the owner of this group can do this.", ExceptionCategory.SEC),
+    // ISO/IEC 27001 6.1.3 f: the risk owner, accountable for the risk, approves its treatment plan and accepts its residual risk; errorValues riskId names the risk.
+    SEC_COMPLIANCE_RISK_NOT_OWNER("KAZ_SEC_015", "Only the owner of this risk can approve it.", ExceptionCategory.SEC),
     SEC_PULL_REQUEST_APPROVAL_REFUSED("KAZ_SEC_012", "You cannot approve this pull request. An approver needs a GitHub login on their membership and must not have opened it, pushed to it, authored a commit of it or own the agent that opened it.", ExceptionCategory.SEC),
     // KAZ_SEC_013 is retired: refusals of agent work carry KAY_AGW codes.
 
@@ -98,8 +100,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // A control may link only requirements that exist, so an unknown requirement id is refused.
     VAL_COMPLIANCE_REQUIREMENT_NOT_FOUND("KAZ_VAL_068", "One or more requirements do not exist.", ExceptionCategory.VAL),
 
-    // An approval state must match its date and approvers, so the register never shows an approval nobody gave.
-    VAL_COMPLIANCE_RISK_APPROVAL_INCONSISTENT("KAZ_VAL_069", "An approved risk needs the approval date, not in the future, and the approvers; a draft has neither; a risk in review has both or neither.", ExceptionCategory.VAL),
+    // KAZ_VAL_069 is retired: a risk's approval is no longer typed by a client but given by its owner.
 
     // Accepting a risk is a management decision that must be justified.
     VAL_COMPLIANCE_RISK_ACCEPTANCE_JUSTIFICATION_REQUIRED("KAZ_VAL_070", "A risk treated by acceptance needs an acceptance justification.", ExceptionCategory.VAL),
@@ -177,14 +178,12 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // The owner of a risk approves its treatment and accepts its residual risk, so it is a person who is a member of the organization, never an agent; errorValues ownerId names the user.
     VAL_COMPLIANCE_RISK_OWNER_NOT_MEMBER("KAZ_VAL_100", "The risk owner must be a person who is an active member of this organization.", ExceptionCategory.VAL),
 
-    // ISO/IEC 27001 6.1.3 f: the risk owner approves the treatment plan and accepts the residual risk, so a review that approves or accepts names the owner; errorValues reviewerIds lists the reviewers it named.
-    VAL_COMPLIANCE_RISK_REVIEW_OWNER_MISSING("KAZ_VAL_101", "A review that approves the risk or accepts its residual risk must include the risk owner among its reviewers.", ExceptionCategory.VAL),
+    // KAZ_VAL_101 is retired: a recorded review no longer approves a risk, its owner does (KAZ_VAL_109).
 
     // ISO/IEC 27001 9.2: internal auditors are objective and impartial, so a member who holds INTERNAL_AUDITOR does not own a risk the audit covers; errorValues ownerId names the user.
     VAL_COMPLIANCE_RISK_OWNER_INTERNAL_AUDITOR("KAZ_VAL_102", "An internal auditor cannot own a risk.", ExceptionCategory.VAL),
 
-    // ISO/IEC 27001 9.2: internal auditors are objective and impartial, so no member who holds INTERNAL_AUDITOR approves a treatment or accepts a residual risk; errorValues reviewerIds lists those reviewers.
-    VAL_COMPLIANCE_RISK_REVIEW_INTERNAL_AUDITOR("KAZ_VAL_103", "An internal auditor cannot take part in a review that approves the risk or accepts its residual risk.", ExceptionCategory.VAL),
+    // KAZ_VAL_103 is retired: a recorded review no longer approves a risk, and an internal auditor owns none (KAZ_VAL_102).
 
     // A ticket may only name a live vulnerability of its own organization as the one it fixes; errorValues vulnerabilityId names it.
     VAL_TICKET_VULNERABILITY_NOT_FOUND("KAZ_VAL_104", "The vulnerability must be a live vulnerability of this organization.", ExceptionCategory.VAL),
@@ -197,6 +196,9 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
 
     // A runbook acts only on active inventory assets of its own organization, so an auditor finds every system a procedure touches in the inventory; errorValues assetIds names the refused IDs.
     VAL_RUNBOOK_ASSET_NOT_LINKABLE("KAZ_VAL_107", "Link only active inventory assets of this organization.", ExceptionCategory.VAL),
+
+    // ISO/IEC 27001 6.1.3 f: the risk owner approves the treatment plan and accepts the residual risk, so a review recorded by an admin cannot do it; errorValues outcome names the refused outcome.
+    VAL_COMPLIANCE_RISK_REVIEW_OUTCOME_RESERVED_FOR_OWNER("KAZ_VAL_109", "Only the risk owner approves a risk or accepts its residual risk, with the approve action; a recorded review is CHANGED or NO_CHANGE.", ExceptionCategory.VAL),
 
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),

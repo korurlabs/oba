@@ -190,6 +190,42 @@ func ownerName(o client.ComplianceOwner) string {
 	return guardrail.PersonName(o.FirstName, o.LastName, o.ID)
 }
 
+// approverName is the name of the owner who approved a risk, the user id once the user has no
+// name, or "-" when nobody approved it.
+func approverName(approver *client.ComplianceOwner) string {
+	if approver == nil {
+		return "-"
+	}
+	if name := ownerName(*approver); name != "" {
+		return name
+	}
+	return "-"
+}
+
+// The names of the two rating scales of a risk.
+const (
+	likelihoodScale = "likelihood"
+	impactScale     = "impact"
+)
+
+// riskRatingLabels names each step of the likelihood and the impact scale, 1 to 5, as the
+// organization's risk method defines them, so that a rating reads as "4 Likely" and not as a bare
+// number whose meaning the reader has to look up.
+var riskRatingLabels = map[string]map[int]string{
+	likelihoodScale: {1: "Rare", 2: "Unlikely", 3: "Possible", 4: "Likely", 5: "Almost certain"},
+	impactScale:     {1: "Negligible", 2: "Minor", 3: "Moderate", 4: "Major", 5: "Severe"},
+}
+
+// ratingLabel is a likelihood or impact rating with the name of its step, such as "4 Likely", or
+// the bare number for a value outside the scale.
+func ratingLabel(scale string, value int) string {
+	label, ok := riskRatingLabels[scale][value]
+	if !ok {
+		return strconv.Itoa(value)
+	}
+	return fmt.Sprintf("%d %s", value, label)
+}
+
 // ListRisks reads the risks that match q.
 func ListRisks(c *client.Client, q client.ComplianceListQuery) ([]client.ComplianceRisk, error) {
 	return c.ListComplianceRisks(q)
@@ -242,18 +278,15 @@ func PrintRisk(out io.Writer, r client.ComplianceRisk) {
 		positions = "-"
 	}
 	line("Position:", positions)
-	line("Score:", fmt.Sprintf("%d (%s), likelihood %d × impact %d", r.Score, guardrail.OneLine(r.Level), r.Likelihood, r.Impact))
+	line("Likelihood:", ratingLabel(likelihoodScale, r.Likelihood))
+	line("Impact:", ratingLabel(impactScale, r.Impact))
+	line("Score:", fmt.Sprintf("%d (%s), likelihood × impact", r.Score, guardrail.OneLine(r.Level)))
 	line("Treatment:", guardrail.OneLine(r.Treatment))
 	line("Residual:", orDash(r.ResidualLevel))
 	line("Status:", guardrail.OneLine(r.Status))
-	approval := guardrail.OneLine(r.Approval)
-	if r.ApprovedOn != nil {
-		approval += " on " + guardrail.OneLine(*r.ApprovedOn)
-	}
-	if r.ApprovedBy != nil && *r.ApprovedBy != "" {
-		approval += " by " + guardrail.OneLine(*r.ApprovedBy)
-	}
-	line("Approval:", approval)
+	line("Approval:", guardrail.OneLine(r.Approval))
+	line("Approved on:", orDash(r.ApprovedOn))
+	line("Approved by:", approverName(r.ApprovedBy))
 	line("Last review:", orDash(r.LastReviewedOn))
 	nextReview := orDash(r.NextReviewOn)
 	if r.ReviewOverdue {
@@ -307,14 +340,13 @@ func PrintRisk(out io.Writer, r client.ComplianceRisk) {
 }
 
 // RiskInput is a risk as one row of a risk import file gives it. Owner is the e-mail or the user id
-// of the user who owns the risk. Assets are asset keys, at least one: Kalkan keys, such as BM-03, or Kazan keys. Approval is DRAFT unless given; APPROVED needs
-// ApprovedOn and ApprovedBy, IN_REVIEW takes both or neither, DRAFT refuses them; ACCEPTANCE needs AcceptanceJustification.
+// of the user who owns the risk. Assets are asset keys, at least one: Kalkan keys, such as BM-03, or Kazan keys.
+// ACCEPTANCE needs AcceptanceJustification. There is no approval: only the risk's owner approves it, with risk approve.
 type RiskInput struct {
 	Title, Category, Description, Owner     string
 	Likelihood, Impact                      int
 	Treatment, TreatmentPlan, ResidualLevel string
-	Status, Approval, ApprovedOn            string
-	ApprovedBy, AcceptanceJustification     string
+	Status, AcceptanceJustification         string
 	Assets                                  []string
 }
 
@@ -334,7 +366,6 @@ func (in RiskInput) Request() (client.ComplianceRiskRequest, error) {
 		Likelihood:              in.Likelihood,
 		Impact:                  in.Impact,
 		TreatmentPlan:           optionalTrimmed(in.TreatmentPlan),
-		ApprovedBy:              optionalTrimmed(in.ApprovedBy),
 		AcceptanceJustification: optionalTrimmed(in.AcceptanceJustification),
 		AssetIDs:                []string{},
 	}
@@ -363,31 +394,7 @@ func (in RiskInput) Request() (client.ComplianceRiskRequest, error) {
 		req.ResidualLevel = &v
 	}
 	req.Status = enum("status", in.Status, RiskStatuses)
-	approval := in.Approval
-	if strings.TrimSpace(approval) == "" {
-		approval = "DRAFT"
-	}
-	req.Approval = enum("approval", approval, RiskApprovals)
-	approvedOn, err := optionalDate("approved_on", in.ApprovedOn)
-	add(err)
-	req.ApprovedOn = approvedOn
-	add(checkLength("approved_by", deref(req.ApprovedBy), maxApprovedByLength))
 	add(checkLength("acceptance_justification", deref(req.AcceptanceJustification), maxReasonLength))
-	switch req.Approval {
-	case "APPROVED":
-		if req.ApprovedOn == nil || req.ApprovedBy == nil {
-			problems = append(problems, "an APPROVED risk needs approved_on and approved_by")
-		}
-	case "IN_REVIEW":
-		// The last approval stays visible while the risk is reviewed, so both or neither are given.
-		if (req.ApprovedOn == nil) != (req.ApprovedBy == nil) {
-			problems = append(problems, "an IN_REVIEW risk takes approved_on and approved_by together or neither")
-		}
-	case "DRAFT":
-		if req.ApprovedOn != nil || req.ApprovedBy != nil {
-			problems = append(problems, "a DRAFT risk takes no approved_on or approved_by; set approval to APPROVED")
-		}
-	}
 	if req.Treatment == "ACCEPTANCE" && req.AcceptanceJustification == nil {
 		problems = append(problems, "treatment ACCEPTANCE needs an acceptance_justification")
 	}
@@ -411,8 +418,8 @@ func riskRequest(r client.ComplianceRisk) client.ComplianceRiskRequest {
 	req := client.ComplianceRiskRequest{
 		Title: r.Title, Category: r.Category, Description: r.Description, OwnerID: r.Owner.ID,
 		Likelihood: r.Likelihood, Impact: r.Impact, Treatment: r.Treatment, TreatmentPlan: r.TreatmentPlan,
-		ResidualLevel: r.ResidualLevel, Status: r.Status, Approval: r.Approval, ApprovedOn: r.ApprovedOn,
-		ApprovedBy: r.ApprovedBy, AcceptanceJustification: r.AcceptanceJustification, AssetIDs: []string{},
+		ResidualLevel: r.ResidualLevel, Status: r.Status, AcceptanceJustification: r.AcceptanceJustification,
+		AssetIDs: []string{},
 	}
 	for _, a := range r.Assets {
 		req.AssetIDs = append(req.AssetIDs, a.ID)

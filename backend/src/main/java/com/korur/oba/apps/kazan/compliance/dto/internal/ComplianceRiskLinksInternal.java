@@ -36,7 +36,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
  * @param requirements    the distinct requirements met by each risk's controls, per risk ID, in framework and
  *                        document order
  * @param vulnerabilities the vulnerability summaries per risk ID, by vulnerability number
- * @param users           the last editors and the owners by user ID
+ * @param users           the last editors, the owners and the approvers by user ID
  * @param ownerPositions  the positions the owners hold in the organization by user ID, each in the order of the
  *                        position list; an owner without one is absent
  */
@@ -54,7 +54,7 @@ public record ComplianceRiskLinksInternal(
         // The vulnerabilities each risk cites, per risk ID, by vulnerability number.
         Map<UUID, List<ComplianceRiskVulnerabilityResponse>> vulnerabilities,
 
-        // The last editors and the owners of the risks, by user ID.
+        // The last editors, the owners and the approvers of the risks, by user ID.
         Map<UUID, User> users,
 
         // The positions the owners hold in the organization, by user ID; an owner without a position is absent.
