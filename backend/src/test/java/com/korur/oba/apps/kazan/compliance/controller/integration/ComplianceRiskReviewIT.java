@@ -218,6 +218,55 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
 
         /**
          * Purpose:
+         * Pins that a CHANGED review by the owner and another member answers 201 with both reviewers, the note, the
+         * admin as creator and the planned next review, and stores two reviewer rows.
+         *
+         * Bigger picture:
+         * ISO/IEC 27001 8.2: a reassessment is a dated record of who took part, and the risk's review days follow it.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-17
+         * @updated 2026-12-17
+         * @throws Exception if the request cannot be performed
+         */
+        @Test
+        @DisplayName("A CHANGED review by the owner and a member stores both reviewers and moves the review days")
+        void changedReview_byTwoMembers_isStoredWithBothReviewers() throws Exception {
+            // Arrange: a draft risk owned by the tenant's OWNER, and a second member of the organization.
+            Tenant tenant = newTenant();
+            String risk = createRisk(tenant, "Leak", createAsset(tenant, "AKS"));
+            long version = riskVersion(risk);
+            String owner = tenant.owner().getUser().getId().toString();
+            String member = tenant.member().getUser().getId().toString();
+            LocalDate nextReviewOn = today().plusMonths(12);
+
+            // Act: the admin records a CHANGED review by the owner and the member.
+            ResultActions review = postAsAdmin(tenant, reviews(risk), reviewBody("CHANGED",
+                    idArray(owner, member), today(), nextReviewOn, version));
+
+            // Assert
+            // The review is answered with its note, its creator, both reviewers and the planned next review.
+            review.andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.approval").value("DRAFT"))
+                    .andExpect(jsonPath("$.data.lastReviewedOn").value(today().toString()))
+                    .andExpect(jsonPath("$.data.nextReviewOn").value(nextReviewOn.toString()))
+                    .andExpect(jsonPath("$.data.reviews.length()").value(1))
+                    .andExpect(jsonPath("$.data.reviews[0].outcome").value("CHANGED"))
+                    .andExpect(jsonPath("$.data.reviews[0].nextReviewOn").value(nextReviewOn.toString()))
+                    .andExpect(jsonPath("$.data.reviews[0].note").value("Treatment plan reviewed with the owners."))
+                    .andExpect(jsonPath("$.data.reviews[0].createdById")
+                            .value(tenant.admin().getUser().getId().toString()))
+                    .andExpect(jsonPath("$.data.reviews[0].reviewers.length()").value(2));
+            // One review with two reviewer rows is stored.
+            assertThat(reviewCount(risk)).isEqualTo(1);
+            assertThat(count("SELECT count(*) FROM kazan.compliance_risk_review_reviewers reviewer "
+                    + "JOIN kazan.compliance_risk_reviews review ON review.id = reviewer.review_id "
+                    + "WHERE review.risk_id = ?::uuid", risk)).isEqualTo(2);
+        }
+
+        /**
+         * Purpose:
          * Pins that a review recording an approval or an acceptance answers 422 KAZ_VAL_109 naming the outcome and
          * stores nothing, even with the risk owner among the reviewers.
          *

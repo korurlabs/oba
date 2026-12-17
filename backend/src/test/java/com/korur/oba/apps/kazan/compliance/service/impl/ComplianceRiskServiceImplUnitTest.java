@@ -735,6 +735,46 @@ class ComplianceRiskServiceImplUnitTest {
 
         /**
          * Purpose:
+         * Pins that a CHANGED or NO_CHANGE review of an APPROVED risk keeps its approval, approval day and approver,
+         * and moves only the review days.
+         *
+         * Bigger picture:
+         * Only the risk owner approves a risk (ISO/IEC 27001 6.1.3 f), so a reassessment an admin records neither
+         * grants nor withdraws the owner's approval.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-17
+         * @updated 2026-12-17
+         * @param outcome the reassessment outcome
+         */
+        @ParameterizedTest
+        @EnumSource(value = ComplianceRiskReviewOutcome.class, names = {"CHANGED", "NO_CHANGE"})
+        @DisplayName("A reassessment of an approved risk keeps its approval, approval day and approver")
+        void reassessmentOfApprovedRisk_keepsTheApproval(ComplianceRiskReviewOutcome outcome) {
+            // Arrange: a risk the owner approved on the first of June.
+            ComplianceRisk risk = aDraftRisk();
+            LocalDate approvedOn = LocalDate.of(2026, 6, 1);
+            risk.setApproval(ComplianceRiskApproval.APPROVED);
+            risk.setApprovedOn(approvedOn);
+            risk.setApprovedBy("CISO");
+            ComplianceRiskReviewCreateRequest request = aReview(outcome);
+            when(riskValidator.ensureReviewIsValid(organizationId, risk, request, user)).thenReturn(List.of(user));
+
+            // Act: the admin records the reassessment.
+            service.reviewRisk(user, organizationId, riskId, request);
+
+            // Assert: the approval stays as the owner gave it, and the review days follow the review.
+            ComplianceRisk savedRisk = theSavedRisk();
+            assertThat(savedRisk.getApproval()).isEqualTo(ComplianceRiskApproval.APPROVED);
+            assertThat(savedRisk.getApprovedOn()).isEqualTo(approvedOn);
+            assertThat(savedRisk.getApprovedBy()).isEqualTo("CISO");
+            assertThat(savedRisk.getLastReviewedOn()).isEqualTo(reviewedOn);
+            assertThat(savedRisk.getNextReviewOn()).isEqualTo(nextReviewOn);
+        }
+
+        /**
+         * Purpose:
          * Pins that a refused review stores nothing and leaves the risk as it was.
          *
          * Bigger picture:
