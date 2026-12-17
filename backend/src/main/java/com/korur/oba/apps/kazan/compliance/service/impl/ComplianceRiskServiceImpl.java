@@ -10,7 +10,6 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -28,8 +27,6 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRiskReview;
-import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskApproval;
-import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskReviewOutcome;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapperHelper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
@@ -43,7 +40,6 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.util.TextUtil;
 import com.korur.oba.shrine.identity.entity.User;
-import com.korur.oba.shrine.identity.mapper.UserFullNameMapper;
 import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
 import com.korur.oba.shrine.keysequence.service.KeySequenceQueryService;
 import com.korur.oba.shrine.keysequence.service.KeySequenceService;
@@ -276,9 +272,8 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      * The review is stored with the organization, the risk, the stripped note, the creator and the reviewer ids.
      *
      * Step 3 - Apply the review to the risk:
-     * The risk takes the review day as its last review and the planned day as its next one. An APPROVED or
-     * RESIDUAL_ACCEPTED review approves the risk on the review day, with the reviewers' full names joined by " and "
-     * as approvers, cut to the column; CHANGED and NO_CHANGE keep the approval as it is.
+     * The risk takes the review day as its last review and the planned day as its next one. The review is CHANGED
+     * or NO_CHANGE, as the validator ensures, so the approval stays as it is: only the risk owner approves a risk.
      *
      * Step 4 - Save, log and return the risk:
      * The caller and the time are recorded as the last change, which always writes the risk row, so the version is
@@ -318,9 +313,9 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
         review = reviewRepository.save(review);
 
         // 3. Apply the review to the risk
-        // The approvers text a review that approves the risk records.
-        String approvers = buildApprovers(reviewers);
-        applyReview(risk, review, approvers);
+        // A reassessment moves the review dates and leaves the approval to the owner.
+        risk.setLastReviewedOn(review.getReviewedOn());
+        risk.setNextReviewOn(review.getNextReviewOn());
 
         // 4. Save, log and return the risk
         // Store the editor and the time of this review; the new time always writes the row, so the version is
@@ -447,64 +442,6 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
         // Note every reviewer by id; the names are read from the identity domain when the history is shown.
         for (User reviewer : reviewers) {
             review.getReviewerIds().add(reviewer.getId());
-        }
-    }
-
-    /**
-     * Purpose:
-     * Builds the approvers text of a review that approves a risk: the reviewers' full names joined by " and ", cut
-     * to the length of the risk's approvers column.
-     *
-     * Bigger picture:
-     * The approvers of a risk are free text, so an approval set by a review reads like one typed by hand. A user
-     * without a name in the profile appears by email, as everywhere else on the platform.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-09
-     * @updated 2026-12-09
-     * @param reviewers the reviewers, never empty
-     * @return the approvers text, at most the column length
-     */
-    private static String buildApprovers(List<User> reviewers) {
-        List<String> names = new ArrayList<>();
-        // Name every reviewer the way the platform labels a user.
-        for (User reviewer : reviewers) {
-            names.add(UserFullNameMapper.toUserFullName(reviewer));
-        }
-        String approvers = String.join(ComplianceRiskConstant.APPROVERS_SEPARATOR, names);
-        // A long list is cut to the column, so the review never fails on the length of its names.
-        if (approvers.length() > ComplianceRiskConstant.APPROVED_BY_MAX_LENGTH) {
-            approvers = approvers.substring(0, ComplianceRiskConstant.APPROVED_BY_MAX_LENGTH).strip();
-        }
-        return approvers;
-    }
-
-    /**
-     * Purpose:
-     * Applies a stored review to its risk: the review days always, the approval only for an approving outcome.
-     *
-     * Bigger picture:
-     * APPROVED and RESIDUAL_ACCEPTED are the owner approvals ISO/IEC 27001 asks for, so the risk is approved on the
-     * review day by the reviewers. CHANGED and NO_CHANGE record a reassessment and keep the approval as it is.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-09
-     * @updated 2026-12-09
-     * @param risk the reviewed risk, changed in place
-     * @param review the stored review
-     * @param approvers the approvers text built from the reviewers
-     */
-    private static void applyReview(ComplianceRisk risk, ComplianceRiskReview review, String approvers) {
-        risk.setLastReviewedOn(review.getReviewedOn());
-        risk.setNextReviewOn(review.getNextReviewOn());
-        // Only an owner approval changes the risk's approval.
-        if (review.getOutcome() == ComplianceRiskReviewOutcome.APPROVED
-                || review.getOutcome() == ComplianceRiskReviewOutcome.RESIDUAL_ACCEPTED) {
-            risk.setApproval(ComplianceRiskApproval.APPROVED);
-            risk.setApprovedOn(review.getReviewedOn());
-            risk.setApprovedBy(approvers);
         }
     }
 }

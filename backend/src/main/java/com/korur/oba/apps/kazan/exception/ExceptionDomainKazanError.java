@@ -177,14 +177,12 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // The owner of a risk approves its treatment and accepts its residual risk, so it is a person who is a member of the organization, never an agent; errorValues ownerId names the user.
     VAL_COMPLIANCE_RISK_OWNER_NOT_MEMBER("KAZ_VAL_100", "The risk owner must be a person who is an active member of this organization.", ExceptionCategory.VAL),
 
-    // ISO/IEC 27001 6.1.3 f: the risk owner approves the treatment plan and accepts the residual risk, so a review that approves or accepts names the owner; errorValues reviewerIds lists the reviewers it named.
-    VAL_COMPLIANCE_RISK_REVIEW_OWNER_MISSING("KAZ_VAL_101", "A review that approves the risk or accepts its residual risk must include the risk owner among its reviewers.", ExceptionCategory.VAL),
+    // KAZ_VAL_101 is retired: a recorded review no longer approves a risk, its owner does (KAZ_VAL_109).
 
     // ISO/IEC 27001 9.2: internal auditors are objective and impartial, so a member who holds INTERNAL_AUDITOR does not own a risk the audit covers; errorValues ownerId names the user.
     VAL_COMPLIANCE_RISK_OWNER_INTERNAL_AUDITOR("KAZ_VAL_102", "An internal auditor cannot own a risk.", ExceptionCategory.VAL),
 
-    // ISO/IEC 27001 9.2: internal auditors are objective and impartial, so no member who holds INTERNAL_AUDITOR approves a treatment or accepts a residual risk; errorValues reviewerIds lists those reviewers.
-    VAL_COMPLIANCE_RISK_REVIEW_INTERNAL_AUDITOR("KAZ_VAL_103", "An internal auditor cannot take part in a review that approves the risk or accepts its residual risk.", ExceptionCategory.VAL),
+    // KAZ_VAL_103 is retired: a recorded review no longer approves a risk, and an internal auditor owns none (KAZ_VAL_102).
 
     // A ticket may only name a live vulnerability of its own organization as the one it fixes; errorValues vulnerabilityId names it.
     VAL_TICKET_VULNERABILITY_NOT_FOUND("KAZ_VAL_104", "The vulnerability must be a live vulnerability of this organization.", ExceptionCategory.VAL),
@@ -197,6 +195,9 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
 
     // A runbook acts only on active inventory assets of its own organization, so an auditor finds every system a procedure touches in the inventory; errorValues assetIds names the refused IDs.
     VAL_RUNBOOK_ASSET_NOT_LINKABLE("KAZ_VAL_107", "Link only active inventory assets of this organization.", ExceptionCategory.VAL),
+
+    // ISO/IEC 27001 6.1.3 f: the risk owner approves the treatment plan and accepts the residual risk, so a review recorded by an admin cannot do it; errorValues outcome names the refused outcome.
+    VAL_COMPLIANCE_RISK_REVIEW_OUTCOME_RESERVED_FOR_OWNER("KAZ_VAL_109", "Only the risk owner approves a risk or accepts its residual risk, with the approve action; a recorded review is CHANGED or NO_CHANGE.", ExceptionCategory.VAL),
 
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),

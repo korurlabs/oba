@@ -485,6 +485,7 @@ class ComplianceRiskValidatorUnitTest {
         }
     }
 
+
     /**
      * Purpose:
      * Groups the rule that accepting a risk needs a justification.
@@ -996,70 +997,37 @@ class ComplianceRiskValidatorUnitTest {
 
         /**
          * Purpose:
-         * Checks that a review that approves or accepts without the risk owner fails with KAZ_VAL_101 naming the
-         * reviewers.
+         * Checks that a recorded review that approves the risk or accepts its residual risk fails with KAZ_VAL_109
+         * naming the outcome, even when the risk owner records it.
          *
          * Bigger picture:
-         * ISO/IEC 27001 6.1.3 f: the risk owner approves the treatment plan and accepts the residual risk.
+         * ISO/IEC 27001 6.1.3 f: only the risk owner approves the treatment plan and accepts the residual risk, with
+         * the approve action, so an admin's record never stands in for it.
          *
          * @docType STANDARD
          * @author Merthan Tukus
-         * @since 2026-12-09
-         * @updated 2026-12-09
+         * @since 2026-12-17
+         * @updated 2026-12-17
+         * @param outcome the approving outcome
          */
         @ParameterizedTest
         @EnumSource(value = ComplianceRiskReviewOutcome.class, names = {"APPROVED", "RESIDUAL_ACCEPTED"})
-        @DisplayName("An approval or acceptance without the risk owner among the reviewers is refused naming the reviewers")
-        void approvalWithoutOwner_isRefusedNamingTheReviewers(ComplianceRiskReviewOutcome outcome) {
-            // Arrange: the risk is owned by another member; the actor reviews alone.
-            ComplianceRisk ownedRisk = ComplianceRisk.builder().id(riskId).version(2L).ownerId(UUID.randomUUID())
+        @DisplayName("A recorded review that approves or accepts is refused naming the outcome, even from the owner")
+        void approvingOutcome_isRefusedNamingTheOutcome(ComplianceRiskReviewOutcome outcome) {
+            // Arrange: the actor owns the risk.
+            ComplianceRisk ownedRisk = ComplianceRisk.builder().id(riskId).version(2L).ownerId(actor.getId())
                     .build();
-            givenMember(actor, OrganizationMemberStatus.ACTIVE);
 
-            // Act and Assert: the review is refused naming the actor as its only reviewer.
+            // Act and Assert: the review is refused naming the outcome, before any reviewer is looked up.
             assertThatThrownBy(() -> validator.ensureReviewIsValid(organizationId, ownedRisk,
                     aReview(TODAY, TODAY.plusMonths(12), null, outcome), actor))
                     .isInstanceOfSatisfying(ValidationException.class, exception -> {
-                        assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_REVIEW_OWNER_MISSING);
+                        assertCode(exception,
+                                ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_REVIEW_OUTCOME_RESERVED_FOR_OWNER);
                         assertThat(exception.getErrorValues()).isEqualTo(Map.of(
-                                ComplianceRiskConstant.FIELD_REVIEWER_IDS, List.of(actor.getId().toString())));
+                                ComplianceRiskConstant.FIELD_OUTCOME, outcome));
                     });
-        }
-
-        /**
-         * Purpose:
-         * Checks that an approval passes when the owner is a named reviewer, or the actor who reviews alone.
-         *
-         * Bigger picture:
-         * The default to the actor counts, so an owner who records their own approval need not name themself.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-09
-         * @updated 2026-12-09
-         */
-        @Test
-        @DisplayName("An approval passes when the owner is named, or is the member who records it alone")
-        void approvalWithOwner_isAccepted() {
-            // Arrange: the actor owns the first risk; another member owns the second and is named.
-            User owner = aUser();
-            givenMember(actor, OrganizationMemberStatus.ACTIVE);
-            givenMember(owner, OrganizationMemberStatus.ACTIVE);
-            ComplianceRisk ownedByActor = ComplianceRisk.builder().id(riskId).version(2L).ownerId(actor.getId())
-                    .build();
-            ComplianceRisk ownedByOther = ComplianceRisk.builder().id(riskId).version(2L).ownerId(owner.getId())
-                    .build();
-
-            // Act: both approvals are checked.
-            List<User> actorAlone = validator.ensureReviewIsValid(organizationId, ownedByActor,
-                    aReview(TODAY, TODAY.plusMonths(12), null, ComplianceRiskReviewOutcome.APPROVED), actor);
-            List<User> withOwner = validator.ensureReviewIsValid(organizationId, ownedByOther,
-                    aReview(TODAY, TODAY.plusMonths(12), List.of(actor.getId(), owner.getId()),
-                            ComplianceRiskReviewOutcome.RESIDUAL_ACCEPTED), actor);
-
-            // Assert: both pass with their reviewers.
-            assertThat(actorAlone).containsExactly(actor);
-            assertThat(withOwner).containsExactly(actor, owner);
+            verify(organizationMemberQueryService, never()).findMember(any(), any());
         }
 
         /**
@@ -1089,44 +1057,6 @@ class ComplianceRiskValidatorUnitTest {
 
             // Assert: the actor is the reviewer.
             assertThat(reviewers).containsExactly(actor);
-        }
-
-        /**
-         * Purpose:
-         * Checks that an approval or acceptance naming an internal auditor fails with KAZ_VAL_103 naming the auditor.
-         *
-         * Bigger picture:
-         * ISO/IEC 27001 9.2 asks that internal auditors are objective and impartial, so they approve no treatment
-         * they later audit, even next to the owner.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-09
-         * @updated 2026-12-09
-         */
-        @ParameterizedTest
-        @EnumSource(value = ComplianceRiskReviewOutcome.class, names = {"APPROVED", "RESIDUAL_ACCEPTED"})
-        @DisplayName("An approval or acceptance with an internal auditor among the reviewers is refused naming the auditor")
-        void approvalWithInternalAuditor_isRefusedNamingTheAuditor(ComplianceRiskReviewOutcome outcome) {
-            // Arrange: the actor owns the risk and names an internal auditor as second reviewer.
-            User auditor = aUser();
-            givenMember(actor, OrganizationMemberStatus.ACTIVE);
-            givenMember(auditor, OrganizationMemberStatus.ACTIVE);
-            ComplianceRisk ownedRisk = ComplianceRisk.builder().id(riskId).version(2L).ownerId(actor.getId())
-                    .build();
-            when(organizationMemberQueryService.findPositionsByUserIds(organizationId,
-                    List.of(actor.getId(), auditor.getId()))).thenReturn(Map.of(
-                    actor.getId(), List.of(OrganizationMemberPosition.CISO),
-                    auditor.getId(), List.of(OrganizationMemberPosition.DPO, OrganizationMemberPosition.INTERNAL_AUDITOR)));
-
-            // Act and Assert: the review is refused naming only the auditor.
-            assertThatThrownBy(() -> validator.ensureReviewIsValid(organizationId, ownedRisk,
-                    aReview(TODAY, TODAY.plusMonths(12), List.of(actor.getId(), auditor.getId()), outcome), actor))
-                    .isInstanceOfSatisfying(ValidationException.class, exception -> {
-                        assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_REVIEW_INTERNAL_AUDITOR);
-                        assertThat(exception.getErrorValues()).isEqualTo(Map.of(
-                                ComplianceRiskConstant.FIELD_REVIEWER_IDS, List.of(auditor.getId().toString())));
-                    });
         }
 
         /**

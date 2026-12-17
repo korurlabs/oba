@@ -23,8 +23,9 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskReviewOutcome;
  * {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceRiskController#reviewRisk}.
  *
  * Bigger picture:
- * A review is the dated record ISO/IEC 27001 asks for when the owners approve the treatment plan or accept the
- * residual risk, and when a risk is reassessed. The review day is not after today on the business calendar, the
+ * A review is the dated record ISO/IEC 27001 8.2 asks for when a risk is reassessed at planned intervals. Its
+ * outcome is CHANGED or NO_CHANGE (KAZ_VAL_109): the approval of the treatment plan and the acceptance of the
+ * residual risk belong to the risk owner (6.1.3 f), so a review recorded by an admin never gives them. The review day is not after today on the business calendar, the
  * Istanbul day of the owners' meeting (KAZ_VAL_097); the next review lies after it and at most 24 months after it
  * (KAZ_VAL_098). The reviewers are active members of the
  * organization (KAZ_VAL_099); none means the member who records the review. The version is the risk's, as for a
@@ -34,9 +35,9 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskReviewOutcome;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-09
- * @updated 2026-12-09
+ * @updated 2026-12-17
  * @param reviewedOn the day of the review, not after today on the business calendar (Istanbul)
- * @param outcome what the owners decided
+ * @param outcome what the reassessment found, CHANGED or NO_CHANGE
  * @param note what was discussed and decided, 1 to 2000 characters after strip
  * @param reviewerIds the members who took part, 0 to 10; empty or absent means the member who records the review
  * @param nextReviewOn the day of the next review, after reviewedOn and at most 24 months after it
@@ -51,9 +52,11 @@ public record ComplianceRiskReviewCreateRequest(
         @NotNull(message = ComplianceRiskConstant.REVIEWED_ON_REQUIRED_MESSAGE)
         LocalDate reviewedOn,
 
-        // What the owners decided; an approval or acceptance approves the risk on the review day.
-        @Schema(description = "Outcome: APPROVED and RESIDUAL_ACCEPTED approve the risk on reviewedOn, CHANGED and "
-                + "NO_CHANGE keep its approval", requiredMode = Schema.RequiredMode.REQUIRED, example = "APPROVED")
+        // What the reassessment found; only the risk owner approves a risk, so APPROVED and RESIDUAL_ACCEPTED are
+        // refused here.
+        @Schema(description = "Outcome, CHANGED or NO_CHANGE; both keep the risk's approval. APPROVED and "
+                + "RESIDUAL_ACCEPTED are refused (KAZ_VAL_109): only the risk owner approves",
+                requiredMode = Schema.RequiredMode.REQUIRED, example = "NO_CHANGE")
         @NotNull(message = ComplianceRiskConstant.REVIEW_OUTCOME_REQUIRED_MESSAGE)
         ComplianceRiskReviewOutcome outcome,
 

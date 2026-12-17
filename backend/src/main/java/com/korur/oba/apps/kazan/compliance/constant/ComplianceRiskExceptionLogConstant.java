@@ -69,17 +69,13 @@ public final class ComplianceRiskExceptionLogConstant {
     // Logged when the owner a write names is no active member of the organization.
     public static final String OWNER_NOT_MEMBER = "Risk owner not a member: ownerId={}, organizationId={}";
 
-    // Logged when a review that approves or accepts the risk leaves its owner out.
-    public static final String REVIEW_OWNER_MISSING =
-            "Risk review leaves out the owner: riskId={}, ownerId={}, outcome={}, reviewerIds={}";
+    // Logged when a recorded review claims an outcome that only the owner's approval gives.
+    public static final String REVIEW_OUTCOME_RESERVED_FOR_OWNER =
+            "Risk review outcome reserved for the owner's approval: riskId={}, outcome={}";
 
     // Logged when the owner a write names holds the internal auditor position.
     public static final String OWNER_INTERNAL_AUDITOR =
             "Risk owner is an internal auditor: ownerId={}, organizationId={}";
-
-    // Logged when a review that approves or accepts the risk names internal auditors among its reviewers.
-    public static final String REVIEW_INTERNAL_AUDITORS =
-            "Risk review names internal auditors: riskId={}, outcome={}, reviewerIds={}";
 
     // Logged when a risk score falls in no level, which likelihood times impact on 1 to 5 scales cannot produce.
     public static final String COMPLIANCE_RISK_SCORE_OUT_OF_RANGE = "Risk score {} is outside 1 to 25: "
