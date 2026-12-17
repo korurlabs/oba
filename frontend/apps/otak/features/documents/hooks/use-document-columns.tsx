@@ -1,23 +1,29 @@
 "use client";
 
 import { useMemo, type ReactNode } from "react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import type { CellContext, ColumnDef } from "@tanstack/react-table";
 import { FileText, Folder } from "lucide-react";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
+import { getInitials } from "@oba/shared/lib/utils";
 import { Link } from "@oba/shared/libs/i18n/navigation";
+import { Avatar, AvatarFallback } from "@oba/ui/components/avatar";
 import { DocumentRowActions } from "@/features/document-folders/components/document-row-actions";
 import { FolderRowActions } from "@/features/document-folders/components/folder-row-actions";
 import { folderContentsText } from "@/features/document-folders/lib/folder-contents";
 import { documentFolderHref } from "@/features/document-folders/lib/folder-tree";
 import { FileTypeIcon } from "../components/file-type-icon";
-import { formatFileSize } from "../lib/document-file";
 import type { DocumentLibraryRow } from "../lib/document-library-rows";
-import { isFileDocument, type DocumentListItem } from "../schemas";
+import { isFileDocument, type DocumentListItem, type DocumentUser } from "../schemas";
 import { useDownloadDocumentFile } from "./use-documents";
-import { useEditedText } from "./use-edited-text";
+import { useModifiedText } from "./use-modified-text";
 
 type LibraryCell = CellContext<DocumentLibraryRow, unknown>;
+
+/** The folder or the document behind a row, for the columns both fill. */
+function rowItem(row: LibraryCell["row"]) {
+  return row.original.kind === "folder" ? row.original.folder : row.original.document;
+}
 
 /** A cell only a document fills; a folder row leaves it blank, as a file library does. */
 function documentCell(render: (document: DocumentListItem) => ReactNode) {
@@ -25,24 +31,31 @@ function documentCell(render: (document: DocumentListItem) => ReactNode) {
     row.original.kind === "document" ? render(row.original.document) : null;
 }
 
+/**
+ * The name cell holds a minimum width, so the table never squeezes the column
+ * that tells rows apart down to a few letters.
+ */
+const NAME_CELL_CLASS = "flex min-w-48 items-center gap-2";
+
 const NAME_LINK_CLASS = "text-foreground min-w-0 truncate text-sm font-medium hover:underline";
 
 /**
  * The document library table. The name takes the free width: a folder with
- * its icon and how many folders and documents sit directly in it, linking into the folder, or a
- * document linking to its page, or a stored file that downloads, with an icon
- * by its extension. Then, for documents only, the relation, the legal entity
- * that issues it, the type, the language and the size of a stored file, each
- * empty where the document has none; for both the last
- * change and who made it; for documents how many times a PDF copy of it
- * went out with a mail; and the row's menu.
+ * its icon and how many folders and documents sit directly in it, linking into
+ * the folder, or a document linking to its page, or a stored file that
+ * downloads, with an icon by its extension. A name cut short carries its full
+ * text on hover. Then, for documents only, the relation, the legal entity that
+ * issues it and the type, each empty where the document has none; for both
+ * when it last changed and who changed it, in two columns as a file library
+ * shows them; and the row's menu. The language, the file size
+ * and the copies sent by mail live on the document's page, so the names keep
+ * their room.
  */
 export function useDocumentColumns() {
   const t = useTranslations("documents");
   const tTemplates = useTranslations("documentTemplates");
   const { formatDateTime } = useDateFormat();
-  const editedText = useEditedText();
-  const locale = useLocale();
+  const modifiedText = useModifiedText();
   const downloadFile = useDownloadDocumentFile();
 
   return useMemo<ColumnDef<DocumentLibraryRow, unknown>[]>(
@@ -54,28 +67,30 @@ export function useDocumentColumns() {
         cell: ({ row }) => {
           const item = row.original;
           return item.kind === "folder" ? (
-            <div className="flex min-w-0 items-center gap-2">
+            <div className={NAME_CELL_CLASS}>
               <Folder className="text-primary size-4 shrink-0" aria-hidden="true" />
               <Link
                 href={documentFolderHref(item.folder.id)}
                 onClick={(event) => event.stopPropagation()}
                 className={NAME_LINK_CLASS}
+                title={item.folder.name}
               >
                 {item.folder.name}
               </Link>
-              <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
-                {folderContentsText(item.subfolderCount, item.folder.documentCount, t)}
-              </span>
+              <FolderContents
+                text={folderContentsText(item.subfolderCount, item.folder.documentCount, t)}
+              />
             </div>
           ) : isFileDocument(item.document) ? (
             <FileDocumentName document={item.document} onDownload={downloadFile} />
           ) : (
-            <div className="flex min-w-0 items-center gap-2">
+            <div className={NAME_CELL_CLASS}>
               <FileText className="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
               <Link
                 href={`/documents/${item.document.id}`}
                 onClick={(event) => event.stopPropagation()}
                 className={NAME_LINK_CLASS}
+                title={item.document.title}
               >
                 {item.document.title}
               </Link>
@@ -117,50 +132,30 @@ export function useDocumentColumns() {
         )),
       },
       {
-        id: "language",
-        header: t("columns.language"),
-        size: 110,
-        cell: documentCell((document) => (
-          <span className="text-muted-foreground block truncate text-sm">
-            {document.language && tTemplates(`languages.${document.language}`)}
-          </span>
-        )),
-      },
-      {
-        id: "fileSize",
-        header: t("columns.fileSize"),
-        size: 100,
-        meta: { align: "right" },
-        cell: documentCell((document) => (
-          <span className="text-muted-foreground block text-right text-sm tabular-nums">
-            {document.fileSize !== null && formatFileSize(document.fileSize, locale)}
-          </span>
-        )),
-      },
-      {
         id: "updatedAt",
         header: t("columns.updatedAt"),
-        size: 190,
+        // Fits "Yesterday 09:10" in every locale; the hover gives the exact date and time.
+        size: 150,
         cell: ({ row }) => {
-          const item = row.original.kind === "folder" ? row.original.folder : row.original.document;
+          const updatedAt = rowItem(row).updatedAt;
           return (
             <span
               className="text-muted-foreground block truncate text-sm tabular-nums"
-              title={formatDateTime(item.updatedAt)}
+              title={formatDateTime(updatedAt)}
             >
-              {editedText(item.updatedAt, item.updatedBy)}
+              {modifiedText(updatedAt)}
             </span>
           );
         },
       },
       {
-        id: "snapshotCount",
-        header: t("columns.snapshotCount"),
-        size: 90,
-        meta: { align: "right" },
-        cell: documentCell((document) => (
-          <span className="block text-right text-sm tabular-nums">{document.snapshotCount}</span>
-        )),
+        id: "updatedBy",
+        header: t("columns.updatedBy"),
+        // Fits the avatar and a first name with an initial, such as "Merthan T.".
+        size: 170,
+        cell: ({ row }) => (
+          <ModifiedBy user={rowItem(row).updatedBy} unknownLabel={t("modified.unknownEditor")} />
+        ),
       },
       {
         id: "actions",
@@ -174,7 +169,7 @@ export function useDocumentColumns() {
           ),
       },
     ],
-    [t, tTemplates, formatDateTime, editedText, locale, downloadFile]
+    [t, tTemplates, formatDateTime, modifiedText, downloadFile]
   );
 }
 
@@ -190,7 +185,7 @@ function FileDocumentName({
   onDownload: (documentId: string) => Promise<void>;
 }) {
   return (
-    <div className="flex min-w-0 items-center gap-2">
+    <div className={NAME_CELL_CLASS}>
       <FileTypeIcon
         fileName={document.fileName}
         className="text-muted-foreground size-4 shrink-0"
@@ -202,9 +197,59 @@ function FileDocumentName({
           void onDownload(document.id);
         }}
         className={`${NAME_LINK_CLASS} cursor-pointer text-left`}
+        title={document.title}
       >
         {document.title}
       </button>
+    </div>
+  );
+}
+
+/**
+ * How many folders and documents sit in a folder, next to its name. It gives
+ * way first: it shrinks to nothing before the name loses a letter, and keeps
+ * its full text on hover.
+ */
+function FolderContents({ text }: { text: string }) {
+  return (
+    <span
+      className="text-muted-foreground min-w-0 shrink-1000 truncate text-xs tabular-nums"
+      title={text}
+    >
+      {text}
+    </span>
+  );
+}
+
+/**
+ * The first name and the initial of the last name, "Merthan T.", so the column
+ * stays narrow; a name of one word is kept whole.
+ */
+function shortName(displayName: string): string {
+  const words = displayName.trim().split(/\s+/);
+  const last = words[words.length - 1];
+  return words.length > 1 && last ? `${words[0]} ${last.charAt(0)}.` : displayName.trim();
+}
+
+/**
+ * Who changed a row last: initials and a short name, with the full name on
+ * hover. A user who is gone, or a change nobody is recorded for, shows a dash.
+ */
+function ModifiedBy({ user, unknownLabel }: { user: DocumentUser | null; unknownLabel: string }) {
+  const name = user?.displayName?.trim();
+  if (!name) {
+    return (
+      <span className="text-muted-foreground text-sm" title={unknownLabel}>
+        -
+      </span>
+    );
+  }
+  return (
+    <div className="flex min-w-0 items-center gap-2" title={name}>
+      <Avatar size="sm">
+        <AvatarFallback className="font-medium">{getInitials(name)}</AvatarFallback>
+      </Avatar>
+      <span className="truncate text-sm">{shortName(name)}</span>
     </div>
   );
 }
