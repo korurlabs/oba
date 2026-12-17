@@ -275,21 +275,19 @@ type RenderedNode = {
 };
 
 /**
- * Puts the focus on the tile, as a keyboard user reaching it with Tab would.
+ * Puts the focus on a control, as a keyboard user reaching it with Tab would.
  * The screen's handles cannot focus, so the rendered node is found by the
  * props React keeps on it, and the stand-in DOM's nodes count as HTMLElement.
  */
-function focusTile(label: string): void {
+function focusControl(label: string, prop = "aria-label"): void {
   const body = (document as unknown as { body: RenderedNode }).body;
   (globalThis as Record<string, unknown>).HTMLElement = body.constructor;
   const nodes = (node: RenderedNode): RenderedNode[] => [node, ...node.childNodes.flatMap(nodes)];
   const found = nodes(body).find((node: RenderedNode) => {
     const propsKey = Object.keys(node).find((key: string) => key.startsWith("__reactProps$"));
-    return (
-      propsKey !== undefined && (node[propsKey] as Record<string, unknown>)["aria-label"] === label
-    );
+    return propsKey !== undefined && (node[propsKey] as Record<string, unknown>)[prop] === label;
   });
-  if (found === undefined) throw new Error(`No tile named "${label}"`);
+  if (found === undefined) throw new Error(`No control with ${prop} "${label}"`);
   found.focus();
 }
 
@@ -324,7 +322,7 @@ describe("RelationBattlefieldView", () => {
   test("Escape closes the drawer and gives the focus back to the tile that opened it", async () => {
     const screen = await render();
     const label = "Warm, 2 leads, €1,500";
-    focusTile(label);
+    focusControl(label);
 
     await tile(screen, label).click();
     await screen.byAttribute("role", "dialog")[0]?.keyDown("Escape");
@@ -411,6 +409,24 @@ describe("RelationBattlefieldView", () => {
     expect(drawer?.text).toContain("2 relations · €1,500");
     expect(drawer?.text.indexOf("Acme BV")).toBeLessThan(drawer?.text.indexOf("Beta BV") ?? -1);
     expect(drawer?.text).not.toContain("Gamma BV");
+  });
+
+  /** A list emptied from its drawer keeps its All button, so the focus has somewhere to go back to. */
+  test("Escape after the last lead of a list moved away gives the focus back to its All", async () => {
+    server = server.filter((item) => item.id !== "r-2");
+    const screen = await render();
+    focusControl("All 1", "children");
+
+    await screen.byText("All 1")?.click();
+    await screen.byAttribute("id", battlefieldStageSelectId("r-1"))[0]?.change("CLOSED");
+    await screen.settle();
+    await screen.byAttribute("role", "dialog")[0]?.keyDown("Escape");
+
+    expect(screen.byAttribute("role", "dialog")).toHaveLength(0);
+    expect(screen.text()).toContain(`${tr.act.hot} (0)`);
+    // Every list reads "All 0" now; the hot list is the first of them.
+    const [hotAll] = screen.byTag("button").filter((button) => button.text === "All 0");
+    expect(hotAll?.focused()).toBe(true);
   });
 
   /** A hand-edited or stale link must not hide deals behind a filter nobody can see. */

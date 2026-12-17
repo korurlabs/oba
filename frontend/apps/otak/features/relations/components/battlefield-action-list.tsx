@@ -45,23 +45,21 @@ export function BattlefieldActionList({
   return (
     <section
       aria-labelledby={headingId}
-      className="bg-card flex h-68 min-w-0 flex-col rounded-xl border px-3 py-2 shadow-xs"
+      className="bg-card flex h-63 min-w-0 flex-col rounded-xl border px-3 py-2 shadow-xs"
     >
       <div className="flex h-8 shrink-0 items-center justify-between gap-2">
         <h2 id={headingId} className="truncate text-sm font-medium">
           {title} <span className="text-muted-foreground tabular-nums">({relations.length})</span>
         </h2>
-        {relations.length > 0 && (
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-haspopup="dialog"
-            className="h-7 px-2 text-xs"
-            onClick={() => onOpenAll(signal)}
-          >
-            {t("battlefield.act.all", { count: relations.length })}
-          </Button>
-        )}
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-haspopup="dialog"
+          className="h-7 px-2 text-xs"
+          onClick={() => onOpenAll(signal)}
+        >
+          {t("battlefield.act.all", { count: relations.length })}
+        </Button>
       </div>
       {relations.length === 0 ? (
         <p className="text-muted-foreground flex flex-1 items-center justify-center text-sm">
@@ -72,7 +70,7 @@ export function BattlefieldActionList({
           {relations.slice(0, ACTION_LIST_ROWS).map((relation) => (
             <li
               key={relation.id}
-              className="flex h-11 flex-col justify-center gap-0.5 border-t first:border-t-0"
+              className="flex h-10 flex-col justify-center gap-0.5 border-t first:border-t-0"
             >
               <span className="flex min-w-0 items-center gap-2">
                 <Link
