@@ -24,13 +24,18 @@ import {
   hasActiveOutreachFilter,
   toOutreachQuery,
 } from "../lib/outreach-filters";
-import { OutreachStatusSchema, OutreachTypeSchema, type OutreachListItem } from "../schemas";
+import {
+  OutreachPurposeSchema,
+  OutreachStatusSchema,
+  OutreachTypeSchema,
+  type OutreachListItem,
+} from "../schemas";
 import { useOutreachRowActions } from "./outreach-row-actions";
 import { ReachOutButton } from "./reach-out-button";
 
 /**
  * The organization's reach-outs, newest first, with a search, channel,
- * status, sender and campaign filters and paging in the URL. Each row links
+ * status, purpose, sender and campaign filters and paging in the URL. Each row links
  * to its lead. An admin reaches out from here by picking a lead first, or
  * from the lead's own page.
  */
@@ -108,6 +113,20 @@ export function OutreachesView() {
       options: OutreachStatusSchema.options.map((status) => ({
         value: status,
         label: t(`statuses.${status}`),
+      })),
+    },
+    {
+      key: "purpose",
+      label: t("filters.purposeLabel"),
+      mode: "single",
+      value: filters.purpose,
+      onChange: (value) => {
+        const purpose = OutreachPurposeSchema.safeParse(value);
+        void setFilters({ purpose: purpose.success ? purpose.data : null, page: 1 });
+      },
+      options: OutreachPurposeSchema.options.map((purpose) => ({
+        value: purpose,
+        label: t(`purposes.${purpose}`),
       })),
     },
     {
