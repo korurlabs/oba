@@ -286,18 +286,17 @@ public class ComplianceRiskController {
 
     /**
      * Purpose:
-     * Records a review of a risk by its owners and applies it to the risk.
+     * Records a reassessment of a risk and applies its review days to the risk.
      *
      * Bigger picture:
-     * ISO/IEC 27001 asks for a dated record of the owners' approval of the treatment plan and acceptance of the
-     * residual risk, and for reassessment at planned intervals. A review is append-only and sets the risk's last and
-     * next review days; an approving outcome approves the risk on the review day. It is checked against the risk's
-     * version like an edit. The work is done by {@link ComplianceRiskService#reviewRisk}.
+     * ISO/IEC 27001 8.2 asks for reassessment at planned intervals. A review is append-only, CHANGED or NO_CHANGE,
+     * and sets the risk's last and next review days; only the risk owner approves a risk (6.1.3 f). It is checked
+     * against the risk's version like an edit. The work is done by {@link ComplianceRiskService#reviewRisk}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-09
-     * @updated 2026-12-09
+     * @updated 2026-12-17
      * @param user the admin who records the review
      * @param organizationId the organization of the request, from the X-Organization-ID header
      * @param riskId the reviewed risk
@@ -309,8 +308,7 @@ public class ComplianceRiskController {
     @Operation(summary = "Review risk", description = "Records a review of a risk: reviewedOn, outcome, note, "
             + "reviewerIds (empty means the caller) and nextReviewOn, with the risk version read. Sets the risk's "
             + "lastReviewedOn and nextReviewOn and keeps its approval. The outcome is CHANGED or NO_CHANGE: only "
-            + "the risk owner approves, with POST /{riskId}/approval. Reviews are never changed or deleted; "
-            + "organization admins only")
+            + "the risk owner approves. Reviews are never changed or deleted; organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Resource created successfully"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),

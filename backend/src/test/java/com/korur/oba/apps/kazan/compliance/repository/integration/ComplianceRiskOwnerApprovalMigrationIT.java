@@ -488,4 +488,79 @@ class ComplianceRiskOwnerApprovalMigrationIT extends ObaIntegrationTest {
                 + "approved_by_id = ? WHERE id = ?", owner, risk);
         assertThat(theApprovalOf(risk).get("approved_by_id")).isEqualTo(owner);
     }
+
+    /**
+     * Purpose:
+     * Checks that a soft deleted APPROVED risk without a next review still gets exactly one NO_CHANGE review, planned
+     * a year after its approval, and moves to IN_REVIEW keeping its approval day without an approver.
+     *
+     * Bigger picture:
+     * A deleted risk stays in the audit history, so its typed approval is kept like any other, and a missing next
+     * review must not stop the backfill.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-17
+     * @updated 2026-12-17
+     */
+    @Test
+    @DisplayName("A deleted APPROVED risk without a next review gets one NO_CHANGE review and goes IN_REVIEW")
+    void deletedRiskWithoutNextReview_getsOneReviewAndGoesInReview() {
+        // Arrange: a soft deleted APPROVED risk, edited by the owner, with no next review planned.
+        UUID organizationId = anOrganization();
+        UUID owner = aMember(organizationId, "OWNER", "ACTIVE", false);
+        LocalDate approvedOn = LocalDate.of(2026, 3, 2);
+        UUID risk = aRisk(organizationId, 1, owner, "APPROVED", approvedOn, "CISO", owner, null);
+        jdbc.update("UPDATE kazan.compliance_risks SET deleted = TRUE WHERE id = ?", risk);
+
+        // Act
+        databases.migrate(scratchName, AFTER);
+
+        // Assert
+        // Exactly one NO_CHANGE review keeps the text, planned a year after the approval.
+        List<Map<String, Object>> reviews = theReviewsOf(risk);
+        assertThat(reviews).hasSize(1);
+        assertThat(reviews.get(0).get("outcome")).isEqualTo("NO_CHANGE");
+        assertThat(reviews.get(0).get("note")).isEqualTo(LEGACY_NOTE_PREFIX + "CISO");
+        assertThat(reviews.get(0).get("next_review_on").toString()).isEqualTo(approvedOn.plusYears(1).toString());
+        // The risk is IN_REVIEW, keeps its approval day and has no approver.
+        Map<String, Object> approval = theApprovalOf(risk);
+        assertThat(approval.get("approval")).isEqualTo("IN_REVIEW");
+        assertThat(approval.get("approved_on").toString()).isEqualTo(approvedOn.toString());
+        assertThat(approval.get("approved_by_id")).isNull();
+    }
+
+    /**
+     * Purpose:
+     * Checks that an organization whose only OWNER is disabled migrates when the risk's last editor is an ADMIN, and
+     * that the ADMIN writes the review.
+     *
+     * Bigger picture:
+     * The fallback to an active OWNER is needed only for a risk without a last editor, so a disabled OWNER must not
+     * stop the migration of an organization whose risks all name their editor.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-17
+     * @updated 2026-12-17
+     */
+    @Test
+    @DisplayName("With only a disabled OWNER, the ADMIN who last edited the risk writes the review")
+    void disabledOnlyOwner_theLastEditingAdminWritesTheReview() {
+        // Arrange: the only OWNER is disabled, and an ADMIN last edited the APPROVED risk.
+        UUID organizationId = anOrganization();
+        UUID owner = aMember(organizationId, "OWNER", "DISABLED", false);
+        UUID admin = aMember(organizationId, "ADMIN", "ACTIVE", false);
+        UUID risk = aRisk(organizationId, 1, owner, "APPROVED", LocalDate.of(2026, 11, 18), "CISO", admin,
+                LocalDate.of(2027, 11, 18));
+
+        // Act
+        databases.migrate(scratchName, AFTER);
+
+        // Assert: the migration ran, and the ADMIN wrote the single review.
+        assertThat(theRiskColumns()).contains("approved_by_id").doesNotContain("approved_by");
+        List<Map<String, Object>> reviews = theReviewsOf(risk);
+        assertThat(reviews).hasSize(1);
+        assertThat(reviews.get(0).get("created_by_id")).isEqualTo(admin);
+    }
 }
