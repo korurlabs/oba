@@ -4,20 +4,25 @@ package com.korur.oba.apps.kazan.playbook.specification;
 import org.springframework.data.jpa.domain.Specification;
 
 // 2. Third-party
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 
 // 3. Java SDK
 import java.util.Locale;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.playbook.constant.PlaybookConstant;
 import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookQueryRequest;
 import com.korur.oba.apps.kazan.playbook.entity.Playbook;
+import com.korur.oba.dojo.constant.CommonConstant;
 
 /**
  * Purpose:
- * Builds the filter of the playbook list from its query request: the organization, a partial search and an exact
- * key.
+ * Builds the filter of the playbook list from its query request: the organization, a partial search, an exact
+ * key and a control the playbook carries out.
  *
  * Bigger picture:
  * Every filter is null-guarded and ANDed, so a request without filters lists every live playbook of the
@@ -26,7 +31,7 @@ import com.korur.oba.apps.kazan.playbook.entity.Playbook;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-09
- * @updated 2026-12-09
+ * @updated 2026-12-17
  */
 public final class PlaybookSpecification {
 
@@ -141,6 +146,39 @@ public final class PlaybookSpecification {
 
     /**
      * Purpose:
+     * Keeps the playbooks that carry out this control, or adds no condition when controlId is null.
+     *
+     * Bigger picture:
+     * The subquery has its own playbook root, matched to the outer one by ID, as the vulnerability list filters on
+     * its assets: Hibernate fails on a subquery root correlated to a soft deleted entity when it adds a join. The
+     * outer query is held to the organization and leaves deleted playbooks out, and a playbook links only controls
+     * of its own organization, so a control of another organization keeps no playbook.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-17
+     * @updated 2026-12-17
+     * @param controlId the control, or null for no filter
+     * @return the control condition
+     */
+    private static Specification<Playbook> byControl(UUID controlId) {
+        // No control chosen means the filter adds no condition, so the list is not narrowed by it.
+        if (controlId == null) {
+            return noOp();
+        }
+        return (root, query, cb) -> {
+            Subquery<UUID> links = query.subquery(UUID.class);
+            Root<Playbook> linkedPlaybook = links.from(Playbook.class);
+            Join<Playbook, ComplianceControl> control = linkedPlaybook.join(PlaybookConstant.FIELD_CONTROLS);
+            links.select(linkedPlaybook.get(CommonConstant.ID))
+                    .where(cb.equal(linkedPlaybook.get(CommonConstant.ID), root.get(CommonConstant.ID)),
+                            cb.equal(control.get(CommonConstant.ID), controlId));
+            return cb.exists(links);
+        };
+    }
+
+    /**
+     * Purpose:
      * Combines every filter of the request with the organization.
      *
      * Bigger picture:
@@ -163,6 +201,7 @@ public final class PlaybookSpecification {
         }
         return spec
                 .and(byKey(request.getKey()))
-                .and(bySearch(request.getSearch()));
+                .and(bySearch(request.getSearch()))
+                .and(byControl(request.getControlId()));
     }
 }
