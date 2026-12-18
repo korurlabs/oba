@@ -32,11 +32,19 @@ mock.module("@/components/ui/dialog", () => ({
   DialogTitle: ({ children }: { children: ReactNode }) => <h2>{children}</h2>,
   DialogDescription: ({ children }: { children: ReactNode }) => <p>{children}</p>,
 }));
+// The suppliers the supplier picker offers, or a failed load.
+let suppliers: { id: string; name: string }[] = [{ id: "rel-1", name: "Microsoft" }];
+let suppliersFail = false;
 mock.module("../hooks/use-assets", () => ({
   ...actualAssets,
   useCreateAsset: idleMutation,
   useUpdateAsset: idleMutation,
   useAssetDetail: emptyQuery,
+  useAssetSupplierCandidates: () => ({
+    ...emptyQuery(),
+    isError: suppliersFail,
+    data: suppliersFail ? undefined : { success: true, message: "ok", data: suppliers },
+  }),
 }));
 // The members the owner picker offers: one active person, unless the list fails.
 let membersFail = false;
@@ -102,6 +110,52 @@ describe("AssetDialog owner", () => {
       expect(render()).toContain(en.compliance.register.pickerError);
     } finally {
       membersFail = false;
+    }
+  });
+});
+
+describe("AssetDialog supplier", () => {
+  test("a new asset starts with no supplier and no hint outside third-party services", () => {
+    const html = render();
+    expect(html).toContain(fields.supplier);
+    expect(html).toContain(fields.noSupplier);
+    expect(html).not.toContain(fields.supplierHint);
+  });
+
+  test("a third-party service without a supplier gets the hint", () => {
+    const service = makeAsset({ category: "THIRD_PARTY_SERVICE" });
+    expect(render(service)).toContain(fields.supplierHint);
+    const supplied = makeAsset({
+      category: "THIRD_PARTY_SERVICE",
+      supplier: { id: "rel-1", name: "Microsoft" },
+    });
+    const html = render(supplied);
+    expect(html).not.toContain(fields.supplierHint);
+    expect(html).toContain("Microsoft");
+  });
+
+  test("a saved supplier that Otak no longer lists as one stays shown by name", () => {
+    const asset = makeAsset({ supplier: { id: "rel-gone", name: "Old Vendor" } });
+    expect(render(asset)).toContain("Old Vendor");
+  });
+
+  test("no suppliers in Otak shows the empty state with a link to Otak's relations", () => {
+    suppliers = [];
+    try {
+      const html = render();
+      expect(html).toContain(fields.noSuppliers);
+      expect(html).toMatch(/href="[^"]*\/relations"/);
+    } finally {
+      suppliers = [{ id: "rel-1", name: "Microsoft" }];
+    }
+  });
+
+  test("suppliers that cannot be loaded show the picker's error with a retry", () => {
+    suppliersFail = true;
+    try {
+      expect(render()).toContain(en.compliance.register.pickerError);
+    } finally {
+      suppliersFail = false;
     }
   });
 });

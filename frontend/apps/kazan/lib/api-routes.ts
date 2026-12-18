@@ -101,6 +101,7 @@ export const API_ROUTES = {
     assets: "/kazan/compliance/assets",
     assetDetail: (assetId: string) => `/kazan/compliance/assets/${assetId}`,
     assetReview: "/kazan/compliance/assets/review",
+    assetSupplierCandidates: "/kazan/compliance/assets/supplier-candidates",
     discoverySources: "/kazan/compliance/discovery/sources",
     discoverySync: "/kazan/compliance/discovery/sync",
     risks: "/kazan/compliance/risks",

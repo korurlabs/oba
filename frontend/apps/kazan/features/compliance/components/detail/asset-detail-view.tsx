@@ -16,6 +16,7 @@ import { canHaveParts, unlinkPartRequest } from "../../lib/asset-review";
 import { isItemId } from "../../lib/compliance-detail-params";
 import { COMPLIANCE_ROUTES, assetHref, controlHref, riskHref } from "../../lib/compliance-routes";
 import { NO_VALUE } from "../../lib/display";
+import { otakRelationUrl } from "../../lib/otak-links";
 import { assetErrorKey } from "../../lib/register-errors";
 import { reviewerName } from "../../lib/risk-review";
 import { AssetSource, type AssetListResponse } from "../../schemas";
@@ -272,6 +273,20 @@ export function AssetDetailView({ assetRef }: { assetRef: string }) {
           </DetailRow>
           <DetailRow label={t("columns.position")}>
             {formatMemberPositions(asset.ownerPositions, tPositions) || NO_VALUE}
+          </DetailRow>
+          <DetailRow label={t("columns.supplier")}>
+            {asset.supplier ? (
+              <a
+                href={otakRelationUrl(asset.supplier.id)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-primary underline-offset-2 hover:underline"
+              >
+                {asset.supplier.name}
+              </a>
+            ) : (
+              NO_VALUE
+            )}
           </DetailRow>
           <DetailRow label={t("fields.location")}>{asset.location ?? NO_VALUE}</DetailRow>
           <DetailRow label={t("columns.cia")}>

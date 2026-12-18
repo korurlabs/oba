@@ -10,6 +10,7 @@ import type {
   AssetCreateRequest,
   AssetUpdateRequest,
   AssetReviewRequest,
+  AssetSupplier,
   DiscoverySourceResponse,
   EvidenceDetailResponse,
   EvidenceListResponse,
@@ -188,6 +189,14 @@ export async function updateAsset(assetId: string, data: AssetUpdateRequest) {
 
 export async function deleteAsset(assetId: string): Promise<void> {
   await api.delete(API_ROUTES.compliance.assetDetail(assetId));
+}
+
+/** Every supplier relation of the organization in Otak, by name; not paged. */
+export async function listAssetSupplierCandidates() {
+  const res = await api.get<ApiResponse<AssetSupplier[]>>(
+    API_ROUTES.compliance.assetSupplierCandidates
+  );
+  return res.data;
 }
 
 // ── Discovery ───────────────────────────────────────────────────────

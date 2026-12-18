@@ -61,6 +61,7 @@ const IDS = [
   "source",
   "owner",
   "ownerPositions",
+  "supplier",
   "cia",
   "criticality",
   "status",
@@ -94,6 +95,13 @@ describe("useAssetColumns", () => {
     expect(cellMarkup("ownerPositions", unowned)).toContain(NO_VALUE);
     const unnamed = makeAsset({ owner: { id: "u-9", firstName: null, lastName: null } });
     expect(cellMarkup("owner", unnamed)).toContain("u-9");
+  });
+
+  test("shows the supplier by name, a dash without one", () => {
+    const supplied = makeAsset({ supplier: { id: "rel-1", name: "Microsoft" } });
+    expect(cellMarkup("supplier", supplied)).toContain("Microsoft");
+    expect(cellMarkup("supplier", makeAsset({ supplier: null }))).toContain(NO_VALUE);
+    expect(cellMarkup("supplier", makeAsset())).toContain(NO_VALUE);
   });
 
   test("a retired asset reads as retired", () => {

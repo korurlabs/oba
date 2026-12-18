@@ -30,6 +30,7 @@ import {
 const t = (key: string) => key;
 const TODAY = "2026-12-06";
 const OWNER_ID = "0b6d2f4e-1c3a-4e5b-8f9a-1d2c3b4a5e6f";
+const SUPPLIER_ID = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f";
 
 function riskForm(overrides: Partial<RiskFormInput> = {}): RiskFormInput {
   return {
@@ -179,6 +180,23 @@ describe("asset form", () => {
     expect(request.ownerId).toBe(OWNER_ID);
     expect(Object.keys(request)).not.toContain("ownerRole");
     expect(assetCreateRequestSchema.safeParse({ ...request, ownerId: "CISO" }).success).toBe(false);
+  });
+
+  test("no supplier is sent as null, a chosen one by its relation id", () => {
+    expect(assetFormDefaults().supplierId).toBe("");
+    expect(assetFormToRequest(schema.parse(base)).supplierId).toBeNull();
+    const supplied = assetFormToRequest(schema.parse({ ...base, supplierId: SUPPLIER_ID }));
+    expect(supplied.supplierId).toBe(SUPPLIER_ID);
+    expect(assetCreateRequestSchema.safeParse(supplied).success).toBe(true);
+  });
+
+  test("an edit starts from the saved supplier and sends it back, so a save keeps it", () => {
+    const asset = makeAsset({ supplier: { id: SUPPLIER_ID, name: "Microsoft" } });
+    const values = assetFormDefaults(asset);
+    expect(values.supplierId).toBe(SUPPLIER_ID);
+    const request = assetFormToUpdateRequest(schema.parse(values), asset.version);
+    expect(request.supplierId).toBe(SUPPLIER_ID);
+    expect(assetFormDefaults(makeAsset()).supplierId).toBe("");
   });
 });
 

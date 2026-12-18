@@ -76,6 +76,7 @@ export const ASSET_KEYS = {
   lists: () => [...ASSET_KEYS.all, "list"] as const,
   list: (params: AssetListParams) => [...ASSET_KEYS.lists(), params] as const,
   detail: (assetId: string) => [...ASSET_KEYS.all, "detail", assetId] as const,
+  supplierCandidates: () => [...ASSET_KEYS.all, "supplier-candidates"] as const,
 };
 
 export const RISK_KEYS = {

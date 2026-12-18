@@ -44,6 +44,7 @@ import {
   type AssetFormValues,
 } from "../schemas";
 import { AssetOwnerField } from "./asset-owner-field";
+import { AssetSupplierField } from "./asset-supplier-field";
 import { CriticalityChip } from "./register-chips";
 
 interface AssetDialogProps {
@@ -124,11 +125,16 @@ export function AssetDialog({ asset, retire = false, open, onOpenChange }: Asset
   }, [open, base, retire, form]);
 
   // A failed save is surfaced by the mutation's toast; the dialog then stays
-  // open with the entered values. An owner who is no longer an active member
-  // is also marked on the owner field, where the reader picks another.
+  // open with the entered values. An owner who is no longer an active member,
+  // or a supplier that Otak no longer holds as one, is also marked on its
+  // field, where the reader picks another.
   const onError = (error: Error) => {
-    if (assetErrorKey(error) === "ownerNotMember") {
+    const errorKey = assetErrorKey(error);
+    if (errorKey === "ownerNotMember") {
       form.setError("ownerId", { message: tAssets("errors.ownerNotMember") });
+    }
+    if (errorKey === "supplierNotSupplier") {
+      form.setError("supplierId", { message: tAssets("errors.supplierNotSupplier") });
     }
   };
   const onSubmit = (values: AssetFormValues) => {
@@ -185,6 +191,8 @@ export function AssetDialog({ asset, retire = false, open, onOpenChange }: Asset
                 disabled={isPending}
               />
             </div>
+
+            <AssetSupplierField savedSupplier={base?.supplier} disabled={isPending} />
 
             <TextField
               name="location"

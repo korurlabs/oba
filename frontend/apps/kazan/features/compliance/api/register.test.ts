@@ -98,6 +98,13 @@ describe("register API", () => {
     ]);
   });
 
+  test("reads the supplier candidates of the asset forms from their own path", async () => {
+    await api.listAssetSupplierCandidates();
+    expect(calls.map((call) => [call.method, call.url])).toEqual([
+      ["GET", "/kazan/compliance/assets/supplier-candidates"],
+    ]);
+  });
+
   test("the paged asset list sends the page and the page size even when empty filters are left out", async () => {
     await api.listAssets({
       page: 1,
@@ -119,6 +126,7 @@ describe("register API", () => {
       name: "Vault",
       category: "SOFTWARE" as const,
       ownerId: "0b6d2f4e-1c3a-4e5b-8f9a-1d2c3b4a5e6f",
+      supplierId: null,
       location: null,
       confidentiality: "LOW" as const,
       integrity: "LOW" as const,
