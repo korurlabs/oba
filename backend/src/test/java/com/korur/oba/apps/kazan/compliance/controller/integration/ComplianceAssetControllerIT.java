@@ -336,6 +336,62 @@ class ComplianceAssetControllerIT extends AbstractComplianceRegisterIT {
             create.andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.error.code").value("KAZ_VAL_110"));
         }
+
+        @Test
+        @DisplayName("A customer of the organization is refused as supplier with 422 KAZ_VAL_110")
+        void customerGiven_isRefused() throws Exception {
+            // Arrange: the organization keeps a customer in Otak.
+            Tenant tenant = newTenant();
+            UUID customerId = insertRelation(tenant, "CUSTOMER", "DIRECT");
+
+            // Act: the admin creates an asset that names the customer as supplier.
+            ResultActions create = postAsAdmin(tenant, ASSETS,
+                    withSupplier(assetBody(tenant, "Office 365", null, null), customerId));
+
+            // Assert: the create is refused with 422 KAZ_VAL_110.
+            create.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_110"));
+        }
+
+        @Test
+        @DisplayName("A supplier ID that matches no relation is refused with 422 KAZ_VAL_110")
+        void unknownSupplierGiven_isRefused() throws Exception {
+            // Arrange: no relation has this ID.
+            Tenant tenant = newTenant();
+            UUID unknownSupplierId = UUID.randomUUID();
+
+            // Act: the admin creates an asset that names the unknown supplier.
+            ResultActions create = postAsAdmin(tenant, ASSETS,
+                    withSupplier(assetBody(tenant, "Office 365", null, null), unknownSupplierId));
+
+            // Assert: the create is refused with 422 KAZ_VAL_110.
+            create.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_110"));
+        }
+
+        @Test
+        @DisplayName("An edit that keeps a supplier that became a customer is refused with 422 KAZ_VAL_110 and the asset keeps it")
+        void supplierBecameCustomer_editIsRefused() throws Exception {
+            // Arrange: an asset names a supplier, which Otak then turns into a customer.
+            Tenant tenant = newTenant();
+            UUID supplierId = insertRelation(tenant, "SUPPLIER", null);
+            ResultActions create = postAsAdmin(tenant, ASSETS,
+                    withSupplier(assetBody(tenant, "Office 365", null, null), supplierId));
+            create.andExpect(status().isCreated());
+            String assetId = createdId(create);
+            jdbcTemplate.update("UPDATE otak.relations SET type = 'CUSTOMER'::otak_relation_type_enum, "
+                    + "stage = 'DIRECT'::otak_pipeline_stage_enum WHERE id = ?", supplierId);
+
+            // Act: the admin edits the asset and sends the same supplier.
+            ResultActions edit = mockMvc.perform(in(tenant, put(ASSETS + "/" + assetId),
+                    jwtOf(tenant.admin().getUser()),
+                    withVersion(withSupplier(assetBody(tenant, "Office 365", null, null), supplierId), 0)));
+
+            // Assert: the edit is refused with 422 KAZ_VAL_110 and the asset keeps its supplier.
+            edit.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_110"));
+            assertThat(supplierOf(assetId)).isEqualTo(supplierId);
+        }
     }
 
     /**
