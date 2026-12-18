@@ -28,6 +28,7 @@ import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetInventoryRule;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceAssetRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.apps.otak.relation.service.RelationQueryService;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -46,13 +47,14 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * Bigger picture:
  * Holds the business rules of the asset inventory, so the asset, risk and control services ask one place and never
  * check an asset of another organization themselves. The join tables carry no organization column, so these checks are
- * the only guard against a cross-organization link. Of other domains it reads only the organization members, through
- * {@link OrganizationMemberQueryService}, to check the owner.
+ * the only guard against a cross-organization link. Of other domains it reads the organization members, through
+ * {@link OrganizationMemberQueryService}, to check the owner, and Otak's relations, through
+ * {@link RelationQueryService}, to check the supplier.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-16
+ * @updated 2026-12-19
  */
 @Component
 @RequiredArgsConstructor
@@ -72,6 +74,9 @@ public class ComplianceAssetValidator {
 
     // Reads the memberships of the organization, so the owner of an asset is an active member.
     private final OrganizationMemberQueryService organizationMemberQueryService;
+
+    // Reads Otak's relations, so the supplier of an asset is a supplier of the organization.
+    private final RelationQueryService relationQueryService;
 
     // Logs each refusal before it is thrown.
     private final LoggingService loggingService;
@@ -236,6 +241,41 @@ public class ComplianceAssetValidator {
                 ownerId, organizationId);
         throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_OWNER_NOT_MEMBER,
                 Map.of(ComplianceAssetConstant.FIELD_OWNER_ID, ownerId.toString()));
+    }
+
+    /**
+     * Purpose:
+     * Ensures the supplier an asset write names is a SUPPLIER relation of the organization in Otak; no supplier passes.
+     *
+     * Bigger picture:
+     * ISO/IEC 27001 A.5.19 to A.5.22 ask which supplier provides each service, and Otak holds the suppliers, so an asset
+     * names one of them rather than a free text. An unknown id, a relation of another organization, a lead and a
+     * customer all read as no supplier, so the answer reveals nothing outside the tenant. A relation's type can change
+     * after it was linked, so a create and an update both check it, and an asset whose supplier became a customer is
+     * saved again only with another supplier or none.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param organizationId the organization of the request
+     * @param supplierId the relation id of the supplier, or null when the asset has none
+     * @throws ValidationException with {@link ExceptionDomainKazanError#VAL_COMPLIANCE_ASSET_SUPPLIER_NOT_SUPPLIER} if
+     *         the relation is no supplier of the organization
+     */
+    public void ensureSupplierIsSupplier(UUID organizationId, UUID supplierId) {
+        // An asset without a supplier needs no check.
+        if (supplierId == null) {
+            return;
+        }
+        // A supplier relation of this organization may provide its assets.
+        if (relationQueryService.isSupplier(organizationId, supplierId)) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceAssetExceptionLogConstant.SUPPLIER_NOT_SUPPLIER,
+                supplierId, organizationId);
+        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_SUPPLIER_NOT_SUPPLIER,
+                Map.of(ComplianceAssetConstant.FIELD_SUPPLIER_ID, supplierId.toString()));
     }
 
     /**

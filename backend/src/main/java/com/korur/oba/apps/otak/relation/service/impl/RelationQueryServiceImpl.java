@@ -35,6 +35,7 @@ import com.korur.oba.apps.otak.relation.dto.response.RelationDetailResponse;
 import com.korur.oba.apps.otak.relation.dto.response.RelationListResponse;
 import com.korur.oba.apps.otak.relation.dto.response.RelationOwnerCandidateResponse;
 import com.korur.oba.apps.otak.relation.entity.Relation;
+import com.korur.oba.apps.otak.relation.enums.RelationType;
 import com.korur.oba.apps.otak.relation.helper.RelationOwnerHelper;
 import com.korur.oba.apps.otak.relation.mapper.RelationMapper;
 import com.korur.oba.apps.otak.relation.repository.RelationRepository;
@@ -309,6 +310,22 @@ public class RelationQueryServiceImpl implements RelationQueryService {
         }
         return relationRepository.findNames(organizationId, relationIds).stream()
                 .collect(Collectors.toMap(RelationNameProjection::getId, RelationNameProjection::getName));
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * One exists query scoped by organization and type, through
+     * {@link RelationRepository#existsByIdAndOrganizationIdAndType}; a null id is no supplier.
+     */
+    @Override
+    public boolean isSupplier(UUID organizationId, UUID relationId) {
+        // No id names no relation, so it is no supplier.
+        if (relationId == null) {
+            return false;
+        }
+        // The relation counts only when this organization holds it as a supplier.
+        return relationRepository.existsByIdAndOrganizationIdAndType(relationId, organizationId, RelationType.SUPPLIER);
     }
 
     /**

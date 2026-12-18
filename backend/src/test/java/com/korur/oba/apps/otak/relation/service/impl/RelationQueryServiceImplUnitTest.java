@@ -2,6 +2,7 @@ package com.korur.oba.apps.otak.relation.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -370,6 +371,42 @@ class RelationQueryServiceImplUnitTest {
             when(relationValidator.ensureRelationExists(relation.getId())).thenReturn(relation);
 
             assertThat(service.getEntityById(relation.getId())).isSameAs(relation);
+        }
+    }
+    @Nested
+    @DisplayName("Telling whether a relation is a supplier of the organization")
+    class IsSupplier {
+
+        @Test
+        @DisplayName("A supplier relation of the organization is a supplier")
+        void supplierOfTheOrganization_isSupplier() {
+            // Arrange: the organization holds the relation as a supplier.
+            UUID relationId = UUID.randomUUID();
+            when(relationRepository.existsByIdAndOrganizationIdAndType(relationId, organizationId,
+                    RelationType.SUPPLIER)).thenReturn(true);
+
+            // Act and Assert: the lookup is scoped by organization and type and answers true.
+            assertThat(service.isSupplier(organizationId, relationId)).isTrue();
+        }
+
+        @Test
+        @DisplayName("A relation the organization does not hold as a supplier is no supplier")
+        void noSupplierOfTheOrganization_isNoSupplier() {
+            // Arrange: the organization holds no supplier with the id, as for a lead, a customer or a foreign id.
+            UUID relationId = UUID.randomUUID();
+            when(relationRepository.existsByIdAndOrganizationIdAndType(relationId, organizationId,
+                    RelationType.SUPPLIER)).thenReturn(false);
+
+            // Act and Assert
+            assertThat(service.isSupplier(organizationId, relationId)).isFalse();
+        }
+
+        @Test
+        @DisplayName("No relation id is no supplier and reads nothing")
+        void noRelationId_isNoSupplierWithoutLookup() {
+            // Act and Assert: no id is no supplier, and the repository is not asked.
+            assertThat(service.isSupplier(organizationId, null)).isFalse();
+            verify(relationRepository, never()).existsByIdAndOrganizationIdAndType(any(), any(), any());
         }
     }
 }

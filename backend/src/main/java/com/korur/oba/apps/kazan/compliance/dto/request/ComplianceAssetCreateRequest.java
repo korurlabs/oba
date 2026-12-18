@@ -35,6 +35,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
  * @param name the asset name
  * @param category the kind of asset
  * @param ownerId the user id of the member who owns the asset; an active member of the organization (KAZ_VAL_105)
+ * @param supplierId the relation id of the Otak supplier that provides the asset (KAZ_VAL_110); null means none
  * @param location where the asset lives; optional
  * @param confidentiality the confidentiality level
  * @param integrity the integrity level
@@ -63,6 +64,11 @@ public record ComplianceAssetCreateRequest(
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "0e1f2a3b-4c5d-4e6f-9a7b-8c9d0e1f2a3b")
         @NotNull(message = ComplianceAssetConstant.OWNER_ID_REQUIRED_MESSAGE)
         UUID ownerId,
+
+        // The Otak supplier that provides the asset; optional, and null clears it.
+        @Schema(description = "Relation id of the supplier, a SUPPLIER relation of the organization in Otak (KAZ_VAL_110); "
+                + "null means none", nullable = true, example = "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d")
+        UUID supplierId,
 
         // Where the asset lives; optional, a blank one is stored as null.
         @Schema(description = "Location", nullable = true, example = "Azure West Europe")

@@ -209,8 +209,8 @@ public class ComplianceAssetController {
                     + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), a retirement "
-                    + "reason that does not match the status (KAZ_VAL_073), or an owner who is no active member "
-                    + "(KAZ_VAL_105)"),
+                    + "reason that does not match the status (KAZ_VAL_073), an owner who is no active member "
+                    + "(KAZ_VAL_105), or a supplier that is no supplier relation in Otak (KAZ_VAL_110)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ComplianceAssetDetailResponse>> createAsset(
@@ -262,8 +262,8 @@ public class ComplianceAssetController {
             @ApiResponse(responseCode = "409", description = "The asset changed since the client read it "
                     + "(KAZ_STA_032, error values carry the stored version)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as no version, "
-                    + "a retirement reason that does not match the status (KAZ_VAL_073), or an owner who is no "
-                    + "active member (KAZ_VAL_105)"),
+                    + "a retirement reason that does not match the status (KAZ_VAL_073), an owner who is no "
+                    + "active member (KAZ_VAL_105), or a supplier that is no supplier relation in Otak (KAZ_VAL_110)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ComplianceAssetDetailResponse>> updateAsset(
