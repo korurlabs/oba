@@ -13,6 +13,7 @@ const (
 	idMicrosoft           = "5c000000-0000-4000-8000-000000000001"
 	idAcme                = "5c000000-0000-4000-8000-000000000002"
 	idACME                = "5c000000-0000-4000-8000-000000000003"
+	idMicrosoft2          = "5c000000-0000-4000-8000-000000000004"
 	// suppliersJSON holds two suppliers whose names differ only in case, so a name with case
 	// ignored is ambiguous while each exact spelling names one.
 	suppliersJSON = `{"data":[{"id":"` + idAcme + `","name":"Acme"},{"id":"` + idACME + `","name":"ACME"},` +
@@ -59,24 +60,32 @@ func TestAssetCreateSupplierFlagTakesTheExactNameAndAnID(t *testing.T) {
 	}
 }
 
-// No match, a partial name, an unknown id and a name two suppliers share are refused before any
-// write; the ambiguous name lists the ids.
+// No match, a partial name, an unknown id and a name two suppliers share, exactly or with case
+// ignored, are refused before any write; the ambiguous name lists the ids.
 func TestAssetCreateSupplierFlagRefusesNoMatchAndSeveral(t *testing.T) {
-	cases := map[string]string{
-		"Micro":                                `--supplier: supplier "Micro" not found in this organization`,
-		"5c000000-0000-4000-8000-000000000099": `--supplier: supplier "5c000000-0000-4000-8000-000000000099" not found`,
-		"acme": `--supplier: 2 suppliers are named "acme"; pass the supplier id instead:` + "\n  " + idAcme + "  Acme\n  " +
-			idACME + "  ACME",
+	twoMicrosoftsJSON := `{"data":[{"id":"` + idMicrosoft + `","name":"Microsoft"},{"id":"` + idMicrosoft2 +
+		`","name":"Microsoft"}]}`
+	cases := []struct {
+		ref, suppliers, want string
+		notFound             bool
+	}{
+		{"Micro", suppliersJSON, `--supplier: supplier "Micro" not found in this organization`, true},
+		{"5c000000-0000-4000-8000-000000000099", suppliersJSON,
+			`--supplier: supplier "5c000000-0000-4000-8000-000000000099" not found`, true},
+		{"acme", suppliersJSON, `--supplier: 2 suppliers are named "acme"; pass the supplier id instead:` + "\n  " +
+			idAcme + "  Acme\n  " + idACME + "  ACME", false},
+		{"Microsoft", twoMicrosoftsJSON, `--supplier: 2 suppliers are named "Microsoft"; pass the supplier id instead:` +
+			"\n  " + idMicrosoft + "  Microsoft\n  " + idMicrosoft2 + "  Microsoft", false},
 	}
-	for ref, want := range cases {
+	for _, tc := range cases {
 		api := newWriteAPI(t)
-		api.Respond("GET "+supplierCandidatesURL, http.StatusOK, suppliersJSON)
-		_, _, err := runCLI(t, assetCreateJSON, "kazan", "compliance", "asset", "create", "--owner", idOwner, "--supplier", ref)
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: err = %v", ref, err)
+		api.Respond("GET "+supplierCandidatesURL, http.StatusOK, tc.suppliers)
+		_, _, err := runCLI(t, assetCreateJSON, "kazan", "compliance", "asset", "create", "--owner", idOwner, "--supplier", tc.ref)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err = %v", tc.ref, err)
 		}
-		if ref != "acme" && client.ExitCode(err) != 2 {
-			t.Errorf("%s: exit %d, want 2", ref, client.ExitCode(err))
+		if tc.notFound && client.ExitCode(err) != 2 {
+			t.Errorf("%s: exit %d, want 2", tc.ref, client.ExitCode(err))
 		}
 		assertOnlyReads(t, api.Calls())
 	}

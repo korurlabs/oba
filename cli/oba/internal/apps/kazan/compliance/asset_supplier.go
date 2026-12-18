@@ -44,8 +44,10 @@ func ResolveSupplier(c *client.Client, flag, ref string) (string, error) {
 }
 
 // matchSupplier picks the supplier ref names among candidates. An id that is not listed is no
-// supplier of this organization and exits 2, as the API's 404 would. Several suppliers with the
-// same name, case ignored, are refused with their ids, since only the id tells them apart.
+// supplier of this organization and exits 2, as the API's 404 would. Otak relation names are not
+// unique, so several suppliers with the same name, exact or case ignored, are refused with their
+// ids, since only the id tells them apart. The name with case ignored is tried only when no name
+// matches as written.
 func matchSupplier(candidates []client.ComplianceAssetSupplier, ref string) (client.ComplianceAssetSupplier, error) {
 	if userinput.IsID(ref) {
 		for _, s := range candidates {
@@ -55,16 +57,18 @@ func matchSupplier(candidates []client.ComplianceAssetSupplier, ref string) (cli
 		}
 		return client.ComplianceAssetSupplier{}, supplierNotFound(ref)
 	}
+	var exact, folded []client.ComplianceAssetSupplier
 	for _, s := range candidates {
 		if s.Name == ref {
-			return s, nil
+			exact = append(exact, s)
+		}
+		if strings.EqualFold(s.Name, ref) {
+			folded = append(folded, s)
 		}
 	}
-	var matches []client.ComplianceAssetSupplier
-	for _, s := range candidates {
-		if strings.EqualFold(s.Name, ref) {
-			matches = append(matches, s)
-		}
+	matches := exact
+	if len(matches) == 0 {
+		matches = folded
 	}
 	switch len(matches) {
 	case 1:
@@ -72,13 +76,19 @@ func matchSupplier(candidates []client.ComplianceAssetSupplier, ref string) (cli
 	case 0:
 		return client.ComplianceAssetSupplier{}, supplierNotFound(ref)
 	default:
-		lines := make([]string, len(matches))
-		for i, s := range matches {
-			lines[i] = fmt.Sprintf("  %s  %s", s.ID, guardrail.OneLine(s.Name))
-		}
-		return client.ComplianceAssetSupplier{}, fmt.Errorf("%d suppliers are named %q; pass the supplier id instead:\n%s",
-			len(matches), guardrail.OneLine(ref), strings.Join(lines, "\n"))
+		return client.ComplianceAssetSupplier{}, severalSuppliers(ref, matches)
 	}
+}
+
+// severalSuppliers refuses a supplier name that several suppliers share and lists their ids, so
+// the caller can name the one meant.
+func severalSuppliers(ref string, matches []client.ComplianceAssetSupplier) error {
+	lines := make([]string, len(matches))
+	for i, s := range matches {
+		lines[i] = fmt.Sprintf("  %s  %s", s.ID, guardrail.OneLine(s.Name))
+	}
+	return fmt.Errorf("%d suppliers are named %q; pass the supplier id instead:\n%s",
+		len(matches), guardrail.OneLine(ref), strings.Join(lines, "\n"))
 }
 
 // supplierNotFound is the 404 of a supplier ref that names no supplier of the organization.
