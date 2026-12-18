@@ -32,7 +32,8 @@ public class EuroOfficeProperties {
     // The address the editor server reaches Oba at for downloads and callbacks.
     private String backendUrl;
 
-    // The secret both sides sign every token with. Never logged; class has no toString on purpose.
+    // The secret both sides sign every token with, used byte for byte as the editor server uses its JWT_SECRET,
+    // so surrounding whitespace is part of it. Never logged; class has no toString on purpose.
     private String jwtSecret;
 
     // The largest file that opens in the editor or is taken back from it.
@@ -48,6 +49,6 @@ public class EuroOfficeProperties {
                 && StringUtils.hasText(internalUrl)
                 && StringUtils.hasText(backendUrl)
                 && StringUtils.hasText(jwtSecret)
-                && jwtSecret.trim().getBytes(StandardCharsets.UTF_8).length >= EuroOfficeConstant.MIN_SECRET_BYTES;
+                && jwtSecret.getBytes(StandardCharsets.UTF_8).length >= EuroOfficeConstant.MIN_SECRET_BYTES;
     }
 }

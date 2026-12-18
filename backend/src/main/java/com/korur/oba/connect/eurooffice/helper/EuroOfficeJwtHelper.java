@@ -104,7 +104,7 @@ public class EuroOfficeJwtHelper {
                     .expirationTime(Date.from(now.plus(EuroOfficeConstant.TOKEN_LIFETIME)))
                     .build();
             SignedJWT signedToken = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claimsSet);
-            signedToken.sign(new MACSigner(properties.getJwtSecret().trim().getBytes(StandardCharsets.UTF_8)));
+            signedToken.sign(new MACSigner(properties.getJwtSecret().getBytes(StandardCharsets.UTF_8)));
             return signedToken.serialize();
         } catch (ParseException | JOSEException exception) {
             loggingService.error(LOG_PREFIX, LogLayer.HELPER, SIGNING_FAILED, exception);
@@ -144,7 +144,7 @@ public class EuroOfficeJwtHelper {
         }
         try {
             // A token the shared secret did not sign is refused.
-            byte[] sharedSecret = properties.getJwtSecret().trim().getBytes(StandardCharsets.UTF_8);
+            byte[] sharedSecret = properties.getJwtSecret().getBytes(StandardCharsets.UTF_8);
             if (!signedToken.verify(new MACVerifier(sharedSecret))) {
                 loggingService.warn(LOG_PREFIX, LogLayer.HELPER, TOKEN_REFUSED, REASON_BAD_SIGNATURE);
                 return Optional.empty();
