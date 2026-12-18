@@ -5,8 +5,11 @@ import { useTranslations } from "next-intl";
 import { Pencil, Trash2 } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
+import { formatMemberPositions } from "@oba/shared/features/organizations/lib/member-positions";
 import { ItemTitleLink } from "../components/detail/item-link";
 import { policyHref } from "../lib/compliance-routes";
+import { NO_VALUE } from "../lib/display";
+import { reviewerName } from "../lib/risk-review";
 import type { PolicyListResponse } from "../schemas";
 
 export interface PolicyColumnsOptions {
@@ -16,11 +19,13 @@ export interface PolicyColumnsOptions {
 }
 
 /**
- * Columns of the policy register: key, title and owner. A sortable column's
- * id is the server's `sortBy` value; the owner has no server sort.
+ * Columns of the policy register: key, title, owner and the owner's
+ * positions. A sortable column's id is the server's `sortBy` value; the
+ * owner has no server sort.
  */
 export function usePolicyColumns({ canManage, onEdit, onDelete }: PolicyColumnsOptions) {
   const t = useTranslations("compliance.policies");
+  const tPositions = useTranslations("memberPositions");
 
   return useMemo<ColumnDef<PolicyListResponse, unknown>[]>(() => {
     const columns: ColumnDef<PolicyListResponse, unknown>[] = [
@@ -45,12 +50,22 @@ export function usePolicyColumns({ canManage, onEdit, onDelete }: PolicyColumnsO
         ),
       },
       {
-        id: "ownerRole",
-        accessorKey: "ownerRole",
+        id: "owner",
         header: t("columns.owner"),
-        size: 110,
+        size: 140,
         enableSorting: false,
-        cell: ({ row }) => <span className="text-sm">{row.original.ownerRole}</span>,
+        cell: ({ row }) => <span className="text-sm">{reviewerName(row.original.owner)}</span>,
+      },
+      {
+        id: "ownerPositions",
+        header: t("columns.position"),
+        size: 120,
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="text-sm">
+            {formatMemberPositions(row.original.ownerPositions, tPositions) || NO_VALUE}
+          </span>
+        ),
       },
     ];
     if (canManage) {
@@ -88,5 +103,5 @@ export function usePolicyColumns({ canManage, onEdit, onDelete }: PolicyColumnsO
       });
     }
     return columns;
-  }, [t, canManage, onEdit, onDelete]);
+  }, [t, tPositions, canManage, onEdit, onDelete]);
 }

@@ -280,22 +280,19 @@ export function evidenceFormToUpdateRequest(
 
 // ── Policy ──────────────────────────────────────────────────────────
 
-/** Owner role a new policy starts with: the CISO owns the security policies. */
-export const POLICY_DEFAULT_OWNER_ROLE = "CISO";
-
 /** Form values of the create dialog, or of the edit dialog for `policy`. */
 export function policyFormDefaults(policy?: PolicyDetailResponse): PolicyFormInput {
   if (!policy) {
     return {
       title: "",
-      ownerRole: POLICY_DEFAULT_OWNER_ROLE,
+      ownerId: "",
       body: "",
       controlIds: [],
     };
   }
   return {
     title: policy.title,
-    ownerRole: policy.ownerRole,
+    ownerId: policy.owner.id,
     body: policy.body,
     controlIds: [...policy.controlIds],
   };
@@ -305,7 +302,7 @@ export function policyFormDefaults(policy?: PolicyDetailResponse): PolicyFormInp
 export function policyFormToRequest(values: PolicyFormValues): PolicyCreateRequest {
   return {
     title: values.title,
-    ownerRole: values.ownerRole,
+    ownerId: values.ownerId,
     body: values.body,
     controlIds: values.controlIds,
   };

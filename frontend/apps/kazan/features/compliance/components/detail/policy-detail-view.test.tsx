@@ -1,0 +1,78 @@
+import { afterAll, describe, expect, mock, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import { NextIntlClientProvider } from "next-intl";
+import shared from "@oba/shared/locales/en.json";
+import en from "@/locales/en.json";
+import { NO_VALUE } from "../../lib/display";
+import type { PolicyDetailResponse } from "../../schemas";
+import { makePolicyDetail } from "../../testing/make-policy";
+
+// The policy reads, the delete, the viewer, the router and the edit dialog are
+// replaced, so the page renders the policy it is given.
+const actualPolicies = { ...(await import("../../hooks/use-policies")) };
+const actualMe = { ...(await import("@oba/shared/features/users/hooks/use-get-me")) };
+const actualDialog = { ...(await import("../policy-dialog")) };
+const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
+let policy: PolicyDetailResponse = makePolicyDetail();
+const loaded = <T,>(data: T) => ({
+  data: { success: true, message: "ok", data },
+  isPending: false,
+  isError: false,
+  isFetching: false,
+  refetch: () => undefined,
+});
+mock.module("../../hooks/use-policies", () => ({
+  ...actualPolicies,
+  usePolicyByKey: () => loaded([policy]),
+  usePolicyDetail: () => loaded(policy),
+  useDeletePolicy: () => ({ isPending: false, mutate: () => undefined }),
+}));
+mock.module("@oba/shared/features/users/hooks/use-get-me", () => ({
+  ...actualMe,
+  useGetMe: () => ({ data: undefined }),
+}));
+mock.module("../policy-dialog", () => ({ ...actualDialog, PolicyDialog: () => null }));
+mock.module("@oba/shared/libs/i18n/navigation", () => ({
+  ...actualNavigation,
+  useRouter: () => ({ push: () => undefined, replace: () => undefined }),
+}));
+afterAll(() => {
+  mock.module("../../hooks/use-policies", () => actualPolicies);
+  mock.module("@oba/shared/features/users/hooks/use-get-me", () => actualMe);
+  mock.module("../policy-dialog", () => actualDialog);
+  mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
+});
+
+const { PolicyDetailView } = await import("./policy-detail-view");
+
+const t = en.compliance.policies;
+
+function render(shown: PolicyDetailResponse): string {
+  policy = shown;
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={{ ...shared, ...en }} timeZone="UTC">
+      <PolicyDetailView policyKey="KPOL-03" />
+    </NextIntlClientProvider>
+  );
+}
+
+describe("PolicyDetailView owner", () => {
+  test("names the owner in the subtitle and the properties, with their positions", () => {
+    const html = render(makePolicyDetail({ ownerPositions: ["CISO", "DPO"] }));
+    expect(html).toContain(t.ownedBy.replace("{owner}", "Ada Lovelace"));
+    expect(html).toContain(t.columns.position);
+    expect(html).toContain("CISO, DPO");
+  });
+
+  test("an owner without positions shows a dash for the position", () => {
+    const dashes = (html: string) => html.split(NO_VALUE).length - 1;
+    const withPosition = render(makePolicyDetail());
+    const without = render(makePolicyDetail({ ownerPositions: [] }));
+    expect(dashes(without)).toBe(dashes(withPosition) + 1);
+  });
+
+  test("an owner who is gone is shown by id", () => {
+    const owner = { id: "u-gone", firstName: null, lastName: null };
+    expect(render(makePolicyDetail({ owner }))).toContain(t.ownedBy.replace("{owner}", "u-gone"));
+  });
+});

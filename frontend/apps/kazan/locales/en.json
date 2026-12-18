@@ -2817,21 +2817,24 @@
       "deleteTitle": "Delete {key}?",
       "deleteConfirm": "{key} is deleted with its control links and is no longer in force. Its number is never handed out again.",
       "dialogDescription": "A policy is in force from the day it is added.",
-      "ownedBy": "Owned by {role}",
+      "ownedBy": "Owned by {owner}",
       "columns": {
         "key": "Key",
         "title": "Policy",
         "owner": "Owner",
+        "position": "Position",
         "actions": "Actions"
       },
       "filter": {
         "search": "Search policies",
+        "owner": "Owner",
         "clear": "Clear filters"
       },
       "fields": {
         "title": "Title",
-        "ownerRole": "Owner",
-        "ownerRoleHint": "A role, not a person, such as CISO.",
+        "owner": "Owner",
+        "ownerHint": "The member who answers for this policy. Their position shows in the register.",
+        "ownerPlaceholder": "Choose a member",
         "body": "Text",
         "bodyHint": "Markdown. Saving replaces the stored text.",
         "controls": "Controls",
@@ -2845,7 +2848,7 @@
       },
       "errors": {
         "titleRequired": "Enter a title.",
-        "ownerRoleRequired": "Enter the owner role.",
+        "ownerRequired": "Choose the owner.",
         "bodyRequired": "Enter the policy text.",
         "tooManyControls": "Too many controls are linked.",
         "tooLong": "This text is too long.",
@@ -2853,6 +2856,7 @@
         "invalid": "Some fields are not valid. Check them and try again.",
         "notFound": "This policy no longer exists.",
         "controlNotFound": "A linked control no longer exists.",
+        "ownerNotMember": "The owner must be a person who is an active member of this organization.",
         "stale": "This policy was changed by someone else. The latest version is loaded; make your change again."
       },
       "toast": {

@@ -121,9 +121,10 @@ export const riskFilterParams = {
   sortDirection: sortDirection("desc"),
 };
 
-/** In key order, as policies are cited. */
+/** In key order, as policies are cited. `owner` keeps the policies a member owns, by user id. */
 export const policyFilterParams = {
   search: parseAsString,
+  owner: parseAsId,
   sortBy: parseAsStringEnum<PolicySortBy>([...POLICY_SORT_BY]).withDefault("key"),
   sortDirection: sortDirection("asc"),
 };
@@ -200,7 +201,7 @@ export function toRiskListParams(filters: RiskFilterParams): RiskListParams {
   return params;
 }
 
-/** The policy list request of the URL state; a missing search is left out. */
+/** The policy list request of the URL state; a missing filter is left out. */
 export function toPolicyListParams(filters: PolicyFilterParams): PolicyListParams {
   const params: PolicyListParams = {
     sortBy: filters.sortBy,
@@ -208,6 +209,7 @@ export function toPolicyListParams(filters: PolicyFilterParams): PolicyListParam
   };
   const search = searchOf(filters.search);
   if (search) params.search = search;
+  if (filters.owner) params.ownerId = filters.owner;
   return params;
 }
 

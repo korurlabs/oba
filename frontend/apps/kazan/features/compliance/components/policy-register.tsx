@@ -12,21 +12,24 @@ import { Button } from "@/components/ui/button";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { PageHeader } from "@/components/ui/page-header";
 import { isOrganizationAdmin } from "@/features/updates/lib/organization-admin";
+import { useOrganizationMembers } from "@/features/users/hooks/use-organization-members";
 import { useDeletePolicy, usePolicies } from "../hooks/use-policies";
 import { usePolicyColumns } from "../hooks/use-policy-columns";
 import { usePolicyFilterParams } from "../hooks/use-policy-filter-params";
 import { useLegacyPolicyRedirect } from "../hooks/use-legacy-selected-redirect";
 import { toPolicyListParams } from "../hooks/register-filter-params";
 import { COMPLIANCE_ROUTES, policyHref } from "../lib/compliance-routes";
+import { ownerFilterOptions } from "../lib/risk-review";
 import { PolicySortBySchema, type PolicyListResponse } from "../schemas";
 import { PolicyDialog } from "./policy-dialog";
 import { RegisterDeleteDialog } from "./register-delete-dialog";
+import { RegisterFilterPanel, type RegisterFilterField } from "./register-filter-panel";
 import { RegisterLoadError } from "./register-load-error";
 
 /**
  * The policy register: what the organization commits to, each policy with
- * the role that owns it. Search and the sort live in the URL and run on the
- * server. A row leads to the policy's page with its text and controls. A
+ * the member who owns it. Search, the owner filter and the sort live in the
+ * URL and run on the server. A row leads to the policy's page with its text and controls. A
  * policy has no status: one that exists is in force, one no longer in force
  * is deleted. Members read; organization admins add, edit and delete.
  */
@@ -42,7 +45,7 @@ export function PolicyRegister() {
   const params = useMemo(() => toPolicyListParams(filters), [filters]);
   const query = usePolicies(params);
   const policies = useMemo((): PolicyListResponse[] => query.data?.data ?? [], [query.data?.data]);
-  const isNarrowed = Boolean(params.search);
+  const isNarrowed = Boolean(params.search || params.ownerId);
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editing, setEditing] = useState<PolicyListResponse | undefined>(undefined);
@@ -76,12 +79,33 @@ export function PolicyRegister() {
     [setFilters]
   );
 
+  // The organization's members are few and not paged, so the owner filter
+  // offers all of them.
+  const membersQuery = useOrganizationMembers();
+  const ownerOptions = useMemo(
+    () => ownerFilterOptions(membersQuery.data?.data ?? []),
+    [membersQuery.data?.data]
+  );
+  const filterFields = useMemo(
+    (): RegisterFilterField[] => [
+      {
+        key: "owner",
+        label: t("filter.owner"),
+        options: ownerOptions,
+        chosen: filters.owner,
+        onChange: (value) => void setFilters({ owner: value }),
+        search: { isLoading: membersQuery.isPending, isError: membersQuery.isError },
+      },
+    ],
+    [t, ownerOptions, filters.owner, membersQuery.isPending, membersQuery.isError, setFilters]
+  );
+
   // Bumped to empty the search box at once; its typed text is held inside it
   // until the debounce runs, so a cleared URL value alone would not reset it.
   const [searchResetSignal, setSearchResetSignal] = useState(0);
   const handleClearFilters = () => {
     setSearchResetSignal((current) => current + 1);
-    void setFilters({ search: null });
+    void setFilters({ search: null, owner: null });
   };
 
   const emptyMessage: ReactNode = (
@@ -125,6 +149,10 @@ export function PolicyRegister() {
           placeholder={t("filter.search")}
           resetSignal={searchResetSignal}
           className="w-full sm:w-64"
+        />
+        <RegisterFilterPanel
+          fields={filterFields}
+          onClearAll={() => void setFilters({ owner: null })}
         />
       </div>
 

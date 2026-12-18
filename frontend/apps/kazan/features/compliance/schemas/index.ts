@@ -157,6 +157,8 @@ export const POLICY_ERROR_CODES = {
   controlNotFound: "KAZ_VAL_076",
   /** Someone changed the policy after this copy was read (409); nothing was written. */
   stale: "KAZ_STA_035",
+  /** The owner is not a person who is an active member of the organization (422). */
+  ownerNotMember: "KAZ_VAL_110",
   /** The member is not an organization admin (403). */
   notAllowed: "ORG_SEC_003",
   /** A field broke a limit the form did not catch (422). */
@@ -1550,7 +1552,6 @@ export type RiskReview = z.infer<typeof riskReviewSchema>;
 // ── Limits (mirror the policy request on the server) ─────────────────
 
 export const POLICY_TITLE_MAX_LENGTH = 255;
-export const POLICY_OWNER_ROLE_MAX_LENGTH = 100;
 export const POLICY_BODY_MAX_LENGTH = 100000;
 export const POLICY_CONTROLS_MAX = 200;
 
@@ -1564,11 +1565,11 @@ export const POLICY_SORT_BY: readonly PolicySortBy[] = PolicySortBySchema.option
 
 // ── Request Schemas ─────────────────────────────────────────────────
 
-/** Query of the policy list, which is not paged. `key` and `ownerRole` are exact matches. */
+/** Query of the policy list, which is not paged. `key` and `ownerId` are exact matches. */
 export const policyListParamsSchema = z.object({
   search: z.string().max(REGISTER_SEARCH_MAX_LENGTH).optional(),
   key: z.string().max(REGISTER_KEY_MAX_LENGTH).optional(),
-  ownerRole: z.string().max(POLICY_OWNER_ROLE_MAX_LENGTH).optional(),
+  ownerId: z.string().optional(),
   controlId: z.string().optional(),
   sortBy: PolicySortBySchema,
   sortDirection: SortDirectionSchema,
@@ -1577,7 +1578,8 @@ export const policyListParamsSchema = z.object({
 /** Body of create. The server sets the key. `controlIds` may be empty. */
 export const policyCreateRequestSchema = z.object({
   title: z.string().min(1).max(POLICY_TITLE_MAX_LENGTH),
-  ownerRole: z.string().min(1).max(POLICY_OWNER_ROLE_MAX_LENGTH),
+  /** A person who is an active member of the organization, who answers for the policy. */
+  ownerId: z.guid(),
   body: z.string().min(1).max(POLICY_BODY_MAX_LENGTH),
   controlIds: z.array(z.string()).max(POLICY_CONTROLS_MAX),
 });
@@ -1600,11 +1602,7 @@ export const createPolicyFormSchema = (t: (key: string) => string) =>
       .trim()
       .min(1, t("policies.errors.titleRequired"))
       .max(POLICY_TITLE_MAX_LENGTH, t("policies.errors.tooLong")),
-    ownerRole: z
-      .string()
-      .trim()
-      .min(1, t("policies.errors.ownerRoleRequired"))
-      .max(POLICY_OWNER_ROLE_MAX_LENGTH, t("policies.errors.tooLong")),
+    ownerId: z.string().min(1, t("policies.errors.ownerRequired")),
     body: z
       .string()
       .refine((value) => value.trim().length > 0, t("policies.errors.bodyRequired"))
@@ -1618,6 +1616,16 @@ export const createPolicyFormSchema = (t: (key: string) => string) =>
 export const policyControlSchema = linkedControlSchema;
 
 /**
+ * The member who answers for a policy. The names are null once the member is
+ * gone; the id stays.
+ */
+export const policyOwnerSchema = z.object({
+  id: z.string(),
+  firstName: z.string().nullable(),
+  lastName: z.string().nullable(),
+});
+
+/**
  * A policy row as the server returns it: no text, no controls and no
  * version, so the panel and an edit first read the policy's detail. A policy
  * has no status: one that exists is in force.
@@ -1627,7 +1635,9 @@ export const policyListResponseSchema = z.object({
   key: z.string(),
   number: z.number().int(),
   title: z.string(),
-  ownerRole: z.string(),
+  owner: policyOwnerSchema,
+  /** The owner's positions in the organization, such as CISO, in enum order; empty when none. */
+  ownerPositions: z.array(MemberPositionSchema),
   ...registerAuditFields,
 });
 
@@ -1655,6 +1665,7 @@ export type PolicyUpdateRequest = z.infer<typeof policyUpdateRequestSchema>;
 export type PolicyFormInput = z.input<ReturnType<typeof createPolicyFormSchema>>;
 export type PolicyFormValues = z.output<ReturnType<typeof createPolicyFormSchema>>;
 export type PolicyControl = z.infer<typeof policyControlSchema>;
+export type PolicyOwner = z.infer<typeof policyOwnerSchema>;
 export type PolicyListResponse = z.infer<typeof policyListResponseSchema>;
 export type PolicyDetailResponse = z.infer<typeof policyDetailResponseSchema>;
 
