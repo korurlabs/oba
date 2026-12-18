@@ -69,7 +69,7 @@
     "expo-status-bar": "~58.0.6",
     "expo-task-manager": "~58.0.16",
     "expo-web-browser": "~58.1.0",
-    "i18next": "^26.0.3",
+    "i18next": "^27.2.13",
     "kazan-mobile-tailwind-merge": "npm:tailwind-merge@^2.6.0",
     "lowlight": "^3.3.0",
     "lucide-react": "catalog:",
