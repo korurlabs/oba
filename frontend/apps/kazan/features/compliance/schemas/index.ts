@@ -158,7 +158,7 @@ export const POLICY_ERROR_CODES = {
   /** Someone changed the policy after this copy was read (409); nothing was written. */
   stale: "KAZ_STA_035",
   /** The owner is not a person who is an active member of the organization (422). */
-  ownerNotMember: "KAZ_VAL_110",
+  ownerNotMember: "KAZ_VAL_111",
   /** The member is not an organization admin (403). */
   notAllowed: "ORG_SEC_003",
   /** A field broke a limit the form did not catch (422). */

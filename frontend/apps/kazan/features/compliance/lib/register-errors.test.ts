@@ -84,7 +84,7 @@ describe("asset and evidence error keys", () => {
   });
 
   test("a policy owner who is no active member is refused in the app's words", () => {
-    expect(policyErrorKey(new ApiError("refused", { code: "KAZ_VAL_110" }))).toBe("ownerNotMember");
+    expect(policyErrorKey(new ApiError("refused", { code: "KAZ_VAL_111" }))).toBe("ownerNotMember");
   });
 });
 
