@@ -2,6 +2,7 @@ package com.korur.oba.shrine.document.controller.document;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -12,7 +13,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -23,6 +26,7 @@ import static org.mockito.Mockito.when;
 // 3. Java SDK
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.lang.reflect.Parameter;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
@@ -36,7 +40,9 @@ import com.korur.oba.shrine.document.dto.request.document.DocumentAttachRequest;
 import com.korur.oba.shrine.document.dto.request.document.DocumentQueryRequest;
 import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderAssignRequest;
 import com.korur.oba.shrine.document.dto.response.document.DocumentDetailResponse;
+import com.korur.oba.shrine.document.dto.response.document.DocumentEditorResponse;
 import com.korur.oba.shrine.document.dto.response.document.DocumentListResponse;
+import com.korur.oba.shrine.document.enums.document.DocumentEditorMode;
 import com.korur.oba.shrine.document.service.document.DocumentQueryService;
 import com.korur.oba.shrine.document.service.document.DocumentService;
 import com.korur.oba.shrine.identity.entity.User;
@@ -100,7 +106,7 @@ class DocumentControllerUnitTest {
         // Assert
         assertThat(handlers).extracting(Method::getName).containsExactlyInAnyOrder("listDocuments",
                 "createDocument", "getDocument", "updateDocument", "replaceDocumentFiles", "deleteDocument",
-                "attachDocument", "assignDocumentFolder", "uploadDocumentFile");
+                "attachDocument", "assignDocumentFolder", "uploadDocumentFile", "getDocumentEditor");
         assertThat(handlers).allSatisfy(method -> {
             assertThat(method.isAnnotationPresent(PreAuthorize.class)).isFalse();
             RequiredUserAccess access = method.getAnnotation(RequiredUserAccess.class);
@@ -249,5 +255,31 @@ class DocumentControllerUnitTest {
         assertThat(response.getBody().message())
                 .isEqualTo(DocumentControllerResponseConstant.RESPONSE_DOCUMENT_FILE_UPLOADED);
         assertThat(response.getBody().data()).isSameAs(detail);
+    }
+
+    @Test
+    @DisplayName("The editor config is served under the document, opens for editing by default and returns 200")
+    void getDocumentEditor_defaultsToEditAndReturns200() throws NoSuchMethodException {
+        // Arrange
+        UUID documentId = UUID.randomUUID();
+        DocumentEditorResponse editor = DocumentEditorResponse.builder()
+                .documentServerUrl("https://otak.example.test/office").build();
+        when(documentQueryService.getEditor(user, organizationId, documentId, DocumentEditorMode.VIEW))
+                .thenReturn(editor);
+        Method handler = DocumentController.class.getMethod("getDocumentEditor", User.class, UUID.class,
+                UUID.class, DocumentEditorMode.class);
+        Parameter modeParameter = handler.getParameters()[3];
+
+        // Act
+        ResponseEntity<CustomResponse<DocumentEditorResponse>> response =
+                controller.getDocumentEditor(user, organizationId, documentId, DocumentEditorMode.VIEW);
+
+        // Assert
+        assertThat(handler.getAnnotation(GetMapping.class).value()).containsExactly("/{documentId}/editor");
+        assertThat(modeParameter.getAnnotation(RequestParam.class).defaultValue()).isEqualTo("EDIT");
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().message())
+                .isEqualTo(DocumentControllerResponseConstant.RESPONSE_DOCUMENT_EDITOR_RETRIEVED);
+        assertThat(response.getBody().data()).isSameAs(editor);
     }
 }
