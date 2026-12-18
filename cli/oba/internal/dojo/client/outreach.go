@@ -127,4 +127,51 @@ func (c *Client) SendOutreach(outreachID, mailSenderID string) (Outreach, error)
 	return parseData[Outreach](body, "outreach "+outreachID)
 }
 
+// OutreachTestSend is one test of a MAIL outreach's mail, sent to an internal address, as the
+// API recorded it: a snapshot of what went out. MailSenderID is nil once the mail sender was
+// deleted; MailSenderAddress keeps the mailbox it went out from.
+type OutreachTestSend struct {
+	ID                string   `json:"id"`
+	OutreachID        string   `json:"outreachId"`
+	SentTo            string   `json:"sentTo"`
+	SentAt            string   `json:"sentAt"`
+	MailSenderID      *string  `json:"mailSenderId"`
+	MailSenderAddress *string  `json:"mailSenderAddress"`
+	Subject           string   `json:"subject"`
+	Body              string   `json:"body"`
+	AttachmentNames   []string `json:"attachmentNames"`
+}
+
+// OutreachTestSendRequest is the body of a test send (OutreachTestSendRequest): the mail sender
+// the test goes out from and the internal address it goes to.
+type OutreachTestSendRequest struct {
+	MailSenderID string `json:"mailSenderId"`
+	Recipient    string `json:"recipient"`
+}
+
+// SendOutreachTest sends the mail of a MAIL outreach, as a send would, to recipient, an address
+// of a member or a mail sender of the organization, and returns the record of it. The outreach
+// itself is never changed.
+func (c *Client) SendOutreachTest(outreachID, mailSenderID, recipient string) (OutreachTestSend, error) {
+	body, err := c.Post(outreachTestSendsPath(outreachID), OutreachTestSendRequest{MailSenderID: mailSenderID, Recipient: recipient})
+	if err != nil {
+		return OutreachTestSend{}, err
+	}
+	return parseData[OutreachTestSend](body, "the test send of outreach "+outreachID)
+}
+
+// ListOutreachTestSends reads every test send of an outreach, newest first, in one call: the
+// endpoint is not paged.
+func (c *Client) ListOutreachTestSends(outreachID string) ([]OutreachTestSend, error) {
+	body, err := c.Get(outreachTestSendsPath(outreachID))
+	if err != nil {
+		return nil, err
+	}
+	return parseData[[]OutreachTestSend](body, "the test sends of outreach "+outreachID)
+}
+
+func outreachTestSendsPath(outreachID string) string {
+	return outreachesPath + "/" + url.PathEscape(outreachID) + "/test-sends"
+}
+
 const outreachesPath = "/otak/outreaches"
