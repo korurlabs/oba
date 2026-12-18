@@ -264,8 +264,9 @@ class CompliancePolicyServiceImplUnitTest {
             assertThat(policy.getControls()).containsExactly(control);
             assertThat(policy.getCreatedById()).isEqualTo(user.getId());
             assertThat(policy.getUpdatedById()).isEqualTo(user.getId());
-            // The control check ran before the number was issued, the policy was saved and answered.
+            // The owner and control checks ran before the number was issued, the policy was saved and answered.
             InOrder writeOrder = inOrder(policyValidator, settingService, policyRepository, policyQueryService);
+            writeOrder.verify(policyValidator).ensureOwnerIsMember(organizationId, ownerId);
             writeOrder.verify(policyValidator).ensureControlsExist(organizationId, List.of(control.getId()));
             writeOrder.verify(settingService).nextNumber(organizationId, KeySequenceKind.POLICY);
             writeOrder.verify(policyRepository).saveAndFlush(policy);
@@ -291,6 +292,34 @@ class CompliancePolicyServiceImplUnitTest {
             // Arrange: the control is no control of the organization.
             when(policyValidator.ensureControlsExist(organizationId, List.of(control.getId()))).thenThrow(
                     new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_CONTROL_NOT_FOUND, Map.of()));
+
+            // Act and Assert: the create is refused as invalid.
+            assertThatThrownBy(() -> service.createPolicy(user, organizationId,
+                    aCreateRequest("Access policy", "## Purpose"))).isInstanceOf(ValidationException.class);
+
+            // Assert: no number was issued and nothing was saved.
+            verify(settingService, never()).nextNumber(organizationId, KeySequenceKind.POLICY);
+            verify(policyRepository, never()).saveAndFlush(any());
+        }
+
+        /**
+         * Purpose:
+         * Pins that an owner who is no active member refuses the create before a number is issued.
+         *
+         * Bigger picture:
+         * A policy is owned by someone accountable in the organization, and a refused policy takes no number.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-19
+         * @updated 2026-12-19
+         */
+        @Test
+        @DisplayName("An owner who is no active member is refused before a number is issued")
+        void ownerNotMember_isRefusedBeforeANumberIsIssued() {
+            // Arrange: the owner is no active member of the organization.
+            doThrow(new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_POLICY_OWNER_NOT_MEMBER, Map.of()))
+                    .when(policyValidator).ensureOwnerIsMember(organizationId, ownerId);
 
             // Act and Assert: the create is refused as invalid.
             assertThatThrownBy(() -> service.createPolicy(user, organizationId,
@@ -441,6 +470,35 @@ class CompliancePolicyServiceImplUnitTest {
 
             // Assert: the text is untouched and nothing was saved.
             assertThat(storedPolicy.getBody()).isEqualTo("## Old text");
+            verify(policyRepository, never()).saveAndFlush(any());
+        }
+
+        /**
+         * Purpose:
+         * Pins that an edit naming an owner who is no active member is refused and nothing is saved.
+         *
+         * Bigger picture:
+         * Every save checks the owner, so a policy whose owner left is saved again only with a new owner.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-19
+         * @updated 2026-12-19
+         */
+        @Test
+        @DisplayName("An edit naming an owner who is no active member is refused and nothing is saved")
+        void ownerNotMember_isRefusedAndNothingIsSaved() {
+            // Arrange: the stored policy is current, but the new owner is no active member of the organization.
+            CompliancePolicy storedPolicy = aStoredPolicy();
+            when(policyValidator.ensurePolicyExists(organizationId, storedPolicy.getId())).thenReturn(storedPolicy);
+            doThrow(new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_POLICY_OWNER_NOT_MEMBER, Map.of()))
+                    .when(policyValidator).ensureOwnerIsMember(organizationId, newOwnerId);
+
+            // Act and Assert: the edit is refused as invalid.
+            assertThatThrownBy(() -> service.updatePolicy(user, organizationId, storedPolicy.getId(),
+                    anUpdateRequest(List.of(), 2L))).isInstanceOf(ValidationException.class);
+
+            // Assert: nothing was saved.
             verify(policyRepository, never()).saveAndFlush(any());
         }
     }

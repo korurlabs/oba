@@ -87,6 +87,9 @@ public final class CompliancePolicyConstant {
     // Names the control list of a policy write that holds an ID that is no control of the organization.
     public static final String FIELD_CONTROL_IDS = "controlIds";
 
+    // Member accountable for the policy; the errorValues key of an owner refusal.
+    public static final String FIELD_OWNER_ID = "ownerId";
+
     // -------------------------------------------------------------------------
     // Limits
     // -------------------------------------------------------------------------

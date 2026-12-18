@@ -44,6 +44,7 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
@@ -79,6 +80,10 @@ class CompliancePolicyQueryServiceImplUnitTest {
     @Mock
     private UserQueryService userQueryService;
 
+    // Answers the memberships the real validator reads; the reads under test never check an owner.
+    @Mock
+    private OrganizationMemberQueryService organizationMemberQueryService;
+
     // Receives the log lines of the reads and of a not-found refusal.
     @Mock
     private LoggingService loggingService;
@@ -104,7 +109,8 @@ class CompliancePolicyQueryServiceImplUnitTest {
     void setUp() {
         service = new CompliancePolicyQueryServiceImpl(policyRepository,
                 Mappers.getMapper(CompliancePolicyMapper.class),
-                new CompliancePolicyValidator(policyRepository, controlRepository, loggingService),
+                new CompliancePolicyValidator(policyRepository, controlRepository,
+                        organizationMemberQueryService, loggingService),
                 new ComplianceUserLookup(userQueryService), new SortResolver(new LoggingService()),
                 loggingService);
     }

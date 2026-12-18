@@ -34,11 +34,17 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserKind;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
  * Pins the policy rules: a lookup never leaks another organization's policy, a stale
- * version is refused, and linked controls belong to the organization.
+ * version is refused, the owner is an active member, and linked controls belong to the
+ * organization.
  *
  * Bigger picture:
  * The policy register is what an organization shows for ISO/IEC 27001 clause 5.2 and
@@ -48,7 +54,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-19
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Policy rules of the compliance register")
@@ -67,6 +73,10 @@ class CompliancePolicyValidatorUnitTest {
     // Answers which controls belong to the organization.
     @Mock
     private ComplianceControlRepository controlRepository;
+
+    // Answers the memberships of the organization, for the owner check.
+    @Mock
+    private OrganizationMemberQueryService organizationMemberQueryService;
 
     // Takes the refusal logs, which the tests do not check.
     @Mock
@@ -89,7 +99,8 @@ class CompliancePolicyValidatorUnitTest {
      */
     @BeforeEach
     void setUp() {
-        validator = new CompliancePolicyValidator(policyRepository, controlRepository, loggingService);
+        validator = new CompliancePolicyValidator(policyRepository, controlRepository,
+                organizationMemberQueryService, loggingService);
     }
 
     /**
@@ -364,6 +375,136 @@ class CompliancePolicyValidatorUnitTest {
                             ExceptionDomainKazanError.VAL_COMPLIANCE_CONTROL_NOT_FOUND))
                     .satisfies(exception -> assertThat(((ApplicationException) exception).getErrorValues())
                             .isEqualTo(Map.of(CompliancePolicyConstant.FIELD_CONTROL_IDS, List.of(foreignId))));
+        }
+    }
+
+    /**
+     * Purpose:
+     * Groups the rule that the owner of a policy is a person with an active membership in the organization.
+     *
+     * Bigger picture:
+     * ISO/IEC 27001 5.2 and A.5.1 expect a policy owned by someone accountable for it, which only a member of the
+     * organization can be.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     */
+    @Nested
+    @DisplayName("Checking the owner of a policy")
+    class EnsureOwnerIsMember {
+
+        /**
+         * Purpose:
+         * Checks that an active member may own a policy.
+         *
+         * Bigger picture:
+         * The owner answers for the policy.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-19
+         * @updated 2026-12-19
+         */
+        @Test
+        @DisplayName("An active member may own a policy")
+        void activeMember_isAccepted() {
+            // Arrange: the owner is an active member.
+            UUID ownerId = UUID.randomUUID();
+            OrganizationMember member = OrganizationMember.builder().user(User.builder().id(ownerId).build())
+                    .status(OrganizationMemberStatus.ACTIVE).build();
+            when(organizationMemberQueryService.findMember(organizationId, ownerId)).thenReturn(Optional.of(member));
+
+            // Act and Assert: the owner passes.
+            assertThatCode(() -> validator.ensureOwnerIsMember(organizationId, ownerId)).doesNotThrowAnyException();
+        }
+
+        /**
+         * Purpose:
+         * Checks that a user without a membership here fails with KAZ_VAL_111 naming the owner.
+         *
+         * Bigger picture:
+         * An unknown user reads the same as a member of another organization, so nothing outside the tenant leaks.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-19
+         * @updated 2026-12-19
+         */
+        @Test
+        @DisplayName("A user who is no member of the organization is refused as owner, naming the owner")
+        void outsider_isRefusedNamingTheOwner() {
+            // Arrange: the owner has no membership in the organization.
+            UUID outsiderId = UUID.randomUUID();
+            when(organizationMemberQueryService.findMember(organizationId, outsiderId)).thenReturn(Optional.empty());
+
+            // Act and Assert: the owner is refused, named in the error values.
+            assertThatThrownBy(() -> validator.ensureOwnerIsMember(organizationId, outsiderId))
+                    .isInstanceOfSatisfying(ValidationException.class, exception -> {
+                        assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_POLICY_OWNER_NOT_MEMBER);
+                        assertThat(exception.getErrorValues())
+                                .isEqualTo(Map.of(CompliancePolicyConstant.FIELD_OWNER_ID, outsiderId.toString()));
+                    });
+        }
+
+        /**
+         * Purpose:
+         * Checks that a disabled member fails as owner with KAZ_VAL_111.
+         *
+         * Bigger picture:
+         * A disabled membership counts as none, so someone who left cannot be named as the owner.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-19
+         * @updated 2026-12-19
+         */
+        @Test
+        @DisplayName("A disabled member is refused as owner")
+        void disabledMember_isRefused() {
+            // Arrange: the owner's membership is disabled.
+            UUID disabledId = UUID.randomUUID();
+            OrganizationMember disabled = OrganizationMember.builder().user(User.builder().id(disabledId).build())
+                    .status(OrganizationMemberStatus.DISABLED).build();
+            when(organizationMemberQueryService.findMember(organizationId, disabledId))
+                    .thenReturn(Optional.of(disabled));
+
+            // Act and Assert: the owner is refused.
+            assertThatThrownBy(() -> validator.ensureOwnerIsMember(organizationId, disabledId))
+                    .isInstanceOfSatisfying(ValidationException.class, exception ->
+                            assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_POLICY_OWNER_NOT_MEMBER));
+        }
+
+        /**
+         * Purpose:
+         * Checks that an agent with an active membership fails as owner with KAZ_VAL_111 naming it.
+         *
+         * Bigger picture:
+         * The owner is accountable for the policy, which only a person can be.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-19
+         * @updated 2026-12-19
+         */
+        @Test
+        @DisplayName("An agent is refused as owner, naming it, even with an active membership")
+        void activeAgent_isRefusedNamingTheOwner() {
+            // Arrange: the owner is an agent with an active membership.
+            UUID agentId = UUID.randomUUID();
+            OrganizationMember agent = OrganizationMember.builder()
+                    .user(User.builder().id(agentId).kind(UserKind.AGENT).build())
+                    .status(OrganizationMemberStatus.ACTIVE).build();
+            when(organizationMemberQueryService.findMember(organizationId, agentId)).thenReturn(Optional.of(agent));
+
+            // Act and Assert: the agent is refused, named in the error values.
+            assertThatThrownBy(() -> validator.ensureOwnerIsMember(organizationId, agentId))
+                    .isInstanceOfSatisfying(ValidationException.class, exception -> {
+                        assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_POLICY_OWNER_NOT_MEMBER);
+                        assertThat(exception.getErrorValues())
+                                .isEqualTo(Map.of(CompliancePolicyConstant.FIELD_OWNER_ID, agentId.toString()));
+                    });
         }
     }
 }

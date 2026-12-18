@@ -45,7 +45,7 @@ public record CompliancePolicyCreateRequest(
         String title,
 
         // The member accountable for the policy; an active member of the organization.
-        @Schema(description = "User id of the owner, an active member of the organization",
+        @Schema(description = "User id of the owner, an active member of the organization (KAZ_VAL_111)",
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "0e1f2a3b-4c5d-4e6f-9a7b-8c9d0e1f2a3b")
         @NotNull(message = CompliancePolicyConstant.OWNER_ID_REQUIRED_MESSAGE)
         UUID ownerId,

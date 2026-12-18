@@ -91,7 +91,8 @@ public class CompliancePolicyServiceImpl implements CompliancePolicyService {
      * Creates a policy of the organization with the next key of its policy counter.
      *
      * Step 1 - Validate the policy and its controls:
-     * The request is mapped to a new policy and its texts are cleaned. One {@link CompliancePolicyMapperHelper#replaceControls} call
+     * The request is mapped to a new policy and its texts are cleaned. The owner must be a
+     * person who is an active member of the organization. One {@link CompliancePolicyMapperHelper#replaceControls} call
      * links the requested controls, and every control ID must name a control of the
      * organization. All of this happens before any number is taken, so a refused request
      * never uses up a number.
@@ -130,6 +131,8 @@ public class CompliancePolicyServiceImpl implements CompliancePolicyService {
         // Copy the request onto a new policy and clean its texts.
         CompliancePolicy policy = policyMapper.toEntity(request);
         normalizeTexts(policy);
+        // The owner answers for the policy, so it is a person who is an active member of the organization.
+        policyValidator.ensureOwnerIsMember(organizationId, policy.getOwnerId());
         // Link the controls of the organization before a number is taken, so a refused request uses none.
         ComplianceLinkReplacementInternal<ComplianceControl> controls = policyMapperHelper.replaceControls(
                 organizationId, policy, request.controlIds());
@@ -171,7 +174,7 @@ public class CompliancePolicyServiceImpl implements CompliancePolicyService {
      *
      * Step 2 - Copy the fields:
      * {@link CompliancePolicyMapper#updateEntity} copies the client's fields and the texts
-     * are cleaned.
+     * are cleaned. The owner must be a person who is an active member of the organization.
      *
      * Step 3 - Replace the control set:
      * One {@link CompliancePolicyMapperHelper#replaceControls} call makes the set exactly
@@ -211,6 +214,8 @@ public class CompliancePolicyServiceImpl implements CompliancePolicyService {
         // Copy the new fields over the stored ones and clean the texts.
         policyMapper.updateEntity(policy, request);
         normalizeTexts(policy);
+        // Check the owner on every save, so a policy whose owner left is saved again only with a new owner.
+        policyValidator.ensureOwnerIsMember(organizationId, policy.getOwnerId());
 
         // 3. Replace the control set
         // Make the controls match the request, each within the organization.

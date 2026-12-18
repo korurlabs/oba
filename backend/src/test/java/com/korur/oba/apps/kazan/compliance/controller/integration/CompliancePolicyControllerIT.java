@@ -276,6 +276,25 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
         }
 
         @Test
+        @DisplayName("An owner who is a member of another organization is refused with 422 KAZ_VAL_111 naming the owner")
+        void owner_ofAnotherOrganization_isRefused() throws Exception {
+            // Arrange: two organizations; the owner is the other organization's admin.
+            Tenant tenant = newTenant();
+            Tenant other = newTenant();
+
+            // Act: the admin creates a policy owned by the other organization's admin.
+            ResultActions foreign = postAsAdmin(tenant, POLICIES, policyBody(other, "Foreign owner", "[]"));
+
+            // Assert: the owner is refused, named in the error values, and nothing is stored.
+            foreign.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_111"))
+                    .andExpect(jsonPath("$.error.errorValues.ownerId")
+                            .value(other.admin().getUser().getId().toString()));
+            assertThat(count("SELECT count(*) FROM kazan.compliance_policies WHERE organization_id = ?",
+                    tenant.organization().getId())).isZero();
+        }
+
+        @Test
         @DisplayName("A blank title and a missing control list are refused with 422 GEN_VAL_001")
         void invalidRequest_isRefused() throws Exception {
             // Arrange: a new organization.
