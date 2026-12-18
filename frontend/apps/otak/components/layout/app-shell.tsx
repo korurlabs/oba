@@ -6,7 +6,6 @@ import {
   CalendarDays,
   Crosshair,
   FileText,
-  Kanban,
   LayoutTemplate,
   Mail,
   Megaphone,
@@ -58,8 +57,8 @@ export function OtakAppShell({
   const tApps = useTranslations("apps");
   // The i18n pathname has the locale stripped, so it compares with the hrefs.
   const pathname = usePathname();
-  // Profile is a page of the account app; Otak owns only the battlefield and
-  // relation screens, so the user menu sends it there. Read on render, because
+  // Profile is a page of the account app; Otak owns only its own screens, so
+  // the user menu sends it there. Read on render, because
   // the account origin arrives with the run-time config.
   const profileHref = ACCOUNT_LINKS.profile;
 
@@ -68,7 +67,6 @@ export function OtakAppShell({
       {
         label: t("navigation"),
         items: [
-          { label: t("battlefield"), href: "/battlefield", icon: Kanban },
           { label: t("relations"), href: "/relations", icon: Building2 },
           { label: t("outreaches"), href: "/outreaches", icon: Send },
           { label: t("mail"), href: "/mail", icon: Mail },
@@ -106,10 +104,6 @@ export function OtakAppShell({
         sections={sections}
         pathname={pathname}
         linkComponent={LocaleLink}
-        // The battlefield sizes its stage tiles to the window so the whole
-        // pipeline fits on one screen, so it takes the whole space beside the
-        // menu instead of the centred page column.
-        fill={pathname === "/battlefield"}
       >
         <AccountSessionSync />
         <OrganizationGate>{children}</OrganizationGate>

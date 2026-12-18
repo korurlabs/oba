@@ -168,27 +168,27 @@ func TestOutreachList(t *testing.T) {
 	}
 }
 
-func TestOutreachListPurposeAndSearch(t *testing.T) {
+func TestOutreachListSearch(t *testing.T) {
 	api := clitest.NewSignedInAPI(t)
 	var query url.Values
 	api.Handle("GET "+outreachesPath, func(w http.ResponseWriter, r *http.Request) {
 		query = r.URL.Query()
-		clitest.WriteJSON(w, `{"data":[`+outreachJSON("SENT", `,"purpose":"TEST"`)+`],"pagination":{"currentPage":1,"last":true}}`)
+		clitest.WriteJSON(w, `{"data":[`+outreachJSON("SENT", "")+`],"pagination":{"currentPage":1,"last":true}}`)
 	})
-	out, _, err := runCLI(t, "otak", "outreach", "list", "--purpose", "Test", "--search", "  demo  ")
+	out, _, err := runCLI(t, "otak", "outreach", "list", "--search", "  demo  ")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if query.Get("purpose") != "TEST" || query.Get("search") != "demo" {
+	if query.Get("search") != "demo" || query.Has("purpose") {
 		t.Errorf("query = %v", query)
 	}
 	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if len(lines) != 2 || !strings.Contains(lines[0], "STATUS  PURPOSE") || !strings.Contains(lines[1], "TEST") {
+	if len(lines) != 2 || strings.Contains(lines[0], "PURPOSE") || !strings.Contains(lines[0], "STATUS  CONTACT") {
 		t.Errorf("out =\n%s", out)
 	}
 }
 
-func TestOutreachListWithoutPurposeOrSearchSendsNeither(t *testing.T) {
+func TestOutreachListWithoutSearchSendsNone(t *testing.T) {
 	api := clitest.NewSignedInAPI(t)
 	var query url.Values
 	api.Handle("GET "+outreachesPath, func(w http.ResponseWriter, r *http.Request) {
@@ -198,40 +198,29 @@ func TestOutreachListWithoutPurposeOrSearchSendsNeither(t *testing.T) {
 	if _, _, err := runCLI(t, "otak", "outreach", "list"); err != nil {
 		t.Fatal(err)
 	}
-	if query.Has("purpose") || query.Has("search") {
+	if query.Has("search") {
 		t.Errorf("query = %v", query)
 	}
 }
 
-func TestOutreachListRefusesUnknownPurposeBeforeAnyCall(t *testing.T) {
-	api := clitest.NewSignedInAPI(t)
-	_, _, err := runCLI(t, "otak", "outreach", "list", "--purpose", "foo")
-	if err == nil || err.Error() != `unknown outreach purpose "foo"; use real or test` {
-		t.Fatalf("err = %v", err)
-	}
-	if calls := api.Calls(); len(calls) != 0 {
-		t.Errorf("calls = %v", calls)
-	}
-}
-
-func TestOutreachCreateTestSendsPurposeTest(t *testing.T) {
-	api := clitest.NewSignedInAPI(t)
-	api.Respond("POST "+outreachesPath, http.StatusCreated, `{"data":`+outreachJSON("DRAFT", "")+`}`)
-	_, _, err := runCLI(t, "otak", "outreach", "create", "--relation", clitest.RelationID, "--contact", contactID,
-		"--type", "mail", "--title", "First contact", "--template", templateID, "--test")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var raw map[string]any
-	if err := json.Unmarshal([]byte(api.Request("POST "+outreachesPath).Body), &raw); err != nil {
-		t.Fatal(err)
-	}
-	if raw["purpose"] != "TEST" {
-		t.Errorf("body = %v", raw)
+func TestOutreachPurposeFlagsAreGone(t *testing.T) {
+	for _, args := range [][]string{
+		{"otak", "outreach", "list", "--purpose", "real"},
+		{"otak", "outreach", "create", "--relation", clitest.RelationID, "--contact", contactID,
+			"--type", "call", "--title", "Dry run", "--test"},
+	} {
+		api := clitest.NewSignedInAPI(t)
+		_, _, err := runCLI(t, args...)
+		if err == nil || !strings.Contains(err.Error(), "unknown flag") {
+			t.Errorf("%v: err = %v", args, err)
+		}
+		if calls := api.Calls(); len(calls) != 0 {
+			t.Errorf("%v: calls = %v", args, calls)
+		}
 	}
 }
 
-func TestOutreachCreateWithoutTestSendsNoPurpose(t *testing.T) {
+func TestOutreachCreateSendsNoPurpose(t *testing.T) {
 	api := clitest.NewSignedInAPI(t)
 	api.Respond("POST "+outreachesPath, http.StatusCreated, `{"data":`+outreachJSON("DRAFT", "")+`}`)
 	_, _, err := runCLI(t, "otak", "outreach", "create", "--relation", clitest.RelationID, "--contact", contactID,
