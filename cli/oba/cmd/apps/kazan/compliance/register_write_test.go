@@ -90,7 +90,7 @@ func TestAssetUpdatePartialKeepsTheOtherFields(t *testing.T) {
 	}
 	want := `{"availability":"MEDIUM","category":"INFRASTRUCTURE","confidentiality":"HIGH","description":null,` +
 		`"integrity":"HIGH","location":null,"name":"AKS production cluster","ownerId":"` + idOwner + `",` +
-		`"retirementReason":null,"status":"ACTIVE","version":5}`
+		`"retirementReason":null,"status":"ACTIVE","supplierId":null,"version":5}`
 	if body := api.Request("PUT " + assetsURL + "/" + idKAST03).Body; body != want {
 		t.Errorf("body = %s", body)
 	}

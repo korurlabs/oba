@@ -80,14 +80,17 @@ type AssetFilter struct {
 	ExternalID string
 	// Owner is the e-mail or the user id of the assets' owner, resolved to the user id the API
 	// filters by.
-	Owner           string
+	Owner string
+	// Supplier is the id or the name of the assets' Otak supplier, resolved to its id, or
+	// NoSupplier for the assets without one.
+	Supplier        string
 	SortBy, SortDir string
 	Page, Amount    int
 }
 
 // Query checks the filter and the paging and returns the API's query for it, with the owner
-// resolved to a user id as ResolveOwner does and the asset of PartOf resolved exactly to its id.
-// The resolving reads stay out of --json.
+// resolved to a user id as ResolveOwner does, the supplier as ResolveSupplier does and the asset of
+// PartOf resolved exactly to its id. The resolving reads stay out of --json.
 func (f AssetFilter) Query(c *client.Client) (client.ComplianceListQuery, error) {
 	q, err := f.query()
 	if err != nil {
@@ -99,6 +102,16 @@ func (f AssetFilter) Query(c *client.Client) (client.ComplianceListQuery, error)
 			return q, err
 		}
 		q.Filters["ownerId"] = id
+	}
+	switch {
+	case IsNoSupplier(f.Supplier):
+		q.Filters["hasSupplier"] = "false"
+	case strings.TrimSpace(f.Supplier) != "":
+		id, err := ResolveSupplier(c, "--supplier", f.Supplier)
+		if err != nil {
+			return q, err
+		}
+		q.Filters["supplierId"] = id
 	}
 	if strings.TrimSpace(f.PartOf) != "" {
 		parent, err := ResolveAsset(c, f.PartOf)
@@ -248,8 +261,8 @@ func cell(value string) string {
 	return guardrail.OneLine(value)
 }
 
-// PrintAsset writes one asset as labelled lines with its owner and the owner's positions, its risks
-// and the controls that protect it.
+// PrintAsset writes one asset as labelled lines with its owner and the owner's positions, its
+// supplier, its risks and the controls that protect it.
 func PrintAsset(out io.Writer, a client.ComplianceAsset) {
 	line := func(label, value string) {
 		_, _ = fmt.Fprintf(out, "%-16s %s\n", label, value)
@@ -260,6 +273,7 @@ func PrintAsset(out io.Writer, a client.ComplianceAsset) {
 	line("Category:", cell(a.Category))
 	line("Owner:", cell(ownerName(a.Owner)))
 	line("Position:", cell(ownerPositions(a.OwnerPositions)))
+	line("Supplier:", cell(supplierName(a)))
 	line("Location:", orDash(a.Location))
 	line("Confidentiality:", cell(a.Confidentiality))
 	line("Integrity:", cell(a.Integrity))
@@ -396,6 +410,7 @@ func assetRequest(a client.ComplianceAsset) client.ComplianceAssetRequest {
 		Name: a.Name, Category: a.Category, OwnerID: a.Owner.ID, Location: a.Location,
 		Confidentiality: a.Confidentiality, Integrity: a.Integrity, Availability: a.Availability,
 		Description: a.Description, Status: a.Status, RetirementReason: a.RetirementReason,
+		SupplierID: storedSupplierID(a),
 	}
 }
 
