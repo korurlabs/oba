@@ -94,8 +94,7 @@ public interface RelationMapper {
      * most one main contact of each kind, which is why one projection per kind is enough;
      * a relation without a contact of a kind gets null for that kind.
      *
-     * Called by {@link com.korur.oba.apps.otak.relation.service.impl.RelationQueryServiceImpl#list} and
-     * {@link com.korur.oba.apps.otak.relation.service.impl.RelationQueryServiceImpl#listPipeline}, with the owners from
+     * Called by {@link com.korur.oba.apps.otak.relation.service.impl.RelationQueryServiceImpl#list}, with the owners from
      * {@link com.korur.oba.apps.otak.relation.helper.RelationOwnerHelper#ownerOf(Relation, java.util.Map)}
      * and the main contacts from
      * {@link com.korur.oba.apps.otak.relation.repository.RelationRepository#findMainContacts}.

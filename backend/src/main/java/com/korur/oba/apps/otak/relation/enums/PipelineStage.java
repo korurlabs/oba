@@ -10,7 +10,7 @@ import java.util.List;
 // 4. Internal
 
 /**
- * Where a relation stands on the battlefield. Mapped by name to the PostgreSQL enum
+ * Where a relation stands in the sales pipeline. Mapped by name to the PostgreSQL enum
  * otak_pipeline_stage_enum, in the same order.
  *
  * A lead has one of {@link #LEAD_STAGES}, a customer one of {@link #CUSTOMER_STAGES}, and a
