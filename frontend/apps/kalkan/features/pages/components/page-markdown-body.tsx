@@ -7,12 +7,14 @@ const ignoreChange = (): undefined => undefined;
 
 /**
  * A page's Markdown body rendered read-only by the shared editor, so a page
- * reads exactly as its editor will show it.
+ * reads exactly as its editor will show it. The `page-reading` class gives it
+ * reading type and spacing (`app/page-reading.css`); the page form's editor
+ * keeps the compact editing styles.
  */
 export function PageMarkdownBody({ markdown, label }: { markdown: string; label: string }) {
   return (
     <section aria-label={label}>
-      <MarkdownEditor value={markdown} onChange={ignoreChange} readOnly />
+      <MarkdownEditor value={markdown} onChange={ignoreChange} readOnly className="page-reading" />
     </section>
   );
 }
