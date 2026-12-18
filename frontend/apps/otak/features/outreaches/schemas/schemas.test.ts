@@ -10,6 +10,8 @@ import {
   outreachListItemSchema,
   outreachQueryRequestSchema,
   outreachRequestSchema,
+  outreachTestSendRequestSchema,
+  outreachTestSendSchema,
   outreachToFormValues,
   outreachUpdateRequestSchema,
   toOutreachUpdateRequest,
@@ -306,5 +308,57 @@ describe("helpers", () => {
 
   test("the detail no longer carries attachments", () => {
     expect("attachments" in outreachDetailSchema.parse({ ...detail, attachments: [] })).toBe(false);
+  });
+});
+
+describe("test sends", () => {
+  const senderId = "8c0a2f4e-3b1d-4f6a-9e2c-5d7b1a0c9e11";
+
+  test("the request trims the recipient, as the server does", () => {
+    expect(
+      outreachTestSendRequestSchema.parse({ mailSenderId: senderId, recipient: "  me@korur.nl " })
+    ).toEqual({ mailSenderId: senderId, recipient: "me@korur.nl" });
+  });
+
+  test.each([
+    ["a blank recipient", { mailSenderId: senderId, recipient: "   " }],
+    ["a recipient that is no address", { mailSenderId: senderId, recipient: "me" }],
+    [
+      "a recipient longer than 254 characters",
+      { mailSenderId: senderId, recipient: `${"a".repeat(246)}@korur.nl` },
+    ],
+    ["a sender id that is no UUID", { mailSenderId: "sender-1", recipient: "me@korur.nl" }],
+  ])("the request refuses %s", (_name, value) => {
+    expect(outreachTestSendRequestSchema.safeParse(value).success).toBe(false);
+  });
+
+  test("a test send parses with a deleted sender and no attachments", () => {
+    const testSend = {
+      id: "t1",
+      outreachId: "o1",
+      sentTo: "me@korur.nl",
+      sentAt: "2026-12-19T10:00:00Z",
+      mailSenderId: null,
+      mailSenderAddress: "info@korur.nl",
+      subject: "Hello",
+      body: "Text",
+      attachmentNames: [],
+    };
+    expect(outreachTestSendSchema.parse(testSend)).toEqual(testSend);
+  });
+
+  test("a test send without its attachment names is refused", () => {
+    expect(
+      outreachTestSendSchema.safeParse({
+        id: "t1",
+        outreachId: "o1",
+        sentTo: "me@korur.nl",
+        sentAt: "2026-12-19T10:00:00Z",
+        mailSenderId: null,
+        mailSenderAddress: null,
+        subject: "Hello",
+        body: "Text",
+      }).success
+    ).toBe(false);
   });
 });

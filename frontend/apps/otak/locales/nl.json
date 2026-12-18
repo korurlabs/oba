@@ -1029,6 +1029,7 @@
     "view": "{title} bekijken",
     "edit": "{title} bewerken",
     "send": "{title} versturen",
+    "sendTest": "Test van {title} versturen",
     "delete": "{title} verwijderen",
     "deleteTitle": "Outreach verwijderen",
     "deleteConfirm": "{title} met de mail en de bijlagen van de mail verwijderen? Dit kan niet ongedaan worden gemaakt.",
@@ -1123,7 +1124,9 @@
       "sendError": "De outreach kon niet worden verstuurd",
       "completed": "Benadering als gedaan gemarkeerd",
       "completeError": "De benadering kon niet als gedaan worden gemarkeerd",
-      "attachmentsUploadError": "De benadering is opgeslagen, maar de bijlagen konden niet worden geüpload. Voeg ze toe bij de benadering."
+      "attachmentsUploadError": "De benadering is opgeslagen, maar de bijlagen konden niet worden geüpload. Voeg ze toe bij de benadering.",
+      "testSent": "Test verstuurd naar {address}",
+      "testError": "De test kon niet worden verstuurd"
     },
     "errors": {
       "relationNotFound": "Deze relatie bestaat niet meer.",
@@ -1146,7 +1149,8 @@
       "campaignNotFound": "Deze campagne bestaat niet meer.",
       "signatureNotUsable": "Deze handtekening kan niet worden gebruikt, want er is geen HTML van opgeslagen. Kies een andere.",
       "signatureLanguageMismatch": "De handtekening is in een andere taal dan de mail. Kies er een in de taal van de mail.",
-      "signatureNotFound": "Deze handtekening bestaat niet meer. Kies een andere."
+      "signatureNotFound": "Deze handtekening bestaat niet meer. Kies een andere.",
+      "testRecipientNotInternal": "Een test kan alleen naar een adres van een lid van de organisatie of van een afzender."
     },
     "sendDialog": {
       "title": "{title} versturen",
@@ -1162,6 +1166,29 @@
       "failedHint": "De outreach staat nu op mislukt. Probeer het opnieuw of kies een andere afzender.",
       "send": "Versturen",
       "sending": "Versturen..."
+    },
+    "testDialog": {
+      "title": "Test van {title} versturen",
+      "description": "De huidige mail, met handtekening en bijlagen, gaat alleen naar het adres hieronder. De outreach blijft zoals hij is, en de test staat daarna op het tabblad Testverzendingen.",
+      "recipient": "Versturen naar",
+      "recipientHint": "Alleen adressen van leden van de organisatie of van afzenders",
+      "recipientInvalid": "Vul een geldig e-mailadres in",
+      "refusedTitle": "De test is niet verstuurd",
+      "send": "Test versturen"
+    },
+    "testSends": {
+      "label": "Testverzendingen",
+      "loading": "Testverzendingen laden",
+      "loadError": "De testverzendingen konden niet worden geladen.",
+      "empty": "Nog geen testverzendingen",
+      "sentAt": "Verstuurd op",
+      "sentTo": "Verstuurd naar",
+      "sender": "Afzender",
+      "senderUnknown": "Onbekend",
+      "subject": "Onderwerp",
+      "attachments": "Bijlagen",
+      "noAttachments": "Geen",
+      "showBody": "Tekst tonen"
     },
     "reachOut": {
       "button": "Benaderen",
@@ -1220,7 +1247,8 @@
     "detailTabs": {
       "label": "Onderdelen van de benadering",
       "details": "Gegevens",
-      "attachments": "Bijlagen"
+      "attachments": "Bijlagen",
+      "testSends": "Testverzendingen"
     },
     "mailAttachments": {
       "documentsTitle": "Documenten",

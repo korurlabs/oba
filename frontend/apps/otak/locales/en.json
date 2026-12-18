@@ -1029,6 +1029,7 @@
     "view": "View {title}",
     "edit": "Edit {title}",
     "send": "Send {title}",
+    "sendTest": "Send a test of {title}",
     "delete": "Delete {title}",
     "deleteTitle": "Delete outreach",
     "deleteConfirm": "Delete {title} with its mail and the mail's attachments? This cannot be undone.",
@@ -1123,7 +1124,9 @@
       "sendError": "The outreach could not be sent",
       "completed": "Outreach marked as done",
       "completeError": "The outreach could not be marked as done",
-      "attachmentsUploadError": "The outreach was saved, but its attachments could not be uploaded. Add them on the outreach."
+      "attachmentsUploadError": "The outreach was saved, but its attachments could not be uploaded. Add them on the outreach.",
+      "testSent": "Test sent to {address}",
+      "testError": "The test could not be sent"
     },
     "errors": {
       "relationNotFound": "This relation no longer exists.",
@@ -1146,7 +1149,8 @@
       "campaignNotFound": "This campaign no longer exists.",
       "signatureNotUsable": "This signature cannot be used, as it has no stored HTML. Choose another one.",
       "signatureLanguageMismatch": "The signature is in another language than the mail. Choose one in the mail's language.",
-      "signatureNotFound": "This signature no longer exists. Choose another one."
+      "signatureNotFound": "This signature no longer exists. Choose another one.",
+      "testRecipientNotInternal": "A test can only go to an address of an organization member or a mail sender."
     },
     "sendDialog": {
       "title": "Send {title}",
@@ -1162,6 +1166,29 @@
       "failedHint": "The outreach is now marked as failed. Try again, or choose another sender.",
       "send": "Send",
       "sending": "Sending..."
+    },
+    "testDialog": {
+      "title": "Send a test of {title}",
+      "description": "The current mail, with its signature and attachments, goes only to the address below. The outreach stays as it is, and the test is kept on its Test sends tab.",
+      "recipient": "Send to",
+      "recipientHint": "Only addresses of organization members or mail senders",
+      "recipientInvalid": "Enter a valid email address",
+      "refusedTitle": "The test was not sent",
+      "send": "Send test"
+    },
+    "testSends": {
+      "label": "Test sends",
+      "loading": "Loading the test sends",
+      "loadError": "The test sends could not be loaded.",
+      "empty": "No test sends yet",
+      "sentAt": "Sent at",
+      "sentTo": "Sent to",
+      "sender": "Sender",
+      "senderUnknown": "Unknown",
+      "subject": "Subject",
+      "attachments": "Attachments",
+      "noAttachments": "None",
+      "showBody": "Show the text"
     },
     "reachOut": {
       "button": "Reach out",
@@ -1220,7 +1247,8 @@
     "detailTabs": {
       "label": "Outreach sections",
       "details": "Details",
-      "attachments": "Attachments"
+      "attachments": "Attachments",
+      "testSends": "Test sends"
     },
     "mailAttachments": {
       "documentsTitle": "Documents",
