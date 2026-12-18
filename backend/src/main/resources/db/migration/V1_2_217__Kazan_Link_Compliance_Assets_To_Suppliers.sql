@@ -1,5 +1,5 @@
 -- Oba Database Schema - Kazan Link Compliance Assets To Suppliers
--- V1_2_216__Kazan_Link_Compliance_Assets_To_Suppliers.sql
+-- V1_2_217__Kazan_Link_Compliance_Assets_To_Suppliers.sql
 --
 -- ISO/IEC 27001:2022 A.5.19 to A.5.22 ask for a list of the suppliers and the services
 -- they provide. Otak already keeps the suppliers of an organization as relations of type

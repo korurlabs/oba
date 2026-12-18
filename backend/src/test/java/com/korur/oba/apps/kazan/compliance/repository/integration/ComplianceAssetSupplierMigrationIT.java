@@ -27,7 +27,7 @@ import com.korur.oba.support.ScratchDatabases;
 
 /**
  * Purpose:
- * Proves V1_2_216 on a scratch database: an asset stores the supplier it names, deleting the supplier in Otak clears
+ * Proves V1_2_217 on a scratch database: an asset stores the supplier it names, deleting the supplier in Otak clears
  * only the link and keeps the asset, a relation of another organization cannot be linked, and the supplier index
  * exists.
  *
@@ -41,11 +41,11 @@ import com.korur.oba.support.ScratchDatabases;
  * @since 2026-12-19
  * @updated 2026-12-19
  */
-@DisplayName("V1_2_216 compliance asset supplier link")
+@DisplayName("V1_2_217 compliance asset supplier link")
 class ComplianceAssetSupplierMigrationIT extends ObaIntegrationTest {
 
     // The migration under test.
-    private static final String AFTER = "1.2.216";
+    private static final String AFTER = "1.2.217";
 
     // The template database at AFTER, copied for every test.
     private static ScratchDatabases databases;
