@@ -111,7 +111,7 @@ public class OutreachController {
                     + "member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Relation not found or of another organization "
                     + "(OTK_NOT_001)"),
-            @ApiResponse(responseCode = "422", description = "Invalid paging, relation, status or purpose (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "422", description = "Invalid paging, relation or status (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<OutreachListResponse>>> listOutreaches(
