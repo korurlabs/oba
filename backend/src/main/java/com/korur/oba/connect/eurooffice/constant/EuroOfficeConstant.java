@@ -4,8 +4,8 @@ package com.korur.oba.connect.eurooffice.constant;
 import java.time.Duration;
 
 /**
- * Settings of the Euro Office editor protocol: the property prefix, the token rules and the default file
- * size limit.
+ * Settings of the Euro Office editor protocol: the property prefix, the token rules, the only path an
+ * edited file is fetched from, and the timeouts of that fetch.
  * Kept final with a private constructor to prevent instantiation or extension.
  */
 public final class EuroOfficeConstant {
@@ -25,5 +25,17 @@ public final class EuroOfficeConstant {
     // The editor server's and Oba's clocks may differ a little; an expiry is read with this tolerance.
     public static final Duration CLOCK_SKEW = Duration.ofMinutes(1);
 
+    // The editor server serves an edited file under this path, signed in its query; nothing else is fetched.
+    public static final String EDITED_FILE_PATH_PREFIX = "/cache/files/";
+    public static final String PATH_PARENT_SEGMENT = "..";
+    public static final String PATH_SEPARATOR = "/";
+
     public static final long DEFAULT_MAX_FILE_BYTES = 100L * 1024 * 1024;
+    public static final int COPY_BUFFER_BYTES = 8192;
+    public static final String TEMP_FILE_PREFIX = "euro-office-";
+    public static final String TEMP_FILE_SUFFIX = ".edited";
+
+    public static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
+    // A file of up to 100 MiB inside the cluster; the timeout bounds each read, not the whole transfer.
+    public static final Duration READ_TIMEOUT = Duration.ofSeconds(60);
 }

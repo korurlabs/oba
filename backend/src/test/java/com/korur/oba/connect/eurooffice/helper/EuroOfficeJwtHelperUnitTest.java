@@ -70,6 +70,35 @@ class EuroOfficeJwtHelperUnitTest {
                     .isInstanceOf(InternalServerErrorException.class)
                     .hasFieldOrPropertyWithValue("errorCode", "EUO_INT_001");
         }
+
+        @Test
+        @DisplayName("A secret with surrounding whitespace signs with every byte, as the editor server does")
+        void secretWithSurroundingWhitespace_signsWithTheExactBytes() throws Exception {
+            // Arrange: the configured secret carries a leading space and a trailing newline.
+            String secretAsConfigured = " " + SECRET + "\n";
+            properties.setJwtSecret(secretAsConfigured);
+
+            // Act: sign a config.
+            SignedJWT signedToken = SignedJWT.parse(helper.sign(Map.of("key", "value")));
+
+            // Assert: only the secret exactly as configured verifies it, not its trimmed form.
+            assertThat(signedToken.verify(new MACVerifier(secretAsConfigured.getBytes(StandardCharsets.UTF_8)))).isTrue();
+            assertThat(signedToken.verify(new MACVerifier(SECRET.getBytes(StandardCharsets.UTF_8)))).isFalse();
+        }
+
+        @Test
+        @DisplayName("The 32-byte minimum counts the secret as configured, whitespace included")
+        void secretOfThirtyTwoBytesWithWhitespace_isLongEnough() throws Exception {
+            // Arrange: 31 bytes of text and one trailing space.
+            String secretAsConfigured = "x".repeat(31) + " ";
+            properties.setJwtSecret(secretAsConfigured);
+
+            // Act: sign a config.
+            SignedJWT signedToken = SignedJWT.parse(helper.sign(Map.of("key", "value")));
+
+            // Assert: the editor is on and the full 32 bytes sign the token.
+            assertThat(signedToken.verify(new MACVerifier(secretAsConfigured.getBytes(StandardCharsets.UTF_8)))).isTrue();
+        }
     }
 
     @Nested
@@ -97,6 +126,29 @@ class EuroOfficeJwtHelperUnitTest {
 
             // Act and Assert: no claims come back.
             assertThat(helper.readVerifiedClaims(token)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A token signed with the trimmed form of a secret configured with whitespace is not trusted")
+        void tokenSignedWithTrimmedSecret_isRefused() throws Exception {
+            // Arrange: the configured secret ends in a newline; the token is signed without it.
+            properties.setJwtSecret(SECRET + "\n");
+            String token = aToken(JWSAlgorithm.HS256, SECRET, NOW.plusSeconds(60));
+
+            // Act and Assert: no claims come back.
+            assertThat(helper.readVerifiedClaims(token)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A token signed with a secret exactly as configured, whitespace included, gives its claims")
+        void tokenSignedWithSecretAsConfigured_givesTheClaims() throws Exception {
+            // Arrange: both sides use the secret with its trailing newline.
+            String secretAsConfigured = SECRET + "\n";
+            properties.setJwtSecret(secretAsConfigured);
+            String token = aToken(JWSAlgorithm.HS256, secretAsConfigured, NOW.plusSeconds(60));
+
+            // Act and Assert: the claims come back.
+            assertThat(helper.readVerifiedClaims(token)).isPresent();
         }
 
         @Test
