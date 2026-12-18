@@ -16,6 +16,10 @@ import java.util.Map;
  * served, and the editor config signed as a whole with its token inside. The config is the
  * editor's own protocol, so it stays a map and is passed to the editor unchanged.
  *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-19
+ * @updated 2026-12-19
  * @param documentServerUrl the public address of the editor, without a trailing slash
  * @param config            the editor config, its signature in the key token
  */

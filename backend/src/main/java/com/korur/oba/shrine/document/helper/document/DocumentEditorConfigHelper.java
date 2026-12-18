@@ -70,7 +70,28 @@ public class DocumentEditorConfigHelper {
      * @return the extension without its dot, or an empty string without a file name or extension
      */
     public String findFileType(Document document) {
-        String fileName = document.getFileName();
+        loggingService.debug(LOG_PREFIX, LogLayer.HELPER, FINDING_FILE_TYPE, document.getId());
+
+        // The editor names a file type by the lower-case extension of the file name
+        String fileType = findExtension(document.getFileName());
+
+        loggingService.debug(LOG_PREFIX, LogLayer.HELPER, FILE_TYPE_FOUND, document.getId(), fileType);
+        return fileType;
+    }
+
+    /**
+     * Purpose:
+     * Reads the lower-case extension of a file name, without its dot.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param fileName the file name, possibly missing
+     * @return the extension, or an empty string without a file name or extension
+     */
+    private String findExtension(String fileName) {
+        // A document without a file or without an extension has no type the editor knows
         if (fileName == null || !fileName.contains(EXTENSION_SEPARATOR)) {
             return "";
         }
@@ -143,6 +164,7 @@ public class DocumentEditorConfigHelper {
      */
     private String findDocumentKey(String fileBlobUrl) {
         String blobName = fileBlobUrl.substring(fileBlobUrl.lastIndexOf(PATH_SEPARATOR) + 1);
+        // A blob stored without an extension is its own key
         if (!blobName.contains(EXTENSION_SEPARATOR)) {
             return blobName;
         }
@@ -162,6 +184,7 @@ public class DocumentEditorConfigHelper {
      */
     private String withoutTrailingSlash(String address) {
         String trimmed = address.trim();
+        // An address configured with several trailing slashes loses all of them
         while (trimmed.endsWith(PATH_SEPARATOR)) {
             trimmed = trimmed.substring(0, trimmed.length() - 1);
         }
@@ -238,16 +261,20 @@ public class DocumentEditorConfigHelper {
      */
     private String findDisplayName(User user) {
         UserProfile profile = user.getProfile();
+        // A user without a profile is known to co-editors by email
         if (profile == null) {
             return user.getEmail();
         }
         String name = "";
+        // The first name opens the display name when the user gave one
         if (profile.getFirstName() != null) {
             name = profile.getFirstName().trim();
         }
+        // The last name follows the first, or stands alone without one
         if (profile.getLastName() != null) {
             name = (name + DocumentConstant.NAME_SEPARATOR + profile.getLastName().trim()).trim();
         }
+        // A profile without any name falls back to the email
         if (name.isEmpty()) {
             return user.getEmail();
         }
@@ -268,9 +295,11 @@ public class DocumentEditorConfigHelper {
      */
     private String findEditorLanguage(User user) {
         UserProfile profile = user.getProfile();
+        // A user who chose no language gets the editor in English
         if (profile == null || profile.getUserPreferredLanguage() == null) {
             return LANGUAGE_ENGLISH;
         }
+        // Dutch and Turkish match Otak's translations; any other language falls back to English
         switch (profile.getUserPreferredLanguage()) {
             case DUTCH:
                 return LANGUAGE_DUTCH;
