@@ -14,9 +14,9 @@ import (
 const (
 	policiesURL = "/kazan/compliance/policies"
 	idKPOL07    = "p0000000-0000-4000-8000-000000000107"
-	kpol07Row   = `{"id":"` + idKPOL07 + `","key":"KPOL-07","number":7,"title":"Access control policy","ownerRole":"CISO",` +
+	kpol07Row   = `{"id":"` + idKPOL07 + `","key":"KPOL-07","number":7,"title":"Access control policy",` + ownerJSON +
 		`"updatedById":null,"updatedByFirstName":null,"updatedByLastName":null,"createdAt":"2026-12-08T08:00:00Z","updatedAt":"2026-12-08T08:00:00Z"}`
-	kpol07JSON = `{"id":"` + idKPOL07 + `","key":"KPOL-07","number":7,"title":"Access control policy","ownerRole":"CISO",` +
+	kpol07JSON = `{"id":"` + idKPOL07 + `","key":"KPOL-07","number":7,"title":"Access control policy",` + ownerJSON +
 		`"body":"## Purpose\n\nOnly who needs it gets in.","controls":[{"id":"` + idMFA + `","key":"KCTL-01","name":"MFA enforced","outcome":"PASS"}],` +
 		`"controlIds":["` + idMFA + `"],"createdById":null,"createdByFirstName":null,"createdByLastName":null,` +
 		`"updatedById":null,"updatedByFirstName":null,"updatedByLastName":null,"createdAt":"2026-12-08T08:00:00Z",` +
@@ -33,21 +33,22 @@ func servePolicy(api interface {
 
 func TestPolicyListSendsFiltersAndPrintsTheRegister(t *testing.T) {
 	api := newAPI(t)
+	api.Respond("GET "+membersURL, http.StatusOK, membersJSON)
 	api.Handle("GET "+policiesURL, func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		if q.Get("controlId") != idMFA || q.Get("ownerRole") != "CISO" ||
+		if q.Get("controlId") != idMFA || q.Get("ownerId") != idOwner ||
 			q.Get("search") != "access" || q.Get("sortBy") != "title" || q.Get("sortDirection") != "ASC" || q.Has("status") {
 			t.Errorf("query = %s", r.URL.RawQuery)
 		}
 		_, _ = w.Write([]byte(data(kpol07Row)))
 	})
-	out, _, err := runCLI(t, "", "kazan", "compliance", "policy", "list", "--search", "access", "--owner", "CISO",
+	out, _, err := runCLI(t, "", "kazan", "compliance", "policy", "list", "--search", "access", "--owner", "CISO@example.com",
 		"--control", "KCTL-01", "--sort-by", "title", "--sort-dir", "asc")
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "KEY      OWNER  TITLE\n" +
-		"KPOL-07  CISO   Access control policy\n"
+	want := "KEY      OWNER          TITLE\n" +
+		"KPOL-07  Merthan Tukus  Access control policy\n"
 	if out != want {
 		t.Errorf("out =\n%s", out)
 	}
@@ -77,7 +78,7 @@ func TestPolicyGetResolvesTheExactKeyAndPrintsTheText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range []string{"Key:          KPOL-07\n", "Owner:        CISO\n",
+	for _, s := range []string{"Key:          KPOL-07\n", "Owner:        Merthan Tukus\n", "Position:     CISO\n",
 		"  KCTL-01  PASS  MFA enforced\n", "## Purpose\n\nOnly who needs it gets in.\n"} {
 		if !strings.Contains(out, s) {
 			t.Errorf("out lacks %q:\n%s", s, out)
@@ -133,7 +134,7 @@ func TestPolicyGetRefusesABareNumberAndAmbiguousKeys(t *testing.T) {
 func TestPolicyCreateSendsStdinUnchanged(t *testing.T) {
 	api := newWriteAPI(t)
 	api.Respond("POST "+policiesURL, http.StatusCreated, one(kpol07JSON))
-	in := `{"title":"Access control policy","ownerRole":"CISO","body":"Text","controlIds":[]}`
+	in := `{"title":"Access control policy","ownerId":"` + idOwner + `","body":"Text","controlIds":[]}`
 	out, _, err := runCLI(t, in, "kazan", "compliance", "policy", "create")
 	if err != nil || out != `Created policy KPOL-07 "Access control policy" (`+idKPOL07+")\n" {
 		t.Fatalf("out %q err %v", out, err)
@@ -150,13 +151,13 @@ func TestPolicyCreateTakesTheBodyFileAndControlFlags(t *testing.T) {
 	api := newWriteAPI(t)
 	api.Respond("POST "+policiesURL, http.StatusCreated, one(kpol07JSON))
 	path := writeFile(t, "policy.md", "## Purpose\n\n\"Quoted\" text.\n")
-	in := `{"title": "Access control policy", "ownerRole": "CISO", "body": "old", "controlIds": []}`
+	in := `{"title": "Access control policy", "ownerId": "` + idOwner + `", "body": "old", "controlIds": []}`
 	if _, _, err := runCLI(t, in, "kazan", "compliance", "policy", "create", "--body-file", path,
 		"--control", "KCTL-01,kctl-01,Backups tested"); err != nil {
 		t.Fatal(err)
 	}
 	want := `{"body":"## Purpose\n\n\"Quoted\" text.\n","controlIds":["` + idMFA + `","` + idBackup + `"],` +
-		`"ownerRole":"CISO","title":"Access control policy"}`
+		`"ownerId":"` + idOwner + `","title":"Access control policy"}`
 	if body := api.Request("POST " + policiesURL).Body; body != want {
 		t.Errorf("body = %s", body)
 	}
@@ -173,12 +174,12 @@ func TestPolicyUpdatePartialKeepsTheTextAndControls(t *testing.T) {
 	api := newWriteAPI(t)
 	servePolicy(api)
 	api.Respond("PUT "+kpol07Route, http.StatusOK, one(kpol07JSON))
-	out, _, err := runCLI(t, `{"version": 3, "ownerRole": "ISO"}`, "kazan", "compliance", "policy", "update", "KPOL-07")
+	out, _, err := runCLI(t, `{"version": 3, "title": "Access policy"}`, "kazan", "compliance", "policy", "update", "KPOL-07")
 	if err != nil || out != `Updated policy KPOL-07 "Access control policy" (`+idKPOL07+")\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
-	want := `{"body":"## Purpose\n\nOnly who needs it gets in.","controlIds":["` + idMFA + `"],"ownerRole":"ISO",` +
-		`"title":"Access control policy","version":3}`
+	want := `{"body":"## Purpose\n\nOnly who needs it gets in.","controlIds":["` + idMFA + `"],"ownerId":"` + idOwner + `",` +
+		`"title":"Access policy","version":3}`
 	if body := api.Request("PUT " + kpol07Route).Body; body != want {
 		t.Errorf("body = %s", body)
 	}
@@ -202,7 +203,7 @@ func TestPolicyUpdateBodyFileAndControlWithOnlyTheVersion(t *testing.T) {
 func TestPolicyUpdateEqualValuesSendsNoPut(t *testing.T) {
 	api := newWriteAPI(t)
 	servePolicy(api)
-	out, _, err := runCLI(t, `{"version": 3, "ownerRole": "CISO", "controlIds": ["`+idMFA+`"]}`, "kazan", "compliance",
+	out, _, err := runCLI(t, `{"version": 3, "ownerId": "`+idOwner+`", "controlIds": ["`+idMFA+`"]}`, "kazan", "compliance",
 		"policy", "update", "KPOL-07")
 	if err != nil || out != `Nothing to update: policy KPOL-07 "Access control policy" (`+idKPOL07+") already has these values.\n" {
 		t.Fatalf("out %q err %v", out, err)
@@ -244,7 +245,7 @@ func TestPolicyDeleteResolvesExactlyThenDeletes(t *testing.T) {
 // The policy pages have no fixed place in Kalkan, so the import refuses to guess one.
 func TestPolicyImportWithoutFromIsAUsageError(t *testing.T) {
 	api := newAPI(t)
-	_, _, err := runCLI(t, "", "kazan", "compliance", "policy", "import", "--dry-run")
+	_, _, err := runCLI(t, "", "kazan", "compliance", "policy", "import", "--owner", idOwner, "--dry-run")
 	if err == nil || !strings.Contains(err.Error(), `required flag(s) "from" not set`) {
 		t.Fatalf("err = %v", err)
 	}
@@ -256,7 +257,8 @@ func TestPolicyImportWithoutFromIsAUsageError(t *testing.T) {
 func TestPolicyImportReadsBelowTheFromPage(t *testing.T) {
 	api := newAPI(t)
 	api.Respond("GET /kalkan/pages", http.StatusOK, `{"data":[]}`)
-	_, _, err := runCLI(t, "", "kazan", "compliance", "policy", "import", "--from", "/isms/policies/", "--dry-run")
+	_, _, err := runCLI(t, "", "kazan", "compliance", "policy", "import", "--from", "/isms/policies/", "--owner", idOwner,
+		"--dry-run")
 	if client.ExitCode(err) != 2 || !strings.Contains(err.Error(), "No Kalkan page at isms/policies") {
 		t.Fatalf("err = %v, exit %d", err, client.ExitCode(err))
 	}
@@ -264,10 +266,39 @@ func TestPolicyImportReadsBelowTheFromPage(t *testing.T) {
 
 func TestPolicyImportBadFromPathFailsBeforeAnyCall(t *testing.T) {
 	api := newAPI(t)
-	if _, _, err := runCLI(t, "", "kazan", "compliance", "policy", "import", "--from", "a//b", "--dry-run"); err == nil {
+	if _, _, err := runCLI(t, "", "kazan", "compliance", "policy", "import", "--from", "a//b", "--owner", idOwner,
+		"--dry-run"); err == nil {
 		t.Fatal("no error")
 	}
 	if calls := api.Calls(); len(calls) != 0 {
+		t.Errorf("calls = %v", calls)
+	}
+}
+
+// Without --owner the import is a usage error and nothing is read: every created policy needs an
+// owner, and the import names none on its own.
+func TestPolicyImportWithoutOwnerIsAUsageError(t *testing.T) {
+	api := newAPI(t)
+	_, _, err := runCLI(t, "", "kazan", "compliance", "policy", "import", "--from", "isms/policies", "--dry-run")
+	if err == nil || !strings.Contains(err.Error(), `required flag(s) "owner" not set`) {
+		t.Fatalf("err = %v", err)
+	}
+	if calls := api.Calls(); len(calls) != 0 {
+		t.Errorf("calls = %v", calls)
+	}
+}
+
+// An owner e-mail no member has stops the import after the member read, before any Kalkan page is
+// read or any policy written.
+func TestPolicyImportUnknownOwnerReadsNoPage(t *testing.T) {
+	api := newAPI(t)
+	api.Respond("GET "+membersURL, http.StatusOK, membersJSON)
+	_, _, err := runCLI(t, "", "kazan", "compliance", "policy", "import", "--from", "isms/policies",
+		"--owner", "nobody@example.com", "--dry-run")
+	if client.ExitCode(err) != 2 || !strings.Contains(err.Error(), `--owner: no member of the organization matches "nobody@example.com"`) {
+		t.Fatalf("err = %v, exit %d", err, client.ExitCode(err))
+	}
+	if calls := api.Calls(); len(calls) != 1 || calls[0] != "GET "+membersURL {
 		t.Errorf("calls = %v", calls)
 	}
 }

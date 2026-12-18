@@ -171,9 +171,9 @@ func (f RiskFilter) Query(c *client.Client) (client.ComplianceListQuery, error) 
 	return q, nil
 }
 
-// ResolveOwner resolves ref, the e-mail or the user id of a risk's or an asset's owner, to the
-// user id: an id is used as it is, an e-mail is matched, case ignored, against the organization's
-// members, read out of --json. flag names the input in the error.
+// ResolveOwner resolves ref, the e-mail or the user id of the owner of a risk, an asset or a
+// policy, to the user id: an id is used as it is, an e-mail is matched, case ignored, against the
+// organization's members, read out of --json. flag names the input in the error.
 func ResolveOwner(c *client.Client, flag, ref string) (string, error) {
 	ids, err := organization.ResolveMemberIDs(c, []string{ref})
 	if err != nil {

@@ -37,7 +37,6 @@ var (
 // The limits of the asset, risk and evidence fields, checked before any call.
 const (
 	maxTitleLength            = 255
-	maxOwnerRoleLength        = 100
 	maxCategoryLength         = 100
 	maxMarkdownLength         = 20000
 	maxReasonLength           = 2000

@@ -22,7 +22,7 @@ func newPolicyCmd() *cobra.Command {
 		Use:   "policy",
 		Short: "List, read, create, change, delete and import the policies of the register",
 		Long: "A policy is a text the organization commits to: its key (such as KPOL-07, handed out by the API), " +
-			"title, owner (a role), text in Markdown and the controls it covers. A policy that exists is in " +
+			"title, owner (a member of the organization, shown with the positions set for that member), text in Markdown and the controls it covers. A policy that exists is in " +
 			"force; one entered by mistake or no longer in force is deleted.\n\n" + policyRefHelp,
 	}
 	cmd.AddCommand(newPolicyListCmd(), newPolicyGetCmd(), newPolicyCreateCmd(), newPolicyUpdateCmd(),
@@ -37,10 +37,10 @@ func newPolicyListCmd() *cobra.Command {
 		Short: "List the policies",
 		Long: "Lists the policies without their text, by key unless --sort-by is given. The filters combine: " +
 			"--search matches part of the key or the title; --key the one policy with exactly that key; --owner " +
-			"a role exactly, case ignored; --control the policies that cover that control, resolved exactly " +
+			"the policies owned by that member, by e-mail (case ignored) or user id; --control the policies that cover that control, resolved exactly " +
 			"first. --sort-by takes " + strings.Join(compliance.PolicySortFields, ", ") +
 			"; --sort-dir is ASC or DESC.\n\n" +
-			"  oba kazan compliance policy list --owner CISO\n" +
+			"  oba kazan compliance policy list --owner ciso@example.com\n" +
 			"  oba kazan compliance policy list --control KCTL-82 --json",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -65,7 +65,7 @@ func newPolicyListCmd() *cobra.Command {
 	fl := cmd.Flags()
 	fl.StringVar(&f.Search, "search", "", "list the policies whose key or title contains this text, case ignored")
 	fl.StringVar(&f.Key, "key", "", "list the policy with exactly this key, such as KPOL-07, case ignored")
-	fl.StringVar(&f.Owner, "owner", "", "filter by owning role, exactly, case ignored")
+	fl.StringVar(&f.Owner, "owner", "", "list the policies owned by this member, by e-mail or user id")
 	fl.StringVar(&f.Control, "control", "", "list the policies that cover this control, such as KCTL-82")
 	fl.StringVar(&f.SortBy, "sort-by", "", "sort field: "+strings.Join(compliance.PolicySortFields, ", "))
 	fl.StringVar(&f.SortDir, "sort-dir", "", "sort direction: ASC or DESC")
@@ -76,7 +76,7 @@ func newPolicyGetCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "get <key|id>",
 		Short: "Show a policy with its text and controls",
-		Long: "Shows every field of a policy, its controls and its text. A key no policy has exits 2.\n\n" +
+		Long: "Shows every field of a policy, its owner's name and positions, its controls and its text. A key no policy has exits 2.\n\n" +
 			policyRefHelp + "\n\n" +
 			"  oba kazan compliance policy get KPOL-07\n" +
 			"  oba kazan compliance policy get KPOL-07 --json",
@@ -109,38 +109,43 @@ names a control by its key, id or exact name and may be repeated; the controls a
 exactly and their ids replace any controlIds in the object, which otherwise holds the control ids
 ([] for none). Only an owner or admin may create one.
 
+A policy needs an owner, a member of the organization. --owner names the member by e-mail (case
+ignored) or user id; the user id replaces any ownerId in the object, which otherwise holds the
+owner's user id. An e-mail no member has is refused before anything is written.
+
 Agents and scripts pass the object as a quoted heredoc: stdin does not show in 'ps', and the
 quoted 'EOF' stops the shell from expanding $ and backticks inside it:
 
-  oba kazan compliance policy create --body-file access-control.md --control KCTL-82 <<'EOF'
-  {"title": "Access control policy", "ownerRole": "CISO", "controlIds": []}
+  oba kazan compliance policy create --owner ciso@example.com --body-file access-control.md --control KCTL-82 <<'EOF'
+  {"title": "Access control policy", "controlIds": []}
   EOF
 
 People typing by hand write the object to a file and redirect it, because a heredoc typed at
 the prompt lands in the shell history:
 
-  oba kazan compliance policy create --body-file access-control.md < policy.json`
+  oba kazan compliance policy create --owner ciso@example.com --body-file access-control.md < policy.json`
 
 func newPolicyCreateCmd() *cobra.Command {
-	var bodyFile string
+	var bodyFile, owner string
 	var controls []string
 	cmd := &cobra.Command{
-		Use:   "create [--body-file text.md] [--control KCTL-82]...",
+		Use:   "create [--owner <email|user-id>] [--body-file text.md] [--control KCTL-82]...",
 		Short: "Create a policy from one JSON object on stdin",
 		Long:  policyCreateHelp,
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runPolicyCreate(cmd, bodyFile, controls)
+			return runPolicyCreate(cmd, bodyFile, owner, controls)
 		},
 	}
+	cmd.Flags().StringVar(&owner, "owner", "", "the policy's owner, by e-mail or user id; replaces ownerId")
 	cmd.Flags().StringVar(&bodyFile, "body-file", "", "Markdown file with the policy text; replaces body")
 	cmd.Flags().StringSliceVar(&controls, "control", nil, "control key, id or name, such as KCTL-82; repeat or separate with commas; replaces controlIds")
 	cmd.SetHelpFunc(fieldHelp(policyCreateHelp, compliance.PolicyCreateFields, true))
 	return cmd
 }
 
-func runPolicyCreate(cmd *cobra.Command, bodyFile string, controls []string) error {
-	extras, err := policyExtras(cmd, bodyFile, controls)
+func runPolicyCreate(cmd *cobra.Command, bodyFile, owner string, controls []string) error {
+	extras, err := policyExtras(cmd, bodyFile, owner, controls)
 	if err != nil {
 		return err
 	}
@@ -170,10 +175,16 @@ the policy since that read, nothing is written and the command says so; run get 
 edit. The command reads the policy, lays the keys over its current values and sends every field
 back, since the API replaces them all; the text is overwritten, with no history. The controls go
 back too, unless controlIds is given or --control names controls, which then replace them ([]
-unlinks all). --body-file reads the new text from a Markdown file; with --body-file or --control
-alone, pass only the version. When every key already has its value nothing is sent.
+unlinks all). The owner goes back too unless ownerId (a user id) is given or --owner names a
+member by e-mail or user id. --body-file reads the new text from a Markdown file; with
+--body-file, --control or --owner alone, pass only the version. When every key already has its
+value nothing is sent.
 
   oba kazan compliance policy update KPOL-07 --body-file access-control.md <<'EOF'
+  {"version": 3}
+  EOF
+
+  oba kazan compliance policy update KPOL-07 --owner ciso@example.com <<'EOF'
   {"version": 3}
   EOF
 
@@ -182,29 +193,30 @@ alone, pass only the version. When every key already has its value nothing is se
 ` + policyRefHelp
 
 func newPolicyUpdateCmd() *cobra.Command {
-	var bodyFile string
+	var bodyFile, owner string
 	var controls []string
 	cmd := &cobra.Command{
-		Use:   "update <key|id> [--body-file text.md] [--control KCTL-82]...",
+		Use:   "update <key|id> [--owner <email|user-id>] [--body-file text.md] [--control KCTL-82]...",
 		Short: "Change the given fields of a policy from one JSON object on stdin, with its version",
 		Long:  policyUpdateHelp,
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runPolicyUpdate(cmd, args[0], bodyFile, controls)
+			return runPolicyUpdate(cmd, args[0], bodyFile, owner, controls)
 		},
 	}
+	cmd.Flags().StringVar(&owner, "owner", "", "the policy's new owner, by e-mail or user id; replaces ownerId")
 	cmd.Flags().StringVar(&bodyFile, "body-file", "", "Markdown file with the new policy text; replaces body")
 	cmd.Flags().StringSliceVar(&controls, "control", nil, "control key, id or name, such as KCTL-82; repeat or separate with commas; replaces the controls")
 	cmd.SetHelpFunc(fieldHelp(policyUpdateHelp, compliance.PolicyUpdateFields, false))
 	return cmd
 }
 
-func runPolicyUpdate(cmd *cobra.Command, arg, bodyFile string, controls []string) error {
-	extras, err := policyExtras(cmd, bodyFile, controls)
+func runPolicyUpdate(cmd *cobra.Command, arg, bodyFile, owner string, controls []string) error {
+	extras, err := policyExtras(cmd, bodyFile, owner, controls)
 	if err != nil {
 		return err
 	}
-	given, err := readUpdateObject(cmd, extras.Body != nil || len(controls) > 0)
+	given, err := readUpdateObject(cmd, extras.Body != nil || len(controls) > 0 || strings.TrimSpace(owner) != "")
 	if err != nil {
 		return err
 	}
@@ -224,8 +236,8 @@ func runPolicyUpdate(cmd *cobra.Command, arg, bodyFile string, controls []string
 }
 
 // policyExtras reads the body file, when one is named, before any call.
-func policyExtras(cmd *cobra.Command, bodyFile string, controls []string) (compliance.PolicyExtras, error) {
-	extras := compliance.PolicyExtras{Controls: controls}
+func policyExtras(cmd *cobra.Command, bodyFile, owner string, controls []string) (compliance.PolicyExtras, error) {
+	extras := compliance.PolicyExtras{Controls: controls, Owner: owner}
 	if !cmd.Flags().Changed("body-file") {
 		return extras, nil
 	}
@@ -276,13 +288,13 @@ func newPolicyDeleteCmd() *cobra.Command {
 
 func newPolicyImportCmd() *cobra.Command {
 	var dryRun, yes, deleteKalkan bool
-	var from string
+	var from, owner string
 	cmd := &cobra.Command{
-		Use:   "import --from <path>",
+		Use:   "import --from <path> --owner <email|user-id>",
 		Short: "Create policies from the Kalkan policy pages",
 		Long: "Reads every Kalkan page directly below the page at --from, such as isms/policies, whose slug is a POL key, " +
 			"such as POL-09, with its English title and text, and creates the policy KPOL-09 (with the organization's " +
-			"policy key prefix, which 'oba ulak settings' sets): the title without its POL key, the owner CISO and the English text as " +
+			"policy key prefix, which 'oba ulak settings' sets): the title without its POL key, the member --owner names (by e-mail, case ignored, or user id, resolved before any page is read) as owner and the English text as " +
 			"the body, with no controls. Policies are created like any other. A page without an English title and text refuses the whole run, before any write, " +
 			"also in a dry run.\n\n" +
 			"A page whose key a policy with the same title (trimmed, case ignored) has is unchanged, so a second run " +
@@ -297,8 +309,8 @@ func newPolicyImportCmd() *cobra.Command {
 			"The import prints the plan; --dry-run changes nothing. On a terminal it asks first, unless --yes is " +
 			"given; without a terminal, or with --json, it writes only with --yes. With --json it prints the counts, " +
 			"the plan and the referring pages.\n\n" +
-			"  oba kazan compliance policy import --from isms/policies --dry-run\n" +
-			"  oba kazan compliance policy import --from isms/policies --delete-kalkan --yes",
+			"  oba kazan compliance policy import --from isms/policies --owner ciso@example.com --dry-run\n" +
+			"  oba kazan compliance policy import --from isms/policies --owner ciso@example.com --delete-kalkan --yes",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			fromPath, err := client.NormalizeKalkanPagePath(from)
@@ -306,6 +318,10 @@ func newPolicyImportCmd() *cobra.Command {
 				return err
 			}
 			c, err := session.OrganizationClient()
+			if err != nil {
+				return err
+			}
+			ownerID, err := compliance.ResolveOwner(c, "--owner", owner)
 			if err != nil {
 				return err
 			}
@@ -322,7 +338,7 @@ func newPolicyImportCmd() *cobra.Command {
 				writes:       plan.Writes(),
 				print:        func() { compliance.PrintPolicyImportPlan(cmd.OutOrStdout(), plan) },
 				report:       func(dryRun bool, applied int) any { return plan.Report(dryRun, applied) },
-				apply:        func() (int, error) { return compliance.ApplyPolicyImport(c, plan) },
+				apply:        func() (int, error) { return compliance.ApplyPolicyImport(c, plan, ownerID) },
 				printApplied: func() { compliance.PrintPolicyImportResult(cmd.OutOrStdout(), plan) },
 			}, dryRun, yes)
 		},
@@ -332,6 +348,8 @@ func newPolicyImportCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&deleteKalkan, "delete-kalkan", false,
 		"after every create succeeded, move the imported Kalkan pages to the Kalkan trash")
 	cmd.Flags().StringVar(&from, "from", "", "the path of the Kalkan page the policy pages sit directly below (required)")
+	cmd.Flags().StringVar(&owner, "owner", "", "the owner of every created policy, by e-mail or user id (required)")
 	_ = cmd.MarkFlagRequired("from")
+	_ = cmd.MarkFlagRequired("owner")
 	return cmd
 }

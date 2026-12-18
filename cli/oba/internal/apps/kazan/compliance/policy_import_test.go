@@ -48,10 +48,13 @@ func kalkanPageJSON(id, path string, translations ...[3]string) string {
 		`"translations":[` + strings.Join(trs, ",") + `]}}`
 }
 
+// importOwnerID is the user id of the member the import names as owner of every created policy.
+const importOwnerID = "0e1f0000-0000-4000-8000-000000000001"
+
 func policyRowJSON(id, key string, number int, title string) string {
 	t, _ := json.Marshal(title)
 	return `{"id":"` + id + `","key":"` + key + `","number":` + strconv.Itoa(number) + `,"title":` + string(t) +
-		`,"ownerRole":"CISO"}`
+		`,"owner":{"id":"` + importOwnerID + `","firstName":"Ada","lastName":"Lovelace"},"ownerPositions":["CISO"]}`
 }
 
 // newPolicyImportAPI serves the Kalkan tree with English POL-01 and POL-02, the key prefixes and the
@@ -348,7 +351,7 @@ func TestApplyPolicyImportCreatesThenDeletes(t *testing.T) {
 	})
 	api.Respond("DELETE "+kalkanPagesURL+"/p1", http.StatusOK, `{"data":null}`)
 	api.Respond("DELETE "+kalkanPagesURL+"/p2", http.StatusOK, `{"data":null}`)
-	applied, err := ApplyPolicyImport(c, plan)
+	applied, err := ApplyPolicyImport(c, plan, importOwnerID)
 	if err != nil || applied != 4 {
 		t.Fatalf("applied %d, err %v", applied, err)
 	}
@@ -361,7 +364,7 @@ func TestApplyPolicyImportCreatesThenDeletes(t *testing.T) {
 	if err := json.Unmarshal([]byte(api.Request("POST "+policiesURL).Body), &body); err != nil {
 		t.Fatal(err)
 	}
-	wantBody := map[string]any{"title": "Information security policy", "ownerRole": "CISO",
+	wantBody := map[string]any{"title": "Information security policy", "ownerId": importOwnerID,
 		"body": "We protect information.", "controlIds": []any{}}
 	if !reflect.DeepEqual(body, wantBody) {
 		t.Errorf("body = %v", body)
@@ -390,7 +393,7 @@ func TestApplyPolicyImportDeletesNothingAfterAFailedCreate(t *testing.T) {
 		created = true
 		clitest.WriteJSON(w, `{"data":`+policyRowJSON("n1", "KPOL-01", 1, "x")+`}`)
 	})
-	applied, err := ApplyPolicyImport(c, plan)
+	applied, err := ApplyPolicyImport(c, plan, importOwnerID)
 	if err == nil || applied != 1 || !strings.Contains(err.Error(), "policy of policies/POL-02") {
 		t.Fatalf("applied %d, err %v", applied, err)
 	}
@@ -408,7 +411,7 @@ func TestApplyPolicyImportStopsOnAnotherKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	api.Respond("POST "+policiesURL, http.StatusOK, `{"data":`+policyRowJSON("n5", "KPOL-05", 5, "x")+`}`)
-	applied, err := ApplyPolicyImport(c, plan)
+	applied, err := ApplyPolicyImport(c, plan, importOwnerID)
 	if err == nil || applied != 1 ||
 		!strings.Contains(err.Error(), "policies/POL-01 was created as KPOL-05, not KPOL-01 as planned") {
 		t.Fatalf("applied %d, err %v", applied, err)
@@ -428,7 +431,7 @@ func TestApplyPolicyImportWithoutDeleteKeepsKalkan(t *testing.T) {
 		t.Fatalf("writes = %d", plan.Writes())
 	}
 	api.Respond("POST "+policiesURL, http.StatusOK, `{"data":`+policyRowJSON("k2", "KPOL-02", 2, "x")+`}`)
-	applied, err := ApplyPolicyImport(c, plan)
+	applied, err := ApplyPolicyImport(c, plan, importOwnerID)
 	if err != nil || applied != 1 {
 		t.Fatalf("applied %d, err %v", applied, err)
 	}

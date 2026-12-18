@@ -55,7 +55,7 @@ func UpdateRisk(c *client.Client, fields []apidocs.Field, arg string, given map[
 	return updated, true, nil
 }
 
-// withStoredOwnerID is raw, the detail of a risk or an asset as read, with ownerId set to ownerID,
+// withStoredOwnerID is raw, the detail of a risk, an asset or a policy as read, with ownerId set to ownerID,
 // its owner's id: the detail names the owner as a user object, while the update request takes the
 // id, so an update that does not change the owner sends the stored one back. kind names the record
 // in errors.
