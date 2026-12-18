@@ -43,6 +43,7 @@ import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.enums.ResourceAccessAction;
 import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
+import com.korur.oba.shrine.document.dto.internal.DocumentEditorFileInternal;
 import com.korur.oba.shrine.document.dto.request.document.DocumentQueryRequest;
 import com.korur.oba.shrine.document.dto.response.document.DocumentEditorResponse;
 import com.korur.oba.shrine.document.entity.document.Document;
@@ -51,6 +52,7 @@ import com.korur.oba.shrine.document.enums.document.DocumentEditorMode;
 import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
 import com.korur.oba.shrine.document.enums.document.DocumentKind;
 import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
+import com.korur.oba.shrine.document.helper.common.DocumentFileStorage;
 import com.korur.oba.shrine.document.helper.document.DocumentAccessHelper;
 import com.korur.oba.shrine.document.helper.document.DocumentEditorConfigHelper;
 import com.korur.oba.shrine.document.mapper.document.DocumentMapperHelper;
@@ -100,6 +102,9 @@ class DocumentQueryServiceImplUnitTest {
     @Mock
     private DocumentEditorConfigHelper documentEditorConfigHelper;
 
+    @Mock
+    private DocumentFileStorage documentFileStorage;
+
     private final EuroOfficeProperties euroOfficeProperties = new EuroOfficeProperties();
 
     private DocumentQueryServiceImpl service;
@@ -124,7 +129,7 @@ class DocumentQueryServiceImplUnitTest {
                 resourceAccessQueryService, organizationAccessService, loggingService, new SortResolver(new LoggingService()),
                 documentFolderQueryService,
                 new DocumentAccessHelper(resourceAccessQueryService, organizationAccessService, loggingService),
-                documentEditorConfigHelper, euroOfficeProperties);
+                documentEditorConfigHelper, euroOfficeProperties, documentFileStorage);
         user = User.builder().build();
         user.setId(UUID.randomUUID());
     }
@@ -630,6 +635,75 @@ class DocumentQueryServiceImplUnitTest {
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainDocumentError.NOT_DOCUMENT_FOUND.getCode());
             verifyNoInteractions(organizationAccessService, documentEditorConfigHelper);
+        }
+    }
+
+    @Nested
+    @DisplayName("Read a document file for the editor server")
+    class ReadFileForEditor {
+
+        @Test
+        @DisplayName("The stored file of a Word document is served with its media type and no user access check")
+        void wordFile_returnsTheStoredBytesWithItsMediaType() {
+            // Arrange
+            Document document = storedFileDocument("Offer.docx", 3L);
+            when(documentEditorConfigHelper.findFileType(document)).thenReturn("docx");
+            byte[] stored = {1, 2, 3};
+            when(documentFileStorage.readFile(document.getFileBlobUrl())).thenReturn(stored);
+            String wordType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+            when(documentFileStorage.resolveContentType("Offer.docx")).thenReturn(wordType);
+
+            // Act
+            DocumentEditorFileInternal file = service.readFileForEditor(organizationId, document.getId());
+
+            // Assert
+            assertThat(file.content()).isSameAs(stored);
+            assertThat(file.contentType()).isEqualTo(wordType);
+            verifyNoInteractions(organizationAccessService, resourceAccessQueryService);
+        }
+
+        @Test
+        @DisplayName("A document of another organization answers as missing and no file is read")
+        void documentOfAnotherOrganization_throwsNotFoundAndReadsNothing() {
+            // Arrange
+            UUID documentId = UUID.randomUUID();
+            when(documentRepository.findByIdAndOrganizationId(documentId, organizationId)).thenReturn(Optional.empty());
+
+            // Act and assert
+            assertThatThrownBy(() -> service.readFileForEditor(organizationId, documentId))
+                    .isInstanceOf(NotFoundException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainDocumentError.NOT_DOCUMENT_FOUND.getCode());
+            verifyNoInteractions(documentFileStorage);
+        }
+
+        @Test
+        @DisplayName("A file the editor does not open is refused and not read")
+        void notEditableFile_throwsValidationAndReadsNothing() {
+            // Arrange
+            Document document = storedFileDocument("Contract.pdf", 1024L);
+            when(documentEditorConfigHelper.findFileType(document)).thenReturn("pdf");
+
+            // Act and assert
+            assertThatThrownBy(() -> service.readFileForEditor(organizationId, document.getId()))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainDocumentError.VAL_DOCUMENT_NOT_EDITABLE.getCode());
+            verifyNoInteractions(documentFileStorage);
+        }
+
+        @Test
+        @DisplayName("A file over the editor's size limit is refused and not read")
+        void fileOverTheLimit_throwsValidationAndReadsNothing() {
+            // Arrange
+            euroOfficeProperties.setMaxFileBytes(1024L);
+            Document document = storedFileDocument("Offer.docx", 1025L);
+            when(documentEditorConfigHelper.findFileType(document)).thenReturn("docx");
+
+            // Act and assert
+            assertThatThrownBy(() -> service.readFileForEditor(organizationId, document.getId()))
+                    .isInstanceOf(ValidationException.class);
+            verifyNoInteractions(documentFileStorage);
         }
     }
 }

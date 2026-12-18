@@ -24,6 +24,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.ResourceAccessAction;
 import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
+import com.korur.oba.shrine.document.dto.internal.DocumentEditorFileInternal;
 import com.korur.oba.shrine.document.dto.request.document.DocumentQueryRequest;
 import com.korur.oba.shrine.document.dto.response.document.DocumentDetailResponse;
 import com.korur.oba.shrine.document.dto.response.document.DocumentEditorResponse;
@@ -31,6 +32,7 @@ import com.korur.oba.shrine.document.dto.response.document.DocumentListResponse;
 import com.korur.oba.shrine.document.entity.document.Document;
 import com.korur.oba.shrine.document.enums.document.DocumentEditorMode;
 import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
+import com.korur.oba.shrine.document.helper.common.DocumentFileStorage;
 import com.korur.oba.shrine.document.helper.document.DocumentAccessHelper;
 import com.korur.oba.shrine.document.helper.document.DocumentEditorConfigHelper;
 import com.korur.oba.shrine.document.mapper.document.DocumentMapperHelper;
@@ -74,6 +76,7 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
     private final DocumentAccessHelper documentAccessHelper;
     private final DocumentEditorConfigHelper documentEditorConfigHelper;
     private final EuroOfficeProperties euroOfficeProperties;
+    private final DocumentFileStorage documentFileStorage;
 
     /**
      * Purpose:
@@ -152,6 +155,26 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
 
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, EDITOR_READ, documentId, mode);
         return response;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public DocumentEditorFileInternal readFileForEditor(UUID organizationId, UUID documentId) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, READING_EDITOR_FILE, documentId, organizationId);
+
+        // Only a document of the signed organization is served; another tenant's answers as missing
+        Document document = documentValidator.ensureDocumentExists(organizationId, documentId);
+        // Only a file the editor may open is served, as for its config
+        String fileType = documentEditorConfigHelper.findFileType(document);
+        documentValidator.ensureEditableInOffice(document, fileType, euroOfficeProperties.getMaxFileBytes());
+        // The stored bytes, with the media type of the file name the editor opens
+        byte[] content = documentFileStorage.readFile(document.getFileBlobUrl());
+        String contentType = documentFileStorage.resolveContentType(document.getFileName());
+
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, EDITOR_FILE_READ, documentId, content.length);
+        return new DocumentEditorFileInternal(contentType, content);
     }
 
     /**

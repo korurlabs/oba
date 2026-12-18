@@ -352,6 +352,29 @@ public class DocumentFileStorage {
     }
 
     /**
+     * Purpose:
+     * Reads the bytes of the stored file of a FILE document.
+     *
+     * Bigger picture:
+     * The Euro Office editor server downloads the file it opens through Oba, inside the cluster, because
+     * the container is private and the editor never gets a signed blob URL. Called by
+     * {@link com.korur.oba.shrine.document.service.document.impl.DocumentQueryServiceImpl#readFileForEditor}
+     * after the document was found within the organization of the signed request.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param url the unsigned URL of the file blob
+     * @return the bytes of the file
+     * @throws IntegrationErrorException {@link ExceptionDomainAzureError#UPS_AZURE_BLOB_DOWNLOAD} (AZR_UPS_002)
+     *         when the blob can not be read
+     */
+    public byte[] readFile(String url) {
+        return azureBlobStorageQueryService.downloadPrivateBlob(blobName(url));
+    }
+
+    /**
      * Reads a stored HTML blob as UTF-8 text. No content check runs: a signature's HTML was
      * filtered before it was stored.
      *

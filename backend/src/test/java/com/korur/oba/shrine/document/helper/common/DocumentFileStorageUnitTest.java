@@ -166,6 +166,25 @@ class DocumentFileStorageUnitTest {
     }
 
     @Nested
+    @DisplayName("Read the stored file of a FILE document")
+    class ReadFile {
+
+        @Test
+        @DisplayName("A stored file is downloaded from the private container by its blob name")
+        void storedFile_isDownloadedByItsLastUrlSegment() {
+            // Arrange
+            byte[] stored = {7, 8, 9};
+            when(azureBlobStorageQueryService.downloadPrivateBlob("offer.docx")).thenReturn(stored);
+
+            // Act
+            byte[] file = storage.readFile("https://blob/container/offer.docx");
+
+            // Assert
+            assertThat(file).isSameAs(stored);
+        }
+    }
+
+    @Nested
     class DeleteQuietly {
 
         @Test
