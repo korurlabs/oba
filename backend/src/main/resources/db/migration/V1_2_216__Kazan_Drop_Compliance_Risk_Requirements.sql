@@ -1,5 +1,5 @@
 -- Oba Database Schema - Kazan: Drop Compliance Risk Requirements
--- V1_2_215__Kazan_Drop_Compliance_Risk_Requirements.sql
+-- V1_2_216__Kazan_Drop_Compliance_Risk_Requirements.sql
 --
 -- Since V1_2_193 the requirements of a risk are derived from its controls
 -- (kazan.compliance_risk_controls joined to kazan.compliance_control_requirements), and no

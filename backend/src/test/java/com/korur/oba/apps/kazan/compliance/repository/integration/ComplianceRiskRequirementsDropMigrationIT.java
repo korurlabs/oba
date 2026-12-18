@@ -25,7 +25,7 @@ import com.korur.oba.support.ScratchDatabases;
 
 /**
  * Purpose:
- * Proves V1_2_215 on a scratch database: the schema is migrated to 1.2.213, a risk with a control and a link in the
+ * Proves V1_2_216 on a scratch database: the schema is migrated to 1.2.213, a risk with a control and a link in the
  * old requirements table is seeded, and the migration is applied. It checks that the table is gone, that the
  * requirements of the risk are still derived from its controls, and that a requirement only the old table pinned can
  * be deleted again.
@@ -41,14 +41,14 @@ import com.korur.oba.support.ScratchDatabases;
  * @since 2026-12-19
  * @updated 2026-12-19
  */
-@DisplayName("V1_2_215 drop of the risk requirements table")
+@DisplayName("V1_2_216 drop of the risk requirements table")
 class ComplianceRiskRequirementsDropMigrationIT extends ObaIntegrationTest {
 
     // The schema before the table is dropped.
     private static final String BEFORE = "1.2.213";
 
     // The migration under test.
-    private static final String AFTER = "1.2.215";
+    private static final String AFTER = "1.2.216";
 
     // The template database at BEFORE, copied for every test.
     private static ScratchDatabases databases;
