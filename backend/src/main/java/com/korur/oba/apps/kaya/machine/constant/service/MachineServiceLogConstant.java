@@ -22,6 +22,7 @@ public final class MachineServiceLogConstant {
     public static final String LISTING_MACHINES = "Listing machines of organization {} with {}";
     public static final String READING_MACHINE = "Reading machine {} of organization {}";
     public static final String MACHINE_NOT_FOUND = "Machine {} not found in organization {}";
+    public static final String SESSION_COUNT_HIDDEN = "Left out the session count of machine {}: its user's sessions are not the reader's to read";
     public static final String MACHINE_USER_NOT_ACTIVE = "Refused: the agent of machine {} of organization {} is not active";
     public static final String MACHINE_MEMBERSHIP_NOT_ACTIVE = "Refused: the agent of machine {} has no active membership of organization {}";
 

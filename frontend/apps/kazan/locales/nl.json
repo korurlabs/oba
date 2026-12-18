@@ -1687,12 +1687,20 @@
       "instructions": "Instructies",
       "command": "Opdracht",
       "commandHint": "Optioneel. De shellopdracht die de agent voor deze stap uitvoert.",
-      "expectedOutcome": "Verwacht resultaat"
+      "expectedOutcome": "Verwacht resultaat",
+      "controls": "Controls",
+      "controlsHint": "Optioneel. De controls die dit runbook uitvoert.",
+      "controlsPlaceholder": "Kies controls",
+      "assets": "Assets",
+      "assetsHint": "Optioneel. De actieve inventarisassets waarop dit runbook werkt.",
+      "assetsPlaceholder": "Zoek assets"
     },
     "detail": {
       "updatedAt": "Bijgewerkt",
       "updatedBy": "Bijgewerkt door",
-      "noDescription": "Geen beschrijving."
+      "noDescription": "Geen beschrijving.",
+      "noControls": "Geen controls gekoppeld.",
+      "noAssets": "Geen assets gekoppeld."
     },
     "filter": {
       "search": "Zoek op sleutel of titel",
@@ -1733,7 +1741,13 @@
       "instructionsTooLong": "De instructies mogen hoogstens 5000 tekens hebben.",
       "commandTooLong": "De opdracht mag hoogstens 5000 tekens hebben.",
       "expectedOutcomeRequired": "Vul het verwachte resultaat in.",
-      "expectedOutcomeTooLong": "Het verwachte resultaat mag hoogstens 1000 tekens hebben."
+      "expectedOutcomeTooLong": "Het verwachte resultaat mag hoogstens 1000 tekens hebben.",
+      "controlNotFound": "Een control is verwijderd of hoort bij een andere organisatie. Haal hem weg en probeer het opnieuw.",
+      "assetNotLinkable": "Een asset is uit gebruik, staat niet in de inventaris of hoort bij een andere organisatie. Haal hem weg en probeer het opnieuw.",
+      "controlsRefused": "Deze controls kunnen niet worden gekoppeld: {keys}. Haal ze weg en probeer het opnieuw.",
+      "assetsRefused": "Deze assets kunnen niet worden gekoppeld: {keys}. Haal ze weg en probeer het opnieuw.",
+      "controlsTooMany": "Een runbook koppelt hoogstens 50 controls.",
+      "assetsTooMany": "Een runbook koppelt hoogstens 50 assets."
     },
     "noAccess": {
       "title": "Runbooks zijn voor leden van de organisatie",
@@ -1771,13 +1785,20 @@
       "descriptionHint": "De situatie waarop dit playbook antwoordt, hoe je die herkent en eventuele aanwijzingen voor de agent, zoals \"eerst indammen\", in Markdown. De agent kiest de runbooks en hun volgorde.",
       "runbooks": "Runbooks",
       "runbooksHint": "1 tot 20 runbooks waaruit de agent mag kiezen, elk één keer. De agent bepaalt welke van toepassing zijn en in welke volgorde.",
-      "runbooksPlaceholder": "Kies runbooks"
+      "runbooksPlaceholder": "Kies runbooks",
+      "controls": "Controls",
+      "controlsHint": "Optioneel. De controls die dit playbook uitvoert.",
+      "controlsPlaceholder": "Kies controls",
+      "assets": "Assets"
     },
     "detail": {
       "updatedAt": "Bijgewerkt",
       "updatedBy": "Bijgewerkt door",
       "noDescription": "Geen scenario.",
-      "noRunbooks": "Elk runbook van dit playbook is verwijderd. Bewerk het om runbooks toe te voegen."
+      "noRunbooks": "Elk runbook van dit playbook is verwijderd. Bewerk het om runbooks toe te voegen.",
+      "noControls": "Geen controls gekoppeld.",
+      "noAssets": "Geen assets. Koppel assets aan de runbooks van dit playbook.",
+      "assetsFromRunbooks": "Deze assets komen van de runbooks van dit playbook. Wijzig ze op een runbook."
     },
     "filter": {
       "search": "Zoek op sleutel of titel",
@@ -1812,7 +1833,10 @@
       "descriptionTooLong": "Het scenario mag hoogstens 20000 tekens hebben.",
       "runbooksRequired": "Voeg minstens één runbook toe.",
       "runbooksTooMany": "Een playbook heeft hoogstens 20 runbooks.",
-      "runbookRefused": "Deze runbooks kunnen niet worden gebruikt: {keys}. Haal ze weg en kies andere."
+      "runbookRefused": "Deze runbooks kunnen niet worden gebruikt: {keys}. Haal ze weg en kies andere.",
+      "controlNotFound": "Een control is verwijderd of hoort bij een andere organisatie. Haal hem weg en probeer het opnieuw.",
+      "controlsRefused": "Deze controls kunnen niet worden gekoppeld: {keys}. Haal ze weg en probeer het opnieuw.",
+      "controlsTooMany": "Een playbook koppelt hoogstens 50 controls."
     },
     "noAccess": {
       "title": "Playbooks zijn voor leden van de organisatie",
@@ -2327,6 +2351,7 @@
         "name": "Asset",
         "category": "Categorie",
         "owner": "Eigenaar",
+        "position": "Functie",
         "cia": "V · I · B",
         "criticality": "Kriticiteit",
         "status": "Status",
@@ -2346,6 +2371,7 @@
         "clear": "Filters wissen",
         "missingOnly": "Niet meer gezien",
         "stillSeen": "Nog gezien",
+        "owner": "Eigenaar",
         "category": "Categorie",
         "status": "Status",
         "source": "Bron",
@@ -2356,8 +2382,9 @@
       "fields": {
         "name": "Naam",
         "category": "Categorie",
-        "ownerRole": "Eigenaar",
-        "ownerRoleHint": "Een rol, geen persoon, zoals CISO.",
+        "owner": "Eigenaar",
+        "ownerHint": "Het lid dat verantwoordelijk is voor deze asset. De functie staat in de inventaris.",
+        "ownerPlaceholder": "Kies een lid",
         "location": "Locatie",
         "confidentiality": "Vertrouwelijkheid",
         "integrity": "Integriteit",
@@ -2410,13 +2437,14 @@
       },
       "errors": {
         "nameRequired": "Vul een naam in.",
-        "ownerRoleRequired": "Vul de eigenaarsrol in.",
+        "ownerRequired": "Kies de eigenaar.",
         "retirementReasonRequired": "Geef aan waarom de asset is uitgefaseerd.",
         "tooLong": "Deze tekst is te lang.",
         "notAllowed": "Alleen organisatiebeheerders kunnen dit wijzigen.",
         "invalid": "Sommige velden zijn niet geldig. Controleer ze en probeer het opnieuw.",
         "notFound": "Dit asset bestaat niet meer.",
         "retirementInconsistent": "Een buiten gebruik gesteld asset heeft een reden nodig; een actief asset heeft er geen.",
+        "ownerNotMember": "De eigenaar moet een persoon zijn die actief lid is van deze organisatie.",
         "hasRisks": "Dit asset kan niet worden verwijderd zolang er risico's aan gekoppeld zijn: {keys}. Faseer het asset in plaats daarvan uit.",
         "stale": "Dit asset is door iemand anders gewijzigd. De nieuwste versie is geladen; breng je wijziging opnieuw aan."
       },
@@ -2456,7 +2484,7 @@
         },
         "descriptions": {
           "NEW": "De beoordeling wordt ongedaan gemaakt: de koppeling en de reden worden gewist. Een al uitgegeven sleutel blijft.",
-          "IN_SCOPE": "Elke vondst komt in de inventaris met de volgende sleutel. Ze heeft een eigenaarsrol en vertrouwelijkheid, integriteit en beschikbaarheid nodig.",
+          "IN_SCOPE": "Elke vondst komt in de inventaris met de volgende sleutel. Ze heeft een eigenaar en vertrouwelijkheid, integriteit en beschikbaarheid nodig.",
           "LINKED": "Elke vondst wordt deel van een actief asset met sleutel. Ze blijft synchroniseren, maar krijgt geen sleutel en geen risico's.",
           "IGNORED": "Elke vondst blijft buiten de ISMS-scope. Geef de reden, zodat de volgende beoordelaar die kent."
         },
@@ -2479,7 +2507,8 @@
           "hasRisks": "Er zijn risico's gekoppeld aan een geselecteerd asset. Verplaats ze eerst naar een ander asset.",
           "notDiscovered": "Een geselecteerd asset is geen vondst van deze organisatie meer. De lijst wordt opnieuw geladen.",
           "parentNotFound": "Het asset om aan te koppelen bestaat niet meer. De lijst wordt opnieuw geladen.",
-          "incomplete": "Een asset in scope heeft een eigenaarsrol, vertrouwelijkheid, integriteit en beschikbaarheid nodig.",
+          "incomplete": "Een asset in scope heeft een eigenaar, vertrouwelijkheid, integriteit en beschikbaarheid nodig.",
+          "ownerNotMember": "De eigenaar moet een persoon zijn die actief lid is van deze organisatie.",
           "parentInvalid": "Koppel aan een actief asset met sleutel dat zelf geen deel van een ander asset is.",
           "notAllowed": "Alleen organisatiebeheerders kunnen vondsten beoordelen.",
           "invalid": "Sommige velden zijn niet geldig. Controleer ze en probeer het opnieuw."
@@ -2552,9 +2581,26 @@
       "dialogDescription": "Een risico is een scenario op een of meer assets, beoordeeld vóór de eigen maatregelen van de organisatie.",
       "noCategory": "Geen categorie",
       "scoreFormula": "{likelihood} × {impact} = {score}",
+      "scales": {
+        "likelihood": {
+          "1": { "name": "Zeldzaam", "definition": "Minder dan eens per 10 jaar." },
+          "2": { "name": "Onwaarschijnlijk", "definition": "Eens per 5 tot 10 jaar." },
+          "3": { "name": "Mogelijk", "definition": "Vaker dan eens per 5 jaar, maar minder dan eens per jaar." },
+          "4": { "name": "Waarschijnlijk", "definition": "Een of twee keer per jaar." },
+          "5": { "name": "Vrijwel zeker", "definition": "Meer dan twee keer per jaar." }
+        },
+        "impact": {
+          "1": { "name": "Verwaarloosbaar", "definition": "Minder dan 1.000 euro, minder dan 1 uur uitval, geen persoonsgegevens, geen juridisch gevolg of reputatieschade." },
+          "2": { "name": "Klein", "definition": "Minder dan 10.000 euro, minder dan 4 uur, alleen interne gegevens, hooguit een klacht." },
+          "3": { "name": "Matig", "definition": "Minder dan 50.000 euro, tot 1 dag, gegevens van enkele klanten, lokale of korte media-aandacht." },
+          "4": { "name": "Groot", "definition": "Minder dan 250.000 euro, tot 1 week, gegevens van veel klanten, een melding bij de toezichthouder voor gegevensbescherming, landelijke aandacht." },
+          "5": { "name": "Ernstig", "definition": "Meer dan dat, langer dan een week, een datalek met boetes of juridische stappen, of de continuïteit van het bedrijf op het spel." }
+        }
+      },
       "residualNotAssessed": "Nog niet beoordeeld",
       "approvedOnBy": "Goedgekeurd op {date} door {by}",
       "inReviewSince": "In beoordeling, laatst goedgekeurd op {date} door {by}",
+      "approvalResetHint": "Dit risico is goedgekeurd. Een wijziging van de kans, impact, behandeling, het behandelplan, het restrisiconiveau of de eigenaar zet het terug in beoordeling, tot de eigenaar het opnieuw goedkeurt.",
       "columns": {
         "key": "Sleutel",
         "title": "Risico",
@@ -2601,6 +2647,7 @@
         "impact": "Impact (1–5)",
         "score": "Score",
         "inherentHint": "Inherent: vóór de eigen maatregelen van de organisatie.",
+        "impactRule": "Het zwaarste van deze gevolgen beslist.",
         "treatment": "Behandeling",
         "status": "Status",
         "acceptanceJustification": "Onderbouwing van acceptatie",
@@ -2610,9 +2657,6 @@
         "residualPlaceholder": "Nog niet beoordeeld",
         "residualHint": "Middel of hoog restrisico gaat naar het topmanagement.",
         "approval": "Goedkeuring",
-        "approvedOn": "Goedgekeurd op",
-        "approvedBy": "Goedgekeurd door",
-        "approvedByHint": "Namen en rollen, zoals de CISO en de CEO.",
         "controls": "Maatregelen",
         "controlsHint": "De maatregelen die dit risico behandelen.",
         "controlsPlaceholder": "Kies maatregelen",
@@ -2665,28 +2709,23 @@
         "ratingRange": "Kies een waarde van 1 tot 5.",
         "assetRequired": "Kies minstens één asset.",
         "tooManyLinks": "Er zijn te veel items gekoppeld.",
-        "approvedOnRequired": "Vul de goedkeuringsdatum in.",
-        "approvedOnFuture": "De goedkeuringsdatum kan niet in de toekomst liggen.",
-        "approvedByRequired": "Vul in wie het risico heeft goedgekeurd.",
         "justificationRequired": "Leg uit waarom het risico wordt geaccepteerd.",
         "tooLong": "Deze tekst is te lang.",
         "notAllowed": "Alleen organisatiebeheerders kunnen dit wijzigen.",
         "invalid": "Sommige velden zijn niet geldig. Controleer ze en probeer het opnieuw.",
         "notFound": "Dit risico bestaat niet meer.",
-        "approvalInconsistent": "Goedkeuringsdatum en goedkeurders passen niet bij de goedkeuring.",
         "vulnerabilityNotFound": "Een gekoppelde kwetsbaarheid bestaat niet meer.",
         "assetNotFound": "Een gekoppeld asset bestaat niet meer.",
         "stale": "Dit risico is door iemand anders gewijzigd. De nieuwste versie is geladen; breng je wijziging opnieuw aan.",
         "assetNotInInventory": "Een gekoppeld asset is een gevonden resource die niet in de inventaris staat.",
         "controlNotFound": "Een gekoppelde maatregel is geen maatregel van deze organisatie.",
-        "approvalPairIncomplete": "Vul de goedkeuringsdatum en de goedkeurders allebei in, of geen van beide.",
         "reviewDateInFuture": "De beoordelingsdatum kan niet in de toekomst liggen.",
         "nextReviewOutOfRange": "De volgende beoordeling moet na de beoordelingsdatum liggen en hoogstens 24 maanden later.",
         "reviewerNotMember": "Een beoordelaar is geen persoon die actief lid is van deze organisatie.",
         "ownerNotMember": "De eigenaar moet een persoon zijn die actief lid is van deze organisatie.",
-        "reviewOwnerMissing": "Een goedkeurende review vraagt de eigenaar van het risico onder de reviewers.",
         "ownerInternalAuditor": "Een interne auditor kan geen eigenaar van een risico zijn: de auditor moet onafhankelijk blijven van de risico's die de audit beoordeelt. Kies een andere eigenaar.",
-        "reviewInternalAuditor": "Een interne auditor kan geen behandelplan goedkeuren of een restrisico accepteren: de auditor moet onafhankelijk blijven van de risico's die de audit beoordeelt. Verwijder deze persoon uit de beoordelaars."
+        "reviewOutcomeReserved": "Alleen de risico-eigenaar keurt een risico goed of accepteert het restrisico, met Goedkeuren. Een beoordeling is Opnieuw beoordeeld of Geen wijziging.",
+        "notOwner": "Alleen de eigenaar van dit risico kan het goedkeuren."
       },
       "toast": {
         "created": "Risico toegevoegd",
@@ -2699,7 +2738,7 @@
       "review": {
         "open": "Beoordelen",
         "title": "{key} beoordelen",
-        "description": "Leg de beoordeling van dit risico vast. Het goedkeuren van het behandelplan of het accepteren van het restrisico keurt het risico goed op naam van de beoordelaars.",
+        "description": "Leg een herbeoordeling van dit risico vast. Alleen de risico-eigenaar keurt het behandelplan goed en accepteert het restrisico, met Goedkeuren.",
         "submit": "Beoordeling vastleggen",
         "overdue": "Achterstallig",
         "never": "Nog niet beoordeeld",
@@ -2732,7 +2771,6 @@
           "outcomeRequired": "Kies een uitkomst.",
           "noteRequired": "Vul een notitie in.",
           "tooManyReviewers": "Kies maximaal 10 beoordelaars.",
-          "ownerNotReviewer": "Een goedkeurende review vraagt de eigenaar van het risico onder de reviewers.",
           "reviewedOnRequired": "Vul de beoordelingsdatum in.",
           "reviewedOnFuture": "De beoordelingsdatum kan niet in de toekomst liggen.",
           "nextReviewRequired": "Vul de datum van de volgende beoordeling in.",
@@ -2742,6 +2780,22 @@
         "toast": {
           "recorded": "Beoordeling vastgelegd",
           "error": "De beoordeling kon niet worden vastgelegd."
+        }
+      },
+      "approve": {
+        "open": "Goedkeuren",
+        "title": "{key} goedkeuren",
+        "description": "Als risico-eigenaar keur je het behandelplan goed en accepteer je het restrisico. De goedkeuring krijgt de datum van vandaag, op jouw naam, en komt bij de beoordelingen.",
+        "submit": "Risico goedkeuren",
+        "nextReviewHint": "Na vandaag en uiterlijk 24 maanden later.",
+        "noteHint": "Optioneel. Wat je bij je goedkeuring wilt vastleggen.",
+        "errors": {
+          "nextReviewNotAfterToday": "De volgende beoordeling moet na vandaag liggen.",
+          "stale": "Dit risico is gewijzigd nadat je het opende. Laad het opnieuw, bekijk wat er veranderde en keur het opnieuw goed."
+        },
+        "toast": {
+          "approved": "Risico goedgekeurd",
+          "error": "Het risico kon niet worden goedgekeurd."
         }
       }
     },

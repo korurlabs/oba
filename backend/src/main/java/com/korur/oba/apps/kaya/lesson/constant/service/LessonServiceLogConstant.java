@@ -22,6 +22,10 @@ public final class LessonServiceLogConstant {
     public static final String LISTING_LESSONS = "Listing lessons of organization {} with {}";
     public static final String READING_FILTERS = "Reading lesson filter options of organization {}";
     public static final String READING_LESSON = "Reading lesson {} of organization {}";
+    public static final String LISTED_LESSONS = "Listed {} lessons";
+    public static final String SESSION_FILTER_NOT_READABLE =
+            "The lesson filter names a session the caller may not read or Kaya does not know: listing none";
+    public static final String EVIDENCE_VISIBLE = "Showing {} of {} evidence items of a lesson";
     public static final String LESSON_NOT_FOUND = "Lesson {} not found in organization {}";
     public static final String READ_USER_RATE_LIMITED =
             "Refused a lesson read of user {} in organization {}: the user made more than {} reads in a minute";

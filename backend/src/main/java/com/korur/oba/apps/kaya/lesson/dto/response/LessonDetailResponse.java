@@ -34,8 +34,8 @@ public record LessonDetailResponse(
         @Schema(description = "The author")
         LessonReferenceResponse user,
 
-        @Schema(description = "The Claude Code session that recorded the lesson; Kaya may not know the session",
-                nullable = true, example = "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f")
+        @Schema(description = "The Claude Code session that recorded the lesson; Kaya may not know the session. "
+                + "Null when the session is not yours to read", nullable = true, example = "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f")
         String claudeSessionId,
 
         @Schema(description = "When the lesson was created", example = "2026-10-25T09:00:00Z")
@@ -47,7 +47,8 @@ public record LessonDetailResponse(
         @Schema(description = "Whether the signed-in user may edit and delete: the author, an ADMIN or an OWNER", example = "true")
         boolean canEdit,
 
-        @Schema(description = "The session that recorded the lesson; null when none did or Kaya does not know it", nullable = true)
+        @Schema(description = "The session that recorded the lesson; null when none did, Kaya does not know it, "
+                + "or the session is not yours to read", nullable = true)
         LessonSessionResponse session,
 
         @Schema(description = "Where the review stands; only APPROVED lessons reach sessions", example = "PROPOSED")
@@ -71,7 +72,8 @@ public record LessonDetailResponse(
         boolean canDecide,
 
         @Schema(description = "The newest 50 events behind the lesson, newest first; recurrences is counted over every "
-                + "event, not only these")
+                + "event, not only these. A HUMAN_CORRECTION event quotes a session, so it is left out when that "
+                + "user's sessions are not yours to read")
         List<LessonEvidenceResponse> evidence
 ) {
 }

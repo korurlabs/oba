@@ -182,25 +182,42 @@ public interface SessionRepository extends JpaRepository<Session, UUID>, JpaSpec
     List<SessionCountProjection> countByMachineIds(@Param("organizationId") UUID organizationId,
             @Param("machineIds") Collection<UUID> machineIds);
 
-    @Query(value = "SELECT DISTINCT c.user_id FROM kaya.sessions c WHERE c.organization_id = :organizationId",
-            nativeQuery = true)
-    List<UUID> findDistinctUserIds(@Param("organizationId") UUID organizationId);
+    /**
+     * The users of the sessions the reader may read. The four filter option queries take the same two
+     * reader values: readsEverySession lifts the limit for an OWNER or ADMIN, otherwise only sessions
+     * of readableUserIds count, a list that always holds the caller and so is never empty.
+     */
+    @Query(value = """
+            SELECT DISTINCT c.user_id
+            FROM kaya.sessions c
+            WHERE c.organization_id = :organizationId
+              AND (:readsEverySession OR c.user_id IN (:readableUserIds))
+            """, nativeQuery = true)
+    List<UUID> findDistinctUserIds(@Param("organizationId") UUID organizationId,
+            @Param("readsEverySession") boolean readsEverySession,
+            @Param("readableUserIds") Collection<UUID> readableUserIds);
 
     @Query(value = """
             SELECT DISTINCT c.machine_id AS machineId, c.user_id AS userId
             FROM kaya.sessions c
             WHERE c.organization_id = :organizationId
+              AND (:readsEverySession OR c.user_id IN (:readableUserIds))
             """, nativeQuery = true)
-    List<SessionMachineUserProjection> findDistinctMachineUsers(@Param("organizationId") UUID organizationId);
+    List<SessionMachineUserProjection> findDistinctMachineUsers(@Param("organizationId") UUID organizationId,
+            @Param("readsEverySession") boolean readsEverySession,
+            @Param("readableUserIds") Collection<UUID> readableUserIds);
 
     @Query(value = """
             SELECT DISTINCT c.model
             FROM kaya.sessions c
             WHERE c.organization_id = :organizationId
               AND c.model IS NOT NULL
+              AND (:readsEverySession OR c.user_id IN (:readableUserIds))
             ORDER BY c.model
             """, nativeQuery = true)
-    List<String> findDistinctModels(@Param("organizationId") UUID organizationId);
+    List<String> findDistinctModels(@Param("organizationId") UUID organizationId,
+            @Param("readsEverySession") boolean readsEverySession,
+            @Param("readableUserIds") Collection<UUID> readableUserIds);
 
     /**
      * The Claude organizations the sessions ran on, each with the name, billing type and seat tier
@@ -216,10 +233,13 @@ public interface SessionRepository extends JpaRepository<Session, UUID>, JpaSpec
                   FROM kaya.sessions c
                   WHERE c.organization_id = :organizationId
                     AND c.account_organization_uuid IS NOT NULL
+                    AND (:readsEverySession OR c.user_id IN (:readableUserIds))
                   ORDER BY c.account_organization_uuid, c.last_event_at DESC) s
             ORDER BY s.name NULLS LAST, s.uuid
             """, nativeQuery = true)
-    List<SessionSubscriptionProjection> findSubscriptions(@Param("organizationId") UUID organizationId);
+    List<SessionSubscriptionProjection> findSubscriptions(@Param("organizationId") UUID organizationId,
+            @Param("readsEverySession") boolean readsEverySession,
+            @Param("readableUserIds") Collection<UUID> readableUserIds);
 
     /**
      * Deletes every session whose last event is older than its organization's retention_days in

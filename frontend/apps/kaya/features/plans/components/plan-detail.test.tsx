@@ -15,7 +15,7 @@ import type { PlanDetailResponse, PlanFeedbackResponse } from "../schemas";
 // user from the identity; those reads are replaced, the rendering is real.
 let plan: PlanDetailResponse;
 const me = "user-me";
-const role: OrganizationRole = "MEMBER";
+let role: OrganizationRole = "MEMBER";
 
 const CONTENT = `**Goal**: Show plans.
 **Steps**:
@@ -266,6 +266,54 @@ describe("PlanDetail", () => {
 
   test("a planning handoff path without a loaded handoff shows no panel", () => {
     expect(planningHandoff({ ...PLAN, planningHandoffPath: "x/planning.md" })).toBeNull();
+  });
+});
+
+describe("a session the viewer may not read", () => {
+  const SPEC: PlanDetailResponse = {
+    ...PLAN,
+    kind: "SPEC",
+    path: "docs/plans/x/SPEC.md",
+    feature: "x",
+  };
+  const NOTE = "Only handoffs written in your own sessions or your agents";
+
+  test("a null latest session reads Not available, and an unnamed version session is not available", () => {
+    const html = render({
+      ...PLAN,
+      latestSession: null,
+      versions: [
+        {
+          number: 1,
+          source: "MESSAGE",
+          sessionId: null,
+          capturedAt: "2026-10-25T08:00:00Z",
+          lineCount: 4,
+        },
+      ],
+      latestVersionNumber: 1,
+    });
+    expect(html).toContain("Not available");
+    expect(html).toContain("session not available");
+  });
+
+  test("a MEMBER sees the own-handoffs note on a SPEC plan", () => {
+    role = "MEMBER";
+    expect(render(SPEC)).toContain(NOTE);
+  });
+
+  test("an ADMIN does not see the note", () => {
+    role = "ADMIN";
+    try {
+      expect(render(SPEC)).not.toContain(NOTE);
+    } finally {
+      role = "MEMBER";
+    }
+  });
+
+  test("a MEMBER does not see the note on a session plan", () => {
+    role = "MEMBER";
+    expect(render(PLAN)).not.toContain(NOTE);
   });
 });
 

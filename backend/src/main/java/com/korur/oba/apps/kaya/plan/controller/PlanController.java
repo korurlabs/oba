@@ -80,14 +80,16 @@ public class PlanController {
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "List the plans of the organization",
             description = "Paged, 25 by default and 100 at most; newest change first. search matches the title or the "
-                    + "path; sessionId lists the plans the session wrote a version of. An AGENT plan is listed only to an "
+                    + "path; sessionId lists the plans the session wrote a version of, and must name a session the caller "
+                    + "may read (an OWNER or ADMIN any, anyone else their own or their agents'). An AGENT plan is listed only to an "
                     + "ADMIN or OWNER or the owner of an agent that wrote a version of it")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: sessionId names no session of the organization"),
+            @ApiResponse(responseCode = "404", description = "KAY_NF_001: sessionId names no session of the organization "
+                    + "the caller may read"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: a paging or filter value is invalid"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -134,7 +136,9 @@ public class PlanController {
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Read a plan",
             description = "With its latest session, versions, feedback, the handoffs of its feature, its planning handoff "
-                    + "and whether the signed-in user may approve it")
+                    + "and whether the signed-in user may approve it. Below ADMIN, session data shows only for the caller's "
+                    + "own sessions and those of their agents: the latest session, version session ids and delivered "
+                    + "session ids are null otherwise, and only handoffs captured by such sessions are listed")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, or the plan id is not "

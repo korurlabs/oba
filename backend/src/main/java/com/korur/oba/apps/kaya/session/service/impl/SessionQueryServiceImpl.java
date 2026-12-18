@@ -29,11 +29,16 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.kaya.identity.service.OrganizationAccessQueryService;
 import com.korur.oba.apps.kaya.machine.service.MachineQueryService;
 import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
 import com.korur.oba.apps.kaya.session.constant.SessionConstant;
 import com.korur.oba.apps.kaya.session.constant.service.SessionServiceLogConstant;
+import com.korur.oba.apps.kaya.session.dto.internal.SessionReaderInternal;
 import com.korur.oba.apps.kaya.session.dto.projection.SessionMachineUserProjection;
 import com.korur.oba.apps.kaya.session.dto.projection.SessionRemoteLinkProjection;
 import com.korur.oba.apps.kaya.session.dto.request.SessionQueryRequest;
@@ -75,16 +80,34 @@ public class SessionQueryServiceImpl implements SessionQueryService {
     private final KayaUserQueryService kayaUserQueryService;
     private final MachineQueryService machineQueryService;
     private final ReleaseQueryService releaseQueryService;
+    private final OrganizationAccessQueryService organizationAccessQueryService;
+    private final UserAccessHelper userAccessHelper;
     private final SessionMapper sessionMapper;
     private final LoggingService loggingService;
     private final SortResolver sortResolver;
 
     @Override
-    public Page<SessionListResponse> listSessions(UUID organizationId, SessionQueryRequest request) {
+    public SessionReaderInternal getReader(User user, UUID organizationId) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, SessionServiceLogConstant.READING_READER);
+        // An OWNER or ADMIN reads every session of the organization.
+        boolean readsEverySession = organizationAccessQueryService.verifyTenantAccess(user, organizationId).getRole()
+                .isAtLeast(OrganizationMemberRole.ADMIN);
+        // Anyone else reads their own sessions and those of the agents they own now.
+        Set<UUID> readableUserIds = findReadableUserIds(user, organizationId, readsEverySession);
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, SessionServiceLogConstant.READER_DECIDED,
+                readsEverySession, readableUserIds);
+        return new SessionReaderInternal(readsEverySession, readableUserIds);
+    }
+
+    @Override
+    public Page<SessionListResponse> listSessions(User user, UUID organizationId, SessionQueryRequest request) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, SessionServiceLogConstant.LISTING_SESSIONS, organizationId, request);
 
+        // Only the sessions the caller may read are listed and counted; the filters narrow those.
+        SessionReaderInternal reader = getReader(user, organizationId);
         Pageable pageable = sortResolver.toPageable(request);
-        Page<Session> sessions = sessionRepository.findAll(SessionSpecification.filterBy(organizationId, request), pageable);
+        Page<Session> sessions = sessionRepository.findAll(
+                SessionSpecification.readableBy(organizationId, reader).and(SessionSpecification.filterBy(request)), pageable);
 
         // The names and links of the whole page come in a few queries instead of a few per session.
         List<Session> content = sessions.getContent();
@@ -106,10 +129,14 @@ public class SessionQueryServiceImpl implements SessionQueryService {
     }
 
     @Override
-    public SessionFiltersResponse getFilters(UUID organizationId) {
+    public SessionFiltersResponse getFilters(User user, UUID organizationId) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, SessionServiceLogConstant.READING_FILTERS, organizationId);
 
-        List<UUID> userIds = sessionRepository.findDistinctUserIds(organizationId);
+        // The options come from the sessions the caller may read, so no option names another member's session.
+        SessionReaderInternal reader = getReader(user, organizationId);
+        boolean readsEverySession = reader.readsEverySession();
+        Set<UUID> readableUserIds = reader.userIds();
+        List<UUID> userIds = sessionRepository.findDistinctUserIds(organizationId, readsEverySession, readableUserIds);
         Map<UUID, String> userNames = kayaUserQueryService.getDisplayNames(organizationId, userIds);
         List<SessionFilterUserResponse> users = userIds.stream()
                 .map(id -> sessionMapper.toFilterUserResponse(id, userNames.get(id)))
@@ -119,7 +146,7 @@ public class SessionQueryServiceImpl implements SessionQueryService {
 
         // A machine belongs to one user, so each machine appears with one user; the first row is kept
         // should a session ever disagree.
-        Map<UUID, UUID> userByMachine = sessionRepository.findDistinctMachineUsers(organizationId).stream()
+        Map<UUID, UUID> userByMachine = sessionRepository.findDistinctMachineUsers(organizationId, readsEverySession, readableUserIds).stream()
                 .collect(Collectors.toMap(SessionMachineUserProjection::getMachineId, SessionMachineUserProjection::getUserId,
                         (first, second) -> first));
         Map<UUID, String> machineNames = machineQueryService.getMachineNames(organizationId, userByMachine.keySet());
@@ -129,14 +156,15 @@ public class SessionQueryServiceImpl implements SessionQueryService {
                         .thenComparing(SessionFilterMachineResponse::id))
                 .toList();
 
-        return sessionMapper.toFiltersResponse(users, machines, sessionRepository.findDistinctModels(organizationId),
-                sessionMapper.toFilterSubscriptionResponses(sessionRepository.findSubscriptions(organizationId)));
+        return sessionMapper.toFiltersResponse(users, machines, sessionRepository.findDistinctModels(organizationId, readsEverySession, readableUserIds),
+                sessionMapper.toFilterSubscriptionResponses(
+                        sessionRepository.findSubscriptions(organizationId, readsEverySession, readableUserIds)));
     }
 
     @Override
-    public SessionDetailResponse getSession(UUID organizationId, String sessionId) {
+    public SessionDetailResponse getSession(User user, UUID organizationId, String sessionId) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, SessionServiceLogConstant.READING_SESSION, sessionId, organizationId);
-        Session session = getEntityBySessionId(organizationId, sessionId);
+        Session session = getReadableEntityBySessionId(user, organizationId, sessionId);
 
         Set<UUID> userIds = userIdsOf(List.of(session));
         Map<UUID, String> userNames = kayaUserQueryService.getDisplayNames(organizationId, userIds);
@@ -156,16 +184,35 @@ public class SessionQueryServiceImpl implements SessionQueryService {
     }
 
     @Override
-    public List<Map<String, Object>> getEvents(UUID organizationId, String sessionId, long afterSeq) {
-        Session session = getEntityBySessionId(organizationId, sessionId);
+    public List<Map<String, Object>> getEvents(User user, UUID organizationId, String sessionId, long afterSeq) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, SessionServiceLogConstant.READING_EVENTS, sessionId, afterSeq, organizationId);
+        Session session = getReadableEntityBySessionId(user, organizationId, sessionId);
         return sessionMapper.toEventResponses(sessionEventRepository.findBySession_IdAndSeqGreaterThanOrderBySeqAsc(session.getId(),
                 Math.max(afterSeq, 0L)));
+    }
+
+    @Override
+    public List<SessionHandoffResponse> getHandoffs(User user, UUID organizationId, String sessionId) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, SessionServiceLogConstant.READING_HANDOFFS, sessionId, organizationId);
+        Session session = getReadableEntityBySessionId(user, organizationId, sessionId);
+        return sessionMapper.toHandoffResponses(sessionHandoffSnapshotRepository.findBySession_IdOrderByPathAsc(session.getId()));
     }
 
     @Override
     public List<SessionHandoffResponse> getHandoffs(UUID organizationId, String sessionId) {
         Session session = getEntityBySessionId(organizationId, sessionId);
         return sessionMapper.toHandoffResponses(sessionHandoffSnapshotRepository.findBySession_IdOrderByPathAsc(session.getId()));
+    }
+
+    @Override
+    public Session getReadableEntityBySessionId(User user, UUID organizationId, String sessionId) {
+        // The session within the organization; an unknown id or one of another organization answers 404.
+        Session session = getEntityBySessionId(organizationId, sessionId);
+        // Whose sessions the caller may read.
+        SessionReaderInternal reader = getReader(user, organizationId);
+        // A session the caller may not read answers the same 404 as an unknown one, so its id stays secret.
+        requireReadable(reader, session);
+        return session;
     }
 
     @Override
@@ -216,12 +263,14 @@ public class SessionQueryServiceImpl implements SessionQueryService {
     }
 
     @Override
-    public List<SessionHandoffResponse> findFeatureHandoffs(UUID organizationId, UUID repositoryId, String feature) {
+    public List<SessionHandoffResponse> findFeatureHandoffs(SessionReaderInternal reader, UUID organizationId,
+            UUID repositoryId, String feature) {
         if (feature == null || feature.isBlank()) {
             return List.of();
         }
+        // Only snapshots of sessions the reader may read; the newest of those stands for each path.
         List<SessionHandoffSnapshot> snapshots = sessionHandoffSnapshotRepository.findAll(
-                SessionSpecification.featureHandoffSnapshots(organizationId, repositoryId, feature));
+                SessionSpecification.featureHandoffSnapshots(reader, organizationId, repositoryId, feature));
         // Several sessions may have written the same handoff; the newest capture is its current truth.
         Map<String, SessionHandoffSnapshot> newestByPath = new LinkedHashMap<>();
         for (SessionHandoffSnapshot snapshot : snapshots) {
@@ -242,6 +291,33 @@ public class SessionQueryServiceImpl implements SessionQueryService {
         return sessionRepository.findAllById(Set.copyOf(ids)).stream()
                 .filter(session -> session.getOrganizationId().equals(organizationId))
                 .collect(Collectors.toMap(Session::getId, Function.identity()));
+    }
+
+    /**
+     * The users whose sessions the caller may read: always the caller, and for anyone below ADMIN also
+     * the agents they own now. The caller is in it for an ADMIN too, so the list is never empty and an
+     * IN clause built from it stays valid SQL.
+     */
+    private Set<UUID> findReadableUserIds(User user, UUID organizationId, boolean readsEverySession) {
+        Set<UUID> readableUserIds = new HashSet<>();
+        readableUserIds.add(user.getId());
+        if (!readsEverySession) {
+            readableUserIds.addAll(userAccessHelper.findOwnedAgentIds(user, organizationId));
+        }
+        return Set.copyOf(readableUserIds);
+    }
+
+    /**
+     * Refuses a session the reader may not read with the not-found answer of an unknown session id.
+     */
+    private void requireReadable(SessionReaderInternal reader, Session session) {
+        if (reader.canRead(session.getUserId())) {
+            return;
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, SessionServiceLogConstant.SESSION_NOT_READABLE,
+                session.getSessionId());
+        throw new NotFoundException(ExceptionDomainKayaError.NOT_RESOURCE_FOUND,
+                Map.of(SessionConstant.FIELD_SESSION_ID, session.getSessionId()));
     }
 
     /**

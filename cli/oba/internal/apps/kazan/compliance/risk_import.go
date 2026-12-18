@@ -29,7 +29,8 @@ var riskColumns = []csvColumn{
 	{Name: "treatment", Required: true},
 	{Name: "status", Required: true},
 	{Name: "residual_level", Aliases: []string{"residual"}},
-	{Name: "approval", Required: true},
+	// Read only to refuse them: only the risk's owner approves it, see errApprovalColumns.
+	{Name: "approval"},
 	{Name: "approved_on"},
 	{Name: "approved_by"},
 	{Name: "acceptance_justification"},
@@ -53,6 +54,16 @@ var errRequirementsColumn = errors.New("the risk file has a requirements column,
 var errOwnerRoleColumn = errors.New("the risk file has an owner_role column, which is no longer read: " +
 	"a risk's owner is a user; give the owner's e-mail or user id in an owner column")
 
+// approvalColumns are the columns a risk file once used to state an approval.
+var approvalColumns = []string{"approval", "approved_on", "approved_by"}
+
+// errApprovalColumns refuses a file that states who approved a risk. ISO/IEC 27001 6.1.3 f) gives
+// the approval to the risk's owner, so a typed approval would record one the owner never gave; a
+// new risk is a DRAFT until its owner approves it.
+var errApprovalColumns = errors.New("the risk file has an approval, approved_on or approved_by column, which is " +
+	"no longer read: only the risk's owner approves a risk, with 'oba kazan compliance risk approve'; " +
+	"remove those columns")
+
 // errNoOwnerColumn refuses a file without the owner of its risks.
 var errNoOwnerColumn = errors.New("the header of the risk file has no column owner: " +
 	"give the e-mail or the user id of each risk's owner")
@@ -75,11 +86,11 @@ type RiskRow struct {
 // ParseRiskFile reads a risk import file (RFC 4180, Markdown fields quoted and newlines allowed)
 // with the columns kalkan_id,
 // title, category, owner (or owner_email), likelihood, impact, score, treatment, status, residual_level,
-// approval, approved_on, approved_by, acceptance_justification, assets (or asset_keys), and
+// acceptance_justification, assets (or asset_keys), and
 // optionally controls (or control_keys), vulnerabilities, description and treatment_plan.
 // kalkan_id and the assets hold Kalkan keys (R-07, BM-03); controls hold Kazan control keys
 // (KCTL-01); owner holds the e-mail or the user id of each risk's owner. Lists are ;-separated. A
-// requirements or an owner_role column is refused. It checks the layout only;
+// requirements, an owner_role, an approval, an approved_on or an approved_by column is refused. It checks the layout only;
 // ValidateRiskImport checks the values.
 func ParseRiskFile(r io.Reader) ([]RiskRow, error) {
 	records, err := readCSV(r, "risk", riskColumns)
@@ -95,6 +106,11 @@ func ParseRiskFile(r io.Reader) ([]RiskRow, error) {
 		if _, hasRole := rec.Values["owner_role"]; hasRole {
 			return nil, errOwnerRoleColumn
 		}
+		for _, column := range approvalColumns {
+			if _, has := rec.Values[column]; has {
+				return nil, errApprovalColumns
+			}
+		}
 		if _, hasOwner := rec.Values["owner"]; !hasOwner {
 			return nil, errNoOwnerColumn
 		}
@@ -106,8 +122,7 @@ func ParseRiskFile(r io.Reader) ([]RiskRow, error) {
 				Title: rec.get("title"), Category: rec.get("category"), Description: rec.get("description"),
 				Owner: rec.get("owner"), Treatment: rec.get("treatment"),
 				TreatmentPlan: rec.get("treatment_plan"), ResidualLevel: rec.get("residual_level"),
-				Status: rec.get("status"), Approval: rec.get("approval"), ApprovedOn: rec.get("approved_on"),
-				ApprovedBy: rec.get("approved_by"), AcceptanceJustification: rec.get("acceptance_justification"),
+				Status: rec.get("status"), AcceptanceJustification: rec.get("acceptance_justification"),
 				Assets: upper(splitList(rec.get("assets"))),
 			},
 			Likelihood:         rec.get("likelihood"),
@@ -183,20 +198,20 @@ type RiskImportData struct {
 	Members         []client.Member
 }
 
-// riskOwners resolves the owners of a risk file, each distinct value once: a user id is used as
-// it is, as the API judges it; an e-mail is matched, case ignored, against the members.
-type riskOwners struct {
+// importOwners resolves the owners of a risk or an asset file, each distinct value once: a user id
+// is used as it is, as the API judges it; an e-mail is matched, case ignored, against the members.
+type importOwners struct {
 	members []client.Member
 	ids     map[string]string
 	errs    map[string]error
 }
 
-func newRiskOwners(members []client.Member) *riskOwners {
-	return &riskOwners{members: members, ids: map[string]string{}, errs: map[string]error{}}
+func newImportOwners(members []client.Member) *importOwners {
+	return &importOwners{members: members, ids: map[string]string{}, errs: map[string]error{}}
 }
 
 // resolve returns the user id ref names, or the problem with it.
-func (o *riskOwners) resolve(ref string) (string, error) {
+func (o *importOwners) resolve(ref string) (string, error) {
 	key := strings.ToLower(strings.TrimSpace(ref))
 	if id, ok := o.ids[key]; ok {
 		return id, nil
@@ -237,7 +252,7 @@ func ValidateRiskImport(rows []RiskRow, d RiskImportData) (RiskImportPlan, error
 		titles.add(r.Title, r.Key)
 	}
 	assetLinks := newAssetLinkMap(d.Assets)
-	owners := newRiskOwners(d.Members)
+	owners := newImportOwners(d.Members)
 	controlByKey := map[string]client.ComplianceControlListItem{}
 	for _, ct := range d.Controls {
 		controlByKey[strings.ToUpper(ct.Key)] = ct
@@ -441,9 +456,6 @@ func riskChanges(have, want client.ComplianceRiskRequest) []string {
 	diff("treatmentPlan", deref(have.TreatmentPlan), deref(want.TreatmentPlan))
 	diff("residualLevel", deref(have.ResidualLevel), deref(want.ResidualLevel))
 	diff("status", have.Status, want.Status)
-	diff("approval", have.Approval, want.Approval)
-	diff("approvedOn", deref(have.ApprovedOn), deref(want.ApprovedOn))
-	diff("approvedBy", deref(have.ApprovedBy), deref(want.ApprovedBy))
 	diff("acceptanceJustification", deref(have.AcceptanceJustification), deref(want.AcceptanceJustification))
 	a, b := setOf(have.AssetIDs), setOf(want.AssetIDs)
 	same := len(a) == len(b)
@@ -456,6 +468,17 @@ func riskChanges(have, want client.ComplianceRiskRequest) []string {
 		changed = append(changed, "assets")
 	}
 	return changed
+}
+
+// ownerMembers reads the organization's members on lookup when one of the owners of an import file
+// is an e-mail, which only the members resolve, and nil when every owner is a user id or blank.
+func ownerMembers(lookup *client.Client, owners []string) ([]client.Member, error) {
+	for _, owner := range owners {
+		if owner = strings.TrimSpace(owner); owner != "" && !userinput.IsID(owner) {
+			return lookup.ListMembers()
+		}
+	}
+	return nil, nil
 }
 
 // LoadRiskImport reads, out of --json, the risks, the assets and the controls of the organization
@@ -479,15 +502,13 @@ func LoadRiskImport(c *client.Client, rows []RiskRow) (RiskImportPlan, error) {
 			return RiskImportPlan{}, err
 		}
 	}
-	var members []client.Member
-	for _, row := range rows {
-		if owner := strings.TrimSpace(row.Input.Owner); owner != "" && !userinput.IsID(owner) {
-			members, err = lookup.ListMembers()
-			if err != nil {
-				return RiskImportPlan{}, err
-			}
-			break
-		}
+	owners := make([]string, len(rows))
+	for i, row := range rows {
+		owners[i] = row.Input.Owner
+	}
+	members, err := ownerMembers(lookup, owners)
+	if err != nil {
+		return RiskImportPlan{}, err
 	}
 	vulns := map[string]client.Vulnerability{}
 	for _, row := range rows {

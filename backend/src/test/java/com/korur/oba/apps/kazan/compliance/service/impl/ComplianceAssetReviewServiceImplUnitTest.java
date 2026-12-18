@@ -28,6 +28,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -56,12 +57,15 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
 import com.korur.oba.shrine.keysequence.service.KeySequenceQueryService;
 import com.korur.oba.shrine.keysequence.service.KeySequenceService;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
  * Pins how a discovery review is applied: which rules run for each target, that keys are handed out only to IN_SCOPE
  * assets without one and before any other change, which fields each target sets or clears, and that a refused review
- * writes nothing, also when a selected find changed since the reviewer read it.
+ * writes nothing, also when a selected find changed since the reviewer read it or names an owner who is no member.
  *
  * Bigger picture:
  * The rules themselves live in the review validator, pinned by its own test; this test makes sure the service asks
@@ -70,7 +74,7 @@ import com.korur.oba.shrine.keysequence.service.KeySequenceService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-07
+ * @updated 2026-12-16
  */
 @DisplayName("Review of discovered assets")
 class ComplianceAssetReviewServiceImplUnitTest {
@@ -90,10 +94,14 @@ class ComplianceAssetReviewServiceImplUnitTest {
     // The generated mapper, so the IN_SCOPE copy runs as in production.
     private final ComplianceAssetMapper assetMapper = new ComplianceAssetMapperImpl();
 
-    // A real validator over mocked repositories, so the version check runs as in production.
+    // Answers the membership of the owner a review names.
+    private final OrganizationMemberQueryService organizationMemberQueryService =
+            mock(OrganizationMemberQueryService.class);
+
+    // A real validator over mocked repositories, so the version and owner checks run as in production.
     private final ComplianceAssetValidator assetValidator = new ComplianceAssetValidator(
             mock(ComplianceAssetRepository.class), mock(ComplianceRiskRepository.class),
-            new ComplianceAssetInventoryRule(), mock(LoggingService.class));
+            new ComplianceAssetInventoryRule(), organizationMemberQueryService, mock(LoggingService.class));
 
     // Builds the answer.
     private final ComplianceAssetQueryService assetQueryService = mock(ComplianceAssetQueryService.class);
@@ -112,6 +120,28 @@ class ComplianceAssetReviewServiceImplUnitTest {
 
     // The reviewing admin.
     private final User reviewer = User.builder().id(UUID.randomUUID()).build();
+
+    // The member an IN_SCOPE review names as owner.
+    private final User owner = User.builder().id(UUID.randomUUID()).build();
+
+    /**
+     * Purpose:
+     * Makes the given user an active member of the organization.
+     *
+     * Bigger picture:
+     * An IN_SCOPE review may name only an active member as the owner of its finds.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     * @param user the user to make a member
+     */
+    private void givenActiveMember(User user) {
+        OrganizationMember member = OrganizationMember.builder().user(user)
+                .status(OrganizationMemberStatus.ACTIVE).build();
+        when(organizationMemberQueryService.findMember(organizationId, user.getId())).thenReturn(Optional.of(member));
+    }
 
     /**
      * Purpose:
@@ -147,10 +177,10 @@ class ComplianceAssetReviewServiceImplUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-07
+     * @updated 2026-12-16
      * @param finds the finds the review names
      * @param target the status the review sets
-     * @param ownerRole the owner role, may be null or blank
+     * @param ownerId the user id of the owner, may be null
      * @param level the level for confidentiality, integrity and availability, may be null
      * @param parentId the parent of a LINKED review, or null
      * @param note the reason of an IGNORED review, or null
@@ -158,14 +188,14 @@ class ComplianceAssetReviewServiceImplUnitTest {
      */
     private static ComplianceAssetReviewUpdateRequest aReviewOf(List<ComplianceAsset> finds,
                                                                 ComplianceAssetDiscoveryStatus target,
-                                                                String ownerRole, ComplianceAssetLevel level,
+                                                                UUID ownerId, ComplianceAssetLevel level,
                                                                 UUID parentId, String note) {
         List<ComplianceAssetReviewEmbeddedUpdateRequest> items = new ArrayList<>();
         // Each find is sent with the version it has, as an up-to-date review table would send it.
         for (ComplianceAsset find : finds) {
             items.add(new ComplianceAssetReviewEmbeddedUpdateRequest(find.getId(), find.getVersion()));
         }
-        return new ComplianceAssetReviewUpdateRequest(items, target, ownerRole, level, level, level, parentId, note);
+        return new ComplianceAssetReviewUpdateRequest(items, target, ownerId, level, level, level, parentId, note);
     }
 
     /**
@@ -206,7 +236,8 @@ class ComplianceAssetReviewServiceImplUnitTest {
             findWithKey.setKey("KAST-03");
             List<ComplianceAsset> finds = List.of(findWithoutKey, findWithKey);
             ComplianceAssetReviewUpdateRequest review = aReviewOf(finds, ComplianceAssetDiscoveryStatus.IN_SCOPE,
-                    " Platform Lead ", ComplianceAssetLevel.HIGH, null, null);
+                    owner.getId(), ComplianceAssetLevel.HIGH, null, null);
+            givenActiveMember(owner);
             when(reviewValidator.ensureAllDiscovered(organizationId, theFindsUnderReview(finds))).thenReturn(finds);
             // The counter hands out 7 and the organization keys assets with KAST.
             when(settingService.nextNumber(organizationId, KeySequenceKind.ASSET)).thenReturn(7);
@@ -227,10 +258,10 @@ class ComplianceAssetReviewServiceImplUnitTest {
             assertThat(findWithoutKey.getKey()).isEqualTo("KAST-07");
             assertThat(findWithoutKey.getNumber()).isEqualTo(7);
             assertThat(findWithKey.getKey()).isEqualTo("KAST-03");
-            // Assert: every find is in scope with the stripped owner role, the rating, the reviewer and the time.
+            // Assert: every find is in scope with the owner, the rating, the reviewer and the time.
             for (ComplianceAsset find : finds) {
                 assertThat(find.getDiscoveryStatus()).isEqualTo(ComplianceAssetDiscoveryStatus.IN_SCOPE);
-                assertThat(find.getOwnerRole()).isEqualTo("Platform Lead");
+                assertThat(find.getOwnerId()).isEqualTo(owner.getId());
                 assertThat(find.getConfidentiality()).isEqualTo(ComplianceAssetLevel.HIGH);
                 assertThat(find.getReviewedById()).isEqualTo(reviewer.getId());
                 assertThat(find.getReviewedAt()).isEqualTo(NOW);
@@ -245,7 +276,8 @@ class ComplianceAssetReviewServiceImplUnitTest {
             List<ComplianceAsset> finds = List.of(aFind(ComplianceAssetDiscoveryStatus.NEW),
                     aFind(ComplianceAssetDiscoveryStatus.NEW), aFind(ComplianceAssetDiscoveryStatus.NEW));
             ComplianceAssetReviewUpdateRequest review = aReviewOf(finds, ComplianceAssetDiscoveryStatus.IN_SCOPE,
-                    "Platform Lead", ComplianceAssetLevel.HIGH, null, null);
+                    owner.getId(), ComplianceAssetLevel.HIGH, null, null);
+            givenActiveMember(owner);
             when(reviewValidator.ensureAllDiscovered(organizationId, theFindsUnderReview(finds))).thenReturn(finds);
             // The counter hands out 11, 12 and 13, and the organization keys assets with KAST.
             when(settingService.nextNumber(organizationId, KeySequenceKind.ASSET)).thenReturn(11, 12, 13);
@@ -268,7 +300,7 @@ class ComplianceAssetReviewServiceImplUnitTest {
         @DisplayName("An incomplete IN_SCOPE review uses no key number and writes nothing")
         void inScopeIncomplete_usesNoKeyAndWritesNothing() {
             // Arrange
-            // A new find and a review without owner role or C/I/A, which the IN_SCOPE rule refuses.
+            // A new find and a review without owner or C/I/A, which the IN_SCOPE rule refuses.
             ComplianceAsset find = aFind(ComplianceAssetDiscoveryStatus.NEW);
             List<ComplianceAsset> finds = List.of(find);
             ComplianceAssetReviewUpdateRequest review = aReviewOf(finds, ComplianceAssetDiscoveryStatus.IN_SCOPE,
@@ -428,26 +460,67 @@ class ComplianceAssetReviewServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("An IN_SCOPE review without values keeps the owner role and ratings the find already has")
+        @DisplayName("An IN_SCOPE review without values keeps the owner and ratings the find already has")
         void inScopeWithoutValues_keepsTheFindsOwnRatings() {
-            // Arrange: a keyed find with its own owner role and confidentiality, and a review with a blank owner role.
+            // Arrange: a keyed find with its own owner and confidentiality, and a review that names no owner.
+            UUID earlierOwnerId = UUID.randomUUID();
             ComplianceAsset find = aFind(ComplianceAssetDiscoveryStatus.NEW);
-            find.setOwnerRole("CTO");
+            find.setOwnerId(earlierOwnerId);
             find.setConfidentiality(ComplianceAssetLevel.LOW);
             find.setKey("KAST-02");
             List<ComplianceAsset> finds = List.of(find);
             ComplianceAssetReviewUpdateRequest review = aReviewOf(finds, ComplianceAssetDiscoveryStatus.IN_SCOPE,
-                    "   ", null, null, null);
+                    null, null, null, null);
             when(reviewValidator.ensureAllDiscovered(organizationId, theFindsUnderReview(finds))).thenReturn(finds);
             when(assetRepository.saveAllAndFlush(finds)).thenReturn(finds);
 
             // Act: the admin puts the find in scope.
             service.reviewAssets(reviewer, organizationId, review);
 
-            // Assert: the find is in scope with its own owner role and confidentiality.
-            assertThat(find.getOwnerRole()).isEqualTo("CTO");
+            // Assert: the find is in scope with its own owner and confidentiality, and no membership was read.
+            assertThat(find.getOwnerId()).isEqualTo(earlierOwnerId);
             assertThat(find.getConfidentiality()).isEqualTo(ComplianceAssetLevel.LOW);
             assertThat(find.getDiscoveryStatus()).isEqualTo(ComplianceAssetDiscoveryStatus.IN_SCOPE);
+            verify(organizationMemberQueryService, never()).findMember(any(), any());
+        }
+
+        /**
+         * Purpose:
+         * Checks that an IN_SCOPE review naming an owner who is no member is refused before any write.
+         *
+         * Bigger picture:
+         * A refused review uses no key number and leaves every find as it was.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("An IN_SCOPE review naming an owner who is no member is refused, uses no key and writes nothing")
+        void inScopeWithOwnerWhoIsNoMember_isRefusedAndWritesNothing() {
+            // Arrange
+            // A new find and a review that names a user without a membership in the organization.
+            ComplianceAsset find = aFind(ComplianceAssetDiscoveryStatus.NEW);
+            List<ComplianceAsset> finds = List.of(find);
+            UUID outsiderId = UUID.randomUUID();
+            ComplianceAssetReviewUpdateRequest review = aReviewOf(finds, ComplianceAssetDiscoveryStatus.IN_SCOPE,
+                    outsiderId, ComplianceAssetLevel.HIGH, null, null);
+            when(reviewValidator.ensureAllDiscovered(organizationId, theFindsUnderReview(finds))).thenReturn(finds);
+            when(organizationMemberQueryService.findMember(organizationId, outsiderId)).thenReturn(Optional.empty());
+
+            // Act: the admin puts the find in scope.
+            // Assert: the review is refused with the owner error.
+            assertThatThrownBy(() -> service.reviewAssets(reviewer, organizationId, review))
+                    .isInstanceOfSatisfying(ValidationException.class, exception ->
+                            assertThat(exception.getErrorCode()).isEqualTo(
+                                    ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_OWNER_NOT_MEMBER.getCode()));
+
+            // Assert: no number was taken, nothing was saved and the find is still NEW without an owner.
+            verify(settingService, never()).nextNumber(any(), any());
+            verify(assetRepository, never()).saveAllAndFlush(anyList());
+            assertThat(find.getDiscoveryStatus()).isEqualTo(ComplianceAssetDiscoveryStatus.NEW);
+            assertThat(find.getOwnerId()).isNull();
         }
     }
 }

@@ -39,11 +39,12 @@ import com.korur.oba.dojo.dto.QueryRequest;
  * it does not sort in the database. inventory=true narrows the list to the assets the
  * Inventory tab and the risk and control pickers offer. missing=true keeps the finds the
  * last complete sync of their source no longer returned, missing=false every other asset.
+ * ownerId keeps the assets that member owns.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-08
+ * @updated 2026-12-16
  */
 @Getter
 @Setter
@@ -101,6 +102,11 @@ public class ComplianceAssetQueryRequest extends QueryRequest {
     @Size(max = ComplianceDiscoveryConstant.EXTERNAL_ID_MAX_LENGTH,
             message = ComplianceDiscoveryConstant.EXTERNAL_ID_FILTER_SIZE_MESSAGE)
     private String externalId;
+
+    // Keeps the assets one member owns, so an owner sees the assets they answer for; null means every owner.
+    @Schema(description = "Keep the assets owned by this member (user id)", nullable = true,
+            example = "0e1f2a3b-4c5d-4e6f-9a7b-8c9d0e1f2a3b")
+    private UUID ownerId;
 
     // Keeps the LINKED finds that are part of this asset; null means no part-of filter.
     @Schema(description = "Filter by the asset the finds are part of (exact)", nullable = true,

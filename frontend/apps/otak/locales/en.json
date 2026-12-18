@@ -4,7 +4,6 @@
   },
   "sidebar": {
     "navigation": "Navigation",
-    "battlefield": "Battlefield",
     "relations": "Relation",
     "outreaches": "Outreach",
     "mail": "Mail",
@@ -206,8 +205,7 @@
       "deleted": "Relation deleted",
       "saveError": "The relation could not be saved",
       "deleteError": "The relation could not be deleted",
-      "typeChangeError": "The type could not be changed",
-      "moveError": "The lead could not be moved; it is back in its column"
+      "typeChangeError": "The type could not be changed"
     },
     "errors": {
       "notFound": "This relation no longer exists.",
@@ -222,29 +220,6 @@
       "loadHint": "Check your connection and try again.",
       "eventNotFound": "This event no longer exists.",
       "campaignNotFound": "This campaign no longer exists."
-    },
-    "battlefield": {
-      "title": "Battlefield",
-      "subtitle": "Where every lead and customer stands. Drag a lead or pick its stage to move it.",
-      "newLead": "New lead",
-      "loading": "Loading the Battlefield",
-      "loadError": "The Battlefield could not be loaded.",
-      "reloadError": "The Battlefield could not be refreshed; it may be out of date.",
-      "empty": "Add a lead to see it here.",
-      "emptyColumn": "Nothing here",
-      "columnCount": "{count, plural, one {# relation} other {# relations}}",
-      "columnTotal": "Expected value {value}",
-      "capped": "The Battlefield shows the first {max} relations.",
-      "stageOf": "Stage of {name}",
-      "moved": "{name} moved to {stage}.",
-      "emptyTitle": "No leads or customers yet",
-      "closedHint": "Drop a lead here when it is won. It becomes a customer.",
-      "closeOption": "Closed (won): becomes a customer",
-      "closedAsCustomer": "{name} is now a customer (stage Closed (won)). It is no longer a lead.",
-      "dropRefused": {
-        "directNotForLead": "Direct is for customers that never were leads. Drop {name} on Closed (won) to make it a customer.",
-        "notLead": "{name} is a customer; Otak sets its stage."
-      }
     },
     "typeChange": {
       "markAsCustomer": "Mark as customer",
@@ -513,7 +488,7 @@
   },
   "documents": {
     "title": "Documents",
-    "subtitle": "The documents of your relations, each issued by one of your legal entities. Edit the content with the CLI; send a PDF copy with a mail.",
+    "subtitle": "Every company file in one library, in folders. Upload files here, or drop them on the list.",
     "new": "New document",
     "newTitle": "New document",
     "newDescription": "Pick the relation, the legal entity that issues it and optionally a template to start from. You edit the content afterwards with the CLI.",
@@ -541,14 +516,18 @@
       "yesterday": "Yesterday",
       "by": "{time} by {name}"
     },
+    "modified": {
+      "today": "Today {time}",
+      "yesterday": "Yesterday {time}",
+      "unknownEditor": "Unknown"
+    },
     "columns": {
       "title": "Title",
       "relation": "Relation",
       "legalEntity": "Legal entity",
       "type": "Type",
-      "language": "Language",
-      "updatedAt": "Edited",
-      "snapshotCount": "Sent copies",
+      "updatedAt": "Modified",
+      "updatedBy": "Modified by",
       "actions": "Actions"
     },
     "filters": {
@@ -610,7 +589,28 @@
       "deleted": "Document deleted",
       "saveError": "The document could not be saved",
       "uploadError": "The files could not be uploaded",
-      "deleteError": "The document could not be deleted"
+      "deleteError": "The document could not be deleted",
+      "downloadError": "The file could not be downloaded"
+    },
+    "upload": {
+      "button": "Upload",
+      "dropHint": "Drop the files to upload them to {name}",
+      "progressLabel": "Upload",
+      "summary": "{done} of {total} uploaded",
+      "close": "Close",
+      "state": {
+        "waiting": "Waiting",
+        "uploading": "Uploading, {percent}%",
+        "done": "Uploaded",
+        "tooLarge": "Larger than 250 MB",
+        "failed": "Not uploaded"
+      },
+      "toast": {
+        "done": "{count, plural, one {# file uploaded} other {# files uploaded}}",
+        "tooLarge": "{name} is larger than 250 MB and was not uploaded.",
+        "failed": "{name} was not uploaded: {reason}",
+        "failedReason": "the upload failed."
+      }
     },
     "errors": {
       "notFound": "This document no longer exists.",
@@ -627,7 +627,8 @@
       "folderNotFound": "This folder no longer exists.",
       "folderNameTaken": "A folder with this name already exists here.",
       "folderNotEmpty": "This folder still holds folders or documents. Move or delete them first.",
-      "folderIntoOwnSubtree": "A folder cannot move into itself or one of its subfolders."
+      "folderIntoOwnSubtree": "A folder cannot move into itself or one of its subfolders.",
+      "fileTooLarge": "The file is larger than 250 MB, the most the library takes."
     },
     "detail": {
       "title": "Document",
@@ -665,11 +666,22 @@
       "commandCopyError": "The command could not be copied",
       "snapshots": "Sent copies ({count})",
       "noSnapshots": "No PDF copy of this document has been sent with a mail yet.",
-      "mailWithoutOutreach": "Mail without outreach"
+      "mailWithoutOutreach": "Mail without outreach",
+      "file": "File",
+      "fileType": "File type",
+      "fileSize": "Size",
+      "sourceModifiedAt": "Last changed in the source library",
+      "sourceModifiedBy": "Changed by",
+      "downloadFile": "Download"
     },
     "folders": {
       "breadcrumb": "Folder path",
-      "documentCount": "{count, plural, =0 {No documents} one {# document} other {# documents}}",
+      "contents": {
+        "folders": "{count, plural, one {# folder} other {# folders}}",
+        "documents": "{count, plural, one {# document} other {# documents}}",
+        "both": "{folders, plural, one {# folder} other {# folders}}, {documents, plural, one {# document} other {# documents}}",
+        "empty": "Empty"
+      },
       "empty": "This folder is empty",
       "emptyHint": "Nothing is filed in this folder yet.",
       "notFoundTitle": "Folder not found",
@@ -682,7 +694,8 @@
         "rename": "Rename",
         "move": "Move",
         "moveToFolder": "Move to folder",
-        "delete": "Delete"
+        "delete": "Delete",
+        "openDetails": "Open details"
       },
       "toast": {
         "created": "Folder created",
@@ -704,7 +717,7 @@
         "save": "Save name",
         "errors": {
           "nameRequired": "Name is required",
-          "nameMax": "Name must be at most 100 characters",
+          "nameMax": "Name must be at most 255 characters",
           "nameSlash": "Name may not contain / or \\"
         }
       },

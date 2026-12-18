@@ -65,7 +65,8 @@ public final class RunbookServiceLogConstant {
     public static final String RUNBOOK_DETAIL_BUILDING = "Building runbook detail: id={}, organizationId={}";
 
     // Logged after the detail of a runbook is put together, with its number of steps.
-    public static final String RUNBOOK_DETAIL_BUILT = "Runbook detail built: id={}, organizationId={}, steps={}";
+    public static final String RUNBOOK_DETAIL_BUILT = "Runbook detail built: id={}, organizationId={}, steps={}, "
+            + "controls={}, assets={}";
 
     // Logged when another domain asks for the keys of some runbooks.
     public static final String RUNBOOK_KEYS_READING = "Reading runbook keys: organizationId={}, runbooks={}";
@@ -78,4 +79,10 @@ public final class RunbookServiceLogConstant {
 
     // Logged after some runbooks are read, with how many are live runbooks of the organization.
     public static final String RUNBOOKS_BY_IDS_READ = "Runbooks read by ids: organizationId={}, found={}";
+
+    // Logged when another domain asks for the assets some runbooks act on.
+    public static final String RUNBOOK_ASSETS_READING = "Reading runbook assets: organizationId={}, runbooks={}";
+
+    // Logged after the assets of some runbooks are read, with how many distinct assets they act on.
+    public static final String RUNBOOK_ASSETS_READ = "Runbook assets read: organizationId={}, assets={}";
 }

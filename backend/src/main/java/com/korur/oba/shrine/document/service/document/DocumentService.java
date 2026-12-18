@@ -33,7 +33,8 @@ import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
  *   the last editor.
  * - Blob lifecycle. New blobs are uploaded before the row points at them and old blobs are
  *   deleted only after it stopped pointing at them, as for templates.
- * - Transactions. Every method runs in one read-write transaction.
+ * - Transactions. Every method runs in one read-write transaction, except {@link #upload}, which
+ *   writes its row in a short transaction of its own after the file is in Blob Storage.
  *
  * Callers: {@link com.korur.oba.shrine.document.controller.document.DocumentController} and,
  * for {@link #deleteDocumentsByEntity},
@@ -69,6 +70,27 @@ public interface DocumentService {
     DocumentDetailResponse create(UUID organizationId, User user, DocumentCreateRequest request);
 
     /**
+     * Purpose:
+     * Stores an uploaded file as a FILE document of the organization, at the root of the library or
+     * in the given folder.
+     *
+     * Bigger picture:
+     * A FILE document has no owner, so access is the library's rule (Otak write access). The file is
+     * streamed to Blob Storage, and when the row can not be written the new blob is deleted again.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     * @param title the title, or null or blank for the file name
+     * @param file  the file part, or null when the client left it out
+     * @return the created document with a signed download URL; refusals: APP_SEC_001 or ORG_SEC_003
+     *         without Otak write access, DOC_NOT_003 for a folder of another organization, GEN_VAL_001 for
+     *         a missing file, an unusable name or a title over 255, 413 GEN_API_008 over 250 MiB
+     */
+    DocumentDetailResponse upload(UUID organizationId, User user, UUID folderId, String title, MultipartFile file);
+
+    /**
      * Replaces the title, type, language and legal entity of a document; the files stay.
      *
      * @param organizationId the organization from the checked request header
@@ -77,6 +99,7 @@ public interface DocumentService {
      * @param request        the new fields
      * @return the updated document
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DOC_NOT_002 or LGE_NOT_001
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException DOC_VAL_007 for a FILE document
      */
     DocumentDetailResponse update(UUID organizationId, User user, UUID documentId, DocumentUpdateRequest request);
 
@@ -87,7 +110,7 @@ public interface DocumentService {
      *
      * Bigger picture:
      * Filing changes the document, so it needs WRITE on the owner, as an update does, and records
-     * the caller as last editor.
+     * the caller as last editor. A FILE document has no owner and needs the library's write role.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -117,14 +140,15 @@ public interface DocumentService {
      * @param pdf            the PDF rendered from it
      * @return the updated document, with signed URLs of the new files
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DOC_NOT_002
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException DOC_VAL_001 for a bad part
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException DOC_VAL_001 for a bad part,
+     *         DOC_VAL_007 for a FILE document
      */
     DocumentDetailResponse replaceFiles(UUID organizationId, User user, UUID documentId, MultipartFile html,
                                         MultipartFile pdf);
 
     /**
-     * Deletes a document and its blobs. Its snapshots stay; the database sets their
-     * document_id to null.
+     * Deletes a document and its blobs, the stored file of a FILE document included. Its snapshots
+     * stay; the database sets their document_id to null.
      *
      * @param organizationId the organization from the checked request header
      * @param user           the caller, whose DELETE on the owner is checked
@@ -145,7 +169,7 @@ public interface DocumentService {
      * @param entityId       the mail
      * @return the new attachment
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException GEN_VAL_001 for another
-     *         entity type, DOC_VAL_003 without a PDF, DOC_VAL_004 for a mail of another relation, STG_VAL_005
+     *         entity type, DOC_VAL_007 for a FILE document, DOC_VAL_003 without a PDF, DOC_VAL_004 for a mail of another relation, STG_VAL_005
      *         when the mail already holds the same PDF
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException APP_SEC_002 for a mail of another
      *         organization, or no read access to the document's owner or the mail

@@ -44,6 +44,12 @@ function document(id: string, title: string): DocumentListItem {
     updatedBy: null,
     updatedAt: "2026-12-02T09:00:00Z",
     createdAt: "2026-12-01T09:00:00Z",
+    kind: "HTML",
+    fileName: null,
+    contentType: null,
+    fileSize: null,
+    sourceModifiedAt: null,
+    sourceModifiedBy: null,
   };
 }
 
@@ -101,6 +107,14 @@ describe("buildDocumentLibraryRows", () => {
     ]);
   });
 
+  test("a folder row carries how many folders sit directly in it", () => {
+    const rows = buildDocumentLibraryRows(FOLDERS, [], NO_FILTERS);
+    expect(rows).toMatchObject([
+      { kind: "folder", folder: { id: "f-contracts" }, subfolderCount: 0 },
+      { kind: "folder", folder: { id: "f-sales" }, subfolderCount: 2 },
+    ]);
+  });
+
   test.each([
     ["relation", { relation: "rel-1" }],
     ["legal entity", { legalEntity: "le-1" }],
@@ -114,8 +128,8 @@ describe("buildDocumentLibraryRows", () => {
 describe("documentLibraryRowId", () => {
   test("a folder and a document with one id get different row ids", () => {
     const shared = "same-id";
-    expect(documentLibraryRowId({ kind: "folder", folder: folder(shared, "A") })).not.toBe(
-      documentLibraryRowId({ kind: "document", document: document(shared, "A") })
-    );
+    expect(
+      documentLibraryRowId({ kind: "folder", folder: folder(shared, "A"), subfolderCount: 0 })
+    ).not.toBe(documentLibraryRowId({ kind: "document", document: document(shared, "A") }));
   });
 });

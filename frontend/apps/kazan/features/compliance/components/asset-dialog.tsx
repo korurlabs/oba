@@ -21,6 +21,7 @@ import {
 } from "@oba/shared/features/form";
 import { useAssetDetail, useCreateAsset, useUpdateAsset } from "../hooks/use-assets";
 import { assetLabel } from "../lib/asset-inventory";
+import { assetErrorKey } from "../lib/register-errors";
 import { assetCriticality } from "../lib/risk-register";
 import {
   assetFormDefaults,
@@ -33,7 +34,6 @@ import {
   ASSET_DESCRIPTION_MAX_LENGTH,
   ASSET_LOCATION_MAX_LENGTH,
   ASSET_NAME_MAX_LENGTH,
-  ASSET_OWNER_ROLE_MAX_LENGTH,
   ASSET_RETIREMENT_REASON_MAX_LENGTH,
   ASSET_STATUSES,
   AssetStatus,
@@ -43,6 +43,7 @@ import {
   type AssetFormInput,
   type AssetFormValues,
 } from "../schemas";
+import { AssetOwnerField } from "./asset-owner-field";
 import { CriticalityChip } from "./register-chips";
 
 interface AssetDialogProps {
@@ -122,14 +123,22 @@ export function AssetDialog({ asset, retire = false, open, onOpenChange }: Asset
     if (open) form.reset(openingValues(base, retire));
   }, [open, base, retire, form]);
 
+  // A failed save is surfaced by the mutation's toast; the dialog then stays
+  // open with the entered values. An owner who is no longer an active member
+  // is also marked on the owner field, where the reader picks another.
+  const onError = (error: Error) => {
+    if (assetErrorKey(error) === "ownerNotMember") {
+      form.setError("ownerId", { message: tAssets("errors.ownerNotMember") });
+    }
+  };
   const onSubmit = (values: AssetFormValues) => {
     const onSuccess = () => onOpenChange(false);
     if (base) {
       const data = assetFormToUpdateRequest(values, base.version);
-      updateAsset.mutate({ assetId: base.id, data }, { onSuccess });
+      updateAsset.mutate({ assetId: base.id, data }, { onSuccess, onError });
       return;
     }
-    createAsset.mutate(assetFormToRequest(values), { onSuccess });
+    createAsset.mutate(assetFormToRequest(values), { onSuccess, onError });
   };
 
   const handleOpenChange = (isOpen: boolean) => {
@@ -169,14 +178,10 @@ export function AssetDialog({ asset, retire = false, open, onOpenChange }: Asset
                 options={categoryOptions}
                 disabled={isPending}
               />
-              <TextField
-                name="ownerRole"
-                label={tAssets("fields.ownerRole")}
-                description={tAssets("fields.ownerRoleHint")}
-                control={form.control}
+              <AssetOwnerField
+                savedOwner={base?.owner}
+                description={tAssets("fields.ownerHint")}
                 required
-                autoComplete="off"
-                maxLength={ASSET_OWNER_ROLE_MAX_LENGTH}
                 disabled={isPending}
               />
             </div>

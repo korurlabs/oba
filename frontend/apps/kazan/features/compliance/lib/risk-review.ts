@@ -10,6 +10,10 @@ import { isAgent } from "@/lib/agent-member";
 import type { OrganizationMemberRow } from "@/features/users/schemas";
 import {
   RISK_REVIEW_INTERVAL_DEFAULT_MONTHS,
+  type RiskApprovalCreateRequest,
+  type RiskApprovalFormInput,
+  type RiskApprovalFormValues,
+  type RiskApprover,
   type RiskReviewCreateRequest,
   type RiskReviewFormInput,
   type RiskReviewFormValues,
@@ -105,8 +109,8 @@ export function ownerFilterOptions(members: readonly OrganizationMember[]): Sele
 
 /**
  * The form a review opens with: held today, by the member recording it when
- * known, with the next review the usual interval later and no outcome, so an
- * approval is always chosen.
+ * known, with the next review the usual interval later and no outcome, so the
+ * outcome is always chosen.
  */
 export function riskReviewFormDefaults(
   currentUserId: string | null | undefined,
@@ -136,8 +140,28 @@ export function riskReviewFormToRequest(
   };
 }
 
-/** A reviewer's or owner's name as the register shows it; the id when the member has no name. */
-export function reviewerName(reviewer: RiskReviewer | RiskOwner): string {
+/**
+ * The form the owner's approval opens with: no note, and the next review the
+ * usual interval after today, the day the server dates the approval.
+ */
+export function riskApprovalFormDefaults(today: string = todayDateOnly()): RiskApprovalFormInput {
+  return { nextReviewOn: defaultNextReviewOn(today), note: "" };
+}
+
+/** The approval body, based on the risk copy at `version`; a blank note is left out. */
+export function riskApprovalFormToRequest(
+  values: RiskApprovalFormValues,
+  version: number
+): RiskApprovalCreateRequest {
+  return {
+    nextReviewOn: values.nextReviewOn,
+    ...(values.note ? { note: values.note } : {}),
+    version,
+  };
+}
+
+/** A member's name as the register shows it; the id when the member has no name. */
+export function reviewerName(reviewer: RiskReviewer | RiskOwner | RiskApprover): string {
   const name = [reviewer.firstName, reviewer.lastName]
     .filter((part): part is string => !!part?.trim())
     .join(" ")
@@ -150,8 +174,7 @@ const REVIEW_FIELD_BY_ERROR: Partial<Record<RiskErrorKey, keyof RiskReviewFormIn
   reviewDateInFuture: "reviewedOn",
   nextReviewOutOfRange: "nextReviewOn",
   reviewerNotMember: "reviewerIds",
-  reviewOwnerMissing: "reviewerIds",
-  reviewInternalAuditor: "reviewerIds",
+  reviewOutcomeReserved: "outcome",
 };
 
 /**

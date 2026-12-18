@@ -66,7 +66,7 @@ class TicketDrillIT extends AbstractAgentIT {
 
     private String createPlaybook(Tenant owner, String runbook) throws Exception {
         return read(mockMvc.perform(in(owner, post("/kazan/playbooks"), ownerJwt(owner),
-                        "{\"title\":\"Database outage\",\"runbookIds\":[\"" + runbook + "\"]}"))
+                        "{\"title\":\"Database outage\",\"controlIds\":[],\"runbookIds\":[\"" + runbook + "\"]}"))
                 .andExpect(status().isCreated()).andReturn(), "$.data.id");
     }
 
@@ -80,7 +80,8 @@ class TicketDrillIT extends AbstractAgentIT {
 
     private String createRunbook(Tenant owner) throws Exception {
         return read(mockMvc.perform(in(owner, post("/kazan/runbooks"), ownerJwt(owner),
-                        "{\"title\":\"Backup restore\",\"steps\":[{\"title\":\"Restore\",\"instructions\":"
+                        "{\"title\":\"Backup restore\","
+                        + "\"controlIds\":[],\"assetIds\":[],\"steps\":[{\"title\":\"Restore\",\"instructions\":"
                                 + "\"Restore the latest backup.\",\"expectedOutcome\":\"Rows match.\"}]}"))
                 .andExpect(status().isCreated()).andReturn(), "$.data.id");
     }

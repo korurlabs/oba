@@ -27,8 +27,9 @@ type ComplianceAssetSummary struct {
 
 // ComplianceAsset is one asset (ComplianceAssetListResponse; the detail of GET by id, POST and PUT
 // has the same fields). Key, such as KAST-03, is handed out by the API. A discovered asset that is
-// not in scope yet has no key, owner role or C/I/A levels, and so no criticality: those read as "".
-// Criticality is the median of the three levels, derived by the API. PartOf is the keyed asset a
+// not in scope yet has no key, owner or C/I/A levels, and so no criticality: those read as "", and
+// the owner as an empty ComplianceOwner. OwnerPositions are the owner's positions in the
+// organization, such as CISO, empty when none is set. Criticality is the median of the three levels, derived by the API. PartOf is the keyed asset a
 // LINKED find is part of, or nil. Missing reports a find the last complete sync of its source no
 // longer returned; PartCount and MissingPartCount count the LINKED finds that are part of this
 // asset and how many of them are missing. Every row carries Version,
@@ -39,7 +40,8 @@ type ComplianceAsset struct {
 	Number           int                     `json:"number"`
 	Name             string                  `json:"name"`
 	Category         string                  `json:"category"`
-	OwnerRole        string                  `json:"ownerRole"`
+	Owner            ComplianceOwner         `json:"owner"`
+	OwnerPositions   []string                `json:"ownerPositions"`
 	Location         *string                 `json:"location"`
 	Confidentiality  string                  `json:"confidentiality"`
 	Integrity        string                  `json:"integrity"`
@@ -82,11 +84,12 @@ func (a *ComplianceAsset) UnmarshalJSON(data []byte) error {
 
 // ComplianceAssetRequest is the body of POST /assets (ComplianceAssetCreateRequest), and the fields
 // of ComplianceAssetUpdateRequest; the PUT replaces every field, so a nil Location, Description or
-// RetirementReason clears it.
+// RetirementReason clears it. OwnerID is the id of the user who owns the asset, a member of the
+// organization.
 type ComplianceAssetRequest struct {
 	Name             string  `json:"name"`
 	Category         string  `json:"category"`
-	OwnerRole        string  `json:"ownerRole"`
+	OwnerID          string  `json:"ownerId"`
 	Location         *string `json:"location"`
 	Confidentiality  string  `json:"confidentiality"`
 	Integrity        string  `json:"integrity"`

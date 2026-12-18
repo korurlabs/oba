@@ -30,4 +30,22 @@ public interface AzureBlobStorageQueryService {
      * @return a full URL including the SAS token query string
      */
     String generateSasUrl(String containerKey, String blobName);
+
+    /**
+     * Purpose:
+     * Generates a signed read URL of a blob in the default container that downloads under the given
+     * file name.
+     *
+     * Bigger picture:
+     * Stored files keep a UUID blob name; the signed URL gives the browser the original name back.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     * @param blobName         the blob name relative to the default container root
+     * @param downloadFileName the file name the browser should use
+     * @return a full URL including the SAS token query string
+     */
+    String generateDownloadSasUrl(String blobName, String downloadFileName);
 }

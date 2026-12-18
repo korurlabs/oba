@@ -1,6 +1,7 @@
 package com.korur.oba.connect.azure.client;
 
 // 1. Framework-level
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.MediaType;
 import org.springframework.http.MediaTypeFactory;
 
@@ -10,6 +11,7 @@ import com.azure.core.util.Context;
 import com.azure.storage.blob.BlobContainerClient;
 import com.azure.storage.blob.models.BlobHttpHeaders;
 import com.azure.storage.blob.models.BlobItem;
+import com.azure.storage.blob.models.ParallelTransferOptions;
 import com.azure.storage.blob.options.BlobParallelUploadOptions;
 import com.azure.storage.blob.sas.BlobSasPermission;
 import com.azure.storage.blob.sas.BlobServiceSasSignatureValues;
@@ -17,6 +19,7 @@ import com.azure.storage.common.sas.SasProtocol;
 
 // 3. Java SDK
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -57,6 +60,10 @@ public class AzureBlobStorageClient {
      * ({@link #resolveContentType}) and stored on the blob, and storage serves a PDF as
      * application/pdf.
      *
+     * The SDK's default transfer options buffer up to 256 MiB in heap before one single put, so a
+     * large file would be held whole. Fixed block and single-put sizes with a small concurrency
+     * send the stream in blocks instead, and memory stays bounded by block size times concurrency.
+     *
      * @param fileName The name of the file to be uploaded
      * @param fileData An InputStream containing the file data
      * @param fileSize The size of the file in bytes
@@ -68,8 +75,13 @@ public class AzureBlobStorageClient {
 
         BlobClient blobClient = containerClient.getBlobClient(fileName);
         BlobHttpHeaders headers = new BlobHttpHeaders().setContentType(resolveContentType(fileName));
+        ParallelTransferOptions transferOptions = new ParallelTransferOptions()
+                .setBlockSizeLong(AzureBlobStorageClientConstant.UPLOAD_BLOCK_SIZE_BYTES)
+                .setMaxSingleUploadSizeLong(AzureBlobStorageClientConstant.UPLOAD_MAX_SINGLE_PUT_SIZE_BYTES)
+                .setMaxConcurrency(AzureBlobStorageClientConstant.UPLOAD_MAX_CONCURRENCY);
         BlobParallelUploadOptions uploadOptions = new BlobParallelUploadOptions(fileData, fileSize)
-                .setHeaders(headers);
+                .setHeaders(headers)
+                .setParallelTransferOptions(transferOptions);
         // The short upload(data, size, true) cannot take headers, so the content type needs the
         // longer form with upload options. It sets no request conditions, so it still overwrites
         // a blob of the same name, as the short form's overwrite flag did.
@@ -143,6 +155,49 @@ public class AzureBlobStorageClient {
      * @return The full blob URL including the SAS token as query parameters
      */
     public String generateBlobSasUrl(String fileName) {
+        String contentType = resolveContentType(fileName);
+        return signBlob(fileName, contentType, resolveContentDisposition(contentType));
+    }
+
+    /**
+     * Purpose:
+     * Generates a signed read URL of a blob that a browser saves or opens under the given file name.
+     *
+     * Bigger picture:
+     * Blob names are a UUID with the original extension, so a plain signed URL downloads a file named
+     * after the UUID. The token here carries the same content type and inline or attachment choice as
+     * {@link #generateBlobSasUrl(String)}, plus the original file name in the Content-Disposition.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     * @param blobName         the name of the blob inside this container
+     * @param downloadFileName the file name the browser should use, such as the original name of an imported file
+     * @return the full blob URL including the SAS token as query parameters
+     */
+    public String generateDownloadSasUrl(String blobName, String downloadFileName) {
+        String contentType = resolveContentType(blobName);
+        return signBlob(blobName, contentType, resolveContentDisposition(contentType, downloadFileName));
+    }
+
+    /**
+     * Purpose:
+     * Signs a read-only URL of a blob that overrides the content type and disposition it is served with.
+     *
+     * Bigger picture:
+     * The token starts a minute in the past against clock skew and ends after the configured TTL.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     * @param blobName           the name of the blob inside this container
+     * @param contentType        the content type the response carries
+     * @param contentDisposition the Content-Disposition the response carries
+     * @return the full blob URL including the SAS token as query parameters
+     */
+    private String signBlob(String blobName, String contentType, String contentDisposition) {
         // Create permissions - By default allow reading always.
         BlobSasPermission permissions = new BlobSasPermission()
                 .setReadPermission(true).setWritePermission(false);
@@ -151,14 +206,13 @@ public class AzureBlobStorageClient {
         OffsetDateTime expiryTime = OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(sasTtlMinutes);
 
         // Build the SAS values - with time zone scew
-        String contentType = resolveContentType(fileName);
         BlobServiceSasSignatureValues sasValues = new BlobServiceSasSignatureValues(expiryTime, permissions)
                 .setStartTime(OffsetDateTime.now(ZoneOffset.UTC).minusMinutes(1))
                 .setProtocol(sasProtocol)
                 .setContentType(contentType)
-                .setContentDisposition(resolveContentDisposition(contentType));
+                .setContentDisposition(contentDisposition);
 
-        BlobClient blobClient = containerClient.getBlobClient(fileName);
+        BlobClient blobClient = containerClient.getBlobClient(blobName);
 
         // Generate the SAS token
         String sasToken = blobClient.generateSas(sasValues);
@@ -204,6 +258,31 @@ public class AzureBlobStorageClient {
         return isPdf || isRasterImage
                 ? AzureBlobStorageClientConstant.CONTENT_DISPOSITION_INLINE
                 : AzureBlobStorageClientConstant.CONTENT_DISPOSITION_ATTACHMENT;
+    }
+
+    /**
+     * Purpose:
+     * Resolves the Content-Disposition of a signed download that names the file.
+     *
+     * Bigger picture:
+     * The inline or attachment choice is that of {@link #resolveContentDisposition(String)}. The name is
+     * written as an RFC 5987 filename* parameter in UTF-8, so spaces, quotes and non-ASCII letters reach
+     * the browser intact and can not break out of the header value, and as a quoted ASCII filename for
+     * a client that does not read filename*.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-16
+     * @updated 2026-12-16
+     * @param contentType      the content type of the blob, as returned by {@link #resolveContentType}
+     * @param downloadFileName the file name the browser should use
+     * @return the disposition type followed by the encoded file name
+     */
+    public static String resolveContentDisposition(String contentType, String downloadFileName) {
+        return ContentDisposition.builder(resolveContentDisposition(contentType))
+                .filename(downloadFileName, StandardCharsets.UTF_8)
+                .build()
+                .toString();
     }
 
     /**

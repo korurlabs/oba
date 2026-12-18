@@ -33,20 +33,26 @@ export function sessionsFiltered(filters: SessionFilterParams): boolean {
 
 /**
  * The wall's filter categories, one per value the API offers. Each lists only
- * what the organization's sessions hold, and choosing a user narrows the
- * machines to that user's own.
+ * what the sessions the viewer may read hold, and choosing a user narrows the
+ * machines to that user's own. A viewer who reads only their own sessions and
+ * those of their agents gets no user choice while those sessions name a single
+ * user, since it would offer only themselves; a user already chosen in the URL
+ * keeps its category so it stays visible and can be cleared.
  */
 export function sessionFilterCategories(
   t: SessionsTranslator,
   filters: SessionFilterParams,
   onChange: (change: Partial<SessionFilterParams>) => void,
   options: SessionFiltersResponse | undefined,
-  repositories: readonly RepositoryResponse[] | undefined
+  repositories: readonly RepositoryResponse[] | undefined,
+  readsEverySession: boolean
 ): FilterCategory[] {
   const machines = (options?.machines ?? []).filter(
     (machine: SessionFilterMachine) => filters.userId === null || machine.userId === filters.userId
   );
-  return [
+  const users = options?.users ?? [];
+  const offersUsers = readsEverySession || users.length >= 2 || filters.userId !== null;
+  const categories: FilterCategory[] = [
     {
       key: "repositoryId",
       label: t("filters.repository"),
@@ -68,7 +74,7 @@ export function sessionFilterCategories(
       mode: "single",
       searchable: true,
       options: withChosen(
-        (options?.users ?? []).map((user: SessionFilterUser) => ({
+        users.map((user: SessionFilterUser) => ({
           value: user.id,
           label: user.displayName,
         })),
@@ -130,4 +136,7 @@ export function sessionFilterCategories(
         onChange({ ended: value === null ? null : value === "true" }),
     },
   ];
+  return offersUsers
+    ? categories
+    : categories.filter((category: FilterCategory) => category.key !== "userId");
 }

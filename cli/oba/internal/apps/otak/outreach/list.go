@@ -10,18 +10,30 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 )
 
-// List reads the outreaches of the organization, newest first, of one relation, one status and
-// one campaign when they are not empty.
-func List(c *client.Client, relationID, status, campaignID string) ([]client.Outreach, error) {
+// ListFilter narrows a list; an empty field does not filter. Search is passed to the API's search
+// as given.
+type ListFilter struct {
+	RelationID string
+	Status     string
+	CampaignID string
+	Search     string
+}
+
+// List reads the outreaches of the organization, newest first, narrowed by every non-empty field
+// of the filter.
+func List(c *client.Client, filter ListFilter) ([]client.Outreach, error) {
 	q := url.Values{}
-	if relationID != "" {
-		q.Set("relationId", relationID)
+	if filter.RelationID != "" {
+		q.Set("relationId", filter.RelationID)
 	}
-	if campaignID != "" {
-		q.Set("campaignId", campaignID)
+	if filter.CampaignID != "" {
+		q.Set("campaignId", filter.CampaignID)
 	}
-	if status != "" {
-		q.Set("status", strings.ToUpper(strings.TrimSpace(status)))
+	if status := strings.TrimSpace(filter.Status); status != "" {
+		q.Set("status", strings.ToUpper(status))
+	}
+	if search := strings.TrimSpace(filter.Search); search != "" {
+		q.Set("search", search)
 	}
 	return c.ListOutreaches(q)
 }

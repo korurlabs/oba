@@ -14,6 +14,7 @@ const ERROR_TEXT_KEYS: Partial<Record<string, string>> = {
   LGE_NOT_001: "errors.legalEntityNotFound",
   OTK_NOT_001: "errors.relationNotFound",
   AZR_UPS_001: "errors.uploadFailed",
+  GEN_API_008: "errors.fileTooLarge",
   APP_SEC_001: "errors.noOtakAccess",
   APP_SEC_002: "errors.forbidden",
   ORG_SEC_003: "errors.forbidden",

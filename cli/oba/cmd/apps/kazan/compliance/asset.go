@@ -23,8 +23,8 @@ func newAssetCmd() *cobra.Command {
 		Use:   "asset",
 		Short: "List, read, create, change, delete and import the assets of the inventory",
 		Long: "An asset is something the organization protects: its key (such as KAST-03, handed out by the API), " +
-			"name, category, owner (a role), location, confidentiality, integrity and availability (LOW, MEDIUM, " +
-			"HIGH) and the criticality the API derives as their median, and whether it is ACTIVE or RETIRED. " +
+			"name, category, owner (a user of the organization, shown with the position set for that user, " +
+			"such as CISO), location, confidentiality, integrity and availability (LOW, MEDIUM, HIGH) and the criticality the API derives as their median, and whether it is ACTIVE or RETIRED. " +
 			"Every risk is a scenario on one or more assets.\n\n" +
 			"Discovery finds the organization's Azure and GitHub resources and lists each as a NEW asset without " +
 			"a key. 'asset review' takes finds in scope (they then get a key), links them to the asset they are " +
@@ -48,7 +48,8 @@ func newAssetListCmd() *cobra.Command {
 			"complete sync of their source no longer returned; --part-of lists the finds linked to one asset, named " +
 			"exactly by key or id; --external-id finds the asset with exactly that provider id, case ignored. The " +
 			"MISSING column marks missing finds, PART OF names the asset a find is linked to, and PARTS counts an " +
-			"asset's linked finds with how many are missing. --sort-by " +
+			"asset's linked finds with how many are missing. --owner lists the assets owned by that user, by e-mail " +
+			"(case ignored) or user id; the OWNER column names the owner. --sort-by " +
 			"takes " + strings.Join(compliance.AssetSortFields, ", ") + "; --sort-dir is ASC or DESC. --page " +
 			"counts from 1 and --amount is at most " + strconv.Itoa(client.ComplianceAssetPageSize) +
 			"; with --json the page and its pagination are printed.\n\n" +
@@ -56,6 +57,7 @@ func newAssetListCmd() *cobra.Command {
 			"  oba kazan compliance asset list --source azure --discovery-status new\n" +
 			"  oba kazan compliance asset list --missing\n" +
 			"  oba kazan compliance asset list --part-of KAST-03\n" +
+			"  oba kazan compliance asset list --owner ciso@example.com\n" +
 			"  oba kazan compliance asset list --category software --sort-by name --page 2\n" +
 			"  oba kazan compliance asset list --key KAST-03 --json",
 		Args: cobra.NoArgs,
@@ -90,6 +92,7 @@ func newAssetListCmd() *cobra.Command {
 		"list only the inventory: assets made by hand and finds taken in scope")
 	fl.BoolVar(&f.Missing, "missing", false,
 		"list only the finds the last complete sync of their source no longer returned")
+	fl.StringVar(&f.Owner, "owner", "", "list the assets owned by this user, by e-mail or user id")
 	fl.StringVar(&f.PartOf, "part-of", "", "list the finds linked to this asset, such as KAST-03, by key or id")
 	fl.StringVar(&f.ExternalID, "external-id", "",
 		"list the asset with exactly this provider id, such as an Azure resource id, case ignored")
@@ -103,8 +106,8 @@ func newAssetGetCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "get <key|id>",
 		Short: "Show an asset with its risks and controls",
-		Long: "Shows every field of an asset, the risks on it and the controls that protect it (set them with " +
-			"'control update <control> --asset'). A key no asset has exits 2.\n\n" + assetRefHelp + "\n\n" +
+		Long: "Shows every field of an asset, its owner's name and position, the risks on it and the controls " +
+			"that protect it (set them with 'control update <control> --asset'). A key no asset has exits 2.\n\n" + assetRefHelp + "\n\n" +
 			"  oba kazan compliance asset get KAST-03\n" +
 			"  oba kazan compliance asset get KAST-03 --json",
 		Args: cobra.ExactArgs(1),
@@ -131,35 +134,42 @@ const assetCreateHelp = `Creates one asset from one JSON object on stdin and pri
 are the API's field names and the values go to the API unchanged; a key the API does not know is
 refused before anything is sent. Enum values are written as the API names them, such as
 INFRASTRUCTURE or HIGH. Without status the asset starts as ACTIVE; a RETIRED asset needs a
-retirementReason. Only an owner or admin may create one.
+retirementReason. Only an organization owner or admin may create one.
+
+An asset needs an owner, a user of the organization. --owner names the user by e-mail (case
+ignored) or user id; the user id replaces any ownerId in the object, which otherwise holds the
+owner's user id. An e-mail no member has is refused before anything is written.
 
 Agents and scripts pass the object as a quoted heredoc: stdin does not show in 'ps', and the
 quoted 'EOF' stops the shell from expanding $ and backticks inside it:
 
-  oba kazan compliance asset create <<'EOF'
+  oba kazan compliance asset create --owner lead@example.com <<'EOF'
   {"name": "PostgreSQL production database", "category": "INFRASTRUCTURE",
-   "ownerRole": "Kalseer Lead Engineer", "location": "Azure West Europe",
-   "confidentiality": "HIGH", "integrity": "HIGH", "availability": "HIGH"}
+   "location": "Azure West Europe", "confidentiality": "HIGH", "integrity": "HIGH", "availability": "HIGH"}
   EOF
 
 People typing by hand write the object to a file and redirect it, because a heredoc typed at
 the prompt lands in the shell history:
 
-  oba kazan compliance asset create < asset.json`
+  oba kazan compliance asset create --owner lead@example.com < asset.json`
 
 func newAssetCreateCmd() *cobra.Command {
+	var owner string
 	cmd := &cobra.Command{
-		Use:   "create",
+		Use:   "create [--owner <email|user-id>]",
 		Short: "Create an asset from one JSON object on stdin",
 		Long:  assetCreateHelp,
 		Args:  cobra.NoArgs,
-		RunE:  runAssetCreate,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runAssetCreate(cmd, owner)
+		},
 	}
+	cmd.Flags().StringVar(&owner, "owner", "", "the asset's owner, by e-mail or user id; replaces ownerId")
 	cmd.SetHelpFunc(fieldHelp(assetCreateHelp, compliance.AssetCreateFields, true))
 	return cmd
 }
 
-func runAssetCreate(cmd *cobra.Command, _ []string) error {
+func runAssetCreate(cmd *cobra.Command, owner string) error {
 	data, obj, err := readCreateObject(cmd)
 	if err != nil {
 		return err
@@ -172,7 +182,7 @@ func runAssetCreate(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	created, err := compliance.CreateAsset(c, fields, data, obj)
+	created, err := compliance.CreateAsset(c, fields, data, obj, owner)
 	if err != nil {
 		return err
 	}
@@ -184,16 +194,21 @@ const assetUpdateHelp = `Changes only the fields given in one JSON object on std
 "version" is required: the asset's version as 'asset get --json' prints it. When someone changed
 the asset since that read, nothing is written and the command says so; run get again and redo the
 edit. The command reads the asset, lays the keys over its current values and sends every field
-back, since the API replaces them all. null clears the location, the description and the retirement
-reason. A status of ACTIVE clears the retirement reason unless one is given. A key the API does
-not know is refused before anything is sent, and when every key already has its value nothing is
-sent.
+back, since the API replaces them all. The owner goes back too unless ownerId (a user id) is given
+or --owner names a user by e-mail or user id (with --owner alone, pass only the version). null
+clears the location, the description and the retirement reason. A status of ACTIVE clears the
+retirement reason unless one is given. A key the API does not know is refused before anything is
+sent, and when every key already has its value nothing is sent.
 
 Agents and scripts pass the object as a quoted heredoc: stdin does not show in 'ps', and the
 quoted 'EOF' stops the shell from expanding $ and backticks inside it:
 
   oba kazan compliance asset update KAST-20 <<'EOF'
   {"version": 2, "status": "RETIRED", "retirementReason": "Outline was removed"}
+  EOF
+
+  oba kazan compliance asset update KAST-03 --owner lead@example.com <<'EOF'
+  {"version": 3}
   EOF
 
 People typing by hand write the object to a file and redirect it, because a heredoc typed at
@@ -204,19 +219,23 @@ the prompt lands in the shell history:
 ` + assetRefHelp
 
 func newAssetUpdateCmd() *cobra.Command {
+	var owner string
 	cmd := &cobra.Command{
-		Use:   "update <key|id>",
+		Use:   "update <key|id> [--owner <email|user-id>]",
 		Short: "Change the given fields of an asset from one JSON object on stdin, with its version",
 		Long:  assetUpdateHelp,
 		Args:  cobra.ExactArgs(1),
-		RunE:  runAssetUpdate,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runAssetUpdate(cmd, args[0], owner)
+		},
 	}
+	cmd.Flags().StringVar(&owner, "owner", "", "the asset's new owner, by e-mail or user id; replaces ownerId")
 	cmd.SetHelpFunc(fieldHelp(assetUpdateHelp, compliance.AssetUpdateFields, false))
 	return cmd
 }
 
-func runAssetUpdate(cmd *cobra.Command, args []string) error {
-	given, err := readUpdateObject(cmd, false)
+func runAssetUpdate(cmd *cobra.Command, arg, owner string) error {
+	given, err := readUpdateObject(cmd, strings.TrimSpace(owner) != "")
 	if err != nil {
 		return err
 	}
@@ -228,7 +247,7 @@ func runAssetUpdate(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	result, sent, err := compliance.UpdateAsset(c, fields, args[0], given)
+	result, sent, err := compliance.UpdateAsset(c, fields, arg, given, owner)
 	if err != nil {
 		return err
 	}
@@ -273,13 +292,15 @@ func newAssetImportCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "import <file.csv>",
 		Short: "Create and update assets from a CSV file",
-		Long: "Reads a CSV file (RFC 4180, UTF-8) with the header key,name,category,owner_role,location," +
+		Long: "Reads a CSV file (RFC 4180, UTF-8) with the header key,name,category,owner,location," +
 			"confidentiality,integrity,availability,criticality,status,retirement_reason,description, in any order " +
 			"(kalkan_id may stand for key and retired_reason for retirement_reason; criticality, location, status, " +
 			"retirement_reason and description may be missing), and one asset per line. key is the asset's key in " +
-			"Kalkan, such as BM-03. Every row is checked first: a malformed or repeated key, a missing or invalid " +
-			"value, a RETIRED asset without a reason, or a criticality that is not the median of its C/I/A refuses " +
-			"the whole file, with every bad row listed, before any write. criticality is checked, never sent.\n\n" +
+			"Kalkan, such as BM-03. owner is the e-mail (case ignored) or the user id of the asset's owner, a " +
+			"member of the organization; each distinct owner is resolved once, and a file with an owner_role " +
+			"column is refused. Every row is checked first: a malformed or repeated key, a missing or invalid " +
+			"value, an owner who is not a member of the organization, a RETIRED asset without a reason, or a " +
+			"criticality that is not the median of its C/I/A refuses the whole file, with every bad row listed, before any write. criticality is checked, never sent.\n\n" +
 			"Kalkan keys are not kept. A new asset gets the next Kazan key the API hands out, such as KAST-27, and " +
 			"its description ends with the line \"Kalkan: BM-03\". A row is the asset whose description has that " +
 			"line, updated when a field differs; the plan shows each row as Kalkan key → Kazan key, \"new\" until " +

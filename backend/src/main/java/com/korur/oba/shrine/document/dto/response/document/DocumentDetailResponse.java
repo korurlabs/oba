@@ -16,6 +16,7 @@ import com.korur.oba.shrine.document.dto.response.document.embedded.DocumentUser
 import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
 import com.korur.oba.shrine.document.enums.common.DocumentType;
 import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
+import com.korur.oba.shrine.document.enums.document.DocumentKind;
 
 /**
  * Purpose:
@@ -29,7 +30,7 @@ import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-11-22
- * @updated 2026-12-11
+ * @updated 2026-12-16
  * @param id                   the document id
  * @param title                the title
  * @param type                 the kind of document
@@ -49,6 +50,13 @@ import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
  * @param createdAt            the creation time, UTC
  * @param htmlUrl              the signed read URL of the HTML file; null before the first upload
  * @param pdfUrl               the signed read URL of the PDF file; null before the first upload
+ * @param kind                 HTML or FILE
+ * @param fileName             the original name of the stored file of a FILE document
+ * @param contentType          the content type of that file
+ * @param fileSize             its size in bytes
+ * @param sourceModifiedAt     its last change in the library it was imported from
+ * @param sourceModifiedBy     who made that change, as the library names them
+ * @param fileUrl              the signed URL that downloads the stored file under its original name
  * @param snapshots            the PDF snapshots on mails, newest first
  */
 @Schema(description = "Document detail")
@@ -60,16 +68,17 @@ public record DocumentDetailResponse(
         @Schema(description = "Title of the document", example = "Proposal security check")
         String title,
 
-        @Schema(description = "Kind of document", example = "PROPOSAL")
+        @Schema(description = "Kind of document; null on a FILE document", nullable = true, example = "PROPOSAL")
         DocumentType type,
 
-        @Schema(description = "Language of the content", example = "NL")
+        @Schema(description = "Language of the content; null on a FILE document", nullable = true, example = "NL")
         DocumentLanguage language,
 
-        @Schema(description = "Kind of owner", example = "RELATION")
+        @Schema(description = "Kind of owner; null on a FILE document", nullable = true, example = "RELATION")
         DocumentEntityType entityType,
 
-        @Schema(description = "Owner of the document", example = "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f")
+        @Schema(description = "Owner of the document; null on a FILE document", nullable = true,
+                example = "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f")
         UUID entityId,
 
         @Schema(description = "Relation that owns the document; null for another kind of owner", nullable = true,
@@ -79,10 +88,11 @@ public record DocumentDetailResponse(
         @Schema(description = "Name of that relation", nullable = true, example = "Fabrikam B.V.")
         String relationName,
 
-        @Schema(description = "Legal entity that issues the document", example = "2c4e6a8b-1d3f-4a5b-8c7d-9e0f1a2b3c4d")
+        @Schema(description = "Legal entity that issues the document; null on a FILE document", nullable = true,
+                example = "2c4e6a8b-1d3f-4a5b-8c7d-9e0f1a2b3c4d")
         UUID legalEntityId,
 
-        @Schema(description = "Short name of that legal entity", example = "Korur B.V.")
+        @Schema(description = "Short name of that legal entity", nullable = true, example = "Korur B.V.")
         String legalEntityShortName,
 
         @Schema(description = "Template the document was made from; null for a local file or a deleted template",
@@ -113,6 +123,33 @@ public record DocumentDetailResponse(
 
         @Schema(description = "Signed, short-lived read URL of the PDF file; null before upload", nullable = true)
         String pdfUrl,
+
+        @Schema(description = "HTML for a designed document, FILE for one stored file", example = "FILE")
+        DocumentKind kind,
+
+        @Schema(description = "Original name of the stored file; null on an HTML document", nullable = true,
+                example = "Offerte Fabrikam.docx")
+        String fileName,
+
+        @Schema(description = "Content type of the stored file; null on an HTML document", nullable = true,
+                example = "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+        String contentType,
+
+        @Schema(description = "Size of the stored file in bytes; null on an HTML document", nullable = true,
+                example = "48213")
+        Long fileSize,
+
+        @Schema(description = "Last change of the file in the library it was imported from; null when not imported",
+                nullable = true, example = "2025-03-02T14:10:00Z")
+        Instant sourceModifiedAt,
+
+        @Schema(description = "Who last changed the file in the library it was imported from; null when not imported",
+                nullable = true, example = "Jan de Vries")
+        String sourceModifiedBy,
+
+        @Schema(description = "Signed, short-lived URL that downloads the stored file under its original name; "
+                + "null on an HTML document", nullable = true)
+        String fileUrl,
 
         @Schema(description = "PDF snapshots on mails, newest first")
         List<DocumentSnapshotEmbeddedResponse> snapshots

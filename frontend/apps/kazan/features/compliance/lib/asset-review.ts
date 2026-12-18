@@ -9,7 +9,7 @@ import {
 
 type ReviewedAsset = Pick<
   AssetListResponse,
-  "id" | "version" | "ownerRole" | "confidentiality" | "integrity" | "availability"
+  "id" | "version" | "owner" | "confidentiality" | "integrity" | "availability"
 >;
 
 /** True for an asset of the inventory, the only kind that can have parts. */
@@ -27,13 +27,13 @@ export function isDiscoveredAsset(asset: Pick<AssetListResponse, "source">): boo
 }
 
 /**
- * True when a selected asset lacks its owner role or a level. The server
+ * True when a selected asset lacks its owner or a level. The server
  * takes such an asset into scope only when the review brings what it lacks,
  * while a review of assets that have them all may leave the fields empty.
  */
 export function reviewLevelsRequired(assets: readonly ReviewedAsset[]): boolean {
   return assets.some(
-    (asset) => !asset.ownerRole || !asset.confidentiality || !asset.integrity || !asset.availability
+    (asset) => !asset.owner || !asset.confidentiality || !asset.integrity || !asset.availability
   );
 }
 
@@ -41,7 +41,7 @@ export function reviewLevelsRequired(assets: readonly ReviewedAsset[]): boolean 
 export function assetReviewFormDefaults(status: AssetDiscoveryStatus): AssetReviewFormInput {
   return {
     discoveryStatus: status,
-    ownerRole: "",
+    ownerId: "",
     confidentiality: "",
     integrity: "",
     availability: "",
@@ -65,7 +65,7 @@ export function assetReviewFormToRequest(
   return {
     assets: assets.map((asset) => ({ assetId: asset.id, version: asset.version })),
     discoveryStatus: status,
-    ownerRole: inScope ? orNull(values.ownerRole) : null,
+    ownerId: inScope ? orNull(values.ownerId) : null,
     confidentiality: inScope ? orNull(values.confidentiality) : null,
     integrity: inScope ? orNull(values.integrity) : null,
     availability: inScope ? orNull(values.availability) : null,
@@ -85,7 +85,7 @@ export function unlinkPartRequest(
   return {
     assets: [{ assetId: part.id, version: part.version }],
     discoveryStatus: AssetDiscoveryStatus.NEW,
-    ownerRole: null,
+    ownerId: null,
     confidentiality: null,
     integrity: null,
     availability: null,

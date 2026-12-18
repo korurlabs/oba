@@ -31,7 +31,11 @@ function makeRisk(overrides: Partial<RiskListResponse> = {}): RiskListResponse {
     status: "IN_TREATMENT",
     approval: "APPROVED",
     approvedOn: "2026-12-01",
-    approvedBy: "CISO and CEO",
+    approvedBy: {
+      id: "0b6d2f4e-1c3a-4e5b-8f9a-1d2c3b4a5e6f",
+      firstName: "Ada",
+      lastName: "Lovelace",
+    },
     acceptanceJustification: null,
     assets: [{ id: "asset-1", key: "KAST-07", name: "GitHub organization", criticality: "HIGH" }],
     requirements: [],
@@ -162,8 +166,11 @@ describe("useRiskColumns", () => {
   test("shows category, ratings, residual level and approval", () => {
     const risk = makeRisk();
     expect(cellMarkup("category", risk)).toContain("Access");
-    expect(cellMarkup("likelihood", risk)).toContain(">3<");
-    expect(cellMarkup("impact", risk)).toContain(">4<");
+    // The number with its name, and its definition as the cell's title.
+    const likelihood = cellMarkup("likelihood", risk);
+    expect(likelihood).toContain(`>3 ${risks.scales.likelihood["3"].name}<`);
+    expect(likelihood).toContain(`title="${risks.scales.likelihood["3"].definition}"`);
+    expect(cellMarkup("impact", risk)).toContain(`>4 ${risks.scales.impact["4"].name}<`);
     expect(cellMarkup("residualLevel", risk)).toContain(en.compliance.risks.levels.MEDIUM);
     expect(cellMarkup("approval", risk)).toContain(risks.approvals.APPROVED);
     expect(cellMarkup("approval", makeRisk({ approval: "DRAFT" }))).toContain(

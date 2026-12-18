@@ -1687,12 +1687,20 @@
       "instructions": "Instructions",
       "command": "Command",
       "commandHint": "Optional. The shell command the agent runs for this step.",
-      "expectedOutcome": "Expected outcome"
+      "expectedOutcome": "Expected outcome",
+      "controls": "Controls",
+      "controlsHint": "Optional. The controls this runbook implements.",
+      "controlsPlaceholder": "Choose controls",
+      "assets": "Assets",
+      "assetsHint": "Optional. The active inventory assets this runbook acts on.",
+      "assetsPlaceholder": "Search assets"
     },
     "detail": {
       "updatedAt": "Updated",
       "updatedBy": "Updated by",
-      "noDescription": "No description."
+      "noDescription": "No description.",
+      "noControls": "No controls linked.",
+      "noAssets": "No assets linked."
     },
     "filter": {
       "search": "Search key or title",
@@ -1733,7 +1741,13 @@
       "instructionsTooLong": "The instructions can have at most 5000 characters.",
       "commandTooLong": "The command can have at most 5000 characters.",
       "expectedOutcomeRequired": "Enter the expected outcome.",
-      "expectedOutcomeTooLong": "The expected outcome can have at most 1000 characters."
+      "expectedOutcomeTooLong": "The expected outcome can have at most 1000 characters.",
+      "controlNotFound": "A control was deleted or belongs to another organization. Remove it and try again.",
+      "assetNotLinkable": "An asset is retired, not in the inventory or of another organization. Remove it and try again.",
+      "controlsRefused": "These controls cannot be linked: {keys}. Remove them and try again.",
+      "assetsRefused": "These assets cannot be linked: {keys}. Remove them and try again.",
+      "controlsTooMany": "A runbook links at most 50 controls.",
+      "assetsTooMany": "A runbook links at most 50 assets."
     },
     "noAccess": {
       "title": "Runbooks are for organization members",
@@ -1771,13 +1785,20 @@
       "descriptionHint": "The situation this playbook answers, how to recognise it and any guidance for the agent, such as \"contain first\", in Markdown. The agent picks the runbooks and their order.",
       "runbooks": "Runbooks",
       "runbooksHint": "1 to 20 runbooks the agent may choose from, each once. The agent decides which apply and in what order.",
-      "runbooksPlaceholder": "Choose runbooks"
+      "runbooksPlaceholder": "Choose runbooks",
+      "controls": "Controls",
+      "controlsHint": "Optional. The controls this playbook implements.",
+      "controlsPlaceholder": "Choose controls",
+      "assets": "Assets"
     },
     "detail": {
       "updatedAt": "Updated",
       "updatedBy": "Updated by",
       "noDescription": "No scenario.",
-      "noRunbooks": "Every runbook of this playbook was deleted. Edit it to add runbooks."
+      "noRunbooks": "Every runbook of this playbook was deleted. Edit it to add runbooks.",
+      "noControls": "No controls linked.",
+      "noAssets": "No assets. Link assets to the runbooks of this playbook.",
+      "assetsFromRunbooks": "These assets come from the runbooks of this playbook. Change them on a runbook."
     },
     "filter": {
       "search": "Search key or title",
@@ -1812,7 +1833,10 @@
       "descriptionTooLong": "The scenario can have at most 20000 characters.",
       "runbooksRequired": "Add at least one runbook.",
       "runbooksTooMany": "A playbook holds at most 20 runbooks.",
-      "runbookRefused": "These runbooks cannot be used: {keys}. Remove them and choose others."
+      "runbookRefused": "These runbooks cannot be used: {keys}. Remove them and choose others.",
+      "controlNotFound": "A control was deleted or belongs to another organization. Remove it and try again.",
+      "controlsRefused": "These controls cannot be linked: {keys}. Remove them and try again.",
+      "controlsTooMany": "A playbook links at most 50 controls."
     },
     "noAccess": {
       "title": "Playbooks are for organization members",
@@ -2327,6 +2351,7 @@
         "name": "Asset",
         "category": "Category",
         "owner": "Owner",
+        "position": "Position",
         "cia": "C · I · A",
         "criticality": "Criticality",
         "status": "Status",
@@ -2346,6 +2371,7 @@
         "clear": "Clear filters",
         "missingOnly": "Not seen any more",
         "stillSeen": "Still seen",
+        "owner": "Owner",
         "category": "Category",
         "status": "Status",
         "source": "Source",
@@ -2356,8 +2382,9 @@
       "fields": {
         "name": "Name",
         "category": "Category",
-        "ownerRole": "Owner",
-        "ownerRoleHint": "A role, not a person, such as CISO.",
+        "owner": "Owner",
+        "ownerHint": "The member who answers for this asset. Their position shows in the inventory.",
+        "ownerPlaceholder": "Choose a member",
         "location": "Location",
         "confidentiality": "Confidentiality",
         "integrity": "Integrity",
@@ -2410,13 +2437,14 @@
       },
       "errors": {
         "nameRequired": "Enter a name.",
-        "ownerRoleRequired": "Enter the owner role.",
+        "ownerRequired": "Choose the owner.",
         "retirementReasonRequired": "Say why the asset was retired.",
         "tooLong": "This text is too long.",
         "notAllowed": "Only organization admins can change this.",
         "invalid": "Some fields are not valid. Check them and try again.",
         "notFound": "This asset no longer exists.",
         "retirementInconsistent": "A retired asset needs a reason; an active asset has none.",
+        "ownerNotMember": "The owner must be a person who is an active member of this organization.",
         "hasRisks": "This asset can't be deleted while risks link to it: {keys}. Retire the asset instead.",
         "stale": "This asset was changed by someone else. The latest version is loaded; make your change again."
       },
@@ -2456,7 +2484,7 @@
         },
         "descriptions": {
           "NEW": "The review is undone: the part-of link and the reason are cleared. A key already handed out is kept.",
-          "IN_SCOPE": "Each find joins the inventory with the next key. It needs an owner role and confidentiality, integrity and availability.",
+          "IN_SCOPE": "Each find joins the inventory with the next key. It needs an owner and confidentiality, integrity and availability.",
           "LINKED": "Each find becomes part of a keyed, active asset of the inventory. It keeps syncing but gets no key and takes no risks.",
           "IGNORED": "Each find stays outside the ISMS scope. Say why, so the next reviewer knows."
         },
@@ -2479,7 +2507,8 @@
           "hasRisks": "Risks link to a selected asset. Move them to another asset first.",
           "notDiscovered": "A selected asset is no longer a find of this organization. The list is reloaded.",
           "parentNotFound": "The asset to link to no longer exists. The list is reloaded.",
-          "incomplete": "An asset in scope needs an owner role, confidentiality, integrity and availability.",
+          "incomplete": "An asset in scope needs an owner, confidentiality, integrity and availability.",
+          "ownerNotMember": "The owner must be a person who is an active member of this organization.",
           "parentInvalid": "Link to a keyed, active asset that is not itself part of another asset.",
           "notAllowed": "Only organization admins can review finds.",
           "invalid": "Some fields are not valid. Check them and try again."
@@ -2552,9 +2581,26 @@
       "dialogDescription": "A risk is a scenario on one or more assets, rated before the organization's own controls.",
       "noCategory": "No category",
       "scoreFormula": "{likelihood} × {impact} = {score}",
+      "scales": {
+        "likelihood": {
+          "1": { "name": "Rare", "definition": "Less than once in 10 years." },
+          "2": { "name": "Unlikely", "definition": "Once in 5 to 10 years." },
+          "3": { "name": "Possible", "definition": "More often than once in 5 years, but less than once a year." },
+          "4": { "name": "Likely", "definition": "Once or twice a year." },
+          "5": { "name": "Almost certain", "definition": "More than twice a year." }
+        },
+        "impact": {
+          "1": { "name": "Negligible", "definition": "Under 1,000 euro, under 1 hour of downtime, no personal data, no legal or reputational effect." },
+          "2": { "name": "Minor", "definition": "Under 10,000 euro, under 4 hours, internal data only, a complaint at most." },
+          "3": { "name": "Moderate", "definition": "Under 50,000 euro, up to 1 day, data of a few customers, local or short media attention." },
+          "4": { "name": "Major", "definition": "Under 250,000 euro, up to 1 week, data of many customers, a report to the data protection authority, national attention." },
+          "5": { "name": "Severe", "definition": "More than that, longer than a week, a breach with fines or legal action, or the continuity of the company at stake." }
+        }
+      },
       "residualNotAssessed": "Not assessed yet",
       "approvedOnBy": "Approved on {date} by {by}",
       "inReviewSince": "In review, last approved on {date} by {by}",
+      "approvalResetHint": "This risk is approved. A change of its likelihood, impact, treatment, treatment plan, residual level or owner sends it back to review until its owner approves it again.",
       "columns": {
         "key": "Key",
         "title": "Risk",
@@ -2601,6 +2647,7 @@
         "impact": "Impact (1–5)",
         "score": "Score",
         "inherentHint": "Inherent: before the organization's own controls.",
+        "impactRule": "The worst of these consequences decides.",
         "treatment": "Treatment",
         "status": "Status",
         "acceptanceJustification": "Acceptance justification",
@@ -2610,9 +2657,6 @@
         "residualPlaceholder": "Not assessed yet",
         "residualHint": "Medium or high residual risk goes to top management.",
         "approval": "Approval",
-        "approvedOn": "Approved on",
-        "approvedBy": "Approved by",
-        "approvedByHint": "Names and roles, such as the CISO and the CEO.",
         "controls": "Controls",
         "controlsHint": "The controls that treat this risk.",
         "controlsPlaceholder": "Choose controls",
@@ -2665,28 +2709,23 @@
         "ratingRange": "Choose a value from 1 to 5.",
         "assetRequired": "Choose at least one asset.",
         "tooManyLinks": "Too many items are linked.",
-        "approvedOnRequired": "Enter the approval date.",
-        "approvedOnFuture": "The approval date cannot be in the future.",
-        "approvedByRequired": "Enter who approved the risk.",
         "justificationRequired": "Explain why the risk is accepted.",
         "tooLong": "This text is too long.",
         "notAllowed": "Only organization admins can change this.",
         "invalid": "Some fields are not valid. Check them and try again.",
         "notFound": "This risk no longer exists.",
-        "approvalInconsistent": "Approval date and approvers do not match the approval.",
         "vulnerabilityNotFound": "A linked vulnerability no longer exists.",
         "assetNotFound": "A linked asset no longer exists.",
         "stale": "This risk was changed by someone else. The latest version is loaded; make your change again.",
         "assetNotInInventory": "A linked asset is a discovered find that is not in the inventory.",
         "controlNotFound": "A linked control is not a control of this organization.",
-        "approvalPairIncomplete": "Enter both the approval date and the approvers, or neither.",
         "reviewDateInFuture": "The review date cannot be in the future.",
         "nextReviewOutOfRange": "The next review must be after the review date and at most 24 months later.",
         "reviewerNotMember": "A reviewer is not a person who is an active member of this organization.",
         "ownerNotMember": "The owner must be a person who is an active member of this organization.",
-        "reviewOwnerMissing": "An approving review needs the risk owner among the reviewers.",
         "ownerInternalAuditor": "An internal auditor cannot own a risk: the auditor must stay independent of the risks the audit covers. Choose another owner.",
-        "reviewInternalAuditor": "An internal auditor cannot approve a treatment plan or accept a residual risk: the auditor must stay independent of the risks the audit covers. Remove them from the reviewers."
+        "reviewOutcomeReserved": "Only the risk owner approves a risk or accepts its residual risk, with Approve. A review is Reassessed or No change.",
+        "notOwner": "Only the owner of this risk can approve it."
       },
       "toast": {
         "created": "Risk added",
@@ -2699,7 +2738,7 @@
       "review": {
         "open": "Review",
         "title": "Review {key}",
-        "description": "Record the review of this risk. Approving the treatment plan or accepting the residual risk approves the risk in the reviewers' names.",
+        "description": "Record a reassessment of this risk. Only the risk owner approves the treatment plan and accepts the residual risk, with Approve.",
         "submit": "Record review",
         "overdue": "Overdue",
         "never": "Not reviewed yet",
@@ -2732,7 +2771,6 @@
           "outcomeRequired": "Choose an outcome.",
           "noteRequired": "Enter a note.",
           "tooManyReviewers": "Choose at most 10 reviewers.",
-          "ownerNotReviewer": "An approving review needs the risk owner among the reviewers.",
           "reviewedOnRequired": "Enter the review date.",
           "reviewedOnFuture": "The review date cannot be in the future.",
           "nextReviewRequired": "Enter the next review date.",
@@ -2742,6 +2780,22 @@
         "toast": {
           "recorded": "Review recorded",
           "error": "Could not record the review."
+        }
+      },
+      "approve": {
+        "open": "Approve",
+        "title": "Approve {key}",
+        "description": "As the risk owner, you approve the treatment plan and accept the residual risk. The approval is dated today in your name and added to the reviews.",
+        "submit": "Approve risk",
+        "nextReviewHint": "After today and at most 24 months later.",
+        "noteHint": "Optional. What you want on record with your approval.",
+        "errors": {
+          "nextReviewNotAfterToday": "The next review must be after today.",
+          "stale": "This risk changed after you opened it. Reload it, check what changed and approve again."
+        },
+        "toast": {
+          "approved": "Risk approved",
+          "error": "Could not approve the risk."
         }
       }
     },

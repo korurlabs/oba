@@ -67,6 +67,17 @@ describe("toAssetListParams", () => {
     expect(finds).not.toContainKeys(["inventory", "category", "status"]);
   });
 
+  test("the inventory sends the owner by user id; the finds tab and a value that is no id never", () => {
+    expect(toAssetListParams(loadAssetFilterParams(`?owner=${SEEDED_ID}`))).toMatchObject({
+      inventory: true,
+      ownerId: SEEDED_ID,
+    });
+    expect(toAssetListParams(loadAssetFilterParams("?owner=CISO"))).not.toContainKey("ownerId");
+    expect(
+      toAssetListParams(loadAssetFilterParams(`?tab=new&owner=${SEEDED_ID}`))
+    ).not.toContainKey("ownerId");
+  });
+
   test("the finds tab shows new finds unless another review state is chosen", () => {
     expect(
       toAssetListParams(loadAssetFilterParams("?tab=new&discoveryStatus=LINKED"))

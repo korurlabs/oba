@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -42,6 +43,7 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.apps.kaya.session.dto.internal.SessionReaderInternal;
 import com.korur.oba.apps.kaya.session.dto.response.SessionCountSummaryResponse;
 import com.korur.oba.apps.kaya.session.service.SessionCountQueryService;
 import com.korur.oba.dojo.security.token.entity.ApiToken;
@@ -71,7 +73,7 @@ public class MachineQueryServiceImpl implements MachineQueryService {
     private final LoggingService loggingService;
 
     @Override
-    public List<MachineResponse> getMachines(UUID organizationId, MachineQueryRequest request) {
+    public List<MachineResponse> getMachines(SessionReaderInternal reader, UUID organizationId, MachineQueryRequest request) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, MachineServiceLogConstant.LISTING_MACHINES, organizationId, request);
 
         Sort sort = Sort.by(MachineConstant.FIELD_USER_FIRST_NAME)
@@ -93,14 +95,16 @@ public class MachineQueryServiceImpl implements MachineQueryService {
         Map<UUID, MachineUsageResponse> usageByMachine = machineUsageQueryService.usageFor(organizationId, machines, Instant.now(clock));
         Map<UUID, SessionCountSummaryResponse> sessionsByMachine = sessionCountQueryService.countByMachines(organizationId, machineIds);
 
-        return machines.stream()
-                .map(machine -> machineMapper.toResponse(machine, tokensByMachine.get(machine.getId()), usageByMachine.get(machine.getId()),
-                        sessionsByMachine.get(machine.getId())))
-                .toList();
+        List<MachineResponse> responses = new ArrayList<>();
+        for (Machine machine : machines) {
+            responses.add(machineMapper.toResponse(machine, tokensByMachine.get(machine.getId()), usageByMachine.get(machine.getId()),
+                    readableSessionCount(reader, machine, sessionsByMachine.get(machine.getId()))));
+        }
+        return responses;
     }
 
     @Override
-    public MachineResponse getMachine(UUID organizationId, UUID machineId) {
+    public MachineResponse getMachine(SessionReaderInternal reader, UUID organizationId, UUID machineId) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, MachineServiceLogConstant.READING_MACHINE, machineId, organizationId);
         // Looked up within the organization, so a machine of another organization answers the
         // same 404 as an unknown id.
@@ -116,7 +120,29 @@ public class MachineQueryServiceImpl implements MachineQueryService {
         }
         return machineMapper.toResponse(machine, liveToken,
                 machineUsageQueryService.usageFor(machine, Instant.now(clock)),
-                sessionCountQueryService.countByMachines(organizationId, List.of(machineId)).get(machineId));
+                readableSessionCount(reader, machine,
+                        sessionCountQueryService.countByMachines(organizationId, List.of(machineId)).get(machineId)));
+    }
+
+    /**
+     * Decides the session count a reader sees for a machine. The count of another member's machine tells how
+     * much that member works, so it is shown only where the reader may read the sessions of the machine's user.
+     *
+     * @param reader         whose sessions the caller may read
+     * @param machine        the machine
+     * @param sessionSummary the machine's recorded sessions; null when it recorded none
+     * @return the count, 0 for a machine without sessions, or null when the reader may not read its user's sessions
+     */
+    private Long readableSessionCount(SessionReaderInternal reader, Machine machine, SessionCountSummaryResponse sessionSummary) {
+        if (!reader.canRead(machine.getUser().getId())) {
+            loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, MachineServiceLogConstant.SESSION_COUNT_HIDDEN,
+                    machine.getId());
+            return null;
+        }
+        if (sessionSummary == null) {
+            return 0L;
+        }
+        return sessionSummary.sessions();
     }
 
     @Override

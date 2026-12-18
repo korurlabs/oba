@@ -28,10 +28,11 @@ import com.korur.oba.apps.kazan.playbook.constant.PlaybookConstant;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-09
- * @updated 2026-12-09
+ * @updated 2026-12-17
  * @param title       the title, stored stripped
  * @param description the scenario in Markdown, or null; a blank one is stored as null
  * @param runbookIds  the runbooks the agent may choose from, 1 to 20, each once
+ * @param controlIds  the controls the playbook implements, each counted once
  */
 @Schema(description = "Playbook create request")
 public record PlaybookCreateRequest(
@@ -57,6 +58,14 @@ public record PlaybookCreateRequest(
         @NotNull(message = PlaybookConstant.RUNBOOK_IDS_REQUIRED_MESSAGE)
         @Size(min = PlaybookConstant.RUNBOOK_IDS_MIN_SIZE, max = PlaybookConstant.RUNBOOK_IDS_MAX_SIZE,
                 message = PlaybookConstant.RUNBOOK_IDS_SIZE_MESSAGE)
-        List<@NotNull(message = PlaybookConstant.RUNBOOK_ID_REQUIRED_MESSAGE) UUID> runbookIds
+        List<@NotNull(message = PlaybookConstant.RUNBOOK_ID_REQUIRED_MESSAGE) UUID> runbookIds,
+
+        // The controls the playbook implements, the whole set; a control named twice counts once.
+        @Schema(description = "IDs of the controls the playbook implements, the whole set, at most 50; an empty list "
+                + "links none", requiredMode = Schema.RequiredMode.REQUIRED,
+                example = "[\"6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c\"]")
+        @NotNull(message = PlaybookConstant.CONTROL_IDS_REQUIRED_MESSAGE)
+        @Size(max = PlaybookConstant.CONTROL_IDS_MAX_SIZE, message = PlaybookConstant.CONTROL_IDS_SIZE_MESSAGE)
+        List<@NotNull(message = PlaybookConstant.CONTROL_ID_REQUIRED_MESSAGE) UUID> controlIds
 ) {
 }

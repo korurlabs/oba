@@ -232,7 +232,12 @@ export function planningHandoff(plan: PlanDetailResponse): PlanHandoffResponse |
 
 function VersionTabs({ plan, version }: { plan: PlanDetailResponse; version: number }) {
   const t = useTranslations("plans.detail");
+  const tOutline = useTranslations("plans.outline");
   const tApi = useTranslations("apiErrors");
+  const identity = useIdentity();
+  // Below admin the API returns only handoffs of sessions the viewer may read,
+  // so a unit without one may still have a handoff in a colleague's session.
+  const ownHandoffsOnly = plan.kind === "SPEC" && !identity.can("ADMIN");
   const [tab, setTab] = useState("outline");
   const content = usePlanVersion(plan.id, version);
   const diff = usePlanDiff(plan.id, tab === "changes" ? version : undefined);
@@ -302,7 +307,10 @@ function VersionTabs({ plan, version }: { plan: PlanDetailResponse; version: num
         <TabsTrigger value="document">{t("tabDocument")}</TabsTrigger>
         <TabsTrigger value="changes">{t("tabChanges")}</TabsTrigger>
       </TabsList>
-      <TabsContent value="outline">
+      <TabsContent value="outline" className="flex flex-col gap-2">
+        {ownHandoffsOnly && (
+          <p className="text-muted-foreground text-sm">{tOutline("ownHandoffsOnly")}</p>
+        )}
         {body((source: string) => (
           <PlanOutlineView kind={plan.kind} content={source} handoffs={plan.handoffs} />
         ))}

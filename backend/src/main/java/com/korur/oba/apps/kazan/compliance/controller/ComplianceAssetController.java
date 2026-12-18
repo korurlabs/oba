@@ -96,7 +96,7 @@ public class ComplianceAssetController {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-08
+     * @updated 2026-12-16
      * @param organizationId the organization of the request, from the X-Organization-ID header
      * @param query the page, the optional filters and the sort
      * @return the page of assets, wrapped in the standard response with its pagination
@@ -110,7 +110,7 @@ public class ComplianceAssetController {
             + "asset with exactly that key, case ignored; category; status; source; discoveryStatus; resourceType; "
             + "inventory=true keeps only the inventory (source MANUAL, or discovery status IN_SCOPE), false or "
             + "absent keeps every asset; externalId, exact and case ignored; partOfAssetId keeps the parts of that "
-            + "asset; missing=true keeps the finds last seen before the last successful sync of their source, "
+            + "asset; ownerId keeps the assets that member owns; missing=true keeps the finds last seen before the last successful sync of their source, "
             + "missing=false every other asset. sortBy is one of key (sorts by number), name, category, status, "
             + "updatedAt, source, discoveryStatus, resourceType, firstSeenAt, lastSeenAt")
     @ApiResponses(value = {
@@ -208,8 +208,9 @@ public class ComplianceAssetController {
             @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
                     + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
-            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), or a retirement "
-                    + "reason that does not match the status (KAZ_VAL_073)"),
+            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), a retirement "
+                    + "reason that does not match the status (KAZ_VAL_073), or an owner who is no active member "
+                    + "(KAZ_VAL_105)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ComplianceAssetDetailResponse>> createAsset(
@@ -261,7 +262,8 @@ public class ComplianceAssetController {
             @ApiResponse(responseCode = "409", description = "The asset changed since the client read it "
                     + "(KAZ_STA_032, error values carry the stored version)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as no version, "
-                    + "or a retirement reason that does not match the status (KAZ_VAL_073)"),
+                    + "a retirement reason that does not match the status (KAZ_VAL_073), or an owner who is no "
+                    + "active member (KAZ_VAL_105)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ComplianceAssetDetailResponse>> updateAsset(

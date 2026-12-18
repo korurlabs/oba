@@ -78,7 +78,7 @@ export const RELATION_LIMITS = {
   expectedValueExclusiveMax: 10_000_000_000,
 } as const;
 
-/** The stages a lead is worked in; the battlefield shows one column for each. */
+/** The stages a lead is worked in. */
 export const OPEN_LEAD_STAGES = [
   PipelineStage.NEW,
   PipelineStage.QUALIFIED,
@@ -107,9 +107,6 @@ export const CUSTOMER_STAGES = [
   PipelineStage.CLOSED,
   PipelineStage.DIRECT,
 ] as const satisfies readonly PipelineStage[];
-
-/** The most leads the battlefield answers with; the server stops there. */
-export const BATTLEFIELD_MAX_LEADS = 500;
 
 /** Rows per page of the relations list. */
 export const RELATIONS_PAGE_SIZE = 25;
@@ -170,12 +167,6 @@ export const relationQueryRequestSchema = z.object({
   page: z.number().int().min(1),
   amount: z.number().int().min(1).max(50),
 });
-
-/**
- * `PATCH .../stage`: a lead's new stage; the same stage again is accepted.
- * CLOSED makes the lead a customer; DIRECT is refused with 409 `OTK_STA_006`.
- */
-export const relationStageRequestSchema = z.object({ stage: PipelineStageSchema });
 
 /**
  * `PATCH .../type`: a type other than the current one, else 409 `OTK_STA_003`.
@@ -333,7 +324,6 @@ export const relationAttachmentSchema = attachmentResponseSchema.extend({
 export type RelationCreateRequest = z.infer<typeof relationCreateRequestSchema>;
 export type RelationUpdateRequest = z.infer<typeof relationUpdateRequestSchema>;
 export type RelationQueryRequest = z.infer<typeof relationQueryRequestSchema>;
-export type RelationStageRequest = z.infer<typeof relationStageRequestSchema>;
 export type RelationTypeRequest = z.infer<typeof relationTypeRequestSchema>;
 export type RelationFormValues = z.infer<ReturnType<typeof createRelationFormSchema>>;
 export type RelationOwner = z.infer<typeof relationOwnerSchema>;

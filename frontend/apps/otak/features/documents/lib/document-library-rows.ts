@@ -1,4 +1,4 @@
-import { childrenOf } from "@/features/document-folders/lib/folder-tree";
+import { childrenOf, subfolderCountsOf } from "@/features/document-folders/lib/folder-tree";
 import type { DocumentFolder } from "@/features/document-folders/schemas";
 import type { DocumentListItem } from "../schemas";
 import {
@@ -7,9 +7,13 @@ import {
   type DocumentFilterParams,
 } from "./document-filters";
 
-/** One row of the documents table: a subfolder of the open folder, or a document in it. */
+/**
+ * One row of the documents table: a subfolder of the open folder with how
+ * many folders sit directly in it, or a document in the open folder.
+ */
 export type DocumentLibraryRow =
-  { kind: "folder"; folder: DocumentFolder } | { kind: "document"; document: DocumentListItem };
+  | { kind: "folder"; folder: DocumentFolder; subfolderCount: number }
+  | { kind: "document"; document: DocumentListItem };
 
 /** A row id unique across both kinds, as a folder and a document may share an id. */
 export function documentLibraryRowId(row: DocumentLibraryRow): string {
@@ -34,11 +38,16 @@ export function buildDocumentLibraryRows(
   const query = toDocumentQuery(filters);
   const showFolders = query.page === 1 && !hasPopoverDocumentFilter(filters);
   const search = query.search?.toLocaleLowerCase();
+  const subfolderCounts = subfolderCountsOf(folders);
 
   const folderRows: DocumentLibraryRow[] = showFolders
     ? childrenOf(folders, filters.folder)
         .filter((folder) => !search || folder.name.toLocaleLowerCase().includes(search))
-        .map((folder) => ({ kind: "folder", folder }))
+        .map((folder) => ({
+          kind: "folder",
+          folder,
+          subfolderCount: subfolderCounts.get(folder.id) ?? 0,
+        }))
     : [];
   const documentRows: DocumentLibraryRow[] = documents.map((document) => ({
     kind: "document",

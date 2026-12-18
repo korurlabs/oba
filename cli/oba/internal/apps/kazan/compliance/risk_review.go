@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -16,6 +17,14 @@ import (
 // The review object's key for the risk version the review is based on.
 const riskReviewVersionField = "version"
 
+// The review object's key for the outcome, and the outcomes a recorded review may have.
+const riskReviewOutcomeField = "outcome"
+
+// RiskReviewOutcomes are the outcomes of a recorded review: a reassessment that changed the risk or
+// found nothing to change. APPROVED and RESIDUAL_ACCEPTED are owner approvals, which a recorded
+// review cannot give, since ISO/IEC 27001 6.1.3 f) gives them to the risk's owner alone.
+var RiskReviewOutcomes = []string{"CHANGED", "NO_CHANGE"}
+
 // reviewNoteRunes is the width of the note in the review history table; get --json has it whole.
 const reviewNoteRunes = 60
 
@@ -27,6 +36,9 @@ const reviewNoteRunes = 60
 func ReviewRisk(c *client.Client, fields []apidocs.Field, arg string, body json.RawMessage,
 	obj map[string]json.RawMessage) (client.ComplianceRisk, error) {
 	if err := apidocs.CheckKeys(obj, fields); err != nil {
+		return client.ComplianceRisk{}, err
+	}
+	if err := checkReviewOutcome(obj); err != nil {
 		return client.ComplianceRisk{}, err
 	}
 	current, err := ResolveRisk(c, arg)
@@ -43,6 +55,22 @@ func ReviewRisk(c *client.Client, fields []apidocs.Field, arg string, body json.
 		return client.ComplianceRisk{}, explainStale(err, current.Key)
 	}
 	return reviewed, nil
+}
+
+// checkReviewOutcome refuses, before any call, an outcome other than CHANGED or NO_CHANGE, and
+// points an approval to risk approve. A missing outcome is left to the API, which names the field.
+func checkReviewOutcome(obj map[string]json.RawMessage) error {
+	raw, ok := obj[riskReviewOutcomeField]
+	if !ok {
+		return nil
+	}
+	var outcome string
+	if json.Unmarshal(raw, &outcome) == nil && slices.Contains(RiskReviewOutcomes, outcome) {
+		return nil
+	}
+	return fmt.Errorf("outcome %s is not a review outcome: use %s; only the risk's owner approves a risk or "+
+		"accepts its residual risk, with 'oba kazan compliance risk approve'",
+		guardrail.OneLine(string(raw)), strings.Join(RiskReviewOutcomes, " or "))
 }
 
 // RiskReviewItems is the review history of risk r, read with ResolveRisk, as the API sent each

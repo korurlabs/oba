@@ -1,5 +1,5 @@
 import { SEVERITY_CHIP_CLASSES } from "@/features/vulnerabilities/lib/vulnerability-severity";
-import { CIA_LEVELS, RiskLevel, type CiaLevel } from "../schemas";
+import { CIA_LEVELS, RISK_RATING_MAX, RISK_RATING_MIN, RiskLevel, type CiaLevel } from "../schemas";
 
 /*
  * The derived values of the risk register, as the server computes them. The
@@ -13,6 +13,36 @@ export function riskLevelFromScore(score: number): RiskLevel {
   if (score >= 11) return RiskLevel.HIGH;
   if (score >= 6) return RiskLevel.MEDIUM;
   return RiskLevel.LOW;
+}
+
+/** The two axes a risk is rated on, each from 1 to 5. */
+export type RiskRatingScale = "likelihood" | "impact";
+
+export interface RiskRatingText {
+  /** The rating with its name, such as "4 Likely". */
+  label: string;
+  /** What the rating means, so every risk is rated against the same criteria. */
+  definition: string;
+}
+
+/**
+ * The fixed meaning of a likelihood or impact rating. The organization rates
+ * every risk against the same criteria, so ratings stay comparable across
+ * risks and over time. A value off the scale has no name and returns null;
+ * `t` translates within `compliance.risks`.
+ */
+export function riskRatingText(
+  t: (key: string) => string,
+  scale: RiskRatingScale,
+  rating: number
+): RiskRatingText | null {
+  if (!Number.isInteger(rating) || rating < RISK_RATING_MIN || rating > RISK_RATING_MAX) {
+    return null;
+  }
+  return {
+    label: `${rating} ${t(`scales.${scale}.${rating}.name`)}`,
+    definition: t(`scales.${scale}.${rating}.definition`),
+  };
 }
 
 /**

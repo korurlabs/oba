@@ -6,7 +6,7 @@ import { documentUserSchema } from "@/features/documents/schemas";
 
 /** The limits the server validates on a folder name; the form checks the same ones first. */
 export const DOCUMENT_FOLDER_LIMITS = {
-  nameMax: 100,
+  nameMax: 255,
 } as const;
 
 /** A folder name is a single path segment, so it holds no slash or backslash. */
@@ -42,7 +42,7 @@ export const documentFolderAssignRequestSchema = z.object({
 
 /**
  * Builds the folder name form schema, for a new folder and a rename, with the
- * server's rules: required, at most 100 characters once trimmed, and no slash
+ * server's rules: required, at most 255 characters once trimmed, and no slash
  * or backslash. `t` is the `documents.folders.form` translator.
  */
 export const createDocumentFolderFormSchema = (t: (key: string) => string) =>

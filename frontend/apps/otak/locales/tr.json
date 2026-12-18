@@ -4,7 +4,6 @@
   },
   "sidebar": {
     "navigation": "Gezinme",
-    "battlefield": "Battlefield",
     "relations": "İlişki",
     "outreaches": "Erişim",
     "mail": "Posta",
@@ -206,8 +205,7 @@
       "deleted": "İlişki silindi",
       "saveError": "İlişki kaydedilemedi",
       "deleteError": "İlişki silinemedi",
-      "typeChangeError": "Tür değiştirilemedi",
-      "moveError": "Kart taşınamadı; eski sütununa geri alındı"
+      "typeChangeError": "Tür değiştirilemedi"
     },
     "errors": {
       "notFound": "Bu ilişki artık yok.",
@@ -222,29 +220,6 @@
       "loadHint": "Bağlantınızı kontrol edip tekrar deneyin.",
       "eventNotFound": "Bu etkinlik artık yok.",
       "campaignNotFound": "Bu kampanya artık yok."
-    },
-    "battlefield": {
-      "title": "Battlefield",
-      "subtitle": "Her potansiyel müşterinin ve müşterinin durumu. Taşımak için bir potansiyel müşteriyi sürükleyin veya aşamasını seçin.",
-      "newLead": "Yeni potansiyel müşteri",
-      "loading": "Battlefield yükleniyor",
-      "loadError": "Battlefield yüklenemedi.",
-      "reloadError": "Battlefield yenilenemedi; güncel olmayabilir.",
-      "empty": "Burada görmek için bir tane ekleyin.",
-      "emptyColumn": "Burada bir şey yok",
-      "columnCount": "{count, plural, other {# ilişki}}",
-      "columnTotal": "Beklenen değer {value}",
-      "capped": "Battlefield ilk {max} ilişkiyi gösteriyor.",
-      "stageOf": "{name} aşaması",
-      "moved": "{name}, {stage} aşamasına taşındı.",
-      "emptyTitle": "Henüz potansiyel müşteri veya müşteri yok",
-      "closedHint": "Kazanılan bir potansiyel müşteriyi buraya bırakın. Müşteri olur.",
-      "closeOption": "Kapandı (kazanıldı): müşteri olur",
-      "closedAsCustomer": "{name} artık bir müşteri (aşama Kapandı (kazanıldı)). Artık potansiyel müşteri değil.",
-      "dropRefused": {
-        "directNotForLead": "Doğrudan, hiç potansiyel müşteri olmamış müşteriler içindir. {name} kaydını müşteri yapmak için Kapandı (kazanıldı) sütununa bırakın.",
-        "notLead": "{name} bir müşteri; aşamasını Otak belirler."
-      }
     },
     "typeChange": {
       "markAsCustomer": "Müşteri olarak işaretle",
@@ -513,7 +488,7 @@
   },
   "documents": {
     "title": "Belgeler",
-    "subtitle": "İlişkilerinizin belgeleri, her biri tüzel kişilerinizden biri tarafından düzenlenir. İçeriği CLI ile düzenleyin; PDF kopyasını bir postayla gönderin.",
+    "subtitle": "Tüm şirket dosyaları klasörlerle tek bir kütüphanede. Dosyaları buradan yükleyin veya listeye bırakın.",
     "new": "Yeni belge",
     "newTitle": "Yeni belge",
     "newDescription": "İlişkiyi, belgeyi düzenleyen tüzel kişiyi ve isteğe bağlı olarak başlangıç şablonunu seçin. İçeriği daha sonra CLI ile düzenlersiniz.",
@@ -541,14 +516,18 @@
       "yesterday": "Dün",
       "by": "{time}, {name} tarafından"
     },
+    "modified": {
+      "today": "Bugün {time}",
+      "yesterday": "Dün {time}",
+      "unknownEditor": "Bilinmiyor"
+    },
     "columns": {
       "title": "Başlık",
       "relation": "İlişki",
       "legalEntity": "Tüzel kişi",
       "type": "Tür",
-      "language": "Dil",
-      "updatedAt": "Düzenlendi",
-      "snapshotCount": "Gönderilen kopyalar",
+      "updatedAt": "Değiştirildi",
+      "updatedBy": "Değiştiren",
       "actions": "İşlemler"
     },
     "filters": {
@@ -610,7 +589,28 @@
       "deleted": "Belge silindi",
       "saveError": "Belge kaydedilemedi",
       "uploadError": "Dosyalar yüklenemedi",
-      "deleteError": "Belge silinemedi"
+      "deleteError": "Belge silinemedi",
+      "downloadError": "Dosya indirilemedi"
+    },
+    "upload": {
+      "button": "Yükle",
+      "dropHint": "Dosyaları {name} konumuna yüklemek için bırakın",
+      "progressLabel": "Yükleme",
+      "summary": "{total} dosyadan {done} tanesi yüklendi",
+      "close": "Kapat",
+      "state": {
+        "waiting": "Bekliyor",
+        "uploading": "Yükleniyor, %{percent}",
+        "done": "Yüklendi",
+        "tooLarge": "250 MB'tan büyük",
+        "failed": "Yüklenmedi"
+      },
+      "toast": {
+        "done": "{count, plural, other {# dosya yüklendi}}",
+        "tooLarge": "{name} 250 MB'tan büyük olduğu için yüklenmedi.",
+        "failed": "{name} yüklenmedi: {reason}",
+        "failedReason": "yükleme başarısız oldu."
+      }
     },
     "errors": {
       "notFound": "Bu belge artık mevcut değil.",
@@ -627,7 +627,8 @@
       "folderNotFound": "Bu klasör artık mevcut değil.",
       "folderNameTaken": "Burada bu adda bir klasör zaten var.",
       "folderNotEmpty": "Bu klasörde hâlâ klasör veya belge var. Önce bunları taşıyın veya silin.",
-      "folderIntoOwnSubtree": "Bir klasör kendi içine veya alt klasörlerinden birine taşınamaz."
+      "folderIntoOwnSubtree": "Bir klasör kendi içine veya alt klasörlerinden birine taşınamaz.",
+      "fileTooLarge": "Dosya, kütüphanenin kabul ettiği en fazla boyut olan 250 MB'tan büyük."
     },
     "detail": {
       "title": "Belge",
@@ -665,11 +666,22 @@
       "commandCopyError": "Komut kopyalanamadı",
       "snapshots": "Gönderilen kopyalar ({count})",
       "noSnapshots": "Bu belgenin PDF kopyası henüz bir postayla gönderilmedi.",
-      "mailWithoutOutreach": "Erişimsiz posta"
+      "mailWithoutOutreach": "Erişimsiz posta",
+      "file": "Dosya",
+      "fileType": "Dosya türü",
+      "fileSize": "Boyut",
+      "sourceModifiedAt": "Kaynak kitaplıkta son değişiklik",
+      "sourceModifiedBy": "Değiştiren",
+      "downloadFile": "İndir"
     },
     "folders": {
       "breadcrumb": "Klasör yolu",
-      "documentCount": "{count, plural, =0 {Belge yok} other {# belge}}",
+      "contents": {
+        "folders": "{count, plural, other {# klasör}}",
+        "documents": "{count, plural, other {# belge}}",
+        "both": "{folders, plural, other {# klasör}}, {documents, plural, other {# belge}}",
+        "empty": "Boş"
+      },
       "empty": "Bu klasör boş",
       "emptyHint": "Bu klasörde henüz bir şey yok.",
       "notFoundTitle": "Klasör bulunamadı",
@@ -682,7 +694,8 @@
         "rename": "Yeniden adlandır",
         "move": "Taşı",
         "moveToFolder": "Klasöre taşı",
-        "delete": "Sil"
+        "delete": "Sil",
+        "openDetails": "Ayrıntıları aç"
       },
       "toast": {
         "created": "Klasör oluşturuldu",
@@ -704,7 +717,7 @@
         "save": "Adı kaydet",
         "errors": {
           "nameRequired": "Ad zorunludur",
-          "nameMax": "Ad en fazla 100 karakter olabilir",
+          "nameMax": "Ad en fazla 255 karakter olabilir",
           "nameSlash": "Ad / veya \\ içeremez"
         }
       },

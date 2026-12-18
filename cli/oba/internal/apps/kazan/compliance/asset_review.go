@@ -16,12 +16,12 @@ const maxReviewAssets = 200
 
 // AssetReview is the decision a review applies to every asset it names. Exactly one of InScope,
 // LinkTo, Ignore and New is set. An asset taken in scope gets its key from the API and needs an
-// owner role and its C/I/A levels, the levels it already has counting; a linked asset becomes part
-// of the keyed asset LinkTo names; an ignored one keeps Ignore as the reason; New puts it back
+// owner and its C/I/A levels, the owner and levels it already has counting; Owner is the e-mail or
+// the user id of that owner. A linked asset becomes part of the keyed asset LinkTo names; an ignored one keeps Ignore as the reason; New puts it back
 // among the finds to review.
 type AssetReview struct {
 	InScope         bool
-	OwnerRole       string
+	Owner           string
 	Confidentiality string
 	Integrity       string
 	Availability    string
@@ -55,17 +55,13 @@ func (r AssetReview) Check() (client.ComplianceAssetReviewRequest, error) {
 		return req, fmt.Errorf("give only one of --in-scope, --link, --ignore or --new, not %s",
 			strings.Join(decisions, " and "))
 	}
-	scopeValues := strings.TrimSpace(r.OwnerRole + r.Confidentiality + r.Integrity + r.Availability)
+	scopeValues := strings.TrimSpace(r.Owner + r.Confidentiality + r.Integrity + r.Availability)
 	if !r.InScope && scopeValues != "" {
 		return req, errors.New("--owner, --c, --i and --a go only with --in-scope")
 	}
 	switch {
 	case r.InScope:
 		req.DiscoveryStatus = "IN_SCOPE"
-		req.OwnerRole = optionalTrimmed(r.OwnerRole)
-		if err := checkLength("--owner", deref(req.OwnerRole), maxOwnerRoleLength); err != nil {
-			return req, err
-		}
 		levels := []struct {
 			flag, raw string
 			target    **string
@@ -98,15 +94,22 @@ func (r AssetReview) Check() (client.ComplianceAssetReviewRequest, error) {
 	return req, nil
 }
 
-// LoadAssetReview checks the review and resolves its assets and, for a link, the asset they become
-// part of, each exactly; an asset named twice counts once. Every asset goes with the version just
-// read, so a change made between this read and the review refuses it. The reads stay out of
-// --json.
+// LoadAssetReview checks the review and resolves its assets, the owner of assets taken in scope as
+// ResolveOwner does and, for a link, the asset they become part of, each exactly; an asset named
+// twice counts once. Every asset goes with the version just read, so a change made between this
+// read and the review refuses it. The reads stay out of --json.
 func LoadAssetReview(c *client.Client, args []string, r AssetReview) (client.ComplianceAssetReviewRequest,
 	[]client.ComplianceAsset, error) {
 	req, err := r.Check()
 	if err != nil {
 		return req, nil, err
+	}
+	if strings.TrimSpace(r.Owner) != "" {
+		id, err := ResolveOwner(c, "--owner", r.Owner)
+		if err != nil {
+			return req, nil, err
+		}
+		req.OwnerID = &id
 	}
 	found, err := assets(c).resolveAll(args)
 	if err != nil {

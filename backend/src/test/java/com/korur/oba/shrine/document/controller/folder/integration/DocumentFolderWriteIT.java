@@ -373,23 +373,24 @@ class DocumentFolderWriteIT extends AbstractDocumentFolderIT {
 
     /**
      * Purpose:
-     * Proves that 101 characters answer 422 and 100 characters are created.
+     * Proves that 256 characters answer 422 and 255 characters are created.
      *
      * Bigger picture:
-     * The limit matches the column size, so a valid name always fits.
+     * The limit matches the column size, so a valid name always fits, and it takes the 255 character
+     * SharePoint folder names.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-11
-     * @updated 2026-12-11
+     * @updated 2026-12-16
      */
     @Test
-    @DisplayName("A name of 101 characters answers 422 and a name of 100 characters is created")
-    void createWithNameLength_limitIs100() throws Exception {
-        mockMvc.perform(in(tenant, post(FOLDERS_PATH), admin.jwt(), createBody("x".repeat(101), null)))
+    @DisplayName("A name of 256 characters answers 422 and a name of 255 characters is created")
+    void createWithNameLength_limitIs255() throws Exception {
+        mockMvc.perform(in(tenant, post(FOLDERS_PATH), admin.jwt(), createBody("x".repeat(256), null)))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
-        mockMvc.perform(in(tenant, post(FOLDERS_PATH), admin.jwt(), createBody("y".repeat(100), null)))
+        mockMvc.perform(in(tenant, post(FOLDERS_PATH), admin.jwt(), createBody("y".repeat(255), null)))
                 .andExpect(status().isCreated());
     }
 

@@ -100,22 +100,23 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
 
     /**
      * Purpose:
-     * Builds an asset request with fixed category, owner, location and C/I/A levels.
+     * Builds an asset request with fixed category, location and C/I/A levels, owned by the tenant's OWNER.
      *
      * Bigger picture:
      * Tests vary only the name, status and retirement reason, the fields whose rules they check; a null status
-     * or reason is sent as JSON null.
+     * or reason is sent as JSON null. An asset owner must be an active member of the organization.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-16
+     * @param tenant the organization, whose OWNER member owns the asset
      * @param name the asset name
      * @param status the status, or null
      * @param retirementReason the retirement reason, or null
      * @return the JSON body
      */
-    protected static String assetBody(String name, String status, String retirementReason) {
+    protected static String assetBody(Tenant tenant, String name, String status, String retirementReason) {
         // 1. Quote the status, or send JSON null when none is given.
         String statusJson = "null";
         if (status != null) {
@@ -130,9 +131,9 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
 
         // 3. Fill the fixed fields around the varied ones.
         return """
-                {"name":"%s","category":"INFRASTRUCTURE","ownerRole":"Lead Engineer","location":"Azure",
+                {"name":"%s","category":"INFRASTRUCTURE","ownerId":"%s","location":"Azure",
                  "confidentiality":"HIGH","integrity":"HIGH","availability":"LOW","status":%s,
-                 "retirementReason":%s}""".formatted(name, statusJson, reasonJson);
+                 "retirementReason":%s}""".formatted(name, tenant.owner().getUser().getId(), statusJson, reasonJson);
     }
 
     /**
@@ -154,7 +155,7 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
     protected static String riskBody(Tenant tenant, String title, String... assetIds) {
         return """
                 {"title":"%s","ownerId":"%s","likelihood":4,"impact":3,"treatment":"REDUCTION",
-                 "status":"OPEN","approval":"DRAFT","assetIds":%s}""".formatted(title, riskOwnerId(tenant),
+                 "status":"OPEN","assetIds":%s}""".formatted(title, riskOwnerId(tenant),
                 idArray(assetIds));
     }
 
@@ -163,7 +164,7 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
      * Names the member who owns the risks the bodies create: the tenant's OWNER.
      *
      * Bigger picture:
-     * A risk owner must be an active member of the organization, and approvals must include them.
+     * A risk owner must be an active member of the organization, and only that owner approves the risk.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -252,7 +253,7 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
                                            String vulnerabilityIds, long version) {
         return """
                 {"title":"%s","ownerId":"%s","likelihood":4,"impact":3,"treatment":"REDUCTION",
-                 "status":"OPEN","approval":"DRAFT","assetIds":%s,"controlIds":%s,"vulnerabilityIds":%s,
+                 "status":"OPEN","assetIds":%s,"controlIds":%s,"vulnerabilityIds":%s,
                  "version":%d}""".formatted(title, riskOwnerId(tenant), assetIds, controlIds, vulnerabilityIds,
                 version);
     }
@@ -445,7 +446,7 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
      * @throws Exception if the request cannot be performed
      */
     protected String createAsset(Tenant tenant, String name) throws Exception {
-        return createdId(postAsAdmin(tenant, ASSETS, assetBody(name, null, null)));
+        return createdId(postAsAdmin(tenant, ASSETS, assetBody(tenant, name, null, null)));
     }
 
     /**

@@ -88,24 +88,26 @@ func List(c *client.Client, q ListQuery) ([]client.Document, error) {
 	return c.ListDocuments(values)
 }
 
-// PrintList writes the documents as one table: title, type, language, relation, legal entity,
-// whether it has its files (READY), how many mails it was attached to (SENT), last change and
-// id. Every cell is cut to one terminal-safe line.
+// PrintList writes the documents as one table: title, kind (HTML or FILE), type, language,
+// relation, legal entity, the stored file's name and size, whether it has its files (READY), how
+// many mails it was attached to (SENT), last change and id. Every cell is cut to one
+// terminal-safe line.
 func PrintList(out io.Writer, documents []client.Document) error {
 	if len(documents) == 0 {
 		_, _ = fmt.Fprintln(out, "No documents.")
 		return nil
 	}
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(w, "TITLE\tTYPE\tLANGUAGE\tRELATION\tLEGAL ENTITY\tREADY\tSENT\tUPDATED\tID")
+	_, _ = fmt.Fprintln(w, "TITLE\tKIND\tTYPE\tLANGUAGE\tRELATION\tLEGAL ENTITY\tFILE\tSIZE\tREADY\tSENT\tUPDATED\tID")
 	for _, d := range documents {
 		updated := "-"
 		if d.UpdatedAt != "" {
 			updated = dates.FormatInstant(d.UpdatedAt)
 		}
-		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", orDash(d.Title), orDash(d.Type), orDash(d.Language),
-			orDash(deref(d.RelationName)), orDash(deref(d.LegalEntityShortName)), yesNo(d.Ready),
-			strconv.Itoa(d.SnapshotCount), updated, orDash(d.ID))
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", orDash(d.Title), orDash(d.Kind),
+			orDash(d.Type), orDash(d.Language), orDash(deref(d.RelationName)), orDash(deref(d.LegalEntityShortName)),
+			orDash(deref(d.FileName)), FormatSize(d.FileSize), yesNo(d.Ready), strconv.Itoa(d.SnapshotCount), updated,
+			orDash(d.ID))
 	}
 	return w.Flush()
 }

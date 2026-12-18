@@ -14,7 +14,7 @@ import (
 
 // maxNameLength is the longest folder name the API stores, counted as Java counts a String's
 // length (UTF-16 code units), so that a name the CLI accepts is never refused for its length.
-const maxNameLength = 100
+const maxNameLength = 255
 
 // ParseID checks a folder id argument before any request: folders are named by their exact id
 // only, so that a write never lands on a folder that merely shares a name.
@@ -27,7 +27,7 @@ func ParseID(arg string) (string, error) {
 }
 
 // CheckName trims a folder name and refuses, before any request, what the API refuses: an
-// empty name, one over 100 characters, or one with a slash or backslash, which would read as a
+// empty name, one over 255 characters, or one with a slash or backslash, which would read as a
 // path in a breadcrumb.
 func CheckName(name string) (string, error) {
 	trimmed := strings.TrimSpace(name)

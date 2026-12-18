@@ -70,6 +70,9 @@ import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
  * The reviews of a risk are rows of {@link ComplianceRiskReview}, which name the risk by its id; the risk keeps
  * only the dates of its last and next review, so the register can sort and filter by them.
  *
+ * The risk is approved only by its owner, who is the approver ISO/IEC 27001 6.1.3 f) asks for; the approver is
+ * kept as a plain user id beside the approval day.
+ *
  * The members who created and last saved the risk are plain user ids, not relations,
  * as in {@link com.korur.oba.apps.kalkan.page.entity.KalkanPage}: the risk domain never
  * walks into the user domain, and a response that shows a name loads the users of a
@@ -80,7 +83,7 @@ import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-09
+ * @updated 2026-12-17
  */
 @Entity
 @Table(name = "compliance_risks", schema = "kazan")
@@ -141,16 +144,20 @@ public class ComplianceRisk extends SoftDeleteBaseEntity {
     @Column(name = "treatment_plan", length = ComplianceRiskConstant.TEXT_MAX_LENGTH, nullable = true)
     private String treatmentPlan;
 
-    // The approvers with their roles, as text; set exactly when the risk is approved.
-    @Column(name = "approved_by", length = ComplianceRiskConstant.APPROVED_BY_MAX_LENGTH, nullable = true)
-    private String approvedBy;
+    // Member who approved the risk, as a plain user id: always the risk owner at the moment of the approval, since
+    // ISO/IEC 27001 6.1.3 f) asks the owner to approve the treatment plan and accept the residual risk. Set by the
+    // owner's approval and kept when a change sends the risk back to IN_REVIEW; null for a draft and for an
+    // approval from before the owner approved risks. No foreign key: an approval is an audit record and keeps the
+    // id after the member leaves.
+    @Column(name = "approved_by_id", nullable = true)
+    private UUID approvedById;
 
     // Required for the treatment ACCEPTANCE; kept when the treatment changes.
     @Column(name = "acceptance_justification", length = ComplianceRiskConstant.ACCEPTANCE_JUSTIFICATION_MAX_LENGTH,
             nullable = true)
     private String acceptanceJustification;
 
-    // Set exactly when the risk is approved; the database checks it.
+    // Day of the owner's last approval; kept when a change sends the risk back to IN_REVIEW. The database checks it.
     @Column(name = "approved_on", nullable = true)
     private LocalDate approvedOn;
 
@@ -198,7 +205,8 @@ public class ComplianceRisk extends SoftDeleteBaseEntity {
     @Column(name = "status", nullable = false)
     private ComplianceRiskStatus status;
 
-    // Draft, under review or approved; changed by a client write or by a review that approves the risk.
+    // Draft, under review or approved; only the owner's approval sets APPROVED, and a change of the assessment of an
+    // approved risk sets IN_REVIEW.
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "approval", nullable = false)

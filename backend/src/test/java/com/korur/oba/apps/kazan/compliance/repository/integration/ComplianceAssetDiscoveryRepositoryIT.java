@@ -193,7 +193,7 @@ class ComplianceAssetDiscoveryRepositoryIT extends ObaIntegrationTest {
      */
     private ComplianceAsset.ComplianceAssetBuilder<?, ?> keyed(ComplianceAsset.ComplianceAssetBuilder<?, ?> builder,
                                                                int number) {
-        return builder.number(number).key("BM-" + number).ownerRole("CTO")
+        return builder.number(number).key("BM-" + number).ownerId(UUID.randomUUID())
                 .confidentiality(ComplianceAssetLevel.HIGH).integrity(ComplianceAssetLevel.HIGH)
                 .availability(ComplianceAssetLevel.LOW);
     }
@@ -241,7 +241,7 @@ class ComplianceAssetDiscoveryRepositoryIT extends ObaIntegrationTest {
         void inScopeFindWithoutRatings_isRefused() {
             // Act and Assert: an in-scope find without ratings is refused.
             assertThrows(DataIntegrityViolationException.class, () -> save(aRepositoryFind(organizationId, "102").number(1)
-                    .key("KAST-1").ownerRole("CTO").discoveryStatus(ComplianceAssetDiscoveryStatus.IN_SCOPE)));
+                    .key("KAST-1").ownerId(UUID.randomUUID()).discoveryStatus(ComplianceAssetDiscoveryStatus.IN_SCOPE)));
         }
 
         @Test

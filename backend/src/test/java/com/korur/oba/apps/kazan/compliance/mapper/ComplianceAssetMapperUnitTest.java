@@ -22,6 +22,7 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetCreateRequ
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetOwnerResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
@@ -34,6 +35,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskLevel;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
 
 /**
  * Purpose:
@@ -49,9 +51,12 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-16
  */
 class ComplianceAssetMapperUnitTest {
+
+    // The member every request names as the owner of the asset.
+    private static final UUID OWNER_ID = UUID.randomUUID();
 
     // The generated mapper needs no Spring context, so the test builds it directly.
     private final ComplianceAssetMapper assetMapper = new ComplianceAssetMapperImpl();
@@ -80,7 +85,7 @@ class ComplianceAssetMapperUnitTest {
 
     /**
      * Purpose:
-     * Builds an active software asset create request with a padded owner role and the given texts.
+     * Builds an active software asset create request with an owner and the given texts.
      *
      * Bigger picture:
      * Tests vary only the name, location and description, the texts whose copying they check.
@@ -95,14 +100,14 @@ class ComplianceAssetMapperUnitTest {
      * @return the {@link ComplianceAssetCreateRequest}
      */
     private static ComplianceAssetCreateRequest anAssetCreateRequest(String name, String location, String description) {
-        return new ComplianceAssetCreateRequest(name, ComplianceAssetCategory.SOFTWARE, "  CTO  ", location,
+        return new ComplianceAssetCreateRequest(name, ComplianceAssetCategory.SOFTWARE, OWNER_ID, location,
                 ComplianceAssetLevel.HIGH, ComplianceAssetLevel.HIGH, ComplianceAssetLevel.LOW, description,
                 ComplianceAssetStatus.ACTIVE, null);
     }
 
     /**
      * Purpose:
-     * Builds an active software asset update request with a padded owner role, the given texts and version.
+     * Builds an active software asset update request with an owner, the given texts and version.
      *
      * Bigger picture:
      * An edit names the version the client read; tests pass one that differs from the asset's to show the mapper
@@ -120,7 +125,7 @@ class ComplianceAssetMapperUnitTest {
      */
     private static ComplianceAssetUpdateRequest anAssetUpdateRequest(String name, String location,
                                                                      String description, long version) {
-        return new ComplianceAssetUpdateRequest(name, ComplianceAssetCategory.SOFTWARE, "  CTO  ", location,
+        return new ComplianceAssetUpdateRequest(name, ComplianceAssetCategory.SOFTWARE, OWNER_ID, location,
                 ComplianceAssetLevel.HIGH, ComplianceAssetLevel.HIGH, ComplianceAssetLevel.LOW, description,
                 ComplianceAssetStatus.ACTIVE, null, version);
     }
@@ -189,8 +194,9 @@ class ComplianceAssetMapperUnitTest {
             // Act: the request is mapped to a new asset.
             ComplianceAsset newAsset = assetMapper.toEntity(createRequest);
 
-            // Assert: every text, the category and the status are copied unchanged.
+            // Assert: every text, the owner, the category and the status are copied unchanged.
             assertThat(newAsset.getName()).isEqualTo("  Oba backend  ");
+            assertThat(newAsset.getOwnerId()).isEqualTo(OWNER_ID);
             assertThat(newAsset.getLocation()).isEqualTo("   ");
             assertThat(newAsset.getDescription()).isEqualTo(" ");
             assertThat(newAsset.getCategory()).isEqualTo(ComplianceAssetCategory.SOFTWARE);
@@ -235,8 +241,9 @@ class ComplianceAssetMapperUnitTest {
             // Act: the edit is applied to the stored asset.
             assetMapper.updateEntity(storedAsset, updateRequest);
 
-            // Assert: the name changes, the location is cleared, the key and the version stay.
+            // Assert: the name and the owner change, the location is cleared, the key and the version stay.
             assertThat(storedAsset.getName()).isEqualTo("new");
+            assertThat(storedAsset.getOwnerId()).isEqualTo(OWNER_ID);
             assertThat(storedAsset.getLocation()).isNull();
             assertThat(storedAsset.getKey()).isEqualTo("KAST-03");
             assertThat(storedAsset.getVersion()).isEqualTo(2);
@@ -255,7 +262,7 @@ class ComplianceAssetMapperUnitTest {
             UUID controlId = UUID.randomUUID();
             User editor = anEditor("Ada", "Lovelace");
             ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).number(3).key("KAST-03").name("Oba")
-                    .category(ComplianceAssetCategory.SOFTWARE).ownerRole("CTO")
+                    .category(ComplianceAssetCategory.SOFTWARE).ownerId(OWNER_ID)
                     .confidentiality(ComplianceAssetLevel.HIGH).integrity(ComplianceAssetLevel.HIGH)
                     .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.ACTIVE)
                     .updatedById(editor.getId()).version(4).build();
@@ -264,7 +271,7 @@ class ComplianceAssetMapperUnitTest {
 
             // Act: the detail of the asset is built.
             ComplianceAssetDetailResponse assetDetail = assetMapper.toDetailResponse(asset, editor, null,
-                    null, ComplianceAssetLevel.HIGH, List.of(criticalRisk),
+                    null, List.of(), null, ComplianceAssetLevel.HIGH, List.of(criticalRisk),
                     List.of(aPassingControlLink(asset.getId(), controlId)), false, 2, 1);
 
             // Assert: the criticality, the risk, the control, the editor and the version are all shown.
@@ -284,6 +291,35 @@ class ComplianceAssetMapperUnitTest {
             assertThat(assetDetail.partCount()).isEqualTo(2);
             assertThat(assetDetail.missingPartCount()).isEqualTo(1);
         }
+
+        /**
+         * Purpose:
+         * Pins that the detail places the owner and the owner's positions the caller built.
+         *
+         * Bigger picture:
+         * ISO/IEC 27001 asks for an accountable owner per asset, so the detail must name that member and the
+         * positions they hold, not only an id.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("The detail shows the asset's owner with the positions the owner holds")
+        void ownedAsset_carriesOwnerAndPositions() {
+            // Arrange: an asset owned by Ada, who is the CISO.
+            ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).ownerId(OWNER_ID).build();
+            ComplianceAssetOwnerResponse owner = new ComplianceAssetOwnerResponse(OWNER_ID, "Ada", "Lovelace");
+
+            // Act: the detail of the asset is built with its owner and positions.
+            ComplianceAssetDetailResponse assetDetail = assetMapper.toDetailResponse(asset, null, null, owner,
+                    List.of(OrganizationMemberPosition.CISO), null, null, List.of(), List.of(), false, 0, 0);
+
+            // Assert: the owner and the positions are shown as given.
+            assertThat(assetDetail.owner()).isEqualTo(owner);
+            assertThat(assetDetail.ownerPositions()).containsExactly(OrganizationMemberPosition.CISO);
+        }
     }
 
     @Nested
@@ -298,7 +334,7 @@ class ComplianceAssetMapperUnitTest {
                     .integrity(ComplianceAssetLevel.MEDIUM).availability(ComplianceAssetLevel.HIGH).build();
 
             // Act: the register row of the asset is built.
-            ComplianceAssetListResponse assetRow = assetMapper.toListResponse(asset, null, null, null,
+            ComplianceAssetListResponse assetRow = assetMapper.toListResponse(asset, null, null, null, List.of(), null,
                     ComplianceAssetLevel.MEDIUM, List.of(), List.of(), false, 0, 0);
 
             // Assert: the criticality is shown and the editor fields are empty.
@@ -325,8 +361,8 @@ class ComplianceAssetMapperUnitTest {
                     .reviewedById(reviewer.getId()).version(5).build();
 
             // Act: the register row of the missing find is built without editor or criticality.
-            ComplianceAssetListResponse findRow = assetMapper.toListResponse(asset, null, reviewer, parent, null,
-                    List.of(), List.of(), true, 0, 0);
+            ComplianceAssetListResponse findRow = assetMapper.toListResponse(asset, null, reviewer, null, List.of(),
+                    parent, null, List.of(), List.of(), true, 0, 0);
 
             // Assert: the provider fields, the parent, the reviewer and the version are shown, the inventory fields
             // stay empty.
@@ -349,6 +385,147 @@ class ComplianceAssetMapperUnitTest {
             assertThat(findRow.reviewedAt()).isEqualTo(seenAt);
             assertThat(findRow.version()).isEqualTo(5);
         }
+
+        /**
+         * Purpose:
+         * Pins that a row places the owner and the owner's positions the caller built.
+         *
+         * Bigger picture:
+         * The register shows who owns each asset and in which position, so a reader can tell who is accountable
+         * without opening the asset.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("A row shows the asset's owner with the positions the owner holds")
+        void ownedAsset_isListedWithOwnerAndPositions() {
+            // Arrange: an asset owned by Ada, who is the CTO and the CISO.
+            ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).ownerId(OWNER_ID).build();
+            ComplianceAssetOwnerResponse owner = new ComplianceAssetOwnerResponse(OWNER_ID, "Ada", "Lovelace");
+
+            // Act: the register row of the asset is built with its owner and positions.
+            ComplianceAssetListResponse assetRow = assetMapper.toListResponse(asset, null, null, owner,
+                    List.of(OrganizationMemberPosition.CTO, OrganizationMemberPosition.CISO), null, null, List.of(),
+                    List.of(), false, 0, 0);
+
+            // Assert: the owner and the positions are shown as given.
+            assertThat(assetRow.owner()).isEqualTo(owner);
+            assertThat(assetRow.ownerPositions()).containsExactly(OrganizationMemberPosition.CTO,
+                    OrganizationMemberPosition.CISO);
+        }
+
+        /**
+         * Purpose:
+         * Pins that a find without an owner shows no owner and no positions.
+         *
+         * Bigger picture:
+         * A discovered asset has no owner until a review takes it in scope; the register then shows nobody rather
+         * than an owner without an id.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("A find without an owner is listed with no owner and no positions")
+        void findWithoutOwner_isListedWithoutOwner() {
+            // Arrange: a NEW find, which has no owner yet.
+            ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID())
+                    .discoveryStatus(ComplianceAssetDiscoveryStatus.NEW).build();
+
+            // Act: the register row of the find is built with no owner and no positions.
+            ComplianceAssetListResponse findRow = assetMapper.toListResponse(asset, null, null,
+                    assetMapper.toOwnerResponse(null, null), List.of(), null, null, List.of(), List.of(), false, 0, 0);
+
+            // Assert: neither an owner nor a position is shown.
+            assertThat(findRow.owner()).isNull();
+            assertThat(findRow.ownerPositions()).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Describing the owner of an asset")
+    class ToOwnerResponse {
+
+        /**
+         * Purpose:
+         * Pins that a found owner is shown with the stored id and the user's names.
+         *
+         * Bigger picture:
+         * The id comes from the asset and the names from the identity domain, so both sources must reach the
+         * response.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("The owner is shown with the id stored on the asset and the names of the user behind it")
+        void foundOwner_isShownWithNames() {
+            // Arrange: Ada owns the asset.
+            User owner = anEditor("Ada", "Lovelace");
+
+            // Act: the owner is described.
+            ComplianceAssetOwnerResponse assetOwner = assetMapper.toOwnerResponse(owner.getId(), owner);
+
+            // Assert: the id and names are shown.
+            assertThat(assetOwner.id()).isEqualTo(owner.getId());
+            assertThat(assetOwner.firstName()).isEqualTo("Ada");
+            assertThat(assetOwner.lastName()).isEqualTo("Lovelace");
+        }
+
+        /**
+         * Purpose:
+         * Pins that an owner whose user is gone keeps the stored id without names.
+         *
+         * Bigger picture:
+         * The id stays on the asset until an administrator names another owner, so the register still shows whom
+         * to replace.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("An owner whose user is gone keeps the stored id and shows no name")
+        void missingOwnerUser_keepsTheIdWithoutNames() {
+            // Act: the owner is described without a user.
+            ComplianceAssetOwnerResponse assetOwner = assetMapper.toOwnerResponse(OWNER_ID, null);
+
+            // Assert: the id stays and the names are empty.
+            assertThat(assetOwner.id()).isEqualTo(OWNER_ID);
+            assertThat(assetOwner.firstName()).isNull();
+            assertThat(assetOwner.lastName()).isNull();
+        }
+
+        /**
+         * Purpose:
+         * Pins that an asset without an owner id gets no owner at all.
+         *
+         * Bigger picture:
+         * A discovered asset not yet in scope has no owner; an owner object without an id would read as a broken
+         * owner on the client.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-16
+         * @updated 2026-12-16
+         */
+        @Test
+        @DisplayName("An asset without an owner gets no owner")
+        void noOwnerId_returnsNoOwner() {
+            // Act: the owner of an asset without one is described.
+            ComplianceAssetOwnerResponse assetOwner = assetMapper.toOwnerResponse(null, null);
+
+            // Assert: there is no owner.
+            assertThat(assetOwner).isNull();
+        }
     }
 
     @Nested
@@ -358,8 +535,8 @@ class ComplianceAssetMapperUnitTest {
         @Test
         @DisplayName("Only the values the review sends are copied, so a find that was in scope before keeps its ratings and the review never touches the provider fields")
         void someValuesNull_copiesTheGivenAndKeepsTheRest() {
-            // Arrange: a find with a CTO owner, low ratings and a resource name from the sync.
-            ComplianceAsset asset = ComplianceAsset.builder().ownerRole("CTO")
+            // Arrange: a find with an owner, low ratings and a resource name from the sync.
+            ComplianceAsset asset = ComplianceAsset.builder().ownerId(OWNER_ID)
                     .confidentiality(ComplianceAssetLevel.LOW).integrity(ComplianceAssetLevel.LOW)
                     .availability(ComplianceAssetLevel.LOW).resourceName("example-aks").build();
 
@@ -367,7 +544,7 @@ class ComplianceAssetMapperUnitTest {
             assetMapper.applyInScope(asset, null, ComplianceAssetLevel.HIGH, null, ComplianceAssetLevel.MEDIUM);
 
             // Assert: the sent values replace the old ones, the others and the resource name stay.
-            assertThat(asset.getOwnerRole()).isEqualTo("CTO");
+            assertThat(asset.getOwnerId()).isEqualTo(OWNER_ID);
             assertThat(asset.getConfidentiality()).isEqualTo(ComplianceAssetLevel.HIGH);
             assertThat(asset.getIntegrity()).isEqualTo(ComplianceAssetLevel.LOW);
             assertThat(asset.getAvailability()).isEqualTo(ComplianceAssetLevel.MEDIUM);
@@ -380,12 +557,12 @@ class ComplianceAssetMapperUnitTest {
             // Arrange: a new find without owner or ratings.
             ComplianceAsset asset = ComplianceAsset.builder().build();
 
-            // Act: a review sends the owner role and all three ratings.
-            assetMapper.applyInScope(asset, "Lead Engineer", ComplianceAssetLevel.HIGH, ComplianceAssetLevel.MEDIUM,
+            // Act: a review sends the owner and all three ratings.
+            assetMapper.applyInScope(asset, OWNER_ID, ComplianceAssetLevel.HIGH, ComplianceAssetLevel.MEDIUM,
                     ComplianceAssetLevel.LOW);
 
             // Assert: every value is copied.
-            assertThat(asset.getOwnerRole()).isEqualTo("Lead Engineer");
+            assertThat(asset.getOwnerId()).isEqualTo(OWNER_ID);
             assertThat(asset.getConfidentiality()).isEqualTo(ComplianceAssetLevel.HIGH);
             assertThat(asset.getIntegrity()).isEqualTo(ComplianceAssetLevel.MEDIUM);
             assertThat(asset.getAvailability()).isEqualTo(ComplianceAssetLevel.LOW);

@@ -10,8 +10,11 @@ import org.mapstruct.MappingTarget;
 import org.mapstruct.Named;
 
 // 3. Java SDK
+import java.util.List;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.runbook.dto.request.RunbookCreateRequest;
 import com.korur.oba.apps.kazan.runbook.dto.request.RunbookStepRequest;
 import com.korur.oba.apps.kazan.runbook.dto.request.RunbookUpdateRequest;
@@ -36,7 +39,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-17
  */
 @Mapper(componentModel = "spring", injectionStrategy = InjectionStrategy.CONSTRUCTOR)
 public interface RunbookMapper {
@@ -68,6 +71,8 @@ public interface RunbookMapper {
     @Mapping(target = "title", source = "title", qualifiedByName = "strip")
     @Mapping(target = "description", source = "description", qualifiedByName = "blankToNull")
     @Mapping(target = "steps", ignore = true)
+    @Mapping(target = "controls", ignore = true)
+    @Mapping(target = "assets", ignore = true)
     Runbook toEntity(RunbookCreateRequest request);
 
     /**
@@ -98,6 +103,8 @@ public interface RunbookMapper {
     @Mapping(target = "title", source = "title", qualifiedByName = "strip")
     @Mapping(target = "description", source = "description", qualifiedByName = "blankToNull")
     @Mapping(target = "steps", ignore = true)
+    @Mapping(target = "controls", ignore = true)
+    @Mapping(target = "assets", ignore = true)
     void updateEntity(@MappingTarget Runbook runbook, RunbookUpdateRequest request);
 
     /**
@@ -125,17 +132,20 @@ public interface RunbookMapper {
 
     /**
      * Purpose:
-     * Builds the detail of one runbook with its last editor's name.
+     * Builds the detail of one runbook with its linked controls and assets and its last editor's name.
      *
      * Bigger picture:
-     * The editor is loaded by the query service; null when the user is deleted or unknown.
+     * The editor and the control and asset summaries are loaded by the query service; the editor is null when the
+     * user is deleted or unknown.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-08
-     * @updated 2026-12-08
+     * @updated 2026-12-17
      * @param runbook   the runbook
      * @param updatedBy the member who last saved it, or null
+     * @param controls  the controls the runbook implements, by control number
+     * @param assets    the inventory assets the runbook acts on, by asset number
      * @return the detail
      */
     @Mapping(target = "id", source = "runbook.id")
@@ -144,13 +154,17 @@ public interface RunbookMapper {
     @Mapping(target = "title", source = "runbook.title")
     @Mapping(target = "description", source = "runbook.description")
     @Mapping(target = "steps", source = "runbook.steps")
+    @Mapping(target = "controls", source = "controls")
+    @Mapping(target = "assets", source = "assets")
     @Mapping(target = "updatedById", source = "runbook.updatedById")
     @Mapping(target = "updatedByFirstName", source = "updatedBy.profile.firstName")
     @Mapping(target = "updatedByLastName", source = "updatedBy.profile.lastName")
     @Mapping(target = "createdAt", source = "runbook.createdAt")
     @Mapping(target = "updatedAt", source = "runbook.updatedAt")
     @Mapping(target = "version", source = "runbook.version")
-    RunbookDetailResponse toDetailResponse(Runbook runbook, User updatedBy);
+    RunbookDetailResponse toDetailResponse(Runbook runbook, User updatedBy,
+                                           List<ComplianceRequirementControlResponse> controls,
+                                           List<ComplianceAssetSummaryResponse> assets);
 
     /**
      * Purpose:

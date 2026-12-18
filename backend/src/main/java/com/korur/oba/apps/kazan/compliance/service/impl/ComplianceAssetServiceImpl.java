@@ -92,9 +92,10 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
      * Creates an asset of the organization with the next key of its asset counter.
      *
      * Step 1 - Resolve the status and validate the retirement:
-     * A missing status means ACTIVE. The request is mapped to a new asset and its
-     * retirement reason is checked against the status before any number is taken, so
-     * a refused request never uses up a number.
+     * A missing status means ACTIVE. The request is mapped to a new asset, its owner is
+     * checked to be an active member of the organization, and its retirement reason is
+     * checked against the status before any number is taken, so a refused request never
+     * uses up a number.
      *
      * Step 2 - Take the next number and build the key:
      * The number comes from the organization's asset counter, whose upsert holds the
@@ -113,7 +114,7 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-07
+     * @updated 2026-12-16
      * @param user           the admin who creates the asset
      * @param organizationId the organization of the request
      * @param request        the asset fields
@@ -131,6 +132,8 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
         // Copy the request onto a new asset and clean its texts before any check reads them.
         ComplianceAsset asset = assetMapper.toEntity(request);
         normalizeTexts(asset);
+        // The owner answers for the asset's protection, so it is an active member of the organization.
+        assetValidator.ensureOwnerIsMember(organizationId, asset.getOwnerId());
         // Refuse a retired asset without a reason before a number is taken, so a refused request uses none.
         assetValidator.validateRetirement(status, asset.getRetirementReason());
 
@@ -166,8 +169,10 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
      *
      * Bigger picture:
      * A missing status keeps the current one, so a client that edits only the ratings
-     * does not reset the lifecycle. The retirement reason is checked against the
-     * resulting status, so a retired asset always says why. The version the client read
+     * does not reset the lifecycle. The owner must be an active member of the
+     * organization, so an asset whose owner left is saved again only with a new owner.
+     * The retirement reason is checked against the resulting status, so a retired asset
+     * always says why. The version the client read
      * must be the stored one, checked by {@link ComplianceAssetValidator#ensureVersion},
      * so an edit from an older screen is refused with 409 instead of overwriting a newer
      * change.
@@ -175,7 +180,7 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-07
+     * @updated 2026-12-16
      * @param user           the admin who saves
      * @param organizationId the organization of the request
      * @param assetId        the asset
@@ -198,6 +203,8 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
         // Copy the new fields onto the asset and clean its texts before any check reads them.
         assetMapper.updateEntity(asset, request);
         normalizeTexts(asset);
+        // The owner answers for the asset's protection, so it is an active member of the organization.
+        assetValidator.ensureOwnerIsMember(organizationId, asset.getOwnerId());
         // Refuse a retired asset without a reason, so a retired asset always says why.
         assetValidator.validateRetirement(status, asset.getRetirementReason());
         // Store the status and the editor of this save.
@@ -345,7 +352,7 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
     /**
      * Purpose:
      * Normalises the texts the mapper copied onto an asset as sent: strips the required
-     * texts (name, ownerRole) and stores a blank optional text (location, description, retirementReason) as null, stripping the others.
+     * text (name) and stores a blank optional text (location, description, retirementReason) as null, stripping the others.
      *
      * Bigger picture:
      * Runs right after the mapper on a create and an update, before any check reads the
@@ -363,7 +370,6 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
     private static void normalizeTexts(ComplianceAsset asset) {
         // Required texts are only stripped; optional texts have one empty state, null.
         asset.setName(TextUtil.strip(asset.getName()));
-        asset.setOwnerRole(TextUtil.strip(asset.getOwnerRole()));
         asset.setLocation(TextUtil.blankToNull(asset.getLocation()));
         asset.setDescription(TextUtil.blankToNull(asset.getDescription()));
         asset.setRetirementReason(TextUtil.blankToNull(asset.getRetirementReason()));

@@ -19,6 +19,16 @@ export const DocumentEntityTypeSchema = z.enum(["RELATION"]);
 export type DocumentEntityType = z.infer<typeof DocumentEntityTypeSchema>;
 export const DocumentEntityType = DocumentEntityTypeSchema.enum;
 
+/**
+ * HTML for a document designed in Otak, FILE for one stored file, such as a
+ * file imported from another library. A FILE document has no owner, legal
+ * entity, type or language, and the server refuses to edit it, replace its
+ * files or attach it to a mail.
+ */
+export const DocumentKindSchema = z.enum(["HTML", "FILE"]);
+export type DocumentKind = z.infer<typeof DocumentKindSchema>;
+export const DocumentKind = DocumentKindSchema.enum;
+
 // ── Constants ───────────────────────────────────────────────────────
 
 /** The limits the server validates; the forms check the same ones first. */
@@ -27,6 +37,8 @@ export const DOCUMENT_LIMITS = {
   searchMax: 100,
   /** The server takes at most 12 MB per request, both files together. */
   filesMaxBytes: DOCUMENT_TEMPLATE_LIMITS.filesMaxBytes,
+  /** The server stores a library file of at most 250 MiB. */
+  libraryFileMaxBytes: 250 * 1024 * 1024,
 } as const;
 
 /** Rows per page of the document list. */
@@ -163,14 +175,15 @@ export const documentUserSchema = z.object({
 export const documentListItemSchema = z.object({
   id: z.string(),
   title: z.string(),
-  type: DocumentTypeSchema,
-  language: DocumentLanguageSchema,
-  entityType: DocumentEntityTypeSchema,
-  entityId: z.string(),
+  /** Null on a FILE document, as are the language, the owner and the legal entity. */
+  type: DocumentTypeSchema.nullable(),
+  language: DocumentLanguageSchema.nullable(),
+  entityType: DocumentEntityTypeSchema.nullable(),
+  entityId: z.string().nullable(),
   relationId: z.string().nullable(),
   relationName: z.string().nullable(),
-  legalEntityId: z.string(),
-  legalEntityShortName: z.string(),
+  legalEntityId: z.string().nullable(),
+  legalEntityShortName: z.string().nullable(),
   /** The template the document was made from; null for a local file or a deleted template. */
   templateId: z.string().nullable(),
   /** The folder the document is filed in; null at the root. */
@@ -182,6 +195,14 @@ export const documentListItemSchema = z.object({
   updatedBy: documentUserSchema.nullable(),
   updatedAt: instantSchema,
   createdAt: instantSchema,
+  kind: DocumentKindSchema,
+  /** The original name, content type and size in bytes of a FILE document's file; null on HTML. */
+  fileName: z.string().nullable(),
+  contentType: z.string().nullable(),
+  fileSize: z.number().nullable(),
+  /** The last change in the library the file was imported from, and who made it; null when not imported. */
+  sourceModifiedAt: instantSchema.nullable(),
+  sourceModifiedBy: z.string().nullable(),
 });
 
 /** A PDF copy of the document attached to a mail; it stays as it was when the document changes. */
@@ -193,10 +214,15 @@ export const documentSnapshotSchema = z.object({
   createdAt: instantSchema,
 });
 
-/** `htmlUrl` and `pdfUrl` are short-lived signed read URLs, null before upload. */
+/**
+ * `htmlUrl` and `pdfUrl` are short-lived signed read URLs, null before upload.
+ * `fileUrl` is one that downloads a FILE document's file under its original
+ * name; null on HTML.
+ */
 export const documentDetailSchema = documentListItemSchema.extend({
   htmlUrl: z.string().nullable(),
   pdfUrl: z.string().nullable(),
+  fileUrl: z.string().nullable(),
   /** Newest first. */
   snapshots: z.array(documentSnapshotSchema),
 });
@@ -271,14 +297,23 @@ export function toDocumentCreateRequest(
   };
 }
 
-/** The edit form of a stored document. */
+/**
+ * The edit form of a stored document. Only an HTML document is edited, and it
+ * always has a legal entity, a type and a language; the defaults keep the
+ * form valid in shape should one be missing.
+ */
 export function documentToEditFormValues(document: DocumentDetail): DocumentEditFormValues {
   return {
-    legalEntityId: document.legalEntityId,
+    legalEntityId: document.legalEntityId ?? "",
     title: document.title,
-    type: document.type,
-    language: document.language,
+    type: document.type ?? DocumentType.PROPOSAL,
+    language: document.language ?? DocumentLanguage.NL,
   };
+}
+
+/** True for a document that is one stored file, which the server does not let anyone edit. */
+export function isFileDocument(document: Pick<DocumentListItem, "kind">): boolean {
+  return document.kind === DocumentKind.FILE;
 }
 
 /** The request an edit sends. */

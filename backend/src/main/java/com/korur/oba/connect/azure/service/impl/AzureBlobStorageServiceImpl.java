@@ -1,6 +1,7 @@
 package com.korur.oba.connect.azure.service.impl;
 
 // 1. Framework-level
+import org.springframework.core.io.InputStreamSource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -75,6 +76,27 @@ public class AzureBlobStorageServiceImpl implements AzureBlobStorageService {
                     containerKey, fileName);
             throw new IntegrationErrorException(ExceptionDomainAzureError.UPS_AZURE_BLOB_UPLOAD,
                     Map.of(FIELD_ERROR, e.getMessage(), FIELD_CONTAINER_KEY, containerKey));
+        }
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * A half-read stream can not be sent again, so each attempt opens its own.
+     */
+    @Override
+    @ConnectRetry(ConnectRetryPolicy.AZURE_BLOB_STORAGE)
+    public String uploadFile(String fileName, InputStreamSource source, long fileSize) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, UPLOAD_START, fileName, fileSize);
+
+        try (InputStream inputStream = source.getInputStream()) {
+            String fileUrl = blobStorageClient.uploadFile(fileName, inputStream, fileSize);
+            loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, UPLOAD_SUCCESS, fileName, fileUrl);
+            return fileUrl;
+        } catch (Exception e) {
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, UPLOAD_FAILED, e, fileName);
+            throw new IntegrationErrorException(ExceptionDomainAzureError.UPS_AZURE_BLOB_UPLOAD,
+                    Map.of(FIELD_ERROR, e.getMessage()));
         }
     }
 

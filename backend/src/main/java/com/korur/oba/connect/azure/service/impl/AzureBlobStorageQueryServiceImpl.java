@@ -141,4 +141,13 @@ public class AzureBlobStorageQueryServiceImpl implements AzureBlobStorageQuerySe
     public String generateSasUrl(String containerKey, String blobName) {
         return blobStorageClient.getClientForContainer(containerKey).generateBlobSasUrl(blobName);
     }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @ConnectRetry(ConnectRetryPolicy.AZURE_BLOB_STORAGE)
+    public String generateDownloadSasUrl(String blobName, String downloadFileName) {
+        return blobStorageClient.getDefaultClient().generateDownloadSasUrl(blobName, downloadFileName);
+    }
 }

@@ -12,6 +12,9 @@ public final class DocumentServiceLogConstant {
 
     public static final String DOCUMENT_CREATED =
             "Document created: id={}, organizationId={}, templateId={}, createdBy={}";
+    public static final String UPLOADING_FILE_DOCUMENT = "Uploading file document: organizationId={}, folderId={}";
+    public static final String FILE_DOCUMENT_UPLOADED =
+            "File document uploaded: id={}, organizationId={}, folderId={}, size={}, createdBy={}";
     public static final String DOCUMENT_UPDATED = "Document updated: id={}, organizationId={}, updatedBy={}";
     public static final String DOCUMENT_FILES_REPLACED =
             "Document files replaced: id={}, organizationId={}, updatedBy={}";
@@ -26,7 +29,13 @@ public final class DocumentServiceLogConstant {
     public static final String CHECKING_FOLDER_IN_USE = "Checking whether folder {} holds documents";
     public static final String FOLDER_IN_USE_CHECKED = "Folder {} holds documents: {}";
     public static final String READING_DOCUMENT = "Reading document: id={}, organizationId={}";
+    public static final String VERIFYING_LIBRARY_ACCESS = "Verifying library access: organizationId={}, action={}";
+    public static final String LIBRARY_ACCESS_VERIFIED = "Library access verified: organizationId={}, action={}";
+    public static final String VERIFYING_ACCESS = "Verifying access to document: id={}, kind={}, action={}";
+    public static final String ACCESS_VERIFIED = "Access to document verified: id={}, action={}";
 
     public static final String FILE_SAVE_FAILED_CLEANUP =
             "Saving the document file URLs failed, deleting the new blobs: htmlUrl={}, pdfUrl={}";
+    public static final String FILE_DOCUMENT_SAVE_FAILED_CLEANUP =
+            "Saving the uploaded file document failed, deleting its blob: fileUrl={}";
 }

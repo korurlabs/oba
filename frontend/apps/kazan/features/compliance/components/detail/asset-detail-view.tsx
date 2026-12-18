@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { ExternalLink, Pencil, Unlink } from "lucide-react";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
+import { formatMemberPositions } from "@oba/shared/features/organizations/lib/member-positions";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
@@ -16,6 +17,7 @@ import { isItemId } from "../../lib/compliance-detail-params";
 import { COMPLIANCE_ROUTES, assetHref, controlHref, riskHref } from "../../lib/compliance-routes";
 import { NO_VALUE } from "../../lib/display";
 import { assetErrorKey } from "../../lib/register-errors";
+import { reviewerName } from "../../lib/risk-review";
 import { AssetSource, type AssetListResponse } from "../../schemas";
 import { AssetDialog } from "../asset-dialog";
 import { ControlOutcomeChip } from "../control-outcome-chip";
@@ -227,6 +229,7 @@ function useAssetOfPage(assetRef: string) {
 export function AssetDetailView({ assetRef }: { assetRef: string }) {
   const t = useTranslations("compliance.assets");
   const tRisks = useTranslations("compliance.risks");
+  const tPositions = useTranslations("memberPositions");
   const { data: meResponse } = useGetMe();
   const me = meResponse?.data;
   const canManage = isOrganizationAdmin(me, me?.defaultOrganizationId);
@@ -264,7 +267,12 @@ export function AssetDetailView({ assetRef }: { assetRef: string }) {
       }
       properties={
         <>
-          <DetailRow label={t("columns.owner")}>{asset.ownerRole ?? NO_VALUE}</DetailRow>
+          <DetailRow label={t("columns.owner")}>
+            {asset.owner ? reviewerName(asset.owner) : NO_VALUE}
+          </DetailRow>
+          <DetailRow label={t("columns.position")}>
+            {formatMemberPositions(asset.ownerPositions, tPositions) || NO_VALUE}
+          </DetailRow>
           <DetailRow label={t("fields.location")}>{asset.location ?? NO_VALUE}</DetailRow>
           <DetailRow label={t("columns.cia")}>
             <CiaTriple

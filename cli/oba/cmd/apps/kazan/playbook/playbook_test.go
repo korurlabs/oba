@@ -147,7 +147,7 @@ func TestCreateResolvesTheRunbookKeysAndSendsTheRunbookIDs(t *testing.T) {
 	if out != "Created playbook KPBK-01 \"Ransomware\"\n" {
 		t.Errorf("out = %q", out)
 	}
-	want := `{"title":"Ransomware","description":null,"runbookIds":["` + idKRBK4 + `","` + idKRBK1 + `"]}`
+	want := `{"title":"Ransomware","description":null,"runbookIds":["` + idKRBK4 + `","` + idKRBK1 + `"],"controlIds":[]}`
 	if got := api.Request("POST " + listURL).Body; got != want {
 		t.Errorf("body = %s\nwant   %s", got, want)
 	}
@@ -253,7 +253,7 @@ func TestUpdateTitleKeepsEverythingElseAndSendsTheVersionRead(t *testing.T) {
 	}
 	want := map[string]any{
 		"title": "Ransomware on a laptop", "description": "Files are encrypted.\nA ransom note appears.", "version": float64(3),
-		"runbookIds": []any{idKRBK1, idKRBK4},
+		"runbookIds": []any{idKRBK1, idKRBK4}, "controlIds": []any{idKCTL7},
 	}
 	if got := bodyOf(t, api, "PUT "+itemURL); !reflect.DeepEqual(got, want) {
 		t.Errorf("body = %v\nwant   %v", got, want)
@@ -269,7 +269,7 @@ func TestUpdateRunbooksReplaceTheSetAndEmptyDescriptionClearsIt(t *testing.T) {
 	}
 	want := map[string]any{
 		"title": "Ransomware", "description": nil, "version": float64(3),
-		"runbookIds": []any{idKRBK1},
+		"runbookIds": []any{idKRBK1}, "controlIds": []any{idKCTL7},
 	}
 	if got := bodyOf(t, api, "PUT "+itemURL); !reflect.DeepEqual(got, want) {
 		t.Errorf("body = %v\nwant   %v", got, want)

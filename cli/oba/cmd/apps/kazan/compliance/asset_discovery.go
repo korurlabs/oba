@@ -12,9 +12,10 @@ import (
 
 const assetReviewHelp = `Reviews discovered assets, all or nothing, with one decision for every asset named:
 
-  --in-scope   the assets join the inventory and each gets the next key; --owner names the role
-               that owns them and --c, --i and --a their confidentiality, integrity and
-               availability (LOW, MEDIUM or HIGH), each needed unless the asset has it already
+  --in-scope   the assets join the inventory and each gets the next key; --owner names the user
+               who owns them, by e-mail (case ignored) or user id, and --c, --i and --a their
+               confidentiality, integrity and availability (LOW, MEDIUM or HIGH), each needed
+               unless the asset has it already
   --link KEY   the assets become part of the keyed asset KEY, such as KAST-03
   --ignore R   the assets are left out, with R as the reason
   --new        the assets go back among the finds to review
@@ -24,7 +25,7 @@ written and the command says which. Only an owner or admin may review. On a term
 first, unless --yes is given.
 
   oba kazan compliance asset list --discovery-status new
-  oba kazan compliance asset review <id> <id> --in-scope --owner "Lead Engineer" --c high --i high --a medium
+  oba kazan compliance asset review <id> <id> --in-scope --owner lead@example.com --c high --i high --a medium
   oba kazan compliance asset review <id> --link KAST-03
   oba kazan compliance asset review <id> --ignore "test subscription" --yes
 
@@ -69,7 +70,7 @@ func newAssetReviewCmd() *cobra.Command {
 	}
 	fl := cmd.Flags()
 	fl.BoolVar(&r.InScope, "in-scope", false, "take the assets in scope; they get keys")
-	fl.StringVar(&r.OwnerRole, "owner", "", "with --in-scope: the role that owns the assets")
+	fl.StringVar(&r.Owner, "owner", "", "with --in-scope: the user who owns the assets, by e-mail or user id")
 	fl.StringVar(&r.Confidentiality, "c", "", "with --in-scope: confidentiality, LOW, MEDIUM or HIGH")
 	fl.StringVar(&r.Integrity, "i", "", "with --in-scope: integrity, LOW, MEDIUM or HIGH")
 	fl.StringVar(&r.Availability, "a", "", "with --in-scope: availability, LOW, MEDIUM or HIGH")

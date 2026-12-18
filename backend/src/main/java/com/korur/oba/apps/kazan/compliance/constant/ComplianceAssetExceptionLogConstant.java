@@ -56,8 +56,8 @@ public final class ComplianceAssetExceptionLogConstant {
     public static final String REVIEW_ASSETS_NOT_DISCOVERED = "Review refused, not discovered assets of the "
             + "organization: assetIds={}, organizationId={}";
 
-    // Logged when an IN_SCOPE review leaves an asset without an owner role or a C/I/A value.
-    public static final String REVIEW_INCOMPLETE = "Review refused, in scope without owner role or C/I/A: "
+    // Logged when an IN_SCOPE review leaves an asset without an owner or a C/I/A value.
+    public static final String REVIEW_INCOMPLETE = "Review refused, in scope without owner or C/I/A: "
             + "assetId={}, organizationId={}";
 
     // Logged when a LINKED review names no parent, or one that is not keyed, not active, or under review itself.
@@ -79,4 +79,7 @@ public final class ComplianceAssetExceptionLogConstant {
     // Logged when an asset delete is refused because live backup sources are read through the asset.
     public static final String ASSET_HAS_BACKUP_SOURCES = "Asset delete refused, backup sources read it: assetId={}, "
             + "organizationId={}, sources={}";
+
+    // Logged when the owner a write names is no active member of the organization.
+    public static final String OWNER_NOT_MEMBER = "Asset owner not a member: ownerId={}, organizationId={}";
 }

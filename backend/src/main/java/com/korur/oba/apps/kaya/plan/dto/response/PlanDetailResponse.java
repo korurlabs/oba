@@ -68,7 +68,8 @@ public record PlanDetailResponse(
         @Schema(description = "The handoffs/{feature}/ directory of the spec's planning handoff", nullable = true, example = "kaya-plans")
         String feature,
 
-        @Schema(description = "The session that wrote the latest version; null when it was deleted", nullable = true)
+        @Schema(description = "The session that wrote the latest version; null when it was deleted, and null when the "
+                + "session is not yours to read", nullable = true)
         PlanSessionResponse latestSession,
 
         @Schema(description = "Every version, oldest first")
@@ -77,10 +78,12 @@ public record PlanDetailResponse(
         @Schema(description = "Every feedback, in the order it was given")
         List<PlanFeedbackResponse> feedback,
 
-        @Schema(description = "The newest snapshot of each handoff of the feature, by path; empty without a feature")
+        @Schema(description = "The newest snapshot of each handoff of the feature, by path, among the sessions you may "
+                + "read; empty without a feature")
         List<PlanHandoffResponse> handoffs,
 
-        @Schema(description = "Path below handoffs/ of the planning handoff that names this spec", nullable = true, example = "kaya-plans/planning.md")
+        @Schema(description = "Path below handoffs/ of the planning handoff that names this spec; null when no session "
+                + "you may read captured it", nullable = true, example = "kaya-plans/planning.md")
         String planningHandoffPath,
 
         @Schema(description = "Whether the signed-in user may approve: the plan's user, an ADMIN or an OWNER", example = "true")

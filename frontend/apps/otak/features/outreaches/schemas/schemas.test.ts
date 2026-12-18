@@ -137,6 +137,12 @@ describe("response schemas", () => {
     const mail = { mailTemplateId: null, subject: "S", body: "B", language: "NL" };
     expect(outreachDetailSchema.safeParse({ ...detail, mail }).success).toBe(false);
   });
+
+  test("a purpose from an older server is ignored", () => {
+    const withPurpose = { ...detail, purpose: "TEST" };
+    expect(outreachDetailSchema.parse(withPurpose)).toEqual(detail);
+    expect(outreachListItemSchema.parse(withPurpose)).not.toHaveProperty("purpose");
+  });
 });
 
 describe("request schemas", () => {
@@ -167,15 +173,23 @@ describe("request schemas", () => {
       contactId: "c-1",
       title: "Intro",
       type: "MAIL",
+      campaignId: null,
+      signatureTemplateId: null,
     };
     for (const language of [null, undefined]) {
       const mail = { subject: "S", body: "B", language };
-      expect(
-        outreachRequestSchema.safeParse({ ...create, mailTemplateId: null, mail }).success
-      ).toBe(false);
-      expect(
-        outreachUpdateRequestSchema.safeParse({ contactId: "c-1", title: "Intro", mail }).success
-      ).toBe(false);
+      const created = outreachRequestSchema.safeParse({ ...create, mailTemplateId: null, mail });
+      expect(created.success).toBe(false);
+      expect(created.error?.issues.map((issue) => issue.path.join("."))).toEqual(["mail.language"]);
+      const updated = outreachUpdateRequestSchema.safeParse({
+        contactId: "c-1",
+        title: "Intro",
+        campaignId: null,
+        signatureTemplateId: null,
+        mail,
+      });
+      expect(updated.success).toBe(false);
+      expect(updated.error?.issues.map((issue) => issue.path.join("."))).toEqual(["mail.language"]);
     }
   });
 

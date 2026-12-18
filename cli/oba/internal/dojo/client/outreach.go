@@ -77,7 +77,7 @@ type OutreachMail struct {
 }
 
 // ListOutreaches reads every outreach of the organization, newest first, filtered by the
-// non-empty query values (relationId, status, campaignId).
+// non-empty query values (relationId, status, campaignId, search).
 func (c *Client) ListOutreaches(query url.Values) ([]Outreach, error) {
 	return ListPages[Outreach](c, outreachesPath, query)
 }

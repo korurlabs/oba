@@ -7,6 +7,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
+import { formatMemberPositions } from "@oba/shared/features/organizations/lib/member-positions";
 import { ItemTitleLink } from "../components/detail/item-link";
 import { assetHref } from "../lib/compliance-routes";
 import { DiscoveryWarningChips } from "../components/discovery-chips";
@@ -14,6 +15,7 @@ import { CiaTriple, CriticalityChip } from "../components/register-chips";
 import { assetLabel } from "../lib/asset-inventory";
 import { assetProviderScope } from "../lib/asset-discovery";
 import { NO_VALUE } from "../lib/display";
+import { reviewerName } from "../lib/risk-review";
 import { AssetStatus, AssetTab, type AssetListResponse } from "../schemas";
 
 export interface AssetColumnsOptions {
@@ -27,6 +29,7 @@ export interface AssetColumnsOptions {
 /** Columns of the asset table; a sortable column's id is the server's `sortBy` value. */
 export function useAssetColumns({ tab, canManage, onEdit, onDelete }: AssetColumnsOptions) {
   const t = useTranslations("compliance.assets");
+  const tPositions = useTranslations("memberPositions");
   const { formatDate } = useDateFormat();
 
   return useMemo<ColumnDef<AssetListResponse, unknown>[]>(() => {
@@ -194,12 +197,26 @@ export function useAssetColumns({ tab, canManage, onEdit, onDelete }: AssetColum
         ),
       },
       {
-        id: "ownerRole",
-        accessorKey: "ownerRole",
+        id: "owner",
         header: t("columns.owner"),
-        size: 160,
+        size: 140,
         enableSorting: false,
-        cell: ({ row }) => <span className="text-sm">{row.original.ownerRole ?? NO_VALUE}</span>,
+        cell: ({ row }) => (
+          <span className="text-sm">
+            {row.original.owner ? reviewerName(row.original.owner) : NO_VALUE}
+          </span>
+        ),
+      },
+      {
+        id: "ownerPositions",
+        header: t("columns.position"),
+        size: 120,
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="text-sm">
+            {formatMemberPositions(row.original.ownerPositions, tPositions) || NO_VALUE}
+          </span>
+        ),
       },
       {
         id: "cia",
@@ -273,5 +290,5 @@ export function useAssetColumns({ tab, canManage, onEdit, onDelete }: AssetColum
       });
     }
     return columns;
-  }, [t, formatDate, tab, canManage, onEdit, onDelete]);
+  }, [t, tPositions, formatDate, tab, canManage, onEdit, onDelete]);
 }

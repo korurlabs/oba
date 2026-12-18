@@ -17,7 +17,10 @@ const (
 	outreachListHelp = `Lists the outreaches of the current organization, newest first: TITLE, TYPE (MAIL, WHATSAPP
 or CALL), STATUS (DRAFT, SENT or FAILED), CONTACT, SENT TO, SENT AT, SENDER, ID. SENT TO is the
 mail address of a MAIL and the phone of a WHATSAPP or CALL; SENT is "done" for those two.
---relation narrows to one relation, --status to one status and --campaign to one campaign.`
+--relation narrows to one relation, --status to one status and --campaign to one campaign.
+--search finds outreaches by text, as the API's search does.
+
+  oba otak outreach list --search demo`
 	outreachCreateHelp = `Prepares one reach-out to one contact of a relation and stores it as a DRAFT. Nothing is
 sent. --type is the channel: mail, whatsapp or call.
 
@@ -64,19 +67,25 @@ func NewCmd() *cobra.Command {
 		Short: "Prepare, list, send and complete reach-outs to the contacts of a relation",
 	}
 
-	var listRelation, listStatus, listCampaign string
+	var listRelation, listStatus, listCampaign, listSearch string
 	listCmd := &cobra.Command{
 		Use:   "list",
 		Short: "List the outreaches",
 		Long:  outreachListHelp,
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runOutreachList(cmd, strings.TrimSpace(listRelation), listStatus, strings.TrimSpace(listCampaign))
+			return runOutreachList(cmd, outreach.ListFilter{
+				RelationID: strings.TrimSpace(listRelation),
+				Status:     listStatus,
+				CampaignID: strings.TrimSpace(listCampaign),
+				Search:     listSearch,
+			})
 		},
 	}
 	listCmd.Flags().StringVar(&listRelation, "relation", "", "only outreaches of this relation")
 	listCmd.Flags().StringVar(&listStatus, "status", "", "only outreaches with this status: DRAFT, SENT or FAILED")
 	listCmd.Flags().StringVar(&listCampaign, "campaign", "", "only outreaches linked to this campaign")
+	listCmd.Flags().StringVar(&listSearch, "search", "", "only outreaches that match this text")
 
 	var create outreach.CreateInput
 	createCmd := &cobra.Command{
@@ -124,12 +133,12 @@ func NewCmd() *cobra.Command {
 	return cmd
 }
 
-func runOutreachList(cmd *cobra.Command, relationID, status, campaignID string) error {
+func runOutreachList(cmd *cobra.Command, filter outreach.ListFilter) error {
 	c, err := session.OrganizationClient()
 	if err != nil {
 		return err
 	}
-	outreaches, err := outreach.List(c, relationID, status, campaignID)
+	outreaches, err := outreach.List(c, filter)
 	if err != nil {
 		return err
 	}

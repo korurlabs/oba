@@ -51,8 +51,10 @@ public record MachineResponse(
         @Schema(description = "Usage limits of the machine's Claude subscription")
         MachineUsageResponse usage,
 
-        @Schema(description = "Sessions the machine recorded", example = "42")
-        long sessionCount,
+        @Schema(description = "Sessions the machine recorded; null when the session is not yours to read, "
+                + "that is a machine of another user than you or an agent you own, unless you are ADMIN or OWNER",
+                example = "42", nullable = true)
+        Long sessionCount,
 
         @Schema(description = "When the machine was registered")
         Instant createdAt,

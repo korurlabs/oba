@@ -8,6 +8,7 @@ package com.korur.oba.apps.kazan.compliance.service;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskApprovalCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskReviewCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskUpdateRequest;
@@ -35,9 +36,8 @@ public interface ComplianceRiskService {
     /**
      * Purpose:
      * Creates a risk with the next risk number of the organization and the risk key prefix in force,
-     * linked to the assets of the request. A risk needs at least one asset of the organization; an
-     * approved risk needs its date and approvers, a draft neither; the treatment ACCEPTANCE needs a
-     * justification.
+     * linked to the assets of the request. A risk needs at least one asset of the organization and starts as a
+     * DRAFT, since only its owner approves it; the treatment ACCEPTANCE needs a justification.
      *
      * Bigger picture:
      * The number and key come from the organization's compliance setting counter, so a key is never handed
@@ -60,12 +60,13 @@ public interface ComplianceRiskService {
      * Replaces the fields of a risk of the organization, with the same rules as a create, and its full sets
      * of assets, controls and vulnerabilities. The asset set must name at least one asset of the
      * organization, every control must be one of the organization and every vulnerability must be a live
-     * one of the organization; an empty control or vulnerability set unlinks them all. Number and key never change;
-     * the approval is not reset by a change of the assessment.
+     * one of the organization; an empty control or vulnerability set unlinks them all. Number and key never change.
+     * A change to the likelihood, impact, treatment, treatment plan, residual level or owner of an APPROVED risk
+     * moves it to IN_REVIEW, keeping its approval day and approver; other edits keep the approval.
      *
      * Bigger picture:
-     * Number and key identify the risk in audit records, so an edit keeps them; the approval stays until
-     * the owner records a new one. Fields and links come in one {@link ComplianceRiskUpdateRequest}, so one
+     * Number and key identify the risk in audit records, so an edit keeps them. The owner approved one assessment
+     * (ISO/IEC 27001 6.1.3 f), so a changed assessment waits for the owner's new approval. Fields and links come in one {@link ComplianceRiskUpdateRequest}, so one
      * write is checked against one version: the edit is refused with 409 and the stored version when the
      * risk changed since, so two admins cannot overwrite each other unseen.
      *
@@ -84,15 +85,14 @@ public interface ComplianceRiskService {
 
     /**
      * Purpose:
-     * Records a review of a risk of the organization by its owners and applies it to the risk: the risk's last and
-     * next review days follow the review, and a review that approves the treatment plan or accepts the residual risk
-     * approves the risk on the review day, with the reviewers as approvers.
+     * Records a reassessment of a risk of the organization, CHANGED or NO_CHANGE: the risk's last and next review
+     * days follow the review and its approval stays as it is.
      *
      * Bigger picture:
-     * ISO/IEC 27001 asks for a dated record that the risk owners approved the treatment plan and accepted the
-     * residual risk, and for risk assessment at planned intervals. Reviews are never changed or deleted, so they form
-     * the risk's audit history. The review is checked against the risk's version like an edit, and bumps it, so an
-     * edit screen opened before the review is refused instead of overwriting the approval it set.
+     * ISO/IEC 27001 8.2 asks for risk assessment at planned intervals. Reviews are never changed or deleted, so they
+     * form the risk's audit history. Only the risk owner approves, with {@link #approveRisk}. The review is checked
+     * against the risk's version like an edit, and bumps it, so an edit screen opened before the review is refused
+     * instead of overwriting the review days it set.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -106,6 +106,31 @@ public interface ComplianceRiskService {
      */
     ComplianceRiskDetailResponse reviewRisk(User user, UUID organizationId, UUID riskId,
                                             ComplianceRiskReviewCreateRequest request);
+
+    /**
+     * Purpose:
+     * Records the risk owner's approval of a risk of the organization: an APPROVED review dated today by the owner,
+     * and the risk APPROVED today by the owner, with its last and next review days. Only the owner may approve, and
+     * approving an approved risk again is allowed.
+     *
+     * Bigger picture:
+     * ISO/IEC 27001 6.1.3 f) asks for the risk owner's approval of the treatment plan and acceptance of the residual
+     * risk, and ISO/IEC 27000 makes the owner the person accountable for the risk, so the owner approving is the
+     * control itself. Re-approval at planned intervals is the reassessment 8.2 asks for. The approval is checked
+     * against the risk's version like an edit, so the owner approves the assessment they read.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-17
+     * @updated 2026-12-17
+     * @param user the authenticated member, who must own the risk
+     * @param organizationId the organization of the request
+     * @param riskId the risk
+     * @param request the next review, an optional note and the risk version the approval is based on
+     * @return the approved risk with its new version and review history
+     */
+    ComplianceRiskDetailResponse approveRisk(User user, UUID organizationId, UUID riskId,
+                                             ComplianceRiskApprovalCreateRequest request);
 
     /**
      * Purpose:

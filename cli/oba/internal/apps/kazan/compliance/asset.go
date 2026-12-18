@@ -77,23 +77,36 @@ type AssetFilter struct {
 	// PartOf names the keyed asset whose linked finds are listed, by key or id.
 	PartOf string
 	// ExternalID is a provider id, such as an Azure resource id, matched exactly with case ignored.
-	ExternalID      string
+	ExternalID string
+	// Owner is the e-mail or the user id of the assets' owner, resolved to the user id the API
+	// filters by.
+	Owner           string
 	SortBy, SortDir string
 	Page, Amount    int
 }
 
-// Query checks the filter and the paging and returns the API's query for it, with the asset of
-// PartOf resolved exactly to its id. The resolving read stays out of --json.
+// Query checks the filter and the paging and returns the API's query for it, with the owner
+// resolved to a user id as ResolveOwner does and the asset of PartOf resolved exactly to its id.
+// The resolving reads stay out of --json.
 func (f AssetFilter) Query(c *client.Client) (client.ComplianceListQuery, error) {
 	q, err := f.query()
-	if err != nil || strings.TrimSpace(f.PartOf) == "" {
-		return q, err
-	}
-	parent, err := ResolveAsset(c, f.PartOf)
 	if err != nil {
 		return q, err
 	}
-	q.Filters["partOfAssetId"] = parent.ID
+	if strings.TrimSpace(f.Owner) != "" {
+		id, err := ResolveOwner(c, "--owner", f.Owner)
+		if err != nil {
+			return q, err
+		}
+		q.Filters["ownerId"] = id
+	}
+	if strings.TrimSpace(f.PartOf) != "" {
+		parent, err := ResolveAsset(c, f.PartOf)
+		if err != nil {
+			return q, err
+		}
+		q.Filters["partOfAssetId"] = parent.ID
+	}
 	return q, nil
 }
 
@@ -173,9 +186,10 @@ func ListAssets(c *client.Client, q client.ComplianceListQuery) (client.Complian
 }
 
 // PrintAssets writes the page of assets as a table, or "No assets found." when there are none, and
-// a footer when there are more pages. A discovered asset not in scope yet has no key, owner, C/I/A
-// or criticality, shown as "-"; its source and review state follow the status, then whether it is
-// missing at its provider, the asset it is part of and its own parts.
+// a footer when there are more pages. OWNER is the owner's name. A discovered asset not in scope
+// yet has no key, owner, C/I/A or criticality, shown as "-"; its source and review state follow
+// the status, then whether it is missing at its provider, the asset it is part of and its own
+// parts.
 func PrintAssets(out io.Writer, page client.ComplianceAssetPage) error {
 	if len(page.Assets) == 0 {
 		_, _ = fmt.Fprintln(out, "No assets found.")
@@ -185,7 +199,7 @@ func PrintAssets(out io.Writer, page client.ComplianceAssetPage) error {
 	_, _ = fmt.Fprintln(w, "KEY\tNAME\tCATEGORY\tOWNER\tC\tI\tA\tCRITICALITY\tSTATUS\tSOURCE\tREVIEW\tMISSING\tPART OF\tPARTS\tID")
 	for _, a := range page.Assets {
 		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", cell(a.Key),
-			guardrail.OneLine(a.Name), cell(a.Category), cell(a.OwnerRole), cell(a.Confidentiality), cell(a.Integrity),
+			guardrail.OneLine(a.Name), cell(a.Category), cell(ownerName(a.Owner)), cell(a.Confidentiality), cell(a.Integrity),
 			cell(a.Availability), cell(a.Criticality), cell(a.Status), cell(a.Source), cell(deref(a.DiscoveryStatus)),
 			missingCell(a.Missing), partOfCell(a.PartOf), cell(partsText(a)), a.ID)
 	}
@@ -234,7 +248,8 @@ func cell(value string) string {
 	return guardrail.OneLine(value)
 }
 
-// PrintAsset writes one asset as labelled lines with its risks and the controls that protect it.
+// PrintAsset writes one asset as labelled lines with its owner and the owner's positions, its risks
+// and the controls that protect it.
 func PrintAsset(out io.Writer, a client.ComplianceAsset) {
 	line := func(label, value string) {
 		_, _ = fmt.Fprintf(out, "%-16s %s\n", label, value)
@@ -243,7 +258,8 @@ func PrintAsset(out io.Writer, a client.ComplianceAsset) {
 	line("Name:", guardrail.OneLine(a.Name))
 	line("ID:", a.ID)
 	line("Category:", cell(a.Category))
-	line("Owner:", cell(a.OwnerRole))
+	line("Owner:", cell(ownerName(a.Owner)))
+	line("Position:", cell(ownerPositions(a.OwnerPositions)))
 	line("Location:", orDash(a.Location))
 	line("Confidentiality:", cell(a.Confidentiality))
 	line("Integrity:", cell(a.Integrity))
@@ -300,13 +316,13 @@ func PrintAsset(out io.Writer, a client.ComplianceAsset) {
 	}
 }
 
-// AssetInput is an asset as one row of an asset import file gives it. Name, Category, OwnerRole
-// and the three C/I/A values are required. Status is ACTIVE unless given; a RETIRED asset needs
-// RetirementReason.
+// AssetInput is an asset as one row of an asset import file gives it. Name, Category, Owner (the
+// e-mail or the user id of the user who owns the asset) and the three C/I/A values are required.
+// Status is ACTIVE unless given; a RETIRED asset needs RetirementReason.
 type AssetInput struct {
 	Name             string
 	Category         string
-	OwnerRole        string
+	Owner            string
 	Location         string
 	Confidentiality  string
 	Integrity        string
@@ -316,13 +332,12 @@ type AssetInput struct {
 	RetirementReason string
 }
 
-// Request builds the API body and refuses a missing or invalid value, before any call, naming the
-// file's column. Enum values are read with case ignored and "-" or a space read as "_".
+// Request builds the API body without the owner's user id, which the caller resolves, and refuses
+// a missing or invalid value, before any call, naming the file's column. Enum values are read with case ignored and "-" or a space read as "_".
 func (in AssetInput) Request() (client.ComplianceAssetRequest, error) {
 	var problems []string
 	req := client.ComplianceAssetRequest{
 		Name:             strings.TrimSpace(in.Name),
-		OwnerRole:        strings.TrimSpace(in.OwnerRole),
 		Location:         optionalTrimmed(in.Location),
 		Description:      optionalTrimmed(in.Description),
 		RetirementReason: optionalTrimmed(in.RetirementReason),
@@ -342,8 +357,8 @@ func (in AssetInput) Request() (client.ComplianceAssetRequest, error) {
 		problems = append(problems, err.Error())
 	}
 	req.Category = enum("category", in.Category, AssetCategories)
-	if err := checkRequiredText("owner_role", req.OwnerRole, maxOwnerRoleLength); err != nil {
-		problems = append(problems, err.Error())
+	if strings.TrimSpace(in.Owner) == "" {
+		problems = append(problems, "owner is required: the e-mail or the user id of the asset's owner")
 	}
 	req.Confidentiality = enum("confidentiality", in.Confidentiality, CIALevels)
 	req.Integrity = enum("integrity", in.Integrity, CIALevels)
@@ -378,7 +393,7 @@ func (in AssetInput) Request() (client.ComplianceAssetRequest, error) {
 // with.
 func assetRequest(a client.ComplianceAsset) client.ComplianceAssetRequest {
 	return client.ComplianceAssetRequest{
-		Name: a.Name, Category: a.Category, OwnerRole: a.OwnerRole, Location: a.Location,
+		Name: a.Name, Category: a.Category, OwnerID: a.Owner.ID, Location: a.Location,
 		Confidentiality: a.Confidentiality, Integrity: a.Integrity, Availability: a.Availability,
 		Description: a.Description, Status: a.Status, RetirementReason: a.RetirementReason,
 	}

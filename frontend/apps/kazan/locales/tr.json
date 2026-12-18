@@ -1687,12 +1687,20 @@
       "instructions": "Talimatlar",
       "command": "Komut",
       "commandHint": "İsteğe bağlı. Ajanın bu adım için çalıştırdığı kabuk komutu.",
-      "expectedOutcome": "Beklenen sonuç"
+      "expectedOutcome": "Beklenen sonuç",
+      "controls": "Kontroller",
+      "controlsHint": "İsteğe bağlı. Bu runbook'un uyguladığı kontroller.",
+      "controlsPlaceholder": "Kontrol seçin",
+      "assets": "Varlıklar",
+      "assetsHint": "İsteğe bağlı. Bu runbook'un üzerinde çalıştığı aktif envanter varlıkları.",
+      "assetsPlaceholder": "Varlık arayın"
     },
     "detail": {
       "updatedAt": "Güncellendi",
       "updatedBy": "Güncelleyen",
-      "noDescription": "Açıklama yok."
+      "noDescription": "Açıklama yok.",
+      "noControls": "Bağlı kontrol yok.",
+      "noAssets": "Bağlı varlık yok."
     },
     "filter": {
       "search": "Anahtar veya başlık ara",
@@ -1733,7 +1741,13 @@
       "instructionsTooLong": "Talimatlar en fazla 5000 karakter olabilir.",
       "commandTooLong": "Komut en fazla 5000 karakter olabilir.",
       "expectedOutcomeRequired": "Beklenen sonucu girin.",
-      "expectedOutcomeTooLong": "Beklenen sonuç en fazla 1000 karakter olabilir."
+      "expectedOutcomeTooLong": "Beklenen sonuç en fazla 1000 karakter olabilir.",
+      "controlNotFound": "Bir kontrol silinmiş veya başka bir organizasyona ait. Kaldırıp tekrar deneyin.",
+      "assetNotLinkable": "Bir varlık kullanımdan kaldırılmış, envanterde değil veya başka bir organizasyona ait. Kaldırıp tekrar deneyin.",
+      "controlsRefused": "Bu kontroller bağlanamaz: {keys}. Kaldırıp tekrar deneyin.",
+      "assetsRefused": "Bu varlıklar bağlanamaz: {keys}. Kaldırıp tekrar deneyin.",
+      "controlsTooMany": "Bir runbook en fazla 50 kontrol bağlar.",
+      "assetsTooMany": "Bir runbook en fazla 50 varlık bağlar."
     },
     "noAccess": {
       "title": "Runbook'lar organizasyon üyeleri içindir",
@@ -1771,13 +1785,20 @@
       "descriptionHint": "Bu playbook'un yanıtladığı durum, nasıl tanınacağı ve \"önce sınırla\" gibi ajan için yönlendirmeler, Markdown ile. Runbook'ları ve sıralarını ajan seçer.",
       "runbooks": "Runbook'lar",
       "runbooksHint": "Ajanın seçebileceği 1 ila 20 runbook, her biri bir kez. Hangilerinin geçerli olduğuna ve sıralarına ajan karar verir.",
-      "runbooksPlaceholder": "Runbook'ları seçin"
+      "runbooksPlaceholder": "Runbook'ları seçin",
+      "controls": "Kontroller",
+      "controlsHint": "İsteğe bağlı. Bu playbook'un uyguladığı kontroller.",
+      "controlsPlaceholder": "Kontrol seçin",
+      "assets": "Varlıklar"
     },
     "detail": {
       "updatedAt": "Güncellendi",
       "updatedBy": "Güncelleyen",
       "noDescription": "Senaryo yok.",
-      "noRunbooks": "Bu playbook'un tüm runbook'ları silindi. Runbook eklemek için düzenleyin."
+      "noRunbooks": "Bu playbook'un tüm runbook'ları silindi. Runbook eklemek için düzenleyin.",
+      "noControls": "Bağlı kontrol yok.",
+      "noAssets": "Varlık yok. Bu playbook'un runbook'larına varlık bağlayın.",
+      "assetsFromRunbooks": "Bu varlıklar bu playbook'un runbook'larından gelir. Onları bir runbook üzerinde değiştirin."
     },
     "filter": {
       "search": "Anahtar veya başlık ara",
@@ -1812,7 +1833,10 @@
       "descriptionTooLong": "Senaryo en fazla 20000 karakter olabilir.",
       "runbooksRequired": "En az bir runbook ekleyin.",
       "runbooksTooMany": "Bir playbook'ta en fazla 20 runbook olur.",
-      "runbookRefused": "Bu runbook'lar kullanılamaz: {keys}. Bunları kaldırıp başkalarını seçin."
+      "runbookRefused": "Bu runbook'lar kullanılamaz: {keys}. Bunları kaldırıp başkalarını seçin.",
+      "controlNotFound": "Bir kontrol silinmiş veya başka bir organizasyona ait. Kaldırıp tekrar deneyin.",
+      "controlsRefused": "Bu kontroller bağlanamaz: {keys}. Kaldırıp tekrar deneyin.",
+      "controlsTooMany": "Bir playbook en fazla 50 kontrol bağlar."
     },
     "noAccess": {
       "title": "Playbook'lar organizasyon üyeleri içindir",
@@ -2327,6 +2351,7 @@
         "name": "Varlık",
         "category": "Kategori",
         "owner": "Sahip",
+        "position": "Pozisyon",
         "cia": "G · B · E",
         "criticality": "Kritiklik",
         "status": "Durum",
@@ -2346,6 +2371,7 @@
         "clear": "Filtreleri temizle",
         "missingOnly": "Artık görülmüyor",
         "stillSeen": "Hâlâ görülüyor",
+        "owner": "Sahip",
         "category": "Kategori",
         "status": "Durum",
         "source": "Kaynak",
@@ -2356,8 +2382,9 @@
       "fields": {
         "name": "Ad",
         "category": "Kategori",
-        "ownerRole": "Sahip",
-        "ownerRoleHint": "Bir kişi değil, bir rol; örneğin CISO.",
+        "owner": "Sahip",
+        "ownerHint": "Bu varlıktan sorumlu üye. Pozisyonu envanterde gösterilir.",
+        "ownerPlaceholder": "Bir üye seçin",
         "location": "Konum",
         "confidentiality": "Gizlilik",
         "integrity": "Bütünlük",
@@ -2410,13 +2437,14 @@
       },
       "errors": {
         "nameRequired": "Bir ad girin.",
-        "ownerRoleRequired": "Sahip rolünü girin.",
+        "ownerRequired": "Sahibi seçin.",
         "retirementReasonRequired": "Varlığın neden kaldırıldığını yazın.",
         "tooLong": "Bu metin çok uzun.",
         "notAllowed": "Bunu yalnızca kuruluş yöneticileri değiştirebilir.",
         "invalid": "Bazı alanlar geçerli değil. Kontrol edip yeniden deneyin.",
         "notFound": "Bu varlık artık yok.",
         "retirementInconsistent": "Emekliye ayrılan bir varlığın gerekçesi olmalı; aktif bir varlığın gerekçesi olmaz.",
+        "ownerNotMember": "Sahip bu kuruluşun aktif üyesi olan bir kişi olmalıdır.",
         "hasRisks": "Bu varlığa bağlı riskler varken silinemez: {keys}. Bunun yerine varlığı kullanımdan kaldırın.",
         "stale": "Bu varlık başka biri tarafından değiştirildi. En son sürüm yüklendi; değişikliğinizi yeniden yapın."
       },
@@ -2456,7 +2484,7 @@
         },
         "descriptions": {
           "NEW": "İnceleme geri alınır: bağlantı ve gerekçe silinir. Daha önce verilen anahtar korunur.",
-          "IN_SCOPE": "Her bulgu bir sonraki anahtarla envantere girer. Sahip rolü ile gizlilik, bütünlük ve erişilebilirlik gerekir.",
+          "IN_SCOPE": "Her bulgu bir sonraki anahtarla envantere girer. Sahip ile gizlilik, bütünlük ve erişilebilirlik gerekir.",
           "LINKED": "Her bulgu anahtarlı, etkin bir varlığın parçası olur. Senkronize olmaya devam eder ama anahtar almaz ve risk taşımaz.",
           "IGNORED": "Her bulgu ISMS kapsamı dışında kalır. Sonraki inceleyen bilsin diye gerekçeyi yazın."
         },
@@ -2479,7 +2507,8 @@
           "hasRisks": "Seçilen bir varlığa bağlı riskler var. Önce onları başka bir varlığa taşıyın.",
           "notDiscovered": "Seçilen bir varlık artık bu kuruluşun bir bulgusu değil. Liste yeniden yükleniyor.",
           "parentNotFound": "Bağlanacak varlık artık yok. Liste yeniden yükleniyor.",
-          "incomplete": "Kapsamdaki bir varlık için sahip rolü, gizlilik, bütünlük ve erişilebilirlik gerekir.",
+          "incomplete": "Kapsamdaki bir varlık için sahip, gizlilik, bütünlük ve erişilebilirlik gerekir.",
+          "ownerNotMember": "Sahip bu kuruluşun aktif üyesi olan bir kişi olmalıdır.",
           "parentInvalid": "Kendisi başka bir varlığın parçası olmayan, anahtarlı ve etkin bir varlığa bağlayın.",
           "notAllowed": "Bulguları yalnızca kuruluş yöneticileri inceleyebilir.",
           "invalid": "Bazı alanlar geçerli değil. Kontrol edip yeniden deneyin."
@@ -2552,9 +2581,26 @@
       "dialogDescription": "Risk, bir veya daha fazla varlık üzerindeki bir senaryodur; kuruluşun kendi kontrollerinden önce değerlendirilir.",
       "noCategory": "Kategori yok",
       "scoreFormula": "{likelihood} × {impact} = {score}",
+      "scales": {
+        "likelihood": {
+          "1": { "name": "Nadir", "definition": "10 yılda bir defadan az." },
+          "2": { "name": "Düşük olasılık", "definition": "5 ila 10 yılda bir." },
+          "3": { "name": "Olası", "definition": "5 yılda birden sık, ama yılda birden az." },
+          "4": { "name": "Muhtemel", "definition": "Yılda bir veya iki kez." },
+          "5": { "name": "Neredeyse kesin", "definition": "Yılda ikiden fazla." }
+        },
+        "impact": {
+          "1": { "name": "İhmal edilebilir", "definition": "1.000 euronun altında, 1 saatten kısa kesinti, kişisel veri yok, hukuki veya itibari etki yok." },
+          "2": { "name": "Küçük", "definition": "10.000 euronun altında, 4 saatten kısa, yalnızca dahili veri, en fazla bir şikâyet." },
+          "3": { "name": "Orta", "definition": "50.000 euronun altında, 1 güne kadar, birkaç müşterinin verisi, yerel veya kısa süreli medya ilgisi." },
+          "4": { "name": "Büyük", "definition": "250.000 euronun altında, 1 haftaya kadar, çok sayıda müşterinin verisi, veri koruma otoritesine bildirim, ulusal ilgi." },
+          "5": { "name": "Ciddi", "definition": "Bundan fazlası, bir haftadan uzun, para cezası veya hukuki işlemle sonuçlanan bir ihlal ya da şirketin sürekliliğinin tehlikeye girmesi." }
+        }
+      },
       "residualNotAssessed": "Henüz değerlendirilmedi",
       "approvedOnBy": "{date} tarihinde {by} tarafından onaylandı",
       "inReviewSince": "İncelemede, en son {date} tarihinde {by} tarafından onaylandı",
+      "approvalResetHint": "Bu risk onaylı. Olasılığını, etkisini, işlemesini, işleme planını, artık risk düzeyini veya sahibini değiştirmek, sahibi yeniden onaylayana kadar riski incelemeye geri gönderir.",
       "columns": {
         "key": "Anahtar",
         "title": "Risk",
@@ -2601,6 +2647,7 @@
         "impact": "Etki (1–5)",
         "score": "Puan",
         "inherentHint": "Doğal risk: kuruluşun kendi kontrollerinden önce.",
+        "impactRule": "Bu sonuçlardan en ağırı belirleyicidir.",
         "treatment": "İşleme",
         "status": "Durum",
         "acceptanceJustification": "Kabul gerekçesi",
@@ -2610,9 +2657,6 @@
         "residualPlaceholder": "Henüz değerlendirilmedi",
         "residualHint": "Orta veya yüksek artık risk üst yönetime gider.",
         "approval": "Onay",
-        "approvedOn": "Onay tarihi",
-        "approvedBy": "Onaylayan",
-        "approvedByHint": "Ad ve rol; örneğin CISO ve CEO.",
         "controls": "Kontroller",
         "controlsHint": "Bu riski işleyen kontroller.",
         "controlsPlaceholder": "Kontrolleri seçin",
@@ -2665,28 +2709,23 @@
         "ratingRange": "1 ile 5 arasında bir değer seçin.",
         "assetRequired": "En az bir varlık seçin.",
         "tooManyLinks": "Çok fazla öğe bağlı.",
-        "approvedOnRequired": "Onay tarihini girin.",
-        "approvedOnFuture": "Onay tarihi gelecekte olamaz.",
-        "approvedByRequired": "Riski kimin onayladığını girin.",
         "justificationRequired": "Riskin neden kabul edildiğini açıklayın.",
         "tooLong": "Bu metin çok uzun.",
         "notAllowed": "Bunu yalnızca kuruluş yöneticileri değiştirebilir.",
         "invalid": "Bazı alanlar geçerli değil. Kontrol edip yeniden deneyin.",
         "notFound": "Bu risk artık yok.",
-        "approvalInconsistent": "Onay tarihi ve onaylayanlar onay durumuyla uyuşmuyor.",
         "vulnerabilityNotFound": "Bağlı bir zafiyet artık yok.",
         "assetNotFound": "Bağlı bir varlık artık yok.",
         "stale": "Bu risk başka biri tarafından değiştirildi. En son sürüm yüklendi; değişikliğinizi yeniden yapın.",
         "assetNotInInventory": "Bağlı bir varlık, envanterde olmayan keşfedilmiş bir bulgu.",
         "controlNotFound": "Bağlı bir kontrol bu kuruluşa ait değil.",
-        "approvalPairIncomplete": "Onay tarihini ve onaylayanları birlikte girin ya da ikisini de boş bırakın.",
         "reviewDateInFuture": "İnceleme tarihi gelecekte olamaz.",
         "nextReviewOutOfRange": "Sonraki inceleme, inceleme tarihinden sonra ve en fazla 24 ay sonra olmalıdır.",
         "reviewerNotMember": "İnceleyenlerden biri bu kuruluşun aktif üyesi olan bir kişi değil.",
         "ownerNotMember": "Sahip bu kuruluşun aktif üyesi olan bir kişi olmalıdır.",
-        "reviewOwnerMissing": "Onaylayan bir incelemede risk sahibi inceleyenler arasında olmalıdır.",
         "ownerInternalAuditor": "Bir iç denetçi risk sahibi olamaz: denetçi, denetimin kapsadığı risklerden bağımsız kalmalıdır. Başka bir sahip seçin.",
-        "reviewInternalAuditor": "Bir iç denetçi bir işlem planını onaylayamaz veya artık riski kabul edemez: denetçi, denetimin kapsadığı risklerden bağımsız kalmalıdır. Bu kişiyi gözden geçirenlerden çıkarın."
+        "reviewOutcomeReserved": "Bir riski yalnızca risk sahibi Onayla ile onaylar veya artık riskini kabul eder. Bir inceleme Yeniden değerlendirildi veya Değişiklik yok olur.",
+        "notOwner": "Bu riski yalnızca sahibi onaylayabilir."
       },
       "toast": {
         "created": "Risk eklendi",
@@ -2699,7 +2738,7 @@
       "review": {
         "open": "İncele",
         "title": "{key} incelemesi",
-        "description": "Bu riskin incelemesini kaydedin. İşleme planının onaylanması veya artık riskin kabul edilmesi riski inceleyenler adına onaylar.",
+        "description": "Bu riskin yeniden değerlendirmesini kaydedin. İşleme planını yalnızca risk sahibi Onayla ile onaylar ve artık riski kabul eder.",
         "submit": "İncelemeyi kaydet",
         "overdue": "Gecikmiş",
         "never": "Henüz incelenmedi",
@@ -2732,7 +2771,6 @@
           "outcomeRequired": "Bir sonuç seçin.",
           "noteRequired": "Bir not girin.",
           "tooManyReviewers": "En fazla 10 inceleyen seçin.",
-          "ownerNotReviewer": "Onaylayan bir incelemede risk sahibi inceleyenler arasında olmalıdır.",
           "reviewedOnRequired": "İnceleme tarihini girin.",
           "reviewedOnFuture": "İnceleme tarihi gelecekte olamaz.",
           "nextReviewRequired": "Sonraki inceleme tarihini girin.",
@@ -2742,6 +2780,22 @@
         "toast": {
           "recorded": "İnceleme kaydedildi",
           "error": "İnceleme kaydedilemedi."
+        }
+      },
+      "approve": {
+        "open": "Onayla",
+        "title": "{key} onayı",
+        "description": "Risk sahibi olarak işleme planını onaylar ve artık riski kabul edersiniz. Onay bugünün tarihiyle sizin adınıza kaydedilir ve incelemelere eklenir.",
+        "submit": "Riski onayla",
+        "nextReviewHint": "Bugünden sonra ve en fazla 24 ay içinde.",
+        "noteHint": "İsteğe bağlı. Onayınızla birlikte kayda geçmesini istediğiniz not.",
+        "errors": {
+          "nextReviewNotAfterToday": "Sonraki inceleme bugünden sonra olmalıdır.",
+          "stale": "Bu risk siz açtıktan sonra değiştirildi. Yeniden yükleyin, neyin değiştiğini kontrol edin ve yeniden onaylayın."
+        },
+        "toast": {
+          "approved": "Risk onaylandı",
+          "error": "Risk onaylanamadı."
         }
       }
     },
