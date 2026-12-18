@@ -85,7 +85,8 @@ async function SignInFailed({ error, signInUrl }: { error: string; signInUrl: st
  *
  * `/` cannot sit in the dashboard group, whose layout sends a visitor without
  * a session straight to sign-in and would break the failed-sign-in handling
- * above. It renders no content of its own: every page lives in a space.
+ * above. The "Signing in failed" screen is the only thing it renders; a
+ * signed-in user is always sent on, because every page lives in a space.
  */
 export default async function HomePage({
   params,
