@@ -14,7 +14,10 @@
     "newChildNameMax": "The name can be at most 200 characters.",
     "spacesLoading": "Loading the spaces",
     "spacesLoadError": "The spaces could not be loaded.",
-    "spacesEmpty": "No space to show yet."
+    "spacesEmpty": "No space to show yet.",
+    "spaces": "Spaces",
+    "addSpace": "Add a space",
+    "newSpaceName": "Name of the new space"
   },
   "errors": {
     "somethingWentWrong": "Something went wrong",

@@ -155,7 +155,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("KalkanMenu", () => {
-  test("lists Overview, then every space by its title in root order, without a group label", () => {
+  test("lists Overview, then every space by its title in root order, under a Spaces label", () => {
     const html = markup();
     expect(html).toContain(">Overview<");
     const positions = ["ISMS", "Technology", "Company"].map((title) =>
@@ -163,7 +163,8 @@ describe("KalkanMenu", () => {
     );
     expect(positions.every((position) => position > -1)).toBe(true);
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
-    expect(html).not.toContain('data-sidebar="group-label"');
+    expect(count(html, 'data-sidebar="group-label"')).toBe(1);
+    expect(html.indexOf(`>${en.sidebar.spaces}<`)).toBeLessThan(positions[0] ?? -1);
     for (const slug of ["isms", "technology", "company"]) expect(html).toContain(`href="/${slug}"`);
   });
 
@@ -360,5 +361,57 @@ describe("KalkanMenu", () => {
     expect(calls).toEqual(["create Alerting under root-technology"]);
     expect(pushed).toEqual(["/pages/new-page/edit"]);
     expect(nameField(screen)).toBeUndefined();
+  });
+
+  for (const admin of ["ADMIN", "OWNER"] as const) {
+    test(`gives an organization ${admin} a plus to add a space`, () => {
+      role = admin;
+      const html = markup();
+      expect(count(html, `aria-label="${en.sidebar.addSpace}"`)).toBe(1);
+    });
+  }
+
+  for (const reader of ["MEMBER", "GUEST"] as const) {
+    test(`hides the plus to add a space from an organization ${reader}`, () => {
+      role = reader;
+      expect(markup()).not.toContain(en.sidebar.addSpace);
+    });
+  }
+
+  test("offers no plus to add a space while the tree loads", () => {
+    role = "ADMIN";
+    tree = undefined;
+    expect(markup()).not.toContain(en.sidebar.addSpace);
+  });
+
+  test("adds a space as a root page with a slug free among the roots and opens its editor", async () => {
+    role = "ADMIN";
+    const screen = await renderLive(menu("/"));
+    await screen.byAttribute("aria-label", en.sidebar.addSpace)[0]?.click();
+    const field = screen.byAttribute("aria-label", en.sidebar.newSpaceName)[0];
+    expect(field).toBeDefined();
+    await field?.change("Company");
+    await screen.byTag("form")[0]?.submit();
+    expect(calls).toEqual(["create Company under null"]);
+    expect(pushed).toEqual(["/pages/new-page/edit"]);
+    expect(screen.byAttribute("aria-label", en.sidebar.newSpaceName)[0]).toBeUndefined();
+  });
+
+  test("lets an admin add the first space when none exists", async () => {
+    role = "OWNER";
+    tree = [];
+    const screen = await renderLive(menu("/"));
+    expect(screen.text()).toContain(en.sidebar.spacesEmpty);
+    await screen.byAttribute("aria-label", en.sidebar.addSpace)[0]?.click();
+    expect(screen.byAttribute("aria-label", en.sidebar.newSpaceName)[0]).toBeDefined();
+  });
+
+  test("closes the space field on Escape without a request", async () => {
+    role = "ADMIN";
+    const screen = await renderLive(menu("/"));
+    await screen.byAttribute("aria-label", en.sidebar.addSpace)[0]?.click();
+    await screen.byAttribute("aria-label", en.sidebar.newSpaceName)[0]?.keyDown("Escape");
+    expect(screen.byAttribute("aria-label", en.sidebar.newSpaceName)[0]).toBeUndefined();
+    expect(calls).toEqual([]);
   });
 });

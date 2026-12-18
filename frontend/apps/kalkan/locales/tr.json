@@ -14,7 +14,10 @@
     "newChildNameMax": "Ad en fazla 200 karakter olabilir.",
     "spacesLoading": "Alanlar yükleniyor",
     "spacesLoadError": "Alanlar yüklenemedi.",
-    "spacesEmpty": "Henüz gösterilecek alan yok."
+    "spacesEmpty": "Henüz gösterilecek alan yok.",
+    "spaces": "Alanlar",
+    "addSpace": "Alan ekle",
+    "newSpaceName": "Yeni alanın adı"
   },
   "errors": {
     "somethingWentWrong": "Bir şeyler yanlış gitti",

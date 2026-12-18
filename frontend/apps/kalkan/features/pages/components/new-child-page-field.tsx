@@ -12,30 +12,33 @@ import { contentLocaleOf } from "../lib/page-tree";
 import type { PageCreateRequest } from "../schemas";
 import { createChildPageNameSchema, uniqueChildSlug } from "../schemas/page-form";
 
-export type NewChildPageFieldProps = {
-  /** The page the new page goes under. */
-  parentId: string;
-  /** The slugs the parent's children already hold, so the new slug avoids them. */
+/**
+ * Root slugs the web app's own routes use, compared without regard to case.
+ * The server refuses a root page with one, as it could never be opened, so a
+ * new space steps around them the way it steps around a taken slug.
+ */
+export const RESERVED_ROOT_SLUGS: readonly string[] = ["api", "onboarding", "invitations"];
+
+export type NewChildPageFieldProps<Parent extends string | null> = {
+  /** The page the new page goes under; null makes the new page a root, a space. */
+  parentId: Parent;
+  /**
+   * The slugs the parent's children already hold, or for a space the slugs of
+   * the existing roots, so the new slug avoids them.
+   */
   siblingSlugs: readonly string[];
   /** Closes the field without creating a page: Escape, or Enter on an empty name. */
   onCancel: () => void;
   /** Closes the field once the page exists, with the id of the page it went under. */
-  onCreated: (parentId: string) => void;
+  onCreated: (parentId: Parent) => void;
 };
 
-/**
- * The name field the menu's tree opens under a row to add a page there. Enter
- * creates the page with that title in the reader's content locale, an empty
- * body and a slug made from the title, then opens its editor. A refused
- * create keeps the field and the name, so the user can correct it; the
- * create hook shows why in a toast.
- */
-export function NewChildPageField({
+export function NewChildPageField<Parent extends string | null>({
   parentId,
   siblingSlugs,
   onCancel,
   onCreated,
-}: NewChildPageFieldProps) {
+}: NewChildPageFieldProps<Parent>) {
   const t = useTranslations("sidebar");
   const locale = useLocale();
   const router = useRouter();
@@ -43,6 +46,8 @@ export function NewChildPageField({
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const isPending = createPage.isPending;
+  const isSpace = parentId === null;
+  const fieldLabel = t(isSpace ? "newSpaceName" : "newChildName");
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -61,7 +66,10 @@ export function NewChildPageField({
 
     const request: PageCreateRequest = {
       parentId,
-      slug: uniqueChildSlug(title, siblingSlugs),
+      slug: uniqueChildSlug(
+        title,
+        isSpace ? [...siblingSlugs, ...RESERVED_ROOT_SLUGS] : siblingSlugs
+      ),
       position: null,
       compliance: false,
       translations: [{ locale: contentLocaleOf(locale), title, body: "" }],
@@ -96,8 +104,8 @@ export function NewChildPageField({
         }}
         onKeyDown={handleKeyDown}
         disabled={isPending}
-        placeholder={t("newChildName")}
-        aria-label={t("newChildName")}
+        placeholder={fieldLabel}
+        aria-label={fieldLabel}
         aria-invalid={error !== null}
         className={cn(OPS_GRID_SURFACE, OPS_GRID_HIGHLIGHT, "h-7 text-[13px]")}
       />

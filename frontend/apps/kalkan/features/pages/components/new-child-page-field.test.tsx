@@ -182,3 +182,79 @@ describe("NewChildPageField", () => {
     expect(screen.text()).not.toContain(en.sidebar.newChildNameMax);
   });
 });
+
+describe("NewChildPageField for a space", () => {
+  let spacesCreated: (string | null)[];
+
+  async function openSpace(rootSlugs: string[] = []): Promise<Screen> {
+    spacesCreated = [];
+    return renderLive(
+      <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+        <NewChildPageField
+          parentId={null}
+          siblingSlugs={rootSlugs}
+          onCancel={() => {
+            cancelled += 1;
+          }}
+          onCreated={(parentId) => {
+            spacesCreated.push(parentId);
+          }}
+        />
+      </NextIntlClientProvider>
+    );
+  }
+
+  async function typeSpace(screen: Screen, name: string): Promise<void> {
+    await screen.byAttribute("aria-label", en.sidebar.newSpaceName)[0]?.change(name);
+  }
+
+  test("is labelled for the new space", async () => {
+    const screen = await openSpace();
+    const input = screen.byAttribute("aria-label", en.sidebar.newSpaceName)[0];
+    expect(input?.attribute("placeholder")).toBe(en.sidebar.newSpaceName);
+  });
+
+  test("Enter creates a root page and opens its editor", async () => {
+    const screen = await openSpace();
+    await typeSpace(screen, "Security");
+    await submit(screen);
+    expect(requests).toEqual([
+      {
+        parentId: null,
+        slug: "security",
+        position: null,
+        compliance: false,
+        translations: [{ locale: "EN", title: "Security", body: "" }],
+      },
+    ]);
+    expect(spacesCreated).toEqual([null]);
+    expect(pushed).toEqual(["/pages/new-page/edit"]);
+  });
+
+  test("avoids a slug an existing root holds", async () => {
+    const screen = await openSpace(["Security"]);
+    await typeSpace(screen, "security");
+    await submit(screen);
+    expect(requests[0]?.slug).toBe("security-2");
+  });
+
+  test.each(["API", "Onboarding", "invitations"])(
+    "steps around the reserved root slug of %s",
+    async (name: string) => {
+      const screen = await openSpace();
+      await typeSpace(screen, name);
+      await submit(screen);
+      expect(requests[0]?.slug).toBe(`${name.toLowerCase()}-2`);
+    }
+  );
+
+  test("keeps the field and the name when the create is refused", async () => {
+    outcome = "refused";
+    const screen = await openSpace();
+    await typeSpace(screen, "Security");
+    await submit(screen);
+    expect(spacesCreated).toEqual([]);
+    expect(pushed).toEqual([]);
+    expect(screen.byAttribute("aria-label", en.sidebar.newSpaceName)[0]?.value).toBe("Security");
+  });
+});

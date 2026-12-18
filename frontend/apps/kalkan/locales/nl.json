@@ -14,7 +14,10 @@
     "newChildNameMax": "De naam mag hoogstens 200 tekens lang zijn.",
     "spacesLoading": "De ruimtes worden geladen",
     "spacesLoadError": "De ruimtes konden niet worden geladen.",
-    "spacesEmpty": "Nog geen ruimte om te tonen."
+    "spacesEmpty": "Nog geen ruimte om te tonen.",
+    "spaces": "Ruimtes",
+    "addSpace": "Ruimte toevoegen",
+    "newSpaceName": "Naam van de nieuwe ruimte"
   },
   "errors": {
     "somethingWentWrong": "Er is iets misgegaan",
