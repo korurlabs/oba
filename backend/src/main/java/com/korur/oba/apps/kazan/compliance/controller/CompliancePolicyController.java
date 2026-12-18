@@ -96,7 +96,7 @@ public class CompliancePolicyController {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-08
-     * @updated 2026-12-08
+     * @updated 2026-12-19
      * @param organizationId the organization of the request, from the X-Organization-ID header
      * @param query the optional filters and the sort
      * @return the policies, wrapped in the standard response
@@ -106,7 +106,8 @@ public class CompliancePolicyController {
     @Operation(summary = "List policies", description = "Every policy of the organization without its text, by "
             + "key unless sortBy says otherwise. Optional filters, combined: search matches the key or the title, "
             + "partial and case ignored; key keeps the one policy with exactly that key, case ignored; controlId "
-            + "keeps the policies linked to that control")
+            + "keeps the policies linked to that control; ownerId keeps the policies that member owns. Each row "
+            + "carries its owner and the owner's positions")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),

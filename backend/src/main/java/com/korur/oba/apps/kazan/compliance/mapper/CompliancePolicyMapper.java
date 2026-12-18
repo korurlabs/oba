@@ -17,10 +17,12 @@ import com.korur.oba.apps.kazan.compliance.dto.request.CompliancePolicyCreateReq
 import com.korur.oba.apps.kazan.compliance.dto.request.CompliancePolicyUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.CompliancePolicyDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.CompliancePolicyListResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.CompliancePolicyOwnerResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.CompliancePolicy;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
 
 /**
  * Purpose:
@@ -37,7 +39,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-19
  */
 @Mapper(componentModel = "spring", injectionStrategy = InjectionStrategy.CONSTRUCTOR)
 public interface CompliancePolicyMapper {
@@ -100,37 +102,44 @@ public interface CompliancePolicyMapper {
 
     /**
      * Purpose:
-     * Maps a policy and its last editor to one row of the policy register. A missing
-     * editor leaves the editor names null.
+     * Maps a policy, its last editor and its owner to one row of the policy register. A
+     * missing editor leaves the editor names null.
      *
      * Bigger picture:
      * Shapes the rows of GET /kazan/compliance/policies, without the text, so the
-     * register stays small. The editor is resolved by the caller for the whole list at once.
+     * register stays small. The editor, the owner and the owner's positions are resolved by
+     * the caller for the whole list at once.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-08
-     * @updated 2026-12-08
+     * @updated 2026-12-19
      * @param policy    the policy
      * @param updatedBy the {@link User} behind the policy's updatedById, or null when there is none
+     * @param owner     the owner of the policy, built by {@link #toOwnerResponse}
+     * @param ownerPositions the positions the owner holds in the organization, in the order of the position
+     *                  list; empty when none is set
      * @return the list row
      */
     @Mapping(target = "id", source = "policy.id")
     @Mapping(target = "key", source = "policy.key")
     @Mapping(target = "number", source = "policy.number")
     @Mapping(target = "title", source = "policy.title")
-    @Mapping(target = "ownerId", source = "policy.ownerId")
+    @Mapping(target = "owner", source = "owner")
+    @Mapping(target = "ownerPositions", source = "ownerPositions")
     @Mapping(target = "updatedById", source = "policy.updatedById")
     @Mapping(target = "updatedByFirstName", source = "updatedBy.profile.firstName")
     @Mapping(target = "updatedByLastName", source = "updatedBy.profile.lastName")
     @Mapping(target = "createdAt", source = "policy.createdAt")
     @Mapping(target = "updatedAt", source = "policy.updatedAt")
-    CompliancePolicyListResponse toListResponse(CompliancePolicy policy, User updatedBy);
+    CompliancePolicyListResponse toListResponse(CompliancePolicy policy, User updatedBy,
+                                                CompliancePolicyOwnerResponse owner,
+                                                List<OrganizationMemberPosition> ownerPositions);
 
     /**
      * Purpose:
-     * Maps a policy, its creator and last editor, and its controls to the policy detail.
-     * A missing user leaves that user's names null.
+     * Maps a policy, its creator and last editor, its owner and the owner's positions, and
+     * its controls to the policy detail. A missing user leaves that user's names null.
      *
      * Bigger picture:
      * Shapes the single policy that GET /kazan/compliance/policies/{policyId} and every
@@ -140,10 +149,13 @@ public interface CompliancePolicyMapper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-08
-     * @updated 2026-12-08
+     * @updated 2026-12-19
      * @param policy     the policy
      * @param createdBy  the {@link User} behind the policy's createdById, or null when there is none
      * @param updatedBy  the {@link User} behind the policy's updatedById, or null when there is none
+     * @param owner      the owner of the policy, built by {@link #toOwnerResponse}
+     * @param ownerPositions the positions the owner holds in the organization, in the order of the position
+     *                   list; empty when none is set
      * @param controls   the controls the policy backs, by control number
      * @param controlIds the IDs of those controls, sorted, never null
      * @return the detail response
@@ -152,7 +164,8 @@ public interface CompliancePolicyMapper {
     @Mapping(target = "key", source = "policy.key")
     @Mapping(target = "number", source = "policy.number")
     @Mapping(target = "title", source = "policy.title")
-    @Mapping(target = "ownerId", source = "policy.ownerId")
+    @Mapping(target = "owner", source = "owner")
+    @Mapping(target = "ownerPositions", source = "ownerPositions")
     @Mapping(target = "body", source = "policy.body")
     @Mapping(target = "controls", source = "controls")
     @Mapping(target = "controlIds", source = "controlIds")
@@ -166,7 +179,32 @@ public interface CompliancePolicyMapper {
     @Mapping(target = "updatedAt", source = "policy.updatedAt")
     @Mapping(target = "version", source = "policy.version")
     CompliancePolicyDetailResponse toDetailResponse(CompliancePolicy policy, User createdBy, User updatedBy,
+                                                    CompliancePolicyOwnerResponse owner,
+                                                    List<OrganizationMemberPosition> ownerPositions,
                                                     List<ComplianceControl> controls, List<UUID> controlIds);
+
+    /**
+     * Purpose:
+     * Maps the owner id of a policy and the user behind it to a {@link CompliancePolicyOwnerResponse}. A missing
+     * user or profile leaves the names null.
+     *
+     * Bigger picture:
+     * A policy keeps its owner id after the user leaves, so the id comes from the policy and the names from the
+     * user the caller found, if any. The register then still names the owner by id, and an administrator sees
+     * that someone else must be named.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param ownerId the owner id stored on the policy
+     * @param owner the {@link User} behind the id, or null when it is gone
+     * @return the owner response
+     */
+    @Mapping(target = "id", source = "ownerId")
+    @Mapping(target = "firstName", source = "owner.profile.firstName")
+    @Mapping(target = "lastName", source = "owner.profile.lastName")
+    CompliancePolicyOwnerResponse toOwnerResponse(UUID ownerId, User owner);
 
     /**
      * Purpose:

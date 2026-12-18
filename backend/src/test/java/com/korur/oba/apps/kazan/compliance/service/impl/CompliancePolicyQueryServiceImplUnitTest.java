@@ -16,6 +16,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -23,6 +25,7 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -44,22 +47,24 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
- * Pins the policy reads: a list shows each policy with its last editor from one user
- * query, and a single read shows the text, the controls in number order, the control IDs
- * in the order the edit screen sends back, the users and the version.
+ * Pins the policy reads: a list shows each policy with its last editor and its owner from
+ * one user query and the owners' positions from one positions query, and a single read
+ * shows the text, the controls in number order, the control IDs in the order the edit
+ * screen sends back, the users, the owner with their positions and the version.
  *
  * Bigger picture:
  * The policy register is what an auditor reads first, so a row must name the right
- * editor, and a foreign or deleted policy must read as missing.
+ * editor and owner, and a foreign or deleted policy must read as missing.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-19
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Reading compliance policies")
@@ -80,7 +85,7 @@ class CompliancePolicyQueryServiceImplUnitTest {
     @Mock
     private UserQueryService userQueryService;
 
-    // Answers the memberships the real validator reads; the reads under test never check an owner.
+    // Answers the positions the owners hold, and the memberships the real validator reads for a write.
     @Mock
     private OrganizationMemberQueryService organizationMemberQueryService;
 
@@ -103,7 +108,7 @@ class CompliancePolicyQueryServiceImplUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-08
-     * @updated 2026-12-08
+     * @updated 2026-12-19
      */
     @BeforeEach
     void setUp() {
@@ -111,8 +116,8 @@ class CompliancePolicyQueryServiceImplUnitTest {
                 Mappers.getMapper(CompliancePolicyMapper.class),
                 new CompliancePolicyValidator(policyRepository, controlRepository,
                         organizationMemberQueryService, loggingService),
-                new ComplianceUserLookup(userQueryService), new SortResolver(new LoggingService()),
-                loggingService);
+                new ComplianceUserLookup(userQueryService), organizationMemberQueryService,
+                new SortResolver(new LoggingService()), loggingService);
     }
 
     /**
@@ -195,37 +200,56 @@ class CompliancePolicyQueryServiceImplUnitTest {
 
         /**
          * Purpose:
-         * Pins that every row names its own last editor, in the order of the query.
+         * Pins that every row names its own last editor and owner with the owner's positions, in the order of
+         * the query, from one user query and one positions query.
          *
          * Bigger picture:
-         * An auditor asks who changed a policy last, so a row must never show another policy's editor.
+         * An auditor asks who changed and who owns a policy, so a row must never show another policy's member, and
+         * the register must not query once per row.
          *
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-08
-         * @updated 2026-12-08
+         * @updated 2026-12-19
          */
         @Test
-        @DisplayName("Each policy is listed in the order read, with the name of the member who last saved it")
-        void twoPolicies_areListedInOrderWithTheirOwnEditor() {
+        @DisplayName("Each policy is listed in the order read, with its last editor and its owner with positions, "
+                + "from one user and one positions query")
+        void twoPolicies_areListedInOrderWithTheirOwnEditorAndOwner() {
             // Arrange
-            // KPOL-01 was last saved by Ada; KPOL-02 by a member who has since been deleted.
+            // KPOL-01 was last saved by Ada and is owned by Grace, the CISO; KPOL-02 was last saved by a member who
+            // has since been deleted and is owned by Ada, who holds no position.
             User ada = aNamedUser("Ada", "Lovelace");
+            User grace = aNamedUser("Grace", "Hopper");
             CompliancePolicy first = aPolicy(1);
             first.setUpdatedById(ada.getId());
+            first.setOwnerId(grace.getId());
             CompliancePolicy second = aPolicy(2);
+            second.setOwnerId(ada.getId());
             when(policyRepository.findAll(any(Specification.class), any(Sort.class)))
                     .thenReturn(List.of(first, second));
-            when(userQueryService.getUserEntitiesByIds(List.of(ada.getId()))).thenReturn(List.of(ada));
+            when(userQueryService.getUserEntitiesByIds(List.of(ada.getId(), grace.getId())))
+                    .thenReturn(List.of(ada, grace));
+            when(organizationMemberQueryService.findPositionsByUserIds(organizationId,
+                    List.of(grace.getId(), ada.getId())))
+                    .thenReturn(Map.of(grace.getId(), List.of(OrganizationMemberPosition.CISO)));
 
             // Act: a member opens the register.
             List<CompliancePolicyListResponse> policyList = service.listPolicies(organizationId,
                     new CompliancePolicyQueryRequest());
 
-            // Assert: both policies are listed in order; only the first names an editor.
+            // Assert
+            // Both policies are listed in order with their own editor and owner; only Grace holds a position.
             assertThat(policyList)
-                    .extracting(CompliancePolicyListResponse::key, CompliancePolicyListResponse::updatedByFirstName)
-                    .containsExactly(tuple("KPOL-01", "Ada"), tuple("KPOL-02", null));
+                    .extracting(CompliancePolicyListResponse::key, CompliancePolicyListResponse::updatedByFirstName,
+                            row -> row.owner().id(), row -> row.owner().firstName(),
+                            CompliancePolicyListResponse::ownerPositions)
+                    .containsExactly(
+                            tuple("KPOL-01", "Ada", grace.getId(), "Grace", List.of(OrganizationMemberPosition.CISO)),
+                            tuple("KPOL-02", null, ada.getId(), "Ada", List.of()));
+            // The users and the positions were each read once for the whole list.
+            verify(userQueryService, times(1)).getUserEntitiesByIds(any());
+            verify(organizationMemberQueryService, times(1)).findPositionsByUserIds(any(), any());
         }
 
         /**
@@ -241,7 +265,7 @@ class CompliancePolicyQueryServiceImplUnitTest {
          * @updated 2026-12-08
          */
         @Test
-        @DisplayName("An organization without policies gets an empty list, without a user query")
+        @DisplayName("An organization without policies gets an empty list, without a user or positions query")
         void noPolicies_answersAnEmptyListWithoutReadingUsers() {
             // Arrange: no policy matches.
             when(policyRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of());
@@ -250,9 +274,9 @@ class CompliancePolicyQueryServiceImplUnitTest {
             List<CompliancePolicyListResponse> policyList = service.listPolicies(organizationId,
                     new CompliancePolicyQueryRequest());
 
-            // Assert: the list is empty and no user was looked up.
+            // Assert: the list is empty and no user or position was looked up.
             assertThat(policyList).isEmpty();
-            verifyNoInteractions(userQueryService);
+            verifyNoInteractions(userQueryService, organizationMemberQueryService);
         }
     }
 
@@ -274,7 +298,7 @@ class CompliancePolicyQueryServiceImplUnitTest {
 
         /**
          * Purpose:
-         * Pins that the detail shows the text, owner, users and version of the policy.
+         * Pins that the detail shows the text, owner with positions, users and version of the policy.
          *
          * Bigger picture:
          * The reader opens a policy to read what the organization commits to and who owns it.
@@ -282,34 +306,72 @@ class CompliancePolicyQueryServiceImplUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-08
-         * @updated 2026-12-08
+         * @updated 2026-12-19
          */
         @Test
-        @DisplayName("An existing policy answers with its text, owner, creator, last editor and version")
+        @DisplayName("An existing policy answers with its text, owner with positions, creator, last editor and "
+                + "version")
         void policyExists_answersItsTextOwnerUsersAndVersion() {
             // Arrange
-            // KPOL-04 is at version 5, created by Ada and last saved by Grace.
+            // KPOL-04 is at version 5, created and owned by Ada, the CISO, and last saved by Grace.
             User ada = aNamedUser("Ada", "Lovelace");
             User grace = aNamedUser("Grace", "Hopper");
             CompliancePolicy policy = aPolicy(4);
             policy.setCreatedById(ada.getId());
             policy.setUpdatedById(grace.getId());
+            policy.setOwnerId(ada.getId());
             policy.setVersion(5);
             when(policyRepository.findByIdAndOrganizationId(policy.getId(), organizationId))
                     .thenReturn(Optional.of(policy));
             when(userQueryService.getUserEntitiesByIds(List.of(ada.getId(), grace.getId())))
                     .thenReturn(List.of(ada, grace));
+            when(organizationMemberQueryService.findPositionsByUserIds(organizationId, List.of(ada.getId())))
+                    .thenReturn(Map.of(ada.getId(), List.of(OrganizationMemberPosition.CISO)));
 
             // Act: the reader opens the policy.
             CompliancePolicyDetailResponse policyDetail = service.getPolicy(organizationId, policy.getId());
 
-            // Assert: the detail shows the text, the owner, both users and version 5.
+            // Assert: the detail shows the text, Ada as the CISO owner, both users and version 5.
             assertThat(policyDetail.key()).isEqualTo("KPOL-04");
             assertThat(policyDetail.body()).isEqualTo("## Purpose");
-            assertThat(policyDetail.ownerId()).isEqualTo(policy.getOwnerId());
+            assertThat(policyDetail.owner().id()).isEqualTo(ada.getId());
+            assertThat(policyDetail.owner().firstName()).isEqualTo("Ada");
+            assertThat(policyDetail.owner().lastName()).isEqualTo("Lovelace");
+            assertThat(policyDetail.ownerPositions()).containsExactly(OrganizationMemberPosition.CISO);
             assertThat(policyDetail.createdByFirstName()).isEqualTo("Ada");
             assertThat(policyDetail.updatedByFirstName()).isEqualTo("Grace");
             assertThat(policyDetail.version()).isEqualTo(5);
+        }
+
+        /**
+         * Purpose:
+         * Pins that an owner who is gone keeps the stored id, with no names and no positions.
+         *
+         * Bigger picture:
+         * The id stays on the policy until an administrator names another owner, so the reader still sees that the
+         * policy needs one.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-19
+         * @updated 2026-12-19
+         */
+        @Test
+        @DisplayName("A policy whose owner is gone shows the owner's id without names or positions")
+        void ownerGone_showsTheIdWithoutNamesOrPositions() {
+            // Arrange: the owner of KPOL-05 no longer exists and holds no membership.
+            CompliancePolicy policy = aPolicy(5);
+            when(policyRepository.findByIdAndOrganizationId(policy.getId(), organizationId))
+                    .thenReturn(Optional.of(policy));
+
+            // Act: the reader opens the policy.
+            CompliancePolicyDetailResponse policyDetail = service.getPolicy(organizationId, policy.getId());
+
+            // Assert: the owner's id stays, while the names and the positions are empty.
+            assertThat(policyDetail.owner().id()).isEqualTo(policy.getOwnerId());
+            assertThat(policyDetail.owner().firstName()).isNull();
+            assertThat(policyDetail.owner().lastName()).isNull();
+            assertThat(policyDetail.ownerPositions()).isEmpty();
         }
 
         /**

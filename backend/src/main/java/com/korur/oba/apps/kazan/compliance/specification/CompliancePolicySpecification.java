@@ -31,7 +31,7 @@ import com.korur.oba.apps.kazan.compliance.entity.CompliancePolicy;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-19
  */
 public final class CompliancePolicySpecification {
 
@@ -186,6 +186,29 @@ public final class CompliancePolicySpecification {
 
     /**
      * Purpose:
+     * Keeps the policies this member owns. Returns no-op if ownerId is null.
+     *
+     * Bigger picture:
+     * Lets a policy owner list the policies they answer for. An unknown id matches no
+     * policy, so the list is empty rather than refused.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param ownerId the user id of the owner
+     * @return the owner filter
+     */
+    private static Specification<CompliancePolicy> byOwner(UUID ownerId) {
+        // An absent filter adds no condition, so the list is not narrowed by it.
+        if (ownerId == null) {
+            return noOp();
+        }
+        return (root, query, cb) -> cb.equal(root.get(CompliancePolicyConstant.FIELD_OWNER_ID), ownerId);
+    }
+
+    /**
+     * Purpose:
      * Builds the composite specification of the policy list: the policies of the
      * organization, narrowed by every filter of the request.
      *
@@ -196,7 +219,7 @@ public final class CompliancePolicySpecification {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-08
-     * @updated 2026-12-08
+     * @updated 2026-12-19
      * @param organizationId the request's organization
      * @param request        the query request containing filter criteria
      * @return combined specification with all applicable filters
@@ -210,6 +233,7 @@ public final class CompliancePolicySpecification {
         return spec
                 .and(byKey(request.getKey()))
                 .and(bySearch(request.getSearch()))
-                .and(byControl(request.getControlId()));
+                .and(byControl(request.getControlId()))
+                .and(byOwner(request.getOwnerId()));
     }
 }

@@ -35,6 +35,8 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
@@ -42,13 +44,14 @@ import com.korur.oba.shrine.identity.entity.User;
  * register.
  *
  * Bigger picture:
- * A list row carries neither text nor controls, so a list is one policy query and one
- * user query whatever its length. The detail reads the controls of its one policy.
+ * A list row carries neither text nor controls, so a list is one policy query, one
+ * user query and one owner positions query whatever its length. The detail reads the
+ * controls of its one policy.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-19
  */
 @Service
 @RequiredArgsConstructor
@@ -67,8 +70,11 @@ public class CompliancePolicyQueryServiceImpl implements CompliancePolicyQuerySe
     // Refuses a single read of a policy the organization does not have, with the register's one 404.
     private final CompliancePolicyValidator policyValidator;
 
-    // Loads the creators and last editors of the policies in one call.
+    // Loads the creators, last editors and owners of the policies in one call.
     private final ComplianceUserLookup userLookup;
+
+    // Reads the positions the owners of the policies hold in the organization, in one call per list or detail.
+    private final OrganizationMemberQueryService organizationMemberQueryService;
 
     // Turns the sortBy and direction of the request into a Spring sort.
     private final SortResolver sortResolver;
@@ -100,8 +106,8 @@ public class CompliancePolicyQueryServiceImpl implements CompliancePolicyQuerySe
         // Read the organization's policies that match the filters, in the order the register asked for.
         List<CompliancePolicy> matchingPolicies = policyRepository.findAll(
                 CompliancePolicySpecification.filterBy(organizationId, query), sortResolver.toSort(query));
-        // Put together each row with the name of the member who last saved it.
-        List<CompliancePolicyListResponse> policyList = buildPolicyList(matchingPolicies);
+        // Put together each row with the members who last saved and who own it, and the owner's positions.
+        List<CompliancePolicyListResponse> policyList = buildPolicyList(organizationId, matchingPolicies);
         // Record how many policies the register shows, to explain a list that looks too short.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, POLICIES_LISTED, organizationId, policyList.size());
         return policyList;
@@ -141,17 +147,18 @@ public class CompliancePolicyQueryServiceImpl implements CompliancePolicyQuerySe
 
     /**
      * Purpose:
-     * Builds the detail response of a policy with its controls, users and version.
+     * Builds the detail response of a policy with its controls, users, owner and version.
      *
      * Bigger picture:
      * Used by the single read and by every policy write, so both answer with the same
      * values. The controls are shown by control number, and their IDs are sorted by text
-     * for the edit screen to send back.
+     * for the edit screen to send back. The owner's positions are read from the owner's
+     * membership in this organization on every read, so a changed position shows at once.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-08
-     * @updated 2026-12-08
+     * @updated 2026-12-19
      * @param organizationId the organization of the request
      * @param policy the policy
      * @return the detail response
@@ -164,12 +171,18 @@ public class CompliancePolicyQueryServiceImpl implements CompliancePolicyQuerySe
         List<ComplianceControl> controlsInNumberOrder = selectControlsInNumberOrder(policy.getControls());
         // The edit screen sends the control IDs back, so they come in the order the database sorts UUIDs.
         List<UUID> controlsInTheOrderTheDatabaseSorts = listControlsInTheOrderTheDatabaseSorts(policy.getControls());
-        // Load the members who created and last saved the policy in one call.
-        Map<UUID, User> creatorAndEditor = userLookup.usersByIds(findCreatorAndEditor(policy));
-        // Put together the detail from the policy, its users and its controls.
+        // Load the members who created, last saved and own the policy in one call.
+        Map<UUID, User> creatorEditorAndOwner = userLookup.usersByIds(findCreatorEditorAndOwner(policy));
+        // Read the positions the owner holds in this organization in one call.
+        Map<UUID, List<OrganizationMemberPosition>> ownerPositions =
+                organizationMemberQueryService.findPositionsByUserIds(organizationId, List.of(policy.getOwnerId()));
+        // Put together the detail from the policy, its users, its owner with their positions and its controls. An
+        // owner who is gone keeps the id and shows null names.
         CompliancePolicyDetailResponse policyDetail = policyMapper.toDetailResponse(policy,
-                creatorAndEditor.get(policy.getCreatedById()), creatorAndEditor.get(policy.getUpdatedById()),
-                controlsInNumberOrder, controlsInTheOrderTheDatabaseSorts);
+                creatorEditorAndOwner.get(policy.getCreatedById()), creatorEditorAndOwner.get(policy.getUpdatedById()),
+                policyMapper.toOwnerResponse(policy.getOwnerId(), creatorEditorAndOwner.get(policy.getOwnerId())),
+                findPositionsOfTheOwner(policy, ownerPositions), controlsInNumberOrder,
+                controlsInTheOrderTheDatabaseSorts);
         // Record how many controls the policy backs.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, POLICY_DETAIL_BUILT, policy.getId(), organizationId,
                 policyDetail.controlIds().size());
@@ -178,77 +191,98 @@ public class CompliancePolicyQueryServiceImpl implements CompliancePolicyQuerySe
 
     /**
      * Purpose:
-     * Builds the list rows of these policies, in their order, each with its last editor.
+     * Builds the list rows of these policies, in their order, each with its last editor,
+     * its owner and the owner's positions.
      *
      * Bigger picture:
-     * The editors of all rows are loaded in one call, so the list does not query once per
-     * policy. No policies means no user query.
+     * The editors and owners of all rows are loaded in one user call, and the owners'
+     * positions in one more call, so the list does not query once per policy. No policies
+     * means no user and no positions query.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-08
-     * @updated 2026-12-08
+     * @updated 2026-12-19
+     * @param organizationId the organization of the request, whose positions the owners hold
      * @param policies the policies, in the order of the answer
      * @return one row per policy
      */
-    private List<CompliancePolicyListResponse> buildPolicyList(List<CompliancePolicy> policies) {
+    private List<CompliancePolicyListResponse> buildPolicyList(UUID organizationId, List<CompliancePolicy> policies) {
         List<CompliancePolicyListResponse> policyList = new ArrayList<>();
-        // No policies means nothing to show, so no user query runs for nothing.
+        // No policies means nothing to show, so no user or positions query runs for nothing.
         if (policies.isEmpty()) {
             return policyList;
         }
-        Map<UUID, User> editors = userLookup.usersByIds(findEditorsOfThePolicies(policies));
-        // Describe every policy in the order of the input, each with the member who last saved it.
+        List<UUID> editorsAndOwners = new ArrayList<>();
+        List<UUID> owners = new ArrayList<>();
+        // Note the last editor and the owner of every listed policy; a null editor ID is skipped by the user lookup.
         for (CompliancePolicy policy : policies) {
-            policyList.add(policyMapper.toListResponse(policy, editors.get(policy.getUpdatedById())));
+            editorsAndOwners.add(policy.getUpdatedById());
+            editorsAndOwners.add(policy.getOwnerId());
+            owners.add(policy.getOwnerId());
+        }
+        Map<UUID, User> users = userLookup.usersByIds(editorsAndOwners);
+        Map<UUID, List<OrganizationMemberPosition>> ownerPositions =
+                organizationMemberQueryService.findPositionsByUserIds(organizationId, owners);
+        // Describe every policy in the order of the input, each with the member who last saved it and its owner. An
+        // owner who is gone keeps the id and shows null names.
+        for (CompliancePolicy policy : policies) {
+            policyList.add(policyMapper.toListResponse(policy, users.get(policy.getUpdatedById()),
+                    policyMapper.toOwnerResponse(policy.getOwnerId(), users.get(policy.getOwnerId())),
+                    findPositionsOfTheOwner(policy, ownerPositions)));
         }
         return policyList;
     }
 
     /**
      * Purpose:
-     * Collects the IDs of the members who last saved these policies.
+     * Collects the IDs of the members who created, last saved and own the policy.
      *
      * Bigger picture:
-     * Feeds the one user query of a list; a null ID of a deleted member is passed on and
-     * skipped by the user lookup.
+     * Feeds the one user query of a detail. The creator's and the editor's ID are null once
+     * their member is deleted; the list accepts that null and the user lookup skips it. The
+     * owner's ID is never null.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-08
-     * @updated 2026-12-08
-     * @param policies the listed policies
-     * @return the editor IDs, one per policy
+     * @updated 2026-12-19
+     * @param policy the policy
+     * @return the creator's, the editor's and the owner's ID
      */
-    private static List<UUID> findEditorsOfThePolicies(List<CompliancePolicy> policies) {
-        List<UUID> editors = new ArrayList<>();
-        // Note the last editor of every listed policy.
-        for (CompliancePolicy policy : policies) {
-            editors.add(policy.getUpdatedById());
-        }
-        return editors;
+    private static List<UUID> findCreatorEditorAndOwner(CompliancePolicy policy) {
+        List<UUID> creatorEditorAndOwner = new ArrayList<>();
+        creatorEditorAndOwner.add(policy.getCreatedById());
+        creatorEditorAndOwner.add(policy.getUpdatedById());
+        creatorEditorAndOwner.add(policy.getOwnerId());
+        return creatorEditorAndOwner;
     }
 
     /**
      * Purpose:
-     * Collects the IDs of the members who created and last saved the policy.
+     * Returns the positions the policy's owner holds in the organization, in the order of
+     * the position list.
      *
      * Bigger picture:
-     * Feeds the one user query of a detail. Either ID is null once its member is deleted;
-     * the list accepts that null and the user lookup skips it.
+     * The grouped positions have no entry for an owner without a position or without a
+     * membership; both show an empty list, never null, so a client reads one shape.
      *
      * @docType STANDARD
      * @author Merthan Tukus
-     * @since 2026-12-08
-     * @updated 2026-12-08
+     * @since 2026-12-19
+     * @updated 2026-12-19
      * @param policy the policy
-     * @return the creator's and the editor's ID, either possibly null
+     * @param ownerPositions the positions read for the list or the detail, by user ID
+     * @return the owner's positions; empty when there are none
      */
-    private static List<UUID> findCreatorAndEditor(CompliancePolicy policy) {
-        List<UUID> creatorAndEditor = new ArrayList<>();
-        creatorAndEditor.add(policy.getCreatedById());
-        creatorAndEditor.add(policy.getUpdatedById());
-        return creatorAndEditor;
+    private static List<OrganizationMemberPosition> findPositionsOfTheOwner(CompliancePolicy policy,
+            Map<UUID, List<OrganizationMemberPosition>> ownerPositions) {
+        List<OrganizationMemberPosition> positions = ownerPositions.get(policy.getOwnerId());
+        // An owner without a position has no grouped entry.
+        if (positions == null) {
+            return List.of();
+        }
+        return positions;
     }
 
     /**
