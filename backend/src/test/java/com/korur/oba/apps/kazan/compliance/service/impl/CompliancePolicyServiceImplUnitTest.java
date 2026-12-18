@@ -74,6 +74,12 @@ class CompliancePolicyServiceImplUnitTest {
     // The admin who writes the policy.
     private final User user = User.builder().id(UUID.randomUUID()).build();
 
+    // The member a create names as owner, and who owns the stored policy.
+    private final UUID ownerId = UUID.randomUUID();
+
+    // The member an edit names as the new owner.
+    private final UUID newOwnerId = UUID.randomUUID();
+
     // A control of the organization that the requests link.
     private final ComplianceControl control = ComplianceControl.builder().id(UUID.randomUUID())
             .organizationId(organizationId).number(1).key("KCTL-1").name("Access control").build();
@@ -133,19 +139,18 @@ class CompliancePolicyServiceImplUnitTest {
      * Builds a create request linked to the test control.
      *
      * Bigger picture:
-     * Tests vary only the texts, the fields the cleaning rule reads.
+     * Tests vary only the texts, the fields the cleaning rule reads; the owner is always the test owner.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-08
-     * @updated 2026-12-08
+     * @updated 2026-12-19
      * @param title the policy title as sent
-     * @param ownerRole the owner role as sent
      * @param body the policy text as sent
      * @return the policy create request
      */
-    private CompliancePolicyCreateRequest aCreateRequest(String title, String ownerRole, String body) {
-        return new CompliancePolicyCreateRequest(title, ownerRole, body, List.of(control.getId()));
+    private CompliancePolicyCreateRequest aCreateRequest(String title, String body) {
+        return new CompliancePolicyCreateRequest(title, ownerId, body, List.of(control.getId()));
     }
 
     /**
@@ -165,7 +170,7 @@ class CompliancePolicyServiceImplUnitTest {
      * @return the policy update request
      */
     private CompliancePolicyUpdateRequest anUpdateRequest(List<UUID> controlIds, long version) {
-        return new CompliancePolicyUpdateRequest("Access policy", "CTO", "## New text", controlIds, version);
+        return new CompliancePolicyUpdateRequest("Access policy", newOwnerId, "## New text", controlIds, version);
     }
 
     /**
@@ -184,7 +189,7 @@ class CompliancePolicyServiceImplUnitTest {
      */
     private CompliancePolicy aStoredPolicy(ComplianceControl... controls) {
         return CompliancePolicy.builder().id(UUID.randomUUID()).organizationId(organizationId).number(3)
-                .key("KPOL-03").title("Old title").ownerRole("CISO").body("## Old text").createdById(UUID.randomUUID())
+                .key("KPOL-03").title("Old title").ownerId(ownerId).body("## Old text").createdById(UUID.randomUUID())
                 .version(2L).controls(new HashSet<>(Set.of(controls))).build();
     }
 
@@ -247,7 +252,7 @@ class CompliancePolicyServiceImplUnitTest {
             when(settingQueryService.getPrefix(organizationId, KeySequenceKind.POLICY)).thenReturn("KPOL");
 
             // Act: the admin records a policy.
-            service.createPolicy(user, organizationId, aCreateRequest("Access policy", "CISO", "## Purpose"));
+            service.createPolicy(user, organizationId, aCreateRequest("Access policy", "## Purpose"));
 
             // Assert
             // The policy is KPOL-07 of the organization, backs the control, created and edited by the admin.
@@ -255,6 +260,7 @@ class CompliancePolicyServiceImplUnitTest {
             assertThat(policy.getOrganizationId()).isEqualTo(organizationId);
             assertThat(policy.getNumber()).isEqualTo(7);
             assertThat(policy.getKey()).isEqualTo("KPOL-07");
+            assertThat(policy.getOwnerId()).isEqualTo(ownerId);
             assertThat(policy.getControls()).containsExactly(control);
             assertThat(policy.getCreatedById()).isEqualTo(user.getId());
             assertThat(policy.getUpdatedById()).isEqualTo(user.getId());
@@ -288,7 +294,7 @@ class CompliancePolicyServiceImplUnitTest {
 
             // Act and Assert: the create is refused as invalid.
             assertThatThrownBy(() -> service.createPolicy(user, organizationId,
-                    aCreateRequest("Access policy", "CISO", "## Purpose"))).isInstanceOf(ValidationException.class);
+                    aCreateRequest("Access policy", "## Purpose"))).isInstanceOf(ValidationException.class);
 
             // Assert: no number was issued and nothing was saved.
             verify(settingService, never()).nextNumber(organizationId, KeySequenceKind.POLICY);
@@ -297,32 +303,30 @@ class CompliancePolicyServiceImplUnitTest {
 
         /**
          * Purpose:
-         * Pins that a create strips the title and the owner role and keeps the text as sent.
+         * Pins that a create strips the title and keeps the text as sent.
          *
          * Bigger picture:
-         * The register shows and filters by title and owner role, so stray whitespace must not reach them; the
-         * Markdown text keeps its whitespace.
+         * The register shows the title, so stray whitespace must not reach it; the Markdown text keeps its whitespace.
          *
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-08
-         * @updated 2026-12-08
+         * @updated 2026-12-19
          */
         @Test
-        @DisplayName("Title and owner role are stripped, the policy text is kept as sent")
-        void paddedTexts_stripsTitleAndOwnerRoleAndKeepsTheText() {
+        @DisplayName("The title is stripped, the policy text is kept as sent")
+        void paddedTexts_stripsTheTitleAndKeepsTheText() {
             // Arrange: the control belongs to the organization and the prefix is KPOL.
             when(policyValidator.ensureControlsExist(organizationId, List.of(control.getId())))
                     .thenReturn(List.of(control));
             when(settingQueryService.getPrefix(organizationId, KeySequenceKind.POLICY)).thenReturn("KPOL");
 
             // Act: the admin records a policy with padded texts.
-            service.createPolicy(user, organizationId, aCreateRequest("  Access policy  ", "  CISO ", "  ## Purpose\n"));
+            service.createPolicy(user, organizationId, aCreateRequest("  Access policy  ", "  ## Purpose\n"));
 
-            // Assert: title and owner role are stripped, the text is stored exactly as sent.
+            // Assert: the title is stripped, the text is stored exactly as sent.
             CompliancePolicy policy = theSavedPolicy();
             assertThat(policy.getTitle()).isEqualTo("Access policy");
-            assertThat(policy.getOwnerRole()).isEqualTo("CISO");
             assertThat(policy.getBody()).isEqualTo("  ## Purpose\n");
         }
     }
@@ -370,7 +374,7 @@ class CompliancePolicyServiceImplUnitTest {
             // Assert: the new fields are stored, identity and creator stay, and the admin is the last editor.
             CompliancePolicy policy = theSavedPolicy();
             assertThat(policy.getTitle()).isEqualTo("Access policy");
-            assertThat(policy.getOwnerRole()).isEqualTo("CTO");
+            assertThat(policy.getOwnerId()).isEqualTo(newOwnerId);
             assertThat(policy.getBody()).isEqualTo("## New text");
             assertThat(policy.getKey()).isEqualTo("KPOL-03");
             assertThat(policy.getNumber()).isEqualTo(3);

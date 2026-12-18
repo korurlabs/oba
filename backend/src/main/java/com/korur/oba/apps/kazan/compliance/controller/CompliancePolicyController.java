@@ -105,8 +105,8 @@ public class CompliancePolicyController {
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "List policies", description = "Every policy of the organization without its text, by "
             + "key unless sortBy says otherwise. Optional filters, combined: search matches the key or the title, "
-            + "partial and case ignored; key keeps the one policy with exactly that key, case ignored; ownerRole, "
-            + "exact and case ignored; controlId keeps the policies linked to that control")
+            + "partial and case ignored; key keeps the one policy with exactly that key, case ignored; controlId "
+            + "keeps the policies linked to that control")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),

@@ -113,7 +113,7 @@ public class CompliancePolicyServiceImpl implements CompliancePolicyService {
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-08
-     * @updated 2026-12-08
+     * @updated 2026-12-19
      * @param user           the admin who creates the policy
      * @param organizationId the organization of the request
      * @param request        the policy fields and the IDs of its controls
@@ -185,7 +185,7 @@ public class CompliancePolicyServiceImpl implements CompliancePolicyService {
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-08
-     * @updated 2026-12-08
+     * @updated 2026-12-19
      * @param user           the admin who saves
      * @param organizationId the organization of the request
      * @param policyId       the policy
@@ -261,7 +261,7 @@ public class CompliancePolicyServiceImpl implements CompliancePolicyService {
 
     /**
      * Purpose:
-     * Strips the title and the owner role the mapper copied onto a policy as sent.
+     * Strips the title the mapper copied onto a policy as sent.
      *
      * Bigger picture:
      * Runs right after the mapper on a create and an update, so the register never shows
@@ -271,12 +271,11 @@ public class CompliancePolicyServiceImpl implements CompliancePolicyService {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-08
-     * @updated 2026-12-08
+     * @updated 2026-12-19
      * @param policy the policy with the request's fields, changed in place
      */
     private static void normalizeTexts(CompliancePolicy policy) {
-        // Both are required, so they are only stripped, never cleared.
+        // The title is required, so it is only stripped, never cleared.
         policy.setTitle(TextUtil.strip(policy.getTitle()));
-        policy.setOwnerRole(TextUtil.strip(policy.getOwnerRole()));
     }
 }

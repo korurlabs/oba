@@ -31,9 +31,9 @@ import com.korur.oba.apps.kazan.compliance.constant.CompliancePolicyConstant;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-19
  * @param title the policy title
- * @param ownerRole the role accountable for the policy
+ * @param ownerId the user id of the member accountable for the policy
  * @param body the policy text in Markdown, which replaces the stored text
  * @param controlIds the full new set of controls the policy backs; empty unlinks all
  * @param version the policy version the change is based on
@@ -48,13 +48,11 @@ public record CompliancePolicyUpdateRequest(
         @Size(max = CompliancePolicyConstant.TITLE_MAX_LENGTH, message = CompliancePolicyConstant.TITLE_SIZE_MESSAGE)
         String title,
 
-        // A role, never a person, so the register stays valid when someone changes role.
-        @Schema(description = "Owner, a role rather than a person", requiredMode = Schema.RequiredMode.REQUIRED,
-                example = "CISO")
-        @NotBlank(message = CompliancePolicyConstant.OWNER_ROLE_REQUIRED_MESSAGE)
-        @Size(max = CompliancePolicyConstant.OWNER_ROLE_MAX_LENGTH,
-                message = CompliancePolicyConstant.OWNER_ROLE_SIZE_MESSAGE)
-        String ownerRole,
+        // The member accountable for the policy; an active member of the organization.
+        @Schema(description = "User id of the owner, an active member of the organization",
+                requiredMode = Schema.RequiredMode.REQUIRED, example = "0e1f2a3b-4c5d-4e6f-9a7b-8c9d0e1f2a3b")
+        @NotNull(message = CompliancePolicyConstant.OWNER_ID_REQUIRED_MESSAGE)
+        UUID ownerId,
 
         // The text the organization commits to, in Markdown; it overwrites the stored text.
         @Schema(description = "Policy text, Markdown; replaces the stored text",

@@ -121,31 +121,6 @@ public final class CompliancePolicySpecification {
 
     /**
      * Purpose:
-     * Keeps the policies of this owner role, exact and case ignored.
-     * Returns no-op if ownerRole is null or blank.
-     *
-     * Bigger picture:
-     * Lets a policy owner list the policies they answer for. The match is exact, so one
-     * role never pulls in the policies of a longer role name.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-08
-     * @updated 2026-12-08
-     * @param ownerRole the owner role, any case
-     * @return the owner role filter
-     */
-    private static Specification<CompliancePolicy> byOwnerRole(String ownerRole) {
-        // An absent or blank filter adds no condition, so the list is not narrowed by it.
-        if (ownerRole == null || ownerRole.isBlank()) {
-            return noOp();
-        }
-        String role = ownerRole.strip().toLowerCase(Locale.ROOT);
-        return (root, query, cb) -> cb.equal(cb.lower(root.get(CompliancePolicyConstant.FIELD_OWNER_ROLE)), role);
-    }
-
-    /**
-     * Purpose:
      * Matches the key or the title, case ignored. Returns no-op if keyword is null or blank.
      *
      * Bigger picture:
@@ -234,7 +209,6 @@ public final class CompliancePolicySpecification {
         }
         return spec
                 .and(byKey(request.getKey()))
-                .and(byOwnerRole(request.getOwnerRole()))
                 .and(bySearch(request.getSearch()))
                 .and(byControl(request.getControlId()));
     }

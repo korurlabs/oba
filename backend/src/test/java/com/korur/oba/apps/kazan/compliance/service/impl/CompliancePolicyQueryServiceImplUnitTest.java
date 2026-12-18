@@ -125,7 +125,7 @@ class CompliancePolicyQueryServiceImplUnitTest {
      */
     private CompliancePolicy aPolicy(int number) {
         return CompliancePolicy.builder().id(UUID.randomUUID()).organizationId(organizationId).number(number)
-                .key(String.format("KPOL-%02d", number)).title("Policy " + number).ownerRole("CISO")
+                .key(String.format("KPOL-%02d", number)).title("Policy " + number).ownerId(UUID.randomUUID())
                 .body("## Purpose").build();
     }
 
@@ -300,7 +300,7 @@ class CompliancePolicyQueryServiceImplUnitTest {
             // Assert: the detail shows the text, the owner, both users and version 5.
             assertThat(policyDetail.key()).isEqualTo("KPOL-04");
             assertThat(policyDetail.body()).isEqualTo("## Purpose");
-            assertThat(policyDetail.ownerRole()).isEqualTo("CISO");
+            assertThat(policyDetail.ownerId()).isEqualTo(policy.getOwnerId());
             assertThat(policyDetail.createdByFirstName()).isEqualTo("Ada");
             assertThat(policyDetail.updatedByFirstName()).isEqualTo("Grace");
             assertThat(policyDetail.version()).isEqualTo(5);

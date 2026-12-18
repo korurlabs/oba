@@ -58,7 +58,7 @@ class CompliancePolicyMapperUnitTest {
      */
     private static CompliancePolicy aStoredPolicy() {
         return CompliancePolicy.builder().id(UUID.randomUUID()).number(3).key("KPOL-03").title("Access policy")
-                .ownerRole("CISO").body("Old text").version(4).build();
+                .ownerId(UUID.randomUUID()).body("Old text").version(4).build();
     }
 
     /**
@@ -113,7 +113,8 @@ class CompliancePolicyMapperUnitTest {
         @DisplayName("Title, owner and text are copied, while number, key and controls are left to the service")
         void createRequest_copiesTheClientFieldsOnly() {
             // Arrange: an admin asks for a policy with one control.
-            CompliancePolicyCreateRequest request = new CompliancePolicyCreateRequest("Access policy", "CISO",
+            UUID ownerId = UUID.randomUUID();
+            CompliancePolicyCreateRequest request = new CompliancePolicyCreateRequest("Access policy", ownerId,
                     "## Purpose", List.of(UUID.randomUUID()));
 
             // Act: the request becomes a new policy.
@@ -121,7 +122,7 @@ class CompliancePolicyMapperUnitTest {
 
             // Assert: the client's fields are set, and nothing the service owns is.
             assertThat(policy.getTitle()).isEqualTo("Access policy");
-            assertThat(policy.getOwnerRole()).isEqualTo("CISO");
+            assertThat(policy.getOwnerId()).isEqualTo(ownerId);
             assertThat(policy.getBody()).isEqualTo("## Purpose");
             assertThat(policy.getKey()).isNull();
             assertThat(policy.getNumber()).isZero();
@@ -162,15 +163,16 @@ class CompliancePolicyMapperUnitTest {
         void updateRequest_overwritesTheTextAndKeepsTheKey() {
             // Arrange: a policy at version 4 is edited against version 9.
             CompliancePolicy policy = aStoredPolicy();
+            UUID newOwnerId = UUID.randomUUID();
             CompliancePolicyUpdateRequest request = new CompliancePolicyUpdateRequest("Access control policy",
-                    "CTO", "New text", List.of(), 9);
+                    newOwnerId, "New text", List.of(), 9);
 
             // Act: the edit is applied.
             policyMapper.updateEntity(policy, request);
 
             // Assert: the client's fields changed; the key, the number and the version did not.
             assertThat(policy.getTitle()).isEqualTo("Access control policy");
-            assertThat(policy.getOwnerRole()).isEqualTo("CTO");
+            assertThat(policy.getOwnerId()).isEqualTo(newOwnerId);
             assertThat(policy.getBody()).isEqualTo("New text");
             assertThat(policy.getKey()).isEqualTo("KPOL-03");
             assertThat(policy.getNumber()).isEqualTo(3);
@@ -219,7 +221,7 @@ class CompliancePolicyMapperUnitTest {
 
             // Assert: the row shows the key, the owner and Grace.
             assertThat(row.key()).isEqualTo("KPOL-03");
-            assertThat(row.ownerRole()).isEqualTo("CISO");
+            assertThat(row.ownerId()).isEqualTo(policy.getOwnerId());
             assertThat(row.updatedById()).isEqualTo(grace.getId());
             assertThat(row.updatedByFirstName()).isEqualTo("Grace");
         }
