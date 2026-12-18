@@ -28,6 +28,7 @@ public final class EuroOfficeConstant {
     // The editor server serves an edited file under this path, signed in its query; nothing else is fetched.
     public static final String EDITED_FILE_PATH_PREFIX = "/cache/files/";
     public static final String PATH_PARENT_SEGMENT = "..";
+    public static final String PATH_SEPARATOR = "/";
 
     public static final long DEFAULT_MAX_FILE_BYTES = 100L * 1024 * 1024;
     public static final int COPY_BUFFER_BYTES = 8192;

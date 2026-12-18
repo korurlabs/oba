@@ -31,7 +31,8 @@ import static com.korur.oba.connect.eurooffice.constant.client.EuroOfficeClientL
  * Fetches an edited file from the Euro Office server. It knows nothing of documents or organizations.
  *
  * The file address comes from a callback, so it is never called as given: only its path and query are
- * kept, under the configured internal address, and only a path in the editor's file cache is accepted.
+ * kept, without the path of the editor's public address, under the configured internal address, and only
+ * a path in the editor's file cache is accepted.
  * No other host is ever called, and redirects are not followed. The file is copied into a temporary file
  * within the configured size limit. The call is not retried here: a failed save is answered with an error,
  * and the editor server keeps the changes and sends the callback again.
@@ -94,7 +95,7 @@ public class EuroOfficeClient {
         String path = null;
         String decodedPath = null;
         if (givenAddress != null) {
-            path = givenAddress.getRawPath();
+            path = removePublicPathPrefix(givenAddress.getRawPath());
             decodedPath = givenAddress.getPath();
         }
         // Only the editor's file cache is read; a path that climbs out of it, even encoded, is refused.
@@ -108,6 +109,42 @@ public class EuroOfficeClient {
                 .replaceQuery(givenAddress.getRawQuery())
                 .build(true)
                 .toUri();
+    }
+
+    /**
+     * The editor server is reached by browsers under the path of its public address (such as /office), so
+     * the addresses it hands out carry that path, while inside the cluster it serves them without it. The
+     * path must start with that prefix followed by a slash; a look-alike such as /officeX gives null, which
+     * the caller refuses.
+     */
+    private String removePublicPathPrefix(String rawPath) {
+        String publicPathPrefix = readPublicPathPrefix();
+        if (rawPath == null || publicPathPrefix.isEmpty()) {
+            return rawPath;
+        }
+        if (!rawPath.startsWith(publicPathPrefix + EuroOfficeConstant.PATH_SEPARATOR)) {
+            return null;
+        }
+        return rawPath.substring(publicPathPrefix.length());
+    }
+
+    private String readPublicPathPrefix() {
+        String publicPath;
+        try {
+            publicPath = URI.create(properties.getPublicUrl().trim()).getRawPath();
+        } catch (IllegalArgumentException exception) {
+            // A public address that is no URL cannot say which paths the editor hands out.
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, NOT_CONFIGURED);
+            throw new InternalServerErrorException(ExceptionDomainEuroOfficeError.INT_EURO_OFFICE_NOT_CONFIGURED);
+        }
+        if (publicPath == null) {
+            return "";
+        }
+        // A trailing slash on the configured address is not part of the prefix.
+        while (publicPath.endsWith(EuroOfficeConstant.PATH_SEPARATOR)) {
+            publicPath = publicPath.substring(0, publicPath.length() - 1);
+        }
+        return publicPath;
     }
 
     private EuroOfficeEditedFile fetchIntoTemporaryFile(URI internalFileAddress) {
