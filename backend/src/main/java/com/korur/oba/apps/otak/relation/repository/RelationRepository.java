@@ -44,8 +44,8 @@ public interface RelationRepository extends JpaRepository<Relation, UUID>, JpaSp
      *
      * Why one query for the page: reading the main contacts relation by relation would cost
      * one extra query per listed relation (the N+1 problem). The caller collects the ids of
-     * the relations it lists (one page, or the whole pipeline of the battlefield) and asks
-     * once, so the list costs the same number of queries whatever its length.
+     * the relations of the page it lists and asks once, so the list costs the same number
+     * of queries whatever its length.
      *
      * Why native and here, not in the contact domain: the contact domain already depends on
      * the relation one (it checks the relation through
@@ -67,8 +67,7 @@ public interface RelationRepository extends JpaRepository<Relation, UUID>, JpaSp
      *
      * Called by the private mainContacts helper of
      * {@link com.korur.oba.apps.otak.relation.service.impl.RelationQueryServiceImpl}, for
-     * {@link com.korur.oba.apps.otak.relation.service.impl.RelationQueryServiceImpl#list} and
-     * {@link com.korur.oba.apps.otak.relation.service.impl.RelationQueryServiceImpl#listPipeline};
+     * {@link com.korur.oba.apps.otak.relation.service.impl.RelationQueryServiceImpl#list};
      * the rows end in
      * {@link com.korur.oba.apps.otak.relation.mapper.RelationMapper#toListResponse}.
      *

@@ -279,7 +279,7 @@ public class RelationController {
     @PatchMapping("/{relationId}/stage")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Change lead stage",
-            description = "Moves a lead to another stage of the battlefield. CLOSED means the lead was won: in the "
+            description = "Moves a lead to another stage of the pipeline. CLOSED means the lead was won: in the "
                     + "same transaction it becomes a CUSTOMER at stage CLOSED, and the response shows the customer. "
                     + "DIRECT is refused, since it marks a customer that never was a lead.")
     @ApiResponses(value = {
