@@ -1,5 +1,5 @@
 -- Oba Database Schema - Kazan Replace Compliance Policy Owner Role
--- V1_2_217__Kazan_Replace_Compliance_Policy_Owner_Role.sql
+-- V1_2_218__Kazan_Replace_Compliance_Policy_Owner_Role.sql
 --
 -- ISO/IEC 27001:2022 5.2 and A.5.1 expect policies that are owned and reviewed by someone
 -- accountable. A free text role such as "CISO" names nobody who can be asked, so the owner

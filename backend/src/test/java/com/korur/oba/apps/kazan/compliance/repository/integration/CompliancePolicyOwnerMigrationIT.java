@@ -28,7 +28,7 @@ import com.korur.oba.support.ScratchDatabases;
 
 /**
  * Purpose:
- * Proves V1_2_217 on a scratch database: every policy, soft deleted ones included, gets the earliest joined active,
+ * Proves V1_2_218 on a scratch database: every policy, soft deleted ones included, gets the earliest joined active,
  * live OWNER of its organization as owner, the old owner role is kept in the text where the text lacks it, an
  * organization with policies but no such OWNER stops the migration naming it, and owner_id is required.
  *
@@ -43,14 +43,14 @@ import com.korur.oba.support.ScratchDatabases;
  * @since 2026-12-19
  * @updated 2026-12-19
  */
-@DisplayName("V1_2_217 policy owner from role to member")
+@DisplayName("V1_2_218 policy owner from role to member")
 class CompliancePolicyOwnerMigrationIT extends ObaIntegrationTest {
 
     // The schema before the owner becomes a member.
     private static final String BEFORE = "1.2.213";
 
     // The migration under test.
-    private static final String AFTER = "1.2.217";
+    private static final String AFTER = "1.2.218";
 
     // The template database at BEFORE, copied for every test.
     private static ScratchDatabases databases;

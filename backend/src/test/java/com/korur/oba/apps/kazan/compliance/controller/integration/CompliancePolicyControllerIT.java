@@ -313,6 +313,22 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
             assertThat(count("SELECT count(*) FROM kazan.compliance_policies WHERE organization_id = ?",
                     tenant.organization().getId())).isZero();
         }
+
+        @Test
+        @DisplayName("A policy without an owner is refused with 422 GEN_VAL_001")
+        void missingOwner_isRefused() throws Exception {
+            // Arrange: a new organization.
+            Tenant tenant = newTenant();
+
+            // Act: the admin posts a policy with no ownerId.
+            ResultActions noOwner = postAsAdmin(tenant, POLICIES, "{\"title\":\"x\",\"body\":\"b\",\"controlIds\":[]}");
+
+            // Assert: the request answers 422 and nothing is stored.
+            noOwner.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
+            assertThat(count("SELECT count(*) FROM kazan.compliance_policies WHERE organization_id = ?",
+                    tenant.organization().getId())).isZero();
+        }
     }
 
     @Nested
