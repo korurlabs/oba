@@ -21,8 +21,6 @@ public final class OutreachControllerLogConstant {
 
     public static final String OUTREACH_UPDATE_REQUEST = "Received request to update outreach";
     public static final String OUTREACH_UPDATE_COMPLETED = "Update outreach request completed";
-    public static final String OUTREACH_PURPOSE_REQUEST = "Received request to change outreach purpose";
-    public static final String OUTREACH_PURPOSE_COMPLETED = "Change outreach purpose request completed";
 
     public static final String OUTREACH_SEND_REQUEST = "Received request to send outreach";
     public static final String OUTREACH_SEND_COMPLETED = "Send outreach request completed";
