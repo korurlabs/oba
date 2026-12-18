@@ -5,6 +5,3 @@
 
 /** How many changed pages the Recent page lists. */
 export const RECENT_PAGE_LIMIT = 50;
-
-/** How many changes the overview lists; the Recent page lists more. */
-export const OVERVIEW_RECENT_LIMIT = 10;

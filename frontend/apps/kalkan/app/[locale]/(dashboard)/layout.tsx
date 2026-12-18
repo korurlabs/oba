@@ -1,9 +1,9 @@
 /**
  * Dashboard Layout
  *
- * The Kalkan shell of every signed-in page except the home page at `/`,
- * which renders the same shell itself because it also serves as the sign-in
- * gateway (see `app/[locale]/page.tsx`). The proxy sends a request without
+ * The Kalkan shell of every signed-in page. The home page at `/` sits
+ * outside it: it is the sign-in gateway and renders no content, only
+ * redirects (see `app/[locale]/page.tsx`). The proxy sends a request without
  * a session to sign-in with a callbackUrl; this gate is the fallback for a
  * session that fails while the page renders.
  *
