@@ -55,7 +55,7 @@ class OutreachTestSendQueryServiceImplUnitTest {
         // The real validator and mapper run over the mocked repositories, so the tenant check is the real one.
         LoggingService loggingService = new LoggingService();
         service = new OutreachTestSendQueryServiceImpl(outreachTestSendRepository,
-                new OutreachTestSendMapper(loggingService), new OutreachValidator(outreachRepository, loggingService),
+                new OutreachTestSendMapper(loggingService), new OutreachValidator(outreachRepository, null, null, null, loggingService),
                 loggingService);
     }
 

@@ -7,11 +7,15 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.otak.mailsender.entity.MailSender;
 import com.korur.oba.apps.otak.outreach.constant.service.OutreachTestSendServiceLogConstant;
+import com.korur.oba.apps.otak.outreach.dto.internal.ComposedOutreachMailInternal;
 import com.korur.oba.apps.otak.outreach.dto.response.OutreachTestSendResponse;
 import com.korur.oba.apps.otak.outreach.entity.OutreachTestSend;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -19,11 +23,13 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
- * Builds the responses of an outreach's test sends. A test send is a snapshot that holds
- * everything it shows, including the sender's address, so this mapper looks nothing up.
+ * Builds the record of a test send and the responses of an outreach's test sends. A test send
+ * is a snapshot that holds everything it shows, including the sender's address, so this mapper
+ * looks nothing up.
  *
  * Called only inside a transaction of
- * {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachTestSendQueryServiceImpl}.
+ * {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachTestSendQueryServiceImpl} or
+ * {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachTestSendServiceImpl}.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -37,6 +43,31 @@ public class OutreachTestSendMapper {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(OutreachTestSendMapper.class);
 
     private final LoggingService loggingService;
+
+    /**
+     * Builds the record of a test that went out: the subject, the plain-text body and the
+     * attachment names of the mail as it was sent, and the sender's address as it was then.
+     *
+     * @param outreachId the outreach the test was sent for
+     * @param mailSender the mail sender the test went out from
+     * @param sentTo     the trimmed internal address the test went to
+     * @param sentAt     the moment Microsoft Graph accepted the mail
+     * @param composed   the mail as it was sent
+     * @return the unsaved test send
+     */
+    public OutreachTestSend toEntity(UUID outreachId, MailSender mailSender, String sentTo, Instant sentAt,
+                                     ComposedOutreachMailInternal composed) {
+        return OutreachTestSend.builder()
+                .outreachId(outreachId)
+                .mailSenderId(mailSender.getId())
+                .mailSenderAddress(mailSender.getMailAddress())
+                .sentTo(sentTo)
+                .sentAt(sentAt)
+                .subject(composed.message().subject())
+                .body(composed.plainTextBody())
+                .attachmentNames(new ArrayList<>(composed.attachmentNames()))
+                .build();
+    }
 
     /**
      * Maps one test send to its response, as the answer to a test that was just sent.

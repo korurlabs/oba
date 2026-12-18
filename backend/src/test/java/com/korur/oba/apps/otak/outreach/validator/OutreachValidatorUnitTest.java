@@ -1,6 +1,7 @@
 package com.korur.oba.apps.otak.outreach.validator;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -14,9 +15,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -26,6 +30,9 @@ import java.util.UUID;
 import com.korur.oba.apps.otak.contact.entity.Contact;
 import com.korur.oba.apps.otak.exception.ExceptionDomainOtakError;
 import com.korur.oba.apps.otak.mail.dto.request.MailRequest;
+import com.korur.oba.apps.otak.mailsender.dto.response.MailSenderListResponse;
+import com.korur.oba.apps.otak.mailsender.enums.EmailType;
+import com.korur.oba.apps.otak.mailsender.service.MailSenderQueryService;
 import com.korur.oba.apps.otak.outreach.constant.OutreachConstant;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachCreateRequest;
 import com.korur.oba.apps.otak.outreach.entity.Outreach;
@@ -37,6 +44,8 @@ import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 @ExtendWith(MockitoExtension.class)
 class OutreachValidatorUnitTest {
@@ -46,6 +55,15 @@ class OutreachValidatorUnitTest {
 
     @Mock
     private OutreachRepository outreachRepository;
+
+    @Mock
+    private OrganizationMemberQueryService organizationMemberQueryService;
+
+    @Mock
+    private MailSenderQueryService mailSenderQueryService;
+
+    @Mock
+    private Clock clock;
 
     @Mock
     private LoggingService loggingService;
@@ -402,6 +420,65 @@ class OutreachValidatorUnitTest {
 
             assertThatThrownBy(() -> validator.ensureContactPhone(outreach(OutreachStatus.DRAFT), contact))
                     .isInstanceOf(ValidationException.class);
+        }
+    }
+
+    /** One active member as the member query returns it. */
+    private record Member(UUID getUserId, String getEmail, String getFirstName, String getLastName, String getRole)
+            implements OrganizationMemberSummaryProjection {
+    }
+
+    @Nested
+    @DisplayName("Allowing a test send only to an address of the organization")
+    class EnsureInternalRecipient {
+
+        private void organizationAddresses() {
+            when(organizationMemberQueryService.listActiveMemberSummaries(any(), any())).thenReturn(List.of(
+                    new Member(UUID.randomUUID(), "Merthan@Korur.example", "Merthan", "T", "ADMIN"),
+                    new Member(UUID.randomUUID(), "guest@fabrikam.example", "Gast", "G", "GUEST")));
+            when(mailSenderQueryService.list(organizationId)).thenReturn(List.of(
+                    new MailSenderListResponse(UUID.randomUUID(), "sales@korur.example", EmailType.SHARED,
+                            UUID.randomUUID(), Instant.now())));
+        }
+
+        @Test
+        @DisplayName("An active member's address passes, with case and spaces ignored, and comes back trimmed")
+        void memberAddressWithOtherCaseAndSpaces_returnsItTrimmed() {
+            // Arrange
+            organizationAddresses();
+
+            // Act
+            String recipient = validator.ensureInternalRecipient(organizationId, "  merthan@KORUR.example ");
+
+            // Assert
+            assertThat(recipient).isEqualTo("merthan@KORUR.example");
+        }
+
+        @Test
+        @DisplayName("The address of a mail sender of the organization passes")
+        void mailSenderAddress_passes() {
+            // Arrange
+            organizationAddresses();
+
+            // Act
+            String recipient = validator.ensureInternalRecipient(organizationId, "sales@korur.example");
+
+            // Assert
+            assertThat(recipient).isEqualTo("sales@korur.example");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"jan@fabrikam.example", "guest@fabrikam.example"})
+        @DisplayName("An outsider or a guest of the organization is refused, so the endpoint relays no mail")
+        void outsiderOrGuest_throwsValidation(String address) {
+            // Arrange
+            organizationAddresses();
+
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensureInternalRecipient(organizationId, address))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
+                            assertThat(exception.getErrorCode())
+                                    .isEqualTo(ExceptionDomainOtakError.VAL_TEST_RECIPIENT_NOT_INTERNAL.getCode()));
         }
     }
 }

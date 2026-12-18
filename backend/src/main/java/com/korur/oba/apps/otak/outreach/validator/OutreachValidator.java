@@ -7,15 +7,22 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Clock;
+import java.time.Instant;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.otak.contact.entity.Contact;
 import com.korur.oba.apps.otak.exception.ExceptionDomainOtakError;
 import com.korur.oba.apps.otak.mail.dto.request.MailRequest;
+import com.korur.oba.apps.otak.mailsender.dto.response.MailSenderListResponse;
+import com.korur.oba.apps.otak.mailsender.service.MailSenderQueryService;
 import com.korur.oba.apps.otak.outreach.constant.OutreachConstant;
 import com.korur.oba.apps.otak.outreach.constant.OutreachExceptionLogConstant;
 import com.korur.oba.apps.otak.outreach.entity.Outreach;
@@ -29,6 +36,9 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Validator for outreach lookups, the edit lock of a sent outreach, the mail fields that fit
@@ -56,6 +66,9 @@ public class OutreachValidator {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(OutreachValidator.class);
 
     private final OutreachRepository outreachRepository;
+    private final OrganizationMemberQueryService organizationMemberQueryService;
+    private final MailSenderQueryService mailSenderQueryService;
+    private final Clock clock;
     private final LoggingService loggingService;
 
     /**
@@ -374,6 +387,56 @@ public class OutreachValidator {
             throw new ConflictException(ExceptionDomainOtakError.STA_OUTREACH_NOT_EDITABLE,
                     Map.of(OutreachConstant.FIELD_OUTREACH_ID, outreach.getId()));
         }
+    }
+
+    /**
+     * Ensures a test send goes only to an address of the organization: an active member who is
+     * not a GUEST, or one of its mail senders. This keeps the test endpoint from relaying mail
+     * to any address and from reaching the real contact by mistake. A guest is left out because
+     * a guest is often someone from outside the organization.
+     *
+     * The address is trimmed and compared with case ignored ({@link Locale#ROOT}). A refusal
+     * logs only the organization, never the address.
+     *
+     * Called by {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachTestSendServiceImpl#send}
+     * before anything is sent.
+     *
+     * @param organizationId the organization the caller acts in
+     * @param recipient      the address the caller asked to send the test to
+     * @return the trimmed address
+     * @throws ValidationException {@link ExceptionDomainOtakError#VAL_TEST_RECIPIENT_NOT_INTERNAL}
+     *         when the address is neither of an active member nor of a mail sender of the organization
+     */
+    public String ensureInternalRecipient(UUID organizationId, String recipient) {
+        String address = recipient.trim();
+        Set<String> internalAddresses = findInternalAddresses(organizationId);
+        if (!internalAddresses.contains(address.toLowerCase(Locale.ROOT))) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, OutreachExceptionLogConstant.TEST_RECIPIENT_NOT_INTERNAL,
+                    organizationId);
+            throw new ValidationException(ExceptionDomainOtakError.VAL_TEST_RECIPIENT_NOT_INTERNAL);
+        }
+        return address;
+    }
+
+    /**
+     * Collects, lower case and trimmed, the addresses of the organization's active members
+     * other than guests and of its mail senders.
+     *
+     * Called by {@link #ensureInternalRecipient}.
+     */
+    private Set<String> findInternalAddresses(UUID organizationId) {
+        Set<String> addresses = new HashSet<>();
+        for (OrganizationMemberSummaryProjection member
+                : organizationMemberQueryService.listActiveMemberSummaries(organizationId, Instant.now(clock))) {
+            boolean guest = OrganizationMemberRole.GUEST.name().equals(member.getRole());
+            if (!guest && member.getEmail() != null) {
+                addresses.add(member.getEmail().trim().toLowerCase(Locale.ROOT));
+            }
+        }
+        for (MailSenderListResponse mailSender : mailSenderQueryService.list(organizationId)) {
+            addresses.add(mailSender.mailAddress().trim().toLowerCase(Locale.ROOT));
+        }
+        return addresses;
     }
 
     /**
