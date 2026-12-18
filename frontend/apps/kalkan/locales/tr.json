@@ -4,7 +4,6 @@
   },
   "sidebar": {
     "language": "Dil",
-    "overview": "Genel bakış",
     "recent": "Son değişiklikler",
     "trash": "Çöp kutusu",
     "expand": "{name} sayfalarını göster",
@@ -90,20 +89,6 @@
       "notDeleted": "Bu sayfa çöp kutusunda değil.",
       "validation": "Bazı alanlar geçerli değil. Kontrol edip tekrar deneyin."
     }
-  },
-  "overview": {
-    "title": "Genel bakış",
-    "subtitle": "Uyum vikinizin alanları ve son değişiklikler.",
-    "loading": "Alanlar yükleniyor",
-    "loadError": "Alanlar yüklenemedi",
-    "sectionsLabel": "Alanlar",
-    "pageCount": "{count, plural, =0 {Henüz sayfa yok} other {# sayfa}}",
-    "empty": "Henüz gösterilecek alan yok.",
-    "emptyHint": "Erişiminiz olan alanlar burada görünür.",
-    "recentTitle": "Son değişiklikler",
-    "recentLoading": "Son değişiklikler yükleniyor",
-    "recentLoadError": "Son değişiklikler yüklenemedi",
-    "recentEmpty": "Henüz hiçbir sayfa değiştirilmedi."
   },
   "recent": {
     "title": "Son değişiklikler",
