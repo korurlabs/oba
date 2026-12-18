@@ -317,6 +317,57 @@ public final class ComplianceAssetSpecification {
 
     /**
      * Purpose:
+     * Keeps the assets this Otak supplier provides. Returns no-op if supplierId is null.
+     *
+     * Bigger picture:
+     * Lets a supplier review list the assets that depend on one supplier. An asset that names no supplier never
+     * matches.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param supplierId the Otak relation id of the supplier
+     * @return the supplier filter
+     */
+    private static Specification<ComplianceAsset> bySupplier(UUID supplierId) {
+        // An absent filter adds no condition, so the list is not narrowed by it.
+        if (supplierId == null) {
+            return noOp();
+        }
+        return (root, query, cb) -> cb.equal(root.get(ComplianceAssetConstant.FIELD_SUPPLIER_ID), supplierId);
+    }
+
+    /**
+     * Purpose:
+     * Keeps the assets that name a supplier when hasSupplier is true, and the ones that name none when it is false.
+     * Returns no-op if hasSupplier is null.
+     *
+     * Bigger picture:
+     * Lets an auditor list the third-party services whose supplier is not yet linked.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param hasSupplier true for the assets with a supplier, false for those without, null for no filter
+     * @return the supplier presence filter
+     */
+    private static Specification<ComplianceAsset> byHasSupplier(Boolean hasSupplier) {
+        // No choice means every asset is shown, so the filter adds no condition.
+        if (hasSupplier == null) {
+            return noOp();
+        }
+        // true asks for the assets that name a supplier.
+        if (hasSupplier) {
+            return (root, query, cb) -> cb.isNotNull(root.get(ComplianceAssetConstant.FIELD_SUPPLIER_ID));
+        }
+        // false asks for the assets that name none.
+        return (root, query, cb) -> cb.isNull(root.get(ComplianceAssetConstant.FIELD_SUPPLIER_ID));
+    }
+
+    /**
+     * Purpose:
      * Keeps the missing finds when missing is true, and every other asset when it is false. Returns no-op if
      * missing is null.
      *
@@ -442,8 +493,8 @@ public final class ComplianceAssetSpecification {
      * Purpose:
      * Builds the composite specification of the asset list: the assets of the
      * organization, narrowed by the request's category, status, source, discovery
-     * status, resource type, inventory, external id, part-of asset, missing, key and
-     * search.
+     * status, resource type, inventory, external id, part-of asset, owner, supplier, supplier presence, missing,
+     * key and search.
      *
      * Bigger picture:
      * The only entry point of the asset list query; the filters combine with AND, so
@@ -452,7 +503,7 @@ public final class ComplianceAssetSpecification {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-16
+     * @updated 2026-12-19
      * @param organizationId the request's organization
      * @param request        the query request containing filter criteria
      * @return combined specification with all applicable filters
@@ -473,6 +524,8 @@ public final class ComplianceAssetSpecification {
                 .and(byExternalId(request.getExternalId()))
                 .and(byPartOfAsset(request.getPartOfAssetId()))
                 .and(byOwner(request.getOwnerId()))
+                .and(bySupplier(request.getSupplierId()))
+                .and(byHasSupplier(request.getHasSupplier()))
                 .and(byMissing(request.getMissing()))
                 .and(byKey(request.getKey()))
                 .and(bySearch(request.getSearch()));

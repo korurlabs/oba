@@ -64,7 +64,7 @@ import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetInventoryRule;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-07
- * @updated 2026-12-08
+ * @updated 2026-12-19
  */
 class ComplianceAssetSpecificationUnitTest {
 
@@ -84,6 +84,7 @@ class ComplianceAssetSpecificationUnitTest {
     private Path<Object> externalIdPath;
     private Path<Object> resourceNamePath;
     private Path<Object> partOfPath;
+    private Path<Object> supplierPath;
     private Path<Instant> lastSeenAtPath;
     // Each lower-cased column, keyed by the expression that stands for it.
     private final Map<Expression<?>, Expression<?>> lowerCasedColumns = new HashMap<>();
@@ -104,6 +105,7 @@ class ComplianceAssetSpecificationUnitTest {
         externalIdPath = mock(Path.class);
         resourceNamePath = mock(Path.class);
         partOfPath = mock(Path.class);
+        supplierPath = mock(Path.class);
         lastSeenAtPath = mock(Path.class);
         rowMatches = mock(Predicate.class);
         rowDoesNotMatch = mock(Predicate.class);
@@ -115,6 +117,7 @@ class ComplianceAssetSpecificationUnitTest {
         when(root.get(ComplianceDiscoveryConstant.FIELD_EXTERNAL_ID)).thenReturn(externalIdPath);
         when(root.get(ComplianceDiscoveryConstant.FIELD_RESOURCE_NAME)).thenReturn(resourceNamePath);
         when(root.get(ComplianceDiscoveryConstant.FIELD_PART_OF_ID)).thenReturn(partOfPath);
+        when(root.get(ComplianceAssetConstant.FIELD_SUPPLIER_ID)).thenReturn(supplierPath);
         doReturn(lastSeenAtPath).when(root).get(ComplianceDiscoveryConstant.FIELD_LAST_SEEN_AT);
     }
 
@@ -276,6 +279,89 @@ class ComplianceAssetSpecificationUnitTest {
 
             // Assert: the find is listed exactly when the search occurs in its key, name, resource name or id.
             assertThat(filter == rowMatches).isEqualTo(expectedListed);
+        }
+    }
+
+    @Nested
+    @DisplayName("Filtering the asset list by supplier")
+    class FilterBySupplier {
+
+        @Test
+        @DisplayName("supplierId lists the assets of that supplier and leaves out the assets of another or of none")
+        void supplierId_listsOnlyTheAssetsOfThatSupplier() {
+            // Arrange: an auditor opens the assets Microsoft provides.
+            UUID microsoftId = UUID.randomUUID();
+            ComplianceAssetQueryRequest request = new ComplianceAssetQueryRequest();
+            request.setSupplierId(microsoftId);
+
+            // Act
+            // The filter is evaluated against an asset Microsoft provides.
+            theDatabaseHolds(ComplianceAsset.builder().supplierId(microsoftId).build());
+            Predicate microsoftFilter = ComplianceAssetSpecification.filterBy(organizationId, request)
+                    .toPredicate(root, query, cb);
+            // The filter is evaluated against an asset another supplier provides.
+            theDatabaseHolds(ComplianceAsset.builder().supplierId(UUID.randomUUID()).build());
+            Predicate otherSupplierFilter = ComplianceAssetSpecification.filterBy(organizationId, request)
+                    .toPredicate(root, query, cb);
+            // The filter is evaluated against an asset that names no supplier.
+            theDatabaseHolds(ComplianceAsset.builder().build());
+            Predicate noSupplierFilter = ComplianceAssetSpecification.filterBy(organizationId, request)
+                    .toPredicate(root, query, cb);
+
+            // Assert: only the Microsoft asset is listed.
+            assertThat(microsoftFilter).isSameAs(rowMatches);
+            assertThat(otherSupplierFilter).isSameAs(rowDoesNotMatch);
+            assertThat(noSupplierFilter).isSameAs(rowDoesNotMatch);
+        }
+
+        @Test
+        @DisplayName("hasSupplier=false lists the assets that name no supplier, hasSupplier=true the ones that name one")
+        void hasSupplier_listsByWhetherASupplierIsNamed() {
+            // Arrange: an auditor asks first for the assets without a supplier, then for those with one.
+            ComplianceAssetQueryRequest withoutSupplier = new ComplianceAssetQueryRequest();
+            withoutSupplier.setHasSupplier(false);
+            ComplianceAssetQueryRequest withSupplier = new ComplianceAssetQueryRequest();
+            withSupplier.setHasSupplier(true);
+
+            // Act
+            // Both filters are evaluated against an asset that names no supplier.
+            theDatabaseHolds(ComplianceAsset.builder().build());
+            Predicate unlinkedWithoutFilter = ComplianceAssetSpecification.filterBy(organizationId, withoutSupplier)
+                    .toPredicate(root, query, cb);
+            Predicate unlinkedWithFilter = ComplianceAssetSpecification.filterBy(organizationId, withSupplier)
+                    .toPredicate(root, query, cb);
+            // Both filters are evaluated against an asset that names a supplier.
+            theDatabaseHolds(ComplianceAsset.builder().supplierId(UUID.randomUUID()).build());
+            Predicate linkedWithoutFilter = ComplianceAssetSpecification.filterBy(organizationId, withoutSupplier)
+                    .toPredicate(root, query, cb);
+            Predicate linkedWithFilter = ComplianceAssetSpecification.filterBy(organizationId, withSupplier)
+                    .toPredicate(root, query, cb);
+
+            // Assert
+            // The asset without a supplier is listed only by hasSupplier=false.
+            assertThat(unlinkedWithoutFilter).isSameAs(rowMatches);
+            assertThat(unlinkedWithFilter).isSameAs(rowDoesNotMatch);
+            // The asset with a supplier is listed only by hasSupplier=true.
+            assertThat(linkedWithoutFilter).isSameAs(rowDoesNotMatch);
+            assertThat(linkedWithFilter).isSameAs(rowMatches);
+        }
+
+        @Test
+        @DisplayName("supplierId and hasSupplier=false together list nothing, since the filters are combined")
+        void supplierIdAndNoSupplier_listNothing() {
+            // Arrange: a request asks for Microsoft's assets that name no supplier.
+            UUID microsoftId = UUID.randomUUID();
+            ComplianceAssetQueryRequest request = new ComplianceAssetQueryRequest();
+            request.setSupplierId(microsoftId);
+            request.setHasSupplier(false);
+            theDatabaseHolds(ComplianceAsset.builder().supplierId(microsoftId).build());
+
+            // Act: the filter is evaluated against an asset Microsoft provides.
+            Predicate filter = ComplianceAssetSpecification.filterBy(organizationId, request)
+                    .toPredicate(root, query, cb);
+
+            // Assert: the asset is not listed.
+            assertThat(filter).isSameAs(rowDoesNotMatch);
         }
     }
 
@@ -501,6 +587,11 @@ class ComplianceAssetSpecificationUnitTest {
             Object storedValue = storedValueOf(invocation.getArgument(0), asset);
             return answerFor(Objects.equals(storedValue, invocation.getArgument(1)));
         });
+        // IS NULL and IS NOT NULL hold by whether the stored column is empty.
+        when(cb.isNull(any(Expression.class))).thenAnswer(invocation -> answerFor(
+                storedValueOf(invocation.getArgument(0), asset) == null));
+        when(cb.isNotNull(any(Expression.class))).thenAnswer(invocation -> answerFor(
+                storedValueOf(invocation.getArgument(0), asset) != null));
         // AND holds when both sides hold.
         when(cb.and(any(Expression.class), any(Expression.class))).thenAnswer(invocation -> answerFor(
                 invocation.getArgument(0) == rowMatches && invocation.getArgument(1) == rowMatches));
@@ -571,6 +662,10 @@ class ComplianceAssetSpecificationUnitTest {
         }
         if (column == partOfPath) {
             return asset.getPartOfId();
+        }
+        // The supplier is the Otak relation the asset names, or null.
+        if (column == supplierPath) {
+            return asset.getSupplierId();
         }
         // A lower-cased column holds the stored text in lower case.
         if (lowerCasedColumns.containsKey(column)) {

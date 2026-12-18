@@ -46,4 +46,8 @@ public final class ComplianceAssetControllerResponseConstant {
 
     // Returned after an asset is deleted.
     public static final String RESPONSE_ASSET_DELETED = "Asset deleted successfully";
+
+    // Returned with the suppliers an asset may name.
+    public static final String RESPONSE_SUPPLIER_CANDIDATES_RETRIEVED = "Asset supplier candidates retrieved "
+            + "successfully";
 }

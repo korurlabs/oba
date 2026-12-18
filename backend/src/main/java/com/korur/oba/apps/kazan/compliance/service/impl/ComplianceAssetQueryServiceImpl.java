@@ -33,6 +33,7 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetQueryReque
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSupplierResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceDiscoverySource;
@@ -54,6 +55,7 @@ import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetQueryService;
 import com.korur.oba.apps.kazan.compliance.specification.ComplianceAssetSpecification;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
+import com.korur.oba.apps.otak.relation.service.RelationQueryService;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -71,12 +73,13 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * number of queries does not grow with the number of assets. Criticalities and risk
  * levels are computed on every read, never stored, so a changed rating shows at once. The
  * missing flag and the part counts are derived on every read too, the part counts of a
- * whole page in one grouped query.
+ * whole page in one grouped query. The supplier names of a page are read from Otak in one call, never one per
+ * row.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-16
+ * @updated 2026-12-19
  */
 @Service
 @RequiredArgsConstructor
@@ -131,6 +134,9 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
     // Reads the positions the owners of the assets hold in the organization.
     private final OrganizationMemberQueryService organizationMemberQueryService;
 
+    // Reads the names of the Otak suppliers the assets name, and the suppliers an asset may name.
+    private final RelationQueryService relationQueryService;
+
     /**
      * Purpose:
      * Lists one page of the organization's assets that match the filters, in the requested
@@ -171,6 +177,62 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
 
     /**
      * Purpose:
+     * Lists every Otak supplier of the organization that an asset may name, by name with case ignored and then
+     * by id.
+     *
+     * Bigger picture:
+     * Reads Otak through {@link RelationQueryService#getSupplierNames}, the same SUPPLIER relations of the
+     * organization that {@link ComplianceAssetValidator#ensureSupplierIsSupplier} accepts, so the picker never
+     * offers a supplier the write refuses.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param organizationId the organization of the request
+     * @return the suppliers in name order; empty when Otak holds none
+     */
+    @Override
+    public List<ComplianceAssetSupplierResponse> listSupplierCandidates(UUID organizationId) {
+        // Record which organization asks for the suppliers its assets may name.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE,
+                ComplianceAssetServiceLogConstant.SUPPLIER_CANDIDATES_LISTING, organizationId);
+        // Read the organization's suppliers from Otak, in name order.
+        Map<UUID, String> supplierNames = relationQueryService.getSupplierNames(organizationId);
+        // Turn each supplier into the option the picker shows, keeping the name order.
+        List<ComplianceAssetSupplierResponse> supplierCandidates = buildSupplierCandidates(supplierNames);
+        // Record how many suppliers the picker offers, to explain an empty picker.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE,
+                ComplianceAssetServiceLogConstant.SUPPLIER_CANDIDATES_LISTED, organizationId,
+                supplierCandidates.size());
+        return supplierCandidates;
+    }
+
+    /**
+     * Purpose:
+     * Builds one picker option per supplier, in the order given.
+     *
+     * Bigger picture:
+     * The map keeps the name order Otak read, so the options keep it too.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param supplierNames the name per supplier id, in name order
+     * @return the options, in the same order
+     */
+    private List<ComplianceAssetSupplierResponse> buildSupplierCandidates(Map<UUID, String> supplierNames) {
+        List<ComplianceAssetSupplierResponse> supplierCandidates = new ArrayList<>();
+        // Each supplier becomes one option with its id and name.
+        for (Map.Entry<UUID, String> supplier : supplierNames.entrySet()) {
+            supplierCandidates.add(assetMapper.toSupplierResponse(supplier.getKey(), supplier.getValue()));
+        }
+        return supplierCandidates;
+    }
+
+    /**
+     * Purpose:
      * Builds the detail response of one asset of the organization, with its criticality,
      * risks, controls and version.
      *
@@ -199,14 +261,14 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
         List<ComplianceRiskSummaryResponse> risksOfTheAsset = linkGrouper.linksOf(links.risks(), asset.getId());
         List<ComplianceControlLinkProjection> controlsOfTheAsset = linkGrouper.linksOf(links.controls(),
                 asset.getId());
-        // Put the detail together with its editor, reviewer, owner and parent, the owner's positions, the
+        // Put the detail together with its editor, reviewer, owner, supplier and parent, the owner's positions, the
         // criticality of the moment, whether the provider still returns it, its part counts and the version the next
         // update sends back. A missing user or parent stays null, which the mapper turns into null names or no
         // parent; an asset without an owner shows no owner and no positions.
         ComplianceAssetDetailResponse assetDetail = assetMapper.toDetailResponse(asset,
                 links.users().get(asset.getUpdatedById()), links.users().get(asset.getReviewedById()),
                 assetMapper.toOwnerResponse(asset.getOwnerId(), links.users().get(asset.getOwnerId())),
-                findPositionsOfTheOwner(asset, links), summarizeTheParent(asset, links),
+                findPositionsOfTheOwner(asset, links), findTheSupplier(asset, links), summarizeTheParent(asset, links),
                 deriveCriticalityOfTheMoment(asset), risksOfTheAsset, controlsOfTheAsset,
                 isMissingAtItsProvider(asset, links), countParts(asset, links), countMissingParts(asset, links));
         // Record how many risks and controls the detail holds, to explain a detail with missing links.
@@ -457,14 +519,15 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
 
         // 3. Build one response per asset
         // Goal: one response per asset in the order of the input, each with its editor, reviewer, owner and the
-        // owner's positions, parent, criticality, links, missing flag and part counts. A missing user or parent
-        // stays null, which the mapper turns into null names or no parent; an asset without an owner shows no owner
-        // and no positions.
+        // owner's positions, supplier, parent, criticality, links, missing flag and part counts. A missing user or
+        // parent stays null, which the mapper turns into null names or no parent; an asset without an owner shows no
+        // owner and no positions, and one without a supplier shows no supplier.
         for (ComplianceAsset asset : assets) {
             responses.add(assetMapper.toListResponse(asset, links.users().get(asset.getUpdatedById()),
                     links.users().get(asset.getReviewedById()),
                     assetMapper.toOwnerResponse(asset.getOwnerId(), links.users().get(asset.getOwnerId())),
-                    findPositionsOfTheOwner(asset, links), summarizeTheParent(asset, links),
+                    findPositionsOfTheOwner(asset, links), findTheSupplier(asset, links),
+                    summarizeTheParent(asset, links),
                     deriveCriticalityOfTheMoment(asset), linkGrouper.linksOf(links.risks(), asset.getId()),
                     linkGrouper.linksOf(links.controls(), asset.getId()), isMissingAtItsProvider(asset, links),
                     countParts(asset, links), countMissingParts(asset, links)));
@@ -474,8 +537,8 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
 
     /**
      * Reads the risk and control links, the last editors, the reviewers, the owners and their
-     * positions, the parents and the part counts of these assets, grouped by asset, and the last
-     * complete sync of each source.
+     * positions, the parents, the part counts and the supplier names of these assets, grouped by
+     * asset, and the last complete sync of each source.
      *
      * Step 1 - Collect the asset IDs:
      * The IDs of all assets are collected for the two link queries.
@@ -505,6 +568,11 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
      * Step 7 - Read the last complete sync of each source:
      * A find is missing against the last successful sync of its source, so the sync state of
      * the organization's sources is read once, keyed by source.
+     *
+     * Step 8 - Read the supplier names:
+     * An asset keeps its Otak supplier as a plain relation ID, so the names of all suppliers the
+     * assets name are read in one call through {@link RelationQueryService#getNames}, scoped to
+     * the organization. Otak answers without a query when no asset names a supplier.
      *
      * @docType GUIDE
      * @author Merthan Tukus
@@ -593,8 +661,20 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
                 lastSucceededAtBySource.put(sourceState.getSource(), sourceState.getLastSucceededAt());
             }
         }
+
+        // 8. Read the supplier names
+        Set<UUID> supplierIds = new LinkedHashSet<>();
+        // Goal: each asset shows the name of its Otak supplier without one Otak query per row. We collect each
+        // supplier ID once; an asset that names no supplier is skipped.
+        for (ComplianceAsset asset : assets) {
+            // Only an asset that names a supplier has a name to read.
+            if (asset.getSupplierId() != null) {
+                supplierIds.add(asset.getSupplierId());
+            }
+        }
+        Map<UUID, String> supplierNames = relationQueryService.getNames(organizationId, supplierIds);
         return new ComplianceAssetLinksInternal(risks, controls, userLookup.usersByIds(userIds), ownerPositions,
-                parents, partCounts, lastSucceededAtBySource);
+                parents, partCounts, lastSucceededAtBySource, supplierNames);
     }
 
     /**
@@ -650,6 +730,31 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
             return List.of();
         }
         return positions;
+    }
+
+    /**
+     * Purpose:
+     * Builds the Otak supplier the asset names, with the name read for the page.
+     *
+     * Bigger picture:
+     * The supplier names are keyed by relation ID; an asset that names no supplier, or whose supplier Otak no
+     * longer holds, shows no supplier.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param asset the asset
+     * @param links the links read for the page
+     * @return the supplier, or null when the asset names none
+     */
+    private ComplianceAssetSupplierResponse findTheSupplier(ComplianceAsset asset,
+                                                            ComplianceAssetLinksInternal links) {
+        // An asset without a supplier has no name to look up.
+        if (asset.getSupplierId() == null) {
+            return null;
+        }
+        return assetMapper.toSupplierResponse(asset.getSupplierId(), links.supplierNames().get(asset.getSupplierId()));
     }
 
     /**
