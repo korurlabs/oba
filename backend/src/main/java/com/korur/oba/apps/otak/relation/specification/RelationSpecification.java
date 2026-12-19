@@ -160,17 +160,4 @@ public final class RelationSpecification {
                 .and(byEvent(request.getEventId()))
                 .and(byCampaign(request.getCampaignId()));
     }
-
-    /**
-     * Builds the specification of every lead and customer of one organization, every stage.
-     * The check constraint gives exactly leads and customers a stage, so a stage alone
-     * selects them and leaves the suppliers out.
-     *
-     * @param organizationId the organization whose relations are listed
-     * @return the pipeline specification
-     */
-    public static Specification<Relation> pipelineOf(UUID organizationId) {
-        return belongsToOrganization(organizationId)
-                .and((root, query, cb) -> cb.isNotNull(root.get(RelationConstant.FIELD_STAGE)));
-    }
 }

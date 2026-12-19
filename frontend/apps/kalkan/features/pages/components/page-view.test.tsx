@@ -225,6 +225,18 @@ describe("page content", () => {
     expect(html).toContain('role="note"');
   });
 
+  test("sets the body unframed in one reading column with the note and attachments", () => {
+    pageState = {
+      data: detail({ translations: detail().translations.filter((t) => t.locale === "EN") }),
+    };
+    const html = render("tr");
+    const column = html.slice(html.indexOf("max-w-[70ch]"));
+    expect(html).not.toContain('data-slot="card"');
+    expect(column).toContain('role="note"');
+    expect(column).toContain('<article><div data-body="">');
+    expect(column).toContain('data-attachments="child"');
+  });
+
   test("says when the page has no body yet", () => {
     pageState = {
       data: detail({

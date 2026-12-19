@@ -4,7 +4,6 @@
   },
   "sidebar": {
     "navigation": "Navigatie",
-    "battlefield": "Battlefield",
     "relations": "Relatie",
     "outreaches": "Outreach",
     "mail": "Mail",
@@ -206,8 +205,7 @@
       "deleted": "Relatie verwijderd",
       "saveError": "De relatie kon niet worden opgeslagen",
       "deleteError": "De relatie kon niet worden verwijderd",
-      "typeChangeError": "Het type kon niet worden gewijzigd",
-      "moveError": "De lead kon niet worden verplaatst; hij staat weer in zijn kolom"
+      "typeChangeError": "Het type kon niet worden gewijzigd"
     },
     "errors": {
       "notFound": "Deze relatie bestaat niet meer.",
@@ -222,49 +220,6 @@
       "loadHint": "Controleer je verbinding en probeer het opnieuw.",
       "eventNotFound": "Dit evenement bestaat niet meer.",
       "campaignNotFound": "Deze campagne bestaat niet meer."
-    },
-    "battlefield": {
-      "title": "Battlefield",
-      "subtitle": "Waar elke lead en klant staat. Open een fase om de leads te verplaatsen.",
-      "newLead": "Nieuwe lead",
-      "loading": "Het Battlefield wordt geladen",
-      "loadError": "Het Battlefield kon niet worden geladen.",
-      "reloadError": "Het Battlefield kon niet worden ververst; het is mogelijk niet actueel.",
-      "empty": "Voeg een lead toe om hem hier te zien.",
-      "columnCount": "{count, plural, one {# relatie} other {# relaties}}",
-      "capped": "Het Battlefield toont de eerste {max} relaties.",
-      "openPipeline": "Open pijplijn: {count, plural, one {# lead} other {# leads}}, {value}",
-      "leadCount": "{count, plural, one {# lead} other {# leads}}",
-      "tileLabel": "{stage}, {count}, {value}",
-      "tileLabelWithRate": "{stage}, {count}, {value}, {rate}",
-      "noValue": "Geen waarde",
-      "winRate": "{rate} gewonnen, aller tijden",
-      "openInList": "Openen in Relaties",
-      "drawerEmpty": "Niets in deze fase",
-      "act": {
-        "hot": "Heetste",
-        "quiet": "Stilgevallen",
-        "unowned": "Geen eigenaar",
-        "all": "Alle {count}",
-        "none": "Niets te doen",
-        "age": "{days, plural, one {# dag} other {# dagen}}"
-      },
-      "quietCount": "{count} stil",
-      "unownedCount": "{count} zonder eigenaar",
-      "owner": {
-        "everyone": "Iedereen"
-      },
-      "draftsError": "Concepten konden niet worden geladen",
-      "drafts": "{count, plural, one {# outreachconcept} other {# outreachconcepten}} niet verzonden",
-      "stageOf": "Fase van {name}",
-      "moved": "{name} is verplaatst naar {stage}.",
-      "emptyTitle": "Nog geen leads of klanten",
-      "closeOption": "Gesloten (gewonnen): wordt een klant",
-      "closedAsCustomer": "{name} is nu een klant (fase Gesloten (gewonnen)). Het is geen lead meer.",
-      "dropRefused": {
-        "directNotForLead": "Direct is voor klanten die nooit een lead waren. Kies Gesloten (gewonnen) voor {name} om er een klant van te maken.",
-        "notLead": "{name} is een klant; Otak bepaalt de fase."
-      }
     },
     "typeChange": {
       "markAsCustomer": "Markeren als klant",
@@ -782,6 +737,17 @@
         "notEmpty": "Deze map bevat nog {folders, plural, =0 {geen mappen} one {# map} other {# mappen}} en {documents, plural, =0 {geen documenten} one {# document} other {# documenten}}. Verplaats of verwijder ze eerst.",
         "confirm": "Map verwijderen"
       }
+    },
+    "editor": {
+      "title": "Document bewerken",
+      "open": "Openen in editor",
+      "back": "Terug naar document",
+      "loading": "Editor laden...",
+      "errorTitle": "De editor kon niet worden geopend",
+      "loadFailed": "De editor is niet geladen. Laad de pagina opnieuw; is je sessie verlopen, dan word je eerst gevraagd in te loggen.",
+      "reload": "Pagina opnieuw laden",
+      "notEditable": "Alleen Word- (.docx) en Excel-bestanden (.xlsx) van maximaal 100 MB openen in de editor.",
+      "notConfigured": "De editor is nog niet beschikbaar. Vraag een beheerder om hem in te stellen."
     }
   },
   "documentTemplates": {
@@ -1030,8 +996,6 @@
     "edit": "{title} bewerken",
     "send": "{title} versturen",
     "delete": "{title} verwijderen",
-    "markTest": "{title} als test markeren",
-    "markReal": "{title} als echt markeren",
     "deleteTitle": "Outreach verwijderen",
     "deleteConfirm": "{title} met de mail en de bijlagen van de mail verwijderen? Dit kan niet ongedaan worden gemaakt.",
     "deleteAction": "Verwijderen",
@@ -1039,15 +1003,10 @@
     "contactDeleted": "Verwijderde contactpersoon",
     "notSent": "Niet verstuurd",
     "noSender": "Geen",
-    "testBadge": "Test",
     "statuses": {
       "DRAFT": "Concept",
       "SENT": "Verstuurd",
       "FAILED": "Mislukt"
-    },
-    "purposes": {
-      "REAL": "Echt",
-      "TEST": "Test"
     },
     "types": {
       "MAIL": "Mail",
@@ -1077,8 +1036,7 @@
       "sendersLoadError": "De afzenders konden niet worden geladen.",
       "clear": "Filters wissen",
       "campaignLabel": "Campagne",
-      "campaignsLoadError": "De campagnes konden niet worden geladen.",
-      "purposeLabel": "Doel"
+      "campaignsLoadError": "De campagnes konden niet worden geladen."
     },
     "pagination": {
       "label": "Pagina's",
@@ -1115,9 +1073,7 @@
       "signaturePlaceholder": "Geen handtekening",
       "signatureHint": "Komt onder de mail. Alleen handtekeningen in de taal van de mail staan in de lijst.",
       "signaturesLoadError": "De handtekeningen konden niet worden geladen.",
-      "signatureUnavailable": "Handtekening (niet beschikbaar)",
-      "isTest": "Dit is een test",
-      "isTestHint": "Testoutreaches kunnen uit de lijst worden gefilterd"
+      "signatureUnavailable": "Handtekening (niet beschikbaar)"
     },
     "attachments": {
       "filesLegend": "Bestanden bijvoegen",
@@ -1133,9 +1089,7 @@
       "sendError": "De outreach kon niet worden verstuurd",
       "completed": "Benadering als gedaan gemarkeerd",
       "completeError": "De benadering kon niet als gedaan worden gemarkeerd",
-      "attachmentsUploadError": "De benadering is opgeslagen, maar de bijlagen konden niet worden geüpload. Voeg ze toe bij de benadering.",
-      "purposeChanged": "Outreach gemarkeerd als {purpose}",
-      "purposeError": "De outreach kon niet worden gemarkeerd"
+      "attachmentsUploadError": "De benadering is opgeslagen, maar de bijlagen konden niet worden geüpload. Voeg ze toe bij de benadering."
     },
     "errors": {
       "relationNotFound": "Deze relatie bestaat niet meer.",

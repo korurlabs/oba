@@ -7,6 +7,9 @@ import { useOrganizationId } from "./use-organization-id";
 /** Roles that may write pages, given a level on their root; a GUEST only reads. The server enforces the same rule. */
 const MEMBER_ROLES: readonly OrganizationRole[] = ["OWNER", "ADMIN", "MEMBER"];
 
+/** Roles that may create a root page, a space. The server enforces the same rule. */
+const ADMIN_ROLES: readonly OrganizationRole[] = ["OWNER", "ADMIN"];
+
 /** The user's role in the current organization; undefined while the user loads. */
 function useOrganizationRole(): OrganizationRole | undefined {
   const organizationId = useOrganizationId();
@@ -23,4 +26,14 @@ function useOrganizationRole(): OrganizationRole | undefined {
 export function useIsOrganizationMember(): boolean {
   const role = useOrganizationRole();
   return role !== undefined && MEMBER_ROLES.includes(role);
+}
+
+/**
+ * True when the user is OWNER or ADMIN of the current organization, the roles
+ * that may create a space. False while the user loads, so the control appears
+ * only once the role is known.
+ */
+export function useIsOrganizationAdmin(): boolean {
+  const role = useOrganizationRole();
+  return role !== undefined && ADMIN_ROLES.includes(role);
 }

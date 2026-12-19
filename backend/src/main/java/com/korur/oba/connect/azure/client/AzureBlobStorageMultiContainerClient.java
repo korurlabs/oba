@@ -178,4 +178,25 @@ public class AzureBlobStorageMultiContainerClient {
         return blobClient.downloadContent().toBytes();
     }
 
+    /**
+     * Purpose:
+     * Opens a read stream over a blob of the default container.
+     *
+     * Bigger picture:
+     * The stream fetches the blob in chunks while the caller reads it, so a large file never sits whole
+     * in memory. The SDK reads the first chunk when the stream opens, so a missing blob fails here and
+     * not halfway through the read.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param fileName the blob name relative to the default container root
+     * @return the open stream; the caller closes it
+     */
+    public InputStream openPrivateBlob(String fileName) {
+        BlobClient blobClient = getDefaultClient().getContainerClient().getBlobClient(fileName);
+        return blobClient.openInputStream();
+    }
+
 }
