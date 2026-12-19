@@ -34,6 +34,7 @@ import com.korur.oba.apps.kazan.chat.dto.signal.ChatReadReceiptSignal;
 import com.korur.oba.apps.kazan.chat.dto.signal.ChatThreadMembershipSignal;
 import com.korur.oba.apps.kazan.chat.dto.signal.ChatThreadSignal;
 import com.korur.oba.apps.kazan.chat.dto.signal.ChatUnreadSignal;
+import com.korur.oba.apps.kazan.chat.dto.signal.ChatVoiceStateSignal;
 import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelVisibility;
 import com.korur.oba.apps.kazan.chat.event.ChatChannelChangedEvent;
@@ -42,11 +43,13 @@ import com.korur.oba.apps.kazan.chat.event.ChatNotificationsChangedEvent;
 import com.korur.oba.apps.kazan.chat.event.ChatReactionChangedEvent;
 import com.korur.oba.apps.kazan.chat.event.ChatReadStateChangedEvent;
 import com.korur.oba.apps.kazan.chat.event.ChatThreadChangedEvent;
+import com.korur.oba.apps.kazan.chat.event.ChatVoiceChangedEvent;
 import com.korur.oba.apps.kazan.chat.repository.ChatChannelMemberRepository;
 import com.korur.oba.apps.kazan.chat.repository.ChatChannelRepository;
 import com.korur.oba.apps.kazan.chat.repository.ChatThreadMemberRepository;
 import com.korur.oba.apps.kazan.chat.service.ChatMessageQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatReadStateQueryService;
+import com.korur.oba.apps.kazan.chat.service.ChatVoiceQueryService;
 import com.korur.oba.connect.realtime.constant.RealtimeConstant;
 import com.korur.oba.connect.realtime.dto.RealtimeSignal;
 import com.korur.oba.connect.realtime.event.RealtimePresenceChangedEvent;
@@ -100,6 +103,7 @@ public class ChatRealtimeListener {
     private final ChatChannelRepository chatChannelRepository;
     private final ChatChannelMemberRepository chatChannelMemberRepository;
     private final OrganizationMemberQueryService organizationMemberQueryService;
+    private final ChatVoiceQueryService chatVoiceQueryService;
     private final LoggingService loggingService;
 
     /**
@@ -246,6 +250,46 @@ public class ChatRealtimeListener {
         for (UUID userId : recipients) {
             publishToUser(userId, event.organizationId(), signal, ChatConstant.SIGNAL_CHANNEL_CHANGED,
                     event.channelId());
+        }
+    }
+
+    /**
+     * Sends a voice channel's full participant list as a VOICE_STATE to its readers: the organization topic
+     * for a public channel, the user queue of each member on the list for a private one. Owners and admins who
+     * only see a private channel listed are not its readers and get nothing. A deleted channel sends nothing:
+     * its readers drop it on the channel's own signal.
+     *
+     * @param event the committed change
+     */
+    @Async(RealtimeConstant.EXECUTOR_BEAN_NAME)
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onVoiceChanged(ChatVoiceChangedEvent event) {
+        Optional<ChatChannel> channel;
+        ChatVoiceStateSignal signal;
+        List<UUID> members = List.of();
+        try {
+            channel = chatChannelRepository.findById(event.channelId());
+            if (channel.isEmpty()) {
+                return;
+            }
+            signal = ChatVoiceStateSignal.of(event.channelId(),
+                    chatVoiceQueryService.listChannelParticipantIds(event.channelId()));
+            if (channel.get().getVisibility() != ChatChannelVisibility.PUBLIC) {
+                members = chatChannelMemberRepository.findUserIdsByChannelId(event.channelId());
+            }
+        } catch (RuntimeException failure) {
+            loggingService.error(LOG_PREFIX, LogLayer.HANDLER, ChatExceptionLogConstant.CHAT_VOICE_SIGNAL_PUBLISH_FAILED,
+                    failure, event.channelId());
+            return;
+        }
+        UUID organizationId = channel.get().getOrganizationId();
+        if (channel.get().getVisibility() == ChatChannelVisibility.PUBLIC) {
+            publishToTopic(organizationChatTopic(organizationId), organizationId, signal,
+                    ChatConstant.SIGNAL_VOICE_STATE, event.channelId());
+            return;
+        }
+        for (UUID userId : members) {
+            publishToUser(userId, organizationId, signal, ChatConstant.SIGNAL_VOICE_STATE, event.channelId());
         }
     }
 

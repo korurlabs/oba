@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kazan.chat.service.impl;
 
 // 1. Framework-level
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +21,7 @@ import com.korur.oba.apps.kazan.chat.constant.service.ChatServiceLogConstant;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatVoiceTokenResponse;
 import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelType;
+import com.korur.oba.apps.kazan.chat.event.ChatVoiceChangedEvent;
 import com.korur.oba.apps.kazan.chat.repository.ChatChannelRepository;
 import com.korur.oba.apps.kazan.chat.repository.ChatVoiceParticipantRepository;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
@@ -45,7 +47,8 @@ import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
  * the request's organization before anything is signed, so a token never opens another organization's room.
  * A reported join is checked again against the channel's organization, so access lost after the token was
  * issued still ends the connection. Each webhook write is its own transaction, and LiveKit is called outside
- * of it, so a slow media server never holds a database connection.
+ * of it, so a slow media server never holds a database connection. Every change publishes a
+ * {@link ChatVoiceChangedEvent} inside its transaction, so the channel's readers hear of it only once it commits.
  */
 @Service
 @RequiredArgsConstructor
@@ -61,6 +64,7 @@ public class ChatVoiceServiceImpl implements ChatVoiceService {
     private final ChatChannelRepository chatChannelRepository;
     private final ChatVoiceParticipantRepository chatVoiceParticipantRepository;
     private final TransactionTemplate transactionTemplate;
+    private final ApplicationEventPublisher applicationEventPublisher;
     private final Clock clock;
     private final LoggingService loggingService;
 
@@ -241,9 +245,11 @@ public class ChatVoiceServiceImpl implements ChatVoiceService {
         if (readerId == null) {
             return;
         }
-        transactionTemplate.executeWithoutResult((TransactionStatus status) ->
-                chatVoiceParticipantRepository.upsertParticipant(channel.getId(), channel.getOrganizationId(),
-                        readerId, participantSid, joinedAt));
+        transactionTemplate.executeWithoutResult((TransactionStatus status) -> {
+            chatVoiceParticipantRepository.upsertParticipant(channel.getId(), channel.getOrganizationId(),
+                    readerId, participantSid, joinedAt);
+            applicationEventPublisher.publishEvent(new ChatVoiceChangedEvent(channel.getId()));
+        });
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_VOICE_JOIN_RECORDED,
                 channel.getId(), readerId, participantSid);
     }
@@ -267,8 +273,13 @@ public class ChatVoiceServiceImpl implements ChatVoiceService {
         if (channelId == null || participantSid == null) {
             return 0;
         }
-        Integer removed = transactionTemplate.execute((TransactionStatus status) ->
-                chatVoiceParticipantRepository.deleteByChannelIdAndParticipantSid(channelId, participantSid));
+        Integer removed = transactionTemplate.execute((TransactionStatus status) -> {
+            int count = chatVoiceParticipantRepository.deleteByChannelIdAndParticipantSid(channelId, participantSid);
+            if (count > 0) {
+                applicationEventPublisher.publishEvent(new ChatVoiceChangedEvent(channelId));
+            }
+            return count;
+        });
         return removed.intValue();
     }
 
@@ -279,8 +290,13 @@ public class ChatVoiceServiceImpl implements ChatVoiceService {
         if (channelId == null) {
             return 0;
         }
-        Integer removed = transactionTemplate.execute((TransactionStatus status) ->
-                chatVoiceParticipantRepository.deleteAllByChannelId(channelId));
+        Integer removed = transactionTemplate.execute((TransactionStatus status) -> {
+            int count = chatVoiceParticipantRepository.deleteAllByChannelId(channelId);
+            if (count > 0) {
+                applicationEventPublisher.publishEvent(new ChatVoiceChangedEvent(channelId));
+            }
+            return count;
+        });
         return removed.intValue();
     }
 

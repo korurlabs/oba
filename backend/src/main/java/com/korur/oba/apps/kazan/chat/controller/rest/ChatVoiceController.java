@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.chat.controller.rest;
 
 // 1. Framework-level
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -17,12 +18,15 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.chat.constant.controller.ChatControllerLogConstant;
 import com.korur.oba.apps.kazan.chat.constant.controller.ChatControllerResponseConstant;
+import com.korur.oba.apps.kazan.chat.dto.response.ChatVoiceChannelStateResponse;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatVoiceTokenResponse;
+import com.korur.oba.apps.kazan.chat.service.ChatVoiceQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatVoiceService;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.dto.CustomResponse;
@@ -36,7 +40,7 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
- * REST controller for voice channels: joining a voice channel's room.
+ * REST controller for voice channels: joining a voice channel's room, and who is in each one.
  *
  * The organization is the request's X-Organization-ID header, which is required. Any ACTIVE member who can
  * read a voice channel may join it, as reading a channel; a private channel the caller is not on is reported
@@ -51,6 +55,7 @@ public class ChatVoiceController {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ChatVoiceController.class);
 
     private final ChatVoiceService chatVoiceService;
+    private final ChatVoiceQueryService chatVoiceQueryService;
     private final LoggingService loggingService;
 
     /**
@@ -82,5 +87,34 @@ public class ChatVoiceController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_VOICE_TOKEN_COMPLETED);
 
         return ResponseUtil.ok(ChatControllerResponseConstant.RESPONSE_CHAT_VOICE_TOKEN_ISSUED, response);
+    }
+
+    /**
+     * Lists who is in each voice channel the caller can read, for the sidebar's state after a page load or a
+     * reconnect.
+     */
+    @GetMapping("/participants")
+    @RequiredUserAccess(OrganizationMemberRole.GUEST)
+    @Operation(summary = "List voice channel participants",
+            description = "Any member; answers the participants of every occupied voice channel the caller can "
+                    + "read: the public ones and the private ones with the caller on the member list")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "Membership or organization disabled"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<List<ChatVoiceChannelStateResponse>>> listParticipants(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ChatControllerLogConstant.CHAT_VOICE_PARTICIPANTS_REQUEST);
+
+        List<ChatVoiceChannelStateResponse> response = chatVoiceQueryService.listParticipants(user, organizationId);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ChatControllerLogConstant.CHAT_VOICE_PARTICIPANTS_COMPLETED);
+
+        return ResponseUtil.ok(ChatControllerResponseConstant.RESPONSE_CHAT_VOICE_PARTICIPANTS_RETRIEVED, response);
     }
 }

@@ -327,4 +327,9 @@ public final class ChatExceptionLogConstant {
      * Log message for when a chat edit or delete targets a pull request share entry.
      */
     public static final String CHAT_PULL_REQUEST_SHARE_MESSAGE_READ_ONLY = "Chat message is a pull request share entry and read-only here: messageId={}, pullRequestShareId={}";
+
+    /**
+     * Log message for when a voice channel's state signal could not be sent after commit.
+     */
+    public static final String CHAT_VOICE_SIGNAL_PUBLISH_FAILED = "Chat voice state signal publish failed: channelId={}";
 }

@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -39,6 +40,7 @@ import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelPurpose;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelType;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelVisibility;
+import com.korur.oba.apps.kazan.chat.event.ChatVoiceChangedEvent;
 import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.kazan.chat.repository.ChatChannelRepository;
 import com.korur.oba.apps.kazan.chat.repository.ChatVoiceParticipantRepository;
@@ -71,6 +73,8 @@ class ChatVoiceServiceImplUnitTest {
     private ChatChannelRepository chatChannelRepository;
     @Mock
     private ChatVoiceParticipantRepository chatVoiceParticipantRepository;
+    @Mock
+    private ApplicationEventPublisher applicationEventPublisher;
 
     private final LiveKitProperties properties = new LiveKitProperties();
     private final UUID organizationId = UUID.randomUUID();
@@ -89,7 +93,7 @@ class ChatVoiceServiceImplUnitTest {
         TransactionTemplate transactionTemplate = new TransactionTemplate(mock(PlatformTransactionManager.class));
         service = new ChatVoiceServiceImpl(chatChannelQueryService, chatValidator, tokenHelper, properties,
                 liveKitRoomClient, chatChannelRepository, chatVoiceParticipantRepository, transactionTemplate,
-                Clock.fixed(NOW, ZoneOffset.UTC), loggingService);
+                applicationEventPublisher, Clock.fixed(NOW, ZoneOffset.UTC), loggingService);
     }
 
     private ChatChannel voiceChannel() {
@@ -216,6 +220,8 @@ class ChatVoiceServiceImplUnitTest {
             verify(chatVoiceParticipantRepository).upsertParticipant(channel.getId(), organizationId, user.getId(),
                     "PA_1", NOW);
             verifyNoInteractions(liveKitRoomClient);
+            // Assert: the channel's readers hear of the join once it commits.
+            verify(applicationEventPublisher).publishEvent(new ChatVoiceChangedEvent(channel.getId()));
         }
 
         @Test
@@ -282,14 +288,32 @@ class ChatVoiceServiceImplUnitTest {
         @Test
         @DisplayName("Only the row of the session that left is removed, so a newer session of the user stays")
         void session_isRemovedBySid() {
-            // Arrange: a voice channel's room.
+            // Arrange: a voice channel's room with that session in it.
             ChatChannel channel = voiceChannel();
+            when(chatVoiceParticipantRepository.deleteByChannelIdAndParticipantSid(channel.getId(), "PA_old"))
+                    .thenReturn(1);
 
             // Act: LiveKit reports the leave of one session.
             service.recordLeft(roomOf(channel), "PA_old");
 
-            // Assert: the delete names the channel and that session only.
+            // Assert: the delete names the channel and that session only, and the readers hear of it.
             verify(chatVoiceParticipantRepository).deleteByChannelIdAndParticipantSid(channel.getId(), "PA_old");
+            verify(applicationEventPublisher).publishEvent(new ChatVoiceChangedEvent(channel.getId()));
+        }
+
+        @Test
+        @DisplayName("A leave of a session that is not recorded changes nothing the readers see")
+        void unknownSession_signalsNothing() {
+            // Arrange: no row has the session, as for an old tab already replaced.
+            ChatChannel channel = voiceChannel();
+            when(chatVoiceParticipantRepository.deleteByChannelIdAndParticipantSid(channel.getId(), "PA_gone"))
+                    .thenReturn(0);
+
+            // Act: LiveKit reports its leave.
+            service.recordLeft(roomOf(channel), "PA_gone");
+
+            // Assert: no change is published.
+            verifyNoInteractions(applicationEventPublisher);
         }
 
         @Test
@@ -310,14 +334,16 @@ class ChatVoiceServiceImplUnitTest {
         @Test
         @DisplayName("Every participant of the channel is removed")
         void finishedRoom_removesEveryone() {
-            // Arrange: a voice channel's room.
+            // Arrange: a voice channel's room with two participants.
             ChatChannel channel = voiceChannel();
+            when(chatVoiceParticipantRepository.deleteAllByChannelId(channel.getId())).thenReturn(2);
 
             // Act: LiveKit reports the room finished.
             service.clearRoom(roomOf(channel));
 
-            // Assert: the channel's rows are removed.
+            // Assert: the channel's rows are removed, and the readers hear of it.
             verify(chatVoiceParticipantRepository).deleteAllByChannelId(channel.getId());
+            verify(applicationEventPublisher).publishEvent(new ChatVoiceChangedEvent(channel.getId()));
         }
     }
 

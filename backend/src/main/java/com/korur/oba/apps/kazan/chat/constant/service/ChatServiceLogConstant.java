@@ -77,4 +77,6 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_VOICE_LEAVE_RECORDED = "Chat voice leave recorded: room={}, participantSid={}, removed={}";
     public static final String CHAT_VOICE_ROOM_CLEARING = "Chat voice room finished: room={}";
     public static final String CHAT_VOICE_ROOM_CLEARED = "Chat voice room cleared: room={}, removed={}";
+    public static final String CHAT_VOICE_PARTICIPANTS_LISTING = "Chat voice participants requested";
+    public static final String CHAT_VOICE_PARTICIPANTS_LISTED = "Chat voice participants listed: channels={}, participants={}";
 }
