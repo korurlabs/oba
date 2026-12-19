@@ -3,17 +3,29 @@
 import { useCallback, useEffect, useState } from "react";
 import { SIDEBAR_WIDTH } from "@oba/ui/sky/sidebar";
 
-/** Narrowest expanded sidebar: a root board name still shows about 68px of text. */
-export const SIDEBAR_WIDTH_MIN_PX = 224;
+/**
+ * Kazan draws its sidebar at this share of the shared sky size, so it stays a
+ * quiet frame around the board on every screen. Matches `--kazan-sidebar-scale`
+ * in app/globals.css, which scales the sidebar's text, icons and spacing.
+ */
+const SIDEBAR_SCALE = 0.92;
+/**
+ * Narrowest expanded sidebar (206px): 224px at Kazan's sidebar scale. Text and
+ * padding shrink by the same share, so a root board name still shows as many
+ * characters as it did at 224px.
+ */
+export const SIDEBAR_WIDTH_MIN_PX = Math.round(224 * SIDEBAR_SCALE);
 /** Widest sidebar a viewer can drag to. */
 export const SIDEBAR_WIDTH_MAX_PX = 320;
 /** Pixels in one rem: the sky theme keeps the browser's default root font size. */
 const PX_PER_REM = 16;
 /**
- * Width a viewer gets before choosing one: the shared sky sidebar width, so
- * Kazan opens as wide as Kaya and the other apps.
+ * Width a viewer gets before choosing one: the shared sky sidebar width at
+ * Kazan's sidebar scale (236px). A width the viewer dragged to is kept as stored.
  */
-export const SIDEBAR_WIDTH_DEFAULT_PX = Number.parseFloat(SIDEBAR_WIDTH) * PX_PER_REM;
+export const SIDEBAR_WIDTH_DEFAULT_PX = Math.round(
+  Number.parseFloat(SIDEBAR_WIDTH) * PX_PER_REM * SIDEBAR_SCALE
+);
 /** One arrow-key press on the resize handle changes the width by this much. */
 export const SIDEBAR_WIDTH_KEY_STEP_PX = 16;
 

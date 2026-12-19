@@ -17,16 +17,16 @@ afterEach(async () => {
 });
 
 describe("SidebarWidthProvider", () => {
-  test("starts at the shared 256 default when nothing is stored", async () => {
-    expect(await widthAfterRestore(null)).toBe("256");
+  test("starts at the scaled 236 default when nothing is stored", async () => {
+    expect(await widthAfterRestore(null)).toBe("236");
   });
 
   test("reads a stored width", async () => {
     expect(await widthAfterRestore("272")).toBe("272");
   });
 
-  test("clamps a stored width to 224 at the low end", async () => {
-    expect(await widthAfterRestore("100")).toBe("224");
+  test("clamps a stored width to 206 at the low end", async () => {
+    expect(await widthAfterRestore("100")).toBe("206");
   });
 
   test("clamps a stored width to 320 at the high end", async () => {
@@ -34,15 +34,15 @@ describe("SidebarWidthProvider", () => {
   });
 
   test("ignores a stored value that is not a number", async () => {
-    expect(await widthAfterRestore("wide")).toBe("256");
-    expect(await widthAfterRestore("")).toBe("256");
-    expect(await widthAfterRestore("   ")).toBe("256");
-    expect(await widthAfterRestore("NaN")).toBe("256");
+    expect(await widthAfterRestore("wide")).toBe("236");
+    expect(await widthAfterRestore("")).toBe("236");
+    expect(await widthAfterRestore("   ")).toBe("236");
+    expect(await widthAfterRestore("NaN")).toBe("236");
   });
 
   test("keeps the default and works when storage is blocked", async () => {
     storage.unavailable = true;
-    expect(await widthAfterRestore("272")).toBe("256");
+    expect(await widthAfterRestore("272")).toBe("236");
   });
 
   test("hands the width to the sidebar as --sidebar-width", async () => {
