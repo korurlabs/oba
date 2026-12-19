@@ -44,7 +44,7 @@ import com.korur.oba.shrine.identity.enums.UserPreferredLanguage;
 class DocumentEditorConfigHelperUnitTest {
 
     private static final Instant NOW = Instant.parse("2026-12-19T10:00:00Z");
-    private static final String BLOB_KEY = "3f2b8c1e-0d4a-4c55-9a51-6f1d2e3c4b5a";
+    private static final String BLOB_KEY = UUID.randomUUID().toString();
 
     private final UUID organizationId = UUID.randomUUID();
     private final EuroOfficeProperties properties = new EuroOfficeProperties();
