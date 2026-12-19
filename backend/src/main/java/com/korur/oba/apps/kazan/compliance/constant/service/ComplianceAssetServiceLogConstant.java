@@ -101,4 +101,11 @@ public final class ComplianceAssetServiceLogConstant {
 
     // Logged after the assets another domain asked for are read.
     public static final String ASSETS_FOR_LINKS_READ = "Assets for links read: organizationId={}, found={}";
+
+    // Logged when the suppliers an asset may name are listed for an organization.
+    public static final String SUPPLIER_CANDIDATES_LISTING = "Listing asset supplier candidates: organizationId={}";
+
+    // Logged after the suppliers an asset may name are listed.
+    public static final String SUPPLIER_CANDIDATES_LISTED = "Asset supplier candidates listed: organizationId={}, "
+            + "count={}";
 }

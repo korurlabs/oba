@@ -91,7 +91,7 @@ class OutreachQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new OutreachQueryServiceImpl(outreachRepository, new OutreachMapperImpl(),
-                new OutreachValidator(outreachRepository, loggingService), relationQueryService,
+                new OutreachValidator(outreachRepository, null, null, null, loggingService), relationQueryService,
                 contactQueryService, contactValidator, mailSenderQueryService, mailSenderValidator,
                 mailQueryService, loggingService, new SortResolver(new LoggingService()));
     }

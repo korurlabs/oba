@@ -50,6 +50,7 @@ import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetQueryService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetReviewValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.apps.otak.relation.service.RelationQueryService;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -101,7 +102,8 @@ class ComplianceAssetReviewServiceImplUnitTest {
     // A real validator over mocked repositories, so the version and owner checks run as in production.
     private final ComplianceAssetValidator assetValidator = new ComplianceAssetValidator(
             mock(ComplianceAssetRepository.class), mock(ComplianceRiskRepository.class),
-            new ComplianceAssetInventoryRule(), organizationMemberQueryService, mock(LoggingService.class));
+            new ComplianceAssetInventoryRule(), organizationMemberQueryService, mock(RelationQueryService.class),
+            mock(LoggingService.class));
 
     // Builds the answer.
     private final ComplianceAssetQueryService assetQueryService = mock(ComplianceAssetQueryService.class);

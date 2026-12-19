@@ -17,6 +17,7 @@ const ERROR_TEXT_KEYS: Partial<Record<string, string>> = {
   OTK_VAL_015: "errors.contactWithoutPhone",
   OTK_VAL_018: "errors.signatureNotUsable",
   OTK_VAL_019: "errors.signatureLanguageMismatch",
+  OTK_VAL_020: "errors.testRecipientNotInternal",
   DOC_NOT_001: "errors.signatureNotFound",
   STG_VAL_005: "errors.attachmentDuplicate",
   NTF_UPS_001: "errors.sendFailed",

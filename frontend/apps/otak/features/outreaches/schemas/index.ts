@@ -25,15 +25,6 @@ export const OutreachStatusSchema = z.enum(["DRAFT", "SENT", "FAILED"]);
 export type OutreachStatus = z.infer<typeof OutreachStatusSchema>;
 export const OutreachStatus = OutreachStatusSchema.enum;
 
-/**
- * Whether an outreach reached a relation for business (REAL) or only tried a
- * template, a signature or the send path (TEST). A label: it can change in
- * every status and changes nothing else.
- */
-export const OutreachPurposeSchema = z.enum(["REAL", "TEST"]);
-export type OutreachPurpose = z.infer<typeof OutreachPurposeSchema>;
-export const OutreachPurpose = OutreachPurposeSchema.enum;
-
 // ── Constants ───────────────────────────────────────────────────────
 
 /** The limits the server validates; the forms check the same ones first. */
@@ -45,6 +36,8 @@ export const OUTREACH_LIMITS = {
   bodyMax: 10000,
   /** The server refuses attachments that together are larger than this when sending. */
   attachmentsMaxBytes: 3 * 1024 * 1024,
+  /** The longest recipient of a test send, as a mail address. */
+  recipientMax: 254,
 } as const;
 
 /** Rows per page of an outreach list. */
@@ -82,8 +75,6 @@ export const outreachRequestSchema = z.object({
    * the mail's language; null for none and always for WHATSAPP and CALL.
    */
   signatureTemplateId: z.string().nullable(),
-  /** Always sent; the server stores REAL when it is missing. */
-  purpose: OutreachPurposeSchema,
 });
 
 /**
@@ -105,9 +96,15 @@ export const outreachSendRequestSchema = z.object({
   mailSenderId: z.string(),
 });
 
-/** Marks the outreach as real or test; allowed in every status. */
-export const outreachPurposeRequestSchema = z.object({
-  purpose: OutreachPurposeSchema,
+/**
+ * Sends the outreach's current mail as a test to an internal address: one of
+ * an active member of the organization or of one of its mail senders, which
+ * the server checks (`OTK_VAL_020`). The address is trimmed, as the server
+ * trims it.
+ */
+export const outreachTestSendRequestSchema = z.object({
+  mailSenderId: z.uuid(),
+  recipient: z.string().trim().pipe(z.email().max(OUTREACH_LIMITS.recipientMax)),
 });
 
 /**
@@ -123,7 +120,6 @@ export const outreachQueryRequestSchema = z.object({
   search: z.string().max(OUTREACH_LIMITS.searchMax).optional(),
   channel: OutreachTypeSchema.optional(),
   mailSenderId: z.string().optional(),
-  purpose: OutreachPurposeSchema.optional(),
   page: z.number().int().min(1),
   amount: z.number().int().min(1).max(50),
 });
@@ -203,7 +199,6 @@ export const outreachListItemSchema = z.object({
   title: z.string(),
   type: OutreachTypeSchema,
   status: OutreachStatusSchema,
-  purpose: OutreachPurposeSchema,
   relationId: z.string(),
   campaignId: z.string().nullable(),
   contact: outreachContactSchema.nullable(),
@@ -236,13 +231,30 @@ export const outreachDetailSchema = outreachListItemSchema.extend({
   mail: outreachMailSchema.nullable(),
 });
 
+/**
+ * A test of an outreach's mail: a snapshot of the subject, the plain-text
+ * body and the attachment names as they went out. The sender's address stays
+ * after the sender is deleted, when `mailSenderId` turns null.
+ */
+export const outreachTestSendSchema = z.object({
+  id: z.string(),
+  outreachId: z.string(),
+  sentTo: z.string(),
+  sentAt: instantSchema,
+  mailSenderId: z.string().nullable(),
+  mailSenderAddress: z.string().nullable(),
+  subject: z.string(),
+  body: z.string(),
+  attachmentNames: z.array(z.string()),
+});
+
 // ── Inferred Types ──────────────────────────────────────────────────
 
 export type OutreachMailRequest = z.infer<typeof outreachMailRequestSchema>;
 export type OutreachRequest = z.infer<typeof outreachRequestSchema>;
 export type OutreachUpdateRequest = z.infer<typeof outreachUpdateRequestSchema>;
 export type OutreachSendRequest = z.infer<typeof outreachSendRequestSchema>;
-export type OutreachPurposeRequest = z.infer<typeof outreachPurposeRequestSchema>;
+export type OutreachTestSendRequest = z.infer<typeof outreachTestSendRequestSchema>;
 export type OutreachQueryRequest = z.infer<typeof outreachQueryRequestSchema>;
 export type OutreachMailFormValues = z.infer<ReturnType<typeof createOutreachMailFormSchema>>;
 export type OutreachFormValues = z.infer<ReturnType<typeof createOutreachFormSchema>>;
@@ -250,6 +262,7 @@ export type OutreachContact = z.infer<typeof outreachContactSchema>;
 export type OutreachListItem = z.infer<typeof outreachListItemSchema>;
 export type OutreachMail = z.infer<typeof outreachMailSchema>;
 export type OutreachDetail = z.infer<typeof outreachDetailSchema>;
+export type OutreachTestSend = z.infer<typeof outreachTestSendSchema>;
 
 /** The list envelope, with the API's own paging block. */
 export type OutreachListApiResponse = Omit<ApiResponse<OutreachListItem[]>, "pagination"> & {

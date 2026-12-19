@@ -108,6 +108,16 @@ public class ComplianceAssetQueryRequest extends QueryRequest {
             example = "0e1f2a3b-4c5d-4e6f-9a7b-8c9d0e1f2a3b")
     private UUID ownerId;
 
+    // Keeps the assets one Otak supplier provides, so a supplier review lists what depends on it; null means any.
+    @Schema(description = "Keep the assets this Otak supplier provides (relation id, exact)", nullable = true,
+            example = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f")
+    private UUID supplierId;
+
+    // true keeps the assets that name a supplier, false the ones that name none, so the gaps can be listed.
+    @Schema(description = "true keeps the assets that name a supplier, false the assets that name none; absent "
+            + "keeps every asset", nullable = true, example = "false")
+    private Boolean hasSupplier;
+
     // Keeps the LINKED finds that are part of this asset; null means no part-of filter.
     @Schema(description = "Filter by the asset the finds are part of (exact)", nullable = true,
             example = "7e8f9a0b-1c2d-4e3f-8a4b-5c6d7e8f9a0b")
