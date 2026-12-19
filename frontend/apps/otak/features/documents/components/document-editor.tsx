@@ -42,9 +42,9 @@ export function editorScriptUrl(documentServerUrl: string): string {
 }
 
 /**
- * A document open in the office editor, full height below its title and a
- * link back to its page. The signed config comes from the server for every
- * visit; the editor's script is loaded from the editor server and starts the
+ * A document open in the office editor, filling the shell edge to edge below
+ * its title and a link back to its page. The signed config comes from the
+ * server for every visit; the editor's script is loaded from the editor server and starts the
  * editor in the frame it draws. Any failure (the config refused, the script
  * not loaded, the editor reporting an error) replaces the editor with an
  * error and "Reload page": a full page load passes through the Access login
@@ -71,22 +71,17 @@ export function DocumentEditor({
   useEffect(() => {
     // A failed editor is destroyed by this effect's cleanup before the error replaces its frame.
     if (!docsApi || !editorData || editorFailed) return;
-    let instance: DocsEditorInstance;
-    try {
-      instance = new docsApi.DocEditor(containerId, {
-        ...editorData.config,
-        events: {
-          onError: (event: unknown) => {
-            console.error("[document-editor] the editor reported an error:", event);
-            setEditorFailed(true);
-          },
+    // The constructor throws only when the page itself is broken (no container,
+    // a malformed config); that error reaches the route's error boundary.
+    const instance = new docsApi.DocEditor(containerId, {
+      ...editorData.config,
+      events: {
+        onError: (event: unknown) => {
+          console.error("[document-editor] the editor reported an error:", event);
+          setEditorFailed(true);
         },
-      });
-    } catch (error) {
-      console.error("[document-editor] the editor could not start:", error);
-      setEditorFailed(true);
-      return;
-    }
+      },
+    });
     return () => {
       instance.destroyEditor();
     };
@@ -114,8 +109,8 @@ export function DocumentEditor({
       : null;
 
   return (
-    <div className="flex h-[calc(100svh-6.5rem)] flex-col gap-4 lg:h-[calc(100svh-8.5rem)]">
-      <div className="flex min-w-0 items-center gap-3">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex min-w-0 items-center gap-3 border-b px-2 py-1.5">
         <Button asChild variant="ghost" size="sm">
           <Link href={`/documents/${documentId}`}>
             <ArrowLeft aria-hidden="true" />
@@ -143,18 +138,20 @@ export function DocumentEditor({
         />
       )}
       {errorText !== null ? (
-        <EmptyState
-          title={t("editor.errorTitle")}
-          description={errorText}
-          action={
-            <Button variant="outline" onClick={() => window.location.reload()}>
-              <RotateCw aria-hidden="true" />
-              {t("editor.reload")}
-            </Button>
-          }
-        />
+        <div className="p-4">
+          <EmptyState
+            title={t("editor.errorTitle")}
+            description={errorText}
+            action={
+              <Button variant="outline" onClick={() => window.location.reload()}>
+                <RotateCw aria-hidden="true" />
+                {t("editor.reload")}
+              </Button>
+            }
+          />
+        </div>
       ) : (
-        <div className="relative min-h-0 flex-1 overflow-hidden rounded-md border">
+        <div className="relative min-h-0 flex-1 overflow-hidden">
           {docsApi === null && (
             <div className="absolute inset-0 p-4">
               <TableLoading label={t("editor.loading")} />

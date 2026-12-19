@@ -1,3 +1,4 @@
+import process from "node:process";
 import createNextConfig from "@oba/shared/next.config.mjs";
 import createNextIntlPlugin from "next-intl/plugin";
 
