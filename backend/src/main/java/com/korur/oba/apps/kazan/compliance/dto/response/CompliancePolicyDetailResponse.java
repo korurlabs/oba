@@ -32,7 +32,7 @@ import java.util.UUID;
  * @param key the policy key, such as KPOL-07
  * @param number the number the key is built from
  * @param title the policy title
- * @param ownerRole the role accountable for the policy
+ * @param ownerId the user id of the member accountable for the policy
  * @param body the policy text in Markdown
  * @param controls the controls the policy backs, by control number
  * @param controlIds the IDs of those controls, sorted, never null
@@ -65,9 +65,10 @@ public record CompliancePolicyDetailResponse(
         @Schema(description = "Title", example = "Information security policy")
         String title,
 
-        // The role accountable for the policy.
-        @Schema(description = "Owner, a role rather than a person", example = "CISO")
-        String ownerRole,
+        // The user id of the member accountable for the policy; kept when that member left.
+        @Schema(description = "User id of the owner, a member of the organization",
+                example = "0e1f2a3b-4c5d-4e6f-9a7b-8c9d0e1f2a3b")
+        UUID ownerId,
 
         // The policy text in Markdown.
         @Schema(description = "Policy text, Markdown",

@@ -13,4 +13,6 @@ export const OUTREACH_KEYS = {
     [...OUTREACH_KEYS.lists(organizationId), params] as const,
   detail: (organizationId: string, outreachId: string) =>
     [...OUTREACH_KEYS.all(organizationId), "detail", outreachId] as const,
+  testSends: (organizationId: string, outreachId: string) =>
+    [...OUTREACH_KEYS.all(organizationId), "testSends", outreachId] as const,
 };

@@ -1,4 +1,4 @@
-import type { DocumentQueryRequest } from "../schemas";
+import type { DocumentEditorMode, DocumentQueryRequest } from "../schemas";
 
 /**
  * Query keys of the documents and the legal entities that issue them. Every
@@ -13,6 +13,17 @@ export const DOCUMENT_KEYS = {
     [...DOCUMENT_KEYS.lists(organizationId), params] as const,
   detail: (organizationId: string, documentId: string) =>
     [...DOCUMENT_KEYS.all(organizationId), "detail", documentId] as const,
+};
+
+/**
+ * The signed config of a document open in the office editor. It has its own
+ * root, outside `DOCUMENT_KEYS.all`, because a refetch hands the editor a new
+ * config and restarts it mid-session: a change to the document list (an
+ * upload, a move) must never reach an open editor.
+ */
+export const DOCUMENT_EDITOR_KEYS = {
+  editor: (organizationId: string, documentId: string, mode: DocumentEditorMode) =>
+    ["document-editor", organizationId, documentId, mode] as const,
 };
 
 export const LEGAL_ENTITY_KEYS = {

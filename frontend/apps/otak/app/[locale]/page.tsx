@@ -13,7 +13,7 @@ import { accountOnboardingUrl, appUrl } from "@oba/shared/constants/apps";
 export const dynamic = "force-dynamic";
 
 /** Where a signed-in member lands when no deep link was asked for. */
-const HOME_PATH = "/battlefield";
+const HOME_PATH = "/relations";
 
 /**
  * A failed sign-in renders this route as the "Signing in failed" screen, so
@@ -29,7 +29,7 @@ export async function generateMetadata({
     const t = await getTranslations("errors.signInFailed");
     return { title: t("title") };
   }
-  const t = await getTranslations("relations.battlefield");
+  const t = await getTranslations("relations");
   return { title: t("title") };
 }
 
@@ -78,7 +78,7 @@ async function SignInFailed({ error, signInUrl }: { error: string; signInUrl: st
  * - auth error or no session -> /api/auth/login (keeps callbackUrl)
  * - onboarding required -> account onboarding (keeps callbackUrl)
  * - active with a callbackUrl -> callbackUrl
- * - active -> the lead battlefield
+ * - active -> the relations list
  */
 export default async function GatewayPage({
   params,

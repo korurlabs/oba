@@ -6,11 +6,14 @@ import type { DocumentTemplateFiles } from "@/features/document-templates/schema
 import type {
   DocumentCreateRequest,
   DocumentDetail,
+  DocumentEditor,
+  DocumentEditorMode,
   DocumentListApiResponse,
   DocumentQueryRequest,
   DocumentUpdateRequest,
   LegalEntityListItem,
 } from "../schemas";
+import { documentEditorSchema } from "../schemas";
 
 /**
  * One page of the organization's documents, last changed first. Needs Otak
@@ -92,6 +95,21 @@ export async function uploadDocumentFile(
 /** Removes the document and its files; the snapshots on mails stay. */
 export async function deleteDocument(documentId: string): Promise<void> {
   await api.delete(API_ROUTES.documents.detail(documentId));
+}
+
+/**
+ * The signed config that opens a document in the office editor. EDIT needs
+ * write access to the library, VIEW read access. A file the editor cannot
+ * open (HTML, not docx or xlsx, over 100 MiB, nothing stored) answers 422
+ * `DOC_VAL_008`; an editor the server has no address or secret for, 409
+ * `DOC_STA_005`; a document of another organization, 404 `DOC_NOT_002`. The
+ * answer is parsed, as its URL becomes the source of a script.
+ */
+export async function getDocumentEditor(documentId: string, mode: DocumentEditorMode) {
+  const res = await api.get<ApiResponse<DocumentEditor>>(API_ROUTES.documents.editor(documentId), {
+    params: { mode },
+  });
+  return { ...res.data, data: documentEditorSchema.parse(res.data.data) };
 }
 
 /** Every legal entity of the organization, by short name; unpaged. */

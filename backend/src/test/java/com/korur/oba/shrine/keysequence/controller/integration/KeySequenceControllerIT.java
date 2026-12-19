@@ -262,7 +262,7 @@ class KeySequenceControllerIT extends AbstractTenantIT {
 
         // Act
         ResultActions create = mockMvc.perform(in(tenant, post(POLICIES), jwtOf(tenant.admin().getUser()),
-                "{\"title\":\"Access policy\",\"ownerRole\":\"CISO\","
+                "{\"title\":\"Access policy\",\"ownerId\":\"" + tenant.admin().getUser().getId() + "\","
                         + "\"body\":\"## Purpose\\n\\nProtect information.\",\"controlIds\":[]}"));
 
         // Assert

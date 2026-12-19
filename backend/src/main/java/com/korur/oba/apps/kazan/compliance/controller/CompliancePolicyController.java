@@ -105,8 +105,8 @@ public class CompliancePolicyController {
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "List policies", description = "Every policy of the organization without its text, by "
             + "key unless sortBy says otherwise. Optional filters, combined: search matches the key or the title, "
-            + "partial and case ignored; key keeps the one policy with exactly that key, case ignored; ownerRole, "
-            + "exact and case ignored; controlId keeps the policies linked to that control")
+            + "partial and case ignored; key keeps the one policy with exactly that key, case ignored; controlId "
+            + "keeps the policies linked to that control")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
@@ -201,8 +201,9 @@ public class CompliancePolicyController {
             @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
                     + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
-            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), or a control of no "
-                    + "or another organization (KAZ_VAL_076, error values name the IDs)"),
+            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), a control of no "
+                    + "or another organization (KAZ_VAL_076, error values name the IDs), or an owner who is no "
+                    + "active member (KAZ_VAL_111)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<CompliancePolicyDetailResponse>> createPolicy(
@@ -257,7 +258,8 @@ public class CompliancePolicyController {
             @ApiResponse(responseCode = "409", description = "The policy changed since the client read it "
                     + "(KAZ_STA_035, error values carry the stored version)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as no version "
-                    + "or no control list, or a control of no or another organization (KAZ_VAL_076)"),
+                    + "or no control list, a control of no or another organization (KAZ_VAL_076), or an owner who "
+                    + "is no active member (KAZ_VAL_111)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<CompliancePolicyDetailResponse>> updatePolicy(
