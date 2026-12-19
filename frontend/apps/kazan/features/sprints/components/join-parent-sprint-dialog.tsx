@@ -11,7 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@oba/ui/sky/dialog";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { Label } from "@/components/ui/label";
 import { SelectFieldStandalone } from "@oba/shared/features/form/components";
 import type { SelectOption } from "@oba/shared/features/form/components";

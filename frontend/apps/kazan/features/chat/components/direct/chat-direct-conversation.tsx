@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { AlertCircle, Info, Loader2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { EmptyState } from "@oba/ui/sky/page-states";
 import { UserAvatar, UserAvatarStack } from "@/components/ui/user-avatar";
 import { ChatReadableChannelProvider } from "../../hooks/use-chat-channels";

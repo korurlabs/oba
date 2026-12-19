@@ -5,7 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import { ArrowLeft } from "lucide-react";
 import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { EmptyState } from "@oba/ui/sky/page-states";
 import { Form } from "@/components/ui/form";
 import { TextField } from "@/components/ui/form-fields";

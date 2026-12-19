@@ -36,7 +36,7 @@ import type { TicketPickerUser } from "../hooks/use-ticket-form";
 import type { SelectOption } from "@oba/shared/features/form/components";
 import type { BoardListWithChildrenResponse } from "@/features/boards/schemas";
 import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { TextField, SelectField, DateField } from "@/components/ui/form-fields";

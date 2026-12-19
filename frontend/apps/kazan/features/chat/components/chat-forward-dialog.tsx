@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Forward, Hash, Loader2, Lock, MessageCircle, Search, Users } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@oba/ui/sky/dialog";
 import { Input } from "@/components/ui/input";

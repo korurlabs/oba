@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { Pencil } from "lucide-react";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { cn } from "@/lib/utils";
 import { isOrganizationAdmin } from "@/features/updates/lib/organization-admin";
 import { useRisksOfRequirement } from "../../hooks/use-risks";

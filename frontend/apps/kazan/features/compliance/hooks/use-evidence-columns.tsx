@@ -6,7 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { Pencil, Trash2 } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { formatDateOnly } from "@oba/shared/lib/date-only";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { cn } from "@/lib/utils";
 import { ItemKeyLink, ItemTitleLink } from "../components/detail/item-link";
 import { controlHref, evidenceHref } from "../lib/compliance-routes";

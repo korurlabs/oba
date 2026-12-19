@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { Pencil, Trash2, UserPlus } from "lucide-react";
 import { useMemo, useState } from "react";

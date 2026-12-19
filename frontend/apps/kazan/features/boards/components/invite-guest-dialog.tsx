@@ -10,7 +10,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@oba/ui/sky/dialog";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {

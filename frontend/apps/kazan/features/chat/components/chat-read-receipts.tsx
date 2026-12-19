@@ -11,7 +11,7 @@ import {
   ContextMenuSubTrigger,
 } from "@oba/ui/components/context-menu";
 import { cn } from "@oba/ui/lib/utils";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import {
   DropdownMenuLabel,
   DropdownMenuSeparator,

@@ -28,7 +28,7 @@ import { useTranslations } from "next-intl";
 import { ArrowRightLeft, Flag, MessageSquarePlus, Trash2, X } from "lucide-react";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { cn } from "@oba/ui/lib/utils";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@oba/ui/sky/button";
 import {
   AlertDialog,
   AlertDialogAction,

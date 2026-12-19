@@ -6,7 +6,7 @@ import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { EmptyState } from "@oba/ui/sky/page-states";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { Skeleton } from "@/components/ui/skeleton";

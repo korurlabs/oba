@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { formatDateOnly } from "@oba/shared/lib/date-only";
 import { Link, usePathname, useRouter } from "@oba/shared/libs/i18n/navigation";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import {
   DropdownMenu,
   DropdownMenuContent,

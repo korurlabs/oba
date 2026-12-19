@@ -8,7 +8,7 @@ import {
 } from "@/components/ui/form-fields/form-field-wrapper";
 import { FieldValues, Control, Path } from "react-hook-form";
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { cn } from "@/lib/utils";
 import { EyeIcon, EyeOffIcon } from "lucide-react";
 

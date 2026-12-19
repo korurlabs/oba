@@ -44,7 +44,7 @@ import {
 } from "@oba/ui/components/context-menu";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@oba/ui/components/sheet";
 import { cn } from "@oba/ui/lib/utils";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import {
   DropdownMenu,
   DropdownMenuContent,

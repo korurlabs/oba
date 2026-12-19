@@ -14,7 +14,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@oba/ui/sky/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { InfoTip } from "@oba/ui/sky/info-tip";
 import { Skeleton } from "@/components/ui/skeleton";

@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { Pencil, Trash2 } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { cn } from "@/lib/utils";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { formatMemberPositions } from "@oba/shared/features/organizations/lib/member-positions";

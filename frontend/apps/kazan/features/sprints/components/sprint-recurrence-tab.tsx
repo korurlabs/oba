@@ -21,7 +21,7 @@ import { useFormContext } from "react-hook-form";
 import { AlertCircle, Globe, Info, Loader2 } from "lucide-react";
 import { ObaForm } from "@oba/shared/features/form";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { Badge } from "@oba/ui/sky/badge";
 import { DialogFooter } from "@oba/ui/sky/dialog";
 import { InlineAlert } from "@/components/ui/inline-alert";

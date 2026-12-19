@@ -35,7 +35,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@oba/ui/sky/tabs";
 import { TextField, TextareaField, DateField } from "@/components/ui/form-fields";
 import { SelectFieldStandalone } from "@oba/shared/features/form/components";
 import { FormGrid, ObaForm } from "@oba/shared/features/form";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { EmptyState } from "@oba/ui/sky/page-states";
 import { Loader2, Settings, Workflow, Plus, X, Repeat, Globe } from "lucide-react";
 import { Badge } from "@oba/ui/sky/badge";

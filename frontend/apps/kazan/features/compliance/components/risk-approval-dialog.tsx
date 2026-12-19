@@ -13,7 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@oba/ui/sky/dialog";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { TextField, TextareaField } from "@oba/shared/features/form";
 import { RISK_KEYS } from "../hooks/query-keys";
 import { useApproveRisk, useRiskDetail } from "../hooks/use-risks";

@@ -6,7 +6,7 @@ import { BookOpen, Plus, X } from "lucide-react";
 import { SenseySearchInput } from "@oba/shared/components/sensey-search-input";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { useRouter } from "@oba/shared/libs/i18n/navigation";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { ComplianceLoadError } from "@/features/compliance/components/compliance-load-error";
 import { useRunbooks } from "../hooks/use-runbooks";

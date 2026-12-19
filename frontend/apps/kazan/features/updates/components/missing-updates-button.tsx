@@ -10,7 +10,7 @@ import { AlertCircle, Loader2, UserX } from "lucide-react";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import type { UserOrganization } from "@oba/shared/features/users/schema";
 import { Badge } from "@oba/ui/sky/badge";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";

@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { AlertCircle, Archive, Loader2, Lock, MessagesSquare, type LucideIcon } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
 import { badgeVariants } from "@oba/ui/sky/badge";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@oba/ui/sky/tabs";
 import { UserAvatarStack, type UserAvatarUser } from "@/components/ui/user-avatar";

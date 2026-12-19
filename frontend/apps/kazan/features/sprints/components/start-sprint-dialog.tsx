@@ -14,7 +14,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Loader2 } from "lucide-react";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@oba/ui/sky/dialog";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import type { SprintStartPreviewResponse } from "../schemas";
 import { SprintTakeoverNotice } from "./sprint-takeover-notice";
 

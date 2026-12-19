@@ -7,7 +7,7 @@ import { AttachmentSection, StorageEntityType } from "@oba/shared/features/attac
 import { formatDateOnly, todayDateOnly } from "@oba/shared/lib/date-only";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { cn } from "@/lib/utils";
 import { isOrganizationAdmin } from "@/features/updates/lib/organization-admin";
 import { useEvidenceByKey } from "../../hooks/use-evidence";

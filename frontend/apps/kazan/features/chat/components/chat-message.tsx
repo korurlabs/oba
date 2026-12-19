@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { AlertCircle, Forward, Loader2, MessageSquareOff, RotateCcw, Trash2 } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
 import { AgentBadge } from "@/components/shared/agent-badge";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { getDisplayName, type UserAvatarUser } from "@/components/ui/user-avatar";
 import { PullRequestShareContent } from "@/features/pull-requests/components/pull-request-message-card";
 import { UpdateMessageContent } from "@/features/updates/components/update-message-card";

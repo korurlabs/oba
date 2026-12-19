@@ -8,7 +8,7 @@ import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { formatMemberPositions } from "@oba/shared/features/organizations/lib/member-positions";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { Link } from "@oba/shared/libs/i18n/navigation";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { isOrganizationAdmin } from "@/features/updates/lib/organization-admin";
 import { useAssetByKey, useAssetDetail, useAssetParts } from "../../hooks/use-assets";
 import { useReviewAssets } from "../../hooks/use-discovery";

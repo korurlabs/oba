@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { AlertCircle, Loader2, MessageCircle, Pin, PinOff, Search, SquarePen } from "lucide-react";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { cn } from "@oba/ui/lib/utils";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { Input } from "@/components/ui/input";
 import { UserAvatar, UserAvatarStack } from "@/components/ui/user-avatar";
 import { useDebounce } from "@oba/shared/hooks/use-debounce";

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { AlertCircle, Loader2, Pin } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";
 import { useChatOpenChannelId } from "../hooks/use-chat-channels";
 import { useChatPins } from "../hooks/use-chat-messages";

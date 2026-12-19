@@ -6,7 +6,7 @@ import { CalendarIcon, X } from "lucide-react";
 import type { Locale } from "date-fns";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { Label } from "@/components/ui/label";
 import { Calendar } from "@/components/ui/calendar";
 import { cn } from "@/lib/utils";

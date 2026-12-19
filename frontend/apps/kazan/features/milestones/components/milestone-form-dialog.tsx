@@ -19,7 +19,7 @@ import {
   SelectField,
   type SelectOption,
 } from "@oba/shared/features/form/components";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { ColorPicker } from "@/components/shared/color-picker";
 import { useCachedBoard } from "@/features/boards/hooks/use-boards";
 import { BOARD_COLOR_OPTIONS, HEX_COLOR_PATTERN } from "@/features/boards/lib/board-colors";

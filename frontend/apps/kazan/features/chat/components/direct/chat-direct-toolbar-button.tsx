@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { MessageCircle } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { useChatDirectUnread } from "../../hooks/use-chat-direct";
 import { useChatOrganizationId } from "../../hooks/use-chat-messages";
 import { chatDirectPanel, useChatDirectPanel } from "../../lib/chat-direct-panel";

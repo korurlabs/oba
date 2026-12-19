@@ -8,7 +8,7 @@ import {
   type RowSelectionState,
 } from "@oba/shared/components/sensey-table";
 import { SenseySearchInput } from "@oba/shared/components/sensey-search-input";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { ViewOptionsPopover } from "@/features/tickets/components/view-options-popover";
 import type { TicketListResponse } from "@/features/tickets/schemas";
 import { useSearchPathFilter } from "@/features/tickets/lib/search-match";

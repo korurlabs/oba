@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import type { VisibilityState } from "@tanstack/react-table";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { ViewToggle } from "@/components/layout/view-toggle";
 import { BoardBarControls } from "@/components/layout/board-bar-slot";
 import { Sparkles } from "lucide-react";

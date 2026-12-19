@@ -32,7 +32,7 @@ import {
 import { isApiError } from "@oba/shared/api/axios";
 import { Sheet, SheetContent, SheetTitle } from "@oba/ui/components/sheet";
 import { useIsMobile } from "@oba/ui/hooks/use-mobile";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import {
   DropdownMenu,
   DropdownMenuContent,

@@ -20,7 +20,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@oba/ui/sky/dropdown-menu";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { ChevronDown, Check, Plus, CheckCircle, Clock, Pencil, Trash2 } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
 import { formatSprintDateRange } from "@/features/sprints/lib/sprint-dates";

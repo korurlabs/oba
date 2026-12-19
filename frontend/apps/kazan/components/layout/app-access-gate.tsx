@@ -7,7 +7,7 @@ import { OrganizationSelector } from "@oba/shared/components/app-header/organiza
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
 import { GrantedApp } from "@oba/shared/features/users/schema";
 import { usePathname, useRouter } from "@oba/shared/libs/i18n/navigation";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { isKazanShut, useKazanAccess } from "./use-kazan-access";
 
 /**

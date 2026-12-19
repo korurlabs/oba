@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { AlertCircle, Loader2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import type { UpdatePreviewResponse } from "../schemas";
 import { UpdateCardBody } from "./update-card-body";
 

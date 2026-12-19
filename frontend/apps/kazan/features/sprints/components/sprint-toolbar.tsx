@@ -14,7 +14,7 @@ import { SprintContext } from "./sprint-context";
 import { SprintStatus } from "../schemas";
 import type { SprintPageState } from "../hooks/use-sprint-page";
 import { AddTicketButton } from "@/components/ui/add-ticket-button";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { useBoardRoleContext } from "@/features/boards/providers/board-role-provider";
 
 interface SprintToolbarProps {

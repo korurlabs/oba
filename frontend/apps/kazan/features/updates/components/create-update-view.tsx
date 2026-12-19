@@ -14,7 +14,7 @@ import { toast } from "sonner";
 import { AlertCircle, ArrowLeft, Loader2, Lock } from "lucide-react";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { Form } from "@/components/ui/form";
 import { TextareaField } from "@/components/ui/form-fields";
 import { InlineAlert } from "@/components/ui/inline-alert";

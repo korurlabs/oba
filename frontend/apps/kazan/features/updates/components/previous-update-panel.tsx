@@ -10,7 +10,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@oba/ui/components/collapsible";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import type { TicketListResponse } from "@/features/tickets/schemas";
 import { useUpdateSeedTickets } from "../hooks/use-update-seed-tickets";

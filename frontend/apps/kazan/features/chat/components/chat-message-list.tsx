@@ -18,7 +18,7 @@ import { toast } from "sonner";
 import { AlertCircle, Loader2, X } from "lucide-react";
 import { isApiError } from "@oba/shared/api/axios";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { EmptyState } from "@oba/ui/sky/page-states";
 import type { UserAvatarUser } from "@/components/ui/user-avatar";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
