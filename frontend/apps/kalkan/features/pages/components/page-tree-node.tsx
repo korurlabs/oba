@@ -177,14 +177,15 @@ export function PageTreeNode({
             isActive={isActive}
             tooltip={label}
             className={cn(
-              "h-auto min-h-9 gap-3 px-3 py-2",
+              // The icon-only menu keeps its square buttons.
+              "h-auto min-h-9 gap-3 px-3 py-2 group-data-[collapsible=icon]:min-h-0",
               WRAP_LABEL_CLASS,
               actionCount === 1 && "group-has-data-[sidebar=menu-action]/menu-item:pr-8",
               actionCount === 2 && "group-has-data-[sidebar=menu-action]/menu-item:pr-14"
             )}
           >
             <Link href={href}>
-              <section.icon className="shrink-0" />
+              <section.icon className="mt-0.5 shrink-0 self-start group-data-[collapsible=icon]:mt-0 group-data-[collapsible=icon]:self-center" />
               <span>{label}</span>
             </Link>
           </SidebarMenuButton>
