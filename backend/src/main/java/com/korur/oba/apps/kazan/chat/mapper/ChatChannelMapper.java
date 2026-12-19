@@ -29,10 +29,10 @@ import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
 public interface ChatChannelMapper {
 
     /**
-     * Maps a create request to a new text channel without organization,
-     * creator and slug. The type keeps its entity default, TEXT. The slug is
-     * left for the channel service, which derives it from the name and the
-     * slugs already taken in the organization.
+     * Maps a create request to a new channel without organization, creator,
+     * type and slug. The channel service sets the type, because a request
+     * without one creates a text channel. It also derives the slug from the
+     * name and the slugs already taken in the organization.
      *
      * @param request the create request
      * @return the new channel

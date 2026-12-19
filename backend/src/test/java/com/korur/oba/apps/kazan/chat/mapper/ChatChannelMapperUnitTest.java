@@ -27,7 +27,7 @@ class ChatChannelMapperUnitTest {
     void toEntity_createRequest_trimsTheNameAndKeepsTheTextType() {
         // Arrange
         ChatChannelCreateRequest request = new ChatChannelCreateRequest("  release  ", ChatChannelVisibility.PRIVATE,
-                ChatChannelPurpose.GENERAL, List.of(UUID.randomUUID()));
+                ChatChannelPurpose.GENERAL, List.of(UUID.randomUUID()), null);
 
         // Act
         ChatChannel channel = mapper.toEntity(request);

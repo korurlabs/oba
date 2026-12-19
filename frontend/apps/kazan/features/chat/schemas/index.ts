@@ -185,8 +185,11 @@ export function parseChatTokens(content: string): ChatTokens {
 
 // ── Enum Schemas ────────────────────────────────────────────────────
 
-/** How a channel works; set at creation and never changed. */
-export const ChatChannelTypeSchema = z.enum(["TEXT"]);
+/**
+ * How a channel works; set at creation and never changed. `TEXT` holds messages;
+ * `VOICE` is a call room and holds no messages.
+ */
+export const ChatChannelTypeSchema = z.enum(["TEXT", "VOICE"]);
 export type ChatChannelType = z.infer<typeof ChatChannelTypeSchema>;
 export const ChatChannelType = ChatChannelTypeSchema.enum;
 

@@ -93,6 +93,7 @@ public class ChatThreadServiceImpl implements ChatThreadService {
                 root.getChannelId());
         // Direct messages and group chats have no threads; quote replies answer there.
         chatValidator.ensureNotDirect(channel.getVisibility(), channel.getId());
+        chatValidator.ensureTextChannel(channel);
         chatValidator.ensureNotSystemMessage(root);
         chatValidator.ensureThreadRoot(root);
         chatValidator.ensureNoThreadOn(root.getId());

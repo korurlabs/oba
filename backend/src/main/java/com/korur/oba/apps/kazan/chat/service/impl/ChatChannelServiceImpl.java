@@ -33,6 +33,7 @@ import com.korur.oba.apps.kazan.chat.dto.request.ChatChannelUpdateRequest;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatChannelResponse;
 import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelPurpose;
+import com.korur.oba.apps.kazan.chat.enums.ChatChannelType;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelVisibility;
 import com.korur.oba.apps.kazan.chat.event.ChatChannelChangedEvent;
 import com.korur.oba.apps.kazan.chat.mapper.ChatChannelMapper;
@@ -102,6 +103,8 @@ public class ChatChannelServiceImpl implements ChatChannelService {
     @Transactional
     public ChatChannelResponse createChannel(User user, UUID organizationId, ChatChannelCreateRequest request) {
         chatValidator.ensureNotDirect(request.visibility(), null);
+        ChatChannelType type = selectChannelType(request.type());
+        chatValidator.ensureVoiceChannelGeneral(null, type, request.purpose());
         chatValidator.ensureAutoPostChannelPublic(null, request.visibility(), request.purpose());
         chatValidator.ensureChannelMembersExpected(null, request.visibility(), request.memberIds());
         ensureMembersActive(organizationId, request.memberIds());
@@ -110,6 +113,7 @@ public class ChatChannelServiceImpl implements ChatChannelService {
         }
 
         ChatChannel newChannel = chatChannelMapper.toEntity(request);
+        newChannel.setType(type);
         newChannel.setOrganizationId(organizationId);
         newChannel.setCreatedBy(user.getId());
         newChannel.setSlug(nextFreeSlug(organizationId, newChannel.getName(), null));
@@ -125,7 +129,8 @@ public class ChatChannelServiceImpl implements ChatChannelService {
 
         publishChannelEvent(ChatChannelChangedEvent.Type.CREATED, channel, List.of());
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_CREATED,
-                channel.getId(), organizationId, channel.getVisibility(), channel.getPurpose(), memberCount);
+                channel.getId(), organizationId, channel.getType(), channel.getVisibility(), channel.getPurpose(),
+                memberCount);
 
         return toResponse(channel, user.getId(), organizationId);
     }
@@ -136,6 +141,7 @@ public class ChatChannelServiceImpl implements ChatChannelService {
                                              ChatChannelUpdateRequest request) {
         ChatChannel channel = requireChannel(organizationId, user.getId(), channelId);
         chatValidator.ensureNotDirect(request.visibility(), channelId);
+        chatValidator.ensureVoiceChannelGeneral(channelId, channel.getType(), request.purpose());
         // A full update names the purpose again, so this also refuses making
         // a channel with a purpose other than GENERAL private while it keeps it.
         chatValidator.ensureAutoPostChannelPublic(channelId, request.visibility(), request.purpose());
@@ -297,6 +303,18 @@ public class ChatChannelServiceImpl implements ChatChannelService {
                 EnumSet.allOf(OrganizationMemberRole.class));
         chatValidator.ensureChannelMembersActive(organizationId, userIds, activeMemberIds);
         appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.KAZAN, userIds);
+    }
+
+    /**
+     * Picks the type of a new channel: the one the request names, or text
+     * when it names none, so a client that predates voice channels keeps
+     * creating text channels.
+     */
+    private static ChatChannelType selectChannelType(ChatChannelType requestedType) {
+        if (requestedType == null) {
+            return ChatChannelType.TEXT;
+        }
+        return requestedType;
     }
 
     /**

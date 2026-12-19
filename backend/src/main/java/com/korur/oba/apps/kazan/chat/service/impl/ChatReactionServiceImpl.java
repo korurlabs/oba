@@ -16,6 +16,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.chat.constant.service.ChatServiceLogConstant;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatReactionRequest;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatReactionSummaryResponse;
+import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
 import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
 import com.korur.oba.apps.kazan.chat.event.ChatReactionChangedEvent;
 import com.korur.oba.apps.kazan.chat.mapper.ChatMessageMapper;
@@ -54,7 +55,9 @@ public class ChatReactionServiceImpl implements ChatReactionService {
     public List<ChatReactionSummaryResponse> addReaction(User user, UUID organizationId, UUID messageId,
                                                          ChatReactionRequest request) {
         ChatMessage message = chatValidator.ensureMessageExists(organizationId, messageId);
-        chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(), message.getChannelId());
+        ChatChannel channel = chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(),
+                message.getChannelId());
+        chatValidator.ensureTextChannel(channel);
         chatValidator.ensureNotSystemMessage(message);
         String emoji = request.emoji();
         chatValidator.ensureEmojiValid(messageId, emoji);

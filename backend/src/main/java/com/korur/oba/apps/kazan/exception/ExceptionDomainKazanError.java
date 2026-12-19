@@ -205,6 +205,10 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_COMPLIANCE_ASSET_SUPPLIER_NOT_SUPPLIER("KAZ_VAL_110", "The supplier must be a supplier relation of this organization in Otak.", ExceptionCategory.VAL),
     // ISO/IEC 27001 5.2 and A.5.1: a policy is owned by someone accountable for it, so its owner is a person who is a member of the organization, never an agent; errorValues ownerId names the user.
     VAL_COMPLIANCE_POLICY_OWNER_NOT_MEMBER("KAZ_VAL_111", "The policy owner must be a person who is an active member of this organization.", ExceptionCategory.VAL),
+    // A voice channel is a place to talk, so it never takes a purpose that posts messages into it, such as the daily update cards.
+    VAL_CHAT_VOICE_PURPOSE("KAZ_VAL_112", "A voice channel has the General purpose.", ExceptionCategory.VAL),
+    // A voice channel holds no messages, so every message, thread, reaction, pin and typing signal is refused there.
+    VAL_CHAT_CHANNEL_NOT_TEXT("KAZ_VAL_113", "This is available only in a text channel.", ExceptionCategory.VAL),
 
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),

@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.chat.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -29,6 +30,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 2. Third-party
@@ -47,6 +49,7 @@ import java.util.function.Supplier;
 // 4. Internal
 import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageCreateRequest;
+import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageForwardRequest;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageUpdateRequest;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatMessageResponse;
 import com.korur.oba.apps.kazan.chat.dto.signal.ChatTypingSignal;
@@ -55,6 +58,7 @@ import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
 import com.korur.oba.apps.kazan.chat.entity.ChatMessageMention;
 import com.korur.oba.apps.kazan.chat.entity.ChatThread;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelPurpose;
+import com.korur.oba.apps.kazan.chat.enums.ChatChannelType;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelVisibility;
 import com.korur.oba.apps.kazan.chat.enums.ChatThreadStatus;
 import com.korur.oba.apps.kazan.chat.event.ChatMessageChangedEvent;
@@ -212,6 +216,13 @@ class ChatMessageServiceImplUnitTest {
                 .thenReturn(channel(channelId, visibility, purpose));
     }
 
+    private void givenVoiceChannel(UUID id) {
+        ChatChannel voice = channel(id, ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
+        voice.setType(ChatChannelType.VOICE);
+        when(chatChannelQueryService.verifyChannelAccess(eq(organizationId), eq(author.getId()), eq(id)))
+                .thenReturn(voice);
+    }
+
     private void givenChannelRefused() {
         when(chatChannelQueryService.verifyChannelAccess(eq(organizationId), eq(author.getId()), any()))
                 .thenThrow(new NotFoundException(ExceptionDomainKazanError.NOT_CHAT_CHANNEL_FOUND));
@@ -251,6 +262,23 @@ class ChatMessageServiceImplUnitTest {
 
     @Nested
     class CreateMessage {
+
+        @Test
+        @DisplayName("A message to a voice channel is refused and nothing is saved")
+        void voiceChannel_isRefusedWithVal113() {
+            // Arrange
+            givenVoiceChannel(channelId);
+            ChatMessageCreateRequest request = new ChatMessageCreateRequest("hello", channelId, null, null,
+                    null, null, "nonce-voice");
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.postMessage(author, organizationId, request, null))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_NOT_TEXT.getCode());
+            verify(chatMessageRepository, never()).saveAndFlush(any());
+            verify(chatMessageRepository, never()).save(any());
+        }
 
         @Test
         void channelMessage_savesAndPublishesCreatedWithNonceWithoutMovingTheReadPosition() {
@@ -1156,6 +1184,21 @@ class ChatMessageServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A pin in a voice channel is refused and nothing changes")
+        void voiceChannel_isRefusedWithVal113() {
+            // Arrange
+            ChatMessage message = givenStored(ChatMocks.message(author, organizationId, "note"));
+            givenVoiceChannel(channelId);
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.setPinned(author, organizationId, message.getId(), true))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_NOT_TEXT.getCode());
+            verify(chatMessageRepository, never()).pinIfUnpinned(any(), any(), any());
+        }
+
+        @Test
         void byAuthor_pinsAndPublishes() {
             // Arrange
             ChatMessage message = givenStored(ChatMocks.message(author, organizationId, "note"));
@@ -1287,7 +1330,45 @@ class ChatMessageServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("Forward a message")
+    class ForwardMessage {
+
+        @Test
+        @DisplayName("A forward to a voice channel is refused before anything is written")
+        void voiceTarget_isRefusedWithVal113() {
+            // Arrange
+            ChatMessage source = givenStored(ChatMocks.message(author, organizationId, "note"));
+            UUID voiceId = UUID.randomUUID();
+            givenVoiceChannel(voiceId);
+            ChatMessageForwardRequest request = new ChatMessageForwardRequest(List.of(voiceId));
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.forwardMessage(author, organizationId, source.getId(), request))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_NOT_TEXT.getCode());
+            verify(chatMessageRepository, never()).saveAndFlush(any());
+            verify(chatMessageRepository, never()).save(any());
+        }
+    }
+
+    @Nested
     class SignalTyping {
+
+
+        @Test
+        @DisplayName("Typing in a voice channel is refused and nothing is published")
+        void voiceChannel_isRefusedWithVal113() {
+            // Arrange
+            givenVoiceChannel(channelId);
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.signalTyping(author.getId(), organizationId, channelId, null))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_NOT_TEXT.getCode());
+            verifyNoInteractions(realtimeSignalBus);
+        }
 
         @Test
         void member_publishesTypingToTheChannelTopic() {

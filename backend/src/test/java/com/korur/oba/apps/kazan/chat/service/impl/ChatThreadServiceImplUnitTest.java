@@ -43,6 +43,7 @@ import com.korur.oba.apps.kazan.chat.dto.response.ChatThreadResponse;
 import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
 import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
 import com.korur.oba.apps.kazan.chat.entity.ChatThread;
+import com.korur.oba.apps.kazan.chat.enums.ChatChannelType;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelVisibility;
 import com.korur.oba.apps.kazan.chat.enums.ChatThreadStatus;
 import com.korur.oba.apps.kazan.chat.event.ChatThreadChangedEvent;
@@ -179,6 +180,26 @@ class ChatThreadServiceImplUnitTest {
 
     @Nested
     class CreateThread {
+
+        @Test
+        @DisplayName("A thread in a voice channel is refused and nothing is inserted")
+        void voiceChannel_isRefusedWithVal113() {
+            // Arrange
+            ChatChannel voice = ChatChannel.builder().name("Lounge").organizationId(organizationId)
+                    .visibility(ChatChannelVisibility.PUBLIC).type(ChatChannelType.VOICE).build();
+            voice.setId(root.getChannelId());
+            when(chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(), root.getChannelId()))
+                    .thenReturn(voice);
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.createThread(user, organizationId,
+                    new ChatThreadCreateRequest(root.getId(), null)))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_NOT_TEXT.getCode());
+            verify(chatThreadRepository, never()).insertIfAbsent(any(), any(), any(), any(), any(), any(), any(),
+                    anyInt());
+        }
 
         @Test
         void channelMessage_insertsThreadAddsCreatorAndRootAuthorAndPublishes() {

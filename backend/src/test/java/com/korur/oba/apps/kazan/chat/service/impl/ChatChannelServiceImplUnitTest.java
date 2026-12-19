@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.chat.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -45,6 +46,7 @@ import com.korur.oba.apps.kazan.chat.dto.request.ChatChannelUpdateRequest;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatChannelResponse;
 import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelPurpose;
+import com.korur.oba.apps.kazan.chat.enums.ChatChannelType;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelVisibility;
 import com.korur.oba.apps.kazan.chat.event.ChatChannelChangedEvent;
 import com.korur.oba.apps.kazan.chat.mapper.ChatChannelMapperImpl;
@@ -150,7 +152,7 @@ class ChatChannelServiceImplUnitTest {
 
     private static ChatChannelCreateRequest createRequest(ChatChannelVisibility visibility,
                                                           ChatChannelPurpose purpose, List<UUID> memberIds) {
-        return new ChatChannelCreateRequest("  release  ", visibility, purpose, memberIds);
+        return new ChatChannelCreateRequest("  release  ", visibility, purpose, memberIds, null);
     }
 
     private static ChatChannelUpdateRequest updateRequest(ChatChannelVisibility visibility,
@@ -204,6 +206,55 @@ class ChatChannelServiceImplUnitTest {
             verify(chatChannelMemberRepository, times(2)).insertIfAbsent(any(), any());
             assertThat(response.member()).isTrue();
             assertThat(response.memberCount()).isEqualTo(2);
+        }
+
+        @Test
+        @DisplayName("A request without a type creates a text channel")
+        void withoutType_savesTextChannel() {
+            // Arrange
+            ChatChannelCreateRequest request = createRequest(ChatChannelVisibility.PUBLIC,
+                    ChatChannelPurpose.GENERAL, null);
+
+            // Act
+            ChatChannelResponse response = service.createChannel(admin, organizationId, request);
+
+            // Assert
+            ArgumentCaptor<ChatChannel> saved = ArgumentCaptor.forClass(ChatChannel.class);
+            verify(chatChannelRepository).saveAndFlush(saved.capture());
+            assertThat(saved.getValue().getType()).isEqualTo(ChatChannelType.TEXT);
+            assertThat(response.type()).isEqualTo(ChatChannelType.TEXT);
+        }
+
+        @Test
+        @DisplayName("A voice request with the General purpose creates a voice channel")
+        void voiceGeneral_savesVoiceChannel() {
+            // Arrange
+            ChatChannelCreateRequest request = new ChatChannelCreateRequest("lounge", ChatChannelVisibility.PUBLIC,
+                    ChatChannelPurpose.GENERAL, null, ChatChannelType.VOICE);
+
+            // Act
+            ChatChannelResponse response = service.createChannel(admin, organizationId, request);
+
+            // Assert
+            ArgumentCaptor<ChatChannel> saved = ArgumentCaptor.forClass(ChatChannel.class);
+            verify(chatChannelRepository).saveAndFlush(saved.capture());
+            assertThat(saved.getValue().getType()).isEqualTo(ChatChannelType.VOICE);
+            assertThat(response.type()).isEqualTo(ChatChannelType.VOICE);
+        }
+
+        @Test
+        @DisplayName("A voice channel with the daily updates purpose is refused and nothing is saved")
+        void voiceDailyUpdates_isRefusedWithVal112() {
+            // Arrange
+            ChatChannelCreateRequest request = new ChatChannelCreateRequest("lounge", ChatChannelVisibility.PUBLIC,
+                    ChatChannelPurpose.DAILY_UPDATES, null, ChatChannelType.VOICE);
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.createChannel(admin, organizationId, request))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_VOICE_PURPOSE.getCode());
+            verify(chatChannelRepository, never()).saveAndFlush(any());
         }
 
         @Test
@@ -396,6 +447,22 @@ class ChatChannelServiceImplUnitTest {
                     .isInstanceOf(NotFoundException.class)
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainKazanError.NOT_CHAT_CHANNEL_FOUND.getCode());
+        }
+
+        @Test
+        @DisplayName("A voice channel cannot take the pull requests purpose")
+        void voiceChannelToPullRequests_isRefusedWithVal112() {
+            // Arrange
+            ChatChannel channel = stored(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
+            channel.setType(ChatChannelType.VOICE);
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.updateChannel(admin, organizationId, channelId,
+                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.PULL_REQUESTS, null)))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_VOICE_PURPOSE.getCode());
+            verify(chatChannelRepository, never()).saveAndFlush(any());
         }
 
         @Test
@@ -1006,7 +1073,7 @@ class ChatChannelServiceImplUnitTest {
         void create_turkishName_isTransliterated() {
             // Act
             service.createChannel(admin, organizationId, new ChatChannelCreateRequest("Çalışma Odası",
-                    ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL, null));
+                    ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL, null, null));
 
             // Assert
             assertThat(savedChannel().getSlug()).isEqualTo("calisma-odasi");
@@ -1016,7 +1083,7 @@ class ChatChannelServiceImplUnitTest {
         void create_nameWithoutLettersOrDigits_usesFallbackSlug() {
             // Act
             service.createChannel(admin, organizationId, new ChatChannelCreateRequest("🚀",
-                    ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL, null));
+                    ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL, null, null));
 
             // Assert
             assertThat(savedChannel().getSlug()).isEqualTo(ChatConstant.CHANNEL_SLUG_FALLBACK);
