@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useOrganizationId } from "@/hooks/use-organization-id";
 import { getDocumentEditor } from "../api";
 import { DocumentEditorMode } from "../schemas";
-import { DOCUMENT_KEYS } from "./query-keys";
+import { DOCUMENT_EDITOR_KEYS } from "./query-keys";
 
 /**
  * The signed config that opens a document in the office editor; waits for
@@ -19,7 +19,7 @@ export function useDocumentEditor(
 ) {
   const organizationId = useOrganizationId();
   return useQuery({
-    queryKey: DOCUMENT_KEYS.editor(organizationId ?? "", documentId, mode),
+    queryKey: DOCUMENT_EDITOR_KEYS.editor(organizationId ?? "", documentId, mode),
     queryFn: () => getDocumentEditor(documentId, mode),
     enabled: !!organizationId && documentId !== "",
     staleTime: 0,
