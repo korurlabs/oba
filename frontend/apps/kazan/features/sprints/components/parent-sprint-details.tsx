@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { Loader2 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@oba/ui/sky/badge";
 import { BoardDot } from "@/components/ui/board-dot";
 import { Separator } from "@oba/ui/sky/separator";
 import { cn } from "@/lib/utils";

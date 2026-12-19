@@ -38,7 +38,7 @@ import { FormGrid, ObaForm } from "@oba/shared/features/form";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@oba/ui/sky/page-states";
 import { Loader2, Settings, Workflow, Plus, X, Repeat, Globe } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@oba/ui/sky/badge";
 import { BoardDot } from "@/components/ui/board-dot";
 import {
   buildEditSprintFormSchema,

@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { AlertCircle, Loader2, Users } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";
 import { getDisplayName, UserAvatar } from "@/components/ui/user-avatar";

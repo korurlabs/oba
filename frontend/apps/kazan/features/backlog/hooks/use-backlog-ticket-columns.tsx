@@ -1,7 +1,7 @@
 import { flexRender, type ColumnDef } from "@tanstack/react-table";
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@oba/ui/sky/badge";
 import type { TicketListResponse } from "@/features/tickets/schemas";
 import { useTicketColumns } from "@/features/tickets/hooks/use-ticket-columns";
 

@@ -18,7 +18,7 @@ import { SubTicketProgressBar } from "../components/sub-ticket-progress-bar";
 import type { SubTicketMoveChoice } from "../components/sub-ticket-choice";
 import { subTicketProgress } from "@/lib/utils/ticket-groups";
 import { Settings } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@oba/ui/sky/badge";
 
 /** Mission ranks from the smallest to the largest, for sorting. */
 const MISSION_RANK_ORDER: ReadonlyMap<string, number> = new Map(

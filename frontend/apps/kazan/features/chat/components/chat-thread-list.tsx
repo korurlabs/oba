@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { AlertCircle, Archive, Loader2, Lock, MessagesSquare, type LucideIcon } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
-import { badgeVariants } from "@/components/ui/badge";
+import { badgeVariants } from "@oba/ui/sky/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@oba/ui/sky/tabs";
@@ -57,7 +57,7 @@ function useNotificationsLabel(): (count: number) => string {
 
 /** The red notification badge; red always means a notification, as in Discord. */
 const NOTIFICATION_BADGE_CLASS =
-  "h-4 min-w-4 shrink-0 justify-center rounded-none px-1 py-0 text-[10px] leading-none tabular-nums";
+  "h-4 min-w-4 shrink-0 justify-center px-1 py-0 text-[10px] leading-none tabular-nums";
 
 /** The neutral mark of unread messages without a notification. */
 const UNREAD_DOT_CLASS = "bg-foreground size-2 shrink-0";

@@ -7,7 +7,7 @@ import {
   ColumnVisibilityContent,
   type ColumnVisibilityContentProps,
 } from "@oba/shared/components/sensey-table";
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";
@@ -89,7 +89,7 @@ export function ViewOptionsPopover({
   const filtersBadge = activeCount > 0 && (
     <Badge
       variant="secondary"
-      className="bg-primary/15 hover:bg-primary/15 text-primary ml-1.5 px-1.5 py-0 text-[10px]"
+      className="bg-primary/15 text-primary ml-1.5 px-1.5 py-0 text-[10px]"
     >
       {activeCount}
     </Badge>
@@ -107,10 +107,7 @@ export function ViewOptionsPopover({
           <SlidersHorizontal className="h-4 w-4" />
           <span className="hidden text-xs font-medium md:inline">{t("views.options")}</span>
           {activeCount > 0 && (
-            <Badge
-              variant="secondary"
-              className="bg-primary/15 hover:bg-primary/15 text-primary ml-1"
-            >
+            <Badge variant="secondary" className="bg-primary/15 text-primary ml-1">
               {activeCount}
             </Badge>
           )}

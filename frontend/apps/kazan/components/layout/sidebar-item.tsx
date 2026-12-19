@@ -9,7 +9,7 @@ import {
   SidebarMenuItem,
 } from "@oba/ui/sky/sidebar";
 import { cn } from "@oba/ui/lib/utils";
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@oba/ui/sky/badge";
 import { useSidebarContext } from "./sidebar-context";
 
 /** Counts above this show as "99+". */

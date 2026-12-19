@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react";
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@oba/ui/sky/badge";
 import { BoardDot } from "@/components/ui/board-dot";
 import { BoardMemberRoleChip } from "@/features/boards/components/board-member-role-chip";
 import type { SelectOption } from "@oba/shared/features/form/components";

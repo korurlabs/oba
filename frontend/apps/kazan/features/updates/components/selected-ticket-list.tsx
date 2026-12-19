@@ -4,7 +4,7 @@ import { useId, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { X } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@/components/ui/button";
 import type { UpdateTicketResponse } from "../schemas";
 import { UpdateTicketKey } from "./update-ticket-key";
