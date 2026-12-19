@@ -1,0 +1,59 @@
+package com.korur.oba.connect.apple.exception;
+
+// 4. Internal
+import com.korur.oba.dojo.exception.enums.ExceptionCategory;
+import com.korur.oba.dojo.exception.enums.ExceptionDomainError;
+
+/**
+ * Domain-specific error codes for the Apple connect domain (APL).
+ *
+ * The API codes answer an administrator who uploaded a key or certificate Ulak cannot use, so the
+ * upload can be fixed. The internal codes mark a stored or generated credential that no longer
+ * reads, which only a server fault explains. No code names the value, and the log line before each
+ * refusal names which credential was read.
+ */
+public enum ExceptionDomainAppleError implements ExceptionDomainError {
+
+    // ── API (APL_API) ───────────────────────────────────────────────────────
+    API_APPLE_PRIVATE_KEY_UNREADABLE("APL_API_001",
+            "The private key could not be read. Upload an unencrypted PEM in PKCS#8, PKCS#1 or SEC1, raw or base64.",
+            ExceptionCategory.API),
+    API_APPLE_CERTIFICATE_UNREADABLE("APL_API_002",
+            "The certificate could not be read. Upload an X.509 certificate PEM, raw or base64.",
+            ExceptionCategory.API),
+    API_APPLE_KEY_ALGORITHM_UNSUPPORTED("APL_API_003",
+            "The private key is neither an RSA nor an EC key.", ExceptionCategory.API),
+    API_APPLE_KEY_CERTIFICATE_MISMATCH("APL_API_004",
+            "The private key does not belong to the certificate.", ExceptionCategory.API),
+
+    // ── Internal (APL_INT) ──────────────────────────────────────────────────
+    INT_APPLE_STORED_CREDENTIAL_UNREADABLE("APL_INT_001",
+            "A stored Apple credential could not be read.", ExceptionCategory.INT),
+    INT_APPLE_STORED_KEY_CERTIFICATE_MISMATCH("APL_INT_002",
+            "A stored Apple private key does not belong to its certificate.", ExceptionCategory.INT);
+
+    private final String code;
+    private final String message;
+    private final ExceptionCategory category;
+
+    ExceptionDomainAppleError(String code, String message, ExceptionCategory category) {
+        this.code = code;
+        this.message = message;
+        this.category = category;
+    }
+
+    @Override
+    public String getCode() {
+        return code;
+    }
+
+    @Override
+    public String getMessage() {
+        return message;
+    }
+
+    @Override
+    public ExceptionCategory getCategory() {
+        return category;
+    }
+}

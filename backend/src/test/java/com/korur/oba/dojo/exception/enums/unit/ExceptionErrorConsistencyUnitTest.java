@@ -10,6 +10,7 @@ import com.korur.oba.apps.kazan.dailyupdate.exception.ExceptionDomainDailyUpdate
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kalkan.core.exception.enums.ExceptionDomainKalkanError;
 import com.korur.oba.apps.otak.exception.ExceptionDomainOtakError;
+import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.azure.exception.ExceptionDomainAzureError;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.connect.intelligence.exception.ExceptionDomainIntelligenceError;
@@ -65,6 +66,7 @@ class ExceptionErrorConsistencyUnitTest {
         addAll(all, ExceptionDomainKazanError.values());
         addAll(all, ExceptionDomainKalkanError.values());
         addAll(all, ExceptionDomainOtakError.values());
+        addAll(all, ExceptionDomainAppleError.values());
         addAll(all, ExceptionDomainAzureError.values());
         addAll(all, ExceptionDomainGithubError.values());
         addAll(all, ExceptionDomainIntelligenceError.values());
