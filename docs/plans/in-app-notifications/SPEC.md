@@ -8,7 +8,7 @@ Feature `in-app-notifications` (with `cross-app-mentions`). Roles: every organiz
 |---|---|---|
 | 1 Inbox | `shrine.inbox_notifications`, list, unread count, mark read, live badge, bell in every shell, three Kazan producers | none |
 | 2 Mention core | `shrine.entity_mentions` (source type+id, target type+id, organization), a type registry with one provider per type, cross-app search, a read-only "Mentioned in" panel on ticket, policy, Kalkan page, relation and document | none |
-| 3 Mentions everywhere | one token grammar and one parser for all of oba; `@` user and `#` any-entity chips in the shared Markdown editor; chat messages, ticket descriptions, comments, policy bodies and Kalkan pages parsed on save into the mention table; mentions notify through the inbox | 1 and 2 |
+| 3 Mentions everywhere | one token grammar and one parser for all of oba; `@` user and `#` any-entity chips in the shared Markdown editor; chat messages, ticket descriptions, comments, policy bodies and Kalkan pages parsed on save into the mention table; chat's own mention tables moved into it and dropped; mentions notify through the inbox | 1 and 2 |
 
 A mention in text is the only way to relate two objects: there are no manual links and no tags. Phases 1 and 2 can run in parallel. Success: a member assigned a ticket or mentioned in a Kalkan page sees the badge change and opens the item in one click; a ticket description that mentions a policy, a Kalkan page, a relation or a document makes the ticket appear under "Mentioned in" on each of them. Out of scope: the later layers in 4.7 (preferences, email and push fan-out, retention, shared realtime provider) and mobile editors other than chat.
 
@@ -17,8 +17,9 @@ Unit dependency graph (each node is one PR and one Kazan sub-ticket; details in 
 ```text
 P1-U1 -> P1-U2 -> P1-U3 -> P1-U5 -> P1-U6        P1-U1 -> P1-U4
 P2-U1 -> P2-U2 ; P2-U1 -> P2-U3 ; P2-U1 -> P2-U4 ; P2-U2 + P2-U3 -> P2-U5 ; P2-U4 + P2-U5 -> P2-U6
-P1-U1 + P2-U2 -> P3-U1 -> P3-U2 (+P2-U3), P3-U3 (+P2-U4), P3-U6 -> P3-U7 (+P2-U3)
-P2-U5 -> P3-U4 ; P3-U4 + P3-U6 -> P3-U8 ; P3-U2 + P3-U3 + P3-U4 -> P3-U5
+P2-U1 -> P3-U1 -> P3-U7 ; P3-U1 + P1-U1 + P2-U2 -> P3-U2 -> P3-U3 (+P2-U3), P3-U4 (+P2-U4)
+P3-U7 + P3-U2 + P2-U3 -> P3-U8 -> P3-U9 -> P3-U10 -> P3-U11 -> (next release) P3-U12
+P2-U5 -> P3-U5 ; P3-U3 + P3-U4 + P3-U5 -> P3-U6 ; P3-U5 + P3-U7 -> P3-U13
 later layers L-U1..L-U4 after Phase 1
 ```
 
@@ -75,6 +76,7 @@ US-7 As a member, I want chat to mention people and objects the same way as the 
 - [ ] Messages written before this change, with `<@uuid>` and `<#uuid>`, render and count exactly as before; no stored message is rewritten.
 - [ ] Chat behaviour is unchanged for users: push and the CHAT_MENTION inbox item on a direct mention, unread mention counts (`@here`, `@everyone`, review requests included), ticket chips with their key and title snapshot, forwarding, and refusal of a ticket the author cannot open.
 - [ ] A chat mention creates no MENTIONED notification, so nobody is told twice.
+- [ ] Chat has no mention table of its own: its user mentions, `@here` recipients, review requests and ticket snapshots are rows of `shrine.entity_mentions`, old messages included, and a ticket chip keeps its key and title after the ticket is deleted.
 
 ## 3. Code references
 
@@ -104,15 +106,18 @@ Paths are under `backend/src/main/java/com/korur/oba/` or `frontend/` unless abs
 | `KalkanPageQueryService.getEntityById`, `RelationQueryService.getNames`, `DocumentQueryService.getEntity`, `CompliancePolicyQueryService.getPolicy` | existing | `apps/kalkan/page/service/KalkanPageQueryService.java:57`, `apps/otak/relation/service/RelationQueryService.java:90`, `shrine/document/service/document/DocumentQueryService.java:130`, `apps/kazan/compliance/service/CompliancePolicyQueryService.java:70` |
 | Label fields: `Ticket.title/description/key`, `CompliancePolicy.key/title/body`, `KalkanPageTranslation.title/body`, `Relation.name`, `Document.title` | existing | `Ticket.java:74`, `CompliancePolicy.java:84`, `KalkanPageTranslation.java:47`, `Relation.java:52`, `Document.java:116` |
 | Save points: `TicketServiceImpl.createTicket/updateTicket`, `CommentServiceImpl.createComment/createAgentComment/updateComment`, `CompliancePolicyService.createPolicy/updatePolicy`, `KalkanPageServiceImpl.createPage/updatePage/upsertByPath` | existing | `TicketServiceImpl.java:161`, `:339`; `apps/kazan/comment/service/impl/CommentServiceImpl.java:48`, `:73`, `:86`; `apps/kazan/compliance/service/CompliancePolicyService.java:52`, `:74`; `apps/kalkan/page/service/impl/KalkanPageServiceImpl.java:90`, `:117`, `:282` |
-| Chat tokens `USER_TOKEN_PATTERN`, `TICKET_TOKEN_PATTERN`, `TICKET_KEY_PATTERN`, `MAX_TICKET_REFS`; `ChatTokenParser.parse`, `extractTicketKeys`, `renderPlain`, `renderUsersPlain`, `truncate`, code masking (replaced in P3-U6) | existing | `apps/kazan/chat/constant/ChatConstant.java:651`, `:657`, `:670`, `:193`; `apps/kazan/chat/helper/ChatTokenParser.java:67`, `:98`, `:132`, `:159`, `:183`, `:203`; test `backend/src/test/java/com/korur/oba/apps/kazan/chat/helper/ChatTokenParserUnitTest.java` |
+| Chat tokens `USER_TOKEN_PATTERN`, `TICKET_TOKEN_PATTERN`, `TICKET_KEY_PATTERN`, `MAX_TICKET_REFS`; `ChatTokenParser.parse`, `extractTicketKeys`, `renderPlain`, `renderUsersPlain`, `truncate`, code masking (replaced in P3-U7) | existing | `apps/kazan/chat/constant/ChatConstant.java:651`, `:657`, `:670`, `:193`; `apps/kazan/chat/helper/ChatTokenParser.java:67`, `:98`, `:132`, `:159`, `:183`, `:203`; test `backend/src/test/java/com/korur/oba/apps/kazan/chat/helper/ChatTokenParserUnitTest.java` |
 | Parser callers | existing | `apps/kazan/chat/service/impl/ChatMessageServiceImpl.java:231`, `:330`, `:367`, `:403`, `:674`; `apps/kazan/chat/mapper/ChatMessageMapperHelper.java:341`, `:352`, `:1005`; `apps/kazan/chat/mapper/ChatThreadMapperHelper.java:265`; `apps/kazan/chat/validator/ChatValidator.java:175` |
 | Chat save points: `postMessage`, `forwardMessage`, `editMessage`, `deleteMessage`; relations `setCreateRelations`, `setUpdateRelations`, `applyMentions`, `applyTicketRefs` | existing | `ChatMessageServiceImpl.java:161`, `:315`, `:390`, `:437`; `ChatMessageMapperHelper.java:123`, `:152`, `:924`, `:957` |
-| Chat tables: `ChatMessageMention` (`user_id`, `via_here`), `ChatMessageTicketRef` (`ticket_id` nullable, `ticket_key`, `ticket_title`, `position`), created in `V1_2_76__Kaizen_Add_Chat.sql` | existing | `apps/kazan/chat/entity/ChatMessageMention.java:39`, `:52`; `apps/kazan/chat/entity/ChatMessageTicketRef.java:40`, `:48`, `:57`, `:60`, `:66` |
-| Unread counts read `chat_message_mentions` | existing | `apps/kazan/chat/repository/ChatReadStateRepository.java:113`, `ChatMessageRepository.java:977`, `:1022`, `:1079`, `ChatMessageMentionRepository.java:37` |
+| Chat tables: `ChatMessageMention` (`user_id`, `via_here`), `ChatMessageTicketRef` (`ticket_id` nullable, `ticket_key`, `ticket_title`, `position`), created in `V1_2_76__Kaizen_Add_Chat.sql`; collections `ChatMessage.mentions`, `ticketRefs` (moved in P3-U8 to P3-U10, removed in P3-U11, dropped in P3-U12) | existing | `apps/kazan/chat/entity/ChatMessageMention.java:39`, `:52`; `apps/kazan/chat/entity/ChatMessageTicketRef.java:40`, `:48`, `:57`, `:60`, `:66` |
+| Unread counts and here lookup read `chat_message_mentions` | existing | `apps/kazan/chat/repository/ChatReadStateRepository.java:113` (`touchChannelReadStateForShareMentions` `:123`, called at `service/impl/ChatReadStateServiceImpl.java:97`), `ChatMessageRepository.java:977`, `:1022`, `:1079` (`findUnreadCountsByUsers` `:1095`), `ChatMessageMentionRepository.java:41` |
+| Chat code on the mention rows: `setPullRequestShareMentions`, `toTicketRefResponses`, `loadOpenableTicketIds`, `loadHereMentionsOfReader`, `dependsOnReader`; share calls, `forwardedContent`, push here recipients, `ticketRefsByTicketId`, `mentionedUserIds`, `directMentionIds`; `renderTitleText`; entity mapping | existing | `ChatMessageMapperHelper.java:182`, `:561`, `:629`, `:734`, `:1000`; `ChatMessageServiceImpl.java:270`, `:552`, `:366`, `:839`, `:925`, `:950`, `:958`; `ChatThreadMapperHelper.java:264`; `ChatMessageMapper.java:156`, `:171`, `:186`, `:281`; `ChatMessage.java:213`, `:227` |
+| `ChatTicketRefResponse` (`boardId` required by the web and mobile schemas) | existing | `apps/kazan/chat/dto/response/ChatTicketRefResponse.java:19`; `frontend/apps/kazan/features/chat/schemas/index.ts:484`, `frontend/apps/kazan-mobile/lib/schemas/chat.ts:319` |
+| `TicketQueryService.findEntitiesByIds` (live only); `findBoardIdsIncludingDeleted` | existing; new | `apps/kazan/ticket/service/TicketQueryService.java:89`; Ticket and Board are soft-deleted (`Ticket.java:69`) |
 | `ChatChannelQueryService.canRead(organizationId, userId, channelId)` | existing | `apps/kazan/chat/service/ChatChannelQueryService.java:76` |
 | Chat token grammar on the web: patterns, plain text, renderer, composer serializer | existing | `frontend/apps/kazan/features/chat/schemas/index.ts:140`, `:142`; `features/chat/lib/chat-message-text.ts:12`; `features/chat/lib/render-chat-markdown.tsx:74`, `:75`; `features/chat/components/chat-composer.tsx:175` |
 | Chat token grammar on mobile | existing | `frontend/apps/kazan-mobile/lib/schemas/chat.ts:99`, `:101`; `components/chat/chatMentions.ts:224`; `components/chat/chatTicketRefs.ts:26` (both with `__tests__`) |
-| `apps/kazan/chat/helper/ChatTextHelper` (key extraction, plain rendering, truncate), `apps/kazan/chat/helper/ChatMessageMentionProvider`, `packages/shared/src/lib/mention-tokens.ts`, migration `V1_2_221__Shrine_Backfill_Chat_Mentions.sql` | new | `ChatTokenParser.java`, `ChatRealtimeDestinationAuthorizer.java:49`, `packages/shared/package.json:79` (`./lib/*` export) |
+| `apps/kazan/chat/helper/ChatTextHelper` (key extraction, plain rendering, truncate), `apps/kazan/chat/helper/ChatMessageMentionProvider`, `packages/shared/src/lib/mention-tokens.ts`, migrations `V1_2_221__Shrine_Add_Entity_Mention_Snapshot_Columns.sql`, `V1_2_222__Shrine_Backfill_Chat_Mentions.sql`, `V1_2_223__Kazan_Drop_Chat_Mention_Tables.sql` | new | `ChatTokenParser.java`, `ChatRealtimeDestinationAuthorizer.java:49`, `packages/shared/package.json:79` (`./lib/*` export) |
 | Only search endpoint: `GET /kazan/chat/search` (ILIKE) | existing | `apps/kazan/chat/controller/rest/ChatController.java:445`, `apps/kazan/chat/repository/ChatMessageRepository.java:824` |
 | `com.korur.oba.connect.inbox` | new | layout of `connect/push`; `connect/notification` is email delivery and `connect/realtime` transport only |
 | `com.korur.oba.shrine.mention` (enums, entity, repository, provider, registry, parser, service, controller, listener) | new | layout of `shrine/access`; registry modelled on `RealtimeDestinationAuthorizerRegistry` |
@@ -136,13 +141,13 @@ Paths are under `backend/src/main/java/com/korur/oba/` or `frontend/` unless abs
 
 Inbox: `connect/inbox` is a sibling of `notification`, `push` and `realtime`; it knows no producing domain. A producer listener in the producing app (`@Async(InboxConstant.EXECUTOR_BEAN_NAME)`, `@TransactionalEventListener(AFTER_COMMIT)`, catch, log at error, no re-throw, as `IncidentPushListener`) filters recipients and calls `InboxService.notify`; `notify` saves rows and publishes `InboxChangedEvent(organizationId, userIds)`; `InboxRealtimeListener` (`@Async(RealtimeConstant.EXECUTOR_BEAN_NAME)`, after commit) reads each user's unread count and calls `publishToUser(userId, organizationId, "/queue/inbox", InboxUnreadSignal)`. Mark read publishes the same event.
 
-Mentions: `shrine/mention` owns the table, the `MentionEntityType` enum, the parser and the registry. Each type has exactly one `MentionProvider` bean in the app that owns the entity, which applies that app's read rules (board membership, Kalkan level, Otak and Kazan app access). The registry refuses to start when a constant has no provider or two. `MentionQueryService` first keeps only types whose app the caller can open (`hasAppAccess`), then asks the providers. Mentions are written only by `MentionService.syncMentions`, which an app calls inside its own save transaction; nothing else creates or deletes a row. `MentionInboxListener` turns new user mentions into inbox notifications. There is one token grammar and one parser (`MentionParser`) for all of oba, chat included; chat keeps only what is chat-specific: `@here` and `@everyone`, its unread mention counts and push, and its ticket snapshots.
+Mentions: `shrine/mention` owns the table, the `MentionEntityType` enum, the parser and the registry. Each type has exactly one `MentionProvider` bean in the app that owns the entity, which applies that app's read rules (board membership, Kalkan level, Otak and Kazan app access). The registry refuses to start when a constant has no provider or two. `MentionQueryService` first keeps only types whose app the caller can open (`hasAppAccess`), then asks the providers. Mentions are written only by `MentionService.syncMentions`, which an app calls inside its own save transaction; nothing else creates or deletes a row. `MentionInboxListener` turns new user mentions into inbox notifications. There is one token grammar and one parser (`MentionParser`) for all of oba, chat included, and one mention table: chat's user mentions, `@here` recipients (`viaBroadcast`), pull request reviewers and ticket snapshots (`targetLabel`) are rows with source `CHAT_MESSAGE`. Chat keeps only its behaviour: `@everyone` as the message flag `mentions_everyone`, unread mention counts (its native queries read `shrine.entity_mentions`, as they already join `shrine.organization_members`), push and the ticket chips.
 
 ### 4.2 Data model
 
 `InboxNotification` extends `BaseEntity`, table `shrine.inbox_notifications`, plain UUID columns: `organizationId`, `recipientId` not null; `actorId` nullable; `app` (`App`, `VARCHAR(16)`); `kind` (`InboxNotificationKind`: `TICKET_ASSIGNED`, `CHAT_MENTION`, `REVIEW_REQUESTED`, `MENTIONED`, the last used from Phase 3); `subject` 1 to 300 (snapshot, "KZN-311 Title"); `path` 1 to 500, starts with `/`, not `//`; `readAt` nullable.
 
-`EntityMention` extends `BaseEntity`, table `shrine.entity_mentions`: `organizationId`; `sourceType`, `targetType` (`MentionEntityType`, `VARCHAR(32)`, no database check so a type needs no migration); `sourceId`, `targetId` UUID; `createdById` nullable (the author of the save that added it). Every row is a mention, so there is no kind or origin column. Rows are deleted, not soft deleted: a mention is derived from text and is no record.
+`EntityMention` extends `BaseEntity`, table `shrine.entity_mentions`: `organizationId`; `sourceType`, `targetType` (`MentionEntityType`, `VARCHAR(32)`, no database check so a type needs no migration); `sourceId`, `targetId` UUID; `createdById` nullable (the author of the save that added it). Every row is a mention, so there is no kind or origin column. Rows are deleted, not soft deleted: a mention is derived from text and is no record. From P3-U2: `viaBroadcast` boolean not null default false (a user reached by chat's `@here` without being named); `targetLabel` nullable `VARCHAR(600)` (the target's label at the last save, `{key} {title}` for a ticket, the display name for a user; the source shows it when the target is deleted, and the mention endpoints never return it); `position` integer not null default 0 (zero-based order among the source's targets of the same type: text order, then extra users, then broadcast users).
 
 `MentionEntityType` constants, each with `Optional<App>` (`findApp()`, as `StorageEntityType.findResourceAccessType`) and one flag `tokenTarget` (may appear in a `<#type:uuid>` token). `USER` is a target only through `<@uuid>`. `CHAT_MESSAGE` sync never publishes `MentionsAddedEvent`, because chat notifies its own mentions (P1-U4).
 
@@ -152,14 +157,16 @@ Mentions: `shrine/mention` owns the table, the `MentionEntityType` enum, the par
 | `TICKET`, `COMPLIANCE_POLICY` | KAZAN | source and `#` target | P2-U3 |
 | `KALKAN_PAGE` | KALKAN | source and `#` target | P2-U4 |
 | `RELATION`, `DOCUMENT` | OTAK | `#` target | P2-U4 |
-| `TICKET_COMMENT` | KAZAN | source | P3-U2 |
-| `CHAT_MESSAGE` | KAZAN | source, never notifies | P3-U7 |
+| `TICKET_COMMENT` | KAZAN | source | P3-U3 |
+| `CHAT_MESSAGE` | KAZAN | source, never notifies | P3-U8 |
 
 ### 4.3 Migrations
 
 1. `V1_2_219__Shrine_Create_Inbox_Notifications.sql`: the columns above (`TIMESTAMP WITH TIME ZONE` for times); FKs `organization_id` to `shrine.organizations` and `recipient_id` to `shrine.users` ON DELETE CASCADE, `actor_id` ON DELETE SET NULL; checks on `app`, `kind`, `path ~ '^/[^/]'`; indexes `(recipient_id, organization_id, created_at DESC, id)`, partial `(recipient_id, organization_id) WHERE read_at IS NULL`, `organization_id`, `actor_id`.
 2. `V1_2_220__Shrine_Create_Entity_Mentions.sql`: FK `organization_id` CASCADE, `created_by_id` SET NULL; check not (`source_type = target_type AND source_id = target_id`); unique `entity_mentions_uk (organization_id, source_type, source_id, target_type, target_id)`; index `entity_mentions_target_idx (organization_id, target_type, target_id)`.
-3. `V1_2_221__Shrine_Backfill_Chat_Mentions.sql` (P3-U7): inserts rows with source `CHAT_MESSAGE` for every live message's `chat_message_mentions` row with `via_here = false` (skipping pull request share entries, whose rows are reviewers, not text mentions) and every `chat_message_ticket_refs` row with a `ticket_id`; `ON CONFLICT DO NOTHING` on `entity_mentions_uk`. Data only, no schema change; the chat tables stay.
+3. `V1_2_221__Shrine_Add_Entity_Mention_Snapshot_Columns.sql` (P3-U2): adds `via_broadcast BOOLEAN NOT NULL DEFAULT FALSE`, `target_label VARCHAR(600) NULL`, `position INTEGER NOT NULL DEFAULT 0`, check `position >= 0`. Chat's lookups use `entity_mentions_uk` (one message and user) and `entity_mentions_target_idx` (a user's share mentions).
+4. `V1_2_222__Shrine_Backfill_Chat_Mentions.sql` (P3-U9), for messages with `deleted = false`, organization from the message, `created_by_id` the author, source `CHAT_MESSAGE`: every `chat_message_mentions` row as target `USER` `user_id`, `via_broadcast = via_here`, `position` = row number per message ordered by `via_here`, `created_at`, `id`, minus 1 (reviewer rows of share entries included); every `chat_message_ticket_refs` row with a `ticket_id` as target `TICKET`, `target_label = ticket_key || ' ' || ticket_title`, `position` copied. `created_at` is copied, because the share unread rule compares it with the read state. `ON CONFLICT ON CONSTRAINT entity_mentions_uk DO NOTHING`.
+5. `V1_2_223__Kazan_Drop_Chat_Mention_Tables.sql` (P3-U12): `DROP TABLE kazan.chat_message_mentions` and `kazan.chat_message_ticket_refs` with their indexes. It copies nothing again: once P3-U11 is live the store is the only truth, and a copy would bring back mentions removed by later edits.
 
 ### 4.4 API contract
 
@@ -200,6 +207,11 @@ interface MentionProvider { MentionEntityType type();
     Map<UUID, MentionTargetSummary> resolveReadable(User user, UUID orgId, Collection<UUID> ids);
     Set<UUID> filterReaders(UUID orgId, UUID entityId, Collection<UUID> userIds); }
 interface MentionService { void syncMentions(MentionSyncCommand c); void deleteAllForSource(UUID orgId, MentionEntityType t, UUID id); }
+record MentionSyncCommand(UUID organizationId, MentionEntityType sourceType, UUID sourceId, UUID actorId, String text,
+        List<UUID> extraUserIds, Set<UUID> broadcastUserIds) {}
+record MentionRow(MentionEntityType targetType, UUID targetId, String targetLabel, int position, boolean viaBroadcast, Instant createdAt) {}
+// MentionQueryService, internal (no endpoint), one query: rows by source id, in position order
+Map<UUID, List<MentionRow>> listBySources(UUID orgId, MentionEntityType sourceType, Collection<UUID> sourceIds);
 record ParsedMentions(List<UUID> userIds, boolean mentionsEveryone, boolean mentionsHere, List<MentionToken> entities) {}
 record MentionToken(MentionEntityType type, UUID id) {}
 ```
@@ -208,7 +220,7 @@ Inbox rules: `notify` drops the actor, duplicates and agents, validates subject 
 
 Mention rules: `MentionProviderRegistry` maps each constant to its provider and throws `IllegalStateException` at startup on a missing or duplicate provider. Providers search by case-insensitive substring of label (and exact key for tickets and policies), skip deleted rows, return only readable entities, and build `path` relative to the app (`/ticket/{key}`, `/compliance/policies/{key}`, `/pages/{id}`, `/relations/{id}`, `/documents/{id}`). `GET /mentions/mentioned-in` first resolves the object itself as the caller (absent is 404), loads incoming rows in one query, groups source ids by type, resolves each group once as the caller, and drops what is not returned.
 
-`syncMentions(MentionSyncCommand(organizationId, sourceType, sourceId, actorId, String text))` runs in the caller's transaction: `MentionParser` reads tokens outside code (`<@uuid>` user; `<@everyone>` and `<@here>` as flags that only chat reads; `<#type:uuid>` with `type` the lowercase name of a `tokenTarget` constant; legacy `<#uuid>` read as `<#ticket:uuid>`; any other form is plain text) and also offers the code masking and a token replacement walk that chat uses for plain rendering; sync drops a token for the source itself, keeps targets the actor can read, deletes rows of the source not in the text and inserts the new ones, and publishes `MentionsAddedEvent(organizationId, sourceType, sourceId, actorId, List<UUID> newUserIds)` when users were added. `deleteAllForSource` runs when a source is deleted; mentions of a deleted target are hidden by the providers and cleaned up by L-U3. `MentionInboxListener` (after commit, async on the inbox executor, catch and log) resolves the source as the actor, keeps recipients with the source's app (`findUserIdsWithAppAccess`) and `filterReaders`, and calls `notify` with kind `MENTIONED`.
+`syncMentions` runs in the caller's transaction: `MentionParser` reads tokens outside code (`<@uuid>` user; `<@everyone>` and `<@here>` as flags that only chat reads; `<#type:uuid>` with `type` the lowercase name of a `tokenTarget` constant; legacy `<#uuid>` read as `<#ticket:uuid>`; any other form is plain text) and also offers the code masking and a token replacement walk that chat uses for plain rendering; sync drops a token for the source itself, keeps targets the actor can read (labels from the same `resolveReadable` call), adds `extraUserIds` (chat's pull request reviewers, which have no text) as direct user mentions and `broadcastUserIds` (chat's `@here` recipients) with `viaBroadcast` true unless also named, keeps a row whose target stays (its `createdAt` too, which chat's share unread rule reads) with the new label, position and `viaBroadcast`, deletes the rows no longer present and inserts the new ones; every non-chat caller passes both lists empty. It publishes `MentionsAddedEvent(organizationId, sourceType, sourceId, actorId, List<UUID> newUserIds)` when direct users were added. `deleteAllForSource` runs when a source is deleted; mentions of a deleted target are hidden by the providers and cleaned up by L-U3. `MentionInboxListener` (after commit, async on the inbox executor, catch and log) resolves the source as the actor, keeps recipients with the source's app (`findUserIdsWithAppAccess`) and `filterReaders`, and calls `notify` with kind `MENTIONED`.
 
 ### 4.6 Client
 
@@ -216,21 +228,21 @@ Phase 1, `packages/shared/src/features/inbox/` (export `@oba/shared/features/inb
 
 Phase 2, `packages/shared/src/features/mentions/` (export `@oba/shared/features/mentions`): schemas, `MENTION_ROUTES`, api, `MENTION_KEYS = { all, mentionedIn(orgId, type, id), search(orgId, q, types), resolve(orgId, keys) }`, `useMentionedIn`, `useMentionSearch` (enabled at 2 characters, 250 ms debounce; used by the editor in Phase 3), `useResolveMentions`; `components/mentioned-in-panel.tsx` (props `type`, `id`; one read-only section "Mentioned in", with empty, loading and error states; no actions). Strings under `mentions` in shared locales (en, nl, tr).
 
-Phase 3: `packages/shared/src/components/markdown-editor-mention.ts` (new): an `EntityMention` node (`@tiptap/extension-mention`, already a dependency of Kazan; add to `@oba/shared`) with two suggestions (`@` users via `USER` search, `#` other types, both through `useMentionSearch` in a `Command` list), Markdown serialize to the token (tickets as `<#ticket:uuid>`), Markdown parse of tokens back to nodes (legacy `<#uuid>` included), using the grammar in `packages/shared/src/lib/mention-tokens.ts` (patterns and a tokenizer that skips code), which web and mobile chat also import from P3-U8; labels come from one `useResolveMentions` call; an unresolved token renders "Restricted item". `MarkdownEditor` gains an opt-in `mentions?: boolean` prop. Ticket comments keep `renderChatMarkdown`, which learns typed tokens in P3-U8.
+Phase 3: `packages/shared/src/components/markdown-editor-mention.ts` (new): an `EntityMention` node (`@tiptap/extension-mention`, already a dependency of Kazan; add to `@oba/shared`) with two suggestions (`@` users via `USER` search, `#` other types, both through `useMentionSearch` in a `Command` list), Markdown serialize to the token (tickets as `<#ticket:uuid>`), Markdown parse of tokens back to nodes (legacy `<#uuid>` included), using the grammar in `packages/shared/src/lib/mention-tokens.ts` (patterns and a tokenizer that skips code), which web and mobile chat also import from P3-U13; labels come from one `useResolveMentions` call; an unresolved token renders "Restricted item". `MarkdownEditor` gains an opt-in `mentions?: boolean` prop. Ticket comments keep `renderChatMarkdown`, which learns typed tokens in P3-U13.
 
 ### 4.7 Later layers (not in phases 1 to 3)
 
-L-U1 preferences per user and kind (`shrine.inbox_preferences`) on Account `/notifications`. L-U2 the inbox fans out to email and push per preference, replacing producer-side push listeners. L-U3 retention: delete read notifications older than 90 days, and mentions whose source or target is hard deleted. L-U4 move `RealtimeProvider` into `@oba/shared` so every app gets the live badge.
+L-U1 preferences per user and kind (`shrine.inbox_preferences`) on Account `/notifications`. L-U2 the inbox fans out to email and push per preference, replacing producer-side push listeners. L-U3 retention: delete read notifications older than 90 days, and mentions whose source is hard deleted; a mention of a deleted target stays, because its source shows the `targetLabel` snapshot. L-U4 move `RealtimeProvider` into `@oba/shared` so every app gets the live badge.
 
 ## 5. Access control
 
 Every endpoint: JWT, `X-Organization-ID` membership, role via `@RequiredUserAccess` (GUEST for every inbox and mention endpoint), checked by `RequiredUserAccessInterceptor`; `RequiredUserAccessCoverageUnitTest` must keep passing. Inbox rows are filtered by `recipientId = user.id` and the header organization, so foreign rows are 404; rows of a lost app are hidden, not deleted. The inbox realtime authorizer (consumer `inbox`) claims only `/user/queue/inbox`; the signal carries only a count.
 
-Mentions: there is no mention write endpoint; a mention is stored only when its source is saved through that source's own endpoint and role. Every read goes through the caller's app access and the owning app's provider, so the panel never reveals the label of a source the caller cannot read; a hidden source is omitted, not counted. Mention sync drops tokens the author cannot read, and a mention notification reaches only users who can read the source. Rows carry the organization and every query filters by it.
+Mentions: there is no mention write endpoint; a mention is stored only when its source is saved through that source's own endpoint and role. Every read goes through the caller's app access and the owning app's provider, so the panel never reveals the label of a source the caller cannot read; a hidden source is omitted, not counted. Mention sync drops tokens the author cannot read, and a mention notification reaches only users who can read the source. Rows carry the organization and every query filters by it. A `targetLabel` is taken only for a target the author could read and is shown only by the source's own app to readers of the source (chat shows the ticket key and title to every channel reader, as today); `/mentions/*` never returns it.
 
 ## 6. Integration points
 
-Phase 1: `TicketAssigneesAddedEvent` gains `String ticketTitle` after `ticketKey` (set at `TicketServiceImpl.java:1014`, test helper `TicketAgentRoutineListenerUnitTest.java:178`); `ChatInboxListener` keeps `ChatPushRequestedEvent` recipients of kind `MENTION` and `REVIEW`, path `/chats?channelId={channelId}&jump={messageId}` plus `&thread={threadId}`. Phase 2: providers call only their app's query services (rule: another domain only through its service); new search methods are added to those services. Phase 3: Kazan, Kalkan and chat services call `MentionService.syncMentions` after their save (chat in `postMessage`, `forwardMessage`, `editMessage`) and `deleteAllForSource` on delete; chat still fills its own tables from the same `ParsedMentions`, so its unread queries, push and snapshots do not change; a Kalkan page passes all its translations' bodies joined, so a mention in one locale survives a save of another. No external service.
+Phase 1: `TicketAssigneesAddedEvent` gains `String ticketTitle` after `ticketKey` (set at `TicketServiceImpl.java:1014`, test helper `TicketAgentRoutineListenerUnitTest.java:178`); `ChatInboxListener` keeps `ChatPushRequestedEvent` recipients of kind `MENTION` and `REVIEW`, path `/chats?channelId={channelId}&jump={messageId}` plus `&thread={threadId}`. Phase 2: providers call only their app's query services (rule: another domain only through its service); new search methods are added to those services. Phase 3: Kazan, Kalkan and chat services call `MentionService.syncMentions` after their save (chat in `postMessage`, `forwardMessage`, `editMessage`) and `deleteAllForSource` on delete; chat moves into the store in five steps that keep its behaviour (P3-U8 writes both stores, P3-U9 copies history, P3-U10 reads the store, P3-U11 stops writing its tables, P3-U12 drops them a release later); the ticket chip takes key and title from `targetLabel` and `boardId` from the ticket through `TicketQueryService.findBoardIdsIncludingDeleted` (new), as chat may not read the ticket repository; a Kalkan page passes all its translations' bodies joined, so a mention in one locale survives a save of another. No external service.
 
 ## 7. Implementation units
 
@@ -308,7 +320,7 @@ Every unit below is one PR and one Kazan sub-ticket, in merge order inside its p
 - **Goal:** one endpoint finds tickets, policies and members for autocomplete.
 - **Scope:** oba, backend. `GET /mentions/search` in `MentionController`; constants `TICKET`, `COMPLIANCE_POLICY`; `apps/kazan/ticket/helper/TicketMentionProvider`, `apps/kazan/compliance/helper/CompliancePolicyMentionProvider`, search methods on `TicketQueryService` (board-member tickets, key exact or title ILIKE) and `CompliancePolicyQueryService`. Out: other apps.
 - **Depends on:** P2-U1.
-- **Acceptance criteria:** results grouped by type, at most `limit` per type; a ticket on a board the user is not a member of never appears; a user without Kazan access gets no Kazan types; `q` of 1 or 101 characters is 422; `filterReaders` keeps board members only.
+- **Acceptance criteria:** results grouped by type, at most `limit` per type; a ticket on a board the user is not a member of never appears; a user without Kazan access gets no Kazan types; a ticket's label is `{key} {title}`; `q` of 1 or 101 characters is 422; `filterReaders` keeps board members only.
 - **Verification:** `./mvnw test -Dtest='TicketMentionProviderUnitTest,CompliancePolicyMentionProviderUnitTest'`; `./mvnw verify -Dit.test='MentionSearchIT'` green.
 - **Size estimate:** 540.
 
@@ -338,31 +350,39 @@ Every unit below is one PR and one Kazan sub-ticket, in merge order inside its p
 
 ### Phase 3: mentions everywhere
 
-#### P3-U1 Mention parser, sync and mention notifications
-- **Goal:** any app can sync the mentions of a text and notify new mentions.
-- **Scope:** oba, backend. `shrine/mention/helper/MentionParser`, `ParsedMentions`, `MentionToken`, `service/MentionService(+impl)` (`syncMentions`, `deleteAllForSource`), `MentionsAddedEvent`, `shrine/mention/listener/MentionInboxListener`. Out: app wiring.
-- **Depends on:** P1-U1, P2-U2.
-- **Acceptance criteria:** parser reads `<@uuid>`, `<@everyone>`, `<@here>`, `<#type:uuid>` and legacy `<#uuid>` (as `TICKET`), treats an unknown or non-token type as plain text, masks code exactly as `ChatTokenParser` does (its unit cases ported), counts a repeat once; sync adds and removes only rows of that source, drops a self mention and unreadable targets; event lists only newly added users; listener notifies readers of the source except the actor, logs and swallows failures.
-- **Verification:** `./mvnw test -Dtest='MentionParserUnitTest,MentionService*UnitTest,MentionInboxListenerUnitTest'` green.
+#### P3-U1 Mention parser
+- **Goal:** one parser reads every mention token of oba.
+- **Scope:** oba, backend. `shrine/mention/helper/MentionParser`, `ParsedMentions`, `MentionToken`, the code masking and the token replacement walk (4.5). Out: sync, app wiring.
+- **Depends on:** P2-U1.
+- **Acceptance criteria:** parser reads `<@uuid>`, `<@everyone>`, `<@here>`, `<#type:uuid>` and legacy `<#uuid>` (as `TICKET`), treats an unknown or non-token type as plain text, masks code exactly as `ChatTokenParser` does (its unit cases ported), counts a repeat once and keeps text order.
+- **Verification:** `./mvnw test -Dtest='MentionParserUnitTest'` green.
+- **Size estimate:** 380.
+
+#### P3-U2 Mention sync, snapshot columns and mention notifications
+- **Goal:** any app can sync the mentions of a text, with label snapshots, and new mentions notify.
+- **Scope:** oba, backend. Migration `V1_2_221` (4.3); `EntityMention` fields `viaBroadcast`, `targetLabel`, `position`; `service/MentionService(+impl)` (`syncMentions`, `deleteAllForSource`), `MentionSyncCommand`, `MentionRow`, `MentionQueryService.listBySources`, `MentionsAddedEvent`, `shrine/mention/listener/MentionInboxListener`. Out: app wiring.
+- **Depends on:** P3-U1, P1-U1, P2-U2.
+- **Acceptance criteria:** sync adds and removes only rows of that source, drops a self mention and unreadable targets; a kept row keeps its id and `createdAt` and takes the new label and position; a ticket label is `{key} {title}`; `extraUserIds` are stored as direct rows, `broadcastUserIds` with `viaBroadcast` true unless also named; `listBySources` returns rows of one organization in position order, in one query; the event lists only newly added direct users; the listener notifies readers of the source except the actor, logs and swallows failures.
+- **Verification:** `./mvnw test -Dtest='MentionService*UnitTest,MentionQueryService*UnitTest,MentionInboxListenerUnitTest'`; `./mvnw verify -Dit.test='EntityMentionMigrationIT'` green.
 - **Size estimate:** 560.
 
-#### P3-U2 Kazan sources: descriptions, comments, policies
+#### P3-U3 Kazan sources: descriptions, comments, policies
 - **Goal:** saving a ticket, comment or policy updates its mentions.
 - **Scope:** oba, backend. Calls in `TicketServiceImpl.createTicket/updateTicket`, `CommentServiceImpl` (three methods and delete), `CompliancePolicyService` impl; constant `TICKET_COMMENT` with `apps/kazan/comment/helper/TicketCommentMentionProvider` (label "{ticketKey} comment", path of the ticket).
-- **Depends on:** P3-U1, P2-U3.
+- **Depends on:** P3-U2, P2-U3.
 - **Acceptance criteria:** US-6 for these sources; agent comments sync too; deleting a comment removes its mentions; a mention in a description is listed under the target's "Mentioned in".
 - **Verification:** `./mvnw test -Dtest='TicketServiceImplUnitTest,CommentServiceImplUnitTest,TicketCommentMentionProviderUnitTest'`; `./mvnw verify -Dit.test='TicketMentionIT'` green.
 - **Size estimate:** 420.
 
-#### P3-U3 Kalkan pages as mention sources
+#### P3-U4 Kalkan pages as mention sources
 - **Goal:** saving a Kalkan page updates its mentions.
 - **Scope:** oba, backend. Calls in `KalkanPageServiceImpl.createPage/updatePage/upsertByPath` with all translation bodies joined; delete removes its mentions.
-- **Depends on:** P3-U1, P2-U4.
+- **Depends on:** P3-U2, P2-U4.
 - **Acceptance criteria:** a mention only in the Dutch body survives a save of the English body; a user without VIEW on the page is not notified.
 - **Verification:** `./mvnw test -Dtest='KalkanPageServiceImplUnitTest'`; `./mvnw verify -Dit.test='KalkanPageMentionIT'` green.
 - **Size estimate:** 260.
 
-#### P3-U4 Mention node in the shared Markdown editor
+#### P3-U5 Mention node in the shared Markdown editor
 - **Goal:** the shared editor writes and shows `@` and `#` chips.
 - **Scope:** oba, frontend. New `packages/shared/src/lib/mention-tokens.ts` (grammar and tokenizer, 4.6), new `packages/shared/src/components/markdown-editor-mention.ts`, `mentions` prop and extension in `markdown-editor.tsx`, `@tiptap/extension-mention` in `packages/shared/package.json`, locales. Out: enabling it in apps.
 - **Depends on:** P2-U5.
@@ -370,34 +390,66 @@ Every unit below is one PR and one Kazan sub-ticket, in merge order inside its p
 - **Verification:** `cd packages/shared && bun test` (including `markdown-editor.test.ts`) green.
 - **Size estimate:** 580.
 
-#### P3-U5 Enable mentions in apps
-- **Goal:** users mention in ticket descriptions and Kalkan pages and see chips in policies (comments get typed chips in P3-U8).
+#### P3-U6 Enable mentions in apps
+- **Goal:** users mention in ticket descriptions and Kalkan pages and see chips in policies (comments get typed chips in P3-U13).
 - **Scope:** oba, frontend. `mentions` on `ticket-form-fields.tsx:1069`, `page-form.tsx:190`, `compliance-detail-layout.tsx:152`.
-- **Depends on:** P3-U2, P3-U3, P3-U4.
+- **Depends on:** P3-U3, P3-U4, P3-U5.
 - **Acceptance criteria:** US-6 end to end for descriptions, pages and policies.
 - **Verification:** `bun test` and `npm run typecheck` in `apps/kazan`, `apps/kalkan`.
 - **Size estimate:** 300.
 
-#### P3-U6 Chat on the shared parser
+#### P3-U7 Chat on the shared parser
 - **Goal:** chat reads its tokens with `MentionParser`, and `ChatTokenParser` is gone.
-- **Scope:** oba, backend. Delete `apps/kazan/chat/helper/ChatTokenParser.java` and move its test cases; new `apps/kazan/chat/helper/ChatTextHelper` keeps the chat-only parts (`extractTicketKeys`, `normalizeTicketKey`, `renderPlain`, `renderUsersPlain`, `truncate`) on top of the shared masking and token walk; callers in section 3 switch from `ChatTokens` to `ParsedMentions` (chat's ticket ids are the `TICKET` tokens, other types are ignored here); `USER_TOKEN_PATTERN` and `TICKET_TOKEN_PATTERN` leave `ChatConstant`; `forwardedContent` replaces both ticket token forms. `MAX_TICKET_REFS` counts every entity token of a message. Out: the mention table.
+- **Scope:** oba, backend. Delete `apps/kazan/chat/helper/ChatTokenParser.java` and move its test cases; new `apps/kazan/chat/helper/ChatTextHelper` keeps the chat-only parts (`extractTicketKeys`, `normalizeTicketKey`, `renderPlain`, `renderUsersPlain`, `truncate`) on top of the shared masking and token walk, `renderPlain` taking ticket labels as `Map<UUID, String>`; callers in section 3 switch from `ChatTokens` to `ParsedMentions` (chat's ticket ids are the `TICKET` tokens, other types are ignored here); `USER_TOKEN_PATTERN` and `TICKET_TOKEN_PATTERN` leave `ChatConstant`; `forwardedContent` replaces both ticket token forms. `MAX_TICKET_REFS` counts every entity token of a message. Out: the mention table.
 - **Depends on:** P3-U1.
-- **Acceptance criteria:** every existing chat unit and integration test passes unchanged apart from imports; a message with `<#ticket:uuid>` stores the same `chat_message_ticket_refs` row, push and unread mention as one with `<#uuid>`; plain rendering (search snippets, push body, forward) gives the same text for both forms; an inaccessible ticket in either form is still refused with the existing error; `<#kalkan_page:uuid>` in chat is accepted and kept as written.
+- **Acceptance criteria:** every existing chat unit and integration test passes unchanged apart from imports; a message with `<#ticket:uuid>` stores the same ticket reference, push and unread mention as one with `<#uuid>`; plain rendering (search snippets, push body, forward) gives the same text for both forms; an inaccessible ticket in either form is still refused with the existing error; `<#kalkan_page:uuid>` in chat is accepted and kept as written.
 - **Verification:** `./mvnw test -Dtest='ChatTextHelperUnitTest,MentionParserUnitTest,Chat*UnitTest'`; `./mvnw verify -Dit.test='Chat*IT'` green; `grep -rn ChatTokenParser backend/src` empty.
 - **Size estimate:** 480 counted lines (most of the parser body moves, not grows).
 
-#### P3-U7 Chat messages in the mention store
-- **Goal:** every chat mention is in `shrine.entity_mentions`, so a message appears under its targets' "Mentioned in" and a user's mentions have one source.
-- **Scope:** oba, backend. Constant `CHAT_MESSAGE` in `MentionEntityType`; `MentionsAddedEvent` skipped for `CHAT_MESSAGE`; new `apps/kazan/chat/helper/ChatMessageMentionProvider` (no search; `resolveReadable` and `filterReaders` via `ChatChannelQueryService.canRead` once per distinct channel; label = channel or direct conversation name; path `/chats?channelId={channelId}&jump={messageId}`, plus `&thread={threadId}`); `syncMentions` in `postMessage`, each forwarded copy, `editMessage`; `deleteAllForSource` in `deleteMessage` and when a daily update or pull request share entry is removed; migration `V1_2_221` (4.3). Chat tables and their writes stay as they are (assumption 8).
-- **Depends on:** P3-U6, P2-U3.
-- **Acceptance criteria:** US-7; editing a message removes mentions it no longer has; a deleted message leaves no row; the backfill makes old messages appear under their tickets and is idempotent on a second run; `@here`, `@everyone` and reviewer rows never reach the mention table; a user without channel access sees neither the message in "Mentioned in" nor its label; no MENTIONED notification for a chat message.
-- **Verification:** `./mvnw test -Dtest='ChatMessageMentionProviderUnitTest,ChatMessageServiceImplUnitTest,MentionService*UnitTest'`; `./mvnw verify -Dit.test='ChatMentionStoreIT,ChatMentionBackfillIT'` green.
-- **Size estimate:** 470.
+#### P3-U8 Chat writes the mention store
+- **Goal:** every chat save also writes its mentions to `shrine.entity_mentions`, so the store is complete before chat reads it.
+- **Scope:** oba, backend. Constant `CHAT_MESSAGE`; `MentionsAddedEvent` skipped for it; new `apps/kazan/chat/helper/ChatMessageMentionProvider` (no search; `resolveReadable` and `filterReaders` via `ChatChannelQueryService.canRead` once per distinct channel; label = channel or direct conversation name; path `/chats?channelId={channelId}&jump={messageId}`, plus `&thread={threadId}`); `syncMentions` in `postMessage`, each forwarded copy and `editMessage` with `broadcastUserIds` = the here users that `setCreateRelations`/`setUpdateRelations` (`ChatMessageMapperHelper.java:123`, `:152`) compute today; at both `setPullRequestShareMentions` calls (`ChatMessageServiceImpl.java:270`, `:552`) with empty text and `extraUserIds` = the reviewers; `deleteAllForSource` in `deleteMessage` and when a daily update or pull request share entry is removed. Chat's tables and reads are unchanged.
+- **Depends on:** P3-U7, P3-U2, P2-U3.
+- **Acceptance criteria:** after every post, forward, edit, share change and delete, the store's `CHAT_MESSAGE` rows equal the chat tables' rows (user, `viaBroadcast` = `via_here`, ticket, label = key and title, position); a message is listed under its tickets' "Mentioned in" for channel readers only; no MENTIONED notification for a chat message.
+- **Verification:** `./mvnw test -Dtest='ChatMessageMentionProviderUnitTest,ChatMessageServiceImplUnit*Test'`; `./mvnw verify -Dit.test='ChatMentionStoreIT'` green.
+- **Size estimate:** 480.
 
-#### P3-U8 One token grammar in web and mobile chat
+#### P3-U9 Chat mention backfill
+- **Goal:** messages written before P3-U8 have their rows in the store.
+- **Scope:** oba, backend. Migration `V1_2_222` (4.3) and its integration test. Released after P3-U8 is live, so messages written by old pods during P3-U8's rollout are copied as well (assumption 17).
+- **Depends on:** P3-U8.
+- **Acceptance criteria:** every live message's mention and ticket rows are copied with `viaBroadcast`, label, position and `createdAt`; reviewer rows arrive as direct USER rows; refs with `ticket_id` NULL are skipped; rows P3-U8 already wrote are untouched; a second run changes nothing.
+- **Verification:** `./mvnw verify -Dit.test='ChatMentionBackfillIT'` green.
+- **Size estimate:** 220.
+
+#### P3-U10 Chat reads mentions from the store
+- **Goal:** unread mention counts, here mentions, push and ticket chips read `shrine.entity_mentions`; nothing changes for users.
+- **Scope:** oba, backend. The native queries `ChatMessageRepository.findUnreadCountsByUsers` (`:977`, `:1022`, `:1079`) and `ChatReadStateRepository.touchChannelReadStateForShareMentions` (`:113`) read `shrine.entity_mentions` (`organization_id`, `source_type = 'CHAT_MESSAGE'`, `target_type = 'USER'`); `ChatMessageMapperHelper` loads one `listBySources` per page for `loadHereMentionsOfReader` (`:734`), `toTicketRefResponses` (`:561`), `loadOpenableTicketIds` (`:629`) and `dependsOnReader` (`:1000`); `ChatTicketRefResponse` from TICKET rows (key and title split at the first space of `targetLabel`, `boardId` from new `TicketQueryService.findBoardIdsIncludingDeleted`); push here recipients (`ChatMessageServiceImpl.java:839`), `mentionedUserIds` (`:950`), `directMentionIds` (`:958`), `forwardedContent` (`:366`), plain rendering (`:925`, `ChatThreadMapperHelper.java:264`) from the rows. Chat still writes both stores.
+- **Depends on:** P3-U9.
+- **Acceptance criteria:** every existing chat test passes with unchanged assertions; unread mention counts are equal before and after for direct, here, everyone, reply and a reviewer added by an edit (the `createdAt` rule); a ticket chip keeps key and title after its ticket is deleted, with `canOpen` false; `boardId` is never null; a page of messages runs one mention query.
+- **Verification:** `./mvnw test -Dtest='Chat*UnitTest'`; `./mvnw verify -Dit.test='Chat*IT,ChatUnreadMentionStoreIT'` green.
+- **Size estimate:** 560.
+
+#### P3-U11 Chat stops writing its mention tables
+- **Goal:** no code reads or writes `kazan.chat_message_mentions` or `kazan.chat_message_ticket_refs`.
+- **Scope:** oba, backend. Remove `ChatMessage.mentions` (`:213`) and `ticketRefs` (`:227`), the entities `ChatMessageMention` and `ChatMessageTicketRef`, `ChatMessageMentionRepository`, `ChatMessageMapper.toMentionEntity/toTicketRefEntity/updateTicketRefEntity/toTicketRefResponse` and `applyMentions`, `applyTicketRefs`, `keepOrCreateMention`; `setUpdateRelations` reads the kept here users from the message's broadcast rows; tests and `ChatMocks` follow. The tables stay.
+- **Depends on:** P3-U10.
+- **Acceptance criteria:** `grep -rnE "ChatMessageMention\b|ChatMessageTicketRef|chat_message_mentions|chat_message_ticket_refs" backend/src` lists only migrations; an edit that keeps `@here` keeps the users it first reached; every chat test passes.
+- **Verification:** `./mvnw test -Dtest='Chat*UnitTest'`; `./mvnw verify -Dit.test='Chat*IT'` green.
+- **Size estimate:** 400 (removed files count 0).
+
+#### P3-U12 Drop the chat mention tables
+- **Goal:** oba has one mention table.
+- **Scope:** oba, backend. `V1_2_223` (4.3). Merged only after the release with P3-U11 is live everywhere (assumption 17).
+- **Depends on:** P3-U11, deployed.
+- **Acceptance criteria:** the migration applies on a database at P3-U11 and on an empty one; it copies nothing; the application starts and the chat tests pass.
+- **Verification:** `./mvnw verify -Dit.test='Chat*IT,EntityMentionMigrationIT'` green.
+- **Size estimate:** 40.
+
+#### P3-U13 One token grammar in web and mobile chat
 - **Goal:** web chat, ticket comments and the mobile app read the shared grammar, so no client shows a raw typed token.
 - **Scope:** oba, frontend. Web: `features/chat/schemas/index.ts:140,142`, `lib/chat-message-text.ts`, `lib/render-chat-markdown.tsx` and `components/chat-composer.tsx` use `@oba/shared/lib/mention-tokens`; ticket tokens in either form use the `ticketRefs` snapshot as today; other types render as `#label` chips with labels from one `useResolveMentions` call, "Restricted item" when unresolved. Mobile: `lib/schemas/chat.ts:99,101`, `components/chat/chatMentions.ts`, `components/chat/chatTicketRefs.ts` use the same module; other types render as plain text "Linked item" without a link. The chat composers keep writing `<#uuid>` for tickets (assumption 11). Out: chat `#` suggestions for other types.
-- **Depends on:** P3-U4, P3-U6.
+- **Depends on:** P3-U5, P3-U7.
 - **Acceptance criteria:** existing chat tests on web and mobile pass; `<#ticket:uuid>` and `<#uuid>` give the same chip with key and title; a comment from the CLI with `<#kalkan_page:uuid>` renders a link on the web; editing an old message round-trips its tokens unchanged; tokens inside code stay literal.
 - **Verification:** `bun test` and `npm run typecheck` in `apps/kazan` and `apps/kazan-mobile`; `npx eslint` on changed paths clean.
 - **Size estimate:** 520.
@@ -408,13 +460,13 @@ L-U1 inbox preferences (backend and Account UI, about 500). L-U2 email and push 
 
 ## 8. Testing
 
-Backend unit (Mockito, per section 7) and integration (`*IT`, Testcontainers, model `backend/src/test/java/com/korur/oba/apps/kazan/backup/integration/AbstractBackupSourceIT.java`): migrations apply; organization isolation for inbox and mentions (404 and empty lists across organizations); access filtering per provider; mention sync add and remove; chat parity (both ticket forms give the same snapshot, push and unread mention) and the backfill; coverage test. Frontend: `bun test` per package for schemas, badge rules, link building, panel states and the editor round trip.
+Backend unit (Mockito, per section 7) and integration (`*IT`, Testcontainers, model `backend/src/test/java/com/korur/oba/apps/kazan/backup/integration/AbstractBackupSourceIT.java`): migrations apply; organization isolation for inbox and mentions (404 and empty lists across organizations); access filtering per provider; mention sync add and remove; chat parity (both ticket forms give the same snapshot, push and unread mention), dual-write parity, the backfill, unread counts equal before and after the read switch, and the drop migration; coverage test. Frontend: `bun test` per package for schemas, badge rules, link building, panel states and the editor round trip.
 
 Manual: as MEMBER assign a colleague, see the badge rise live in Kazan and within 60 s in Otak; mention a policy in a ticket description and see the ticket under "Mentioned in" on the policy; as a GUEST of Kalkan without Otak, a mention of a relation shows as "Restricted item" and the relation's panel is unreachable; mention a colleague in a Kalkan page and open the notification; remove Kazan access and see Kazan items disappear.
 
 ## 9. Non-functional requirements
 
-Inbox list and count use the two indexes; writes run on their own executor. "Mentioned in" uses `entity_mentions_target_idx`; resolution is one batch per type, never per row. Search caps work at 20 rows per type and 100 characters. The bell is a button with `aria-label` and the count in text; popover and suggestion lists are keyboard-navigable. Times are UTC instants on the wire. No message text is stored in a notification or mention row.
+Inbox list and count use the two indexes; writes run on their own executor. "Mentioned in" and chat's share mentions use `entity_mentions_target_idx`, chat's per-message mention probe `entity_mentions_uk`; resolution is one batch per type, never per row. Search caps work at 20 rows per type and 100 characters. The bell is a button with `aria-label` and the count in text; popover and suggestion lists are keyboard-navigable. Times are UTC instants on the wire. No source text is stored in a notification or mention row; a mention row holds only the target's label snapshot.
 
 ## 10. Open questions and risks
 
@@ -426,16 +478,23 @@ Assumptions to confirm (the spec is written on the first option):
 5. Producers pass a relative `path`; text is rendered per kind on the client.
 6. Mention access by one provider per type in the owning app (model `RealtimeDestinationAuthorizer`). Alternative: an exhaustive switch in shrine like `ResourceAccessQueryServiceImpl`, which gives a compile-time check but makes shrine import every app's search code.
 7. `MentionEntityType` is a new enum beside `ResourceAccessType`, not new `ResourceAccessType` constants, because policies, documents and users have no attachment rules there. Alternative: extend `ResourceAccessType` and reuse `verifyResourceAccess` for single reads; search still needs providers.
-8. (User decision 2026-12-19.) One grammar, one parser, one store; on that basis the spec keeps `kazan.chat_message_mentions` and `kazan.chat_message_ticket_refs` as chat-owned projections filled from the same `ParsedMentions` in the same transaction, and drops neither. Reason: the mentions table also holds `@here` rows (`via_here`) and pull request reviewer rows that are no text mentions, and three unread-count queries read it by `user_id`; the ticket refs table holds key and title snapshots that survive a deleted ticket, which the mention table must not store (no text in mention rows, section 9). Alternative: a later unit (about 500 lines) points the unread queries at `entity_mentions` plus a new chat-only table for here and reviewer recipients, moves snapshots elsewhere and drops both tables; it risks unread-count performance and changes no user-visible behaviour.
+8. (User decision 2026-12-19, run 5.) One grammar, one parser, one store: `kazan.chat_message_mentions` and `kazan.chat_message_ticket_refs` move into `shrine.entity_mentions` and are dropped. `user_id` becomes a `USER` target, `via_here` becomes `viaBroadcast`, `ticket_id` a `TICKET` target, `ticket_key` and `ticket_title` the `targetLabel` `{key} {title}`, `position` stays `position`; the board is read from the ticket, so the response shows the ticket's current board, not the board at send time (no client reads it beyond its schema).
 9. Mention sync runs in the source's transaction, so a mention failure rolls back the save. Alternative: after-commit sync, which can lose mentions silently.
 10. Chat messages are a mention source only: they never notify through `MENTIONED` (chat already gives push and CHAT_MENTION) and are not searchable in `#`.
-11. The chat composers (web and mobile) keep writing `<#uuid>` for tickets, while the shared editor and the CLI write `<#ticket:uuid>`; both forms are read everywhere. Reason: mobile builds already installed read only `<#uuid>`. Alternative: switch the chat composers to `<#ticket:uuid>` in P3-U8; old mobile builds would then show those tokens raw until updated.
+11. The chat composers (web and mobile) keep writing `<#uuid>` for tickets, while the shared editor and the CLI write `<#ticket:uuid>`; both forms are read everywhere. Reason: mobile builds already installed read only `<#uuid>`. Alternative: switch the chat composers to `<#ticket:uuid>` in P3-U13; old mobile builds would then show those tokens raw until updated.
 12. Other entity types in a chat message are accepted when typed or pasted, stored as mentions and rendered as chips on the web and as "Linked item" on mobile; the chat `#` picker stays ticket-only and the 10-token limit covers every entity token. Alternative: refuse non-ticket types in chat (no mention value from chat beyond tickets).
-13. The "Mentioned in" panel ships in Phase 2 and shows its empty state until Phase 3 writes mentions (P3-U2 for descriptions, P3-U7 for chat history). Alternative: move P2-U5 and P2-U6 after P3-U2 so users never see an empty panel; Phase 2 is then backend only.
+13. The "Mentioned in" panel ships in Phase 2 and shows its empty state until Phase 3 writes mentions (P3-U3 for descriptions, P3-U8 and P3-U9 for chat). Alternative: move P2-U5 and P2-U6 after P3-U2 so users never see an empty panel; Phase 2 is then backend only.
 14. The panel lists only incoming mentions ("Mentioned in"); outgoing mentions are visible as chips in the text itself, so no "Mentions" list is shown. Alternative: add an outgoing list to `GET /mentions/mentioned-in` (about 60 lines).
-15. The chat provider is named `ChatMessageMentionProvider`, next to the existing chat entity `ChatMessageMention`; they differ by suffix and package (`helper` versus `entity`). Alternative: `ChatMessageMentionSourceProvider`, longer but impossible to confuse.
+15. The chat provider is named `ChatMessageMentionProvider`; the entity `ChatMessageMention` it could be confused with exists only until P3-U11 removes it. Alternative: `ChatMessageMentionSourceProvider`.
+16. The three new columns land in a Phase 3 migration (`V1_2_221`, P3-U2), so P2-U1 and `V1_2_220` stay as ticketed. Alternative: create them in `V1_2_220` (one table definition, about 30 lines more in P2-U1, its ticket updated).
+17. Zero-downtime order: P3-U9 ships in a release after P3-U8, and P3-U12 in a release after P3-U11 is live everywhere. During a rolling deploy old pods keep writing the chat tables, so dropping them in the same release would fail chat posts on old pods and make a rollback lose chat's mentions; a backfill in the same release as the dual write would miss messages old pods write during the rollout. Alternative: P3-U8 to P3-U12 in one release, one deploy instead of three, accepting those gaps.
+18. Refs with `ticket_id` NULL are not copied: only a hard ticket delete sets it, and no code path hard-deletes a ticket (tickets and boards are soft-deleted). Such a chip would show the unknown-ticket text. Alternative: a nullable `target_id` for label-only rows, a P2-U1 schema change and a null case in every reader.
+19. A ticket's key and title share `targetLabel` as `{key} {title}`, split by chat at the first space (keys hold no space); this fixes P2-U3's ticket label format. Alternative: a separate `target_key` column, used only by tickets and policies.
+20. Pull request reviewers are direct USER rows (`viaBroadcast` false), passed as `extraUserIds`, because chat counts a review request as a mention today. Alternative: an enum `DIRECT`, `BROADCAST`, `REVIEW` instead of the boolean, if reviewers must be told apart later.
+21. Only `@here` is expanded into broadcast rows; `@everyone` stays the message flag `mentions_everyone` without rows, as in the code today (the brief named both). Alternative: a row per channel reader for `@everyone`, many rows per message for no change in behaviour.
+22. Chat's unread queries read `shrine.entity_mentions` in native SQL, as they read `shrine.organization_members`, not through `MentionQueryService`, so each count stays one statement. Alternative: a service call per user and channel, which would multiply the queries of the unread count.
 
-Risks: migration numbers may collide with parallel branches (renumber at merge). Kalkan pushes pages to Git (`KalkanPage.pushedVersion`) and the mobile ticket views show raw tokens: tokens appear as `<#type:uuid>` there until those renderers learn them (mobile chat learns them in P3-U8). The chat backfill (P3-U7) runs inside a Flyway migration over all chat messages; on a large chat history it lengthens the deploy. Mention notifications duplicate chat's unread badge until preferences (L-U1).
+Risks: migration numbers may collide with parallel branches (renumber at merge). Kalkan pushes pages to Git (`KalkanPage.pushedVersion`) and the mobile ticket views show raw tokens: tokens appear as `<#type:uuid>` there until those renderers learn them (mobile chat learns them in P3-U13). The chat backfill (P3-U9) runs inside a Flyway migration over all chat messages; on a large chat history it lengthens the deploy. Mention notifications duplicate chat's unread badge until preferences (L-U1).
 
 ## Revisions
 
@@ -444,3 +503,5 @@ Risks: migration numbers may collide with parallel branches (renumber at merge).
 2026-12-19 (run 3): The earlier analysis kept two mention systems: chat with its own `<@uuid>`/`<#uuid>` grammar, `ChatTokenParser` and tables, and the rest of oba on `<#type:uuid>` in a separate store, with chat moving there only later. The user replaced this with one grammar, one parser and one store for all of oba. Added US-7 (then US-9), the `CHAT_MESSAGE` type, `deleteAllForSource`, the chat backfill migration, units P3-U6 to P3-U8, the shared token grammar module, and the chat assumptions; assumption 8 records the decision to keep the chat tables as projections.
 
 2026-12-19 (run 4): User decisions. (a) Tags dropped: Phase 4 (P4-U1, P4-U2), `shrine/tag`, `V1_2_221__Shrine_Create_Tags.sql`, the `TAG` type, the Account tags page, US-8 and the tag admin assumption are gone. (b) Manual links dropped: a mention in text is the only relation; `POST /references` and `DELETE /references/{id}`, the `MANUAL`/`MENTION`/`TAG` origin column, the manual source and target flags, US-5 (link objects), the "Add link" combobox, the link panel's remove action and the assumptions on link access and the Phase 2 link panel are gone; the panel is the read-only "Mentioned in". (c) "Reference" is renamed "mention" throughout: `shrine/reference` to `shrine/mention`, `shrine.entity_references` to `shrine.entity_mentions`, `ReferenceEntityType` to `MentionEntityType`, `ReferenceTokenParser` to `MentionParser`, `ReferenceKey` to `MentionToken`, `ReferenceTokens` to `ParsedMentions`, `{Type}ReferenceProvider` to `{Type}MentionProvider`, `/references` to `/mentions`, `REF_*` codes to `MEN_NOT_001`, `reference-tokens.ts` to `mention-tokens.ts`, the `mentionTarget` flag to `tokenTarget`. `deleteAllForTarget` is dropped (deleted targets are hidden, L-U3 cleans up). Migrations are now `V1_2_219` inbox, `V1_2_220` entity mentions, `V1_2_221` chat backfill. User stories renumbered US-1 to US-7; assumptions renumbered 1 to 15, with 13 to 15 new.
+
+2026-12-19 (run 5): User decision supersedes assumption 8 of runs 3 and 4, which kept `chat_message_mentions` and `chat_message_ticket_refs` as chat-owned projections because they held `@here` rows, reviewer rows and ticket snapshots that the mention table did not store. The mention table now stores them (`viaBroadcast`, `targetLabel`, `position`, added in `V1_2_221` in Phase 3), chat moves in through dual write, backfill (`V1_2_222`), read switch and removal, and `V1_2_223` drops both tables a release later. Phase 3 re-ided to P3-U1 to P3-U13 (old U1 split into parser U1 and sync U2; old U2 to U8 became U3 to U7 and U13; U8 to U12 are new). P2-U3 gains the ticket label format `{key} {title}`; no other Phase 1 or 2 unit changed. Assumptions 16 to 22 are new.
