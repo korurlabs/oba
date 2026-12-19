@@ -14,7 +14,9 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.exception.enums.ExceptionApiError;
+import com.korur.oba.connect.eurooffice.properties.EuroOfficeProperties;
 import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
@@ -23,6 +25,7 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.document.constant.common.DocumentFileConstant;
 import com.korur.oba.shrine.document.constant.document.DocumentConstant;
+import com.korur.oba.shrine.document.constant.document.DocumentEditorConstant;
 import com.korur.oba.shrine.document.constant.document.DocumentExceptionLogConstant;
 import com.korur.oba.shrine.document.entity.document.Document;
 import com.korur.oba.shrine.document.enums.document.DocumentKind;
@@ -205,6 +208,61 @@ public class DocumentValidator {
                     title.length(), DocumentFileConstant.FILE_TITLE_MAX_LENGTH);
             throw new ValidationException(ExceptionValidationError.VALIDATION,
                     Map.of(DocumentConstant.FIELD_TITLE, DocumentFileConstant.FILE_TITLE_SIZE_MESSAGE));
+        }
+    }
+
+    /**
+     * Purpose:
+     * Ensures the editor server is configured before an editor session is offered (DOC_STA_005).
+     *
+     * Bigger picture:
+     * Without its addresses or a usable shared secret no config can be signed, so the client gets a
+     * fixed 409 instead of a server error at signing time; the reason is in the startup log.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param documentId the document, for the log line
+     * @param properties the editor integration's settings
+     * @throws ConflictException {@link ExceptionDomainDocumentError#STA_DOCUMENT_EDITOR_NOT_CONFIGURED}
+     */
+    public void ensureEditorConfigured(UUID documentId, EuroOfficeProperties properties) {
+        if (!properties.isConfigured()) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, DocumentExceptionLogConstant.EDITOR_NOT_CONFIGURED,
+                    documentId);
+            throw new ConflictException(ExceptionDomainDocumentError.STA_DOCUMENT_EDITOR_NOT_CONFIGURED);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Ensures the document opens in the editor: a stored Word or Excel file within the size limit
+     * (DOC_VAL_008).
+     *
+     * Bigger picture:
+     * The editor converts only the formats it is set up for, and a larger file would be held by the
+     * editor server and saved back through a request of the same size. An HTML document has no
+     * stored file of its own.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param document     the document, after the access check
+     * @param fileType     the lower-case extension of its file name, empty without one
+     * @param maxFileBytes the largest file the editor takes
+     * @throws ValidationException {@link ExceptionDomainDocumentError#VAL_DOCUMENT_NOT_EDITABLE}
+     */
+    public void ensureEditableInOffice(Document document, String fileType, long maxFileBytes) {
+        if (document.getKind() != DocumentKind.FILE
+                || document.getFileBlobUrl() == null
+                || !DocumentEditorConstant.DOCUMENT_TYPE_BY_FILE_TYPE.containsKey(fileType)
+                || document.getFileSize() == null
+                || document.getFileSize() > maxFileBytes) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DocumentExceptionLogConstant.DOCUMENT_NOT_EDITABLE,
+                    document.getId(), document.getKind(), fileType, document.getFileSize(), maxFileBytes);
+            throw new ValidationException(ExceptionDomainDocumentError.VAL_DOCUMENT_NOT_EDITABLE);
         }
     }
 }

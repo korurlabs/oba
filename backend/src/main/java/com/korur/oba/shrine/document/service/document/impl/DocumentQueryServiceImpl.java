@@ -16,6 +16,7 @@ import java.util.UUID;
 // 4. Internal
 import static com.korur.oba.shrine.document.constant.service.document.DocumentServiceLogConstant.*;
 
+import com.korur.oba.connect.eurooffice.properties.EuroOfficeProperties;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -25,10 +26,13 @@ import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
 import com.korur.oba.shrine.document.dto.request.document.DocumentQueryRequest;
 import com.korur.oba.shrine.document.dto.response.document.DocumentDetailResponse;
+import com.korur.oba.shrine.document.dto.response.document.DocumentEditorResponse;
 import com.korur.oba.shrine.document.dto.response.document.DocumentListResponse;
 import com.korur.oba.shrine.document.entity.document.Document;
+import com.korur.oba.shrine.document.enums.document.DocumentEditorMode;
 import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
 import com.korur.oba.shrine.document.helper.document.DocumentAccessHelper;
+import com.korur.oba.shrine.document.helper.document.DocumentEditorConfigHelper;
 import com.korur.oba.shrine.document.mapper.document.DocumentMapperHelper;
 import com.korur.oba.shrine.document.repository.document.DocumentRepository;
 import com.korur.oba.shrine.document.service.document.DocumentQueryService;
@@ -49,7 +53,7 @@ import com.korur.oba.shrine.organization.service.OrganizationAccessService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-11-22
- * @updated 2026-12-16
+ * @updated 2026-12-19
  * @see com.korur.oba.shrine.document.service.document.DocumentService
  */
 @Service
@@ -68,6 +72,8 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
     private final SortResolver sortResolver;
     private final DocumentFolderQueryService documentFolderQueryService;
     private final DocumentAccessHelper documentAccessHelper;
+    private final DocumentEditorConfigHelper documentEditorConfigHelper;
+    private final EuroOfficeProperties euroOfficeProperties;
 
     /**
      * Purpose:
@@ -121,6 +127,31 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
         Document document = documentValidator.ensureDocumentExists(organizationId, documentId);
         documentAccessHelper.verifyAccess(user, organizationId, document, ResourceAccessAction.READ);
         return documentMapperHelper.toDetailResponse(organizationId, document);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public DocumentEditorResponse getEditor(User user, UUID organizationId, UUID documentId,
+                                            DocumentEditorMode mode) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, READING_EDITOR, documentId, organizationId, mode);
+
+        // Only a document of the organization is opened; another tenant's answers as missing
+        Document document = documentValidator.ensureDocumentExists(organizationId, documentId);
+        // Editing writes the document, viewing reads it
+        documentAccessHelper.verifyAccess(user, organizationId, document, mode.getRequiredAction());
+        // Without the editor's addresses and secret no session can be signed
+        documentValidator.ensureEditorConfigured(documentId, euroOfficeProperties);
+        // Only a stored Word or Excel file within the editor's size limit opens
+        String fileType = documentEditorConfigHelper.findFileType(document);
+        documentValidator.ensureEditableInOffice(document, fileType, euroOfficeProperties.getMaxFileBytes());
+        // The signed config for this caller and mode
+        DocumentEditorResponse response = documentEditorConfigHelper.buildEditorResponse(organizationId, document,
+                fileType, user, mode);
+
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, EDITOR_READ, documentId, mode);
+        return response;
     }
 
     /**

@@ -22,4 +22,7 @@ public final class DocumentExceptionLogConstant {
     public static final String MAIL_OF_OTHER_RELATION =
             "Document attach refused, mail of another relation: documentId={}, mailId={}, documentRelationId={}, "
                     + "mailRelationId={}";
+    public static final String EDITOR_NOT_CONFIGURED = "Document editor refused, editor not configured: id={}";
+    public static final String DOCUMENT_NOT_EDITABLE =
+            "Document editor refused, not editable: id={}, kind={}, fileType={}, size={}, limit={}";
 }

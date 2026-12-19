@@ -35,4 +35,7 @@ public final class DocumentControllerLogConstant {
 
     public static final String DOCUMENT_FOLDER_REQUEST = "Received request to file document in folder";
     public static final String DOCUMENT_FOLDER_COMPLETED = "File document in folder request completed";
+
+    public static final String DOCUMENT_EDITOR_REQUEST = "Received request to open document in the editor";
+    public static final String DOCUMENT_EDITOR_COMPLETED = "Open document in the editor request completed";
 }
