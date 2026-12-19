@@ -75,6 +75,9 @@ describe("asset and evidence error keys", () => {
   test("an asset that risks link to is refused in the app's words", () => {
     expect(assetErrorKey(new ApiError("refused", { code: "KAZ_STA_026" }))).toBe("hasRisks");
     expect(assetErrorKey(new ApiError("refused", { code: "KAZ_VAL_105" }))).toBe("ownerNotMember");
+    expect(assetErrorKey(new ApiError("refused", { code: "KAZ_VAL_110" }))).toBe(
+      "supplierNotSupplier"
+    );
   });
 });
 

@@ -82,3 +82,22 @@ describe("AssetDetailView owner", () => {
     expect(dashes(unowned)).toBe(dashes(owned) + 2);
   });
 });
+
+describe("AssetDetailView supplier", () => {
+  test("links the supplier to its relation in Otak, in a new tab", () => {
+    const html = render(makeAsset({ supplier: { id: "rel-1", name: "Microsoft" } }));
+    expect(html).toContain(en.compliance.assets.columns.supplier);
+    expect(html).toContain("Microsoft");
+    expect(html).toMatch(/href="[^"]*\/relations\/rel-1"/);
+    expect(html).toContain('target="_blank"');
+    expect(html).toContain('rel="noopener noreferrer"');
+  });
+
+  test("an asset without a supplier shows a dash", () => {
+    const dashes = (html: string) => html.split(NO_VALUE).length - 1;
+    const supplied = render(makeAsset({ supplier: { id: "rel-1", name: "Microsoft" } }));
+    const unsupplied = render(makeAsset());
+    expect(unsupplied).not.toContain("/relations/");
+    expect(dashes(unsupplied)).toBe(dashes(supplied) + 1);
+  });
+});

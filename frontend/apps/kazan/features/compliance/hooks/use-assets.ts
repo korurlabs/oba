@@ -9,7 +9,14 @@ import {
 } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
-import { createAsset, deleteAsset, getAsset, listAssets, updateAsset } from "../api";
+import {
+  createAsset,
+  deleteAsset,
+  getAsset,
+  listAssets,
+  listAssetSupplierCandidates,
+  updateAsset,
+} from "../api";
 import { showStaleToast } from "../lib/control-error-toast";
 import { assetByKeyParams } from "../lib/compliance-detail-params";
 import { assetDeleteRiskKeys, assetErrorKey } from "../lib/register-errors";
@@ -38,6 +45,15 @@ export function useAssets(params: AssetListParams, options?: { enabled?: boolean
     queryKey: ASSET_KEYS.list(params),
     queryFn: () => listAssets(params),
     placeholderData: keepPreviousData,
+    enabled: options?.enabled ?? true,
+  });
+}
+
+/** The suppliers an asset can name: the organization's supplier relations in Otak. */
+export function useAssetSupplierCandidates(options?: { enabled?: boolean }) {
+  return useQuery({
+    queryKey: ASSET_KEYS.supplierCandidates(),
+    queryFn: listAssetSupplierCandidates,
     enabled: options?.enabled ?? true,
   });
 }

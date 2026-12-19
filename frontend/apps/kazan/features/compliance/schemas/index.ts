@@ -68,6 +68,8 @@ export const ASSET_ERROR_CODES = {
   retirementInconsistent: "KAZ_VAL_073",
   /** The owner is not a person who is an active member of the organization (422). */
   ownerNotMember: "KAZ_VAL_105",
+  /** The supplier is not a supplier relation of the organization in Otak (422). */
+  supplierNotSupplier: "KAZ_VAL_110",
   /** Someone changed the asset after this copy was read (409); nothing was written. */
   stale: "KAZ_STA_032",
   /** The member is not an organization admin (403). */
@@ -754,6 +756,11 @@ export const assetCreateRequestSchema = z.object({
   category: AssetCategorySchema,
   /** A person who is an active member of the organization, who answers for the asset. */
   ownerId: z.guid(),
+  /**
+   * A supplier relation of the organization in Otak, or null for none. The
+   * edit replaces every field, so it always sends the supplier it keeps.
+   */
+  supplierId: z.guid().nullable(),
   location: z.string().max(ASSET_LOCATION_MAX_LENGTH).nullable(),
   confidentiality: CiaLevelSchema,
   integrity: CiaLevelSchema,
@@ -784,6 +791,8 @@ export const createAssetFormSchema = (t: (key: string) => string) =>
         .max(ASSET_NAME_MAX_LENGTH, t("assets.errors.tooLong")),
       category: AssetCategorySchema,
       ownerId: z.string().min(1, t("assets.errors.ownerRequired")),
+      /** The Otak supplier; "" means none. */
+      supplierId: z.string(),
       location: z.string().trim().max(ASSET_LOCATION_MAX_LENGTH, t("assets.errors.tooLong")),
       confidentiality: CiaLevelSchema,
       integrity: CiaLevelSchema,
@@ -842,6 +851,12 @@ export const assetOwnerSchema = z.object({
   lastName: z.string().nullable(),
 });
 
+/** The Otak supplier that provides an asset, by its current name in Otak. */
+export const assetSupplierSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+});
+
 /**
  * An asset row as the server returns it. `criticality` is derived on every
  * read as the median of confidentiality, integrity and availability. A
@@ -859,6 +874,8 @@ export const assetListResponseSchema = z.object({
   owner: assetOwnerSchema.nullable(),
   /** The owner's positions in the organization, such as CISO, in enum order; empty when unset or unowned. */
   ownerPositions: z.array(MemberPositionSchema),
+  /** The server leaves a null supplier out, so a missing one means none. */
+  supplier: assetSupplierSchema.nullable().optional(),
   location: z.string().nullable(),
   confidentiality: CiaLevelSchema.nullable(),
   integrity: CiaLevelSchema.nullable(),
@@ -910,6 +927,7 @@ export type AssetUpdateRequest = z.infer<typeof assetUpdateRequestSchema>;
 export type AssetFormInput = z.input<ReturnType<typeof createAssetFormSchema>>;
 export type AssetFormValues = z.output<ReturnType<typeof createAssetFormSchema>>;
 export type AssetOwner = z.infer<typeof assetOwnerSchema>;
+export type AssetSupplier = z.infer<typeof assetSupplierSchema>;
 export type AssetRisk = z.infer<typeof assetRiskSchema>;
 export type AssetPartOf = z.infer<typeof assetPartOfSchema>;
 export type AssetListResponse = z.infer<typeof assetListResponseSchema>;

@@ -219,6 +219,15 @@ export function useAssetColumns({ tab, canManage, onEdit, onDelete }: AssetColum
         ),
       },
       {
+        id: "supplier",
+        header: t("columns.supplier"),
+        size: 140,
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="text-sm">{row.original.supplier?.name ?? NO_VALUE}</span>
+        ),
+      },
+      {
         id: "cia",
         header: t("columns.cia"),
         size: 110,
