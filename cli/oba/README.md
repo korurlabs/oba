@@ -457,6 +457,8 @@ oba otak outreach create --relation <relationId> --contact <contactId> --type ma
 oba otak outreach create --relation <relationId> --contact <contactId> --type mail --title "Follow-up" \
   --mail-file followup.md --lang nl
 oba otak outreach create --relation <relationId> --contact <contactId> --type call --title "Intro call"
+oba otak outreach test <outreachId> --to me@example.com --sender sales@example.com
+oba otak outreach test-sends <outreachId>
 oba otak outreach send <outreachId> --sender sales@example.com
 oba otak outreach complete <outreachId>
 oba otak outreach list --relation <relationId> --status draft
@@ -476,6 +478,12 @@ oba otak outreach list --search demo
 - `--sender` is required. Without a terminal the command needs `--yes` (`Pass --yes to send without a prompt.`) and makes no call; a cancel prints `Cancelled.` and `--json` prints `null`.
 - Before the prompt, a WHATSAPP or CALL is refused with `outreach <id> is a <TYPE>; record it with 'oba otak outreach complete <id>'` and a SENT outreach with `outreach <id> was already sent`; no POST is made. A sender that matches none exits 2 before any POST, as in `delete`.
 - The API stays authoritative: its not-found answers (`OTK_NOT_005`, `OTK_NOT_006`, `OTK_NOT_002`) exit 2; an outreach sent or being sent `OTK_STA_011`, a non-MAIL `OTK_VAL_014`, a contact without a mail address `OTK_VAL_007`, attachments over 3 MB `OTK_VAL_008`, a shared mailbox that is gone `OTK_VAL_004` (all exit 1). When Microsoft Graph fails the send the API answers `NTF_UPS_001` (exit 1) and the outreach is FAILED: send it again. When Oba's Microsoft Graph app lacks the application permission `Mail.Send` for the mailbox the API answers `NTF_UPS_004` (exit 1) and the outreach is FAILED; it can be sent again once a tenant administrator has granted the permission. A shared mailbox lookup that Graph refuses answers `NTF_UPS_003` (`User.Read.All` missing) or `NTF_UPS_001` (exit 1) and leaves the outreach unchanged. Sending needs the ADMIN role; a member gets 403 (exit 3).
+
+`outreach test <outreachId> --to <address> --sender <mailSenderId|mailAddress>` sends the mail of a DRAFT or FAILED MAIL outreach, as `send` would, to an internal address so that it can be checked first. It reads the outreach and resolves the sender as `send` does, with the same refusals before any POST, then sends `POST /otak/outreaches/{id}/test-sends` with `{"mailSenderId":"<id>","recipient":"<address>"}` without a prompt and prints `Sent a test of outreach <id> (<title>) to <sentTo> from <mailSenderAddress>`. With `--json` it prints the recorded test send. `--to` and `--sender` are required.
+
+- `--to` must be the mail address of a member (not a guest) or a mail sender of the organization, case ignored; another address answers `OTK_VAL_020` (exit 1), so the command never mails outside the organization. The outreach is never changed. Graph failures answer as for `send` and record nothing. Sending a test needs the ADMIN role; a member gets 403 (exit 3).
+
+`outreach test-sends <outreachId>` sends `GET /otak/outreaches/{id}/test-sends` and prints `SENT AT  SENT TO  SENDER  SUBJECT  ATTACHMENTS  ID`, newest first, ATTACHMENTS being the number of attachments, or `No test sends.`. `--json` prints the API's array as sent, with each test's body and attachment names. Every member may list them; an unknown outreach answers `OTK_NOT_005` (exit 2).
 
 `outreach complete <outreachId>` records a DRAFT WHATSAPP or CALL as done with `POST /otak/outreaches/{id}/complete`: it becomes SENT, now, to the contact's phone, and the command prints `Recorded outreach <id> as done (<title>, <TYPE>, SENT to <phone>)`. The API refuses a MAIL with `OTK_VAL_014`, an outreach already done with `OTK_STA_011` and a contact without a phone with `OTK_VAL_015`.
 
