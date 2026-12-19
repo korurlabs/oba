@@ -224,25 +224,18 @@ public class OutreachTestSendServiceImpl implements OutreachTestSendService {
      * Saves the test send under the target, then deletes the rehearsal and flushes before its
      * mail goes, because the outreach row's foreign key to the mail has no cascade;
      * {@link MailService#delete} also removes the mail's attachment rows and files. The database
-     * deletes the rehearsal's own test sends with it. A failure is logged as an error and
-     * rethrown, so the surrounding transaction rolls back the record and the delete together.
+     * deletes the rehearsal's own test sends with it. A failure propagates to the caller, so the
+     * surrounding transaction rolls back the record and the delete together.
      */
     private OutreachTestSendResponse replaceWithTestSend(UUID organizationId, Outreach source, UUID targetOutreachId,
                                                          Mail mail, String mailSenderAddress,
                                                          List<AttachmentResponse> attachments) {
-        try {
-            OutreachTestSend testSend = outreachTestSendMapper.toConvertedEntity(targetOutreachId, source, mail,
-                    mailSenderAddress, attachments);
-            OutreachTestSend saved = outreachTestSendRepository.save(testSend);
-            outreachRepository.delete(source);
-            outreachRepository.flush();
-            mailService.delete(organizationId, mail.getId());
-            return outreachTestSendMapper.toResponse(saved);
-        } catch (RuntimeException e) {
-            loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
-                    OutreachTestSendServiceLogConstant.OUTREACH_CONVERSION_FAILED, e, source.getId(),
-                    targetOutreachId, organizationId);
-            throw e;
-        }
+        OutreachTestSend testSend = outreachTestSendMapper.toConvertedEntity(targetOutreachId, source, mail,
+                mailSenderAddress, attachments);
+        OutreachTestSend saved = outreachTestSendRepository.save(testSend);
+        outreachRepository.delete(source);
+        outreachRepository.flush();
+        mailService.delete(organizationId, mail.getId());
+        return outreachTestSendMapper.toResponse(saved);
     }
 }
