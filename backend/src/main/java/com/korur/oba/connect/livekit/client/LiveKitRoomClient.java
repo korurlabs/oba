@@ -1,0 +1,119 @@
+package com.korur.oba.connect.livekit.client;
+
+// 1. Framework-level
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
+
+// 3. Java SDK
+import java.util.ArrayList;
+import java.util.List;
+
+// 4. Internal
+import com.korur.oba.connect.livekit.constant.LiveKitConstant;
+import com.korur.oba.connect.livekit.dto.LiveKitParticipant;
+import com.korur.oba.connect.livekit.dto.api.LiveKitApiListParticipantsResponse;
+import com.korur.oba.connect.livekit.dto.api.LiveKitApiRoomRequest;
+import com.korur.oba.connect.livekit.exception.ExceptionDomainLiveKitError;
+import com.korur.oba.connect.livekit.helper.LiveKitTokenHelper;
+import com.korur.oba.connect.livekit.properties.LiveKitProperties;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
+import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+
+import static com.korur.oba.connect.livekit.constant.client.LiveKitRoomClientLogConstant.*;
+
+/**
+ * Calls LiveKit's RoomService inside the cluster: lists a room's participants.
+ * It knows nothing of channels or organizations.
+ *
+ * Each call carries its own short-lived token limited to the one room. A room LiveKit does not know is no
+ * failure: nobody is in it. Any other failure is a 502 with the error logged.
+ * Calls are not retried here: the callers repeat on their own schedule, and a caller that changes state on a
+ * listing must not act on a guess.
+ */
+public class LiveKitRoomClient {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(LiveKitRoomClient.class);
+
+    private final RestClient restClient;
+    private final LiveKitProperties properties;
+    private final LiveKitTokenHelper tokenHelper;
+    private final LoggingService loggingService;
+
+    /**
+     * Creates the client.
+     *
+     * @param restClient     a client with the media server's timeouts that follows no redirect
+     * @param properties     the media server's configuration
+     * @param tokenHelper    the helper that signs each call's token
+     * @param loggingService the logging service
+     */
+    public LiveKitRoomClient(RestClient restClient, LiveKitProperties properties, LiveKitTokenHelper tokenHelper,
+                             LoggingService loggingService) {
+        this.restClient = restClient;
+        this.properties = properties;
+        this.tokenHelper = tokenHelper;
+        this.loggingService = loggingService;
+    }
+
+    /**
+     * Lists who is connected to a room.
+     *
+     * @param room the room's name
+     * @return the participants; empty when the room does not exist
+     */
+    public List<LiveKitParticipant> listParticipants(String room) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, LISTING_PARTICIPANTS, room);
+        // Ask LiveKit; a room it does not know answers nothing.
+        LiveKitApiListParticipantsResponse response = callRoomService(LiveKitConstant.METHOD_LIST_PARTICIPANTS,
+                room, new LiveKitApiRoomRequest(room), LiveKitApiListParticipantsResponse.class);
+        // A missing room and an empty one both have no participants.
+        List<LiveKitParticipant> participants = selectParticipants(response);
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, PARTICIPANTS_LISTED, participants.size(), room);
+        return participants;
+    }
+
+    private <T> T callRoomService(String method, String room, Object request, Class<T> responseType) {
+        // Without the integration there is no address or key to call with.
+        if (!properties.isConfigured()) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, NOT_CONFIGURED, method);
+            throw new InternalServerErrorException(ExceptionDomainLiveKitError.INT_LIVEKIT_NOT_CONFIGURED);
+        }
+        String token = tokenHelper.signRoomServiceToken(room);
+        try {
+            return restClient.post()
+                    .uri(properties.getInternalUrl().trim() + LiveKitConstant.ROOM_SERVICE_PATH + method)
+                    .headers(headers -> headers.setBearerAuth(token))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(request)
+                    .retrieve()
+                    .body(responseType);
+        } catch (RestClientResponseException exception) {
+            // LiveKit answers 404 for a room it does not know: it has no participants.
+            if (exception.getStatusCode().value() == HttpStatus.NOT_FOUND.value()) {
+                loggingService.info(LOG_PREFIX, LogLayer.CLIENT, NOT_FOUND, method, room);
+                return null;
+            }
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, STATUS_REFUSED, exception, method,
+                    exception.getStatusCode().value(), room);
+            throw new BadGatewayException(ExceptionDomainLiveKitError.UPS_LIVEKIT_UNAVAILABLE);
+        } catch (RestClientException exception) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, UNREACHABLE, exception, method, room);
+            throw new BadGatewayException(ExceptionDomainLiveKitError.UPS_LIVEKIT_UNAVAILABLE);
+        }
+    }
+
+    private List<LiveKitParticipant> selectParticipants(LiveKitApiListParticipantsResponse response) {
+        List<LiveKitParticipant> participants = new ArrayList<>();
+        if (response == null || response.participants() == null) {
+            return participants;
+        }
+        participants.addAll(response.participants());
+        return participants;
+    }
+}

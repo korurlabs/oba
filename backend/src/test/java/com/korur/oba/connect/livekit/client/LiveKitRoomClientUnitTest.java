@@ -1,0 +1,145 @@
+package com.korur.oba.connect.livekit.client;
+
+// 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+
+// 2. Third-party
+import org.hamcrest.Matchers;
+
+// 3. Java SDK
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+
+// 4. Internal
+import com.korur.oba.connect.livekit.dto.LiveKitParticipant;
+import com.korur.oba.connect.livekit.helper.LiveKitTokenHelper;
+import com.korur.oba.connect.livekit.properties.LiveKitProperties;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
+import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
+import com.korur.oba.dojo.logging.service.LoggingService;
+
+class LiveKitRoomClientUnitTest {
+
+    private static final String INTERNAL_URL = "http://livekit-service:7880";
+    private static final String SERVICE_URL = INTERNAL_URL + "/twirp/livekit.RoomService/";
+    private static final String ROOM = "kazan-voice-3b4c5d6e-7f80-4a91-b2c3-d4e5f6a7b8c9";
+
+    private final LiveKitProperties properties = new LiveKitProperties();
+    private MockRestServiceServer liveKitServer;
+    private LiveKitRoomClient client;
+
+    @BeforeEach
+    void setUp() {
+        properties.setPublicUrl("wss://livekit.example.test");
+        properties.setInternalUrl(INTERNAL_URL);
+        properties.setApiKey("kazan-test");
+        properties.setApiSecret("a-livekit-api-secret-of-at-least-32-bytes");
+        LoggingService loggingService = mock(LoggingService.class);
+        LiveKitTokenHelper tokenHelper = new LiveKitTokenHelper(properties,
+                Clock.fixed(Instant.parse("2026-12-19T10:00:00Z"), ZoneOffset.UTC), loggingService);
+        RestClient.Builder builder = RestClient.builder();
+        liveKitServer = MockRestServiceServer.bindTo(builder).build();
+        client = new LiveKitRoomClient(builder.build(), properties, tokenHelper, loggingService);
+    }
+
+    @Nested
+    @DisplayName("Listing the participants of a room")
+    class ListParticipants {
+
+        @Test
+        @DisplayName("The participants come from RoomService, asked with a bearer token for the room")
+        void roomWithParticipants_listsThem() {
+            // Arrange: LiveKit lists two participants, with fields Oba does not read.
+            liveKitServer.expect(requestTo(SERVICE_URL + "ListParticipants"))
+                    .andExpect(method(HttpMethod.POST))
+                    .andExpect(header("Authorization", Matchers.startsWith("Bearer ey")))
+                    .andExpect(content().json("{\"room\":\"" + ROOM + "\"}"))
+                    .andRespond(withSuccess("{\"participants\":[{\"sid\":\"PA_1\",\"identity\":\"user-1\","
+                            + "\"state\":\"ACTIVE\"},{\"sid\":\"PA_2\",\"identity\":\"user-2\"}]}",
+                            MediaType.APPLICATION_JSON));
+
+            // Act: list the room.
+            List<LiveKitParticipant> participants = client.listParticipants(ROOM);
+
+            // Assert: both participants, by session id and identity.
+            assertThat(participants).containsExactly(new LiveKitParticipant("PA_1", "user-1"),
+                    new LiveKitParticipant("PA_2", "user-2"));
+            liveKitServer.verify();
+        }
+
+        @Test
+        @DisplayName("An empty room, whose answer leaves the list out, has no participants")
+        void emptyRoom_listsNobody() {
+            // Arrange: LiveKit answers an empty object.
+            liveKitServer.expect(requestTo(SERVICE_URL + "ListParticipants"))
+                    .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+
+            // Act: list the room.
+            List<LiveKitParticipant> participants = client.listParticipants(ROOM);
+
+            // Assert: nobody.
+            assertThat(participants).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A room LiveKit does not know has no participants")
+        void unknownRoom_listsNobody() {
+            // Arrange: LiveKit answers not found.
+            liveKitServer.expect(requestTo(SERVICE_URL + "ListParticipants"))
+                    .andRespond(withStatus(HttpStatus.NOT_FOUND).contentType(MediaType.APPLICATION_JSON)
+                            .body("{\"code\":\"not_found\",\"msg\":\"room not found\"}"));
+
+            // Act: list the room.
+            List<LiveKitParticipant> participants = client.listParticipants(ROOM);
+
+            // Assert: nobody, and no failure.
+            assertThat(participants).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A failing LiveKit is reported as unavailable, never as an empty room")
+        void failingServer_isReportedAsUnavailable() {
+            // Arrange: LiveKit fails.
+            liveKitServer.expect(requestTo(SERVICE_URL + "ListParticipants"))
+                    .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
+
+            // Act and Assert: the caller gets a 502 it cannot mistake for an empty room.
+            assertThatThrownBy(() -> client.listParticipants(ROOM))
+                    .isInstanceOf(BadGatewayException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", "LVK_UPS_001");
+        }
+
+        @Test
+        @DisplayName("Without the integration RoomService is not called")
+        void notConfigured_callsNothing() {
+            // Arrange: no internal address.
+            properties.setInternalUrl("");
+
+            // Act and Assert: refused before any request.
+            assertThatThrownBy(() -> client.listParticipants(ROOM))
+                    .isInstanceOf(InternalServerErrorException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", "LVK_INT_001");
+            liveKitServer.verify();
+        }
+    }
+}
