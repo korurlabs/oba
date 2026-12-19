@@ -172,16 +172,18 @@ class TicketIncidentPlaybookIT extends AbstractAgentIT {
     }
 
     @Test
-    @DisplayName("An update that moves an incident to another type drops its playbook")
-    void updateIncidentToBug_dropsThePlaybook() throws Exception {
+    @DisplayName("An update that moves an incident to another type is refused with KAZ_VAL_115 and keeps its playbook")
+    void updateIncidentToBug_answers115AndKeepsThePlaybook() throws Exception {
         // Arrange
         String ticketId = createdIncident(playbookId);
 
-        // Act
-        putTicket(ticketId, "{\"type\":\"BUG\",\"priority\":\"MEDIUM\"}").andExpect(status().isOk());
+        // Act and Assert
+        putTicket(ticketId, "{\"type\":\"BUG\",\"priority\":\"MEDIUM\"}")
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_115"));
 
         // Assert
-        assertThat(ticketsWithoutPlaybook(ticketId)).isEqualTo(1L);
+        assertThat(ticketsWithPlaybook(ticketId, playbookId)).isEqualTo(1L);
     }
 
     @Test
