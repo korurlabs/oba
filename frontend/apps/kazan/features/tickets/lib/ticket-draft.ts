@@ -28,6 +28,7 @@
 
 import { parseISO } from "date-fns";
 import type { TicketFormValues } from "../schemas";
+import type { TicketKind } from "./ticket-kind";
 
 const STORAGE_PREFIX = "kazan:ticket-draft:";
 const DRAFT_MAX_AGE_MS = 5 * 60 * 1000;
@@ -57,6 +58,12 @@ export interface TicketDraftTarget {
    * and could replay each other's draft.
    */
   parentId?: string | null;
+  /**
+   * The kind a create form is fixed to (drill or incident), or `null` for the
+   * generic form. Without it a generic draft for the same board would replay
+   * into a drill or incident form, resetting its type under the fixed chip.
+   */
+  kind?: TicketKind | null;
 }
 
 interface StoredTicketDraft {
@@ -65,8 +72,8 @@ interface StoredTicketDraft {
   values: Record<string, unknown>;
 }
 
-function targetId({ mode, boardId, ticketId, parentId }: TicketDraftTarget): string {
-  return `${mode}:${boardId || "none"}:${ticketId ?? "new"}:${parentId ?? "noparent"}`;
+function targetId({ mode, boardId, ticketId, parentId, kind }: TicketDraftTarget): string {
+  return `${mode}:${boardId || "none"}:${ticketId ?? "new"}:${parentId ?? "noparent"}:${kind ?? "generic"}`;
 }
 
 function storageKey(target: TicketDraftTarget): string {
@@ -82,10 +89,7 @@ function storageKey(target: TicketDraftTarget): string {
  * everything the user typed with no way to get it back
  * (`.agents/rules/10-no-silent-failures.md`).
  */
-export function saveTicketDraft(
-  target: TicketDraftTarget,
-  values: TicketFormValues,
-): boolean {
+export function saveTicketDraft(target: TicketDraftTarget, values: TicketFormValues): boolean {
   if (typeof window === "undefined") return false;
 
   const payload: StoredTicketDraft = {
@@ -124,10 +128,7 @@ export function consumeTicketDraft(target: TicketDraftTarget): TicketFormValues 
     raw = window.sessionStorage.getItem(key);
     if (raw !== null) window.sessionStorage.removeItem(key);
   } catch (error) {
-    console.warn(
-      "[ticket-draft] sessionStorage unavailable — falling back to server data:",
-      error,
-    );
+    console.warn("[ticket-draft] sessionStorage unavailable — falling back to server data:", error);
     return null;
   }
   if (!raw) return null;
@@ -152,10 +153,7 @@ export function consumeTicketDraft(target: TicketDraftTarget): TicketFormValues 
       dueDate: typeof values.dueDate === "string" ? parseISO(values.dueDate) : null,
     } as TicketFormValues;
   } catch (error) {
-    console.warn(
-      "[ticket-draft] draft could not be parsed — falling back to server data:",
-      error,
-    );
+    console.warn("[ticket-draft] draft could not be parsed — falling back to server data:", error);
     return null;
   }
 }
