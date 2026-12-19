@@ -9,7 +9,6 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // 3. Java SDK
@@ -188,37 +187,5 @@ class OutreachListFilterIT extends AbstractOtakDocumentsIT {
                 .andExpect(status().isOk()).andReturn();
 
         assertThat(result.getResponse().getContentAsString()).doesNotContain(sentMailId).doesNotContain("Spring offer");
-    }
-
-    @Test
-    void purpose_returnsOnlyTheOutreachesOfThatPurposeAndNullReturnsAll() throws Exception {
-        jdbcTemplate.update("UPDATE otak.outreaches SET purpose = CAST('TEST' AS otak_outreach_purpose_enum) "
-                + "WHERE id = ?::uuid", whatsappId);
-
-        assertThat(list("purpose", "TEST")).contains(whatsappId).doesNotContain(sentMailId).doesNotContain(draftMailId);
-        assertThat(list("purpose", "REAL")).contains(sentMailId).contains(draftMailId).doesNotContain(whatsappId);
-        assertThat(list()).contains(sentMailId).contains(draftMailId).contains(whatsappId);
-    }
-
-    @Test
-    void unknownPurpose_answers422() throws Exception {
-        mockMvc.perform(in(tenant, get(OUTREACHES_PATH).param("purpose", "DEMO"), admin.jwt(), null))
-                .andExpect(status().isUnprocessableEntity());
-    }
-
-    @Test
-    void markingASentOutreachAsTest_changesOnlyThePurposeAndKeepsTheSentColumns() throws Exception {
-        String before = jdbcTemplate.queryForObject("SELECT title || contact_id || mail_id || sent_to || sent_at "
-                + "|| status::text FROM otak.outreaches WHERE id = ?::uuid", String.class, sentMailId);
-
-        mockMvc.perform(in(tenant, put(OUTREACHES_PATH + "/" + sentMailId + "/purpose"), admin.jwt(),
-                        "{\"purpose\":\"TEST\"}"))
-                .andExpect(status().isOk());
-
-        assertThat(jdbcTemplate.queryForObject("SELECT purpose::text FROM otak.outreaches WHERE id = ?::uuid",
-                String.class, sentMailId)).isEqualTo("TEST");
-        assertThat(jdbcTemplate.queryForObject("SELECT title || contact_id || mail_id || sent_to || sent_at "
-                + "|| status::text FROM otak.outreaches WHERE id = ?::uuid", String.class, sentMailId))
-                .isEqualTo(before);
     }
 }

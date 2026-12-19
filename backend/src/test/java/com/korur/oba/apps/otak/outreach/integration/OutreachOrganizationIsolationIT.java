@@ -116,13 +116,4 @@ class OutreachOrganizationIsolationIT extends AbstractOtakDocumentsIT {
 
         assertThat(read(result, "$.data.title")).isEqualTo(title);
     }
-
-    @Test
-    void changePurposeWithHeaderOfAnotherOrganization_answers404AndChangesNothing() throws Exception {
-        assertAnswersNotFound(in(tenantB, put(OUTREACHES_PATH + "/" + outreachId + "/purpose"), user.jwt(),
-                "{\"purpose\":\"TEST\"}"), OUTREACH_NOT_FOUND_CODE);
-
-        assertThat(count("SELECT count(*) FROM otak.outreaches WHERE id = ?::uuid AND purpose::text = 'REAL'",
-                outreachId)).isEqualTo(1L);
-    }
 }

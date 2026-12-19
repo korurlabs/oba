@@ -10,6 +10,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.core.io.InputStreamSource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -23,6 +24,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -31,6 +33,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -39,6 +44,13 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.otak.mail.entity.Mail;
 import com.korur.oba.apps.otak.mail.service.MailQueryService;
+import com.korur.oba.connect.eurooffice.client.EuroOfficeClient;
+import com.korur.oba.connect.eurooffice.dto.EuroOfficeCallback;
+import com.korur.oba.connect.eurooffice.dto.EuroOfficeEditedFile;
+import com.korur.oba.connect.eurooffice.exception.ExceptionDomainEuroOfficeError;
+import com.korur.oba.connect.eurooffice.helper.EuroOfficeJwtHelper;
+import com.korur.oba.connect.eurooffice.properties.EuroOfficeProperties;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -57,11 +69,13 @@ import com.korur.oba.shrine.document.entity.document.Document;
 import com.korur.oba.shrine.document.entity.template.DocumentTemplate;
 import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
 import com.korur.oba.shrine.document.enums.common.DocumentType;
+import com.korur.oba.shrine.document.enums.document.DocumentEditorSaveOutcome;
 import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
 import com.korur.oba.shrine.document.enums.document.DocumentKind;
 import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
 import com.korur.oba.shrine.document.helper.common.DocumentFileStorage;
 import com.korur.oba.shrine.document.helper.document.DocumentAccessHelper;
+import com.korur.oba.shrine.document.helper.document.DocumentEditorConfigHelper;
 import com.korur.oba.shrine.document.mapper.document.DocumentMapperHelper;
 import com.korur.oba.shrine.document.repository.document.DocumentRepository;
 import com.korur.oba.shrine.document.repository.template.DocumentTemplateRepository;
@@ -78,6 +92,8 @@ import com.korur.oba.shrine.storage.dto.response.attachment.AttachmentContent;
 import com.korur.oba.shrine.storage.dto.response.attachment.AttachmentResponse;
 import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
 import com.korur.oba.shrine.storage.service.attachment.AttachmentService;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
@@ -135,10 +151,22 @@ class DocumentServiceImplUnitTest {
     private OrganizationAccessService organizationAccessService;
 
     @Mock
+    private OrganizationMemberQueryService organizationMemberQueryService;
+
+    @Mock
     private LoggingService loggingService;
 
     @Mock
     private PlatformTransactionManager transactionManager;
+
+    @Mock
+    private EuroOfficeProperties euroOfficeProperties;
+
+    @Mock
+    private EuroOfficeJwtHelper euroOfficeJwtHelper;
+
+    @Mock
+    private EuroOfficeClient euroOfficeClient;
 
     @Mock
     private MultipartFile html;
@@ -164,11 +192,13 @@ class DocumentServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         // The real validators run over the mocked repositories, so the error codes are the production ones.
-        service = new DocumentServiceImpl(documentRepository, new DocumentValidator(documentRepository, loggingService),
+        service = new DocumentServiceImpl(documentRepository, new DocumentValidator(documentRepository, organizationMemberQueryService, loggingService),
                 new DocumentTemplateValidator(documentTemplateRepository, loggingService), documentMapperHelper, documentFileStorage, documentTemplateQueryService, legalEntityQueryService,
                 resourceAccessQueryService, mailQueryService, attachmentService, loggingService, documentFolderQueryService,
                 new DocumentAccessHelper(resourceAccessQueryService, organizationAccessService, loggingService),
-                new TransactionTemplate(transactionManager));
+                new TransactionTemplate(transactionManager),
+                new DocumentEditorConfigHelper(euroOfficeProperties, euroOfficeJwtHelper, loggingService),
+                euroOfficeClient);
         user = User.builder().build();
         user.setId(UUID.randomUUID());
     }
@@ -1307,6 +1337,227 @@ class DocumentServiceImplUnitTest {
             // Act and assert
             assertThatThrownBy(() -> service.upload(organizationId, user, null, null, file)).isSameAs(failure);
             verify(documentFileStorage).deleteQuietly("https://blob/u.docx");
+        }
+    }
+
+    @Nested
+    @DisplayName("Save an edited file from the editor")
+    class SaveEditedFile {
+
+        private static final String EDITED_FILE_URL = "https://otak.example.test/office/cache/files/f/output.docx";
+        private final UUID lastEditorId = UUID.randomUUID();
+
+        private EuroOfficeCallback callback(int status, String key, List<String> users) {
+            return new EuroOfficeCallback(key, status, EDITED_FILE_URL, users, "docx");
+        }
+
+        private void lastEditorIsMember() {
+            when(organizationMemberQueryService.findMember(organizationId, lastEditorId))
+                    .thenReturn(Optional.of(mock(OrganizationMember.class)));
+        }
+
+        private EuroOfficeEditedFile editedFileOf(int size) throws IOException {
+            Path file = Files.createTempFile("document-service-", ".edited");
+            Files.write(file, new byte[size]);
+            return new EuroOfficeEditedFile(file, size);
+        }
+
+        @Test
+        @DisplayName("A finished edit replaces the stored file, records the last editor and deletes the old blob")
+        void finishedEdit_replacesTheFileAndDeletesTheOldBlob() throws IOException {
+            // Arrange
+            storedFile();
+            lastEditorIsMember();
+            EuroOfficeEditedFile editedFile = editedFileOf(2048);
+            when(euroOfficeClient.downloadEditedFile(EDITED_FILE_URL)).thenReturn(editedFile);
+            when(documentFileStorage.storeFile(any(InputStreamSource.class), eq(2048L), eq("Offerte Fabrikam.docx")))
+                    .thenReturn("https://blob/n.docx");
+            savesWhatItIsGiven();
+
+            // Act
+            DocumentEditorSaveOutcome outcome = service.saveEditedFile(organizationId, documentId,
+                    callback(2, "f", List.of(lastEditorId.toString(), UUID.randomUUID().toString())));
+
+            // Assert
+            assertThat(outcome).isEqualTo(DocumentEditorSaveOutcome.SAVED);
+            ArgumentCaptor<Document> captor = ArgumentCaptor.forClass(Document.class);
+            verify(documentRepository).saveAndFlush(captor.capture());
+            assertThat(captor.getValue().getFileBlobUrl()).isEqualTo("https://blob/n.docx");
+            assertThat(captor.getValue().getFileSize()).isEqualTo(2048L);
+            assertThat(captor.getValue().getUpdatedById()).isEqualTo(lastEditorId);
+            assertThat(captor.getValue().getFileName()).isEqualTo("Offerte Fabrikam.docx");
+            InOrder order = inOrder(documentRepository, documentFileStorage);
+            order.verify(documentRepository).saveAndFlush(any(Document.class));
+            order.verify(documentFileStorage).deleteQuietly("https://blob/f.docx");
+            assertThat(Files.exists(editedFile.file())).isFalse();
+        }
+
+        @Test
+        @DisplayName("A forced save stores the edited file like a finished edit")
+        void forcedSave_replacesTheFile() throws IOException {
+            // Arrange
+            storedFile();
+            lastEditorIsMember();
+            when(euroOfficeClient.downloadEditedFile(EDITED_FILE_URL)).thenReturn(editedFileOf(10));
+            when(documentFileStorage.storeFile(any(InputStreamSource.class), eq(10L), anyString()))
+                    .thenReturn("https://blob/n.docx");
+            savesWhatItIsGiven();
+
+            // Act
+            DocumentEditorSaveOutcome outcome = service.saveEditedFile(organizationId, documentId,
+                    callback(6, "f", List.of(lastEditorId.toString())));
+
+            // Assert
+            assertThat(outcome).isEqualTo(DocumentEditorSaveOutcome.SAVED);
+            verify(documentFileStorage).deleteQuietly("https://blob/f.docx");
+        }
+
+        @Test
+        @DisplayName("Statuses without a finished file are acknowledged without a lookup or a fetch")
+        void statusWithoutFile_isAcknowledgedWithoutFetch() {
+            // Arrange
+            List<Integer> statuses = List.of(1, 3, 4, 7, 0, 5);
+
+            // Act and assert
+            for (Integer status : statuses) {
+                DocumentEditorSaveOutcome outcome = service.saveEditedFile(organizationId, documentId,
+                        callback(status, "f", List.of(lastEditorId.toString())));
+                assertThat(outcome).isEqualTo(DocumentEditorSaveOutcome.ACKNOWLEDGED);
+            }
+            verifyNoInteractions(documentRepository, euroOfficeClient, documentFileStorage);
+        }
+
+        @Test
+        @DisplayName("A key of an older version is refused with error 1, nothing is fetched or changed")
+        void staleKey_failsWithoutFetch() {
+            // Arrange
+            storedFile();
+
+            // Act
+            DocumentEditorSaveOutcome outcome = service.saveEditedFile(organizationId, documentId,
+                    callback(2, "older", List.of(lastEditorId.toString())));
+
+            // Assert
+            assertThat(outcome).isEqualTo(DocumentEditorSaveOutcome.FAILED);
+            assertThat(outcome.getEditorError()).isEqualTo(1);
+            verifyNoInteractions(euroOfficeClient, documentFileStorage);
+            verify(documentRepository, never()).saveAndFlush(any(Document.class));
+        }
+
+        @Test
+        @DisplayName("A last editor that is not a member id is refused with error 1, nothing is fetched")
+        void lastEditorNotAMemberId_failsWithoutFetch() {
+            // Arrange
+            storedFile();
+
+            // Act
+            DocumentEditorSaveOutcome outcome = service.saveEditedFile(organizationId, documentId,
+                    callback(2, "f", List.of("uid-1")));
+
+            // Assert
+            assertThat(outcome).isEqualTo(DocumentEditorSaveOutcome.FAILED);
+            verifyNoInteractions(euroOfficeClient, documentFileStorage);
+        }
+
+        @Test
+        @DisplayName("A document deleted during the session is acknowledged, as no retry can save the edits")
+        void documentGone_isAcknowledged() {
+            // Arrange
+            when(documentRepository.findByIdAndOrganizationId(documentId, organizationId))
+                    .thenReturn(Optional.empty());
+
+            // Act
+            DocumentEditorSaveOutcome outcome = service.saveEditedFile(organizationId, documentId,
+                    callback(2, "f", List.of(lastEditorId.toString())));
+
+            // Assert
+            assertThat(outcome).isEqualTo(DocumentEditorSaveOutcome.ACKNOWLEDGED);
+            verifyNoInteractions(euroOfficeClient, documentFileStorage);
+        }
+
+        @Test
+        @DisplayName("A failed fetch keeps the stored file and answers error 1")
+        void fetchFails_keepsTheFileAndFails() {
+            // Arrange
+            storedFile();
+            lastEditorIsMember();
+            when(euroOfficeClient.downloadEditedFile(EDITED_FILE_URL))
+                    .thenThrow(new BadGatewayException(ExceptionDomainEuroOfficeError.UPS_EURO_OFFICE_FILE_UNAVAILABLE));
+
+            // Act
+            DocumentEditorSaveOutcome outcome = service.saveEditedFile(organizationId, documentId,
+                    callback(2, "f", List.of(lastEditorId.toString())));
+
+            // Assert
+            assertThat(outcome).isEqualTo(DocumentEditorSaveOutcome.FAILED);
+            verifyNoInteractions(documentFileStorage);
+            verify(documentRepository, never()).saveAndFlush(any(Document.class));
+        }
+
+        @Test
+        @DisplayName("A failed upload answers error 1 and leaves no temporary file")
+        void uploadFails_failsAndDeletesTheTemporaryFile() throws IOException {
+            // Arrange
+            storedFile();
+            lastEditorIsMember();
+            EuroOfficeEditedFile editedFile = editedFileOf(10);
+            when(euroOfficeClient.downloadEditedFile(EDITED_FILE_URL)).thenReturn(editedFile);
+            when(documentFileStorage.storeFile(any(InputStreamSource.class), anyLong(), anyString()))
+                    .thenThrow(new IllegalStateException("storage down"));
+
+            // Act
+            DocumentEditorSaveOutcome outcome = service.saveEditedFile(organizationId, documentId,
+                    callback(2, "f", List.of(lastEditorId.toString())));
+
+            // Assert
+            assertThat(outcome).isEqualTo(DocumentEditorSaveOutcome.FAILED);
+            assertThat(Files.exists(editedFile.file())).isFalse();
+            verify(documentRepository, never()).saveAndFlush(any(Document.class));
+        }
+
+        @Test
+        @DisplayName("A failed row write deletes the new blob, keeps the old one and answers error 1")
+        void rowWriteFails_deletesTheNewBlobAndFails() throws IOException {
+            // Arrange
+            storedFile();
+            lastEditorIsMember();
+            when(euroOfficeClient.downloadEditedFile(EDITED_FILE_URL)).thenReturn(editedFileOf(10));
+            when(documentFileStorage.storeFile(any(InputStreamSource.class), anyLong(), anyString()))
+                    .thenReturn("https://blob/n.docx");
+            when(documentRepository.saveAndFlush(any(Document.class)))
+                    .thenThrow(new DataIntegrityViolationException("check"));
+
+            // Act
+            DocumentEditorSaveOutcome outcome = service.saveEditedFile(organizationId, documentId,
+                    callback(2, "f", List.of(lastEditorId.toString())));
+
+            // Assert
+            assertThat(outcome).isEqualTo(DocumentEditorSaveOutcome.FAILED);
+            verify(documentFileStorage).deleteQuietly("https://blob/n.docx");
+            verify(documentFileStorage, never()).deleteQuietly("https://blob/f.docx");
+        }
+
+        @Test
+        @DisplayName("A file saved while this one was fetched wins: the new blob is deleted and error 1 answered")
+        void keyChangedDuringFetch_deletesTheNewBlobAndFails() throws IOException {
+            // Arrange
+            Document document = storedFile();
+            lastEditorIsMember();
+            when(euroOfficeClient.downloadEditedFile(EDITED_FILE_URL)).thenAnswer(invocation -> {
+                document.setFileBlobUrl("https://blob/other.docx");
+                return editedFileOf(10);
+            });
+            when(documentFileStorage.storeFile(any(InputStreamSource.class), anyLong(), anyString()))
+                    .thenReturn("https://blob/n.docx");
+
+            // Act
+            DocumentEditorSaveOutcome outcome = service.saveEditedFile(organizationId, documentId,
+                    callback(2, "f", List.of(lastEditorId.toString())));
+
+            // Assert
+            assertThat(outcome).isEqualTo(DocumentEditorSaveOutcome.FAILED);
+            verify(documentFileStorage).deleteQuietly("https://blob/n.docx");
+            verify(documentRepository, never()).saveAndFlush(any(Document.class));
         }
     }
 }

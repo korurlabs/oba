@@ -25,22 +25,26 @@ func TestSendOutreachGraphDown(t *testing.T) {
 	}
 }
 
-func TestChangeOutreachPurpose(t *testing.T) {
-	srv, reqs := adminServer(t, http.StatusOK, `{"data":{"id":"o1","title":"Hi","purpose":"TEST"}}`)
-	outreach, err := NewWithToken(srv.URL, "org-1", "tok").ChangeOutreachPurpose("o1", OutreachPurposeTest)
+func TestSendOutreachTest(t *testing.T) {
+	srv, reqs := adminServer(t, http.StatusCreated, `{"data":{"id":"t1","outreachId":"o1","sentTo":"ayse@korur.com","mailSenderAddress":"sales@korur.com","attachmentNames":["a.pdf"]}}`)
+	sent, err := NewWithToken(srv.URL, "org-1", "tok").SendOutreachTest("o1", "s2", "ayse@korur.com")
 	if err != nil {
 		t.Fatal(err)
 	}
-	onlyRequest(t, *reqs, recorded{"PUT", "/otak/outreaches/o1/purpose", "org-1", `{"purpose":"TEST"}`})
-	if outreach.Purpose != "TEST" {
-		t.Errorf("outreach = %+v", outreach)
+	onlyRequest(t, *reqs, recorded{"POST", "/otak/outreaches/o1/test-sends", "org-1", `{"mailSenderId":"s2","recipient":"ayse@korur.com"}`})
+	if sent.ID != "t1" || sent.SentTo != "ayse@korur.com" || len(sent.AttachmentNames) != 1 {
+		t.Errorf("test send = %+v", sent)
 	}
 }
 
-func TestChangeOutreachPurposeForbidden(t *testing.T) {
-	srv, _ := adminServer(t, http.StatusForbidden, `{"error":{"code":"OTK_AUT_001","message":"Admin role required."}}`)
-	_, err := NewWithToken(srv.URL, "org-1", "tok").ChangeOutreachPurpose("o1", OutreachPurposeReal)
-	if err == nil || ExitCode(err) == 0 {
-		t.Errorf("err = %v", err)
+func TestListOutreachTestSends(t *testing.T) {
+	srv, reqs := adminServer(t, http.StatusOK, `{"data":[{"id":"t2"},{"id":"t1"}]}`)
+	sends, err := NewWithToken(srv.URL, "org-1", "tok").ListOutreachTestSends("o1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	onlyRequest(t, *reqs, recorded{"GET", "/otak/outreaches/o1/test-sends", "org-1", ""})
+	if len(sends) != 2 || sends[0].ID != "t2" {
+		t.Errorf("test sends = %+v", sends)
 	}
 }

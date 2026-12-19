@@ -6,6 +6,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -14,6 +15,8 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -22,36 +25,48 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.eurooffice.properties.EuroOfficeProperties;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.enums.ResourceAccessAction;
 import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
+import com.korur.oba.shrine.document.dto.internal.DocumentEditorFileInternal;
 import com.korur.oba.shrine.document.dto.request.document.DocumentQueryRequest;
+import com.korur.oba.shrine.document.dto.response.document.DocumentEditorResponse;
 import com.korur.oba.shrine.document.entity.document.Document;
 import com.korur.oba.shrine.document.entity.folder.DocumentFolder;
+import com.korur.oba.shrine.document.enums.document.DocumentEditorMode;
 import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
 import com.korur.oba.shrine.document.enums.document.DocumentKind;
 import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
+import com.korur.oba.shrine.document.helper.common.DocumentFileStorage;
 import com.korur.oba.shrine.document.helper.document.DocumentAccessHelper;
+import com.korur.oba.shrine.document.helper.document.DocumentEditorConfigHelper;
 import com.korur.oba.shrine.document.mapper.document.DocumentMapperHelper;
 import com.korur.oba.shrine.document.repository.document.DocumentRepository;
 import com.korur.oba.shrine.document.service.folder.DocumentFolderQueryService;
 import com.korur.oba.shrine.document.validator.document.DocumentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.service.OrganizationAccessService;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 import com.korur.oba.dojo.dto.SortResolver;
 
 /**
@@ -85,10 +100,24 @@ class DocumentQueryServiceImplUnitTest {
     private OrganizationAccessService organizationAccessService;
 
     @Mock
+    private OrganizationMemberQueryService organizationMemberQueryService;
+
+    @Mock
     private LoggingService loggingService;
 
     @Mock
     private DocumentFolderQueryService documentFolderQueryService;
+
+    @Mock
+    private DocumentEditorConfigHelper documentEditorConfigHelper;
+
+    @Mock
+    private DocumentFileStorage documentFileStorage;
+
+    @Mock
+    private PlatformTransactionManager transactionManager;
+
+    private final EuroOfficeProperties euroOfficeProperties = new EuroOfficeProperties();
 
     private DocumentQueryServiceImpl service;
     private User user;
@@ -108,10 +137,11 @@ class DocumentQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new DocumentQueryServiceImpl(documentRepository,
-                new DocumentValidator(documentRepository, loggingService), documentMapperHelper,
+                new DocumentValidator(documentRepository, organizationMemberQueryService, loggingService), documentMapperHelper,
                 resourceAccessQueryService, organizationAccessService, loggingService, new SortResolver(new LoggingService()),
                 documentFolderQueryService,
-                new DocumentAccessHelper(resourceAccessQueryService, organizationAccessService, loggingService));
+                new DocumentAccessHelper(resourceAccessQueryService, organizationAccessService, loggingService),
+                documentEditorConfigHelper, euroOfficeProperties, documentFileStorage, transactionManager);
         user = User.builder().build();
         user.setId(UUID.randomUUID());
     }
@@ -473,6 +503,242 @@ class DocumentQueryServiceImplUnitTest {
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainDocumentError.NOT_DOCUMENT_FOUND.getCode());
             verifyNoInteractions(resourceAccessQueryService, documentMapperHelper);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Sets the editor's addresses and a secret long enough for HS256, as in production.
+     *
+     * Bigger picture:
+     * Most editor tests need a configured editor; the unconfigured case leaves this out.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     */
+    private void configureTheEditor() {
+        euroOfficeProperties.setPublicUrl("https://otak.example.test/office");
+        euroOfficeProperties.setInternalUrl("http://euro-office.test");
+        euroOfficeProperties.setBackendUrl("http://oba-api.test");
+        euroOfficeProperties.setJwtSecret("a-shared-secret-of-at-least-32-bytes");
+    }
+
+    /**
+     * Purpose:
+     * Stores a FILE document of the organization with the given file name and size.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     */
+    private Document storedFileDocument(String fileName, long fileSize) {
+        Document document = Document.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                .kind(DocumentKind.FILE).fileName(fileName).fileSize(fileSize)
+                .fileBlobUrl("https://blob.test/documents/" + UUID.randomUUID() + ".docx").build();
+        when(documentRepository.findByIdAndOrganizationId(document.getId(), organizationId))
+                .thenReturn(Optional.of(document));
+        return document;
+    }
+
+    @Nested
+    @DisplayName("Open a document in the editor")
+    class GetEditor {
+
+        @Test
+        @DisplayName("Editing a Word file needs WRITE on the library and returns the signed config")
+        void editWordFile_checksWriteAndReturnsTheConfig() {
+            // Arrange
+            configureTheEditor();
+            Document document = storedFileDocument("Offer.docx", 1024L);
+            when(documentEditorConfigHelper.findFileType(document)).thenReturn("docx");
+            DocumentEditorResponse expected = DocumentEditorResponse.builder().build();
+            when(documentEditorConfigHelper.buildEditorResponse(organizationId, document, "docx", user,
+                    DocumentEditorMode.EDIT)).thenReturn(expected);
+
+            // Act
+            DocumentEditorResponse response = service.getEditor(user, organizationId, document.getId(),
+                    DocumentEditorMode.EDIT);
+
+            // Assert
+            assertThat(response).isSameAs(expected);
+            verify(organizationAccessService).verifyOrganizationAccess(organizationId, user.getId(),
+                    ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.WRITE), App.OTAK);
+        }
+
+        @Test
+        @DisplayName("Viewing a file needs only READ on the library")
+        void viewFile_checksRead() {
+            // Arrange
+            configureTheEditor();
+            Document document = storedFileDocument("Budget.xlsx", 1024L);
+            when(documentEditorConfigHelper.findFileType(document)).thenReturn("xlsx");
+
+            // Act
+            service.getEditor(user, organizationId, document.getId(), DocumentEditorMode.VIEW);
+
+            // Assert
+            verify(organizationAccessService).verifyOrganizationAccess(organizationId, user.getId(),
+                    ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.READ), App.OTAK);
+            verify(documentEditorConfigHelper).buildEditorResponse(organizationId, document, "xlsx", user,
+                    DocumentEditorMode.VIEW);
+        }
+
+        @Test
+        @DisplayName("A caller without access is refused before anything about the editor is told")
+        void noAccess_throwsForbiddenBeforeTheEditorChecks() {
+            // Arrange
+            Document document = storedFileDocument("Offer.docx", 1024L);
+            ForbiddenException refused = new ForbiddenException();
+            doThrow(refused).when(organizationAccessService).verifyOrganizationAccess(organizationId,
+                    user.getId(), ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.WRITE), App.OTAK);
+
+            // Act and assert
+            assertThatThrownBy(() -> service.getEditor(user, organizationId, document.getId(),
+                    DocumentEditorMode.EDIT)).isSameAs(refused);
+            verifyNoInteractions(documentEditorConfigHelper);
+        }
+
+        @Test
+        @DisplayName("Without the editor's addresses or secret the editor is refused as not available")
+        void editorNotConfigured_throwsConflict() {
+            // Arrange
+            Document document = storedFileDocument("Offer.docx", 1024L);
+
+            // Act and assert
+            assertThatThrownBy(() -> service.getEditor(user, organizationId, document.getId(),
+                    DocumentEditorMode.EDIT))
+                    .isInstanceOf(ConflictException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainDocumentError.STA_DOCUMENT_EDITOR_NOT_CONFIGURED.getCode());
+            verifyNoInteractions(documentEditorConfigHelper);
+        }
+
+        @Test
+        @DisplayName("A file the editor does not take is refused and nothing is signed")
+        void notEditableFile_throwsValidationAndSignsNothing() {
+            // Arrange
+            configureTheEditor();
+            Document document = storedFileDocument("Contract.pdf", 1024L);
+            when(documentEditorConfigHelper.findFileType(document)).thenReturn("pdf");
+
+            // Act and assert
+            assertThatThrownBy(() -> service.getEditor(user, organizationId, document.getId(),
+                    DocumentEditorMode.EDIT))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainDocumentError.VAL_DOCUMENT_NOT_EDITABLE.getCode());
+            verify(documentEditorConfigHelper, never()).buildEditorResponse(any(), any(),
+                    any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("A document of another organization answers as missing")
+        void documentOfAnotherOrganization_throwsNotFound() {
+            // Arrange
+            UUID documentId = UUID.randomUUID();
+            when(documentRepository.findByIdAndOrganizationId(documentId, organizationId)).thenReturn(Optional.empty());
+
+            // Act and assert
+            assertThatThrownBy(() -> service.getEditor(user, organizationId, documentId, DocumentEditorMode.EDIT))
+                    .isInstanceOf(NotFoundException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainDocumentError.NOT_DOCUMENT_FOUND.getCode());
+            verifyNoInteractions(organizationAccessService, documentEditorConfigHelper);
+        }
+    }
+
+    @Nested
+    @DisplayName("Read a document file for the editor server")
+    class ReadFileForEditor {
+
+        @Test
+        @DisplayName("The stored file of a Word document is streamed with its media type and stored size and no user access check")
+        void wordFile_returnsTheStoredStreamWithItsMediaTypeAndSize() {
+            // Arrange
+            Document document = storedFileDocument("Offer.docx", 3L);
+            when(documentEditorConfigHelper.findFileType(document)).thenReturn("docx");
+            InputStream stored = new ByteArrayInputStream(new byte[]{1, 2, 3});
+            when(documentFileStorage.openFile(document.getFileBlobUrl())).thenReturn(stored);
+            String wordType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+            when(documentFileStorage.resolveContentType("Offer.docx")).thenReturn(wordType);
+
+            // Act
+            DocumentEditorFileInternal file = service.readFileForEditor(organizationId, document.getId());
+
+            // Assert
+            assertThat(file.content()).isSameAs(stored);
+            assertThat(file.contentType()).isEqualTo(wordType);
+            assertThat(file.contentLength()).isEqualTo(3L);
+            verifyNoInteractions(organizationAccessService, resourceAccessQueryService);
+        }
+
+        @Test
+        @DisplayName("The document is checked in a read-only transaction that ends before the file stream opens")
+        void wordFile_opensTheStreamAfterTheReadOnlyTransactionEnded() {
+            // Arrange
+            Document document = storedFileDocument("Offer.docx", 3L);
+            when(documentEditorConfigHelper.findFileType(document)).thenReturn("docx");
+            when(documentFileStorage.openFile(document.getFileBlobUrl()))
+                    .thenReturn(new ByteArrayInputStream(new byte[]{1, 2, 3}));
+            ArgumentCaptor<TransactionDefinition> definition = ArgumentCaptor.forClass(TransactionDefinition.class);
+
+            // Act
+            service.readFileForEditor(organizationId, document.getId());
+
+            // Assert
+            InOrder order = inOrder(transactionManager, documentRepository, documentFileStorage);
+            order.verify(transactionManager).getTransaction(definition.capture());
+            order.verify(documentRepository).findByIdAndOrganizationId(document.getId(), organizationId);
+            order.verify(transactionManager).commit(any());
+            order.verify(documentFileStorage).openFile(document.getFileBlobUrl());
+            assertThat(definition.getValue().isReadOnly()).isTrue();
+        }
+
+        @Test
+        @DisplayName("A document of another organization answers as missing and no file is opened")
+        void documentOfAnotherOrganization_throwsNotFoundAndOpensNothing() {
+            // Arrange
+            UUID documentId = UUID.randomUUID();
+            when(documentRepository.findByIdAndOrganizationId(documentId, organizationId)).thenReturn(Optional.empty());
+
+            // Act and assert
+            assertThatThrownBy(() -> service.readFileForEditor(organizationId, documentId))
+                    .isInstanceOf(NotFoundException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainDocumentError.NOT_DOCUMENT_FOUND.getCode());
+            verifyNoInteractions(documentFileStorage);
+        }
+
+        @Test
+        @DisplayName("A file the editor does not open is refused and not opened")
+        void notEditableFile_throwsValidationAndOpensNothing() {
+            // Arrange
+            Document document = storedFileDocument("Contract.pdf", 1024L);
+            when(documentEditorConfigHelper.findFileType(document)).thenReturn("pdf");
+
+            // Act and assert
+            assertThatThrownBy(() -> service.readFileForEditor(organizationId, document.getId()))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainDocumentError.VAL_DOCUMENT_NOT_EDITABLE.getCode());
+            verifyNoInteractions(documentFileStorage);
+        }
+
+        @Test
+        @DisplayName("A file over the editor's size limit is refused and not opened")
+        void fileOverTheLimit_throwsValidationAndOpensNothing() {
+            // Arrange
+            euroOfficeProperties.setMaxFileBytes(1024L);
+            Document document = storedFileDocument("Offer.docx", 1025L);
+            when(documentEditorConfigHelper.findFileType(document)).thenReturn("docx");
+
+            // Act and assert
+            assertThatThrownBy(() -> service.readFileForEditor(organizationId, document.getId()))
+                    .isInstanceOf(ValidationException.class);
+            verifyNoInteractions(documentFileStorage);
         }
     }
 }
