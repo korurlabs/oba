@@ -59,6 +59,15 @@ export type PageTreeNodeProps = {
 };
 
 /**
+ * A long page title wraps onto the next lines instead of being cut off, so
+ * the whole name stays readable in a narrow menu. The row grows with it, and
+ * its actions stay on the first line.
+ */
+// Important, as it overrides the `truncate` the sky menu button gives its last span.
+const WRAP_LABEL_CLASS =
+  "leading-5 [&>span:last-child]:whitespace-normal! [&>span:last-child]:[overflow-wrap:anywhere]";
+
+/**
  * One page of the menu's tree with the pages under it, to any depth. A
  * chevron folds the children open and shut, and a "+" opens a name field
  * under the row that adds a child page. The "+" shows only to a reader who
@@ -168,7 +177,8 @@ export function PageTreeNode({
             isActive={isActive}
             tooltip={label}
             className={cn(
-              "h-9 gap-3 px-3",
+              "h-auto min-h-9 gap-3 px-3 py-2",
+              WRAP_LABEL_CLASS,
               actionCount === 1 && "group-has-data-[sidebar=menu-action]/menu-item:pr-8",
               actionCount === 2 && "group-has-data-[sidebar=menu-action]/menu-item:pr-14"
             )}
@@ -192,7 +202,12 @@ export function PageTreeNode({
         <SidebarMenuSubButton
           asChild
           isActive={isActive}
-          className={cn(actionCount === 1 && "pr-7", actionCount === 2 && "pr-13")}
+          className={cn(
+            "h-auto min-h-7 py-1",
+            WRAP_LABEL_CLASS,
+            actionCount === 1 && "pr-7",
+            actionCount === 2 && "pr-13"
+          )}
         >
           <Link href={href}>
             <span>{label}</span>
