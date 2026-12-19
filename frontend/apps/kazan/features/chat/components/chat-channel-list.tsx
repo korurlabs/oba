@@ -52,6 +52,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { VoiceParticipantList } from "@/features/voice/components/voice-participant-list";
+import { useVoiceSession } from "@/features/voice/components/voice-session-provider";
 import { useChatChannelOrder } from "../hooks/use-chat-channel-order";
 import { useChatOpenChannelId } from "../hooks/use-chat-channels";
 import { useChatOrganizationId } from "../hooks/use-chat-messages";
@@ -84,9 +85,10 @@ function stopDragStart(event: ReactMouseEvent | ReactTouchEvent) {
  * down, also by keyboard) to move it among them. The channels of the other
  * purposes (daily updates, pull requests) have their own sidebar rows and are
  * not listed here. Each row shows its unread count; a voice channel's row
- * shows who is in it instead and opens nothing. OWNER and ADMIN also see
- * private channels they are not on; such a row opens the member list, where
- * they can add themselves, because its content stays hidden until then.
+ * shows who is in it instead and joins its call on a click. OWNER and ADMIN
+ * also see private channels they are not on; such a row opens the member
+ * list, where they can add themselves, because its content stays hidden
+ * until then.
  *
  * Renders a sub-list, so it goes inside the chat menu item, which opens and
  * closes it.
@@ -117,6 +119,7 @@ function ChannelList() {
   const unreadById = chatChannelUnreadById(unread);
   // The channel the chat's path names; none outside the chat.
   const activeId = useChatOpenChannelId();
+  const { join: joinVoice, channel: voiceChannel } = useVoiceSession();
   const [createOpen, setCreateOpen] = useState(false);
   // The dialogs look their channel up in every channel, so a change that gives
   // it another purpose does not empty the dialog while it closes.
@@ -202,7 +205,7 @@ function ChannelList() {
             <SortableChannelRow
               key={channel.id}
               channel={channel}
-              active={channel.id === activeId}
+              active={channel.id === activeId || channel.id === voiceChannel?.id}
               unread={unreadById.get(channel.id)?.unread ?? 0}
               mentions={unreadById.get(channel.id)?.mentionCount ?? 0}
               isFirst={index === 0}
@@ -210,6 +213,7 @@ function ChannelList() {
               onMove={(offset) => moveChannelBy(channel.id, offset)}
               onNavigate={() => setOpenMobile(false)}
               onOpenMembers={() => setMembersChannelId(channel.id)}
+              onJoin={() => joinVoice(channel)}
               onChange={canManage ? () => setChangeChannelId(channel.id) : undefined}
             />
           ))}
@@ -268,6 +272,8 @@ interface ChannelRowProps {
   onMove: (offset: -1 | 1) => void;
   onNavigate: () => void;
   onOpenMembers: () => void;
+  /** Joins the call of a voice channel. */
+  onJoin: () => void;
   /** Opens the change dialog; undefined for a reader who may not change channels. */
   onChange?: () => void;
 }
@@ -282,6 +288,7 @@ function SortableChannelRow({
   onMove,
   onNavigate,
   onOpenMembers,
+  onJoin,
   onChange,
 }: ChannelRowProps) {
   const t = useTranslations("chat.channels");
@@ -348,8 +355,10 @@ function SortableChannelRow({
         className={cn("min-w-0 flex-1 pr-1", isDragging && "pointer-events-none")}
       >
         {channel.member && voice ? (
-          // A voice channel holds no messages to open.
-          <span>{content}</span>
+          // A voice channel holds no messages to open: a click joins its call.
+          <button type="button" title={t("joinVoice", { name: channel.name })} onClick={onJoin}>
+            {content}
+          </button>
         ) : channel.member ? (
           // Not natively draggable: the browser's link drag would take over the row's drag.
           <HoverPrefetchLink

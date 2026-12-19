@@ -3375,6 +3375,7 @@
       "unreadMentions": "{count} unread, {mentions, plural, one {# notification} other {# notifications}}",
       "dailyUpdatesBadge": "Daily updates",
       "notMember": "You are not a member of this private channel. Open its members to add yourself.",
+      "joinVoice": "Join the call in {name}",
       "rowActions": "Actions for {name}",
       "moveUp": "Move up",
       "moveDown": "Move down",
@@ -3852,6 +3853,25 @@
   },
   "voice": {
     "participants": "People in {name}",
-    "unknownParticipant": "Unknown member"
+    "unknownParticipant": "Unknown member",
+    "bar": "Call in {name}",
+    "connecting": "Connecting…",
+    "connected": "Voice connected",
+    "reconnecting": "Reconnecting…",
+    "mute": "Mute",
+    "deafen": "Deafen",
+    "leave": "Leave call",
+    "startAudio": "Turn on sound",
+    "notices": {
+      "unavailable": "Voice calls are not available right now.",
+      "notFound": "This voice channel no longer exists or you cannot open it.",
+      "notVoice": "This channel is not a voice channel.",
+      "joinFailed": "Could not join the call. Check your connection and try again.",
+      "micDenied": "You joined muted: the browser blocks the microphone. Allow it in the site settings of the address bar, then unmute.",
+      "micFailed": "You joined muted: no microphone could be started.",
+      "connectedElsewhere": "Connected elsewhere: you joined this call in another tab or device.",
+      "disconnected": "The call was disconnected.",
+      "actionFailed": "That did not work. Please try again."
+    }
   }
 }

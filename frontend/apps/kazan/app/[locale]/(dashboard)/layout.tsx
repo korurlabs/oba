@@ -24,6 +24,7 @@ import { getServerKazanAccess, loadServerMe } from "@/components/layout/kazan-ac
 import { KazanAccessProvider } from "@/components/layout/use-kazan-access";
 import { KazanAppShell } from "@/components/layout/kazan-app-shell";
 import { RealtimeProvider } from "@/features/realtime/realtime-provider";
+import { VoiceSessionProvider } from "@/features/voice/components/voice-session-provider";
 import { auth } from "@oba/shared/libs/auth";
 import { USERS_KEYS } from "@oba/shared/features/users/hooks/use-get-me";
 import { makeQueryClient } from "@oba/shared/providers/query-client";
@@ -74,14 +75,17 @@ export default async function DashboardLayout({
 
   return (
     // `RealtimeProvider` wraps the shell so the menu's unread badges and every
-    // page share the tab's one realtime session.
+    // page share the tab's one realtime session. The voice call sits above
+    // the shell, so it goes on while the user moves between pages.
     <HydrationBoundary state={dehydrate(queryClient)}>
       <KazanAccessProvider serverAccess={kazanAccess}>
         <RealtimeProvider>
-          <KazanAppShell>
-            {children}
-            {modal}
-          </KazanAppShell>
+          <VoiceSessionProvider>
+            <KazanAppShell>
+              {children}
+              {modal}
+            </KazanAppShell>
+          </VoiceSessionProvider>
         </RealtimeProvider>
       </KazanAccessProvider>
     </HydrationBoundary>

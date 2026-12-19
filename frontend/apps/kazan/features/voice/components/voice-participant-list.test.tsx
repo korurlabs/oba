@@ -8,6 +8,12 @@ import type { ChatVoiceChannelState } from "../schemas";
 // The organization and Kazan access are stand-ins; the list, the cache and the messages are real.
 const actualChatMessages = { ...(await import("@/features/chat/hooks/use-chat-messages")) };
 const actualKazanAccess = { ...(await import("@/components/layout/use-kazan-access")) };
+const actualSession = { ...(await import("./voice-session-provider")) };
+let speakers: ReadonlySet<string> = new Set();
+mock.module("./voice-session-provider", () => ({
+  ...actualSession,
+  useVoiceActiveSpeakers: () => speakers,
+}));
 mock.module("@/features/chat/hooks/use-chat-messages", () => ({
   ...actualChatMessages,
   useChatOrganizationId: () => "org-1",
@@ -19,6 +25,7 @@ mock.module("@/components/layout/use-kazan-access", () => ({
 afterAll(() => {
   mock.module("@/features/chat/hooks/use-chat-messages", () => actualChatMessages);
   mock.module("@/components/layout/use-kazan-access", () => actualKazanAccess);
+  mock.module("./voice-session-provider", () => actualSession);
 });
 
 const { VoiceParticipantList } = await import("./voice-participant-list");
@@ -53,6 +60,15 @@ describe("VoiceParticipantList", () => {
     expect(html).toContain('aria-label="People in Lounge"');
     expect(html.indexOf("Ada Lovelace")).toBeLessThan(html.indexOf("Unknown member"));
     expect(html).toContain("AL");
+  });
+
+  test("rings whoever speaks in the call", () => {
+    speakers = new Set(["ada"]);
+    const html = render("lounge");
+    speakers = new Set();
+
+    expect(html.match(/data-speaking/g)).toHaveLength(1);
+    expect(html).toContain("ring-emerald-500");
   });
 
   test("shows nothing for a channel nobody is in", () => {

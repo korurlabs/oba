@@ -3375,6 +3375,7 @@
       "unreadMentions": "{count} okunmamış, {mentions, plural, one {# bildirim} other {# bildirim}}",
       "dailyUpdatesBadge": "Günlük güncellemeler",
       "notMember": "Bu özel kanalın üyesi değilsiniz. Kendinizi eklemek için üyelerini açın.",
+      "joinVoice": "{name} kanalındaki görüşmeye katıl",
       "rowActions": "{name} için işlemler",
       "moveUp": "Yukarı taşı",
       "moveDown": "Aşağı taşı",
@@ -3852,6 +3853,25 @@
   },
   "voice": {
     "participants": "{name} kanalındakiler",
-    "unknownParticipant": "Bilinmeyen üye"
+    "unknownParticipant": "Bilinmeyen üye",
+    "bar": "{name} kanalında görüşme",
+    "connecting": "Bağlanıyor…",
+    "connected": "Sesli bağlantı kuruldu",
+    "reconnecting": "Yeniden bağlanıyor…",
+    "mute": "Mikrofonu kapat",
+    "deafen": "Sağırlaştır",
+    "leave": "Görüşmeden ayrıl",
+    "startAudio": "Sesi başlat",
+    "notices": {
+      "unavailable": "Sesli görüşmeler şu anda kullanılamıyor.",
+      "notFound": "Bu sesli kanal artık yok veya açamıyorsunuz.",
+      "notVoice": "Bu kanal sesli bir kanal değil.",
+      "joinFailed": "Görüşmeye katılınamadı. Bağlantınızı kontrol edip tekrar deneyin.",
+      "micDenied": "Sessiz katıldınız: tarayıcı mikrofonu engelliyor. Adres çubuğundaki site ayarlarından izin verin, ardından mikrofonu açın.",
+      "micFailed": "Sessiz katıldınız: hiçbir mikrofon başlatılamadı.",
+      "connectedElsewhere": "Başka yerde bağlı: bu görüşmeye başka bir sekmede veya cihazda katıldınız.",
+      "disconnected": "Görüşmenin bağlantısı kesildi.",
+      "actionFailed": "Bu işlem başarısız oldu. Lütfen tekrar deneyin."
+    }
   }
 }

@@ -38,6 +38,7 @@ const actualRead = { ...(await import("@/features/chat/hooks/use-mark-read")) };
 const actualCollapsible = { ...(await import("@oba/ui/components/collapsible")) };
 const actualChannelList = { ...(await import("@/features/chat/components/chat-channel-list")) };
 const actualTree = { ...(await import("./sidebar-board-tree")) };
+const actualVoiceBar = { ...(await import("@/features/voice/components/voice-connected-bar")) };
 const actualDialog = { ...(await import("@/features/boards/components/create-board-dialog")) };
 
 mock.module("@oba/shared/features/users/hooks/use-get-me", () => ({
@@ -100,6 +101,10 @@ mock.module("@/features/boards/components/create-board-dialog", () => ({
   ...actualDialog,
   CreateBoardDialog: () => null,
 }));
+mock.module("@/features/voice/components/voice-connected-bar", () => ({
+  ...actualVoiceBar,
+  VoiceConnectedBar: () => <div data-marker="voice-bar" />,
+}));
 
 afterAll(() => {
   mock.module("@oba/shared/features/users/hooks/use-get-me", () => actualMe);
@@ -113,6 +118,7 @@ afterAll(() => {
   mock.module("@/features/chat/components/chat-channel-list", () => actualChannelList);
   mock.module("./sidebar-board-tree", () => actualTree);
   mock.module("@/features/boards/components/create-board-dialog", () => actualDialog);
+  mock.module("@/features/voice/components/voice-connected-bar", () => actualVoiceBar);
 });
 
 const { KazanMenu } = await import("./kazan-menu");

@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { cn } from "@oba/ui/lib/utils";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { useVoiceChannelParticipants } from "../hooks/use-voice-participants";
+import { useVoiceActiveSpeakers } from "./voice-session-provider";
 
 interface VoiceParticipantListProps {
   channelId: string;
@@ -14,7 +15,8 @@ interface VoiceParticipantListProps {
 /**
  * Who is in a voice channel, under its sidebar row, in join order: the
  * avatar's initials and the name of each. Nothing shows while nobody is in
- * the channel.
+ * the channel. While the user is in this channel's call, whoever speaks
+ * has a ring around their avatar.
  */
 export function VoiceParticipantList({
   channelId,
@@ -23,6 +25,7 @@ export function VoiceParticipantList({
 }: VoiceParticipantListProps) {
   const t = useTranslations("voice");
   const participants = useVoiceChannelParticipants(channelId);
+  const speakers = useVoiceActiveSpeakers(channelId);
   if (participants.length === 0) return null;
 
   return (
@@ -32,8 +35,13 @@ export function VoiceParticipantList({
     >
       {participants.map((participant) => {
         const name = [participant.firstName, participant.lastName].filter(Boolean).join(" ");
+        const speaking = speakers.has(participant.userId);
         return (
-          <li key={participant.userId} className="flex min-w-0 items-center py-0.5">
+          <li
+            key={participant.userId}
+            data-speaking={speaking || undefined}
+            className="flex min-w-0 items-center py-0.5"
+          >
             <UserAvatar
               user={{
                 firstName: participant.firstName ?? undefined,
@@ -41,6 +49,9 @@ export function VoiceParticipantList({
               }}
               name={name || t("unknownParticipant")}
               size="xs"
+              className={cn(
+                speaking && "[&>:first-child]:ring-2 [&>:first-child]:ring-emerald-500"
+              )}
               nameClassName="text-sidebar-foreground/80 text-xs font-normal"
             />
           </li>
