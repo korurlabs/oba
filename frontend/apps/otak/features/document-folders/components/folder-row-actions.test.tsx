@@ -16,12 +16,14 @@ let dialog: FolderFormDialogProps | null;
 let picker: FolderPickerDialogProps | null;
 let deleting: FolderDeleteDialogProps | null;
 const pushed: string[] = [];
+const downloaded: string[] = [];
 
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
 const actualMenu = { ...(await import("@oba/ui/sky/dropdown-menu")) };
 const actualDialog = { ...(await import("./folder-form-dialog")) };
 const actualPicker = { ...(await import("./folder-picker-dialog")) };
 const actualDelete = { ...(await import("./folder-delete-dialog")) };
+const actualDocuments = { ...(await import("@/features/documents/hooks/use-documents")) };
 mock.module("@oba/shared/libs/i18n/navigation", () => ({
   ...actualNavigation,
   useRouter: () => ({ push: (href: string) => pushed.push(href) }),
@@ -34,6 +36,13 @@ mock.module("@oba/ui/sky/dropdown-menu", () => ({
   DropdownMenuItem: ({ children, onSelect }: { children: ReactNode; onSelect?: () => void }) => (
     <li onClick={() => onSelect?.()}>{children}</li>
   ),
+}));
+mock.module("@/features/documents/hooks/use-documents", () => ({
+  ...actualDocuments,
+  useDownloadDocumentFile: () => (documentId: string) => {
+    downloaded.push(documentId);
+    return Promise.resolve();
+  },
 }));
 mock.module("./folder-form-dialog", () => ({
   ...actualDialog,
@@ -62,6 +71,7 @@ afterAll(() => {
   mock.module("./folder-form-dialog", () => actualDialog);
   mock.module("./folder-picker-dialog", () => actualPicker);
   mock.module("./folder-delete-dialog", () => actualDelete);
+  mock.module("@/features/documents/hooks/use-documents", () => actualDocuments);
 });
 afterEach(cleanup);
 beforeEach(() => {
@@ -69,6 +79,7 @@ beforeEach(() => {
   picker = null;
   deleting = null;
   pushed.length = 0;
+  downloaded.length = 0;
 });
 
 const { FolderRowActions } = await import("./folder-row-actions");
@@ -134,13 +145,14 @@ describe("DocumentRowActions", () => {
     const screen = await render(<DocumentRowActions document={document} />);
     expect(screen.byAttribute("aria-label", "Actions for Offer 2026")).toHaveLength(1);
     expect(screen.text()).not.toContain(tr.folders.actions.openDetails);
+    expect(screen.text()).not.toContain(tr.detail.downloadFile);
 
     await screen.byText(tr.folders.actions.moveToFolder)?.click();
 
     expect(picker).toMatchObject({ open: true, target: { kind: "document", document } });
   });
 
-  test("a stored file offers its page, as its click downloads it", async () => {
+  test("a stored file offers its page and its download", async () => {
     const document = {
       id: "d-2",
       title: "Offerte.docx",
@@ -150,7 +162,9 @@ describe("DocumentRowActions", () => {
     const screen = await render(<DocumentRowActions document={document} />);
 
     await screen.byText(tr.folders.actions.openDetails)?.click();
+    await screen.byText(tr.detail.downloadFile)?.click();
 
     expect(pushed).toEqual(["/documents/d-2"]);
+    expect(downloaded).toEqual(["d-2"]);
   });
 });

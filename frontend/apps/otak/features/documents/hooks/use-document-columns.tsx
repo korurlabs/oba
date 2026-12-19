@@ -13,6 +13,7 @@ import { FolderRowActions } from "@/features/document-folders/components/folder-
 import { folderContentsText } from "@/features/document-folders/lib/folder-contents";
 import { documentFolderHref } from "@/features/document-folders/lib/folder-tree";
 import { FileTypeIcon } from "../components/file-type-icon";
+import { isEditableInOffice } from "../lib/document-file";
 import type { DocumentLibraryRow } from "../lib/document-library-rows";
 import { isFileDocument, type DocumentListItem, type DocumentUser } from "../schemas";
 import { useDownloadDocumentFile } from "./use-documents";
@@ -174,8 +175,10 @@ export function useDocumentColumns() {
 }
 
 /**
- * The name of a stored file, with the icon of its extension. A button, so the
- * keyboard reaches the download that the row's click starts for the mouse.
+ * The name of a stored file, with the icon of its extension. A Word or Excel
+ * file the office editor opens links to the editor; any other file is a
+ * button, so the keyboard reaches the download that the row's click starts
+ * for the mouse.
  */
 function FileDocumentName({
   document,
@@ -184,12 +187,27 @@ function FileDocumentName({
   document: DocumentListItem;
   onDownload: (documentId: string) => Promise<void>;
 }) {
+  const icon = (
+    <FileTypeIcon fileName={document.fileName} className="text-muted-foreground size-4 shrink-0" />
+  );
+  if (isEditableInOffice(document)) {
+    return (
+      <div className={NAME_CELL_CLASS}>
+        {icon}
+        <Link
+          href={`/documents/${document.id}/edit`}
+          onClick={(event) => event.stopPropagation()}
+          className={NAME_LINK_CLASS}
+          title={document.title}
+        >
+          {document.title}
+        </Link>
+      </div>
+    );
+  }
   return (
     <div className={NAME_CELL_CLASS}>
-      <FileTypeIcon
-        fileName={document.fileName}
-        className="text-muted-foreground size-4 shrink-0"
-      />
+      {icon}
       <button
         type="button"
         onClick={(event) => {
