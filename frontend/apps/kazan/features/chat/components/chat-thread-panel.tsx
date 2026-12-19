@@ -40,7 +40,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { EmptyState } from "@/components/ui/empty-state";
+import { EmptyState } from "@oba/ui/sky/page-states";
 import { Form, FormField } from "@/components/ui/form";
 import { TextField } from "@/components/ui/form-fields";
 import { FormFieldWrapper } from "@/components/ui/form-fields/form-field-wrapper";
@@ -538,7 +538,7 @@ function OpenThread({
               onNewestShown={onNewestShown}
               renderFooter={renderFooter}
               emptyState={
-                <EmptyState Icon={MessagesSquare} title={t("empty.title")} description={t("empty.description")} />
+                <EmptyState title={t("empty.title")} description={t("empty.description")} />
               }
             />
           </ChatReadReceiptsProvider>

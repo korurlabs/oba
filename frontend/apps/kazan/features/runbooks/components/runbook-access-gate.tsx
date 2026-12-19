@@ -1,10 +1,9 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { ShieldOff } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
-import { EmptyState } from "@/components/ui/empty-state";
+import { EmptyState } from "@oba/ui/sky/page-states";
 import { isRunbooksClosed } from "../lib/runbook-access";
 
 interface RunbookAccessGateProps {
@@ -30,10 +29,11 @@ export function RunbookAccessGate({ children }: RunbookAccessGateProps) {
   const organizationName =
     me?.organizations?.find((organization) => organization.id === organizationId)?.name ?? "";
   return (
-    <EmptyState
-      Icon={ShieldOff}
-      title={t("title")}
-      description={t("description", { organization: organizationName })}
-    />
+    <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      <EmptyState
+        title={t("title")}
+        description={t("description", { organization: organizationName })}
+      />
+    </div>
   );
 }

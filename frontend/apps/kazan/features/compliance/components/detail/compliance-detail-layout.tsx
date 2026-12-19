@@ -2,11 +2,11 @@
 
 import { useId, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { ArrowLeft, SearchX } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { MarkdownEditor } from "@oba/shared/components/markdown-editor-lazy";
 import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
+import { EmptyState } from "@oba/ui/sky/page-states";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ComplianceLoadError } from "../compliance-load-error";
 import { RegisterLoadError } from "../register-load-error";
@@ -261,14 +261,14 @@ export function DetailNotFound({ register }: { register: DetailRegister }) {
   return (
     <DetailFrame register={register}>
       <EmptyState
-        Icon={SearchX}
         title={t("notFoundTitle")}
         description={t("notFoundDescription")}
-        action={{
-          label: t("backTo", { register: register.label }),
-          onClick: () => router.push(register.href),
-          Icon: ArrowLeft,
-        }}
+        action={
+          <Button type="button" variant="outline" onClick={() => router.push(register.href)}>
+            <ArrowLeft aria-hidden />
+            {t("backTo", { register: register.label })}
+          </Button>
+        }
       />
     </DetailFrame>
   );

@@ -2,12 +2,12 @@
 
 import { useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Flag, Plus } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
 import { Button } from "@/components/ui/button";
 import { BoardBarControls } from "@/components/layout/board-bar-slot";
 import { Skeleton } from "@/components/ui/skeleton";
-import { EmptyState } from "@/components/ui/empty-state";
+import { EmptyState } from "@oba/ui/sky/page-states";
 import { useManageableBoardIds } from "@/features/boards/hooks/use-board-role";
 import { useBoardViewTitle } from "@/features/boards/hooks/use-board-view-title";
 import { useRoadmap } from "@/features/milestones/hooks/use-milestones";
@@ -110,23 +110,30 @@ export function RoadmapPageView({ boardId }: RoadmapPageViewProps) {
           <p className="text-destructive text-sm">{t("loadError")}</p>
         ) : !hasMilestones ? (
           <EmptyState
-            Icon={Flag}
             title={t("empty.title")}
             description={t("empty.description")}
-            action={{ label: t("newMilestone"), onClick: () => setShowCreate(true) }}
+            action={
+              <Button type="button" onClick={() => setShowCreate(true)}>
+                <Plus aria-hidden />
+                {t("newMilestone")}
+              </Button>
+            }
           />
         ) : !showTimeline ? (
           <EmptyState
-            Icon={Flag}
             title={t("filters.noMatches")}
             description={t("filters.noMatchesDescription")}
             action={
-              isFiltered
-                ? {
-                    label: t("filters.clear"),
-                    onClick: () => setParams({ status: null, health: null }),
-                  }
-                : undefined
+              isFiltered && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setParams({ status: null, health: null })}
+                >
+                  <X aria-hidden />
+                  {t("filters.clear")}
+                </Button>
+              )
             }
           />
         ) : (

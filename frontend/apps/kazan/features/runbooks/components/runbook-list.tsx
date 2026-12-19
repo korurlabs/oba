@@ -7,7 +7,7 @@ import { SenseySearchInput } from "@oba/shared/components/sensey-search-input";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
-import { PageHeader } from "@/components/ui/page-header";
+import { PageHeading } from "@oba/ui/sky/page-heading";
 import { ComplianceLoadError } from "@/features/compliance/components/compliance-load-error";
 import { useRunbooks } from "../hooks/use-runbooks";
 import { toRunbookListParams, useRunbookFilterParams } from "../hooks/use-runbook-filter-params";
@@ -84,38 +84,36 @@ export function RunbookList() {
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
-      <PageHeader title={t("title")} description={t("description")}>
-        {/* Its own row under the heading, search first as on the other lists. */}
-        <div className="flex w-full flex-wrap items-center gap-2">
-          <SenseySearchInput
-            value={filters.search}
-            onSearchChange={handleSearchChange}
-            placeholder={t("filter.search")}
-            resetSignal={searchResetSignal}
-            className="w-full sm:w-56"
-          />
-          {/* A linked runbook opens the list narrowed to its key; the chip shows why and lifts it. */}
-          {filters.key && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="gap-1.5 font-mono"
-              onClick={() => void setFilters({ key: null })}
-              aria-label={t("filter.clearKey", { key: filters.key })}
-              title={t("filter.clearKey", { key: filters.key })}
-            >
-              {filters.key}
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </Button>
-          )}
-          {canWrite && (
-            <Button size="sm" className="ml-auto shrink-0" onClick={() => setIsDialogOpen(true)}>
-              <Plus className="h-4 w-4" />
-              {t("add")}
-            </Button>
-          )}
-        </div>
-      </PageHeader>
+      <PageHeading title={t("title")} description={t("description")} />
+      <div className="flex w-full flex-wrap items-center gap-2">
+        <SenseySearchInput
+          value={filters.search}
+          onSearchChange={handleSearchChange}
+          placeholder={t("filter.search")}
+          resetSignal={searchResetSignal}
+          className="w-full sm:w-56"
+        />
+        {/* A linked runbook opens the list narrowed to its key; the chip shows why and lifts it. */}
+        {filters.key && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5 font-mono"
+            onClick={() => void setFilters({ key: null })}
+            aria-label={t("filter.clearKey", { key: filters.key })}
+            title={t("filter.clearKey", { key: filters.key })}
+          >
+            {filters.key}
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
+        )}
+        {canWrite && (
+          <Button size="sm" className="ml-auto shrink-0" onClick={() => setIsDialogOpen(true)}>
+            <Plus className="h-4 w-4" />
+            {t("add")}
+          </Button>
+        )}
+      </div>
 
       {/* Also when an earlier list is still held as placeholder: showing it
           under the new search would hide that the new one failed. */}

@@ -2,13 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { ArrowLeft, History, Loader2, RefreshCw, SearchX, Trash2 } from "lucide-react";
+import { ArrowLeft, History, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import type { SenseyTablePaginationConfig } from "@oba/shared/components/sensey-table";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
+import { EmptyState } from "@oba/ui/sky/page-states";
 import { inlineAlertVariants } from "@/components/ui/inline-alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ComplianceLoadError } from "@/features/compliance/components/compliance-load-error";
@@ -80,10 +80,14 @@ export function BackupSourceDetail({ sourceId }: { sourceId: string }) {
       return (
         <DetailFrame breadcrumb={<Breadcrumb name={null} />}>
           <EmptyState
-            Icon={SearchX}
             title={t("detail.notFoundTitle")}
             description={t("detail.notFoundDescription")}
-            action={{ label: t("detail.back"), onClick: goToBackups, Icon: ArrowLeft }}
+            action={
+              <Button type="button" variant="outline" onClick={goToBackups}>
+                <ArrowLeft aria-hidden />
+                {t("detail.back")}
+              </Button>
+            }
           />
         </DetailFrame>
       );

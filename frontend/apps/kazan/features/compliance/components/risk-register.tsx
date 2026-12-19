@@ -11,7 +11,7 @@ import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { InlineAlert } from "@/components/ui/inline-alert";
-import { PageHeader } from "@/components/ui/page-header";
+import { PageHeading } from "@oba/ui/sky/page-heading";
 import { isOrganizationAdmin } from "@/features/updates/lib/organization-admin";
 import { useOrganizationMembers } from "@/features/users/hooks/use-organization-members";
 import { useAssetDetail } from "../hooks/use-assets";
@@ -286,14 +286,18 @@ export function RiskRegister() {
         </Link>
       </Button>
 
-      <PageHeader title={t("title")} description={t("subtitle")}>
-        {canManage && (
-          <Button size="sm" className="gap-1.5" onClick={handleAdd}>
-            <Plus className="size-4" aria-hidden />
-            {t("add")}
-          </Button>
-        )}
-      </PageHeader>
+      <PageHeading
+        title={t("title")}
+        description={t("subtitle")}
+        actions={
+          canManage && (
+            <Button size="sm" className="gap-1.5" onClick={handleAdd}>
+              <Plus className="size-4" aria-hidden />
+              {t("add")}
+            </Button>
+          )
+        }
+      />
 
       <div className="flex w-full items-center gap-2">
         <SenseySearchInput

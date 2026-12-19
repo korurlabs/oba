@@ -15,11 +15,11 @@ import {
 import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { AlertCircle, Loader2, Lock, MessagesSquare, X } from "lucide-react";
+import { AlertCircle, Loader2, X } from "lucide-react";
 import { isApiError } from "@oba/shared/api/axios";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
+import { EmptyState } from "@oba/ui/sky/page-states";
 import type { UserAvatarUser } from "@/components/ui/user-avatar";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { updateDayOf, updateToday } from "@/features/updates/lib/update-day";
@@ -913,8 +913,8 @@ export function ChatMessageList({
     );
   } else if (channelLost && !data) {
     body = (
-      <div className="flex flex-1 flex-col">
-        <EmptyState Icon={Lock} title={t("channels.lost.title")} description={t("channels.lost.description")} />
+      <div className="flex flex-1 flex-col p-4">
+        <EmptyState title={t("channels.lost.title")} description={t("channels.lost.description")} />
       </div>
     );
   } else if (isError && !data) {
@@ -930,9 +930,9 @@ export function ChatMessageList({
     );
   } else if (messages.length === 0 && outbox.length === 0 && startLoaded) {
     body = (
-      <div className="flex flex-1 flex-col">
+      <div className="flex flex-1 flex-col p-4">
         {emptyState ?? (
-          <EmptyState Icon={MessagesSquare} title={t("list.empty.title")} description={t("list.empty.description")} />
+          <EmptyState title={t("list.empty.title")} description={t("list.empty.description")} />
         )}
       </div>
     );

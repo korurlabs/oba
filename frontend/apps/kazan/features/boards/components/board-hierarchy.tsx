@@ -22,7 +22,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Plus, FolderTree, Loader2 } from "lucide-react";
+import { Plus, Loader2 } from "lucide-react";
 import { useState, useMemo } from "react";
 import { CreateBoardDialog } from "./create-board-dialog";
 import { AddChildChoiceDialog } from "./add-child-choice-dialog";
@@ -32,7 +32,7 @@ import { useTranslations } from "next-intl";
 import { useCachedBoard, useCachedChildBoards, useMoveBoard } from "../hooks/use-boards";
 import { useManageableBoardIds } from "../hooks/use-board-role";
 
-import { EmptyState } from "@/components/ui/empty-state";
+import { EmptyState } from "@oba/ui/sky/page-states";
 import type { BoardListWithChildrenResponse } from "../schemas";
 import type { PreviewItem } from "./board-hierarchy-preview";
 
@@ -136,12 +136,16 @@ export function BoardHierarchy({ boardId, showAlways = false, canManage }: Board
         ) : (
           <div className="text-foreground py-6 text-center">
             <EmptyState
-              Icon={FolderTree}
               title={t("board.noBoards")}
-              action={canManage ? {
-                label: t("board.addChild"),
-                onClick: () => setDialogMode("choice"),
-              } : undefined}
+              description={t("empty.description")}
+              action={
+                canManage && (
+                  <Button type="button" onClick={() => setDialogMode("choice")}>
+                    <Plus aria-hidden />
+                    {t("board.addChild")}
+                  </Button>
+                )
+              }
             />
           </div>
         )}

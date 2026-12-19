@@ -17,7 +17,7 @@ import { Link } from "@oba/shared/libs/i18n/navigation";
 import { ViewToggle } from "@/components/layout/view-toggle";
 import { Button } from "@/components/ui/button";
 import { InlineAlert } from "@/components/ui/inline-alert";
-import { PageHeader } from "@/components/ui/page-header";
+import { PageHeading } from "@oba/ui/sky/page-heading";
 import { isOrganizationAdmin } from "@/features/updates/lib/organization-admin";
 import { useControls, useSetControlOutcome, useSetControlStatus } from "../hooks/use-controls";
 import {
@@ -371,47 +371,45 @@ export function ControlList() {
         </Link>
       </Button>
 
-      <PageHeader title={t("controls.title")} description={t("controls.subtitle")}>
-        {/* Its own row under the heading, search first as on the ticket lists. */}
-        <div className="flex w-full flex-wrap items-center gap-2">
-          <SenseySearchInput
-            value={search}
-            onSearchChange={handleSearchChange}
-            placeholder={t("controls.filter.search")}
-            resetSignal={searchResetSignal}
-            className="w-full sm:w-56"
+      <PageHeading title={t("controls.title")} description={t("controls.subtitle")} />
+      <div className="flex w-full flex-wrap items-center gap-2">
+        <SenseySearchInput
+          value={search}
+          onSearchChange={handleSearchChange}
+          placeholder={t("controls.filter.search")}
+          resetSignal={searchResetSignal}
+          className="w-full sm:w-56"
+        />
+        {/* A linked control opens the list narrowed to its key; the chip shows why and lifts it. */}
+        {key && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5 font-mono"
+            onClick={() => void setFilters({ key: null })}
+            aria-label={t("controls.filter.clearKey", { key })}
+            title={t("controls.filter.clearKey", { key })}
+          >
+            {key}
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
+        )}
+        <div className="hidden flex-1 sm:block" />
+        <div className="ml-auto flex items-center gap-2">
+          <ViewToggle<ControlView>
+            view={view}
+            onViewChange={handleViewChange}
+            modes={CONTROL_VIEWS}
           />
-          {/* A linked control opens the list narrowed to its key; the chip shows why and lifts it. */}
-          {key && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="gap-1.5 font-mono"
-              onClick={() => void setFilters({ key: null })}
-              aria-label={t("controls.filter.clearKey", { key })}
-              title={t("controls.filter.clearKey", { key })}
-            >
-              {key}
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
+          <ControlFilterPanel />
+          {canManage && (
+            <Button size="sm" className="shrink-0" onClick={handleAdd}>
+              <Plus className="h-4 w-4" />
+              {t("controls.add")}
             </Button>
           )}
-          <div className="hidden flex-1 sm:block" />
-          <div className="ml-auto flex items-center gap-2">
-            <ViewToggle<ControlView>
-              view={view}
-              onViewChange={handleViewChange}
-              modes={CONTROL_VIEWS}
-            />
-            <ControlFilterPanel />
-            {canManage && (
-              <Button size="sm" className="shrink-0" onClick={handleAdd}>
-                <Plus className="h-4 w-4" />
-                {t("controls.add")}
-              </Button>
-            )}
-          </div>
         </div>
-      </PageHeader>
+      </div>
 
       {!canManage && (
         <InlineAlert

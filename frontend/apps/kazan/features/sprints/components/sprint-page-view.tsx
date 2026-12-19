@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Calendar, Link2, Loader2 } from "lucide-react";
+import { Link2, Loader2, Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { SprintList } from "@/features/sprints/components/sprint-list";
 import { SprintKanban } from "@/features/sprints/components/sprint-kanban";
 import { CreateSprintDialog } from "@/features/sprints/components/create-sprint-dialog";
@@ -17,7 +18,7 @@ import { IncidentCloseDialog } from "@/features/tickets/components/incident-clos
 import { SprintToolbar } from "@/features/sprints/components/sprint-toolbar";
 import { useSprintPage } from "@/features/sprints/hooks/use-sprint-page";
 import { useBoard } from "@/features/boards/hooks/use-boards";
-import { EmptyState } from "@/components/ui/empty-state";
+import { EmptyState } from "@oba/ui/sky/page-states";
 import { useTicketColumnToggleItems } from "@/features/tickets/hooks/use-ticket-column-toggle-items";
 import { useBoardRoleContext } from "@/features/boards/providers/board-role-provider";
 import { useBoardViewTitle } from "@/features/boards/hooks/use-board-view-title";
@@ -234,27 +235,39 @@ function NoSprintState({
   const { data: board } = useBoard(boardId);
   const { parentOptions, hasJoinableSprint } = useParentSprintOptions(boardId);
 
-  const joinAction = hasJoinableSprint
-    ? { label: t("joinParent.openButton"), onClick: () => setShowJoinDialog(true), Icon: Link2 }
-    : undefined;
-  const createAction = onCreateSprint
-    ? {
-        label: hasJoinableSprint ? t("joinParent.createOwn") : t("createFirst"),
-        onClick: onCreateSprint,
-      }
-    : undefined;
+  // Joining the parent board's sprint comes first when there is one; creating an own sprint stays beside it.
+  const actions = (
+    <div className="flex flex-wrap items-center justify-center gap-3">
+      {hasJoinableSprint && (
+        <Button type="button" onClick={() => setShowJoinDialog(true)}>
+          <Link2 aria-hidden />
+          {t("joinParent.openButton")}
+        </Button>
+      )}
+      {onCreateSprint && (
+        <Button
+          type="button"
+          variant={hasJoinableSprint ? "outline" : "default"}
+          onClick={onCreateSprint}
+        >
+          <Plus aria-hidden />
+          {hasJoinableSprint ? t("joinParent.createOwn") : t("createFirst")}
+        </Button>
+      )}
+    </div>
+  );
 
   return (
     <>
-      <EmptyState
-        Icon={Calendar}
-        title={t("noActiveSprint")}
-        description={
-          hasJoinableSprint ? t("joinParent.emptyDescription") : t("noActiveSprintDescription")
-        }
-        action={joinAction ?? createAction}
-        secondaryAction={joinAction ? createAction : undefined}
-      />
+      <div className="p-4 lg:p-6">
+        <EmptyState
+          title={t("noActiveSprint")}
+          description={
+            hasJoinableSprint ? t("joinParent.emptyDescription") : t("noActiveSprintDescription")
+          }
+          action={(hasJoinableSprint || onCreateSprint) && actions}
+        />
+      </div>
       {hasJoinableSprint && (
         <JoinParentSprintDialog
           open={showJoinDialog}

@@ -3,9 +3,9 @@
 import { useCallback, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { AlertCircle, Info, Loader2, MessageCircle } from "lucide-react";
+import { AlertCircle, Info, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
+import { EmptyState } from "@oba/ui/sky/page-states";
 import { UserAvatar, UserAvatarStack } from "@/components/ui/user-avatar";
 import { ChatReadableChannelProvider } from "../../hooks/use-chat-channels";
 import { useChatDirectConversation, useChatDirectGone } from "../../hooks/use-chat-direct";
@@ -164,7 +164,7 @@ export function ChatDirectConversation({
               onNewestShown={onNewestShown}
               renderFooter={renderFooter}
               emptyState={
-                <EmptyState Icon={MessageCircle} title={t("noMessagesYet")} description={t("sayHi", { name: title })} />
+                <EmptyState title={t("noMessagesYet")} description={t("sayHi", { name: title })} />
               }
             />
           </ChatMessageActionsProvider>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { LifeBuoy, Loader2, Siren, Ticket } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AllTicketsToolbar } from "@/features/all-tickets/components/all-tickets-toolbar";
 import { AllTicketsList } from "@/features/all-tickets/components/all-tickets-list";
@@ -10,7 +10,7 @@ import {
   useAllTicketsPage,
   type AllTicketsVariant,
 } from "@/features/all-tickets/hooks/use-all-tickets-page";
-import { EmptyState } from "@/components/ui/empty-state";
+import { EmptyState } from "@oba/ui/sky/page-states";
 import { IncidentCloseDialog } from "@/features/tickets/components/incident-close-dialog";
 import { useTicketColumnToggleItems } from "@/features/tickets/hooks/use-ticket-column-toggle-items";
 
@@ -56,23 +56,23 @@ export function AllTicketsView({ variant = "tickets" }: AllTicketsViewProps) {
             <p className="text-muted-foreground mt-3 text-sm">{t("common.loading")}</p>
           </div>
         ) : page.tickets.length === 0 && page.activeFilterCount === 0 ? (
-          isDrills ? (
-            <EmptyState
-              Icon={LifeBuoy}
-              title={t("drills.emptyTitle")}
-              description={t("drills.emptyDescription")}
-            />
-          ) : (
-            <EmptyState
-              Icon={isIncidents ? Siren : Ticket}
-              title={isIncidents ? t("incidentsPage.emptyTitle") : t("ticket.noTickets")}
-              description={
-                isIncidents
-                  ? t("incidentsPage.emptyDescription")
-                  : t("allTicketsPage.emptyDescription")
-              }
-            />
-          )
+          <div className="p-4 lg:p-6">
+            {isDrills ? (
+              <EmptyState
+                title={t("drills.emptyTitle")}
+                description={t("drills.emptyDescription")}
+              />
+            ) : (
+              <EmptyState
+                title={isIncidents ? t("incidentsPage.emptyTitle") : t("ticket.noTickets")}
+                description={
+                  isIncidents
+                    ? t("incidentsPage.emptyDescription")
+                    : t("allTicketsPage.emptyDescription")
+                }
+              />
+            )}
+          </div>
         ) : page.tickets.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center">
             <p className="text-muted-foreground text-sm">{t("filters.noResults")}</p>

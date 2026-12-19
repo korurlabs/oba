@@ -3,9 +3,7 @@
   "logout": "Çıkış Yap",
   "total": "Toplam",
   "empty": {
-    "title": "Henüz hiç bir şey yok",
-    "description": "Bu bölümde henüz hiç bir şey yok. Başlamak için bir şeyler ekleyin.",
-    "action": "Ekle"
+    "description": "Bu bölümde henüz hiç bir şey yok. Başlamak için bir şeyler ekleyin."
   },
   "common": {
     "skipToContent": "Ana içeriğe geç",

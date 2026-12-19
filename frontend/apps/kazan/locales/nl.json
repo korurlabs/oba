@@ -3,9 +3,7 @@
   "logout": "Afmelden",
   "total": "Totaal",
   "empty": {
-    "title": "Geen items yet",
-    "description": "Er zijn geen items in deze sectie. Voeg er wat toe om te beginnen.",
-    "action": "Toevoegen"
+    "description": "Er zijn geen items in deze sectie. Voeg er wat toe om te beginnen."
   },
   "common": {
     "skipToContent": "Naar de hoofdinhoud",

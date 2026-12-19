@@ -36,8 +36,8 @@ import { TextField, TextareaField, DateField } from "@/components/ui/form-fields
 import { SelectFieldStandalone } from "@oba/shared/features/form/components";
 import { FormGrid, ObaForm } from "@oba/shared/features/form";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
-import { Loader2, Settings, Workflow, Plus, Link2, X, Repeat, Globe } from "lucide-react";
+import { EmptyState } from "@oba/ui/sky/page-states";
+import { Loader2, Settings, Workflow, Plus, X, Repeat, Globe } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { BoardDot } from "@/components/ui/board-dot";
 import {
@@ -411,13 +411,14 @@ function SprintLinkedBoards({ boardId, sprintId }: SprintLinkedBoardsProps) {
       ) : (
         <div className="py-6 text-center">
           <EmptyState
-            Icon={Link2}
             title={t("boards.empty")}
             description={t("boards.emptyDescription")}
-            action={{
-              label: t("boards.linkBoard"),
-              onClick: () => setShowLinkDialog(true),
-            }}
+            action={
+              <Button type="button" onClick={() => setShowLinkDialog(true)}>
+                <Plus aria-hidden />
+                {t("boards.linkBoard")}
+              </Button>
+            }
           />
         </div>
       )}
