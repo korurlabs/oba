@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { Link } from "@oba/shared/libs/i18n/navigation";
-import { Separator } from "@/components/ui/separator";
+import { Separator } from "@oba/ui/sky/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePoliciesOfControl } from "../hooks/use-policies";
 import { policyHref } from "../lib/compliance-routes";

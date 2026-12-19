@@ -27,7 +27,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { SelectFieldStandalone } from "@oba/shared/features/form/components";
-import { Separator } from "@/components/ui/separator";
+import { Separator } from "@oba/ui/sky/separator";
 import { BoardHierarchyPreview } from "./board-hierarchy-preview";
 import { useBoards } from "../hooks/use-boards";
 import { useBoardSelect } from "../hooks/use-board-select";
