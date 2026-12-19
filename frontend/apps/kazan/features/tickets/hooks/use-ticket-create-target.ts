@@ -27,6 +27,7 @@ import { useSprints } from "@/features/sprints/hooks/use-sprints";
 import { useBacklog } from "@/features/backlog/hooks/use-backlog";
 import { useTicketByKey } from "@/features/all-tickets/hooks/use-ticket-by-key";
 import type { TicketStatus } from "@/types/enums";
+import type { TicketKind } from "../lib/ticket-kind";
 import {
   TICKET_BACKLOG_PLACEMENT,
   TICKET_ROUTE_PARAM,
@@ -44,6 +45,8 @@ export interface ResolvedTicketCreateTarget {
   parentTicketId: string | null;
   parentTicketKey: string | null;
   initialStatus?: TicketStatus;
+  /** The kind of ticket to create; `null` for a generic ticket. */
+  kind: TicketKind | null;
 }
 
 /** The create params the url should change, by param name. */
@@ -190,6 +193,7 @@ export function useTicketCreateTarget(target: TicketCreateTarget): TicketCreateT
         parentTicketId,
         parentTicketKey,
         initialStatus: target.initialStatus ?? undefined,
+        kind: target.kind,
       },
     };
   }, [
@@ -219,5 +223,6 @@ export function useTicketCreateTarget(target: TicketCreateTarget): TicketCreateT
     legacyParentQuery.isLoading,
     legacyParentQuery.data?.data?.key,
     target.initialStatus,
+    target.kind,
   ]);
 }

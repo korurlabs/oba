@@ -1,5 +1,5 @@
 // Package outreach builds oba otak outreach: prepare reach-outs to a contact of a relation, list
-// them, send a mail from a mail sender and record a WhatsApp message or a call as done.
+// them, send a mail from a mail sender, record a WhatsApp message or a call as done and delete them.
 package outreach
 
 import (
@@ -64,7 +64,7 @@ done is refused with OTK_STA_011, and a contact without a phone with OTK_VAL_015
 func NewCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "outreach",
-		Short: "Prepare, list, send and complete reach-outs to the contacts of a relation",
+		Short: "Prepare, list, send, complete and delete reach-outs to the contacts of a relation",
 	}
 
 	var listRelation, listStatus, listCampaign, listSearch string
@@ -129,7 +129,7 @@ func NewCmd() *cobra.Command {
 		},
 	}
 
-	cmd.AddCommand(listCmd, createCmd, newSendCmd(), newTestCmd(), newTestSendsCmd(), newConvertTestCmd(), completeCmd)
+	cmd.AddCommand(listCmd, createCmd, newSendCmd(), newTestCmd(), newTestSendsCmd(), newConvertTestCmd(), completeCmd, newDeleteCmd())
 	return cmd
 }
 

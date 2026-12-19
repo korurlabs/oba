@@ -100,6 +100,12 @@ public final class TicketExceptionLogConstant {
             "Playbook sent for a ticket that is no INCIDENT ticket: type={}, playbookId={}";
 
     /**
+     * Log message for an update that would turn a DRILL or INCIDENT ticket into another type, or another ticket into one.
+     */
+    public static final String TICKET_KIND_FIXED =
+            "Ticket type change into or out of DRILL or INCIDENT refused: storedType={}, type={}";
+
+    /**
      * Log message for when a ticket names a control that is unknown, deleted or of another organization.
      */
     public static final String TICKET_CONTROL_NOT_FOUND =

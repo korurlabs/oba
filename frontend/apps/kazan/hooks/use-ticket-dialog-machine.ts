@@ -18,6 +18,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { TicketStatus } from "@/types/enums";
 import { useShortcutStore } from "@/hooks/use-shortcuts";
+import type { TicketKind } from "@/features/tickets/lib/ticket-kind";
 import {
   useTicketNavigation,
   type OpenableTicket,
@@ -30,6 +31,12 @@ interface UseTicketDialogMachineOptions {
    * always opens the create route.
    */
   currentUserRole?: string;
+  /**
+   * The kind of ticket the page creates: the Drills page creates drills and
+   * the Incidents page incidents, from its button, ⌥N and a kanban column
+   * alike. Sub-tickets stay generic.
+   */
+  kind?: TicketKind;
 }
 
 /** Placement/status overrides for a single "create ticket" entry point. */
@@ -67,7 +74,7 @@ export function ticketKeyOrId(
 }
 
 export function useTicketDialogMachine(options: UseTicketDialogMachineOptions = {}) {
-  const { currentUserRole } = options;
+  const { currentUserRole, kind } = options;
   // The board the page shows is the default board for create. Board pages
   // carry it as their route's slug; the board-less ticket lists have none.
   const boardSlug = useParams<{ boardSlug?: string }>()?.boardSlug;
@@ -83,9 +90,9 @@ export function useTicketDialogMachine(options: UseTicketDialogMachineOptions = 
    */
   const openCreateTicketDialog = useCallback(
     (status?: TicketStatus) => {
-      openCreateTicket({ boardSlug, status });
+      openCreateTicket({ boardSlug, status, kind });
     },
-    [openCreateTicket, boardSlug],
+    [openCreateTicket, boardSlug, kind]
   );
 
   /** Opens the create form with an explicit sprint/backlog placement. */

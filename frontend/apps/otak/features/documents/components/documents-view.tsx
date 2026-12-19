@@ -31,6 +31,7 @@ import { useLegalEntities } from "../hooks/use-legal-entities";
 import { useRelationOptions } from "../hooks/use-relation-options";
 import { useUploadDocumentFiles } from "../hooks/use-upload-document-files";
 import { documentErrorText } from "../lib/document-error";
+import { isEditableInOffice } from "../lib/document-file";
 import { hasActiveDocumentFilter, toDocumentQuery } from "../lib/document-filters";
 import {
   buildDocumentLibraryRows,
@@ -68,8 +69,9 @@ const CLEARED_POPOVER_FILTERS = {
  * library shows it: the open folder's subfolders, then its documents last
  * changed first. The folder, a search on the title, filters on relation,
  * legal entity, language and type, and paging live in the URL. A folder opens
- * in place, with the way back above its name. A stored file downloads on a
- * click instead of opening its page. Files from the computer upload into the
+ * in place, with the way back above its name. A click opens a Word or Excel
+ * file in the office editor and downloads any other stored file, instead of
+ * opening its page. Files from the computer upload into the
  * open folder, picked or dropped on the list. A row dragged onto a folder
  * row or a step of the way back moves there. Every member with Otak access
  * opens, creates and edits documents; the server checks access to the owning
@@ -306,9 +308,11 @@ export function DocumentsView() {
                 onRowClick={(row) =>
                   row.kind === "folder"
                     ? openFolder(row.folder.id)
-                    : isFileDocument(row.document)
-                      ? void downloadFile(row.document.id)
-                      : router.push(`/documents/${row.document.id}`)
+                    : isEditableInOffice(row.document)
+                      ? router.push(`/documents/${row.document.id}/edit`)
+                      : isFileDocument(row.document)
+                        ? void downloadFile(row.document.id)
+                        : router.push(`/documents/${row.document.id}`)
                 }
               />
               {pagination && pagination.totalPages > 1 && (

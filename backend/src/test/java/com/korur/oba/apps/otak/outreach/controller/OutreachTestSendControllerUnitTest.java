@@ -10,6 +10,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -24,6 +26,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.otak.outreach.constant.controller.OutreachTestSendControllerResponseConstant;
+import com.korur.oba.apps.otak.outreach.dto.request.OutreachTestSendConversionRequest;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachTestSendRequest;
 import com.korur.oba.apps.otak.outreach.dto.response.OutreachTestSendResponse;
 import com.korur.oba.apps.otak.outreach.service.OutreachTestSendQueryService;
@@ -55,13 +58,23 @@ class OutreachTestSendControllerUnitTest {
     }
 
     @Test
-    @DisplayName("The test sends live under the outreach they belong to")
-    void controller_servesTheNestedTestSendsPath() {
+    @DisplayName("The test sends and the conversion live under the outreach they belong to")
+    void controller_servesTheNestedPaths() throws NoSuchMethodException {
         // Act
         String[] paths = OutreachTestSendController.class.getAnnotation(RequestMapping.class).value();
+        String[] sendPaths = OutreachTestSendController.class.getMethod("sendOutreachTest", UUID.class, User.class,
+                UUID.class, OutreachTestSendRequest.class).getAnnotation(PostMapping.class).value();
+        String[] listPaths = OutreachTestSendController.class.getMethod("listOutreachTests", UUID.class, UUID.class)
+                .getAnnotation(GetMapping.class).value();
+        String[] conversionPaths = OutreachTestSendController.class.getMethod("convertOutreachToTestSend",
+                UUID.class, User.class, UUID.class, OutreachTestSendConversionRequest.class)
+                .getAnnotation(PostMapping.class).value();
 
         // Assert
-        assertThat(paths).containsExactly("/otak/outreaches/{outreachId}/test-sends");
+        assertThat(paths).containsExactly("/otak/outreaches/{outreachId}");
+        assertThat(sendPaths).containsExactly("/test-sends");
+        assertThat(listPaths).containsExactly("/test-sends");
+        assertThat(conversionPaths).containsExactly("/test-send-conversion");
     }
 
     @Nested
@@ -101,6 +114,47 @@ class OutreachTestSendControllerUnitTest {
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
             assertThat(response.getBody().message())
                     .isEqualTo(OutreachTestSendControllerResponseConstant.RESPONSE_OUTREACH_TEST_SENT);
+            assertThat(response.getBody().data()).isSameAs(testSend);
+        }
+    }
+
+    @Nested
+    @DisplayName("Converting an outreach into a test send")
+    class ConvertOutreachToTestSend {
+
+        @Test
+        @DisplayName("Only admins and owners may convert, because the conversion deletes the outreach")
+        void handler_requiresAdmin() throws NoSuchMethodException {
+            // Arrange
+            Method handler = OutreachTestSendController.class.getMethod("convertOutreachToTestSend", UUID.class,
+                    User.class, UUID.class, OutreachTestSendConversionRequest.class);
+
+            // Act
+            RequiredUserAccess access = handler.getAnnotation(RequiredUserAccess.class);
+
+            // Assert
+            assertThat(access).isNotNull();
+            assertThat(access.value()).isEqualTo(OrganizationMemberRole.ADMIN);
+        }
+
+        @Test
+        @DisplayName("The outreach is converted for the header's organization and the test send answered with 201")
+        void validRequest_delegatesAndReturns201() {
+            // Arrange
+            User user = User.builder().build();
+            OutreachTestSendConversionRequest request = new OutreachTestSendConversionRequest(UUID.randomUUID());
+            OutreachTestSendResponse testSend = OutreachTestSendResponse.builder().id(UUID.randomUUID())
+                    .outreachId(request.targetOutreachId()).build();
+            when(outreachTestSendService.convert(organizationId, user, outreachId, request)).thenReturn(testSend);
+
+            // Act
+            ResponseEntity<CustomResponse<OutreachTestSendResponse>> response =
+                    controller.convertOutreachToTestSend(organizationId, user, outreachId, request);
+
+            // Assert
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+            assertThat(response.getBody().message())
+                    .isEqualTo(OutreachTestSendControllerResponseConstant.RESPONSE_OUTREACH_CONVERTED_TO_TEST_SEND);
             assertThat(response.getBody().data()).isSameAs(testSend);
         }
     }

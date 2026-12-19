@@ -494,17 +494,35 @@ class OutreachServiceImplUnitTest {
         }
 
         @Test
-        void sent_throwsNotEditableAndDeletesNothing() {
+        void sent_deletesTheOutreachThenItsMail() {
             // Arrange
-            lockedFinds(outreach(OutreachStatus.SENT));
+            Outreach outreach = outreach(OutreachStatus.SENT);
+            lockedFinds(outreach);
 
-            // Act and assert
-            assertThatThrownBy(() -> service.delete(organizationId, outreachId))
-                    .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
-                            assertThat(exception.getErrorCode())
-                                    .isEqualTo(ExceptionDomainOtakError.STA_OUTREACH_NOT_EDITABLE.getCode()));
-            verify(outreachRepository, never()).delete(any(Outreach.class));
-            verifyNoInteractions(mailService);
+            // Act
+            service.delete(organizationId, outreachId);
+
+            // Assert
+            InOrder order = inOrder(outreachRepository, mailService);
+            order.verify(outreachRepository).delete(outreach);
+            order.verify(outreachRepository).flush();
+            order.verify(mailService).delete(organizationId, mailId);
+        }
+
+        @Test
+        void failed_deletesTheOutreachThenItsMail() {
+            // Arrange
+            Outreach outreach = outreach(OutreachStatus.FAILED);
+            lockedFinds(outreach);
+
+            // Act
+            service.delete(organizationId, outreachId);
+
+            // Assert
+            InOrder order = inOrder(outreachRepository, mailService);
+            order.verify(outreachRepository).delete(outreach);
+            order.verify(outreachRepository).flush();
+            order.verify(mailService).delete(organizationId, mailId);
         }
 
         @Test

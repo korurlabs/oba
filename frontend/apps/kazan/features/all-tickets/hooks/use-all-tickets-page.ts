@@ -6,6 +6,7 @@ import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import type { ViewMode } from "@/components/layout/view-toggle";
 import { MissionRank, TicketStatus, TicketStatusSchema, TicketType, TicketPriority } from "@/types/enums";
 import type { TicketListResponse } from "@/features/tickets/schemas";
+import { ticketKindOf } from "@/features/tickets/lib/ticket-kind";
 import {
   useBaselineTicketFilters,
   type TicketFilterBaseline,
@@ -96,13 +97,10 @@ export function useAllTicketsPage(variant: AllTicketsVariant = "tickets") {
   // Ticket create/edit is a route now. This page is not scoped to a
   // board, so no default board is passed: ticket clicks route with the
   // ticket's own board, and create opens the board-less create route
-  // where the user picks a board in the form.
-  const {
-    openCreateTicketDialog,
-    openCreateSubTicketDialog,
-    openEditTicketDialog,
-    closeDialog,
-  } = useTicketDialogMachine();
+  // where the user picks a board in the form. The Drills and Incidents
+  // pages create their own kind of ticket.
+  const { openCreateTicketDialog, openCreateSubTicketDialog, openEditTicketDialog, closeDialog } =
+    useTicketDialogMachine({ kind: ticketKindOf(pinnedType) ?? undefined });
 
   // Backwards compatibility for links shared as `?id=<TICKET-KEY>`:
   // resolve the key and forward to the real ticket route.

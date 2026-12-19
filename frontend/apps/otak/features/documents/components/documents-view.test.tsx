@@ -414,7 +414,7 @@ describe("DocumentsView", () => {
     expect(rowTexts(screen)[1]).toContain(tr.folders.actions.moveToFolder);
   });
 
-  test("a stored file shows blank owner columns, and a click downloads it", async () => {
+  test("a stored Word or Excel file shows blank owner columns, and a click opens it in the editor", async () => {
     documents = { data: { data: [OFFER, IMPORTED_FILE] }, isError: false, error: null };
     const screen = await render();
 
@@ -423,9 +423,26 @@ describe("DocumentsView", () => {
     expect(fileRow).not.toContain(tr.noRelation);
     expect(fileRow).toContain(tr.folders.actions.openDetails);
     expect(rowTexts(screen)[1]).not.toContain(tr.folders.actions.openDetails);
+    expect(screen.byAttribute("href", "/documents/d-2/edit")).toHaveLength(1);
 
     await screen.byTag("tr")[3]?.click();
-    await screen.byText("Prijslijst.xlsx")?.click();
+
+    expect(pushed).toEqual(["/documents/d-2/edit"]);
+    expect(downloaded).toEqual([]);
+  });
+
+  test("a stored file the editor does not open downloads on a click", async () => {
+    const pdf: DocumentListItem = {
+      ...IMPORTED_FILE,
+      title: "Contract.pdf",
+      fileName: "Contract.pdf",
+      contentType: "application/pdf",
+    };
+    documents = { data: { data: [OFFER, pdf] }, isError: false, error: null };
+    const screen = await render();
+
+    await screen.byTag("tr")[3]?.click();
+    await screen.byText("Contract.pdf")?.click();
 
     expect(downloaded).toEqual(["d-2", "d-2"]);
     expect(pushed).toEqual([]);

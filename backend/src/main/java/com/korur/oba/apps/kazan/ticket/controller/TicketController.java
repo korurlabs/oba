@@ -208,7 +208,8 @@ public class TicketController {
                     + "KAZ_NOT_004)"),
             @ApiResponse(responseCode = "422", description = "The control is no control of this organization "
                     + "(KAZ_VAL_090, errorValues.controlId), or the vulnerability is no live vulnerability of it "
-                    + "(KAZ_VAL_104, errorValues.vulnerabilityId)"),
+                    + "(KAZ_VAL_104, errorValues.vulnerabilityId), or the type changes into or out of DRILL or "
+                    + "INCIDENT (KAZ_VAL_115)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<TicketDetailResponse>> updateTicket(

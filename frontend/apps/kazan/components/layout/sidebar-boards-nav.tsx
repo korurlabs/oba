@@ -31,8 +31,8 @@ const BOARDS_OPEN_STORAGE_KEY = "kazan-sidebar-boards-open";
  *
  * The tree scrolls inside a capped height, so the rows below it (Settings)
  * stay in view however many branches are open. In the collapsed rail the open
- * section shows the boards as dots and the closed one shows none; "+" and the
- * chevron are hidden there.
+ * section shows each board as a tile in its colour with its initial, and the
+ * closed one shows none; "+" and the chevron are hidden there.
  *
  * Without an organization, or while Kazan is closed in it, the boards are
  * never loaded, so neither the tree nor "+" shows: a board created there would

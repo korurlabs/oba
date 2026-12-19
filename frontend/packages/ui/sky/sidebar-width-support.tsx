@@ -1,13 +1,12 @@
 import type { ReactNode } from "react";
-import { NextIntlClientProvider } from "next-intl";
-import { SidebarProvider, useSidebar } from "@oba/ui/sky/sidebar";
-import en from "@/locales/en.json";
-import { SidebarWidthProvider, useSidebarWidthContext } from "./sidebar-context";
+
+import { SidebarProvider, useSidebar } from "./sidebar";
+import { SidebarWidthProvider, useSidebarWidthContext } from "./sidebar-width";
 
 // Support for the sidebar width tests. The stand-in DOM has no storage and no
 // animation frames, so a test seeds both on the window before the width
 // provider's effects run.
-export const STORAGE_KEY = "kazan-sidebar-width";
+export const STORAGE_KEY = "test-sidebar-width";
 
 export const storage = { store: new Map<string, string>(), unavailable: false };
 
@@ -50,11 +49,11 @@ export function Probe() {
 
 export function tree(children: ReactNode) {
   return (
-    <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+    <>
       <Seed />
       <SidebarProvider>
-        <SidebarWidthProvider>{children}</SidebarWidthProvider>
+        <SidebarWidthProvider storageKey={STORAGE_KEY}>{children}</SidebarWidthProvider>
       </SidebarProvider>
-    </NextIntlClientProvider>
+    </>
   );
 }

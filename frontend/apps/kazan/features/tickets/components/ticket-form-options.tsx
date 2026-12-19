@@ -14,16 +14,21 @@ import { useFormContext } from "react-hook-form";
 import { TicketTypeBadge } from "./ticket-type-badge";
 import { TicketPriorityIcon } from "./ticket-priority-icon";
 import { TicketStatusIcon } from "./ticket-status-icon";
-import { TicketType, TicketTypeSchema, TicketStatusSchema } from "@/types/enums";
+import { TicketType, TicketStatusSchema } from "@/types/enums";
 import type { TicketFormValues } from "../schemas";
+import { GENERIC_TICKET_TYPES } from "../lib/ticket-kind";
 
 type SelectOption = { value: string; label: React.ReactNode };
 
+/**
+ * The types a generic ticket can be given. A drill and an incident are
+ * created from their own pages, with their type fixed, so neither is offered.
+ */
 export function useTicketTypeOptions(): SelectOption[] {
   const t = useTranslations();
   return useMemo(
     () =>
-      TicketTypeSchema.options.map((type) => ({
+      GENERIC_TICKET_TYPES.map((type) => ({
         value: type,
         // The chip alone, as in the ticket tables; the name stays for screen readers.
         label: (

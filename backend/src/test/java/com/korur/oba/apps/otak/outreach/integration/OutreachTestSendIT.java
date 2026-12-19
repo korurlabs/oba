@@ -35,8 +35,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * draft to an internal address and reads it back, that a member may not send one, that an outsider,
  * a SENT outreach and a Graph failure store nothing, that every member reads the
  * test sends of an outreach newest first, that a guest reads none, that the test sends of an
- * outreach of another organization answer not found, that deleting a DRAFT outreach deletes
- * its test sends, and that test sends never show up as outreaches.
+ * outreach of another organization answer not found, that deleting a DRAFT or a SENT outreach
+ * deletes its test sends, and that test sends never show up as outreaches. Also proves that an admin
+ * converts a sent rehearsal into a test send of another outreach, deleting the rehearsal and its
+ * mail, and that a member, another organization, an outsider recipient, an unsent rehearsal and
+ * the outreach itself as target change nothing.
  */
 class OutreachTestSendIT extends AbstractOtakDocumentsIT {
 
@@ -95,6 +98,133 @@ class OutreachTestSendIT extends AbstractOtakDocumentsIT {
 
     private long testSendsOf(String outreach) {
         return count("SELECT count(*) FROM otak.outreach_test_sends WHERE outreach_id = ?::uuid", outreach);
+    }
+
+    private String conversionPath(String outreach) {
+        return OUTREACHES_PATH + "/" + outreach + "/test-send-conversion";
+    }
+
+    private static String conversionBody(String targetOutreachId) {
+        return "{\"targetOutreachId\":\"" + targetOutreachId + "\"}";
+    }
+
+    /** Creates another MAIL outreach of the tenant, the real outreach a rehearsal is converted into. */
+    private String createTargetOutreach() throws Exception {
+        String relationId = createRelation(tenant, admin, "Target relation " + uniqueSuffix());
+        String contactId = createContact(tenant, admin, relationId, "piet" + uniqueSuffix() + "@fabrikam.example");
+        String target = read(createOutreachResult(tenant, admin, relationId, contactId, "Real " + uniqueSuffix()),
+                "$.data.id");
+        markSent(target);
+        return target;
+    }
+
+    /** Marks the outreach as sent from the mail sender to an address, as a rehearsal send leaves it. */
+    private void markSentTo(String outreach, String address, String mailSenderId) {
+        jdbcTemplate.update("UPDATE otak.outreaches SET status = CAST('SENT' AS otak_outreach_status_enum), "
+                + "sent_at = now(), sent_to = ?, mail_sender_id = ?::uuid WHERE id = ?::uuid", address, mailSenderId,
+                outreach);
+    }
+
+    private String mailIdOf(String outreach) {
+        return jdbcTemplate.queryForObject("SELECT mail_id::text FROM otak.outreaches WHERE id = ?::uuid",
+                String.class, outreach);
+    }
+
+    private long outreachesWithId(String outreach) {
+        return count("SELECT count(*) FROM otak.outreaches WHERE id = ?::uuid", outreach);
+    }
+
+    @Test
+    void admin_convertSentRehearsal_answers201AndMovesItsSnapshotToTheTarget() throws Exception {
+        String senderId = createMailSender();
+        String target = createTargetOutreach();
+        markSentTo(outreachId, admin.email(), senderId);
+        String mailId = mailIdOf(outreachId);
+
+        MvcResult converted = mockMvc.perform(in(tenant, post(conversionPath(outreachId)), admin.jwt(),
+                        conversionBody(target)))
+                .andExpect(status().isCreated()).andReturn();
+
+        assertThat(read(converted, "$.data.outreachId")).isEqualTo(target);
+        assertThat(read(converted, "$.data.sentTo")).isEqualTo(admin.email());
+        assertThat(read(converted, "$.data.mailSenderId")).isEqualTo(senderId);
+        assertThat(read(converted, "$.data.subject")).isEqualTo("Subject");
+        assertThat(read(converted, "$.data.body")).isEqualTo("Body");
+        assertThat(outreachesWithId(outreachId)).isZero();
+        assertThat(count("SELECT count(*) FROM otak.mails WHERE id = ?::uuid", mailId)).isZero();
+        assertThat(testSendsOf(target)).isEqualTo(1);
+        verifyNoInteractions(msGraphClient);
+    }
+
+    @Test
+    void member_convert_answers403AndKeepsTheOutreach() throws Exception {
+        String senderId = createMailSender();
+        String target = createTargetOutreach();
+        markSentTo(outreachId, admin.email(), senderId);
+
+        mockMvc.perform(in(tenant, post(conversionPath(outreachId)), member.jwt(), conversionBody(target)))
+                .andExpect(status().isForbidden());
+
+        assertThat(outreachesWithId(outreachId)).isEqualTo(1);
+        assertThat(testSendsOf(target)).isZero();
+    }
+
+    @Test
+    void convertWithHeaderOfAnotherOrganization_answers404AndKeepsTheOutreach() throws Exception {
+        String senderId = createMailSender();
+        String target = createTargetOutreach();
+        markSentTo(outreachId, admin.email(), senderId);
+        Tenant other = newTenant();
+        Person otherAdmin = signInAs(other, OrganizationMemberRole.ADMIN, "otakother");
+
+        MvcResult result = mockMvc.perform(in(other, post(conversionPath(outreachId)), otherAdmin.jwt(),
+                        conversionBody(target)))
+                .andExpect(status().isNotFound()).andReturn();
+
+        assertThat(result.getResponse().getContentAsString()).contains(OUTREACH_NOT_FOUND_CODE);
+        assertThat(outreachesWithId(outreachId)).isEqualTo(1);
+        assertThat(testSendsOf(target)).isZero();
+    }
+
+    @Test
+    void admin_convertOfARehearsalSentToAnOutsider_answers422OtkVal020AndKeepsTheOutreach() throws Exception {
+        String target = createTargetOutreach();
+        markSent(outreachId);
+
+        MvcResult result = mockMvc.perform(in(tenant, post(conversionPath(outreachId)), admin.jwt(),
+                        conversionBody(target)))
+                .andExpect(status().isUnprocessableEntity()).andReturn();
+
+        assertThat(result.getResponse().getContentAsString()).contains("OTK_VAL_020");
+        assertThat(outreachesWithId(outreachId)).isEqualTo(1);
+        assertThat(testSendsOf(target)).isZero();
+    }
+
+    @Test
+    void admin_convertOfADraft_answers409AndKeepsTheOutreach() throws Exception {
+        String target = createTargetOutreach();
+
+        MvcResult result = mockMvc.perform(in(tenant, post(conversionPath(outreachId)), admin.jwt(),
+                        conversionBody(target)))
+                .andExpect(status().isConflict()).andReturn();
+
+        assertThat(result.getResponse().getContentAsString()).contains("OTK_STA_011");
+        assertThat(outreachStatus(outreachId)).isEqualTo("DRAFT");
+        assertThat(testSendsOf(target)).isZero();
+    }
+
+    @Test
+    void admin_convertIntoItself_answers422GenVal001AndKeepsTheOutreach() throws Exception {
+        String senderId = createMailSender();
+        markSentTo(outreachId, admin.email(), senderId);
+
+        MvcResult result = mockMvc.perform(in(tenant, post(conversionPath(outreachId)), admin.jwt(),
+                        conversionBody(outreachId)))
+                .andExpect(status().isUnprocessableEntity()).andReturn();
+
+        assertThat(result.getResponse().getContentAsString()).contains("GEN_VAL_001");
+        assertThat(outreachesWithId(outreachId)).isEqualTo(1);
+        assertThat(testSendsOf(outreachId)).isZero();
     }
 
     @Test
@@ -249,6 +379,18 @@ class OutreachTestSendIT extends AbstractOtakDocumentsIT {
                 .andExpect(status().isOk());
 
         assertThat(testSendsOf(outreachId)).isZero();
+    }
+
+    @Test
+    void admin_deleteOfASentOutreach_removesItsTestSends() throws Exception {
+        insertTestSend(outreachId, "Versie 1", "2026-12-18T09:00:00Z");
+        markSent(outreachId);
+
+        mockMvc.perform(in(tenant, delete(OUTREACHES_PATH + "/" + outreachId), admin.jwt(), null))
+                .andExpect(status().isOk());
+
+        assertThat(testSendsOf(outreachId)).isZero();
+        assertThat(count("SELECT count(*) FROM otak.outreaches WHERE id = ?::uuid", outreachId)).isZero();
     }
 
     @Test

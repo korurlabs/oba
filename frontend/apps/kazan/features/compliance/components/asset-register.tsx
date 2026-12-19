@@ -372,19 +372,7 @@ export function AssetRegister() {
         </Link>
       </Button>
 
-      <PageHeading
-        title={t("title")}
-        description={t("subtitle")}
-        actions={
-          canManage &&
-          !isFindsTab && (
-            <Button size="sm" className="gap-1.5" onClick={handleAdd}>
-              <Plus className="size-4" aria-hidden />
-              {t("add")}
-            </Button>
-          )
-        }
-      />
+      <PageHeading title={t("title")} description={t("subtitle")} />
 
       <Tabs value={filters.tab} onValueChange={handleTabChange}>
         <TabsList>
@@ -428,6 +416,12 @@ export function AssetRegister() {
             })
           }
         />
+        {canManage && !isFindsTab && (
+          <Button className="ml-auto shrink-0 gap-1.5" onClick={handleAdd}>
+            <Plus className="size-4" aria-hidden />
+            {t("add")}
+          </Button>
+        )}
       </div>
 
       {isFindsTab && <DiscoverySyncBar canManage={canManage} />}

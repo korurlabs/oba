@@ -301,7 +301,7 @@ class OutreachChannelIT extends AbstractOtakDocumentsIT {
     }
 
     @Test
-    void admin_editsAndDeleteOfACompletedChannel_answer409AndDeleteOfADraftChannelWorks() throws Exception {
+    void admin_editOfACompletedChannel_answers409AndDeleteOfACompletedOrDraftChannelWorks() throws Exception {
         String doneId = createChannel("CALL", phoneContactId);
         String draftId = createChannel("WHATSAPP", phoneContactId);
         mockMvc.perform(in(tenant, post(OUTREACHES_PATH + "/" + doneId + "/complete"), admin.jwt(), null))
@@ -309,11 +309,12 @@ class OutreachChannelIT extends AbstractOtakDocumentsIT {
 
         mockMvc.perform(in(tenant, put(OUTREACHES_PATH + "/" + doneId), admin.jwt(),
                 "{\"contactId\":\"" + phoneContactId + "\",\"title\":\"Late\"}")).andExpect(status().isConflict());
+        assertThat(statusOf(doneId)).isEqualTo("SENT");
         mockMvc.perform(in(tenant, delete(OUTREACHES_PATH + "/" + doneId), admin.jwt(), null))
-                .andExpect(status().isConflict());
+                .andExpect(status().isOk());
         mockMvc.perform(in(tenant, delete(OUTREACHES_PATH + "/" + draftId), admin.jwt(), null))
                 .andExpect(status().isOk());
 
-        assertThat(outreachesOfTenant()).isEqualTo(1L);
+        assertThat(outreachesOfTenant()).isZero();
     }
 }

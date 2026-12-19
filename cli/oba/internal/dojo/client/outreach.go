@@ -91,6 +91,13 @@ func (c *Client) GetOutreach(outreachID string) (Outreach, error) {
 	return parseData[Outreach](body, "outreach "+outreachID)
 }
 
+// DeleteOutreach deletes one outreach for good, in any status, with its test sends, its mail and
+// the mail's attachments; the API allows it to an admin or owner only.
+func (c *Client) DeleteOutreach(outreachID string) error {
+	_, err := c.Delete(outreachesPath + "/" + url.PathEscape(outreachID))
+	return err
+}
+
 // CreateOutreach stores a DRAFT outreach and returns its detail.
 func (c *Client) CreateOutreach(outreach NewOutreach) (Outreach, error) {
 	body, err := c.Post(outreachesPath, outreach)

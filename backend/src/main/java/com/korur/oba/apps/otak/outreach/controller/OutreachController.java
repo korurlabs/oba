@@ -57,7 +57,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * as parent, under /storage/attachments, where only an admin writes them and only while the
  * outreach is not sent. Every member reads
  * them; only an admin creates, changes, sends or deletes one, because they speak for the
- * organization. A sent outreach no longer changes.
+ * organization. A sent outreach no longer changes; an admin may still delete it.
  *
  * Organization scoping: every endpoint takes the organization from the X-Organization-ID
  * header. The access interceptor checks, before the method runs, that the user is an
@@ -414,9 +414,9 @@ public class OutreachController {
     }
 
     /**
-     * Deletes an outreach that was not sent, with its mail and the mail's attachments. Admins
-     * and owners only. A sent outreach is the record of what the contact
-     * received and can not be deleted.
+     * Deletes an outreach in any status, SENT included, with its mail, the mail's attachments
+     * and its test sends. Admins and owners only, because a sent outreach is the record of
+     * what the contact received and only they decide that it may go.
      *
      * Calls {@link OutreachService#delete}.
      *
@@ -426,15 +426,12 @@ public class OutreachController {
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
      *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#NOT_OUTREACH_FOUND} if the
      *         organization has no such outreach
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException
-     *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#STA_OUTREACH_NOT_EDITABLE} if
-     *         the outreach is sent or being sent
      */
     @DeleteMapping("/{outreachId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Delete outreach",
-            description = "Removes an outreach that was not sent, together with its mail and the mail's "
-                    + "attachments. Organization admins and owners only.")
+            description = "Removes an outreach in any status, a sent one included, together with its mail, the "
+                    + "mail's attachments and its test sends. Organization admins and owners only.")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
@@ -442,7 +439,6 @@ public class OutreachController {
                     + "member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Outreach not found or of another organization "
                     + "(OTK_NOT_005)"),
-            @ApiResponse(responseCode = "409", description = "Outreach sent or being sent (OTK_STA_011)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<Void>> deleteOutreach(

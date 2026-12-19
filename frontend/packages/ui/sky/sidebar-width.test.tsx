@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, renderLive, type Screen } from "@oba/shared/testing/live-render";
+
 import { Probe, STORAGE_KEY, storage, tree } from "./sidebar-width-support";
 
 const probe = (screen: Screen) => screen.byAttribute("data-probe", "")[0]!;
@@ -50,5 +51,12 @@ describe("SidebarWidthProvider", () => {
     const screen = await renderLive(tree(<Probe />));
     await screen.settle();
     expect(probe(screen).attribute("data-css-width")).toBe("250px");
+  });
+
+  test("keeps each app's width under its own key", async () => {
+    storage.store = new Map([["other-app-sidebar-width", "300"]]);
+    const screen = await renderLive(tree(<Probe />));
+    await screen.settle();
+    expect(probe(screen).attribute("data-width")).toBe("236");
   });
 });
