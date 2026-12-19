@@ -32,7 +32,10 @@ describe("PageHeading", () => {
     expect(html).toContain(
       '<p class="text-muted-foreground">The rules shared by every repository.</p>'
     );
-    expect(html).toContain('class="flex min-w-0 flex-col gap-1"');
+    expect(html).toContain('class="flex min-w-0 flex-1 flex-col gap-1"');
+    // A long title wraps beside the actions on a wide window instead of pushing them below it.
+    expect(html).toContain("lg:flex-row");
+    expect(html).toContain('class="flex shrink-0 flex-wrap items-center gap-2 lg:justify-end"');
     expect(html).toContain('class="flex flex-col gap-6"');
     expect(html).toContain('href="/rules"');
     expect(html.indexOf("All rules")).toBeLessThan(html.indexOf("<h1"));

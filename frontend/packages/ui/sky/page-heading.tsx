@@ -52,14 +52,23 @@ export function PageHeading({
   linkComponent: Link = NextLink,
 }: PageHeadingProps) {
   const heading = (
-    <div data-slot="page-heading" className="flex flex-wrap items-end justify-between gap-4">
-      <div className="flex min-w-0 flex-col gap-1">
+    // From a wide window on, the actions keep their place at the right and a
+    // long title wraps within the space left of them, so the buttons do not
+    // drop below the title only because a page has a long name. A narrow
+    // window stacks them under the title.
+    <div
+      data-slot="page-heading"
+      className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"
+    >
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
         <h1 className={TITLE_CLASS[titleVariant]}>{title}</h1>
         {typeof description === "string"
           ? description !== "" && <p className="text-muted-foreground">{description}</p>
           : description}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && (
+        <div className="flex shrink-0 flex-wrap items-center gap-2 lg:justify-end">{actions}</div>
+      )}
     </div>
   );
   if (!back) return heading;
