@@ -48,21 +48,41 @@ public class ChatVoiceRoomListener {
      */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onVoiceChanged(ChatVoiceChangedEvent event) {
-        if (!liveKitProperties.isConfigured()) {
+        // Without LiveKit nobody can be connected, so there is nothing to carry over.
+        boolean liveKitConfigured = liveKitProperties.isConfigured();
+        // The channel's call lives in the room named after it.
+        String roomName = ChatConstant.VOICE_ROOM_PREFIX + event.channelId();
+        // A deleted channel's room is closed, which disconnects everyone in it.
+        closeDeletedChannelRoom(event, liveKitConfigured, roomName);
+        // Otherwise each user who lost access is disconnected from the room.
+        disconnectLostReaders(event, liveKitConfigured, roomName);
+    }
+
+    private void closeDeletedChannelRoom(ChatVoiceChangedEvent event, boolean liveKitConfigured, String roomName) {
+        if (!liveKitConfigured || !event.roomClosed()) {
             return;
         }
-        String roomName = ChatConstant.VOICE_ROOM_PREFIX + event.channelId();
         try {
-            if (event.roomClosed()) {
-                liveKitRoomClient.deleteRoom(roomName);
-                return;
-            }
+            liveKitRoomClient.deleteRoom(roomName);
+        } catch (RuntimeException failure) {
+            // rule-10-no-op -- reason: logged at error for alerting; the change has committed, an after-commit
+            // listener has no caller to re-throw to, and the channel's participant rows are already gone.
+            loggingService.error(LOG_PREFIX, LogLayer.HANDLER, ChatExceptionLogConstant.CHAT_VOICE_DISCONNECT_FAILED,
+                    failure, event.channelId(), event.disconnectedUserIds(), event.roomClosed());
+        }
+    }
+
+    private void disconnectLostReaders(ChatVoiceChangedEvent event, boolean liveKitConfigured, String roomName) {
+        if (!liveKitConfigured || event.roomClosed()) {
+            return;
+        }
+        try {
             for (UUID userId : event.disconnectedUserIds()) {
                 liveKitRoomClient.removeParticipant(roomName, userId.toString());
             }
         } catch (RuntimeException failure) {
             // rule-10-no-op -- reason: logged at error for alerting; the change has committed, an after-commit
-            // listener has no caller to re-throw to, and the user's participant row is already gone.
+            // listener has no caller to re-throw to, and the users' participant rows are already gone.
             loggingService.error(LOG_PREFIX, LogLayer.HANDLER, ChatExceptionLogConstant.CHAT_VOICE_DISCONNECT_FAILED,
                     failure, event.channelId(), event.disconnectedUserIds(), event.roomClosed());
         }

@@ -110,12 +110,34 @@ class LiveKitTokenHelperUnitTest {
     class SignRoomServiceToken {
 
         @Test
-        @DisplayName("A RoomService token names no identity, may manage only its room and lives one minute")
+        @DisplayName("A RoomService token names no identity, manages only its room, cannot close it, lasts a minute")
         void roomServiceToken_managesOnlyItsRoom() throws Exception {
             // Act: sign a token for a RoomService call.
             String token = helper.signRoomServiceToken(ROOM);
 
-            // Assert: no subject, admin rights in the one room without joining it, one minute.
+            // Assert: no subject, admin rights in the one room without joining or closing it, one minute.
+            JWTClaimsSet claims = SignedJWT.parse(token).getJWTClaimsSet();
+            assertThat(claims.getIssuer()).isEqualTo("kazan-test");
+            assertThat(claims.getSubject()).isNull();
+            assertThat(claims.getExpirationTime().toInstant()).isEqualTo(NOW.plus(Duration.ofMinutes(1)));
+            assertThat(claims.getJSONObjectClaim("video")).containsEntry("room", ROOM)
+                    .containsEntry("roomAdmin", true)
+                    .doesNotContainKey("roomCreate")
+                    .doesNotContainKey("roomJoin");
+        }
+    }
+
+    @Nested
+    @DisplayName("Signing the token that closes a room")
+    class SignRoomCloseToken {
+
+        @Test
+        @DisplayName("A close token names no identity, may manage and close only its room and lives one minute")
+        void roomCloseToken_closesOnlyItsRoom() throws Exception {
+            // Act: sign a token for closing the room.
+            String token = helper.signRoomCloseToken(ROOM);
+
+            // Assert: no subject, admin and room creation rights in the one room without joining it, one minute.
             JWTClaimsSet claims = SignedJWT.parse(token).getJWTClaimsSet();
             assertThat(claims.getIssuer()).isEqualTo("kazan-test");
             assertThat(claims.getSubject()).isNull();

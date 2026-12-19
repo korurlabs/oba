@@ -21,7 +21,6 @@ import com.korur.oba.connect.livekit.exception.ExceptionDomainLiveKitError;
 import com.korur.oba.connect.livekit.helper.LiveKitTokenHelper;
 import com.korur.oba.connect.livekit.properties.LiveKitProperties;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
-import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -33,7 +32,9 @@ import static com.korur.oba.connect.livekit.constant.client.LiveKitRoomClientLog
  * room.
  * It knows nothing of channels or organizations.
  *
- * Each call carries its own short-lived token limited to the one room. A room LiveKit does not know is no
+ * Each call carries its own short-lived token limited to the one room; only the close call's token
+ * may close it.
+ * Without the integration no token can be signed, so nothing is called. A room LiveKit does not know is no
  * failure: nobody is in it. Any other failure is a 502 with the error logged.
  * Calls are not retried here: the callers repeat on their own schedule, and a caller that changes state on a
  * listing must not act on a guess.
@@ -71,9 +72,11 @@ public class LiveKitRoomClient {
      */
     public List<LiveKitParticipant> listParticipants(String room) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, LISTING_PARTICIPANTS, room);
+        // Sign the call with the right to manage this room.
+        String token = tokenHelper.signRoomServiceToken(room);
         // Ask LiveKit; a room it does not know answers nothing.
         LiveKitApiListParticipantsResponse response = callRoomService(LiveKitConstant.METHOD_LIST_PARTICIPANTS,
-                room, new LiveKitApiRoomRequest(room), LiveKitApiListParticipantsResponse.class);
+                room, token, new LiveKitApiRoomRequest(room), LiveKitApiListParticipantsResponse.class);
         // A missing room and an empty one both have no participants.
         List<LiveKitParticipant> participants = selectParticipants(response);
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, PARTICIPANTS_LISTED, participants.size(), room);
@@ -88,8 +91,10 @@ public class LiveKitRoomClient {
      */
     public void removeParticipant(String room, String identity) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, REMOVING_PARTICIPANT, identity, room);
+        // Sign the call with the right to manage this room.
+        String token = tokenHelper.signRoomServiceToken(room);
         // Ask LiveKit to disconnect them; a participant it does not know is gone already.
-        callRoomService(LiveKitConstant.METHOD_REMOVE_PARTICIPANT, room,
+        callRoomService(LiveKitConstant.METHOD_REMOVE_PARTICIPANT, room, token,
                 new LiveKitApiRoomParticipantRequest(room, identity), Void.class);
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, PARTICIPANT_REMOVED, identity, room);
     }
@@ -101,18 +106,16 @@ public class LiveKitRoomClient {
      */
     public void deleteRoom(String room) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, DELETING_ROOM, room);
+        // Sign the call with the right to close this room, which no other call carries.
+        String token = tokenHelper.signRoomCloseToken(room);
         // Ask LiveKit to close it; a room it does not know is closed already.
-        callRoomService(LiveKitConstant.METHOD_DELETE_ROOM, room, new LiveKitApiRoomRequest(room), Void.class);
+        callRoomService(LiveKitConstant.METHOD_DELETE_ROOM, room, token, new LiveKitApiRoomRequest(room),
+                Void.class);
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ROOM_DELETED, room);
     }
 
-    private <T> T callRoomService(String method, String room, Object request, Class<T> responseType) {
-        // Without the integration there is no address or key to call with.
-        if (!properties.isConfigured()) {
-            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, NOT_CONFIGURED, method);
-            throw new InternalServerErrorException(ExceptionDomainLiveKitError.INT_LIVEKIT_NOT_CONFIGURED);
-        }
-        String token = tokenHelper.signRoomServiceToken(room);
+    private <T> T callRoomService(String method, String room, String token, Object request,
+                                  Class<T> responseType) {
         try {
             return restClient.post()
                     .uri(properties.getInternalUrl().trim() + LiveKitConstant.ROOM_SERVICE_PATH + method)

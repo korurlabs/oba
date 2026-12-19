@@ -22,13 +22,16 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 // 2. Third-party
+import com.nimbusds.jwt.SignedJWT;
 import org.hamcrest.Matchers;
 
 // 3. Java SDK
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 // 4. Internal
 import com.korur.oba.connect.livekit.dto.LiveKitParticipant;
@@ -45,6 +48,7 @@ class LiveKitRoomClientUnitTest {
     private static final String ROOM = "kazan-voice-3b4c5d6e-7f80-4a91-b2c3-d4e5f6a7b8c9";
 
     private final LiveKitProperties properties = new LiveKitProperties();
+    private final List<String> sentAuthorizations = new ArrayList<>();
     private MockRestServiceServer liveKitServer;
     private LiveKitRoomClient client;
 
@@ -141,6 +145,24 @@ class LiveKitRoomClientUnitTest {
                     .hasFieldOrPropertyWithValue("errorCode", "LVK_INT_001");
             liveKitServer.verify();
         }
+
+        @Test
+        @DisplayName("The listing token may manage the room but not close it")
+        void listParticipantsToken_cannotCloseTheRoom() throws Exception {
+            // Arrange: LiveKit answers, and the token sent is kept.
+            liveKitServer.expect(requestTo(SERVICE_URL + "ListParticipants"))
+                    .andExpect(request -> sentAuthorizations.add(request.getHeaders().getFirst("Authorization")))
+                    .andRespond(withSuccess("{\"participants\":[]}", MediaType.APPLICATION_JSON));
+
+            // Act: list the room.
+            client.listParticipants(ROOM);
+
+            // Assert: the token manages this one room and cannot close it.
+            assertThat(findSentGrants()).containsEntry("room", ROOM)
+                    .containsEntry("roomAdmin", true)
+                    .doesNotContainKey("roomCreate");
+            liveKitServer.verify();
+        }
     }
 
     @Nested
@@ -189,6 +211,24 @@ class LiveKitRoomClientUnitTest {
             assertThatThrownBy(() -> client.removeParticipant(ROOM, "user-1"))
                     .isInstanceOf(BadGatewayException.class);
         }
+
+        @Test
+        @DisplayName("The disconnecting token may manage the room but not close it")
+        void removeParticipantToken_cannotCloseTheRoom() throws Exception {
+            // Arrange: LiveKit answers, and the token sent is kept.
+            liveKitServer.expect(requestTo(SERVICE_URL + "RemoveParticipant"))
+                    .andExpect(request -> sentAuthorizations.add(request.getHeaders().getFirst("Authorization")))
+                    .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+
+            // Act: remove the participant.
+            client.removeParticipant(ROOM, "user-1");
+
+            // Assert: the token manages this one room and cannot close it.
+            assertThat(findSentGrants()).containsEntry("room", ROOM)
+                    .containsEntry("roomAdmin", true)
+                    .doesNotContainKey("roomCreate");
+            liveKitServer.verify();
+        }
     }
 
     @Nested
@@ -236,5 +276,29 @@ class LiveKitRoomClientUnitTest {
             // Act and Assert: a 502 reaches the caller.
             assertThatThrownBy(() -> client.deleteRoom(ROOM)).isInstanceOf(BadGatewayException.class);
         }
+
+        @Test
+        @DisplayName("The closing token may manage and close the room")
+        void deleteRoomToken_mayCloseTheRoom() throws Exception {
+            // Arrange: LiveKit answers, and the token sent is kept.
+            liveKitServer.expect(requestTo(SERVICE_URL + "DeleteRoom"))
+                    .andExpect(request -> sentAuthorizations.add(request.getHeaders().getFirst("Authorization")))
+                    .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+
+            // Act: close the room.
+            client.deleteRoom(ROOM);
+
+            // Assert: the token manages and may close this one room.
+            assertThat(findSentGrants()).containsEntry("room", ROOM)
+                    .containsEntry("roomAdmin", true)
+                    .containsEntry("roomCreate", true);
+            liveKitServer.verify();
+        }
+    }
+
+    private Map<String, Object> findSentGrants() throws Exception {
+        // The one call made carried its token as "Bearer <token>".
+        String token = sentAuthorizations.get(0).substring("Bearer ".length());
+        return SignedJWT.parse(token).getJWTClaimsSet().getJSONObjectClaim("video");
     }
 }

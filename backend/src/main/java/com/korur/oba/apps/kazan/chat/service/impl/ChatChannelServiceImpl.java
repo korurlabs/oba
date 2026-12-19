@@ -196,9 +196,7 @@ public class ChatChannelServiceImpl implements ChatChannelService {
         // the channel.
         chatChannelRepository.delete(channel);
         // A voice channel's call ends with it.
-        if (channel.getType() == ChatChannelType.VOICE) {
-            chatVoiceService.endChannel(channelId);
-        }
+        endVoiceCall(channel);
 
         publishChannelEvent(ChatChannelChangedEvent.Type.DELETED, channel, List.of());
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_DELETED,
@@ -440,6 +438,12 @@ public class ChatChannelServiceImpl implements ChatChannelService {
     /**
      * Takes the users who just lost the right to read a voice channel out of its call.
      */
+    private void endVoiceCall(ChatChannel channel) {
+        if (channel.getType() == ChatChannelType.VOICE) {
+            chatVoiceService.endChannel(channel.getId());
+        }
+    }
+
     private void removeLostVoiceReaders(ChatChannel channel) {
         if (channel.getType() == ChatChannelType.VOICE) {
             chatVoiceService.removeLostReaders(channel.getOrganizationId(), channel.getId());
