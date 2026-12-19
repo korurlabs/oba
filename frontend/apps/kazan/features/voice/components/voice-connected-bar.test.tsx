@@ -51,11 +51,11 @@ describe("VoiceConnectedBar", () => {
     expect(html).toContain('aria-label="Leave call"');
   });
 
-  test("marks the muted microphone and deafen as pressed", () => {
+  test("keeps the labels and marks the muted microphone and deafen as pressed", () => {
     const html = render({ channel: lounge, state: "connected", micMuted: true, deafened: true });
 
-    expect(html).toContain('aria-label="Unmute" aria-pressed="true"');
-    expect(html).toContain('aria-label="Undeafen" aria-pressed="true"');
+    expect(html).toContain('aria-label="Mute" aria-pressed="true"');
+    expect(html).toContain('aria-label="Deafen" aria-pressed="true"');
   });
 
   test("tells a connecting call and offers sound the browser held back", () => {

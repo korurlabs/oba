@@ -3859,9 +3859,7 @@
     "connected": "Sesli bağlantı kuruldu",
     "reconnecting": "Yeniden bağlanıyor…",
     "mute": "Mikrofonu kapat",
-    "unmute": "Mikrofonu aç",
     "deafen": "Sağırlaştır",
-    "undeafen": "Sağırlaştırmayı kaldır",
     "leave": "Görüşmeden ayrıl",
     "startAudio": "Sesi başlat",
     "notices": {

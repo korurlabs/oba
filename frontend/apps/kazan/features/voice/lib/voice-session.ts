@@ -137,7 +137,8 @@ export class VoiceSession {
     if (attempt !== this.attempt) return;
 
     this.update({ state: "connected", audioBlocked: !room.canPlaybackAudio });
-    await this.setMicrophone(true);
+    // Deafened while connecting: the microphone stays off, as it was when the user deafened.
+    if (!this.snapshot.deafened) await this.setMicrophone(true);
   }
 
   async leave(): Promise<void> {

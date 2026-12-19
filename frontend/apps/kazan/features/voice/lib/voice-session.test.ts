@@ -230,6 +230,32 @@ describe("VoiceSession", () => {
     expect(session.getSnapshot()).toMatchObject({ deafened: false, micMuted: true });
   });
 
+  test("a join that completes while deafened keeps the microphone off, also after undeafen", async () => {
+    const connecting = Promise.withResolvers<void>();
+    const connected = Promise.withResolvers<void>();
+    const { session } = setup({
+      prepare: (room) => {
+        room.connect = async () => {
+          connecting.resolve();
+          await connected.promise;
+        };
+      },
+    });
+    const joined = session.join(lounge);
+    await connecting.promise;
+
+    await session.toggleDeafen();
+    connected.resolve();
+    await joined;
+    const room = FakeRoom.created[0]!;
+    expect(session.getSnapshot()).toMatchObject({ state: "connected", deafened: true, micMuted: true });
+    expect(room.micCalls).toEqual([]);
+
+    await session.toggleDeafen();
+    expect(session.getSnapshot()).toMatchObject({ deafened: false, micMuted: true });
+    expect(room.micCalls).toEqual([]);
+  });
+
   test("active speakers are the identities LiveKit reports", async () => {
     const { session } = setup();
     await session.join(lounge);

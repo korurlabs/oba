@@ -3859,9 +3859,7 @@
     "connected": "Voice connected",
     "reconnecting": "Reconnecting…",
     "mute": "Mute",
-    "unmute": "Unmute",
     "deafen": "Deafen",
-    "undeafen": "Undeafen",
     "leave": "Leave call",
     "startAudio": "Turn on sound",
     "notices": {

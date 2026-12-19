@@ -55,13 +55,13 @@ export function VoiceConnectedBar() {
         )}
         <div className="flex items-center gap-1 group-data-[collapsible=icon]:flex-col">
           <BarButton
-            label={session.micMuted ? t("unmute") : t("mute")}
+            label={t("mute")}
             pressed={session.micMuted}
             icon={session.micMuted ? MicOff : Mic}
             onClick={session.toggleMic}
           />
           <BarButton
-            label={session.deafened ? t("undeafen") : t("deafen")}
+            label={t("deafen")}
             pressed={session.deafened}
             icon={session.deafened ? HeadphoneOff : Headphones}
             onClick={session.toggleDeafen}
