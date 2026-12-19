@@ -182,9 +182,10 @@ class ComplianceRiskRequirementsDropMigrationIT extends ObaIntegrationTest {
         UUID riskId = UUID.randomUUID();
         jdbc.update("INSERT INTO shrine.organizations (id, name, status) VALUES (?, ?, 'ACTIVE')", organizationId,
                 "org " + organizationId);
-        jdbc.update("INSERT INTO kazan.compliance_risks (id, organization_id, number, key, title, owner_role, "
+        jdbc.update("INSERT INTO kazan.compliance_risks (id, organization_id, number, key, title, owner_id, "
                 + "likelihood, impact, treatment, status, approval, deleted) VALUES (?, ?, 1, 'KRSK-1', 'Risk', "
-                + "'CISO', 3, 3, 'REDUCTION', 'OPEN', 'DRAFT', false)", riskId, organizationId);
+                + "?, 3, 3, 'REDUCTION', 'OPEN', 'DRAFT', false)", riskId, organizationId,
+                UUID.randomUUID());
         return riskId;
     }
 
@@ -271,9 +272,10 @@ class ComplianceRiskRequirementsDropMigrationIT extends ObaIntegrationTest {
                 + "key) VALUES (?, ?, 'Control', 'expected', 10, 1, 'KCTL-1')", controlId, organizationId);
         jdbc.update("INSERT INTO kazan.compliance_control_requirements (control_id, requirement_id) VALUES (?, ?)",
                 controlId, requirementId);
-        jdbc.update("INSERT INTO kazan.compliance_risks (id, organization_id, number, key, title, owner_role, "
+        jdbc.update("INSERT INTO kazan.compliance_risks (id, organization_id, number, key, title, owner_id, "
                 + "likelihood, impact, treatment, status, approval, deleted) VALUES (?, ?, 1, 'KRSK-1', 'Risk', "
-                + "'CISO', 3, 3, 'REDUCTION', 'OPEN', 'DRAFT', false)", riskId, organizationId);
+                + "?, 3, 3, 'REDUCTION', 'OPEN', 'DRAFT', false)", riskId, organizationId,
+                UUID.randomUUID());
         jdbc.update("INSERT INTO kazan.compliance_risk_controls (risk_id, control_id) VALUES (?, ?)", riskId,
                 controlId);
         jdbc.update("INSERT INTO kazan.compliance_risk_requirements (risk_id, requirement_id) VALUES (?, ?)", riskId,
