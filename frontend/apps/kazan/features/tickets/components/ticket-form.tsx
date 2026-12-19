@@ -55,6 +55,7 @@ import {
 } from "../hooks/use-ticket-navigation";
 import { useTicketCreateTarget } from "../hooks/use-ticket-create-target";
 import type { TicketCreateTarget } from "../lib/ticket-route-params";
+import type { TicketKind } from "../lib/ticket-kind";
 import { BOARD_TAB, boardPath } from "@/features/boards/lib/board-route";
 import type { BoardListWithChildrenResponse } from "@/features/boards/schemas";
 import { devError } from "@oba/shared/helpers/dev-log";
@@ -100,6 +101,11 @@ export interface TicketFormByIdProps {
   sprintId?: string;
   /** Backlog placement for create. Mutually exclusive with `sprintId`. */
   backlogId?: string;
+  /**
+   * Create a drill or an incident, its type fixed. An existing ticket takes
+   * its kind from its own type instead.
+   */
+  kind?: TicketKind | null;
 }
 
 /** The create form for a target named in a url, by slugs and keys. */
@@ -178,6 +184,7 @@ function TicketCreateTargetForm({ variant, createTarget }: TicketFormCreateTarge
       initialStatus={target.initialStatus}
       sprintId={target.sprintId}
       backlogId={target.backlogId}
+      kind={target.kind}
     />
   );
 }
@@ -193,6 +200,7 @@ function TicketFormContent({
   initialStatus,
   sprintId,
   backlogId,
+  kind: createKind = null,
 }: TicketFormByIdProps) {
   const t = useTranslations();
   const isPage = variant === "page";
@@ -246,6 +254,7 @@ function TicketFormContent({
 
   const {
     mode,
+    kind,
     isSaving,
     ticket,
     isTicketLoading,
@@ -290,6 +299,7 @@ function TicketFormContent({
     initialStatus,
     sprintId,
     backlogId,
+    kind: createKind,
     onNavigateToTicket: handleNavigateToTicket,
   });
 
@@ -390,6 +400,7 @@ function TicketFormContent({
             ? (findBoardSlug(hierarchicalBoards, selectedBoardId) ?? selectedBoardId)
             : null,
           [TICKET_ROUTE_PARAM.parent]: parentRef,
+          [TICKET_ROUTE_PARAM.kind]: kind,
         },
       });
       return;
@@ -418,6 +429,7 @@ function TicketFormContent({
     ticket?.key,
     ticket?.board?.slug,
     activeParentId,
+    kind,
     hasPendingImages,
     pendingAttachments,
     form,
@@ -460,8 +472,8 @@ function TicketFormContent({
       />
     ) : null;
 
-  const titleText =
-    mode === "create" ? t("ticket.create") : (ticket?.title ?? t("ticket.edit"));
+  const createText = kind ? t(`ticket.kind.${kind}.create`) : t("ticket.create");
+  const titleText = mode === "create" ? createText : (ticket?.title ?? t("ticket.edit"));
 
   // Both shells name the ticket in the browser tab by key and title, to tell
   // open tickets apart; while the ticket loads, or in create mode, the tab
@@ -473,6 +485,7 @@ function TicketFormContent({
   const fields = (
     <TicketFormFields
       mode={mode}
+      kind={kind}
       withTabs={isPage}
       activeTicketId={activeTicketId}
       ticket={ticket}

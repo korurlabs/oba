@@ -1,4 +1,5 @@
 import {
+  TICKET_DRILL_CHAOS_FORM_FIELDS,
   TicketDrillType,
   TicketType,
   type TicketDetailResponse,
@@ -84,6 +85,21 @@ export function drillFieldsClearedByType(
     Object.assign(cleared, EMPTY_CHAOS_FORM_VALUES);
   }
   return cleared;
+}
+
+/**
+ * Whether the drill fields hold everything a drill needs, by the rule the
+ * form schema and the server check: a drill type, then a runbook for a
+ * procedure test, a playbook for a response exercise, or the five experiment
+ * fields, not blank, for a chaos experiment.
+ */
+export function isTicketDrillFormComplete(values: TicketDrillFormValues): boolean {
+  if (values.drillType === TicketDrillType.PROCEDURE_TEST) return !!values.drillRunbookId;
+  if (values.drillType === TicketDrillType.RESPONSE_EXERCISE) return !!values.drillPlaybookId;
+  if (values.drillType === TicketDrillType.CHAOS_EXPERIMENT) {
+    return TICKET_DRILL_CHAOS_FORM_FIELDS.every((field) => !!values[field]?.trim());
+  }
+  return false;
 }
 
 /** The drill part of a create or update request. */

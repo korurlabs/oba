@@ -180,6 +180,14 @@
     "tickets": "tickets",
     "create": "Ticket Aanmaken",
     "edit": "Ticket Bewerken",
+    "kind": {
+      "drill": {
+        "create": "Oefening aanmaken"
+      },
+      "incident": {
+        "create": "Incident aanmaken"
+      }
+    },
     "noTickets": "Geen tickets",
     "titleLabel": "Titel",
     "titlePlaceholder": "Voer ticket titel in...",
@@ -979,10 +987,14 @@
     "tickets": {
       "messages": {
         "created": "Ticket succesvol aangemaakt",
+        "drillCreated": "Oefening aangemaakt",
+        "incidentCreated": "Incident aangemaakt",
         "createdImagesFailed": "Ticket aangemaakt, maar de geplakte afbeeldingen konden niet worden geüpload",
         "createdAttachmentsFailed": "Ticket aangemaakt, maar de bijlagen konden niet worden geüpload",
         "createdImagesAndAttachmentsFailed": "Ticket aangemaakt, maar de geplakte afbeeldingen en de bijlagen konden niet worden geüpload",
         "updated": "Ticket succesvol bijgewerkt",
+        "drillUpdated": "Oefening opgeslagen",
+        "incidentUpdated": "Incident opgeslagen",
         "deleted": "Ticket succesvol verwijderd",
         "moved": "Ticket succesvol verplaatst",
         "bulkMoved": "Tickets succesvol verplaatst",

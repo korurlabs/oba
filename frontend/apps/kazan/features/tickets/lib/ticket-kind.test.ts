@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { TicketTypeSchema } from "../schemas";
+import { TicketTypeSchema, type TicketDetailResponse } from "../schemas";
 import {
   GENERIC_TICKET_TYPES,
   TICKET_KIND_TYPE,
   isTicketKind,
+  ticketHoldsField,
   ticketKindOf,
   ticketKindShowsField,
   type TicketFormFieldName,
@@ -137,5 +138,46 @@ describe("ticketKindShowsField", () => {
   test("a new ticket never shows a left-out field, whatever it holds", () => {
     expect(ticketKindShowsField("drill", "create", "missionRank", true)).toBe(false);
     expect(ticketKindShowsField("incident", "create", "reviewers", true)).toBe(false);
+  });
+});
+
+describe("ticketHoldsField", () => {
+  const plain = {
+    percentage: 0,
+    weight: 1,
+    missionRank: "M",
+  } as TicketDetailResponse;
+
+  test("a ticket at a new ticket's defaults holds nothing a kind leaves out", () => {
+    for (const field of ALL_FIELDS) expect(ticketHoldsField(plain, field)).toBe(false);
+    expect(ticketHoldsField(null, "weight")).toBe(false);
+  });
+
+  test("a value of its own counts", () => {
+    const held = {
+      ...plain,
+      weight: 3,
+      missionRank: "L",
+      percentage: 40,
+      milestone: { id: "m-1" },
+      project: { id: "p-1" },
+      parentTicketId: "t-2",
+      labels: [{ id: "l-1" }],
+      reviewers: [{ userId: "u-1" }],
+      dueDate: "2027-01-01T00:00:00Z",
+    } as unknown as TicketDetailResponse;
+    for (const field of [
+      "weight",
+      "missionRank",
+      "progress",
+      "milestone",
+      "project",
+      "parent",
+      "labels",
+      "reviewers",
+      "dueDate",
+    ] as const) {
+      expect(ticketHoldsField(held, field)).toBe(true);
+    }
   });
 });

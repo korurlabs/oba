@@ -8,13 +8,15 @@ import {
 } from "@/features/tickets/lib/ticket-route-params";
 import { ticketRouteHydrationState } from "@/features/tickets/lib/ticket-route-prefetch";
 
-export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations("ticket");
-  return { title: t("create") };
-}
-
 interface CreateTicketPageProps {
   searchParams: Promise<RouteSearchParams>;
+}
+
+/** The tab names what the page creates: a drill, an incident or a ticket. */
+export async function generateMetadata({ searchParams }: CreateTicketPageProps): Promise<Metadata> {
+  const t = await getTranslations("ticket");
+  const { kind } = parseTicketRouteParams(await searchParams).createTarget;
+  return { title: kind ? t(`kind.${kind}.create`) : t("create") };
 }
 
 /**

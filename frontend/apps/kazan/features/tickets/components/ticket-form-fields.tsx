@@ -85,6 +85,15 @@ import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { useTicketPageTab, type TicketPageTab } from "../hooks/use-ticket-page-tab";
 import { kayaTicketRunsUrl } from "../lib/kaya-runs-link";
+import { isTicketDrillFormComplete } from "../lib/ticket-drill-form";
+import {
+  TICKET_KIND_TYPE,
+  ticketHoldsField,
+  ticketKindShowsField,
+  type TicketFormFieldName,
+  type TicketKind,
+} from "../lib/ticket-kind";
+import { TicketTypeBadge } from "./ticket-type-badge";
 import {
   resolveAllowedStatuses,
   resolveDetachesFromParent,
@@ -126,6 +135,11 @@ export interface BoardSelectorProps {
 
 export interface TicketFormFieldsProps {
   mode: "create" | "edit";
+  /**
+   * A drill or an incident: the type is a fixed chip and only the kind's own
+   * fields show. `null` for a generic ticket, which shows every field.
+   */
+  kind: TicketKind | null;
   /**
    * Split the left pane into Details / Attachments / Comments tabs. Set by the full
    * page; the dialog shows the left pane as one column.
@@ -182,6 +196,7 @@ export interface TicketFormFieldsProps {
 
 export function TicketFormFields({
   mode,
+  kind,
   withTabs = false,
   activeTicketId,
   ticket,
@@ -594,6 +609,10 @@ export function TicketFormFields({
   // full page never drift apart. Every row is label-left / value-right with
   // an `h-9` control.
 
+  /** Whether the panel shows `field` for the form's kind; see `ticketKindShowsField`. */
+  const shows = (field: TicketFormFieldName) =>
+    ticketKindShowsField(kind, mode, field, ticketHoldsField(ticket, field));
+
   /**
    * Board. In create mode it picks the board the ticket is created on (fixed
    * on the backlog page). In edit mode it moves the ticket to another board
@@ -691,7 +710,22 @@ export function TicketFormFields({
     />
   );
 
-  const typeField = (
+  // A drill or an incident keeps its type, so the type is a chip, not a
+  // choice. The name stays for screen readers, as in the select.
+  const typeField = kind ? (
+    <FormField
+      control={control}
+      name="type"
+      render={() => (
+        <FormFieldWrapper label={t("ticket.typeField")} orientation="horizontal">
+          <div className="flex h-9 items-center">
+            <TicketTypeBadge type={TICKET_KIND_TYPE[kind]} />
+            <span className="sr-only">{t(`ticket.types.${TICKET_KIND_TYPE[kind]}`)}</span>
+          </div>
+        </FormFieldWrapper>
+      )}
+    />
+  ) : (
     <SelectField
       name="type"
       label={t("ticket.typeField")}
@@ -1004,37 +1038,39 @@ export function TicketFormFields({
       )}
     >
       <PanelSection title={t("ticket.sections.workflow")}>
-        {boardField}
-        {statusField}
-        {placementField}
+        {shows("board") && boardField}
+        {shows("status") && statusField}
+        {shows("placement") && placementField}
       </PanelSection>
       <PanelSection title={t("ticket.sections.people")}>
-        {assigneeField}
-        {reviewerField}
+        {shows("assignees") && assigneeField}
+        {shows("reviewers") && reviewerField}
       </PanelSection>
       <PanelSection title={t("ticket.sections.details")}>
         {typeField}
-        {playbookField}
-        {priorityField}
-        {projectField}
-        {labelsField}
-        {parentField}
+        {shows("playbook") && playbookField}
+        {shows("priority") && priorityField}
+        {shows("project") && projectField}
+        {shows("labels") && labelsField}
+        {shows("parent") && parentField}
       </PanelSection>
-      {watchedType === TicketType.DRILL && (
+      {watchedType === TicketType.DRILL && shows("drill") && (
         <TicketDrillSection control={control} ticket={ticket} disabled={isReadOnly} />
       )}
       <PanelSection title={t("ticket.sections.planning")}>
-        {milestoneField}
-        {controlField}
-        <TicketVulnerabilityField
-          control={control}
-          current={ticket?.vulnerability ?? null}
-          disabled={isReadOnly}
-        />
-        {dueDateField}
-        {weightField}
-        {missionRankField}
-        {progressField}
+        {shows("milestone") && milestoneField}
+        {shows("control") && controlField}
+        {shows("vulnerability") && (
+          <TicketVulnerabilityField
+            control={control}
+            current={ticket?.vulnerability ?? null}
+            disabled={isReadOnly}
+          />
+        )}
+        {shows("dueDate") && dueDateField}
+        {shows("weight") && weightField}
+        {shows("missionRank") && missionRankField}
+        {shows("progress") && progressField}
       </PanelSection>
     </aside>
   );
@@ -1168,6 +1204,11 @@ export function TicketFormFields({
     </div>
   );
 
+  // A new drill is created whole: the drill section is part of what makes it
+  // a drill, as the title and the board are part of any ticket.
+  const isDrillIncomplete =
+    mode === "create" && kind === "drill" && !isTicketDrillFormComplete(watch());
+
   // Both shells put the footer last in a fixed-height flex column, so it is
   // pinned by the layout itself — the scrolling body is its sibling above.
   const footer = (
@@ -1190,13 +1231,16 @@ export function TicketFormFields({
             !watch("title")?.trim() ||
             isLoading ||
             isBacklogPending ||
+            isDrillIncomplete ||
             (mode === "create" && !boardSelector.selectedBoardId)
           }
         >
           {isSaving
             ? t("common.saving")
             : mode === "create"
-              ? t("common.create")
+              ? kind
+                ? t(`ticket.kind.${kind}.create`)
+                : t("common.create")
               : t("common.save")}
         </Button>
       )}

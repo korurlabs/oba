@@ -26,6 +26,7 @@ import {
   ticketDrillFormValues,
   ticketDrillRequestFields,
 } from "../lib/ticket-drill-form";
+import { TICKET_KIND_TYPE, ticketKindOf, type TicketKind } from "../lib/ticket-kind";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -97,6 +98,8 @@ export interface UseTicketFormProps {
   initialStatus?: TicketStatus;
   sprintId?: string;
   backlogId?: string;
+  /** Create a ticket of this kind, its type fixed; absent for a generic ticket. */
+  kind?: TicketKind | null;
   onTicketCreated?: () => void;
   onTicketUpdated?: () => void;
   availableTickets?: TicketListResponse[];
@@ -297,6 +300,7 @@ export function useTicketForm({
   initialStatus,
   sprintId,
   backlogId,
+  kind: createKind = null,
   onTicketCreated,
   onTicketUpdated,
   availableTickets: externalAvailableTickets,
@@ -586,6 +590,12 @@ export function useTicketForm({
   // available for the next render's `useTicket` boardId resolution.
   loadedTicketRef.current = ticket;
 
+  // The kind the form works in: the kind asked for on a new ticket, the
+  // ticket's own once it exists. A sub-ticket created from inside the form is
+  // generic work under its parent.
+  const kind: TicketKind | null =
+    mode === "edit" ? ticketKindOf(ticket?.type) : activeParentId ? null : createKind;
+
   // ── Edit-mode load failure ────────────────────────────────────────
   // When the detail fetch errors (404 / 403 / unreachable) for the
   // currently-targeted ticket, close the form, surface the failure as a
@@ -743,8 +753,9 @@ export function useTicketForm({
     return {
       title: "",
       description: "",
-      type: TicketType.FEATURE,
-      priority: TicketPriority.MEDIUM,
+      type: kind ? TICKET_KIND_TYPE[kind] : TicketType.FEATURE,
+      // An incident is ranked on its own scale, and starts in its middle.
+      priority: kind === "incident" ? TicketPriority.P2 : TicketPriority.MEDIUM,
       status: initialStatus ?? TicketStatus.TODO,
       assigneeIds: [],
       reviewerIds: [],
@@ -766,7 +777,7 @@ export function useTicketForm({
       sprintId: sprintId ?? TICKET_BACKLOG_SPRINT_VALUE,
       ...EMPTY_TICKET_DRILL_FORM_VALUES,
     };
-  }, [ticket, mode, initialStatus, activeParentId, currentPlacement, sprintId]);
+  }, [ticket, mode, kind, initialStatus, activeParentId, currentPlacement, sprintId]);
 
   // Note: we intentionally do NOT pass `values: formValues` to useForm.
   // RHF's `values` prop is gated by an internal deep-equality check
@@ -1452,7 +1463,13 @@ export function useTicketForm({
           (detail): detail is string => detail !== null,
         );
         if (failureDetails.length === 0) {
-          toast.success(t("kazan.tickets.messages.created"));
+          toast.success(
+            kind === "drill"
+              ? t("kazan.tickets.messages.drillCreated")
+              : kind === "incident"
+                ? t("kazan.tickets.messages.incidentCreated")
+                : t("kazan.tickets.messages.created")
+          );
         } else {
           const title =
             imageFailure !== null && attachmentFailure !== null
@@ -1813,7 +1830,13 @@ export function useTicketForm({
         if (gcSucceeded) {
           const movedKey = updateResponse?.data?.key;
           if (!isBoardChange || !movedKey) {
-            toast.success(t("kazan.tickets.messages.updated"));
+            toast.success(
+              kind === "drill"
+                ? t("kazan.tickets.messages.drillUpdated")
+                : kind === "incident"
+                  ? t("kazan.tickets.messages.incidentUpdated")
+                  : t("kazan.tickets.messages.updated")
+            );
           } else if (milestoneClearedKeys.length > 0) {
             toast.warning(t("kazan.tickets.messages.movedToBoard", { key: movedKey }), {
               description: t("kazan.tickets.messages.milestoneCleared", {
@@ -2011,6 +2034,8 @@ export function useTicketForm({
   return {
     // State
     mode,
+    /** The kind the form works in; `null` for a generic ticket or a sub-ticket being created. */
+    kind,
     /**
      * True while a save runs, and in create mode from the moment the ticket
      * exists until the form closes, so Create cannot be pressed again.
