@@ -24,6 +24,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 
 // 3. Java SDK
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -93,6 +95,12 @@ class DocumentEditorCallbackIT extends AbstractDocumentFolderIT {
         return JsonPath.read(body, "$.data.config.document.key");
     }
 
+    private byte[] readStoredFile(String fileUrl) throws IOException {
+        try (InputStream stored = documentFileStorage.openFile(fileUrl)) {
+            return stored.readAllBytes();
+        }
+    }
+
     private String storedFileUrl(String documentId) {
         return jdbcTemplate.queryForObject("SELECT file_blob_url FROM shrine.documents WHERE id = ?::uuid",
                 String.class, documentId);
@@ -144,8 +152,8 @@ class DocumentEditorCallbackIT extends AbstractDocumentFolderIT {
                 .andExpect(jsonPath("$.data.updatedBy.id").value(lastEditor.user().getId().toString()));
         String newFileUrl = storedFileUrl(documentId);
         assertThat(newFileUrl).isNotEqualTo(oldFileUrl).endsWith(".docx");
-        assertThat(documentFileStorage.readFile(newFileUrl)).isEqualTo(edited);
-        assertThatThrownBy(() -> documentFileStorage.readFile(oldFileUrl)).isInstanceOf(RuntimeException.class);
+        assertThat(readStoredFile(newFileUrl)).isEqualTo(edited);
+        assertThatThrownBy(() -> readStoredFile(oldFileUrl)).isInstanceOf(RuntimeException.class);
         assertThat(currentKey(documentId)).isNotEqualTo(key);
     }
 
@@ -194,7 +202,7 @@ class DocumentEditorCallbackIT extends AbstractDocumentFolderIT {
 
         // Assert
         assertThat(storedFileUrl(documentId)).isEqualTo(oldFileUrl);
-        assertThat(documentFileStorage.readFile(oldFileUrl)).isEqualTo(original);
+        assertThat(readStoredFile(oldFileUrl)).isEqualTo(original);
     }
 
     @Test

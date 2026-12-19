@@ -6,6 +6,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -14,6 +15,8 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -28,6 +31,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -105,6 +110,9 @@ class DocumentQueryServiceImplUnitTest {
     @Mock
     private DocumentFileStorage documentFileStorage;
 
+    @Mock
+    private PlatformTransactionManager transactionManager;
+
     private final EuroOfficeProperties euroOfficeProperties = new EuroOfficeProperties();
 
     private DocumentQueryServiceImpl service;
@@ -129,7 +137,7 @@ class DocumentQueryServiceImplUnitTest {
                 resourceAccessQueryService, organizationAccessService, loggingService, new SortResolver(new LoggingService()),
                 documentFolderQueryService,
                 new DocumentAccessHelper(resourceAccessQueryService, organizationAccessService, loggingService),
-                documentEditorConfigHelper, euroOfficeProperties, documentFileStorage);
+                documentEditorConfigHelper, euroOfficeProperties, documentFileStorage, transactionManager);
         user = User.builder().build();
         user.setId(UUID.randomUUID());
     }
@@ -643,13 +651,13 @@ class DocumentQueryServiceImplUnitTest {
     class ReadFileForEditor {
 
         @Test
-        @DisplayName("The stored file of a Word document is served with its media type and no user access check")
-        void wordFile_returnsTheStoredBytesWithItsMediaType() {
+        @DisplayName("The stored file of a Word document is streamed with its media type and stored size and no user access check")
+        void wordFile_returnsTheStoredStreamWithItsMediaTypeAndSize() {
             // Arrange
             Document document = storedFileDocument("Offer.docx", 3L);
             when(documentEditorConfigHelper.findFileType(document)).thenReturn("docx");
-            byte[] stored = {1, 2, 3};
-            when(documentFileStorage.readFile(document.getFileBlobUrl())).thenReturn(stored);
+            InputStream stored = new ByteArrayInputStream(new byte[]{1, 2, 3});
+            when(documentFileStorage.openFile(document.getFileBlobUrl())).thenReturn(stored);
             String wordType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
             when(documentFileStorage.resolveContentType("Offer.docx")).thenReturn(wordType);
 
@@ -659,12 +667,35 @@ class DocumentQueryServiceImplUnitTest {
             // Assert
             assertThat(file.content()).isSameAs(stored);
             assertThat(file.contentType()).isEqualTo(wordType);
+            assertThat(file.contentLength()).isEqualTo(3L);
             verifyNoInteractions(organizationAccessService, resourceAccessQueryService);
         }
 
         @Test
-        @DisplayName("A document of another organization answers as missing and no file is read")
-        void documentOfAnotherOrganization_throwsNotFoundAndReadsNothing() {
+        @DisplayName("The document is checked in a read-only transaction that ends before the file stream opens")
+        void wordFile_opensTheStreamAfterTheReadOnlyTransactionEnded() {
+            // Arrange
+            Document document = storedFileDocument("Offer.docx", 3L);
+            when(documentEditorConfigHelper.findFileType(document)).thenReturn("docx");
+            when(documentFileStorage.openFile(document.getFileBlobUrl()))
+                    .thenReturn(new ByteArrayInputStream(new byte[]{1, 2, 3}));
+            ArgumentCaptor<TransactionDefinition> definition = ArgumentCaptor.forClass(TransactionDefinition.class);
+
+            // Act
+            service.readFileForEditor(organizationId, document.getId());
+
+            // Assert
+            InOrder order = inOrder(transactionManager, documentRepository, documentFileStorage);
+            order.verify(transactionManager).getTransaction(definition.capture());
+            order.verify(documentRepository).findByIdAndOrganizationId(document.getId(), organizationId);
+            order.verify(transactionManager).commit(any());
+            order.verify(documentFileStorage).openFile(document.getFileBlobUrl());
+            assertThat(definition.getValue().isReadOnly()).isTrue();
+        }
+
+        @Test
+        @DisplayName("A document of another organization answers as missing and no file is opened")
+        void documentOfAnotherOrganization_throwsNotFoundAndOpensNothing() {
             // Arrange
             UUID documentId = UUID.randomUUID();
             when(documentRepository.findByIdAndOrganizationId(documentId, organizationId)).thenReturn(Optional.empty());
@@ -678,8 +709,8 @@ class DocumentQueryServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A file the editor does not open is refused and not read")
-        void notEditableFile_throwsValidationAndReadsNothing() {
+        @DisplayName("A file the editor does not open is refused and not opened")
+        void notEditableFile_throwsValidationAndOpensNothing() {
             // Arrange
             Document document = storedFileDocument("Contract.pdf", 1024L);
             when(documentEditorConfigHelper.findFileType(document)).thenReturn("pdf");
@@ -693,8 +724,8 @@ class DocumentQueryServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A file over the editor's size limit is refused and not read")
-        void fileOverTheLimit_throwsValidationAndReadsNothing() {
+        @DisplayName("A file over the editor's size limit is refused and not opened")
+        void fileOverTheLimit_throwsValidationAndOpensNothing() {
             // Arrange
             euroOfficeProperties.setMaxFileBytes(1024L);
             Document document = storedFileDocument("Offer.docx", 1025L);

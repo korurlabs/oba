@@ -35,7 +35,7 @@ public final class DocumentServiceLogConstant {
     public static final String BUILDING_EDITOR_CONFIG = "Building document editor config: id={}, mode={}";
     public static final String EDITOR_CONFIG_BUILT = "Document editor config built: id={}, documentType={}";
     public static final String READING_EDITOR_FILE = "Reading document file for the editor: id={}, organizationId={}";
-    public static final String EDITOR_FILE_READ = "Document file read for the editor: id={}, bytes={}";
+    public static final String EDITOR_FILE_READ = "Document file opened for the editor: id={}, bytes={}";
     public static final String FINDING_DOCUMENT_KEY = "Finding document key: id={}";
     public static final String DOCUMENT_KEY_FOUND = "Document key found: id={}, key={}";
     public static final String SAVING_EDITED_FILE =

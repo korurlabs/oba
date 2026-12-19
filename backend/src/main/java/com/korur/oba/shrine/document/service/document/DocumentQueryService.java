@@ -100,6 +100,8 @@ public interface DocumentQueryService {
      * organization and document of the request path, so the lookup is by both ids and nothing comes
      * from a user session. Only a file that the editor may open is served, the same rule as for its
      * config, so a signed address never hands out an HTML document or a file over the size limit.
+     * The document is checked in a short read-only transaction and the file is streamed after it, so no
+     * database connection is held while the editor reads the file.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -107,12 +109,12 @@ public interface DocumentQueryService {
      * @updated 2026-12-19
      * @param organizationId the organization from the signed request path
      * @param documentId     the document from the signed request path
-     * @return the file's media type and bytes
+     * @return the file's media type, stored size and open stream
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DOC_NOT_002
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException DOC_VAL_008 for an HTML
      *         document, another format, no stored file, or a file over the editor's size limit
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.IntegrationErrorException AZR_UPS_002
-     *         when the blob can not be read
+     *         when the blob is missing or can not be read
      */
     DocumentEditorFileInternal readFileForEditor(UUID organizationId, UUID documentId);
 
