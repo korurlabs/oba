@@ -200,7 +200,7 @@ export function ControlCard({
 /** A placeholder card in the shape of a control card while the list loads. */
 export function ControlCardSkeleton() {
   return (
-    <div className="border-border bg-card dark:bg-muted animate-pulse rounded-none border p-5 sm:p-6">
+    <div className={cn(CARD_SURFACE_CLASS, "dark:bg-muted animate-pulse p-5 sm:p-6")}>
       <div className="bg-muted mb-5 h-5 w-2/3" />
       <div className="mb-5 flex flex-wrap gap-8">
         <div className="bg-muted h-12 w-16" />

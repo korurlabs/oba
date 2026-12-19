@@ -304,7 +304,7 @@ export const TicketCard = memo(function TicketCard({
 // Skeleton loading state for TicketCard
 export function TicketCardSkeleton() {
   return (
-    <div className="border-border bg-card dark:bg-muted animate-pulse rounded-none border p-3.5">
+    <div className={cn(CARD_SURFACE_CLASS, "dark:bg-muted animate-pulse p-3.5")}>
       <div className="mb-2.5 flex items-center justify-between">
         <div className="bg-muted h-5 w-14" />
         <div className="bg-muted h-4 w-16" />
