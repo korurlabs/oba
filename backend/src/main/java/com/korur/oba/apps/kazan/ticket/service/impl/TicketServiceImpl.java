@@ -363,6 +363,10 @@ public class TicketServiceImpl implements TicketService {
             agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_TICKET_TEXT_EDIT);
         }
 
+        // A drill or incident keeps its type, and no other ticket becomes one, so their details are never dropped
+        // or missing.
+        ticketValidator.ensureTicketKindUnchanged(ticket.getType(), request.type());
+
         // Only a DRILL ticket carries drill details, and it needs its drill type; the type decides whether the
         // drill names a runbook or states an experiment. The checks and lookups run before the entity changes, so
         // no query flushes a half-applied type.

@@ -22,6 +22,7 @@ import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketIncident;
 import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
+import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -192,6 +193,40 @@ public class TicketValidator {
     }
 
     /**
+     * Purpose:
+     * Refuses an update that turns a DRILL or INCIDENT ticket into another type, or another ticket into one. An
+     * update without a type, with the stored type, or between two other types passes.
+     *
+     * Bigger picture:
+     * A drill carries its drill details and an incident its response (playbook, P1 to P3 priority, alerts), and
+     * both have their own create form. A type change would silently drop that data or open a drill or incident
+     * that never had it, so a ticket of the wrong kind is replaced by a new drill or incident instead. The
+     * deprecated TASK alias is neither kind, so it passes like FEATURE.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param storedType    the ticket's type before the update
+     * @param requestedType the type the update sends, or null for none
+     * @throws ValidationException with {@link ExceptionDomainKazanError#VAL_TICKET_KIND_FIXED} if the type changes
+     *         into or out of DRILL or INCIDENT, naming the sent type under {@code type} and the stored one under
+     *         {@code storedType}
+     */
+    public void ensureTicketKindUnchanged(TicketType storedType, TicketType requestedType) {
+        // A type that stays, or a change between two types that are neither a drill nor an incident, lets the
+        // update go ahead.
+        if (!isKindChange(storedType, requestedType)) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, TicketExceptionLogConstant.TICKET_KIND_FIXED,
+                storedType, requestedType);
+        throw new ValidationException(ExceptionDomainKazanError.VAL_TICKET_KIND_FIXED,
+                Map.of(TicketConstant.FIELD_TYPE, String.valueOf(requestedType),
+                        TicketConstant.FIELD_STORED_TYPE, String.valueOf(storedType)));
+    }
+
+    /**
      * Refuses to close an incident whose root cause analysis or lessons learned is missing.
      *
      * Every incident closed must document its cause, so the move to DONE needs both texts. An
@@ -262,6 +297,18 @@ public class TicketValidator {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, TicketExceptionLogConstant.TICKET_NOT_DONE_NO_ACTIVE_SPRINT,
                 ticket.getId(), ticket.getBoard().getId(), agentUserId);
         return false;
+    }
+
+    /**
+     * Whether the update sends a type other than the stored one, and either of the two is DRILL or INCIDENT.
+     */
+    private static boolean isKindChange(TicketType storedType, TicketType requestedType) {
+        if (requestedType == null || requestedType == storedType) {
+            return false;
+        }
+        boolean storedIsFixedKind = storedType == TicketType.DRILL || storedType == TicketType.INCIDENT;
+        boolean requestedIsFixedKind = requestedType == TicketType.DRILL || requestedType == TicketType.INCIDENT;
+        return storedIsFixedKind || requestedIsFixedKind;
     }
 
     private static boolean isBlank(String value) {

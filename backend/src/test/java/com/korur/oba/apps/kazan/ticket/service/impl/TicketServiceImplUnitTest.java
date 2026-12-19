@@ -744,26 +744,29 @@ class TicketServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A DRILL ticket that becomes another type loses its drill details, experiment included")
-        void typeChangedFromDrill_clearsDrillData() {
-            // Arrange: the update makes the DRILL ticket a feature.
+        @DisplayName("A DRILL ticket sent as another type is refused before anything changes, and keeps its drill")
+        void typeChangedFromDrill_throwsAndKeepsDrill() {
+            // Arrange: the update makes the DRILL ticket a feature, which the validator refuses.
             Ticket ticket = storedDrillTicket();
+            TicketDrill stored = ticket.getDrill();
             TicketUpdateRequest request = new TicketUpdateRequest(
                     null, null, TicketType.FEATURE, null, null, null, null, null,
                     null, null, null, null, null, null,
                     null, null, null, null, null, null, null, null, null, null, null, null);
-            doAnswer(invocation -> {
-                ((Ticket) invocation.getArgument(0)).setType(TicketType.FEATURE);
-                return null;
-            }).when(ticketMapper).updateEntity(any(Ticket.class), any(TicketUpdateRequest.class));
+            doThrow(new ValidationException(ExceptionDomainKazanError.VAL_TICKET_KIND_FIXED))
+                    .when(ticketValidator).ensureTicketKindUnchanged(TicketType.DRILL, TicketType.FEATURE);
 
-            // Act
-            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticket.getId(), request);
+            // Act and Assert: the update is refused.
+            assertThatThrownBy(() -> ticketServiceImpl.updateTicket(user, organizationId, boardId, ticket.getId(),
+                    request))
+                    .isInstanceOfSatisfying(ValidationException.class, ex -> assertThat(ex.getErrorCode())
+                            .isEqualTo(ExceptionDomainKazanError.VAL_TICKET_KIND_FIXED.getCode()));
 
-            // Assert
-            verify(ticketDrillValidator).ensureDrillDetailsMatchType(eq(TicketType.FEATURE), isNull(),
-                    any(TicketDrill.class));
-            assertThat(ticket.getDrill()).isNull();
+            // Assert: the ticket is neither changed nor saved, and keeps its type and drill details.
+            verify(ticketMapper, never()).updateEntity(any(Ticket.class), any(TicketUpdateRequest.class));
+            verify(ticketRepository, never()).save(any(Ticket.class));
+            assertThat(ticket.getType()).isEqualTo(TicketType.DRILL);
+            assertThat(ticket.getDrill()).isSameAs(stored);
         }
 
         @Test
@@ -1148,7 +1151,7 @@ class TicketServiceImplUnitTest {
             sprint = Sprint.builder().name("Sprint").build();
             sprint.setId(UUID.randomUUID());
 
-            // The service delegates both rules to the validator, so the real rules run here.
+            // The service delegates these rules to the validator, so the real rules run here.
             TicketValidator realValidator = new TicketValidator(ticketRepository, loggingService);
             lenient().doAnswer(invocation -> {
                 realValidator.ensureBacklogTicketStatusAllowed(invocation.getArgument(0));
@@ -1158,6 +1161,10 @@ class TicketServiceImplUnitTest {
                 realValidator.ensureIncidentCanBeClosed(invocation.getArgument(0), invocation.getArgument(1));
                 return null;
             }).when(ticketValidator).ensureIncidentCanBeClosed(any(Ticket.class), any());
+            lenient().doAnswer(invocation -> {
+                realValidator.ensureTicketKindUnchanged(invocation.getArgument(0), invocation.getArgument(1));
+                return null;
+            }).when(ticketValidator).ensureTicketKindUnchanged(any(), any());
             lenient().when(boardAccessService.verifyBoardAccess(
                     organizationId, boardId, user.getId(), BoardMemberRole.MEMBER)).thenReturn(board);
             lenient().when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -1304,17 +1311,18 @@ class TicketServiceImplUnitTest {
         }
 
         @Test
-        void updateTicket_featureChangedToIncidentAndDoneWithoutRca_throwsAndSavesNothing() {
+        @DisplayName("A feature sent as an incident is refused, so it never becomes an incident without a response")
+        void updateTicket_featureChangedToIncident_throwsAndSavesNothing() {
             // Arrange
-            storedTicket(TicketType.FEATURE, TicketStatus.IN_PROGRESS, sprint);
-            stubUpdateEntity();
+            Ticket ticket = storedTicket(TicketType.FEATURE, TicketStatus.IN_PROGRESS, sprint);
             TicketUpdateRequest request = updateRequest(TicketType.INCIDENT, TicketStatus.DONE, null, null);
 
             // Act and Assert
             assertThatThrownBy(() -> ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, request))
                     .isInstanceOfSatisfying(ValidationException.class, ex -> assertThat(ex.getErrorCode())
-                            .isEqualTo(ExceptionDomainKazanError.VAL_INCIDENT_CLOSE_REQUIRES_RCA.getCode()));
+                            .isEqualTo(ExceptionDomainKazanError.VAL_TICKET_KIND_FIXED.getCode()));
             verify(ticketRepository, never()).save(any(Ticket.class));
+            assertThat(ticket.getType()).isEqualTo(TicketType.FEATURE);
         }
 
         private TicketCreateRequest createRequest(TicketType type, TicketStatus status, UUID sprintId, UUID backlogId) {

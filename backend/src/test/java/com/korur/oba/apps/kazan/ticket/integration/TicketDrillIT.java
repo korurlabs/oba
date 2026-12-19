@@ -393,18 +393,43 @@ class TicketDrillIT extends AbstractAgentIT {
     }
 
     @Test
-    @DisplayName("An update that moves the ticket off DRILL clears the drill type and the five fields")
-    void updateTypeToFeature_clearsTheDrill() throws Exception {
+    @DisplayName("An update that moves a drill to FEATURE is refused with KAZ_VAL_115 and keeps the drill as stored")
+    void updateTypeToFeature_answers115AndKeepsTheDrill() throws Exception {
         // Arrange
         String ticketId = createdChaosTicket();
 
-        // Act
-        putTicket(ticketId, "{\"type\":\"FEATURE\"}").andExpect(status().is2xxSuccessful());
+        // Act and Assert: the change is refused and names both types.
+        putTicket(ticketId, "{\"title\":\"Renamed\",\"type\":\"FEATURE\"}")
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_115"))
+                .andExpect(jsonPath("$.error.errorValues.type").value("FEATURE"))
+                .andExpect(jsonPath("$.error.errorValues.storedType").value("DRILL"));
 
-        // Assert
-        assertThat(fiveExperimentFieldsNull(ticketId)).isEqualTo(1L);
-        assertThat(count("SELECT count(*) FROM kazan.tickets WHERE id = ?::uuid AND type::text = 'FEATURE' "
-                + "AND drill_type IS NULL", ticketId)).isEqualTo(1L);
+        // Assert: nothing changed, the title and the experiment included.
+        assertThat(count("SELECT count(*) FROM kazan.tickets WHERE id = ?::uuid AND type::text = 'DRILL' "
+                + "AND title = 'Backup restore drill' AND drill_type::text = 'CHAOS_EXPERIMENT' "
+                + "AND drill_hypothesis = 'Checkout stays up' AND drill_rollback = 'Scale back to three pods'",
+                ticketId)).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("An update that moves a bug to INCIDENT is refused with KAZ_VAL_115 and keeps the bug as stored")
+    void updateBugTypeToIncident_answers115AndKeepsTheBug() throws Exception {
+        // Arrange: a bug on the same board.
+        String ticketId = read(postDrill("{\"title\":\"Slow page\",\"type\":\"BUG\",\"priority\":\"MEDIUM\","
+                + "\"status\":\"TODO\",\"missionRank\":\"M\",\"sprintId\":\"" + sprintId + "\"}")
+                .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
+
+        // Act and Assert
+        putTicket(ticketId, "{\"type\":\"INCIDENT\",\"priority\":\"P1\"}")
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_115"))
+                .andExpect(jsonPath("$.error.errorValues.type").value("INCIDENT"))
+                .andExpect(jsonPath("$.error.errorValues.storedType").value("BUG"));
+
+        // Assert: the bug keeps its type and priority.
+        assertThat(count("SELECT count(*) FROM kazan.tickets WHERE id = ?::uuid AND type::text = 'BUG' "
+                + "AND priority::text = 'MEDIUM'", ticketId)).isEqualTo(1L);
     }
 
     @Test
@@ -553,18 +578,21 @@ class TicketDrillIT extends AbstractAgentIT {
     }
 
     @Test
-    @DisplayName("An update that moves a response exercise off DRILL clears the playbook")
-    void updateResponseExerciseToFeature_clearsThePlaybook() throws Exception {
+    @DisplayName("An update that moves a response exercise off DRILL is refused and keeps the playbook")
+    void updateResponseExerciseToFeature_answers115AndKeepsThePlaybook() throws Exception {
         // Arrange
         String ticketId = read(postDrill(drillBody(responseExercise(playbookId), ""))
                 .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
 
-        // Act
-        putTicket(ticketId, "{\"type\":\"FEATURE\"}").andExpect(status().isOk());
+        // Act and Assert
+        putTicket(ticketId, "{\"type\":\"FEATURE\"}")
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_115"));
 
         // Assert
-        assertThat(count("SELECT count(*) FROM kazan.tickets WHERE id = ?::uuid AND drill_type IS NULL "
-                + "AND drill_playbook_id IS NULL", ticketId)).isEqualTo(1L);
+        assertThat(count("SELECT count(*) FROM kazan.tickets WHERE id = ?::uuid AND type::text = 'DRILL' "
+                + "AND drill_type::text = 'RESPONSE_EXERCISE' AND drill_playbook_id = ?::uuid", ticketId, playbookId))
+                .isEqualTo(1L);
     }
 
     @Test

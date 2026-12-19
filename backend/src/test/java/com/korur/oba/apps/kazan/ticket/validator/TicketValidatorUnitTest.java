@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
@@ -103,6 +104,45 @@ class TicketValidatorUnitTest {
             subTicket.setParentTicket(parent);
 
             assertThatCode(() -> ticketValidator.ensureBacklogTicketStatusAllowed(subTicket)).doesNotThrowAnyException();
+        }
+    }
+
+    @Nested
+    @DisplayName("Keeping a drill or incident of its own kind on update")
+    class EnsureTicketKindUnchanged {
+
+        @ParameterizedTest
+        @CsvSource({"DRILL,FEATURE", "FEATURE,DRILL", "INCIDENT,BUG", "BUG,INCIDENT", "DRILL,INCIDENT"})
+        @DisplayName("A type change into or out of DRILL or INCIDENT is refused with the sent and the stored type")
+        void changeIntoOrOutOfDrillOrIncident_throwsValidationException(TicketType storedType,
+                                                                       TicketType requestedType) {
+            // Act and Assert: the change is refused and names both types.
+            assertThatThrownBy(() -> ticketValidator.ensureTicketKindUnchanged(storedType, requestedType))
+                    .isInstanceOfSatisfying(ValidationException.class, ex -> {
+                        assertThat(ex.getErrorCode())
+                                .isEqualTo(ExceptionDomainKazanError.VAL_TICKET_KIND_FIXED.getCode());
+                        assertThat(ex.getErrorValues())
+                                .containsEntry(TicketConstant.FIELD_TYPE, requestedType.name())
+                                .containsEntry(TicketConstant.FIELD_STORED_TYPE, storedType.name());
+                    });
+        }
+
+        @ParameterizedTest
+        @CsvSource({"FEATURE,BUG", "FEATURE,TASK", "DRILL,DRILL", "INCIDENT,INCIDENT"})
+        @DisplayName("The same type, or a change between two types that are neither a drill nor an incident, passes")
+        void sameTypeOrOtherKinds_passes(TicketType storedType, TicketType requestedType) {
+            // Act and Assert
+            assertThatCode(() -> ticketValidator.ensureTicketKindUnchanged(storedType, requestedType))
+                    .doesNotThrowAnyException();
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = TicketType.class, names = {"DRILL", "INCIDENT", "FEATURE"})
+        @DisplayName("An update that sends no type keeps the stored one and passes")
+        void noTypeSent_passes(TicketType storedType) {
+            // Act and Assert
+            assertThatCode(() -> ticketValidator.ensureTicketKindUnchanged(storedType, null))
+                    .doesNotThrowAnyException();
         }
     }
 
