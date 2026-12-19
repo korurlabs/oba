@@ -1,0 +1,410 @@
+package com.korur.oba.shrine.device.repository.integration;
+
+// 1. Framework-level
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+
+// 2. Third-party
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+// 3. Java SDK
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.shrine.device.entity.Device;
+import com.korur.oba.shrine.device.entity.DeviceCommand;
+import com.korur.oba.shrine.device.entity.DeviceEnrollment;
+import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
+import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
+import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
+import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
+import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
+import com.korur.oba.shrine.device.repository.DeviceRepository;
+import com.korur.oba.shrine.organization.entity.Organization;
+import com.korur.oba.support.ObaIntegrationTest;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Purpose:
+ * Runs the device command table and its repository against the Flyway-migrated PostgreSQL schema.
+ *
+ * Bigger picture:
+ * What these tests protect lives in the database: the global uniqueness of the CommandUUID a Mac
+ * answers with, the composite foreign key that keeps a command on an enrollment of its own device and
+ * organization, the native enums and the cascade from the organization. Each test makes its own
+ * organizations, devices and enrollments, so a database shared with other tests is not disturbed.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-20
+ */
+class DeviceCommandRepositoryIT extends ObaIntegrationTest {
+
+    private static final String COMMAND_UUID_UNIQUE = "device_commands_command_uuid_uk";
+    private static final String ENROLLMENT_FOREIGN_KEY = "device_commands_enrollment_id_device_id_organization_id_fk";
+
+    @Autowired
+    private DeviceRepository deviceRepository;
+
+    @Autowired
+    private DeviceEnrollmentRepository deviceEnrollmentRepository;
+
+    @Autowired
+    private DeviceCommandRepository deviceCommandRepository;
+
+    private Organization organization;
+    private Organization otherOrganization;
+    private Device device;
+    private DeviceEnrollment enrollment;
+
+    /**
+     * Purpose:
+     * Makes two organizations of their own and a managed Mac of the first with an ACTIVE enrollment.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @BeforeEach
+    void setUp() {
+        organization = createOrganization();
+        otherOrganization = createOrganization();
+        device = saveDevice(organization);
+        enrollment = saveActiveEnrollment(organization, device);
+    }
+
+    /**
+     * Purpose:
+     * A new saved device of the organization with a serial no other test uses.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param owningOrganization the organization that manages the Mac
+     * @return the saved device
+     */
+    private Device saveDevice(Organization owningOrganization) {
+        return deviceRepository.saveAndFlush(Device.builder()
+                .organizationId(owningOrganization.getId())
+                .serialNumber("C02" + uniqueSuffix().toUpperCase())
+                .build());
+    }
+
+    /**
+     * Purpose:
+     * A new saved ACTIVE enrollment of the device, with a fingerprint no other test uses.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param owningOrganization the organization the enrollment is written for
+     * @param enrolledDevice     the device the enrollment names
+     * @return the saved enrollment
+     */
+    private DeviceEnrollment saveActiveEnrollment(Organization owningOrganization, Device enrolledDevice) {
+        return deviceEnrollmentRepository.saveAndFlush(DeviceEnrollment.builder()
+                .organizationId(owningOrganization.getId())
+                .deviceId(enrolledDevice.getId())
+                .status(DeviceEnrollmentStatus.ACTIVE)
+                .identityCertificateSha256(UUID.randomUUID().toString().replace("-", "")
+                        + UUID.randomUUID().toString().replace("-", ""))
+                .identityCertificateNotAfter(Instant.parse("2027-12-20T00:00:00Z"))
+                .attestedSerialNumber(enrolledDevice.getSerialNumber())
+                .attestedUdid(UUID.randomUUID().toString().toUpperCase())
+                .enrolledAt(Instant.parse("2026-12-20T08:00:00Z"))
+                .build());
+    }
+
+    /**
+     * Purpose:
+     * A new QUEUED command for the enrollment, as the queue writes it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param owningOrganization the organization the command is written for
+     * @param commandDevice      the device the command names
+     * @param commandEnrollment  the enrollment the command names
+     * @return the unsaved command
+     */
+    private static DeviceCommand aCommand(Organization owningOrganization, Device commandDevice,
+            DeviceEnrollment commandEnrollment) {
+        return DeviceCommand.builder()
+                .organizationId(owningOrganization.getId())
+                .deviceId(commandDevice.getId())
+                .enrollmentId(commandEnrollment.getId())
+                .commandUuid(UUID.randomUUID())
+                .requestType(DeviceCommandRequestType.SECURITY_INFO)
+                .payloadPlistEncrypted("encrypted-payload")
+                .build();
+    }
+
+    /**
+     * Purpose:
+     * Saves a command and sets the time it was queued, so a test controls the order of the history.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param command  the command to save
+     * @param queuedAt when the command was queued
+     * @return the saved command
+     */
+    private DeviceCommand saveQueuedAt(DeviceCommand command, Instant queuedAt) {
+        DeviceCommand saved = deviceCommandRepository.saveAndFlush(command);
+        jdbcTemplate.update("UPDATE shrine.device_commands SET created_at = ? WHERE id = ?",
+                Timestamp.from(queuedAt), saved.getId());
+        return saved;
+    }
+
+    /**
+     * Purpose:
+     * The message of the database error that refused a write.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param refusal the exception the write raised
+     * @return the message of its root cause, which names the constraint
+     */
+    private static String refusalReason(DataIntegrityViolationException refusal) {
+        return refusal.getMostSpecificCause().getMessage();
+    }
+
+    /**
+     * Purpose:
+     * Saving a command, where the database rules on CommandUUID and enrollment hold.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("Saving a command")
+    class SaveAndFlush {
+
+        /**
+         * Purpose:
+         * A Mac's answer names only the CommandUUID, so it is unique across all organizations.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("The same CommandUUID in two organizations is refused")
+        void sameCommandUuidInTwoOrganizations_isRefused() {
+            // Arrange
+            // The organization's Mac has a command; another organization manages a Mac too.
+            DeviceCommand saved = deviceCommandRepository.saveAndFlush(aCommand(organization, device, enrollment));
+            Device otherDevice = saveDevice(otherOrganization);
+            DeviceCommand other = aCommand(otherOrganization, otherDevice,
+                    saveActiveEnrollment(otherOrganization, otherDevice));
+            other.setCommandUuid(saved.getCommandUuid());
+
+            // Act: the other organization saves a command with the same CommandUUID.
+            DataIntegrityViolationException refusal = assertThrows(DataIntegrityViolationException.class,
+                    () -> deviceCommandRepository.saveAndFlush(other));
+
+            // Assert: the CommandUUID unique constraint refused it.
+            assertTrue(refusalReason(refusal).contains(COMMAND_UUID_UNIQUE));
+        }
+
+        /**
+         * Purpose:
+         * A command can never name an enrollment of another device of the organization.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("A command naming an enrollment of another device is refused")
+        void enrollmentOfAnotherDevice_isRefused() {
+            // Arrange: a command of this Mac names the enrollment of another Mac of the organization.
+            Device otherDevice = saveDevice(organization);
+            DeviceCommand command = aCommand(organization, device, saveActiveEnrollment(organization, otherDevice));
+
+            // Act: the command is saved.
+            DataIntegrityViolationException refusal = assertThrows(DataIntegrityViolationException.class,
+                    () -> deviceCommandRepository.saveAndFlush(command));
+
+            // Assert: the composite enrollment foreign key refused it.
+            assertTrue(refusalReason(refusal).contains(ENROLLMENT_FOREIGN_KEY));
+        }
+
+        /**
+         * Purpose:
+         * A command can never name an enrollment of another organization.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("A command naming an enrollment of another organization is refused")
+        void enrollmentOfAnotherOrganization_isRefused() {
+            // Arrange: another organization writes a command naming this organization's device and enrollment.
+            DeviceCommand command = aCommand(otherOrganization, device, enrollment);
+
+            // Act: the command is saved.
+            DataIntegrityViolationException refusal = assertThrows(DataIntegrityViolationException.class,
+                    () -> deviceCommandRepository.saveAndFlush(command));
+
+            // Assert: the composite enrollment foreign key refused it.
+            assertTrue(refusalReason(refusal).contains(ENROLLMENT_FOREIGN_KEY));
+        }
+
+        /**
+         * Purpose:
+         * The request type and status are stored as values of their native enums, a new command QUEUED.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("A new command is stored QUEUED in the PostgreSQL enums")
+        void newCommand_isStoredQueuedInTheNativeEnums() {
+            // Arrange: a SecurityInfo for the Mac.
+            DeviceCommand command = aCommand(organization, device, enrollment);
+
+            // Act: the command is saved.
+            DeviceCommand saved = deviceCommandRepository.saveAndFlush(command);
+
+            // Assert: the columns hold SECURITY_INFO and QUEUED.
+            assertEquals("SECURITY_INFO/" + DeviceCommandStatus.QUEUED.name(), jdbcTemplate.queryForObject(
+                    "SELECT request_type::text || '/' || status::text FROM shrine.device_commands WHERE id = ?",
+                    String.class, saved.getId()));
+        }
+    }
+
+    /**
+     * Purpose:
+     * Reading the command history of a device of the organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("Reading the command history of a device")
+    class FindByDeviceIdAndOrganizationIdOrderByCreatedAtDescIdDesc {
+
+        /**
+         * Purpose:
+         * The history lists every command of the device, newest first, across its enrollments.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("The commands of the device come back newest first")
+        void commandsOfTheDevice_comeBackNewestFirst() {
+            // Arrange
+            // The Mac had a command yesterday and one today.
+            DeviceCommand older = saveQueuedAt(aCommand(organization, device, enrollment),
+                    Instant.parse("2026-12-19T08:00:00Z"));
+            DeviceCommand newer = saveQueuedAt(aCommand(organization, device, enrollment),
+                    Instant.parse("2026-12-20T08:00:00Z"));
+            // Another Mac of the organization has a command too.
+            Device otherDevice = saveDevice(organization);
+            deviceCommandRepository.saveAndFlush(aCommand(organization, otherDevice,
+                    saveActiveEnrollment(organization, otherDevice)));
+
+            // Act: the history of the Mac is read.
+            List<DeviceCommand> commandHistory = deviceCommandRepository
+                    .findByDeviceIdAndOrganizationIdOrderByCreatedAtDescIdDesc(device.getId(), organization.getId());
+
+            // Assert: only its two commands, today's first.
+            assertEquals(2, commandHistory.size());
+            assertEquals(List.of(newer.getId(), older.getId()), List.of(commandHistory.get(0).getId(),
+                    commandHistory.get(1).getId()));
+        }
+
+        /**
+         * Purpose:
+         * Another organization reads no command of this organization's device.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("The history is empty for another organization")
+        void historyForAnotherOrganization_isEmpty() {
+            // Arrange: the organization's Mac has a command.
+            deviceCommandRepository.saveAndFlush(aCommand(organization, device, enrollment));
+
+            // Act: another organization reads the history of the device.
+            List<DeviceCommand> commandHistory = deviceCommandRepository
+                    .findByDeviceIdAndOrganizationIdOrderByCreatedAtDescIdDesc(device.getId(),
+                            otherOrganization.getId());
+
+            // Assert: nothing comes back.
+            assertTrue(commandHistory.isEmpty());
+        }
+    }
+
+    /**
+     * Purpose:
+     * Deleting an organization, the only path that removes command rows.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("Deleting the organization")
+    class OrganizationDeleted {
+
+        /**
+         * Purpose:
+         * The delete rules never block the deletion of an organization, and its commands go with it.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("Deleting the organization deletes its commands")
+        void organizationDeleted_deletesCommands() {
+            // Arrange: the Mac has a command.
+            deviceCommandRepository.saveAndFlush(aCommand(organization, device, enrollment));
+
+            // Act: the organization is deleted.
+            jdbcTemplate.update("DELETE FROM shrine.organizations WHERE id = ?", organization.getId());
+
+            // Assert: no command of it is left.
+            assertEquals(0L, count("SELECT count(*) FROM shrine.device_commands WHERE organization_id = ?",
+                    organization.getId()));
+        }
+    }
+}
