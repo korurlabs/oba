@@ -92,8 +92,10 @@ public class ChatVoiceServiceImpl implements ChatVoiceService {
     public void receiveWebhook(LiveKitWebhookEvent event) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_VOICE_EVENT_RECEIVING,
                 event.id(), event.event());
+        // A join counts from the moment LiveKit reports, or from now when it reports none
+        Instant joinedAt = selectJoinTime(event.participant());
         // Joins and leaves change who is in a channel, a finished room has nobody left, and nothing else matters
-        applyEvent(event);
+        applyEvent(event, joinedAt);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_VOICE_EVENT_APPLIED,
                 event.id(), event.event());
     }
@@ -141,7 +143,7 @@ public class ChatVoiceServiceImpl implements ChatVoiceService {
      * Hands each event about who is connected to the step that records it. An event without its room or
      * participant tells nothing about a channel and is ignored, as is every other kind of event.
      */
-    private void applyEvent(LiveKitWebhookEvent event) {
+    private void applyEvent(LiveKitWebhookEvent event, Instant joinedAt) {
         // An event that names no room is about no channel
         if (event.event() == null || event.room() == null) {
             loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_VOICE_EVENT_IGNORED,
@@ -156,8 +158,7 @@ public class ChatVoiceServiceImpl implements ChatVoiceService {
             loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_VOICE_EVENT_IGNORED,
                     event.id(), event.event());
         } else if (LiveKitConstant.EVENT_PARTICIPANT_JOINED.equals(event.event())) {
-            recordJoined(event.room().name(), participant.sid(), participant.identity(),
-                    selectJoinTime(participant.joinedAt()));
+            recordJoined(event.room().name(), participant.sid(), participant.identity(), joinedAt);
         } else if (LiveKitConstant.EVENT_PARTICIPANT_LEFT.equals(event.event())
                 || LiveKitConstant.EVENT_PARTICIPANT_CONNECTION_ABORTED.equals(event.event())) {
             recordLeft(event.room().name(), participant.sid());
@@ -168,13 +169,14 @@ public class ChatVoiceServiceImpl implements ChatVoiceService {
     }
 
     /**
-     * The join time LiveKit reports in seconds; without one the join is taken as happening now.
+     * The join time LiveKit reports in seconds; without a participant or a reported time the join is taken as
+     * happening now.
      */
-    private Instant selectJoinTime(Long joinedAtSeconds) {
-        if (joinedAtSeconds == null || joinedAtSeconds <= 0) {
+    private Instant selectJoinTime(LiveKitWebhookEvent.Participant participant) {
+        if (participant == null || participant.joinedAt() == null || participant.joinedAt() <= 0) {
             return clock.instant();
         }
-        return Instant.ofEpochSecond(joinedAtSeconds);
+        return Instant.ofEpochSecond(participant.joinedAt());
     }
 
     /**
