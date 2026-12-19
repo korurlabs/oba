@@ -18,10 +18,12 @@ import com.korur.oba.apps.kazan.compliance.dto.request.CompliancePolicyCreateReq
 import com.korur.oba.apps.kazan.compliance.dto.request.CompliancePolicyUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.CompliancePolicyDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.CompliancePolicyListResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.CompliancePolicyOwnerResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.CompliancePolicy;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
 
 /**
  * Purpose:
@@ -35,7 +37,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-19
  */
 @DisplayName("Mapping compliance policies")
 class CompliancePolicyMapperUnitTest {
@@ -198,7 +200,7 @@ class CompliancePolicyMapperUnitTest {
 
         /**
          * Purpose:
-         * Checks that a row shows the key, the owner and the last editor.
+         * Checks that a row shows the key, the owner with their positions and the last editor.
          *
          * Bigger picture:
          * An auditor scans the register for who owns and who changed a policy.
@@ -206,22 +208,26 @@ class CompliancePolicyMapperUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-08
-         * @updated 2026-12-08
+         * @updated 2026-12-19
          */
         @Test
-        @DisplayName("A row shows the key, the owner and the name of the member who last saved the policy")
+        @DisplayName("A row shows the key, the owner with their positions and the name of the member who last saved "
+                + "the policy")
         void storedPolicy_showsItsKeyOwnerAndEditor() {
-            // Arrange: Grace last saved the policy KPOL-03.
+            // Arrange: Grace last saved the policy KPOL-03, owned by the CISO Ada.
             CompliancePolicy policy = aStoredPolicy();
             User grace = aNamedUser("Grace");
             policy.setUpdatedById(grace.getId());
+            CompliancePolicyOwnerResponse owner = new CompliancePolicyOwnerResponse(policy.getOwnerId(), "Ada", null);
 
             // Act: the row is built.
-            CompliancePolicyListResponse row = policyMapper.toListResponse(policy, grace);
+            CompliancePolicyListResponse row = policyMapper.toListResponse(policy, grace, owner,
+                    List.of(OrganizationMemberPosition.CISO));
 
-            // Assert: the row shows the key, the owner and Grace.
+            // Assert: the row shows the key, Ada as the CISO owner and Grace.
             assertThat(row.key()).isEqualTo("KPOL-03");
-            assertThat(row.ownerId()).isEqualTo(policy.getOwnerId());
+            assertThat(row.owner()).isEqualTo(owner);
+            assertThat(row.ownerPositions()).containsExactly(OrganizationMemberPosition.CISO);
             assertThat(row.updatedById()).isEqualTo(grace.getId());
             assertThat(row.updatedByFirstName()).isEqualTo("Grace");
         }
@@ -253,12 +259,14 @@ class CompliancePolicyMapperUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-08
-         * @updated 2026-12-08
+         * @updated 2026-12-19
          */
         @Test
-        @DisplayName("The detail shows the text, the controls and IDs in the caller's order, both users and the version")
+        @DisplayName("The detail shows the text, the controls and IDs in the caller's order, both users, the owner "
+                + "with their positions and the version")
         void policyWithControlsAndUsers_showsAllOfThemAndTheVersion() {
-            // Arrange: Ada created the policy, Grace last saved it, and it backs one passing control.
+            // Arrange: Ada created the policy, Grace last saved it, Ada owns it without a position, and it backs one
+            // passing control.
             CompliancePolicy policy = aStoredPolicy();
             User ada = aNamedUser("Ada");
             User grace = aNamedUser("Grace");
@@ -266,7 +274,8 @@ class CompliancePolicyMapperUnitTest {
                     .name("Information security policies").outcome(ComplianceControlOutcome.PASS).build();
 
             // Act: the detail is built.
-            CompliancePolicyDetailResponse detail = policyMapper.toDetailResponse(policy, ada, grace,
+            CompliancePolicyOwnerResponse owner = new CompliancePolicyOwnerResponse(policy.getOwnerId(), "Ada", null);
+            CompliancePolicyDetailResponse detail = policyMapper.toDetailResponse(policy, ada, grace, owner, List.of(),
                     List.of(control), List.of(control.getId()));
 
             // Assert: the text, the control, both users and version 4 are shown.
@@ -278,7 +287,83 @@ class CompliancePolicyMapperUnitTest {
             assertThat(detail.controlIds()).containsExactly(control.getId());
             assertThat(detail.createdByFirstName()).isEqualTo("Ada");
             assertThat(detail.updatedByFirstName()).isEqualTo("Grace");
+            assertThat(detail.owner()).isEqualTo(owner);
+            assertThat(detail.ownerPositions()).isEmpty();
             assertThat(detail.version()).isEqualTo(4);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Pins the owner of a policy as the register shows it.
+     *
+     * Bigger picture:
+     * The id is stored on the policy and the names come from the identity domain, so a policy whose owner left
+     * still names that owner by id.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     */
+    @Nested
+    @DisplayName("Describing the owner of a policy")
+    class ToOwnerResponse {
+
+        /**
+         * Purpose:
+         * Pins that a found owner is shown with the stored id and the user's names.
+         *
+         * Bigger picture:
+         * Both sources, the policy and the identity domain, must reach the response.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-19
+         * @updated 2026-12-19
+         */
+        @Test
+        @DisplayName("The owner is shown with the id stored on the policy and the names of the user behind it")
+        void foundOwner_isShownWithNames() {
+            // Arrange: Ada Lovelace owns the policy.
+            User ada = aNamedUser("Ada");
+            ada.getProfile().setLastName("Lovelace");
+
+            // Act: the owner is described.
+            CompliancePolicyOwnerResponse owner = policyMapper.toOwnerResponse(ada.getId(), ada);
+
+            // Assert: the id and both names are shown.
+            assertThat(owner.id()).isEqualTo(ada.getId());
+            assertThat(owner.firstName()).isEqualTo("Ada");
+            assertThat(owner.lastName()).isEqualTo("Lovelace");
+        }
+
+        /**
+         * Purpose:
+         * Pins that an owner whose user is gone keeps the stored id without names.
+         *
+         * Bigger picture:
+         * The id stays on the policy until an administrator names another owner, so the register still shows whom
+         * to replace.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-19
+         * @updated 2026-12-19
+         */
+        @Test
+        @DisplayName("An owner whose user is gone keeps the stored id and shows no name")
+        void missingOwnerUser_keepsTheIdWithoutNames() {
+            // Arrange: the owner's user no longer exists.
+            UUID ownerId = UUID.randomUUID();
+
+            // Act: the owner is described without a user.
+            CompliancePolicyOwnerResponse owner = policyMapper.toOwnerResponse(ownerId, null);
+
+            // Assert: the id stays and the names are empty.
+            assertThat(owner.id()).isEqualTo(ownerId);
+            assertThat(owner.firstName()).isNull();
+            assertThat(owner.lastName()).isNull();
         }
     }
 }

@@ -29,11 +29,12 @@ import com.korur.oba.dojo.dto.QuerySortRequest;
  * policies that back one control, are read through this list too. Sorting goes through
  * {@link QuerySortRequest}: sortBy takes key (sorted by number), title or updatedAt;
  * any other value, or none, sorts by number ascending, the order of the register.
+ * ownerId keeps the policies one member owns.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-19
  */
 @Getter
 @Setter
@@ -59,6 +60,11 @@ public class CompliancePolicyQueryRequest extends QuerySortRequest {
     @Schema(description = "Keep the policies linked to this control", nullable = true,
             example = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f")
     private UUID controlId;
+
+    // Keeps the policies one member owns, so an owner sees the policies they answer for; null means every owner.
+    @Schema(description = "Keep the policies owned by this member (user id)", nullable = true,
+            example = "0e1f2a3b-4c5d-4e6f-9a7b-8c9d0e1f2a3b")
+    private UUID ownerId;
 
     /**
      * Purpose:

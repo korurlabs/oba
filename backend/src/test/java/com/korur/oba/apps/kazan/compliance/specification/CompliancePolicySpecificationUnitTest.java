@@ -31,8 +31,8 @@ import com.korur.oba.apps.kazan.compliance.entity.CompliancePolicy;
 
 /**
  * Purpose:
- * Pins the policy list specification: every list is scoped to the organization, and the key filter compares the
- * stored, upper-case form of the key the client sent.
+ * Pins the policy list specification: every list is scoped to the organization, the key filter compares the
+ * stored, upper-case form of the key the client sent, and the owner filter compares the owner id.
  *
  * Bigger picture:
  * The register of one organization must never show another organization's policies, and a key typed in lower
@@ -42,7 +42,7 @@ import com.korur.oba.apps.kazan.compliance.entity.CompliancePolicy;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-19
  */
 class CompliancePolicySpecificationUnitTest {
 
@@ -123,6 +123,25 @@ class CompliancePolicySpecificationUnitTest {
             // Assert: the stored form of the key is compared, within the organization.
             verify(cb).equal(organizationPath, organizationId);
             verify(cb).equal(keyPath, "KPOL-07");
+        }
+
+        @Test
+        @DisplayName("An owner filter compares the owner id within the organization, so an owner lists only their policies")
+        @SuppressWarnings("unchecked")
+        void ownerFilter_comparesTheOwnerId() {
+            // Arrange: a request for the policies of one member.
+            UUID ownerId = UUID.randomUUID();
+            Path<Object> ownerPath = mock(Path.class);
+            when(root.get(CompliancePolicyConstant.FIELD_OWNER_ID)).thenReturn(ownerPath);
+            CompliancePolicyQueryRequest request = new CompliancePolicyQueryRequest();
+            request.setOwnerId(ownerId);
+
+            // Act: the specification is turned into a predicate.
+            CompliancePolicySpecification.filterBy(organizationId, request).toPredicate(root, query, cb);
+
+            // Assert: the owner id is compared, within the organization.
+            verify(cb).equal(organizationPath, organizationId);
+            verify(cb).equal(ownerPath, ownerId);
         }
     }
 }

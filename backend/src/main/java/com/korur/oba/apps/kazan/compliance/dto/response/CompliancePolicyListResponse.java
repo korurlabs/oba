@@ -7,9 +7,11 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
 
 /**
  * Purpose:
@@ -27,12 +29,14 @@ import java.util.UUID;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-19
  * @param id the policy ID
  * @param key the policy key, such as KPOL-07
  * @param number the number the key is built from
  * @param title the policy title
- * @param ownerId the user id of the member accountable for the policy
+ * @param owner the member accountable for the policy
+ * @param ownerPositions the positions the owner holds in the organization, in the order of the position list;
+ *        empty when none is set
  * @param updatedById the ID of the last editor, or null
  * @param updatedByFirstName the first name of the last editor, or null
  * @param updatedByLastName the last name of the last editor, or null
@@ -58,10 +62,14 @@ public record CompliancePolicyListResponse(
         @Schema(description = "Title", example = "Information security policy")
         String title,
 
-        // The user id of the member accountable for the policy; kept when that member left.
-        @Schema(description = "User id of the owner, a member of the organization",
-                example = "0e1f2a3b-4c5d-4e6f-9a7b-8c9d0e1f2a3b")
-        UUID ownerId,
+        // The member accountable for the policy; the id is kept when that member left, the names are then null.
+        @Schema(description = "Owner, a member of the organization")
+        CompliancePolicyOwnerResponse owner,
+
+        // The positions the owner holds in the organization, read from the owner's membership on every read.
+        @Schema(description = "Positions the owner holds in the organization, in the order of the position list; "
+                + "empty when none is set", nullable = false, example = "[\"CISO\"]")
+        List<OrganizationMemberPosition> ownerPositions,
 
         // The ID of the last editor, or null.
         @Schema(description = "User id of the member who last saved it", nullable = true,

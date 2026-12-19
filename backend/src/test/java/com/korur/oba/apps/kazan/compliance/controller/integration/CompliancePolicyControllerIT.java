@@ -26,7 +26,8 @@ import java.util.UUID;
  * Purpose:
  * Pins the policy endpoints against the migrated database: a member reads and an admin writes, a create takes the
  * next KPOL key, an edit overwrites the text and the control links, a delete hides the policy but never frees its
- * number, and the table checks refuse rows the application would never write.
+ * number, every read names the owner with the owner's positions, the list filters by owner, and the table checks
+ * refuse rows the application would never write.
  *
  * Bigger picture:
  * The policy register is what an organization shows an ISO/IEC 27001 auditor as its written policies (A.5.1), so
@@ -35,7 +36,7 @@ import java.util.UUID;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-19
  */
 class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
 
@@ -469,6 +470,96 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
 
             // Assert: the answer is 404 KAZ_NOT_030.
             edit.andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value("KAZ_NOT_030"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading the owner of a policy")
+    class Owner {
+
+        /**
+         * Purpose:
+         * Creates KPOL-01 and KPOL-02, owned by the admin, and KPOL-03, handed to the tenant's OWNER Ada, a CISO.
+         *
+         * Bigger picture:
+         * Two owners, one with a position and one without, cover the owner filter and the owner shown on a row and
+         * on the detail in one setup.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-19
+         * @updated 2026-12-19
+         * @param tenant the organization and its members
+         * @return the ID of KPOL-03
+         * @throws Exception if the request cannot be performed
+         */
+        private String seedTwoOwners(Tenant tenant) throws Exception {
+            createPolicy(tenant, "Access control");
+            createPolicy(tenant, "Backup");
+            String adasPolicy = createPolicy(tenant, "Access review");
+            jdbcTemplate.update("UPDATE shrine.users SET first_name = 'Ada', last_name = 'Lovelace' WHERE id = ?",
+                    tenant.owner().getUser().getId());
+            jdbcTemplate.update("INSERT INTO shrine.organization_member_positions (member_id, position) "
+                    + "VALUES (?, 'CISO'::shrine_organization_member_position_enum)", tenant.owner().getId());
+            jdbcTemplate.update("UPDATE kazan.compliance_policies SET owner_id = ? WHERE id = ?::uuid",
+                    tenant.owner().getUser().getId(), adasPolicy);
+            return adasPolicy;
+        }
+
+        @Test
+        @DisplayName("ownerId keeps the policies that member owns, alone and combined with search; an unknown member owns none")
+        void ownerIdFilter_keepsThePoliciesOfThatMember() throws Exception {
+            // Arrange: the admin owns KPOL-01 and KPOL-02, Ada owns KPOL-03.
+            Tenant tenant = newTenant();
+            seedTwoOwners(tenant);
+            String ada = tenant.owner().getUser().getId().toString();
+            String admin = tenant.admin().getUser().getId().toString();
+
+            // Act: a member filters the register by owner.
+            List<String> policiesOfAda = listedKeys(tenant, "?ownerId=" + ada);
+            List<String> policiesOfTheAdmin = listedKeys(tenant, "?ownerId=" + admin);
+            List<String> accessPoliciesOfTheAdmin = listedKeys(tenant, "?ownerId=" + admin + "&search=access");
+            List<String> policiesOfAnUnknownMember = listedKeys(tenant, "?ownerId=" + UUID.randomUUID());
+
+            // Assert
+            // Each owner sees only their own policies.
+            assertThat(policiesOfAda).containsExactly("KPOL-03");
+            assertThat(policiesOfTheAdmin).containsExactly("KPOL-01", "KPOL-02");
+            // The owner filter combines with the search: KPOL-03 matches "access" but belongs to Ada.
+            assertThat(accessPoliciesOfTheAdmin).containsExactly("KPOL-01");
+            // A member who owns nothing gets an empty list.
+            assertThat(policiesOfAnUnknownMember).isEmpty();
+        }
+
+        @Test
+        @DisplayName("Every row and the detail name the owner with the positions of the owner's membership")
+        void everyRowAndTheDetail_nameTheOwnerAndPositions() throws Exception {
+            // Arrange: the admin owns KPOL-01 and KPOL-02 and holds no position; Ada, the CISO, owns KPOL-03.
+            Tenant tenant = newTenant();
+            String adasPolicy = seedTwoOwners(tenant);
+            String ada = tenant.owner().getUser().getId().toString();
+            String admin = tenant.admin().getUser().getId().toString();
+
+            // Act and Assert
+            // The list names each row's owner and positions, and no longer carries a bare owner id.
+            mockMvc.perform(in(tenant, get(POLICIES), jwtOf(tenant.member().getUser()), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data[0].owner.id").value(admin))
+                    .andExpect(jsonPath("$.data[0].ownerPositions").isArray())
+                    .andExpect(jsonPath("$.data[0].ownerPositions").isEmpty())
+                    .andExpect(jsonPath("$.data[0].ownerId").doesNotExist())
+                    .andExpect(jsonPath("$.data[2].key").value("KPOL-03"))
+                    .andExpect(jsonPath("$.data[2].owner.id").value(ada))
+                    .andExpect(jsonPath("$.data[2].owner.firstName").value("Ada"))
+                    .andExpect(jsonPath("$.data[2].owner.lastName").value("Lovelace"))
+                    .andExpect(jsonPath("$.data[2].ownerPositions.length()").value(1))
+                    .andExpect(jsonPath("$.data[2].ownerPositions[0]").value("CISO"));
+            // The detail of KPOL-03 names the same owner and position.
+            mockMvc.perform(in(tenant, get(POLICIES + "/" + adasPolicy), jwtOf(tenant.member().getUser()), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.owner.id").value(ada))
+                    .andExpect(jsonPath("$.data.owner.firstName").value("Ada"))
+                    .andExpect(jsonPath("$.data.ownerPositions[0]").value("CISO"));
         }
     }
 
