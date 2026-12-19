@@ -134,10 +134,11 @@ describe("chatSystemText", () => {
 });
 
 describe("chatForwardTargets", () => {
-  it("lists the reader's conversations, then the channels the reader is in", () => {
+  it("lists the reader's conversations, then the text channels the reader is in", () => {
     const channels = [
-      { id: "general", name: "general", member: true },
-      { id: "secret", name: "secret", member: false },
+      { id: "general", name: "general", type: "TEXT", member: true },
+      { id: "secret", name: "secret", type: "TEXT", member: false },
+      { id: "lounge", name: "lounge", type: "VOICE", member: true },
     ] as ChatChannelResponse[];
     const targets = chatForwardTargets(channels, [conversation({ kind: "GROUP", id: "g" })], () => "Crew");
     expect(targets).toEqual([

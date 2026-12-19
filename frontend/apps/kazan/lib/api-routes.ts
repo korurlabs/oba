@@ -193,6 +193,8 @@ export const API_ROUTES = {
     threadMessages: (threadId: string) => `/kazan/chat/threads/${threadId}/messages`,
     threadMembership: (threadId: string) => `/kazan/chat/threads/${threadId}/membership`,
     threadStatus: (threadId: string) => `/kazan/chat/threads/${threadId}/status`,
+    voiceToken: (channelId: string) => `/kazan/chat/voice/channels/${channelId}/token`,
+    voiceParticipants: "/kazan/chat/voice/participants",
   },
   users: {
     list: "/users",

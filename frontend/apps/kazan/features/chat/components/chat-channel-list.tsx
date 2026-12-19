@@ -31,6 +31,7 @@ import {
   MoreHorizontal,
   Pencil,
   Plus,
+  Volume2,
 } from "lucide-react";
 import { useRouter } from "@oba/shared/libs/i18n/navigation";
 import { HoverPrefetchLink } from "@/components/layout/hover-prefetch-link";
@@ -50,12 +51,18 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import { VoiceParticipantList } from "@/features/voice/components/voice-participant-list";
 import { useChatChannelOrder } from "../hooks/use-chat-channel-order";
 import { useChatOpenChannelId } from "../hooks/use-chat-channels";
 import { useChatOrganizationId } from "../hooks/use-chat-messages";
 import { chatChannelUnreadById, useChatUnread } from "../hooks/use-mark-read";
 import { chatChannelPath } from "../lib/chat-route";
-import { CHAT_UNREAD_CAP, ChatChannelVisibility, type ChatChannelResponse } from "../schemas";
+import {
+  CHAT_UNREAD_CAP,
+  ChatChannelType,
+  ChatChannelVisibility,
+  type ChatChannelResponse,
+} from "../schemas";
 import { ChatChannelDialog, useCanManageChatChannels } from "./chat-channel-dialog";
 import { ChatChannelMembersDialog } from "./chat-channel-members-dialog";
 
@@ -76,7 +83,8 @@ function stopDragStart(event: ReactMouseEvent | ReactTouchEvent) {
  * a row (by mouse or touch anywhere on it) or use its menu (Move up, Move
  * down, also by keyboard) to move it among them. The channels of the other
  * purposes (daily updates, pull requests) have their own sidebar rows and are
- * not listed here. Each row shows its unread count. OWNER and ADMIN also see
+ * not listed here. Each row shows its unread count; a voice channel's row
+ * shows who is in it instead and opens nothing. OWNER and ADMIN also see
  * private channels they are not on; such a row opens the member list, where
  * they can add themselves, because its content stays hidden until then.
  *
@@ -285,7 +293,8 @@ function SortableChannelRow({
   const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: channel.id,
   });
-  const Icon = channel.visibility === ChatChannelVisibility.PRIVATE ? Lock : Hash;
+  const voice = channel.type === ChatChannelType.VOICE;
+  const Icon = voice ? Volume2 : channel.visibility === ChatChannelVisibility.PRIVATE ? Lock : Hash;
   const shownUnread = unread >= CHAT_UNREAD_CAP ? `${CHAT_UNREAD_CAP - 1}+` : String(unread);
   const unreadLabel =
     unread === 0
@@ -320,7 +329,7 @@ function SortableChannelRow({
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
-        "group/channel flex items-center select-none [-webkit-touch-callout:none]",
+        "group/channel flex flex-wrap items-center select-none [-webkit-touch-callout:none]",
         isDragging && "z-50 opacity-50"
       )}
       {...listeners}
@@ -338,7 +347,10 @@ function SortableChannelRow({
         isActive={active}
         className={cn("min-w-0 flex-1 pr-1", isDragging && "pointer-events-none")}
       >
-        {channel.member ? (
+        {channel.member && voice ? (
+          // A voice channel holds no messages to open.
+          <span>{content}</span>
+        ) : channel.member ? (
           // Not natively draggable: the browser's link drag would take over the row's drag.
           <HoverPrefetchLink
             href={chatChannelPath(channel)}
@@ -396,6 +408,9 @@ function SortableChannelRow({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+      {voice && channel.member && (
+        <VoiceParticipantList channelId={channel.id} channelName={channel.name} className="basis-full" />
+      )}
     </SidebarMenuSubItem>
   );
 }
