@@ -10,9 +10,19 @@ import {
 import { TicketFilterPanel } from "@/features/tickets/components/ticket-filter-panel";
 import { SenseySearchInput } from "@oba/shared/components/sensey-search-input";
 import { AddTicketButton } from "@/components/ui/add-ticket-button";
-import { DrillTypeFilterSelect } from "@/features/drills/components/drill-type-filter-select";
-import type { AllTicketsPageState } from "../hooks/use-all-tickets-page";
+import type { AllTicketsPageState, AllTicketsVariant } from "../hooks/use-all-tickets-page";
 import type { useBoardPreferences } from "@/hooks/use-board-preferences";
+
+/**
+ * The create button's text per page. The Drills and Incidents pages create
+ * only their own kind, so the button names it; the ticket list keeps the
+ * generic text.
+ */
+const CREATE_LABEL_KEY = {
+  tickets: null,
+  drills: "drills.create",
+  incidents: "incidentsPage.create",
+} as const satisfies Record<AllTicketsVariant, string | null>;
 
 interface AllTicketsToolbarProps {
   page: AllTicketsPageState;
@@ -45,13 +55,12 @@ export function AllTicketsToolbar({
     boardOptions,
     filterPanelOptions,
     variant,
-    drillType,
-    setDrillType,
     handleSearchChange: onSearchChange,
     openCreateTicketDialog,
   } = page;
 
   const t = useTranslations();
+  const createLabelKey = CREATE_LABEL_KEY[variant];
 
   return (
     <div className="border-border bg-card border-b px-4 py-2 lg:px-6">
@@ -63,9 +72,6 @@ export function AllTicketsToolbar({
           onSearchChange={onSearchChange}
           className="w-40 sm:w-56"
         />
-        {variant === "drills" && (
-          <DrillTypeFilterSelect value={drillType} onChange={(next) => void setDrillType(next)} />
-        )}
 
         {/* Spacer */}
         <div className="flex-1" />
@@ -107,7 +113,12 @@ export function AllTicketsToolbar({
             hasSavedPreferences={boardPrefs.hasSavedFilterSet}
             saveTooltip={t("preferences.saveFiltersTooltip")}
           />
-          <AddTicketButton onClick={() => openCreateTicketDialog()} />
+          {/* The search row's height, so the row reads as one line of controls. */}
+          <AddTicketButton
+            size="default"
+            label={createLabelKey ? t(createLabelKey) : undefined}
+            onClick={() => openCreateTicketDialog()}
+          />
         </div>
       </div>
     </div>

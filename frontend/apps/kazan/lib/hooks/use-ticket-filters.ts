@@ -17,6 +17,7 @@ export function countActiveTicketFilters(filters: TicketFilterParams): number {
   if ((filters.statuses ?? []).length > 0) count++;
   if ((filters.types ?? []).length > 0) count++;
   if ((filters.priorities ?? []).length > 0) count++;
+  if ((filters.drillTypes ?? []).length > 0) count++;
   if ((filters.assigneeIds ?? []).length > 0) count++;
   if ((filters.reviewerIds ?? []).length > 0) count++;
   if ((filters.createdByIds ?? []).length > 0) count++;
@@ -48,6 +49,7 @@ export function useTicketFilters() {
       statuses: null,
       types: null,
       priorities: null,
+      drillTypes: null,
       assigneeIds: null,
       reviewerIds: null,
       createdByIds: null,
@@ -83,6 +85,7 @@ const BASELINE_FILTER_KEYS = [
   "statuses",
   "types",
   "priorities",
+  "drillTypes",
   "assigneeIds",
   "reviewerIds",
   "createdByIds",
@@ -99,6 +102,7 @@ const ARRAY_FILTER_KEYS: ReadonlySet<BaselineFilterKey> = new Set<BaselineFilter
   "statuses",
   "types",
   "priorities",
+  "drillTypes",
   "assigneeIds",
   "reviewerIds",
   "createdByIds",

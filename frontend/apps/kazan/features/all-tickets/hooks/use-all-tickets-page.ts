@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useMemo, useCallback, useEffect } from "react";
-import { useQueryState } from "nuqs";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import type { ViewMode } from "@/components/layout/view-toggle";
 import { MissionRank, TicketStatus, TicketStatusSchema, TicketType, TicketPriority } from "@/types/enums";
@@ -24,16 +23,12 @@ import { useBoards, BOARD_TREE_PARAMS } from "@/features/boards/hooks/use-boards
 import { flattenBoardsForSelect } from "@/features/boards/hooks/use-board-select";
 import type {
   BoardFilterOption,
-  FilterCategory,
+  TicketFilterPanelProps,
 } from "@/features/tickets/components/ticket-filter-panel";
 import { useAllTickets } from "./use-all-tickets";
 import type { AllTicketListResponse } from "../schemas";
 import { CROSS_BOARD_TICKET_COLUMNS_HIDDEN_BY_DEFAULT } from "@/features/tickets/lib/ticket-columns";
-import {
-  DRILL_TYPE_PARAM,
-  drillTypeParser,
-  filterByDrillType,
-} from "@/features/drills/lib/drill-type-filter";
+import { filterByDrillType } from "@/features/drills/lib/drill-type-filter";
 
 // ── View Mode Persistence ──────────────────────────────────────────
 
@@ -47,7 +42,7 @@ const VIEW_MODE_KEY = "tickets-view-mode";
  * on the open ones, with no person filter, because an incident concerns
  * everyone on the board until someone picks it up; "drills" is the drill
  * register, every DRILL ticket, finished ones included, because the register
- * is the drills' history, and it can be narrowed to one drill type.
+ * is the drills' history, and it can be narrowed by drill type.
  */
 export type AllTicketsVariant = "tickets" | "incidents" | "drills";
 
@@ -134,7 +129,7 @@ export function useAllTicketsPage(variant: AllTicketsVariant = "tickets") {
   const {
     filters,
     setFilters,
-    clearFilters: clearTicketFilters,
+    clearFilters,
     resetToBaseline,
     hasChanges: hasFilterChanges,
     activeFilterCount: rawActiveFilterCount,
@@ -145,16 +140,13 @@ export function useAllTicketsPage(variant: AllTicketsVariant = "tickets") {
   // left in the URL is neither applied nor counted as an active filter.
   const pinnedTypeFilterCount = pinnedType && (filters.types ?? []).length > 0 ? 1 : 0;
 
-  // The Drills page narrows its register to one drill type, kept in the URL
-  // beside the ticket filters. Other pages neither apply nor count it.
-  const [urlDrillType, setDrillType] = useQueryState(DRILL_TYPE_PARAM, drillTypeParser);
-  const drillType = variant === "drills" ? urlDrillType : null;
-  const activeFilterCount = rawActiveFilterCount - pinnedTypeFilterCount + (drillType ? 1 : 0);
-
-  const clearFilters = useCallback(() => {
-    clearTicketFilters();
-    if (drillType) void setDrillType(null);
-  }, [clearTicketFilters, drillType, setDrillType]);
+  // Only the Drills page narrows by drill type, so a `drillTypes` value
+  // left in the URL elsewhere is neither applied nor counted.
+  const drillTypes = variant === "drills" ? filters.drillTypes : null;
+  const strayDrillTypeFilterCount =
+    variant !== "drills" && (filters.drillTypes ?? []).length > 0 ? 1 : 0;
+  const activeFilterCount =
+    rawActiveFilterCount - pinnedTypeFilterCount - strayDrillTypeFilterCount;
 
   // ── Board filter options ─────────────────────────────────────────
   // The sidebar's cached board tree (same query key, no extra request),
@@ -198,8 +190,8 @@ export function useAllTicketsPage(variant: AllTicketsVariant = "tickets") {
 
   const tickets = useMemo(
     (): AllTicketListResponse[] =>
-      filterByDrillType((ticketsResponse?.data ?? []) as AllTicketListResponse[], drillType),
-    [ticketsResponse?.data, drillType],
+      filterByDrillType((ticketsResponse?.data ?? []) as AllTicketListResponse[], drillTypes),
+    [ticketsResponse?.data, drillTypes]
   );
 
   // ── Mutations ────────────────────────────────────────────────────
@@ -320,13 +312,22 @@ export function useAllTicketsPage(variant: AllTicketsVariant = "tickets") {
 
   // Props for the filter panel: Incidents and Drills hide the type
   // they fix and offer the reporter, which only this cross-board list can
-  // filter by.
+  // filter by. Drills add their drill type; Incidents offer only the
+  // P1 to P3 scale incidents are ranked on.
   const filterPanelOptions = useMemo(
-    (): { hiddenCategories: FilterCategory[]; showReporter: boolean } =>
+    (): Pick<
+      TicketFilterPanelProps,
+      "hiddenCategories" | "showReporter" | "showDrillType" | "priorityScale"
+    > =>
       pinnedType
-        ? { hiddenCategories: ["type"], showReporter: true }
+        ? {
+            hiddenCategories: ["type"],
+            showReporter: true,
+            showDrillType: variant === "drills",
+            priorityScale: variant === "incidents" ? "incident" : "all",
+          }
         : { hiddenCategories: [], showReporter: false },
-    [pinnedType],
+    [pinnedType, variant]
   );
 
   return {
@@ -351,8 +352,6 @@ export function useAllTicketsPage(variant: AllTicketsVariant = "tickets") {
     activeFilterCount,
     boardOptions,
     filterPanelOptions,
-    drillType,
-    setDrillType,
 
     // Board preferences (column/filter persistence)
     boardPrefs,

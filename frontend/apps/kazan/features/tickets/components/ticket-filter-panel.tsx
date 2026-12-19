@@ -31,6 +31,7 @@ import {
   TicketTypeSchema,
   TicketPrioritySchema,
 } from "@/types/enums";
+import { TicketDrillTypeSchema, type TicketPriority } from "@/features/tickets/schemas";
 import { TicketStatusIcon } from "./ticket-status-icon";
 import { TicketTypeBadge } from "./ticket-type-badge";
 import { TicketPriorityIcon } from "./ticket-priority-icon";
@@ -90,12 +91,28 @@ export interface TicketFilterPanelProps {
    * ticket. Only the cross-board list endpoint filters by creator.
    */
   showReporter?: boolean;
+  /** Offers the Drill type category, which only the drill register applies. */
+  showDrillType?: boolean;
+  /**
+   * The priorities offered. A list of incidents alone offers only P1 to P3,
+   * the scale incidents are ranked on; a mixed list offers every priority.
+   */
+  priorityScale?: PriorityScale;
 }
+
+export type PriorityScale = "all" | "incident";
+
+/** The priorities each scale offers, in the order the panel lists them. */
+const PRIORITIES_BY_SCALE: Record<PriorityScale, readonly TicketPriority[]> = {
+  all: TicketPrioritySchema.options,
+  incident: ["P1", "P2", "P3"],
+};
 
 export type FilterCategory =
   | "board"
   | "status"
   | "type"
+  | "drillType"
   | "priority"
   | "assignee"
   | "reviewer"
@@ -107,6 +124,7 @@ export type FilterCategory =
 type ArrayFilterKey =
   | "statuses"
   | "types"
+  | "drillTypes"
   | "priorities"
   | "assigneeIds"
   | "reviewerIds"
@@ -214,12 +232,15 @@ export function TicketFilterPanelContent({
   saveTooltip,
   hiddenCategories = [],
   showReporter = false,
+  showDrillType = false,
+  priorityScale = "all",
   className,
 }: TicketFilterPanelContentProps) {
   const t = useTranslations("filters");
   const tCommon = useTranslations("common");
   const tStatus = useTranslations("ticket.status");
   const tTypes = useTranslations("ticket.types");
+  const tDrillTypes = useTranslations("ticket.drill.types");
   const tPriority = useTranslations("ticket.priority");
   const tProject = useTranslations("project");
   const locale = useLocale();
@@ -312,6 +333,7 @@ export function TicketFilterPanelContent({
     board: filters.boardIds?.length ?? 0,
     status: filters.statuses?.length ?? 0,
     type: filters.types?.length ?? 0,
+    drillType: filters.drillTypes?.length ?? 0,
     priority: filters.priorities?.length ?? 0,
     assignee: filters.assigneeIds?.length ?? 0,
     reviewer: filters.reviewerIds?.length ?? 0,
@@ -328,6 +350,7 @@ export function TicketFilterPanelContent({
       : []),
     { key: "status", label: t("status") },
     { key: "type", label: t("type") },
+    ...(showDrillType ? [{ key: "drillType" as FilterCategory, label: t("drillType") }] : []),
     { key: "priority", label: t("priority") },
     { key: "assignee", label: t("assignee") },
     { key: "reviewer", label: t("reviewer") },
@@ -450,7 +473,9 @@ export function TicketFilterPanelContent({
                   locale={locale}
                   tStatus={tStatus}
                   tTypes={tTypes}
+                  tDrillTypes={tDrillTypes}
                   tPriority={tPriority}
+                  priorities={PRIORITIES_BY_SCALE[priorityScale]}
                   tProject={tProject}
                   tCommon={tCommon}
                   tFilters={t}
@@ -464,6 +489,7 @@ export function TicketFilterPanelContent({
                 members={members}
                 projects={projects}
                 labels={labels}
+                priorities={PRIORITIES_BY_SCALE[priorityScale]}
                 optionSearch={optionSearch}
                 t={t}
               />
@@ -593,7 +619,9 @@ interface CategoryOptionsProps {
   locale: string;
   tStatus: ReturnType<typeof useTranslations>;
   tTypes: ReturnType<typeof useTranslations>;
+  tDrillTypes: ReturnType<typeof useTranslations>;
   tPriority: ReturnType<typeof useTranslations>;
+  priorities: readonly TicketPriority[];
   tProject: ReturnType<typeof useTranslations>;
   tCommon: ReturnType<typeof useTranslations>;
   tFilters: ReturnType<typeof useTranslations>;
@@ -612,7 +640,9 @@ function CategoryOptions({
   locale,
   tStatus,
   tTypes,
+  tDrillTypes,
   tPriority,
+  priorities,
   tProject,
   tCommon,
   tFilters,
@@ -686,10 +716,28 @@ function CategoryOptions({
         </div>
       );
 
+    case "drillType":
+      return (
+        <div className="space-y-1">
+          {TicketDrillTypeSchema.options.map((drillType) => (
+            <label
+              key={drillType}
+              className="hover:bg-muted/50 flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition-colors"
+            >
+              <Checkbox
+                checked={(filters.drillTypes ?? []).includes(drillType)}
+                onCheckedChange={() => toggleArrayFilter("drillTypes", drillType)}
+              />
+              <span>{tDrillTypes(drillType)}</span>
+            </label>
+          ))}
+        </div>
+      );
+
     case "priority":
       return (
         <div className="space-y-1">
-          {Object.values(TicketPrioritySchema.enum).map((priority) => (
+          {priorities.map((priority) => (
             <label
               key={priority}
               className="hover:bg-muted/50 flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition-colors"
@@ -945,6 +993,7 @@ interface OptionCountProps {
   members: { id: string; name: string; email: string }[];
   projects: { id: string; name: string; color: string }[];
   labels: LabelOption[];
+  priorities: readonly TicketPriority[];
   optionSearch: string;
   t: ReturnType<typeof useTranslations>;
 }
@@ -955,6 +1004,7 @@ function OptionCount({
   members,
   projects,
   labels,
+  priorities,
   optionSearch,
   t,
 }: OptionCountProps) {
@@ -974,8 +1024,12 @@ function OptionCount({
       total = Object.values(TicketTypeSchema.enum).length;
       visible = total;
       break;
+    case "drillType":
+      total = TicketDrillTypeSchema.options.length;
+      visible = total;
+      break;
     case "priority":
-      total = Object.values(TicketPrioritySchema.enum).length;
+      total = priorities.length;
       visible = total;
       break;
     case "assignee":
