@@ -38,6 +38,17 @@ const LocaleLink = forwardRef<HTMLAnchorElement, SkyLinkProps>(function LocaleLi
 });
 
 /**
+ * The office editor draws its own toolbars and scrolls its own document, so
+ * its page takes the whole area beside the menu, edge to edge.
+ */
+const FILL_PATH = /^\/documents\/[^/]+\/edit$/;
+
+/** Whether the page at this locale-stripped path fills the shell instead of the centred column. */
+export function fillsShell(pathname: string): boolean {
+  return FILL_PATH.test(pathname);
+}
+
+/**
  * Page frame of every signed-in Otak page: the shared sky shell with Otak's
  * sections in the floating menu, and the organization selector (offering
  * the organizations that grant Otak), the app switcher and the account menu
@@ -104,6 +115,7 @@ export function OtakAppShell({
         sections={sections}
         pathname={pathname}
         linkComponent={LocaleLink}
+        fill={fillsShell(pathname)}
       >
         <AccountSessionSync />
         <OrganizationGate>{children}</OrganizationGate>

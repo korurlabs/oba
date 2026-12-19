@@ -6,7 +6,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
@@ -44,7 +43,6 @@ import com.korur.oba.apps.otak.contact.entity.Contact;
 import com.korur.oba.apps.otak.campaign.service.CampaignQueryService;
 import com.korur.oba.apps.otak.contact.validator.ContactValidator;
 import com.korur.oba.apps.otak.exception.ExceptionDomainOtakError;
-import com.korur.oba.apps.otak.outreach.enums.OutreachPurpose;
 import com.korur.oba.apps.otak.mail.dto.request.MailRequest;
 import com.korur.oba.apps.otak.mail.service.MailQueryService;
 import com.korur.oba.apps.otak.mail.service.MailService;
@@ -60,6 +58,7 @@ import com.korur.oba.apps.otak.outreach.entity.Outreach;
 import com.korur.oba.apps.otak.outreach.enums.OutreachStatus;
 import com.korur.oba.apps.otak.outreach.enums.OutreachType;
 import com.korur.oba.apps.otak.outreach.helper.MailHtmlRenderer;
+import com.korur.oba.apps.otak.outreach.helper.OutreachMailComposer;
 import com.korur.oba.apps.otak.outreach.mapper.OutreachMapperImpl;
 import com.korur.oba.apps.otak.outreach.repository.OutreachRepository;
 import com.korur.oba.apps.otak.outreach.service.OutreachQueryService;
@@ -145,13 +144,16 @@ class OutreachServiceImplUnitTest {
 
     @BeforeEach
     void setUp() {
-        // The real validators and mapper run over the mocked collaborators; the transaction template is
-        // real over a mocked manager, so the claim and the failure marker run their callbacks.
-        service = new OutreachServiceImpl(outreachRepository, new OutreachMapperImpl(),
-                new OutreachValidator(outreachRepository, loggingService), outreachQueryService,
-                relationQueryService, contactValidator, campaignQueryService, mailService, mailQueryService,
-                documentTemplateService, documentTemplateQueryService, new MailHtmlRenderer(), attachmentQueryService,
-                mailSenderValidator, msGraphClient,
+        // The real validators, mapper and mail composer run over the mocked collaborators, so a send
+        // is checked down to the Graph message; the transaction template is real over a mocked
+        // manager, so the claim and the failure marker run their callbacks.
+        OutreachValidator outreachValidator = new OutreachValidator(outreachRepository, loggingService);
+        OutreachMailComposer outreachMailComposer = new OutreachMailComposer(mailQueryService,
+                documentTemplateQueryService, new MailHtmlRenderer(), attachmentQueryService, mailSenderValidator,
+                outreachValidator, loggingService);
+        service = new OutreachServiceImpl(outreachRepository, new OutreachMapperImpl(), outreachValidator,
+                outreachQueryService, relationQueryService, contactValidator, campaignQueryService, mailService,
+                documentTemplateService, outreachMailComposer, mailSenderValidator, msGraphClient,
                 new TransactionTemplate(transactionManager), Clock.fixed(NOW, ZoneOffset.UTC), loggingService);
         user = User.builder().build();
         user.setId(UUID.randomUUID());
@@ -181,7 +183,7 @@ class OutreachServiceImplUnitTest {
 
         private OutreachCreateRequest withMail(List<UUID> documentTemplateIds) {
             return new OutreachCreateRequest(relationId, contactId, "  Title  ", OutreachType.MAIL, null,
-                    new MailRequest("Subject", "Body", DocumentLanguage.NL), documentTemplateIds, null, null, null);
+                    new MailRequest("Subject", "Body", DocumentLanguage.NL), documentTemplateIds, null, null);
         }
 
         private void savesWithAnId() {
@@ -226,7 +228,7 @@ class OutreachServiceImplUnitTest {
             savesWithAnId();
             UUID mailTemplateId = UUID.randomUUID();
             OutreachCreateRequest request = new OutreachCreateRequest(relationId, contactId, "Title", OutreachType.MAIL,
-                    mailTemplateId, null, null, null, null, null);
+                    mailTemplateId, null, null, null, null);
             when(mailService.createFromTemplate(organizationId, relationId, mailTemplateId, null)).thenReturn(mail());
 
             // Act
@@ -264,7 +266,7 @@ class OutreachServiceImplUnitTest {
         void bothMailSources_throwsBeforeCreatingAnything() {
             // Arrange
             OutreachCreateRequest request = new OutreachCreateRequest(relationId, contactId, "Title", OutreachType.MAIL, UUID.randomUUID(),
-                    new MailRequest("S", "B", null), null, null, null, null);
+                    new MailRequest("S", "B", null), null, null, null);
 
             // Act and assert
             assertThatThrownBy(() -> service.create(organizationId, user, request))
@@ -291,7 +293,7 @@ class OutreachServiceImplUnitTest {
             savesWithAnId();
             UUID campaignId = UUID.randomUUID();
             OutreachCreateRequest request = new OutreachCreateRequest(relationId, contactId, "Title", OutreachType.CALL,
-                    null, null, null, campaignId, null, null);
+                    null, null, null, campaignId, null);
 
             // Act
             service.create(organizationId, user, request);
@@ -323,7 +325,7 @@ class OutreachServiceImplUnitTest {
             NotFoundException notFound = new NotFoundException(ExceptionDomainOtakError.NOT_CAMPAIGN_FOUND, Map.of());
             doThrow(notFound).when(campaignQueryService).ensureExists(organizationId, campaignId);
             OutreachCreateRequest request = new OutreachCreateRequest(relationId, contactId, "Title", OutreachType.MAIL,
-                    null, new MailRequest("S", "B", DocumentLanguage.NL), null, campaignId, null, null);
+                    null, new MailRequest("S", "B", DocumentLanguage.NL), null, campaignId, null);
 
             // Act and assert
             assertThatThrownBy(() -> service.create(organizationId, user, request)).isSameAs(notFound);
@@ -886,7 +888,7 @@ class OutreachServiceImplUnitTest {
             });
             when(outreachQueryService.get(organizationId, outreachId)).thenReturn(detail);
             OutreachCreateRequest request = new OutreachCreateRequest(relationId, contactId, " Call Jan ", type,
-                    null, null, null, null, null, null);
+                    null, null, null, null, null);
 
             // Act
             OutreachDetailResponse result = service.create(organizationId, user, request);
@@ -906,7 +908,7 @@ class OutreachServiceImplUnitTest {
         void create_channelWithMail_throwsBeforeCreatingAnything() {
             // Arrange
             OutreachCreateRequest request = new OutreachCreateRequest(relationId, contactId, "Title",
-                    OutreachType.WHATSAPP, null, new MailRequest("S", "B", DocumentLanguage.NL), null, null, null, null);
+                    OutreachType.WHATSAPP, null, new MailRequest("S", "B", DocumentLanguage.NL), null, null, null);
 
             // Act and assert
             assertThatThrownBy(() -> service.create(organizationId, user, request))
@@ -1045,31 +1047,6 @@ class OutreachServiceImplUnitTest {
             // Act and assert
             assertThatThrownBy(() -> service.complete(organizationId, outreachId))
                     .isInstanceOf(ConflictException.class);
-        }
-    }
-
-    @Nested
-    class CreatePurpose {
-
-        @ParameterizedTest
-        @CsvSource(value = {"null,REAL", "REAL,REAL", "TEST,TEST"}, nullValues = "null")
-        void create_requestPurpose_isStoredWithRealAsDefault(OutreachPurpose requested, OutreachPurpose stored) {
-            // Arrange
-            when(outreachRepository.saveAndFlush(any(Outreach.class))).thenAnswer(invocation -> {
-                Outreach saved = invocation.getArgument(0);
-                saved.setId(outreachId);
-                return saved;
-            });
-            when(outreachQueryService.get(organizationId, outreachId)).thenReturn(detail);
-
-            // Act
-            service.create(organizationId, user, new OutreachCreateRequest(relationId, contactId, "Title",
-                    OutreachType.WHATSAPP, null, null, null, null, null, requested));
-
-            // Assert
-            ArgumentCaptor<Outreach> captor = ArgumentCaptor.forClass(Outreach.class);
-            verify(outreachRepository).saveAndFlush(captor.capture());
-            assertThat(captor.getValue().getPurpose()).isEqualTo(stored);
         }
     }
 }

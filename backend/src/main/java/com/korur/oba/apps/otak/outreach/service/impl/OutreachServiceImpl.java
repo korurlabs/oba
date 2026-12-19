@@ -13,9 +13,7 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
@@ -25,18 +23,16 @@ import com.korur.oba.apps.otak.campaign.service.CampaignQueryService;
 import com.korur.oba.apps.otak.contact.entity.Contact;
 import com.korur.oba.apps.otak.contact.validator.ContactValidator;
 import com.korur.oba.apps.otak.mail.entity.Mail;
-import com.korur.oba.apps.otak.mail.service.MailQueryService;
 import com.korur.oba.apps.otak.mail.service.MailService;
 import com.korur.oba.apps.otak.mailsender.entity.MailSender;
 import com.korur.oba.apps.otak.mailsender.validator.MailSenderValidator;
-import com.korur.oba.apps.otak.outreach.constant.OutreachConstant;
-import com.korur.oba.apps.otak.outreach.dto.internal.RenderedMailBodyInternal;
+import com.korur.oba.apps.otak.outreach.dto.internal.ComposedOutreachMailInternal;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachCreateRequest;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachSendRequest;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachUpdateRequest;
 import com.korur.oba.apps.otak.outreach.dto.response.OutreachDetailResponse;
 import com.korur.oba.apps.otak.outreach.entity.Outreach;
-import com.korur.oba.apps.otak.outreach.helper.MailHtmlRenderer;
+import com.korur.oba.apps.otak.outreach.helper.OutreachMailComposer;
 import com.korur.oba.apps.otak.outreach.enums.OutreachStatus;
 import com.korur.oba.apps.otak.outreach.enums.OutreachType;
 import com.korur.oba.apps.otak.outreach.mapper.OutreachMapper;
@@ -46,18 +42,14 @@ import com.korur.oba.apps.otak.outreach.service.OutreachService;
 import com.korur.oba.apps.otak.outreach.validator.OutreachValidator;
 import com.korur.oba.apps.otak.relation.service.RelationQueryService;
 import com.korur.oba.connect.notification.client.MsGraphClient;
-import com.korur.oba.connect.notification.dto.AttachmentEmail;
 import com.korur.oba.connect.notification.exception.ExceptionDomainNotificationError;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.document.service.template.DocumentTemplateQueryService;
 import com.korur.oba.shrine.document.service.template.DocumentTemplateService;
 import com.korur.oba.shrine.identity.entity.User;
-import com.korur.oba.shrine.storage.dto.response.attachment.AttachmentContent;
 import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
-import com.korur.oba.shrine.storage.service.attachment.AttachmentQueryService;
 
 /**
  * Implements writes to an organization's outreaches: create, update, send, record as done
@@ -76,12 +68,11 @@ import com.korur.oba.shrine.storage.service.attachment.AttachmentQueryService;
  *
  * Channels: the {@link OutreachType} is fixed on create. Only a MAIL outreach has content:
  * its subject and body live in its own {@link Mail}, written through {@link MailService} and
- * read through {@link MailQueryService}; the files the mail carries are shrine attachments with
+ * read at send time by {@link OutreachMailComposer}; the files the mail carries are shrine attachments with
  * the mail as parent, uploaded and deleted through /storage/attachments, where storage checks
  * that the outreach is not SENT. A delete removes the mail and its attachments with the outreach. A WHATSAPP or
  * CALL outreach happens outside Oba: it has no mail, cannot be sent or carry attachments, and
- * is recorded as done by {@link #complete}, which calls nothing external. The Microsoft Graph message has the same simple name
- * as the mail entity, so it is written with its full package name here.
+ * is recorded as done by {@link #complete}, which calls nothing external.
  *
  * Status and row locks: an outreach is {@link OutreachStatus#DRAFT} until it is sent,
  * {@link OutreachStatus#SENT} from the moment a send claims it, and
@@ -93,7 +84,7 @@ import com.korur.oba.shrine.storage.service.attachment.AttachmentQueryService;
  *
  * Send: the one write that is not a single transaction, because it calls Microsoft Graph,
  * which cannot be rolled back, between its database writes. See {@link #send} for the
- * claim, the shared mailbox, the attachments read from blob storage and {@link #markFailed}.
+ * claim, the mail built by {@link OutreachMailComposer} and {@link #markFailed}.
  *
  * Called only by {@link com.korur.oba.apps.otak.outreach.controller.OutreachController}
  * through {@link OutreachService}. Every write that returns the outreach reads it back
@@ -157,33 +148,18 @@ public class OutreachServiceImpl implements OutreachService {
     private final MailService mailService;
 
     /**
-     * Reads the outreach's mail at send time.
-     */
-    private final MailQueryService mailQueryService;
-
-    /**
      * Copies the PDF of each document template of a new MAIL outreach onto its mail.
      */
     private final DocumentTemplateService documentTemplateService;
 
     /**
-     * Reads the checked HTML of the mail's signature template at send time.
+     * Builds the Graph message of the outreach's mail at send time and resolves what Graph
+     * sends from.
      */
-    private final DocumentTemplateQueryService documentTemplateQueryService;
+    private final OutreachMailComposer outreachMailComposer;
 
     /**
-     * Turns the plain-text body and the signature into the HTML body and its inline pictures.
-     */
-    private final MailHtmlRenderer mailHtmlRenderer;
-
-    /**
-     * Reads the bytes of the mail's attachments, in upload order, at send time.
-     */
-    private final AttachmentQueryService attachmentQueryService;
-
-    /**
-     * Resolves the mail sender within the organization and, for a shared mailbox, its
-     * Microsoft Graph object id at send time.
+     * Resolves the mail sender within the organization.
      */
     private final MailSenderValidator mailSenderValidator;
 
@@ -380,8 +356,9 @@ public class OutreachServiceImpl implements OutreachService {
      *    ({@link OutreachValidator#ensureHasContact}) that still belongs to the relation
      *    ({@link ContactValidator#ensureContactExists}) and has an address
      *    ({@link OutreachValidator#ensureContactAddress}), read now so a changed address is
-     *    used; and {@link #senderId} resolves what Graph sends from, which for a shared
-     *    mailbox is a Graph lookup. A failure here leaves the outreach as it was.
+     *    used; and {@link OutreachMailComposer#senderId} resolves what Graph sends from,
+     *    which for a shared mailbox is a Graph lookup. A failure here leaves the outreach as
+     *    it was.
      *
      * 2. The claim: {@link OutreachRepository#claimForSending} sets SENT, the sender, the
      *    address and the send time in one conditional update, in its own short transaction
@@ -393,15 +370,11 @@ public class OutreachServiceImpl implements OutreachService {
      *    attachment write on the mail (storage's WRITE check reads this row's status with a
      *    lock), so from here the mail and its attachments are frozen.
      *
-     * 3. Build and send, by the one call that holds the claim: the outreach's {@link Mail} and
-     *    its attachments are read only now, through {@link MailQueryService} and
-     *    {@link #mailAttachments}, so what goes out is exactly the content the claim froze. The
-     *    signature, when the mail has one, is read now through
-     *    {@link DocumentTemplateQueryService#getSignatureHtml}, so a corrected signature reaches
-     *    every mail sent after the correction. {@link MailHtmlRenderer#render} turns the
-     *    plain-text body and the signature into the HTML body and the signature's inline
-     *    pictures, which count in the size limit with the attachments, and the Graph message
-     *    goes to {@link MsGraphClient#sendEmail}. When building the mail
+     * 3. Build and send, by the one call that holds the claim: {@link OutreachMailComposer#compose}
+     *    reads the outreach's {@link Mail}, its signature and its attachments only now, so what
+     *    goes out is exactly the content the claim froze, and builds the Graph message with the
+     *    rendered body, the attachments and the signature's inline pictures within the size
+     *    limit; the message goes to {@link MsGraphClient#sendEmail}. When building the mail
      *    or the Graph call fails, {@link #markFailed} releases the claim by setting FAILED, so
      *    the outreach can be fixed and sent again.
      *
@@ -464,7 +437,7 @@ public class OutreachServiceImpl implements OutreachService {
         String sentTo = outreachValidator.ensureContactAddress(outreach, contact);
         // For a shared mailbox this calls Graph; done before the claim, so a lookup failure
         // leaves the outreach unchanged.
-        String sender = senderId(organizationId, mailSender);
+        String sender = outreachMailComposer.senderId(organizationId, mailSender);
 
         // Step 2: the claim, committed in its own transaction before Graph is called. Only a
         // DRAFT or FAILED row is updated, so of two concurrent sends exactly one gets a row.
@@ -475,16 +448,9 @@ public class OutreachServiceImpl implements OutreachService {
 
         // Step 3: build the mail from the content the claim froze. Edits are refused from
         // here on, so this is exactly what the contact receives.
-        com.korur.oba.connect.notification.dto.Mail message;
+        ComposedOutreachMailInternal composed;
         try {
-            Mail mail = mailQueryService.getEntity(organizationId, outreach.getMailId());
-            String signatureHtml = mail.getSignatureTemplateId() == null
-                    ? null
-                    : documentTemplateQueryService.getSignatureHtml(organizationId, mail.getSignatureTemplateId());
-            RenderedMailBodyInternal body = mailHtmlRenderer.render(mail.getBody(), signatureHtml);
-            List<AttachmentEmail> attachments = mailAttachments(outreach, mail, body.inlineImages());
-            message = new com.korur.oba.connect.notification.dto.Mail(sender, List.of(sentTo), mail.getSubject(),
-                    body.html(), attachments);
+            composed = outreachMailComposer.compose(outreach, sender, sentTo);
         } catch (RuntimeException e) {
             // Attachments over the limit, a signature that is no longer usable or a storage
             // failure: the claim is released and the caller gets the cause.
@@ -492,10 +458,10 @@ public class OutreachServiceImpl implements OutreachService {
             throw e;
         }
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, OUTREACH_SEND_CLAIMED, outreachId, organizationId,
-                mailSender.getId(), message.attachments().size());
+                mailSender.getId(), composed.message().attachments().size());
 
         try {
-            msGraphClient.sendEmail(message);
+            msGraphClient.sendEmail(composed.message());
         } catch (RuntimeException e) {
             // The cause is logged by markFailed; the caller gets a stable upstream code instead
             // of Graph's own error: a missing send permission, or else the generic failure.
@@ -674,83 +640,6 @@ public class OutreachServiceImpl implements OutreachService {
             loggingService.error(LOG_PREFIX, LogLayer.SERVICE, OUTREACH_MARK_FAILED_FAILED, markException,
                     outreachId, organizationId);
         }
-    }
-
-    /**
-     * Reads every attachment of the mail, in upload order, as a mail attachment with its own
-     * file name and content type, adds the signature's inline pictures after them, and checks
-     * that all of them fit in one Graph request.
-     *
-     * The bytes come from {@link AttachmentQueryService#getEntityAttachmentContents}, which
-     * reads the private blob of each attachment row with the mail as parent in the outreach's
-     * organization; it checks no access, which the send endpoint and the claim already settled. Graph takes a file
-     * attachment inline, as bytes inside the send request, so the total size is known only
-     * after every blob is read, and {@link OutreachValidator#ensureAttachmentsFit} runs last. The
-     * inline pictures travel in the same request, so their bytes count too.
-     *
-     * Called by {@link #send} after the claim, so every failure here leaves the outreach
-     * FAILED through {@link #markFailed}.
-     *
-     * @param outreach the claimed outreach
-     * @param mail     the outreach's mail
-     * @param inlineImages the signature's inline pictures, from {@link MailHtmlRenderer#render}
-     * @return the attachments, in upload order, followed by the inline pictures
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
-     *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#VAL_ATTACHMENTS_TOO_LARGE}
-     *         if the attachments and inline pictures together exceed
-     *         {@link OutreachConstant#ATTACHMENTS_MAX_BYTES}
-     * @throws com.korur.oba.dojo.exception.internal.infrastructure.IntegrationErrorException
-     *         {@link com.korur.oba.connect.azure.exception.ExceptionDomainAzureError#UPS_AZURE_BLOB_DOWNLOAD}
-     *         if an attachment cannot be read from blob storage
-     */
-    private List<AttachmentEmail> mailAttachments(Outreach outreach, Mail mail, List<AttachmentEmail> inlineImages) {
-        List<AttachmentEmail> attachments = new ArrayList<>();
-        long totalBytes = 0;
-        for (AttachmentContent content : attachmentQueryService.getEntityAttachmentContents(
-                outreach.getOrganizationId(), StorageEntityType.MAIL, mail.getId())) {
-            totalBytes += content.content().length;
-            attachments.add(new AttachmentEmail(content.fileName(), content.content(), content.contentType(), null));
-        }
-        for (AttachmentEmail inlineImage : inlineImages) {
-            totalBytes += inlineImage.content().length;
-            attachments.add(inlineImage);
-        }
-        // The size is known only after the download, so the Graph request limit is checked last.
-        outreachValidator.ensureAttachmentsFit(outreach, totalBytes);
-        return attachments;
-    }
-
-    /**
-     * Returns what Graph sends from: a personal mailbox by its stored address, a shared
-     * mailbox by its object id, looked up now, because its address may differ from its user
-     * principal name. The mail never goes out from the user who clicked send.
-     *
-     * A {@link com.korur.oba.apps.otak.mailsender.enums.EmailType#PERSONAL} sender returns its
-     * stored address, which Graph accepts as a user principal name. A
-     * {@link com.korur.oba.apps.otak.mailsender.enums.EmailType#SHARED} sender is looked up by
-     * {@link MailSenderValidator#ensureSharedMailboxInTenant} at send time, so a shared mailbox
-     * removed from the tenant since it was added fails here, before the claim.
-     *
-     * Called by {@link #send} before the claim, so a failure leaves the outreach unchanged.
-     *
-     * @param organizationId the organization that owns the sender, for the log line of a failed lookup
-     * @param mailSender     the mail sender chosen for the send
-     * @return the sender id that the Graph message carries to {@link MsGraphClient#sendEmail}
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
-     *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#VAL_SHARED_MAILBOX_NOT_FOUND}
-     *         if the shared mailbox is no longer in the tenant
-     * @throws BadGatewayException
-     *         {@link ExceptionDomainNotificationError#UPS_MS_GRAPH_MAILBOX_LOOKUP_FORBIDDEN} if Oba's
-     *         Graph app may not look up mailboxes, or
-     *         {@link ExceptionDomainNotificationError#UPS_MS_GRAPH_COMMUNICATION} if Microsoft
-     *         Graph cannot answer the lookup
-     */
-    private String senderId(UUID organizationId, MailSender mailSender) {
-        return switch (mailSender.getType()) {
-            case PERSONAL -> mailSender.getMailAddress();
-            case SHARED -> mailSenderValidator.ensureSharedMailboxInTenant(organizationId,
-                    mailSender.getMailAddress()).id();
-        };
     }
 
     /**

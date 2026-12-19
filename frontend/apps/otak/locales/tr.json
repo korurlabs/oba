@@ -737,6 +737,17 @@
         "notEmpty": "Bu klasörde hâlâ {folders, plural, =0 {klasör yok} other {# klasör}} ve {documents, plural, =0 {belge yok} other {# belge}} var. Önce bunları taşıyın veya silin.",
         "confirm": "Klasörü sil"
       }
+    },
+    "editor": {
+      "title": "Belgeyi düzenle",
+      "open": "Düzenleyicide aç",
+      "back": "Belgeye dön",
+      "loading": "Düzenleyici yükleniyor...",
+      "errorTitle": "Düzenleyici açılamadı",
+      "loadFailed": "Düzenleyici yüklenmedi. Tekrar denemek için sayfayı yenileyin; oturumunuzun süresi dolduysa önce giriş yapmanız istenir.",
+      "reload": "Sayfayı yenile",
+      "notEditable": "Düzenleyicide yalnızca en fazla 100 MB boyutundaki Word (.docx) ve Excel (.xlsx) dosyaları açılır.",
+      "notConfigured": "Düzenleyici henüz kullanılamıyor. Kurulması için bir yöneticiye başvurun."
     }
   },
   "documentTemplates": {

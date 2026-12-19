@@ -16,7 +16,7 @@ import com.korur.oba.apps.otak.mail.entity.Mail;
  * list: a mail is read through its outreach, or by id for the access check of its attachments.
  *
  * Used by {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachQueryServiceImpl#get} for
- * the detail response, by {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachServiceImpl#send}
+ * the detail response, by {@link com.korur.oba.apps.otak.outreach.helper.OutreachMailComposer#compose}
  * for the content that goes out, and by
  * {@link com.korur.oba.shrine.access.service.impl.ResourceAccessQueryServiceImpl} through
  * {@link #getEntityById}.

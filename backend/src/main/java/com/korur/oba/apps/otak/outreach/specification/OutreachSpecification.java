@@ -19,7 +19,6 @@ import com.korur.oba.apps.otak.contact.entity.Contact;
 import com.korur.oba.apps.otak.outreach.constant.OutreachConstant;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachQueryRequest;
 import com.korur.oba.apps.otak.outreach.entity.Outreach;
-import com.korur.oba.apps.otak.outreach.enums.OutreachPurpose;
 import com.korur.oba.apps.otak.outreach.enums.OutreachStatus;
 import com.korur.oba.apps.otak.outreach.enums.OutreachType;
 import com.korur.oba.apps.otak.relation.constant.RelationConstant;
@@ -114,20 +113,6 @@ public final class OutreachSpecification {
             return noOp();
         }
         return (root, query, cb) -> cb.equal(root.get(OutreachConstant.FIELD_STATUS), status);
-    }
-
-    /**
-     * Filters outreaches with one purpose, for example {@link OutreachPurpose#REAL} to leave
-     * the test mails out of the list. Returns no-op if purpose is null.
-     *
-     * @param purpose the purpose filter of the request, or null for every purpose
-     * @return a specification on the purpose, or {@link #noOp()}
-     */
-    private static Specification<Outreach> purposeSpecification(OutreachPurpose purpose) {
-        if (purpose == null) {
-            return noOp();
-        }
-        return (root, query, cb) -> cb.equal(root.get(OutreachConstant.FIELD_PURPOSE), purpose);
     }
 
     /**
@@ -245,7 +230,7 @@ public final class OutreachSpecification {
 
     /**
      * Builds the specification of the outreach list: one organization and the optional
-     * relation, status, purpose, campaign, channel, mail sender and search filters, joined with AND.
+     * relation, status, campaign, channel, mail sender and search filters, joined with AND.
      *
      * Called by {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachQueryServiceImpl#list}.
      *
@@ -257,7 +242,6 @@ public final class OutreachSpecification {
         return belongsToOrganization(organizationId)
                 .and(relationSpecification(request.getRelationId()))
                 .and(statusSpecification(request.getStatus()))
-                .and(purposeSpecification(request.getPurpose()))
                 .and(campaignSpecification(request.getCampaignId()))
                 .and(channelSpecification(request.getChannel()))
                 .and(mailSenderSpecification(request.getMailSenderId()))

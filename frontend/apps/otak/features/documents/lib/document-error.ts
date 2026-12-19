@@ -11,6 +11,8 @@ const ERROR_TEXT_KEYS: Partial<Record<string, string>> = {
   DOC_VAL_006: "errors.folderIntoOwnSubtree",
   DOC_VAL_001: "errors.fileNotHtmlOrPdf",
   DOC_VAL_002: "errors.templateOfOtherLegalEntity",
+  DOC_VAL_008: "editor.notEditable",
+  DOC_STA_005: "editor.notConfigured",
   LGE_NOT_001: "errors.legalEntityNotFound",
   OTK_NOT_001: "errors.relationNotFound",
   AZR_UPS_001: "errors.uploadFailed",
