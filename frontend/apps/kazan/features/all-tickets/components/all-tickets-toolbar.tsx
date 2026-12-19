@@ -113,9 +113,7 @@ export function AllTicketsToolbar({
             hasSavedPreferences={boardPrefs.hasSavedFilterSet}
             saveTooltip={t("preferences.saveFiltersTooltip")}
           />
-          {/* The search row's height, so the row reads as one line of controls. */}
           <AddTicketButton
-            size="default"
             label={createLabelKey ? t(createLabelKey) : undefined}
             onClick={() => openCreateTicketDialog()}
           />

@@ -64,7 +64,6 @@ export function AllTicketsView({ variant = "tickets" }: AllTicketsViewProps) {
                 description={t("drills.emptyDescription")}
                 action={
                   <AddTicketButton
-                    size="default"
                     label={t("drills.create")}
                     onClick={() => page.openCreateTicketDialog()}
                   />
@@ -76,7 +75,6 @@ export function AllTicketsView({ variant = "tickets" }: AllTicketsViewProps) {
                 description={t("incidentsPage.emptyDescription")}
                 action={
                   <AddTicketButton
-                    size="default"
                     label={t("incidentsPage.create")}
                     onClick={() => page.openCreateTicketDialog()}
                   />

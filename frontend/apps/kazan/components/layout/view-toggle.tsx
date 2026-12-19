@@ -46,7 +46,7 @@ export function ViewToggle<M extends AnyViewMode = ViewMode>({
   return (
     <div
       className={cn(
-        "border-border bg-card inline-flex h-8 items-center gap-0.5 border p-0.5",
+        "border-border bg-card inline-flex h-9 items-center gap-0.5 border p-0.5",
         className
       )}
       role="group"
@@ -61,7 +61,7 @@ export function ViewToggle<M extends AnyViewMode = ViewMode>({
             variant="ghost"
             onClick={isActive ? undefined : () => onViewChange(mode)}
             className={cn(
-              "h-6 min-w-0 gap-1.5 px-2 font-mono text-xs tracking-[0.08em] uppercase transition-colors",
+              "h-7 min-w-0 gap-1.5 px-2 font-mono text-xs tracking-[0.08em] uppercase transition-colors",
               isActive
                 ? "bg-primary/10 text-korur-blue-strong ring-primary/50 pointer-events-none ring-1 ring-inset"
                 : "text-muted-foreground hover:bg-primary/5 hover:text-foreground"

@@ -134,12 +134,7 @@ export function BacklogToolbar({
           title={t("backlog.title")}
           actions={
             <>
-              <Button
-                variant="outline"
-                size="sm"
-                className="border-border gap-1"
-                onClick={onShowAICreator}
-              >
+              <Button variant="outline" className="border-border gap-1.5" onClick={onShowAICreator}>
                 <Sparkles className="h-4 w-4" />
                 <span className="hidden lg:inline">AI</span>
               </Button>

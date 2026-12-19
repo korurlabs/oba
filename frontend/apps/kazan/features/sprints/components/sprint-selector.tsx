@@ -61,7 +61,7 @@ export function SprintSelector({
         */}
         <Button
           variant="ghost"
-          className="text-korur-blue-strong hover:bg-primary/5 h-8 max-w-[260px] gap-1.5 px-2 font-mono text-xs font-semibold tracking-[0.14em] uppercase"
+          className="text-korur-blue-strong hover:bg-primary/5 h-9 max-w-[260px] gap-1.5 px-2 font-mono text-xs font-semibold tracking-[0.14em] uppercase"
         >
           <span className="truncate">
             {currentSprint ? (

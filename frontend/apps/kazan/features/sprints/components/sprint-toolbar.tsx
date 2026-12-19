@@ -153,9 +153,8 @@ export function SprintToolbar({
               {/* Sprint lifecycle actions, next to the state they change */}
               {canManage && currentSprintStatus === SprintStatus.PLANNED && (
                 <Button
-                  size="sm"
                   variant="outline"
-                  className="border-border h-8 gap-2 px-3"
+                  className="border-border gap-2 px-3"
                   onClick={page.handleStartSprint}
                   disabled={page.isStartingSprintPending}
                 >
@@ -164,7 +163,6 @@ export function SprintToolbar({
               )}
               {canManage && currentSprintStatus === SprintStatus.ACTIVE && (
                 <Button
-                  size="sm"
                   variant="outline"
                   className="border-primary/50 text-korur-blue-strong"
                   onClick={() => page.setShowCompleteSprintDialog(true)}

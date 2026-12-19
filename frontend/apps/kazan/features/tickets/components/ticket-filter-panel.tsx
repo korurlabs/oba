@@ -572,7 +572,7 @@ export function TicketFilterPanel(props: TicketFilterPanelProps) {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className="border-border h-8 gap-2 px-3">
+        <Button variant="outline" className="border-border gap-2 px-3">
           <Filter className="h-4 w-4" />
           {props.activeCount > 0 && (
             <Badge
