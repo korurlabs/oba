@@ -110,7 +110,7 @@ export function PlaybookList() {
           </Button>
         )}
         {canWrite && (
-          <Button size="sm" className="ml-auto shrink-0" onClick={() => setIsDialogOpen(true)}>
+          <Button className="ml-auto shrink-0" onClick={() => setIsDialogOpen(true)}>
             <Plus className="h-4 w-4" />
             {t("add")}
           </Button>
