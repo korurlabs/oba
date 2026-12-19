@@ -10,6 +10,8 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasItem;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -28,7 +30,8 @@ import com.korur.oba.support.AbstractTenantIT;
  * Voice channels against the real schema and the whole request chain: that an admin creates one
  * with the stored type VOICE, that a request without a type still creates a text channel, that a
  * voice channel keeps the General purpose, that only admins and owners create one, and that a voice
- * channel takes no messages and lists none.
+ * channel takes no messages and lists none, and that deleting one removes its participant rows and
+ * no other channel's, with LiveKit not configured so no call leaves the process.
  */
 class ChatVoiceChannelIT extends AbstractTenantIT {
 
@@ -106,6 +109,39 @@ class ChatVoiceChannelIT extends AbstractTenantIT {
         mockMvc.perform(in(tenant, get("/kazan/chat/messages").param("channelId", channelId), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items", empty()));
+    }
+
+    @Test
+    @DisplayName("Deleting a voice channel removes its participant rows and keeps another channel's")
+    void deleteChannel_voiceChannelWithParticipants_removesOnlyItsRows() throws Exception {
+        // Arrange
+        String channelId = createChannel(admin, "{\"name\":\"Lounge\",\"visibility\":\"PUBLIC\","
+                + "\"purpose\":\"GENERAL\",\"type\":\"VOICE\"}");
+        String otherChannelId = createChannel(admin, "{\"name\":\"Other\",\"visibility\":\"PUBLIC\","
+                + "\"purpose\":\"GENERAL\",\"type\":\"VOICE\"}");
+        insertParticipant(channelId, tenant.member().getUser().getId(), "PA_a");
+        insertParticipant(channelId, tenant.admin().getUser().getId(), "PA_b");
+        insertParticipant(otherChannelId, tenant.member().getUser().getId(), "PA_c");
+
+        // Act
+        mockMvc.perform(in(tenant, delete("/kazan/chat/channels/" + channelId), admin, null))
+                .andExpect(status().isOk());
+
+        // Assert
+        assertThat(rows(channelId)).isZero();
+        assertThat(rows(otherChannelId)).isEqualTo(1);
+    }
+
+    private void insertParticipant(String channelId, UUID userId, String participantSid) {
+        jdbcTemplate.update("""
+                INSERT INTO kazan.chat_voice_participants
+                    (id, channel_id, organization_id, user_id, participant_sid, joined_at)
+                VALUES (gen_random_uuid(), ?::uuid, ?, ?, ?, now())
+                """, channelId, tenant.organization().getId(), userId, participantSid);
+    }
+
+    private long rows(String channelId) {
+        return count("SELECT count(*) FROM kazan.chat_voice_participants WHERE channel_id = ?::uuid", channelId);
     }
 
     private String createChannel(RequestPostProcessor caller, String body) throws Exception {

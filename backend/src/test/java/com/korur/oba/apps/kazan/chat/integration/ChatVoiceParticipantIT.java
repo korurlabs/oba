@@ -15,6 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 // 3. Java SDK
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
@@ -127,6 +128,58 @@ class ChatVoiceParticipantIT extends AbstractTenantIT {
         assertThat(removed).isEqualTo(2);
         assertThat(rows(channelId)).isZero();
         assertThat(rows(otherChannelId)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("Removing a user from a channel deletes only that user's row in that channel")
+    void deleteByChannelIdAndUserId_deletesOnlyThatUsersRowInThatChannel() throws Exception {
+        // Arrange
+        UUID otherChannelId = UUID.fromString(createVoiceChannel("Other"));
+        UUID adminId = tenant.admin().getUser().getId();
+        upsert(channelId, userId, "PA_a", Instant.now());
+        upsert(channelId, adminId, "PA_b", Instant.now());
+        upsert(otherChannelId, userId, "PA_c", Instant.now());
+
+        // Act
+        int removed = inTransaction(() -> repository.deleteByChannelIdAndUserId(channelId, userId));
+
+        // Assert
+        assertThat(removed).isEqualTo(1);
+        assertThat(rows(channelId)).isEqualTo(1);
+        assertThat(sidOf(channelId, adminId)).isEqualTo("PA_b");
+        assertThat(sidOf(otherChannelId, userId)).isEqualTo("PA_c");
+    }
+
+    @Test
+    @DisplayName("Removing a user with no row in the channel deletes nothing")
+    void deleteByChannelIdAndUserId_noRow_deletesNothing() throws Exception {
+        // Arrange
+        upsert(channelId, tenant.admin().getUser().getId(), "PA_b", Instant.now());
+
+        // Act
+        int removed = inTransaction(() -> repository.deleteByChannelIdAndUserId(channelId, userId));
+
+        // Assert
+        assertThat(removed).isZero();
+        assertThat(rows(channelId)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("The occupied channels are the ones with rows, each listed once")
+    void findOccupiedChannelIds_returnsOnlyChannelsWithRowsWithoutDuplicates() throws Exception {
+        // Arrange
+        UUID emptyChannelId = UUID.fromString(createVoiceChannel("Empty"));
+        UUID otherChannelId = UUID.fromString(createVoiceChannel("Other"));
+        upsert(channelId, userId, "PA_a", Instant.now());
+        upsert(channelId, tenant.admin().getUser().getId(), "PA_b", Instant.now());
+        upsert(otherChannelId, userId, "PA_c", Instant.now());
+
+        // Act
+        List<UUID> occupied = repository.findOccupiedChannelIds();
+
+        // Assert
+        assertThat(occupied).contains(channelId, otherChannelId).doesNotContain(emptyChannelId);
+        assertThat(occupied).doesNotHaveDuplicates();
     }
 
     private int upsert(UUID channel, UUID user, String sid, Instant joinedAt) {
