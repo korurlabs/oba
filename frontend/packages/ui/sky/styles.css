@@ -292,13 +292,14 @@
 
 /*
  * The panel container spans from the top bar to the foot of the window, less
- * a 12px inset that keeps the panel off the top bar and the window edges. The
+ * an inset (`--sky-sidebar-inset`) that keeps the panel off the top bar and
+ * the window edges. The
  * panel inside is as tall as its links. Two spacers share the free space of
  * that span 1 : 3, so a short menu sits in the upper part of the column, below
  * the top bar but not glued to it, as a menu is read from the top. The
  * spacers start at zero height and never shrink below it, so when the window
  * is too short for the panel they collapse, the panel shrinks to the span
- * with equal 12px gaps and its links scroll while the footer stays in view;
+ * with equal gaps and its links scroll while the footer stays in view;
  * a tall panel is never pushed past the foot of the window.
  */
 [data-slot="sidebar"][data-variant="floating"] > [data-slot="sidebar-container"] {
