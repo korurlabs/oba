@@ -100,8 +100,7 @@ export function ViewOptionsPopover({
       <PopoverTrigger asChild>
         <Button
           variant="outline"
-          size="sm"
-          className="border-border h-8 gap-2 px-3"
+          className="border-border gap-2 px-3"
           aria-label={t("views.options")}
         >
           <SlidersHorizontal className="h-4 w-4" />
