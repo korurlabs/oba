@@ -142,4 +142,52 @@ class LiveKitRoomClientUnitTest {
             liveKitServer.verify();
         }
     }
+
+    @Nested
+    @DisplayName("Disconnecting a participant from a room")
+    class RemoveParticipant {
+
+        @Test
+        @DisplayName("RemoveParticipant is called for the room and the identity, with a bearer token for the room")
+        void participant_isRemoved() {
+            // Arrange: LiveKit removes the participant.
+            liveKitServer.expect(requestTo(SERVICE_URL + "RemoveParticipant"))
+                    .andExpect(method(HttpMethod.POST))
+                    .andExpect(header("Authorization", Matchers.startsWith("Bearer ey")))
+                    .andExpect(content().json("{\"room\":\"" + ROOM + "\",\"identity\":\"user-1\"}"))
+                    .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+
+            // Act: remove the participant.
+            client.removeParticipant(ROOM, "user-1");
+
+            // Assert: LiveKit was asked.
+            liveKitServer.verify();
+        }
+
+        @Test
+        @DisplayName("A participant who already left is no failure")
+        void participantGone_isNoFailure() {
+            // Arrange: LiveKit does not know the participant.
+            liveKitServer.expect(requestTo(SERVICE_URL + "RemoveParticipant"))
+                    .andRespond(withStatus(HttpStatus.NOT_FOUND));
+
+            // Act: remove the participant.
+            client.removeParticipant(ROOM, "user-1");
+
+            // Assert: the call was made and nothing was thrown.
+            liveKitServer.verify();
+        }
+
+        @Test
+        @DisplayName("A failing media server is reported as unavailable")
+        void failingServer_isReportedAsUnavailable() {
+            // Arrange: LiveKit fails.
+            liveKitServer.expect(requestTo(SERVICE_URL + "RemoveParticipant"))
+                    .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
+
+            // Act and Assert: a 502 reaches the caller.
+            assertThatThrownBy(() -> client.removeParticipant(ROOM, "user-1"))
+                    .isInstanceOf(BadGatewayException.class);
+        }
+    }
 }

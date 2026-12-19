@@ -6,7 +6,7 @@ import java.util.List;
 
 /**
  * Settings of the LiveKit media server protocol: the property prefix, the token rules, the RoomService
- * methods Oba calls and the timeouts of those calls.
+ * methods Oba calls, the webhook events it reads and the timeouts of those calls.
  * Kept final with a private constructor to prevent instantiation or extension.
  */
 public final class LiveKitConstant {
@@ -40,6 +40,13 @@ public final class LiveKitConstant {
     // RoomService is a Twirp service: every method is a JSON POST to this path plus the method name.
     public static final String ROOM_SERVICE_PATH = "/twirp/livekit.RoomService/";
     public static final String METHOD_LIST_PARTICIPANTS = "ListParticipants";
+    public static final String METHOD_REMOVE_PARTICIPANT = "RemoveParticipant";
+
+    // The webhook events that change who is connected to a room.
+    public static final String EVENT_PARTICIPANT_JOINED = "participant_joined";
+    public static final String EVENT_PARTICIPANT_LEFT = "participant_left";
+    public static final String EVENT_PARTICIPANT_CONNECTION_ABORTED = "participant_connection_aborted";
+    public static final String EVENT_ROOM_FINISHED = "room_finished";
 
     public static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
     public static final Duration READ_TIMEOUT = Duration.ofSeconds(10);
