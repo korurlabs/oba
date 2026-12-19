@@ -48,3 +48,11 @@ func TestListOutreachTestSends(t *testing.T) {
 		t.Errorf("test sends = %+v", sends)
 	}
 }
+
+func TestDeleteOutreach(t *testing.T) {
+	srv, reqs := adminServer(t, http.StatusOK, `{"message":"Outreach deleted successfully"}`)
+	if err := NewWithToken(srv.URL, "org-1", "tok").DeleteOutreach("o 1"); err != nil {
+		t.Fatal(err)
+	}
+	onlyRequest(t, *reqs, recorded{"DELETE", "/otak/outreaches/o%201", "org-1", ""})
+}

@@ -461,6 +461,7 @@ oba otak outreach test <outreachId> --to me@example.com --sender sales@example.c
 oba otak outreach test-sends <outreachId>
 oba otak outreach send <outreachId> --sender sales@example.com
 oba otak outreach complete <outreachId>
+oba otak outreach delete <outreachId> <outreachId>
 oba otak outreach list --relation <relationId> --status draft
 oba otak outreach list --campaign <campaignId>
 oba otak outreach list --search demo
@@ -486,6 +487,11 @@ oba otak outreach list --search demo
 `outreach test-sends <outreachId>` sends `GET /otak/outreaches/{id}/test-sends` and prints `SENT AT  SENT TO  SENDER  SUBJECT  ATTACHMENTS  ID`, newest first, ATTACHMENTS being the number of attachments, or `No test sends.`. `--json` prints the API's array as sent, with each test's body and attachment names. Every member may list them; an unknown outreach answers `OTK_NOT_005` (exit 2).
 
 `outreach complete <outreachId>` records a DRAFT WHATSAPP or CALL as done with `POST /otak/outreaches/{id}/complete`: it becomes SENT, now, to the contact's phone, and the command prints `Recorded outreach <id> as done (<title>, <TYPE>, SENT to <phone>)`. The API refuses a MAIL with `OTK_VAL_014`, an outreach already done with `OTK_STA_011` and a contact without a phone with `OTK_VAL_015`.
+
+`outreach delete <outreachId>...` deletes outreaches for good, in any status, SENT included, with their test sends, their mail and its attachments. Each id is exact. It reads every outreach first (`GET /otak/outreaches/{id}`), so an unknown id exits 2 before any delete, and asks once `Delete <n> outreach(es) for good, with their test sends, mail and attachments?` with one line per outreach: `<id> (<title>, <STATUS>, <contact>, to <sentTo>)`. Without a terminal it needs `--yes`; a cancel prints `Cancelled.` and `--json` prints `null`. It then sends `DELETE /otak/outreaches/{id}` one at a time and prints `Deleted outreach <id> (<title>, <STATUS>, <contact>, to <sentTo>)` for each.
+
+- An empty id and an id given twice are refused before any call. The run stops at the first error with the API's exit code and `stopped at outreach <id> after <k> of <n> deleted: <error>`; the ones deleted before it stay deleted. `--json` prints the deleted outreaches as they were read, also when the run stops early.
+- Deleting needs the ADMIN role; a member gets 403 `ORG_SEC_003` (exit 3).
 
 `outreach list` prints `TITLE  TYPE  STATUS  CONTACT  SENT TO  SENT AT  SENDER  ID`, newest first, every page; `--relation`, `--status` (DRAFT, SENT, FAILED) and `--campaign` narrow it, and `--search <text>` finds outreaches by text, as the API's search does. SENT TO is the mail address of a MAIL and the phone of a WHATSAPP or CALL.
 
