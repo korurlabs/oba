@@ -2824,21 +2824,24 @@
       "deleteTitle": "{key} verwijderen?",
       "deleteConfirm": "{key} wordt met zijn koppelingen met maatregelen verwijderd en geldt niet meer. Het nummer wordt nooit opnieuw uitgegeven.",
       "dialogDescription": "Beleid geldt vanaf de dag dat het wordt toegevoegd.",
-      "ownedBy": "Eigenaar: {role}",
+      "ownedBy": "Eigenaar: {owner}",
       "columns": {
         "key": "Sleutel",
         "title": "Beleid",
         "owner": "Eigenaar",
+        "position": "Functie",
         "actions": "Acties"
       },
       "filter": {
         "search": "Beleid zoeken",
+        "owner": "Eigenaar",
         "clear": "Filters wissen"
       },
       "fields": {
         "title": "Titel",
-        "ownerRole": "Eigenaar",
-        "ownerRoleHint": "Een rol, geen persoon, zoals CISO.",
+        "owner": "Eigenaar",
+        "ownerHint": "Het lid dat verantwoordelijk is voor dit beleid. De functie staat in het register.",
+        "ownerPlaceholder": "Kies een lid",
         "body": "Tekst",
         "bodyHint": "Markdown. Opslaan vervangt de opgeslagen tekst.",
         "controls": "Maatregelen",
@@ -2852,7 +2855,7 @@
       },
       "errors": {
         "titleRequired": "Vul een titel in.",
-        "ownerRoleRequired": "Vul de eigenaarsrol in.",
+        "ownerRequired": "Kies de eigenaar.",
         "bodyRequired": "Vul de beleidstekst in.",
         "tooManyControls": "Er zijn te veel maatregelen gekoppeld.",
         "tooLong": "Deze tekst is te lang.",
@@ -2860,6 +2863,7 @@
         "invalid": "Sommige velden zijn niet geldig. Controleer ze en probeer het opnieuw.",
         "notFound": "Dit beleid bestaat niet meer.",
         "controlNotFound": "Een gekoppelde maatregel bestaat niet meer.",
+        "ownerNotMember": "De eigenaar moet een persoon zijn die actief lid is van deze organisatie.",
         "stale": "Dit beleid is door iemand anders gewijzigd. De nieuwste versie is geladen; breng je wijziging opnieuw aan."
       },
       "toast": {

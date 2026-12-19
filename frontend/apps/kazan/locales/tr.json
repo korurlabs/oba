@@ -2824,21 +2824,24 @@
       "deleteTitle": "{key} silinsin mi?",
       "deleteConfirm": "{key} kontrol bağlantılarıyla birlikte silinir ve artık geçerli olmaz. Numarası bir daha verilmez.",
       "dialogDescription": "Bir politika eklendiği gün yürürlüğe girer.",
-      "ownedBy": "Sahibi: {role}",
+      "ownedBy": "Sahibi: {owner}",
       "columns": {
         "key": "Anahtar",
         "title": "Politika",
         "owner": "Sahip",
+        "position": "Pozisyon",
         "actions": "İşlemler"
       },
       "filter": {
         "search": "Politika ara",
+        "owner": "Sahip",
         "clear": "Filtreleri temizle"
       },
       "fields": {
         "title": "Başlık",
-        "ownerRole": "Sahip",
-        "ownerRoleHint": "Bir kişi değil, bir rol; örneğin CISO.",
+        "owner": "Sahip",
+        "ownerHint": "Bu politikadan sorumlu üye. Pozisyonu kayıtta gösterilir.",
+        "ownerPlaceholder": "Bir üye seçin",
         "body": "Metin",
         "bodyHint": "Markdown. Kaydetmek kayıtlı metnin yerine geçer.",
         "controls": "Kontroller",
@@ -2852,7 +2855,7 @@
       },
       "errors": {
         "titleRequired": "Bir başlık girin.",
-        "ownerRoleRequired": "Sahip rolünü girin.",
+        "ownerRequired": "Sahibi seçin.",
         "bodyRequired": "Politika metnini girin.",
         "tooManyControls": "Çok fazla kontrol bağlı.",
         "tooLong": "Bu metin çok uzun.",
@@ -2860,6 +2863,7 @@
         "invalid": "Bazı alanlar geçerli değil. Kontrol edip yeniden deneyin.",
         "notFound": "Bu politika artık yok.",
         "controlNotFound": "Bağlı bir kontrol artık yok.",
+        "ownerNotMember": "Sahip bu kuruluşun aktif üyesi olan bir kişi olmalıdır.",
         "stale": "Bu politika başka biri tarafından değiştirildi. En son sürüm yüklendi; değişikliğinizi yeniden yapın."
       },
       "toast": {

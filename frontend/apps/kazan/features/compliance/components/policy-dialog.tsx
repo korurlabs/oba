@@ -21,6 +21,7 @@ import {
 } from "@oba/shared/features/form";
 import { useControls } from "../hooks/use-controls";
 import { useCreatePolicy, usePolicyDetail, useUpdatePolicy } from "../hooks/use-policies";
+import { policyErrorKey } from "../lib/register-errors";
 import {
   policyFormDefaults,
   policyFormToRequest,
@@ -28,7 +29,6 @@ import {
 } from "../lib/register-forms";
 import {
   POLICY_BODY_MAX_LENGTH,
-  POLICY_OWNER_ROLE_MAX_LENGTH,
   POLICY_TITLE_MAX_LENGTH,
   createPolicyFormSchema,
   type PolicyDetailResponse,
@@ -36,6 +36,7 @@ import {
   type PolicyFormValues,
   type PolicyListResponse,
 } from "../schemas";
+import { OwnerField } from "./owner-field";
 import { PickerLoadError } from "./picker-load-error";
 import { RegisterDetailLoader } from "./register-detail-loader";
 
@@ -86,14 +87,20 @@ function PolicyForm({ policy, createPolicy, updatePolicy, onClose }: PolicyFormP
 
   // A failed request is surfaced by the mutation's toast; the dialog then
   // stays open with the entered values, except after a stale save, which
-  // refills it with the latest copy.
+  // refills it with the latest copy. An owner who is no longer an active
+  // member is also marked on the owner field, where the reader picks another.
+  const onError = (error: Error) => {
+    if (policyErrorKey(error) === "ownerNotMember") {
+      form.setError("ownerId", { message: tPolicies("errors.ownerNotMember") });
+    }
+  };
   const onSubmit = (values: PolicyFormValues) => {
     if (policy) {
       const data = policyFormToUpdateRequest(values, policy.version);
-      updatePolicy.mutate({ policyId: policy.id, data }, { onSuccess: onClose });
+      updatePolicy.mutate({ policyId: policy.id, data }, { onSuccess: onClose, onError });
       return;
     }
-    createPolicy.mutate(policyFormToRequest(values), { onSuccess: onClose });
+    createPolicy.mutate(policyFormToRequest(values), { onSuccess: onClose, onError });
   };
 
   return (
@@ -117,14 +124,12 @@ function PolicyForm({ policy, createPolicy, updatePolicy, onClose }: PolicyFormP
             disabled={isPending}
           />
 
-          <TextField
-            name="ownerRole"
-            label={tPolicies("fields.ownerRole")}
-            description={tPolicies("fields.ownerRoleHint")}
-            control={form.control}
+          <OwnerField
+            savedOwner={policy?.owner}
+            label={tPolicies("fields.owner")}
+            placeholder={tPolicies("fields.ownerPlaceholder")}
+            description={tPolicies("fields.ownerHint")}
             required
-            autoComplete="off"
-            maxLength={POLICY_OWNER_ROLE_MAX_LENGTH}
             disabled={isPending}
           />
 
@@ -175,7 +180,7 @@ function PolicyForm({ policy, createPolicy, updatePolicy, onClose }: PolicyFormP
 }
 
 /**
- * Adds or edits a policy: its title, the role that owns it, its Markdown
+ * Adds or edits a policy: its title, the member who owns it, its Markdown
  * text and the controls it covers. An edit reads the policy by id first,
  * since only the detail carries the text and the version.
  */

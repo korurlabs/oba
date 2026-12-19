@@ -2,9 +2,9 @@ import { describe, expect, test } from "bun:test";
 import en from "@/locales/en.json";
 import {
   POLICY_BODY_MAX_LENGTH,
-  POLICY_OWNER_ROLE_MAX_LENGTH,
   POLICY_TITLE_MAX_LENGTH,
   createPolicyFormSchema,
+  policyCreateRequestSchema,
   type PolicyFormInput,
 } from ".";
 import {
@@ -15,6 +15,7 @@ import {
 import { makePolicyDetail } from "../testing/make-policy";
 
 const errors = en.compliance.policies.errors;
+const OWNER_ID = "0b6d2f4e-1c3a-4e5b-8f9a-1d2c3b4a5e6f";
 
 // The translator is the real `compliance` message tree, read by dotted key.
 function t(key: string): string {
@@ -27,7 +28,7 @@ const schema = createPolicyFormSchema(t);
 function valid(overrides: Partial<PolicyFormInput> = {}): PolicyFormInput {
   return {
     title: "Access control policy",
-    ownerRole: "CISO",
+    ownerId: OWNER_ID,
     body: "# Access",
     controlIds: [],
     ...overrides,
@@ -46,10 +47,10 @@ describe("policy form validation", () => {
     expect(schema.safeParse(valid()).success).toBe(true);
   });
 
-  test("a new policy starts with the CISO as owner", () => {
+  test("a new policy starts without an owner", () => {
     expect(policyFormDefaults()).toEqual({
       title: "",
-      ownerRole: "CISO",
+      ownerId: "",
       body: "",
       controlIds: [],
     });
@@ -67,14 +68,8 @@ describe("policy form validation", () => {
     ]);
   });
 
-  test("the owner role is required and bounded", () => {
-    expect(messages(valid({ ownerRole: " " }), "ownerRole")).toContain(errors.ownerRoleRequired);
-    expect(
-      messages(valid({ ownerRole: "a".repeat(POLICY_OWNER_ROLE_MAX_LENGTH) }), "ownerRole")
-    ).toEqual([]);
-    expect(
-      messages(valid({ ownerRole: "a".repeat(POLICY_OWNER_ROLE_MAX_LENGTH + 1) }), "ownerRole")
-    ).toEqual([errors.tooLong]);
+  test("the owner is required", () => {
+    expect(messages(valid({ ownerId: "" }), "ownerId")).toEqual([errors.ownerRequired]);
   });
 
   test("the body is required, also when it is only whitespace", () => {
@@ -96,9 +91,10 @@ describe("policy form validation", () => {
 });
 
 describe("policy form requests", () => {
-  test("an edit starts from the loaded policy", () => {
-    const defaults = policyFormDefaults(makePolicyDetail({ ownerRole: "CTO" }));
-    expect(defaults.ownerRole).toBe("CTO");
+  test("an edit starts from the loaded policy, its saved owner included", () => {
+    const owner = { id: "u-gone", firstName: null, lastName: null };
+    const defaults = policyFormDefaults(makePolicyDetail({ owner }));
+    expect(defaults.ownerId).toBe("u-gone");
     expect(defaults.controlIds).toEqual(["c-1"]);
     expect(defaults.body).toBe("# Access\n\n- Use MFA");
   });
@@ -107,10 +103,19 @@ describe("policy form requests", () => {
     const parsed = schema.parse(valid({ controlIds: ["c-1"] }));
     expect(policyFormToRequest(parsed)).toEqual({
       title: "Access control policy",
-      ownerRole: "CISO",
+      ownerId: OWNER_ID,
       body: "# Access",
       controlIds: ["c-1"],
     });
-    expect(policyFormToUpdateRequest(parsed, 4).version).toBe(4);
+    expect(policyFormToUpdateRequest(parsed, 4)).toMatchObject({ ownerId: OWNER_ID, version: 4 });
+  });
+
+  test("the body names the owner by user id, which the request requires", () => {
+    const request = policyFormToRequest(schema.parse(valid()));
+    expect(Object.keys(request)).not.toContain("ownerRole");
+    expect(policyCreateRequestSchema.safeParse(request).success).toBe(true);
+    expect(policyCreateRequestSchema.safeParse({ ...request, ownerId: "CISO" }).success).toBe(
+      false
+    );
   });
 });

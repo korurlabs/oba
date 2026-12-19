@@ -196,6 +196,18 @@ describe("toPolicyListParams", () => {
       toPolicyListParams(loadPolicyFilterParams("?search=%20access%20&sortBy=status"))
     ).toEqual({ search: "access", sortBy: "key", sortDirection: "asc" });
   });
+
+  test("sends the owner filter as ownerId and drops a role name or other non-UUID", () => {
+    expect(toPolicyListParams(loadPolicyFilterParams(`?owner=${SEEDED_ID}`))).toEqual({
+      ownerId: SEEDED_ID,
+      sortBy: "key",
+      sortDirection: "asc",
+    });
+    expect(toPolicyListParams(loadPolicyFilterParams("?owner=CISO"))).toEqual({
+      sortBy: "key",
+      sortDirection: "asc",
+    });
+  });
 });
 
 describe("risk approval filter", () => {

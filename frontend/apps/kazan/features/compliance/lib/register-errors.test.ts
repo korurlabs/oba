@@ -3,11 +3,17 @@ import { ApiError } from "@oba/shared/api/axios";
 import en from "@/locales/en.json";
 import nl from "@/locales/nl.json";
 import tr from "@/locales/tr.json";
-import { ASSET_ERROR_CODES, EVIDENCE_ERROR_CODES, RISK_ERROR_CODES } from "../schemas";
+import {
+  ASSET_ERROR_CODES,
+  EVIDENCE_ERROR_CODES,
+  POLICY_ERROR_CODES,
+  RISK_ERROR_CODES,
+} from "../schemas";
 import {
   assetDeleteRiskKeys,
   assetErrorKey,
   evidenceErrorKey,
+  policyErrorKey,
   riskErrorKey,
 } from "./register-errors";
 
@@ -79,6 +85,10 @@ describe("asset and evidence error keys", () => {
       "supplierNotSupplier"
     );
   });
+
+  test("a policy owner who is no active member is refused in the app's words", () => {
+    expect(policyErrorKey(new ApiError("refused", { code: "KAZ_VAL_111" }))).toBe("ownerNotMember");
+  });
 });
 
 describe("assetDeleteRiskKeys", () => {
@@ -115,6 +125,7 @@ describe("error messages", () => {
       ["assets", ASSET_ERROR_CODES],
       ["risks", RISK_ERROR_CODES],
       ["evidence", EVIDENCE_ERROR_CODES],
+      ["policies", POLICY_ERROR_CODES],
     ] as const;
     for (const messages of [en, tr, nl]) {
       for (const [namespace, codes] of sets) {
