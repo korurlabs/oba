@@ -343,4 +343,9 @@ public final class ChatExceptionLogConstant {
      * Log message for when one voice channel could not be reconciled against LiveKit.
      */
     public static final String CHAT_VOICE_RECONCILE_FAILED = "Chat voice reconciliation failed: channelId={}";
+
+    /**
+     * Logged when the reconciliation round cannot list LiveKit's open rooms; no channel is checked that round.
+     */
+    public static final String CHAT_VOICE_ROOMS_LIST_FAILED = "Chat voice reconciliation could not list the LiveKit rooms";
 }

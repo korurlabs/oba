@@ -9,7 +9,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -48,7 +51,7 @@ class ChatVoiceReconcileSchedulerUnitTest {
     }
 
     @Nested
-    @DisplayName("Reconciling every occupied voice channel")
+    @DisplayName("Reconciling every occupied voice channel and every open room")
     class ReconcileChannels {
 
         @Test
@@ -66,6 +69,38 @@ class ChatVoiceReconcileSchedulerUnitTest {
 
             // Assert
             verify(chatVoiceService).reconcileChannel(healthy);
+        }
+
+        @Test
+        @DisplayName("A channel LiveKit holds an open room for is checked once, with or without participants")
+        void openRoom_isChecked() {
+            // Arrange: one channel is occupied and has a room; another has only an open room.
+            UUID occupied = UUID.randomUUID();
+            UUID roomOnly = UUID.randomUUID();
+            when(chatVoiceQueryService.listOccupiedChannelIds()).thenReturn(List.of(occupied));
+            when(chatVoiceService.listOpenRoomChannelIds()).thenReturn(List.of(occupied, roomOnly));
+
+            // Act
+            scheduler.reconcileChannels();
+
+            // Assert
+            verify(chatVoiceService, times(1)).reconcileChannel(occupied);
+            verify(chatVoiceService).reconcileChannel(roomOnly);
+        }
+
+        @Test
+        @DisplayName("When LiveKit cannot list its rooms the round checks no channel")
+        void roomsUnlisted_skipsTheRound() {
+            // Arrange
+            when(chatVoiceQueryService.listOccupiedChannelIds()).thenReturn(List.of(UUID.randomUUID()));
+            when(chatVoiceService.listOpenRoomChannelIds())
+                    .thenThrow(new BadGatewayException(ExceptionDomainLiveKitError.UPS_LIVEKIT_UNAVAILABLE));
+
+            // Act
+            scheduler.reconcileChannels();
+
+            // Assert
+            verify(chatVoiceService, never()).reconcileChannel(any());
         }
 
         @Test

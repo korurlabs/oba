@@ -147,6 +147,21 @@ class LiveKitTokenHelperUnitTest {
                     .containsEntry("roomCreate", true)
                     .doesNotContainKey("roomJoin");
         }
+
+        @Test
+        @DisplayName("A room list token may only list rooms: it names no room and manages none")
+        void roomListToken_onlyLists() throws Exception {
+            // Act
+            String token = helper.signRoomListToken();
+
+            // Assert
+            JWTClaimsSet claims = SignedJWT.parse(token).getJWTClaimsSet();
+            assertThat(claims.getSubject()).isNull();
+            assertThat(claims.getExpirationTime().toInstant()).isEqualTo(NOW.plus(Duration.ofMinutes(1)));
+            assertThat(claims.getJSONObjectClaim("video")).containsEntry("roomList", true)
+                    .doesNotContainKey("room")
+                    .doesNotContainKey("roomAdmin");
+        }
     }
 
     @Nested

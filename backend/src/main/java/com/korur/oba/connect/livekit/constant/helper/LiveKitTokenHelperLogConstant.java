@@ -13,6 +13,8 @@ public final class LiveKitTokenHelperLogConstant {
 
     public static final String SIGNING = "Signing a LiveKit token for room {}";
     public static final String SIGNED = "Signed a LiveKit token for room {} valid until {}";
+    public static final String SIGNING_ROOM_LIST = "Signing a LiveKit token to list the rooms";
+    public static final String SIGNED_ROOM_LIST = "Signed a LiveKit token to list the rooms valid until {}";
     public static final String NOT_CONFIGURED = "LiveKit token not signed: the integration is not configured";
     public static final String SIGNING_FAILED = "Signing a LiveKit token for room {} failed";
     public static final String VERIFYING_WEBHOOK = "Verifying a LiveKit webhook of {} bytes";

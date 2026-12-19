@@ -8,6 +8,8 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -23,12 +25,13 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 /**
  * Corrects, every minute, who Kazan shows in each voice channel against who LiveKit has connected, so a
  * participant whose leave webhook was lost, or everyone in a room LiveKit forgot on a restart, disappears from
- * the sidebar within two minutes. The same round disconnects whoever can no longer read their channel, so a
- * disconnect that failed when access ended heals itself.
+ * the sidebar within two minutes. The same round disconnects whoever can no longer read their channel, and
+ * closes a room whose channel was deleted, so a disconnect or close that failed when access ended heals itself.
  *
- * Only occupied channels are checked. A channel LiveKit cannot be asked about is logged as an error and keeps
- * its participants until the next round, so an outage never empties the sidebar; the other channels are
- * checked regardless. Every instance runs the round: removing a session that is already gone changes nothing.
+ * The channels checked are those Kazan shows someone in and those LiveKit holds an open room for. A channel
+ * LiveKit cannot be asked about is logged as an error and keeps its participants until the next round, so an
+ * outage never empties the sidebar; the other channels are checked regardless. Every instance runs the round:
+ * removing a session that is already gone changes nothing.
  */
 @Component
 @RequiredArgsConstructor
@@ -42,7 +45,7 @@ public class ChatVoiceReconcileScheduler {
     private final LoggingService loggingService;
 
     /**
-     * Reconciles every occupied voice channel.
+     * Reconciles every occupied voice channel and every channel with an open room.
      */
     @Scheduled(fixedDelayString = ChatConstant.VOICE_RECONCILE_INTERVAL,
             initialDelayString = ChatConstant.VOICE_RECONCILE_INITIAL_DELAY)
@@ -50,7 +53,9 @@ public class ChatVoiceReconcileScheduler {
         if (!liveKitProperties.isConfigured()) {
             return;
         }
-        for (UUID channelId : chatVoiceQueryService.listOccupiedChannelIds()) {
+        // The channels Kazan shows someone in, and those LiveKit has a room open for
+        Set<UUID> channelIds = findChannelsToCheck();
+        for (UUID channelId : channelIds) {
             try {
                 chatVoiceService.reconcileChannel(channelId);
             } catch (RuntimeException e) {
@@ -61,5 +66,23 @@ public class ChatVoiceReconcileScheduler {
                         e, channelId);
             }
         }
+    }
+
+    /**
+     * The occupied channels and those with an open room; none this round when LiveKit cannot list its rooms,
+     * since it could not be asked about any channel either.
+     */
+    private Set<UUID> findChannelsToCheck() {
+        Set<UUID> channelIds = new LinkedHashSet<>(chatVoiceQueryService.listOccupiedChannelIds());
+        try {
+            channelIds.addAll(chatVoiceService.listOpenRoomChannelIds());
+        } catch (RuntimeException e) {
+            // rule-10-no-op -- reason: logged as an error for the alerting on error logs; a scheduled job has no
+            // caller to rethrow to, and the next round asks again.
+            loggingService.error(LOG_PREFIX, LogLayer.SCHEDULER, ChatExceptionLogConstant.CHAT_VOICE_ROOMS_LIST_FAILED,
+                    e);
+            return new LinkedHashSet<>();
+        }
+        return channelIds;
     }
 }

@@ -10,11 +10,13 @@ import org.springframework.web.client.RestClientResponseException;
 // 3. Java SDK
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 // 4. Internal
 import com.korur.oba.connect.livekit.constant.LiveKitConstant;
 import com.korur.oba.connect.livekit.dto.LiveKitParticipant;
 import com.korur.oba.connect.livekit.dto.api.LiveKitApiListParticipantsResponse;
+import com.korur.oba.connect.livekit.dto.api.LiveKitApiListRoomsResponse;
 import com.korur.oba.connect.livekit.dto.api.LiveKitApiRoomParticipantRequest;
 import com.korur.oba.connect.livekit.dto.api.LiveKitApiRoomRequest;
 import com.korur.oba.connect.livekit.exception.ExceptionDomainLiveKitError;
@@ -28,12 +30,12 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import static com.korur.oba.connect.livekit.constant.client.LiveKitRoomClientLogConstant.*;
 
 /**
- * Calls LiveKit's RoomService inside the cluster: lists a room's participants, disconnects one, and closes a
- * room.
+ * Calls LiveKit's RoomService inside the cluster: lists the open rooms, lists a room's participants,
+ * disconnects one, and closes a room.
  * It knows nothing of channels or organizations.
  *
- * Each call carries its own short-lived token limited to the one room; only the close call's token
- * may close it.
+ * Each call carries its own short-lived token limited to the one room, or to listing the rooms when it
+ * concerns none; only the close call's token may close a room.
  * Without the integration no token can be signed, so nothing is called. A room LiveKit does not know is no
  * failure: nobody is in it. Any other failure is a 502 with the error logged.
  * Calls are not retried here: the callers repeat on their own schedule, and a caller that changes state on a
@@ -114,6 +116,24 @@ public class LiveKitRoomClient {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ROOM_DELETED, room);
     }
 
+    /**
+     * Lists the names of the open rooms.
+     *
+     * @return the room names; empty when no room is open
+     */
+    public List<String> listRooms() {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, LISTING_ROOMS);
+        // Sign the call with the right to list rooms only: it concerns no single room.
+        String token = tokenHelper.signRoomListToken();
+        // Ask LiveKit for every open room; the empty body filters none out.
+        LiveKitApiListRoomsResponse response = callRoomService(LiveKitConstant.METHOD_LIST_ROOMS, null, token,
+                Map.of(), LiveKitApiListRoomsResponse.class);
+        // Only the names say which channel a room belongs to.
+        List<String> roomNames = selectRoomNames(response);
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ROOMS_LISTED, roomNames.size());
+        return roomNames;
+    }
+
     private <T> T callRoomService(String method, String room, String token, Object request,
                                   Class<T> responseType) {
         try {
@@ -146,5 +166,16 @@ public class LiveKitRoomClient {
         }
         participants.addAll(response.participants());
         return participants;
+    }
+
+    private List<String> selectRoomNames(LiveKitApiListRoomsResponse response) {
+        List<String> roomNames = new ArrayList<>();
+        if (response == null || response.rooms() == null) {
+            return roomNames;
+        }
+        for (LiveKitApiListRoomsResponse.Room room : response.rooms()) {
+            roomNames.add(room.name());
+        }
+        return roomNames;
     }
 }
