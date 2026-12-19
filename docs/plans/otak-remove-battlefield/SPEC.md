@@ -2,9 +2,9 @@
 
 ## 1. Summary
 
-Feature `otak-remove-battlefield`. Roles: every Otak member (web app). The Battlefield (one page with every lead and customer grouped by stage, drag to move a lead) is removed from backend and frontend as bloat. Success: no code, route, translation or test refers to the Battlefield; `/`, `/battlefield` and `/board` land on `/relations`; compile, unit tests, typecheck, lint and frontend tests pass.
+Feature `otak-remove-battlefield`. Roles: every Otak member (web app). The Battlefield (one page with every lead and customer grouped by stage, drag to move a lead) is removed from backend and frontend as bloat. Success: no code, route, translation or test refers to the Battlefield; `/` lands on `/relations`, and `/battlefield` and `/board` answer 404; compile, unit tests, typecheck, lint and frontend tests pass.
 
-In scope: the `GET /otak/battlefield` endpoint and its package, the relation-domain code only it uses, the frontend page, components, hooks, lib, API function, query keys, schema constants, translations, the nav item, the redirects, comments that name the Battlefield. Out of scope (user decision): `Relation.stage`, `PipelineStage`, `PATCH /otak/relations/{relationId}/stage` and all stage data stay; no schema change, no migration. The oba CLI does not call `/otak/battlefield` (checked: `git grep -i battlefield cli` is empty) and keeps using the stage endpoint.
+In scope: the `GET /otak/battlefield` endpoint and its package, the relation-domain code only it uses, the frontend page, components, hooks, lib, API function, query keys, schema constants, translations, the nav item, the old `/board` entries in `next.config.mjs` (nothing replaces them), comments that name the Battlefield. Out of scope (user decision): `Relation.stage`, `PipelineStage`, `PATCH /otak/relations/{relationId}/stage` and all stage data stay; no schema change, no migration. The oba CLI does not call `/otak/battlefield` (checked: `git grep -i battlefield cli` is empty) and keeps using the stage endpoint.
 
 ## 2. User stories and acceptance criteria
 
@@ -12,7 +12,7 @@ In scope: the `GET /otak/battlefield` endpoint and its package, the relation-dom
 As an Otak member, I want the app without the Battlefield, so that I work from the relations list.
 - [ ] The menu has no Battlefield item; Relations is the first item.
 - [ ] Signing in without a callbackUrl lands on /relations; the tab title is the relations title.
-- [ ] /battlefield, /board and /{en|nl|tr}/battlefield, /{en|nl|tr}/board redirect (308) to /relations, keeping the locale prefix.
+- [ ] /battlefield, /board and /{en|nl|tr}/battlefield, /{en|nl|tr}/board are not redirected and answer 404.
 - [ ] GET /otak/battlefield answers 404 (no handler), for every role.
 - [ ] Relation lists, detail, stage badge and the stage filter work as before.
 - [ ] PATCH /otak/relations/{id}/stage still works (CLI `oba otak relation update` with "stage").
@@ -39,7 +39,7 @@ All rows are existing and are deleted or edited; nothing new is added.
 | Components `battlefield-action-list`, `battlefield-drawer`, `battlefield-stage-tile` (+test), `battlefield-toolbar`, `relation-battlefield-card`, `relation-battlefield-view` (+test) | delete | `frontend/apps/otak/features/relations/components/` |
 | `use-battlefield-params.ts`, `lib/battlefield.ts` (+test), `lib/battlefield-overview.ts` (+test) | delete | `features/relations/hooks/`, `features/relations/lib/` |
 | `HOME_PATH`, metadata title, gateway doc | edit | `app/[locale]/page.tsx:16,32,81` |
-| `/board` redirects | edit | `next.config.mjs:10-16` |
+| `/board` entries | delete | `next.config.mjs:10-16` |
 | Nav item, `Kanban` import, `fill`, comment | edit | `components/layout/app-shell.tsx:9,61,71,109-112` |
 | `getRelationBattlefield`, `changeRelationStage`, imports `RelationListItem`, `RelationStageRequest`, `PipelineStage` | delete | `features/relations/api/index.ts:5,10,13,69-76,89-97` |
 | `API_ROUTES.relations.battlefield`, `.stage` | delete | `lib/api-routes.ts:5,8` |
@@ -77,7 +77,7 @@ Delete `List<RelationListResponse> listPipeline(UUID organizationId)` from the i
 ### 4.6 Client
 
 - Routes: delete `(dashboard)/battlefield`. `app/[locale]/page.tsx`: `HOME_PATH = "/relations"`; `generateMetadata` reads `getTranslations("relations")` and `t("title")`; doc line "active -> the relations list".
-- `next.config.mjs` redirects, all `permanent: true` (308, as today): `/board` and `/battlefield` to `/relations`; `/:locale(en|nl|tr)/board` and `/:locale(en|nl|tr)/battlefield` to `/:locale/relations`. Comment: the Battlefield and the older `/board` were removed; bookmarks land on the relations list; keep the existing locale note.
+- `next.config.mjs`: delete the `/board` and `/:locale(en|nl|tr)/board` entries and add none for `/battlefield`, so the old paths are not redirected and answer 404.
 - `app-shell.tsx`: drop the Battlefield item and the `Kanban` import, drop the `fill` prop and its comment, and fix the comment at line 61 ("Otak owns only its own screens").
 - Data layer: after the deletions in section 3, `invalidateRelationQueries` invalidates `lists` (and `detail` when given); its doc drops "and the battlefield". `useChangeRelationType` doc (line 263) drops "and the battlefield". `OPEN_LEAD_STAGES` doc: "The stages a lead is worked in."
 - Translations: in each of en, nl, tr remove `sidebar.battlefield`, the `relations.battlefield` object and `relations.toast.moveError` (remove the trailing comma left on `typeChangeError`). Keys stay in the same order in the three files.
@@ -94,7 +94,7 @@ oba CLI: unaffected; it uses `PATCH /otak/relations/{id}/stage` and the relation
 
 | # | Role | Scope | Unit | Files or modules | Needs unit | Est. lines | PR |
 |---|---|---|---|---|---|---|---|
-| 1 | coding-engineer | frontend (otak) | Delete Battlefield page, components, hooks, lib and tests; edit home page, redirects, shell, API, routes, query keys, hooks, prefetch, schemas, create view comment, locales | `frontend/apps/otak/**` per section 3 | none | ~300 | 1 |
+| 1 | coding-engineer | frontend (otak) | Delete Battlefield page, components, hooks, lib and tests; edit home page, `next.config.mjs`, shell, API, routes, query keys, hooks, prefetch, schemas, create view comment, locales | `frontend/apps/otak/**` per section 3 | none | ~300 | 1 |
 | 2 | coding-engineer | backend | Delete `battlefield` package and its tests; delete `listPipeline`, `BY_NAME`, `pipelineOf`, `LISTING_PIPELINE`; edit Javadoc and Swagger text; edit the unit test and both ITs per section 8 | `backend/src/**/otak/battlefield/**`, `backend/src/**/otak/relation/**` | none (merges with 1) | ~160 | 1 |
 
 Deleted files count 0 (skill `pr-size-limit`), so only the edits count: about 460, one pull request. Run unit 1 before unit 2 so that the page never calls a removed endpoint. If the measure command in `pr-size-limit` gives more than 600 before the push, split: PR 1 = unit 1, PR 2 = unit 2, merged in that order.
@@ -112,7 +112,7 @@ Verification commands:
 - `git grep -n -i battlefield -- backend frontend cli` returns nothing; `git grep -n -E 'listPipeline|pipelineOf|stageChanges|changeRelationStage|BATTLEFIELD_MAX_LEADS'` returns nothing.
 - Size: the measure command of skill `pr-size-limit` gives 600 or less.
 
-Manual (any member): sign in without a deep link and land on `/relations`; open `/battlefield`, `/board`, `/nl/battlefield` and land on `/relations` in that locale; the menu shows no Battlefield; a relation detail still shows its stage badge; `oba otak relation update <id>` with `{"stage":"WARM"}` still moves a lead.
+Manual (any member): sign in without a deep link and land on `/relations`; open `/battlefield`, `/board`, `/nl/battlefield` and get the 404 page; the menu shows no Battlefield; a relation detail still shows its stage badge; `oba otak relation update <id>` with `{"stage":"WARM"}` still moves a lead.
 
 ## 9. Non-functional requirements
 
@@ -122,10 +122,17 @@ Not applicable beyond the above. One fewer full-pipeline query per home visit.
 
 Assumptions to confirm:
 1. Stage changes in the web app. The Battlefield drag was the only web UI that changes a lead's stage; the edit form does not send `stage`. Taken: remove the frontend stage-change hook and API function with the Battlefield, so a stage changes only through the CLI (`oba otak relation update`) or a type change. Alternative: keep `changeRelationStage` and a simplified `useChangeRelationStage`, and add a stage select on the relation detail page in a follow-up; that adds a small feature (about 80 lines) and keeps `moveError`.
-2. Redirects stay permanent (308), as the current `/board` redirect is. Alternative: temporary (307), which browsers do not cache, if `/battlefield` might come back.
+2. Superseded on 2026-12-19: the old paths answer 404 (see Revisions).
 
-Risks: browsers that cached the old 308 `/board` to `/battlefield` take one extra hop, which the new `/battlefield` redirect covers.
+Risks: bookmarks to `/battlefield` or `/board` now answer 404, as do browsers that cached the old 308 from `/board` to `/battlefield`.
 
 ## Revisions
 
-None.
+2026-12-19: the old paths answer 404, and only `/` lands on `/relations`. After the first merge the user dropped the `/battlefield` and `/board` redirects, because compatibility redirects for a removed page are bloat. Superseded text:
+- Section 1: "`/`, `/battlefield` and `/board` land on `/relations`"; in scope: "the redirects".
+- Section 2: "/battlefield, /board and /{en|nl|tr}/battlefield, /{en|nl|tr}/board redirect (308) to /relations, keeping the locale prefix."
+- Section 3: "`/board` redirects | edit | `next.config.mjs:10-16`".
+- Section 4.6: "`next.config.mjs` redirects, all `permanent: true` (308, as today): `/board` and `/battlefield` to `/relations`; `/:locale(en|nl|tr)/board` and `/:locale(en|nl|tr)/battlefield` to `/:locale/relations`. Comment: the Battlefield and the older `/board` were removed; bookmarks land on the relations list; keep the existing locale note."
+- Section 7: "edit home page, redirects, shell".
+- Section 8: "open `/battlefield`, `/board`, `/nl/battlefield` and land on `/relations` in that locale".
+- Section 10: "2. Redirects stay permanent (308), as the current `/board` redirect is. Alternative: temporary (307), which browsers do not cache, if `/battlefield` might come back." and "Risks: browsers that cached the old 308 `/board` to `/battlefield` take one extra hop, which the new `/battlefield` redirect covers."
