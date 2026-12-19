@@ -127,6 +127,21 @@ public class LiveKitTokenHelper {
         return token.token();
     }
 
+    /**
+     * Signs the token of a ListRooms call, which lists every open room without managing any of them.
+     *
+     * @return the compact token, valid for {@link LiveKitConstant#ROOM_SERVICE_TOKEN_LIFETIME}
+     */
+    public String signRoomListToken() {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, SIGNING_ROOM_LIST);
+        // Listing rooms only: the token manages and joins none of them.
+        Map<String, Object> video = new LinkedHashMap<>();
+        video.put(LiveKitConstant.GRANT_ROOM_LIST, true);
+        LiveKitToken token = buildSignedToken(null, null, video, LiveKitConstant.ROOM_SERVICE_TOKEN_LIFETIME);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, SIGNED_ROOM_LIST, token.expiresAt());
+        return token.token();
+    }
+
     private LiveKitToken buildSignedToken(String identity, String name, Map<String, Object> video,
                                           Duration lifetime) {
         // Without the integration there is no secret to sign with, and a short one is refused by HS256.

@@ -83,6 +83,9 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_VOICE_ACCESS_CHECKED = "Chat voice participants who lost access removed: channelId={}, userIds={}";
     public static final String CHAT_VOICE_RECONCILING = "Chat voice channel reconciling: channelId={}";
     public static final String CHAT_VOICE_RECONCILED = "Chat voice channel reconciled: channelId={}, recorded={}, connected={}, removed={}, lostReaders={}";
+    public static final String CHAT_VOICE_ROOMS_LISTING = "Chat voice open rooms listing";
+    public static final String CHAT_VOICE_ROOMS_LISTED = "Chat voice open rooms listed: rooms={}, channels={}";
+    public static final String CHAT_VOICE_ROOM_ORPHANED = "Chat voice room of a deleted or non-voice channel closing: channelId={}";
     public static final String CHAT_VOICE_ACCESS_LOST = "Chat voice participant {} disconnected from room {}: no longer a reader";
     public static final String CHAT_VOICE_PARTICIPANTS_LISTING = "Chat voice participants requested";
     public static final String CHAT_VOICE_PARTICIPANTS_LISTED = "Chat voice participants listed: channels={}, participants={}";

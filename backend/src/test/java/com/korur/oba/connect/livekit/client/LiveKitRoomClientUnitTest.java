@@ -301,4 +301,67 @@ class LiveKitRoomClientUnitTest {
         String token = sentAuthorizations.get(0).substring("Bearer ".length());
         return SignedJWT.parse(token).getJWTClaimsSet().getJSONObjectClaim("video");
     }
+
+    @Nested
+    @DisplayName("Listing the open rooms")
+    class ListRooms {
+
+        @Test
+        @DisplayName("ListRooms is called with an empty filter, and the rooms' names are returned")
+        void openRooms_areListedByName() {
+            // Arrange: LiveKit has two rooms open.
+            liveKitServer.expect(requestTo(SERVICE_URL + "ListRooms"))
+                    .andExpect(method(HttpMethod.POST))
+                    .andExpect(header("Authorization", Matchers.startsWith("Bearer ey")))
+                    .andExpect(content().json("{}"))
+                    .andRespond(withSuccess("{\"rooms\":[{\"sid\":\"RM_1\",\"name\":\"" + ROOM
+                            + "\"},{\"sid\":\"RM_2\",\"name\":\"other\"}]}", MediaType.APPLICATION_JSON));
+
+            // Act
+            List<String> rooms = client.listRooms();
+
+            // Assert
+            assertThat(rooms).containsExactly(ROOM, "other");
+            liveKitServer.verify();
+        }
+
+        @Test
+        @DisplayName("No open room is an empty list")
+        void noRooms_listsNone() {
+            // Arrange: LiveKit leaves the list out.
+            liveKitServer.expect(requestTo(SERVICE_URL + "ListRooms"))
+                    .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+
+            // Act and Assert
+            assertThat(client.listRooms()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A failing media server is reported as unavailable")
+        void failingServer_isReportedAsUnavailable() {
+            // Arrange
+            liveKitServer.expect(requestTo(SERVICE_URL + "ListRooms"))
+                    .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
+
+            // Act and Assert
+            assertThatThrownBy(() -> client.listRooms()).isInstanceOf(BadGatewayException.class);
+        }
+
+        @Test
+        @DisplayName("The listing token may only list rooms, and manage, join or close none")
+        void listRoomsToken_onlyLists() throws Exception {
+            // Arrange: LiveKit answers, and the token sent is kept.
+            liveKitServer.expect(requestTo(SERVICE_URL + "ListRooms"))
+                    .andExpect(request -> sentAuthorizations.add(request.getHeaders().getFirst("Authorization")))
+                    .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+
+            // Act: list the open rooms.
+            client.listRooms();
+
+            // Assert: the token carries the listing grant and nothing else.
+            assertThat(findSentGrants()).containsOnlyKeys("roomList")
+                    .containsEntry("roomList", true);
+            liveKitServer.verify();
+        }
+    }
 }

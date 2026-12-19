@@ -179,12 +179,27 @@ public class ChatVoiceServiceImpl implements ChatVoiceService {
     }
 
     @Override
+    public List<UUID> listOpenRoomChannelIds() {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_VOICE_ROOMS_LISTING);
+        // The rooms LiveKit has open
+        List<String> roomNames = liveKitRoomClient.listRooms();
+        // A voice room is named after its channel; any other room is not Kazan's
+        List<UUID> channelIds = selectRoomChannelIds(roomNames);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_VOICE_ROOMS_LISTED,
+                roomNames.size(), channelIds.size());
+        return channelIds;
+    }
+
+    @Override
     public void reconcileChannel(UUID channelId) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_VOICE_RECONCILING,
                 channelId);
         String roomName = ChatConstant.VOICE_ROOM_PREFIX + channelId;
         // The live voice channel the room belongs to; null once it is deleted or is no voice channel
         ChatChannel channel = findLiveVoiceChannel(channelId);
+        // A room without its voice channel closes with everyone in it, which also repeats a close that failed
+        // when the channel was deleted
+        closeOrphanedRoom(channel, channelId);
         // Who Kazan holds as connected, read before LiveKit is asked, so a join recorded in between stays
         List<ChatVoiceParticipant> recorded =
                 chatVoiceParticipantRepository.findByChannelIdOrderByJoinedAtAscUserIdAsc(channelId);
@@ -230,6 +245,26 @@ public class ChatVoiceServiceImpl implements ChatVoiceService {
     }
 
     /**
+     * The channels the given rooms are named after; a room of anything else is left out.
+     */
+    private List<UUID> selectRoomChannelIds(List<String> roomNames) {
+        List<UUID> channelIds = new ArrayList<>();
+        for (String roomName : roomNames) {
+            if (roomName == null || !roomName.startsWith(ChatConstant.VOICE_ROOM_PREFIX)) {
+                continue;
+            }
+            try {
+                channelIds.add(UUID.fromString(roomName.substring(ChatConstant.VOICE_ROOM_PREFIX.length())));
+            } catch (IllegalArgumentException exception) {
+                // rule-10-no-op -- reason: a room whose name holds no channel id is no voice channel's room and
+                // is not Kazan's to reconcile.
+                continue;
+            }
+        }
+        return channelIds;
+    }
+
+    /**
      * The live voice channel with the given id; null when it is deleted or no voice channel.
      */
     private ChatChannel findLiveVoiceChannel(UUID channelId) {
@@ -241,8 +276,23 @@ public class ChatVoiceServiceImpl implements ChatVoiceService {
     }
 
     /**
-     * Who LiveKit has connected to a live voice channel's room; nobody for a channel that is gone, so its
-     * remaining sessions count as ghosts.
+     * Removes the participants of a room whose voice channel is gone, and closes the room once that commits;
+     * nothing for a live voice channel.
+     */
+    private void closeOrphanedRoom(ChatChannel channel, UUID channelId) {
+        if (channel != null) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_VOICE_ROOM_ORPHANED,
+                channelId);
+        transactionTemplate.executeWithoutResult((TransactionStatus status) -> {
+            chatVoiceParticipantRepository.deleteAllByChannelId(channelId);
+            applicationEventPublisher.publishEvent(new ChatVoiceChangedEvent(channelId, List.of(), true));
+        });
+    }
+
+    /**
+     * Who LiveKit has connected to a live voice channel's room; nobody for a room that was just closed.
      */
     private List<LiveKitParticipant> findConnectedParticipants(ChatChannel channel, String roomName) {
         if (channel == null) {

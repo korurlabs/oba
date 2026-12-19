@@ -529,6 +529,26 @@ class ChatVoiceServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("Listing the channels LiveKit has a room open for")
+    class ListOpenRoomChannelIds {
+
+        @Test
+        @DisplayName("Each voice room names its channel; a room of anything else is left out")
+        void openRooms_nameTheirChannels() {
+            // Arrange: one voice room, one with a broken id, and one that is no voice room.
+            UUID channelId = UUID.randomUUID();
+            when(liveKitRoomClient.listRooms())
+                    .thenReturn(List.of("kazan-voice-" + channelId, "kazan-voice-not-an-id", "other-room"));
+
+            // Act
+            List<UUID> channelIds = service.listOpenRoomChannelIds();
+
+            // Assert
+            assertThat(channelIds).containsExactly(channelId);
+        }
+    }
+
+    @Nested
     @DisplayName("Correcting a voice channel's participants against LiveKit")
     class ReconcileChannel {
 
@@ -654,22 +674,37 @@ class ChatVoiceServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("The sessions of a deleted channel are ghosts, removed without asking LiveKit")
-        void deletedChannel_removesItsSessions() {
-            // Arrange: the channel is gone (deleted, so not found) but a row of it is left.
+        @DisplayName("The room of a deleted channel is closed and its rows removed, without asking who is in it")
+        void deletedChannel_closesItsRoom() {
+            // Arrange: the channel is gone (deleted, so not found).
             UUID channelId = UUID.randomUUID();
             when(chatChannelRepository.findById(channelId)).thenReturn(Optional.empty());
-            when(chatVoiceParticipantRepository.findByChannelIdOrderByJoinedAtAscUserIdAsc(channelId))
-                    .thenReturn(List.of(row(channelId, user.getId(), "PA_left")));
-            when(chatVoiceParticipantRepository.deleteByChannelIdAndParticipantSid(channelId, "PA_left"))
-                    .thenReturn(1);
 
             // Act
             service.reconcileChannel(channelId);
 
-            // Assert: the row goes; LiveKit is neither asked nor told.
-            verify(chatVoiceParticipantRepository).deleteByChannelIdAndParticipantSid(channelId, "PA_left");
-            verifyNoInteractions(liveKitRoomClient, chatChannelQueryService);
+            // Assert: the rows go and the room closes after the commit; LiveKit is not asked for participants.
+            verify(chatVoiceParticipantRepository).deleteAllByChannelId(channelId);
+            verify(applicationEventPublisher).publishEvent(new ChatVoiceChangedEvent(channelId, List.of(), true));
+            verify(liveKitRoomClient, never()).listParticipants(any());
+            verify(liveKitRoomClient, never()).removeParticipant(any(), any());
+        }
+
+        @Test
+        @DisplayName("A room named after a text channel is closed like that of a deleted channel")
+        void textChannel_closesItsRoom() {
+            // Arrange: the id belongs to a live text channel.
+            ChatChannel channel = voiceChannel();
+            channel.setType(ChatChannelType.TEXT);
+            when(chatChannelRepository.findById(channel.getId())).thenReturn(Optional.of(channel));
+
+            // Act
+            service.reconcileChannel(channel.getId());
+
+            // Assert
+            verify(applicationEventPublisher)
+                    .publishEvent(new ChatVoiceChangedEvent(channel.getId(), List.of(), true));
+            verify(liveKitRoomClient, never()).listParticipants(any());
         }
     }
 }

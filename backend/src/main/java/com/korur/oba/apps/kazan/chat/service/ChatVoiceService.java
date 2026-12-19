@@ -6,6 +6,7 @@ package com.korur.oba.apps.kazan.chat.service;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
@@ -94,9 +95,19 @@ public interface ChatVoiceService {
     void removeLostReaders(UUID organizationId, UUID channelId);
 
     /**
+     * Lists the channels LiveKit holds an open room for, including rooms whose channel was deleted since.
+     *
+     * @return the IDs the open voice rooms are named after
+     * @throws com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException
+     *         UPS_LIVEKIT_UNAVAILABLE when LiveKit cannot be asked
+     */
+    List<UUID> listOpenRoomChannelIds();
+
+    /**
      * Corrects a channel's participants against LiveKit. A session LiveKit no longer has is removed, since its
      * leave was lost; a join recorded while LiveKit is asked is kept. A participant who can no longer read the
-     * channel loses their row and is disconnected.
+     * channel loses their row and is disconnected. The room of a channel that was deleted, or is no voice
+     * channel, is closed and its participants removed.
      *
      * @param channelId the voice channel
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException

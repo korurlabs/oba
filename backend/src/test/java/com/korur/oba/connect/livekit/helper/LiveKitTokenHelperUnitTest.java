@@ -150,6 +150,25 @@ class LiveKitTokenHelperUnitTest {
     }
 
     @Nested
+    @DisplayName("Signing the token that lists the open rooms")
+    class SignRoomListToken {
+
+        @Test
+        @DisplayName("A room list token may only list rooms: it names no room and manages none")
+        void roomListToken_onlyLists() throws Exception {
+            // Act
+            String token = helper.signRoomListToken();
+
+            // Assert
+            JWTClaimsSet claims = SignedJWT.parse(token).getJWTClaimsSet();
+            assertThat(claims.getSubject()).isNull();
+            assertThat(claims.getExpirationTime().toInstant()).isEqualTo(NOW.plus(Duration.ofMinutes(1)));
+            assertThat(claims.getJSONObjectClaim("video")).containsOnlyKeys("roomList")
+                    .containsEntry("roomList", true);
+        }
+    }
+
+    @Nested
     @DisplayName("Verifying a webhook LiveKit sent")
     class IsWebhookTrusted {
 

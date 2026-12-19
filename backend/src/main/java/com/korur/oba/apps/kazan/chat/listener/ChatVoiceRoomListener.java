@@ -28,7 +28,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * It runs after the commit, so a rolled-back change disconnects nobody and LiveKit is never called inside a
  * transaction. A failure is logged at error and not re-thrown: the change has committed and the request
  * succeeded. A user left connected by a failure has no participant row any more, so the sidebar no longer
- * shows them, and the reconciliation round disconnects them on its next pass.
+ * shows them, and the reconciliation round disconnects them, or closes the room, on its next pass.
  */
 @Component
 @RequiredArgsConstructor
