@@ -90,6 +90,17 @@ class OutreachOrganizationIsolationIT extends AbstractOtakDocumentsIT {
     }
 
     @Test
+    void deleteOfASentOutreachWithHeaderOfAnotherOrganization_answers404AndDeletesNothing() throws Exception {
+        markSent(outreachId);
+
+        assertAnswersNotFound(in(tenantB, delete(OUTREACHES_PATH + "/" + outreachId), user.jwt(), null),
+                OUTREACH_NOT_FOUND_CODE);
+
+        assertThat(count("SELECT count(*) FROM otak.outreaches WHERE id = ?::uuid AND status::text = 'SENT'",
+                outreachId)).isEqualTo(1L);
+    }
+
+    @Test
     void postWithRelationOfAnotherOrganization_answers404AndStoresNothing() throws Exception {
         assertAnswersNotFound(in(tenantB, post(OUTREACHES_PATH), user.jwt(),
                 outreachBody(relationId, contactId, "Cross")), RELATION_NOT_FOUND_CODE);

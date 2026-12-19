@@ -112,11 +112,11 @@ public class OutreachValidator {
      *
      * Only {@link OutreachStatus#SENT} is refused: {@link OutreachStatus#DRAFT} has not gone
      * out yet, and {@link OutreachStatus#FAILED} did not reach the contact and may be fixed
-     * and sent again. For an edit or delete the outreach must have been read with the row
-     * lock, so that the check still holds when the write runs.
+     * and sent again. For an edit the outreach must have been read with the row lock, so
+     * that the check still holds when the write runs. A delete does not call this check: an
+     * admin may delete a SENT outreach.
      *
-     * Called by {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachServiceImpl#update},
-     * {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachServiceImpl#delete} and, before the claim,
+     * Called by {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachServiceImpl#update} and, before the claim,
      * {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachServiceImpl#send} and
      * {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachServiceImpl#complete}.
      *

@@ -30,7 +30,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 /**
  * Proves, against the real blob store, the paths that need stored files: the PDF of a ready
  * file template copied onto a new MAIL outreach's mail, the refusal to snapshot a document
- * without files, the send of those attachments, and their removal with the outreach. The blob store is Azurite
+ * without files, the send of those attachments, and their removal with the outreach, a sent one
+ * included. The blob store is Azurite
  * of the local stack; the Graph client is replaced, so no mail leaves.
  */
 class OutreachBlobIT extends AbstractOtakDocumentsIT {
@@ -137,6 +138,22 @@ class OutreachBlobIT extends AbstractOtakDocumentsIT {
         assertThat(mailAttachments(mailId)).isZero();
         assertThat(count("SELECT count(*) FROM shrine.document_templates WHERE id = ?::uuid", templateId))
                 .isEqualTo(1L);
+    }
+
+    @Test
+    void admin_deleteOfASentOutreach_removesTheAttachmentsOfItsMail() throws Exception {
+        String templateId = createReadyTemplate("Sent " + uniqueSuffix());
+        MvcResult created = createMailOutreachWithTemplates("Delete sent", templateId);
+        String outreachId = read(created, "$.data.id");
+        String mailId = read(created, "$.data.mail.id");
+        markSent(outreachId);
+
+        mockMvc.perform(in(tenant, delete(OUTREACHES_PATH + "/" + outreachId), admin.jwt(), null))
+                .andExpect(status().isOk());
+
+        assertThat(count("SELECT count(*) FROM otak.outreaches WHERE id = ?::uuid", outreachId)).isZero();
+        assertThat(count("SELECT count(*) FROM otak.mails WHERE id = ?::uuid", mailId)).isZero();
+        assertThat(mailAttachments(mailId)).isZero();
     }
 
     @Test
