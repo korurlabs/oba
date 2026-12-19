@@ -3,7 +3,7 @@
 import { cn } from "@oba/ui/lib/utils";
 import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@oba/ui/sky/tooltip";
 import type { SubTicketProgress } from "@/lib/utils/ticket-groups";
 
 interface SubTicketProgressBarProps {

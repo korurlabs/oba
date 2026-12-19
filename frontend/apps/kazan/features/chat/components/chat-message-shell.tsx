@@ -11,7 +11,7 @@ import {
 import { useTranslations } from "next-intl";
 import { Pin, Reply } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@oba/ui/sky/tooltip";
 import { UserAvatar, type UserAvatarUser } from "@/components/ui/user-avatar";
 import { ChatUserCard } from "./chat-user-card";
 import { useChatPresence } from "../hooks/use-chat-presence";

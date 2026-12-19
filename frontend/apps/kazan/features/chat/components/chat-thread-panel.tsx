@@ -46,7 +46,7 @@ import { TextField } from "@/components/ui/form-fields";
 import { FormFieldWrapper } from "@/components/ui/form-fields/form-field-wrapper";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@oba/ui/sky/tooltip";
 import { getDisplayName, UserAvatarStack, type UserAvatarUser } from "@/components/ui/user-avatar";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { parseDateOnly } from "@oba/shared/lib/date-only";

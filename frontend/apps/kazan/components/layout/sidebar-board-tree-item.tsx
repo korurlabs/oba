@@ -19,7 +19,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@oba/ui/sky/tooltip";
 import { CreateBoardDialog } from "@/features/boards/components/create-board-dialog";
 import { BoardSettingsDialog } from "@/features/boards/components/board-settings-dialog";
 import { DEFAULT_BOARD_COLOR } from "@/features/boards/lib/board-colors";

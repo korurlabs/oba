@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { SmilePlus } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@oba/ui/sky/tooltip";
 import { getDisplayName } from "@/components/ui/user-avatar";
 import { useToggleChatReaction } from "../hooks/use-chat-mutations";
 import { useChatMembers } from "../hooks/use-chat-messages";

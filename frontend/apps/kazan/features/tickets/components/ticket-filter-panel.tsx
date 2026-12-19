@@ -38,7 +38,7 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { SenseySearchInput } from "@oba/shared/components/sensey-search-input";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { BoardDot } from "@/components/ui/board-dot";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@oba/ui/sky/tooltip";
 import { cn } from "@oba/ui/lib/utils";
 
 // ── Types ─────────────────────────────────────────────────────────────
