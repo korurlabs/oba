@@ -45,7 +45,8 @@ export function useVoiceChannelParticipants(channelId: string): readonly ChatVoi
  * from the cached list itself and the organization's members; a participant
  * neither knows (someone who joined the organization since) refetches the
  * list. Nothing is written while the list was never loaded: its first fetch
- * returns the current state.
+ * returns the current state. A first fetch already in flight may have been
+ * answered before this change, so it is restarted.
  */
 export async function applyVoiceStateToCache(
   queryClient: QueryClient,
@@ -54,7 +55,14 @@ export async function applyVoiceStateToCache(
 ): Promise<void> {
   const key = VOICE_KEYS.participants(orgId);
   const states = queryClient.getQueryData<ChatVoiceChannelState[]>(key);
-  if (!states) return;
+  if (!states) {
+    if (queryClient.getQueryState(key)?.fetchStatus === "fetching") {
+      // An invalidation alone joins a first fetch in flight instead of starting one.
+      await queryClient.cancelQueries({ queryKey: key });
+      await queryClient.invalidateQueries({ queryKey: key });
+    }
+    return;
+  }
   const members = queryClient.getQueryData<ChatMemberResponse[]>(CHAT_KEYS.members(orgId)) ?? [];
   const names = new Map(members.map((member) => [member.userId, member]));
   const patch = applyVoiceStateSignal(states, signal, names);

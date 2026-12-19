@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { CHAT_KEYS } from "@/features/chat/hooks/query-keys";
 import type { ChatVoiceChannelState, ChatVoiceStateSignal } from "../schemas";
 import { applyVoiceStateToCache, VOICE_KEYS } from "./use-voice-participants";
@@ -23,6 +23,34 @@ describe("applyVoiceStateToCache", () => {
     await applyVoiceStateToCache(queryClient, ORG, signal);
 
     expect(queryClient.getQueryData(key)).toBeUndefined();
+  });
+
+  it("fetches the list again when the change arrives while its first fetch is in flight", async () => {
+    const queryClient = newCache();
+    const answers: ((states: ChatVoiceChannelState[]) => void)[] = [];
+    const observer = new QueryObserver<ChatVoiceChannelState[]>(queryClient, {
+      queryKey: key,
+      queryFn: () => new Promise<ChatVoiceChannelState[]>((resolve) => answers.push(resolve)),
+    });
+    const unsubscribe = observer.subscribe(() => undefined);
+    const lounge: ChatVoiceChannelState = {
+      channelId: "lounge",
+      participants: [{ userId: "alan", firstName: "Alan", lastName: null, joinedAt: "2026-12-19T10:00:00Z" }],
+    };
+
+    try {
+      const applied = applyVoiceStateToCache(queryClient, ORG, signal);
+      // The first fetch answers late with the state before the join and is not used.
+      answers[0]?.([]);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(answers).toHaveLength(2);
+      answers[1]?.([lounge]);
+      await applied;
+
+      expect(queryClient.getQueryData(key)).toEqual([lounge]);
+    } finally {
+      unsubscribe();
+    }
   });
 
   it("patches the list with the name of an organization member", async () => {
