@@ -1,9 +1,9 @@
 /**
  * TicketStatusIcon Component
  *
- * The ticket status as a small square glyph in neutral ink, Kazan's grid
- * marker. Each status has its own shape, so a list reads the same for every
- * reader and on any screen, without telling status apart by colour:
+ * The ticket status as a small square glyph in neutral ink. Each status has
+ * its own shape, so a list reads the same for every reader and on any screen,
+ * without telling status apart by colour:
  * - TODO: an empty square
  * - IN_PROGRESS: the left half filled
  * - WAITING_FOR_THIRD_PARTY: a dashed square, the work is parked outside

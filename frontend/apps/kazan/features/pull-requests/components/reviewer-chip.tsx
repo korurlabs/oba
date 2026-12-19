@@ -12,7 +12,7 @@ interface ReviewerChipProps {
 }
 
 /**
- * One chosen reviewer of a share, as a square outline chip. An approval gives
+ * One chosen reviewer of a share, as an outline chip. An approval gives
  * the chip a primary edge and a tick at its bottom-right corner; screen
  * readers hear "Approved", so the state does not rest on colour alone.
  */

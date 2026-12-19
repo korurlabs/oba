@@ -13,8 +13,8 @@ const colorMap: Record<string, string> = {
 };
 
 /**
- * A board's own colour as a small square, the grid's marker shape. The colour
- * is the board owner's choice and tells boards apart, so it stays.
+ * A board's own colour as a small marker beside its name. The colour is the
+ * board owner's choice and tells boards apart, so it stays.
  *
  * Palette colours keep their theme classes; any other valid hex (a custom
  * board colour) is drawn as it is, and an unusable value falls back to Korur blue.
