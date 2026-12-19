@@ -284,6 +284,9 @@ func ValidateAssetImport(rows []AssetRow, existing []client.ComplianceAsset, mem
 			item.ID = current.ID
 			item.Key = current.Key
 			plan.versions[row.Key] = current.Version
+			// The file has no supplier column and the API replaces every field, so an update
+			// keeps the supplier stored on the asset.
+			req.SupplierID = storedSupplierID(current)
 			item.Changed = assetChanges(assetRequest(current), req)
 			item.Action = ActionUnchanged
 			if len(item.Changed) > 0 {

@@ -24,7 +24,7 @@ func newAssetCmd() *cobra.Command {
 		Short: "List, read, create, change, delete and import the assets of the inventory",
 		Long: "An asset is something the organization protects: its key (such as KAST-03, handed out by the API), " +
 			"name, category, owner (a user of the organization, shown with the position set for that user, " +
-			"such as CISO), location, confidentiality, integrity and availability (LOW, MEDIUM, HIGH) and the criticality the API derives as their median, and whether it is ACTIVE or RETIRED. " +
+			"such as CISO), supplier (the Otak supplier that provides it, if any), location, confidentiality, integrity and availability (LOW, MEDIUM, HIGH) and the criticality the API derives as their median, and whether it is ACTIVE or RETIRED. " +
 			"Every risk is a scenario on one or more assets.\n\n" +
 			"Discovery finds the organization's Azure and GitHub resources and lists each as a NEW asset without " +
 			"a key. 'asset review' takes finds in scope (they then get a key), links them to the asset they are " +
@@ -49,7 +49,8 @@ func newAssetListCmd() *cobra.Command {
 			"exactly by key or id; --external-id finds the asset with exactly that provider id, case ignored. The " +
 			"MISSING column marks missing finds, PART OF names the asset a find is linked to, and PARTS counts an " +
 			"asset's linked finds with how many are missing. --owner lists the assets owned by that user, by e-mail " +
-			"(case ignored) or user id; the OWNER column names the owner. --sort-by " +
+			"(case ignored) or user id; the OWNER column names the owner. --supplier lists the assets of that Otak " +
+			"supplier, by id or exact name (case ignored), and --supplier none the assets without one. --sort-by " +
 			"takes " + strings.Join(compliance.AssetSortFields, ", ") + "; --sort-dir is ASC or DESC. --page " +
 			"counts from 1 and --amount is at most " + strconv.Itoa(client.ComplianceAssetPageSize) +
 			"; with --json the page and its pagination are printed.\n\n" +
@@ -58,6 +59,7 @@ func newAssetListCmd() *cobra.Command {
 			"  oba kazan compliance asset list --missing\n" +
 			"  oba kazan compliance asset list --part-of KAST-03\n" +
 			"  oba kazan compliance asset list --owner ciso@example.com\n" +
+			"  oba kazan compliance asset list --category third_party_service --supplier none\n" +
 			"  oba kazan compliance asset list --category software --sort-by name --page 2\n" +
 			"  oba kazan compliance asset list --key KAST-03 --json",
 		Args: cobra.NoArgs,
@@ -93,6 +95,8 @@ func newAssetListCmd() *cobra.Command {
 	fl.BoolVar(&f.Missing, "missing", false,
 		"list only the finds the last complete sync of their source no longer returned")
 	fl.StringVar(&f.Owner, "owner", "", "list the assets owned by this user, by e-mail or user id")
+	fl.StringVar(&f.Supplier, "supplier", "",
+		"list the assets of this Otak supplier, by id or exact name, or none for the assets without one")
 	fl.StringVar(&f.PartOf, "part-of", "", "list the finds linked to this asset, such as KAST-03, by key or id")
 	fl.StringVar(&f.ExternalID, "external-id", "",
 		"list the asset with exactly this provider id, such as an Azure resource id, case ignored")
@@ -106,7 +110,7 @@ func newAssetGetCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "get <key|id>",
 		Short: "Show an asset with its risks and controls",
-		Long: "Shows every field of an asset, its owner's name and position, the risks on it and the controls " +
+		Long: "Shows every field of an asset, its owner's name and position, its supplier, the risks on it and the controls " +
 			"that protect it (set them with 'control update <control> --asset'). A key no asset has exits 2.\n\n" + assetRefHelp + "\n\n" +
 			"  oba kazan compliance asset get KAST-03\n" +
 			"  oba kazan compliance asset get KAST-03 --json",
@@ -140,6 +144,11 @@ An asset needs an owner, a user of the organization. --owner names the user by e
 ignored) or user id; the user id replaces any ownerId in the object, which otherwise holds the
 owner's user id. An e-mail no member has is refused before anything is written.
 
+--supplier names the Otak supplier that provides the asset, such as the vendor of a SaaS
+(THIRD_PARTY_SERVICE) asset, by its relation id or its exact name, case ignored; its id replaces
+any supplierId in the object. A name no supplier has, or several suppliers have, is refused before
+anything is written; pass the id then.
+
 Agents and scripts pass the object as a quoted heredoc: stdin does not show in 'ps', and the
 quoted 'EOF' stops the shell from expanding $ and backticks inside it:
 
@@ -154,22 +163,23 @@ the prompt lands in the shell history:
   oba kazan compliance asset create --owner lead@example.com < asset.json`
 
 func newAssetCreateCmd() *cobra.Command {
-	var owner string
+	var owner, supplier string
 	cmd := &cobra.Command{
-		Use:   "create [--owner <email|user-id>]",
+		Use:   "create [--owner <email|user-id>] [--supplier <name|id>]",
 		Short: "Create an asset from one JSON object on stdin",
 		Long:  assetCreateHelp,
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runAssetCreate(cmd, owner)
+			return runAssetCreate(cmd, owner, supplier)
 		},
 	}
 	cmd.Flags().StringVar(&owner, "owner", "", "the asset's owner, by e-mail or user id; replaces ownerId")
+	cmd.Flags().StringVar(&supplier, "supplier", "", "the asset's Otak supplier, by exact name or id; replaces supplierId")
 	cmd.SetHelpFunc(fieldHelp(assetCreateHelp, compliance.AssetCreateFields, true))
 	return cmd
 }
 
-func runAssetCreate(cmd *cobra.Command, owner string) error {
+func runAssetCreate(cmd *cobra.Command, owner, supplier string) error {
 	data, obj, err := readCreateObject(cmd)
 	if err != nil {
 		return err
@@ -182,7 +192,7 @@ func runAssetCreate(cmd *cobra.Command, owner string) error {
 	if err != nil {
 		return err
 	}
-	created, err := compliance.CreateAsset(c, fields, data, obj, owner)
+	created, err := compliance.CreateAsset(c, fields, data, obj, owner, supplier)
 	if err != nil {
 		return err
 	}
@@ -195,7 +205,9 @@ const assetUpdateHelp = `Changes only the fields given in one JSON object on std
 the asset since that read, nothing is written and the command says so; run get again and redo the
 edit. The command reads the asset, lays the keys over its current values and sends every field
 back, since the API replaces them all. The owner goes back too unless ownerId (a user id) is given
-or --owner names a user by e-mail or user id (with --owner alone, pass only the version). null
+or --owner names a user by e-mail or user id (with --owner alone, pass only the version). The
+supplier goes back too unless supplierId is given or --supplier names one by exact name or id;
+--supplier none clears it. null
 clears the location, the description and the retirement reason. A status of ACTIVE clears the
 retirement reason unless one is given. A key the API does not know is refused before anything is
 sent, and when every key already has its value nothing is sent.
@@ -211,6 +223,10 @@ quoted 'EOF' stops the shell from expanding $ and backticks inside it:
   {"version": 3}
   EOF
 
+  oba kazan compliance asset update KAST-11 --supplier "Microsoft" <<'EOF'
+  {"version": 4}
+  EOF
+
 People typing by hand write the object to a file and redirect it, because a heredoc typed at
 the prompt lands in the shell history:
 
@@ -219,23 +235,25 @@ the prompt lands in the shell history:
 ` + assetRefHelp
 
 func newAssetUpdateCmd() *cobra.Command {
-	var owner string
+	var owner, supplier string
 	cmd := &cobra.Command{
-		Use:   "update <key|id> [--owner <email|user-id>]",
+		Use:   "update <key|id> [--owner <email|user-id>] [--supplier <name|id|none>]",
 		Short: "Change the given fields of an asset from one JSON object on stdin, with its version",
 		Long:  assetUpdateHelp,
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runAssetUpdate(cmd, args[0], owner)
+			return runAssetUpdate(cmd, args[0], owner, supplier)
 		},
 	}
 	cmd.Flags().StringVar(&owner, "owner", "", "the asset's new owner, by e-mail or user id; replaces ownerId")
+	cmd.Flags().StringVar(&supplier, "supplier", "",
+		"the asset's new Otak supplier, by exact name or id, or none to clear it; replaces supplierId")
 	cmd.SetHelpFunc(fieldHelp(assetUpdateHelp, compliance.AssetUpdateFields, false))
 	return cmd
 }
 
-func runAssetUpdate(cmd *cobra.Command, arg, owner string) error {
-	given, err := readUpdateObject(cmd, strings.TrimSpace(owner) != "")
+func runAssetUpdate(cmd *cobra.Command, arg, owner, supplier string) error {
+	given, err := readUpdateObject(cmd, strings.TrimSpace(owner) != "" || strings.TrimSpace(supplier) != "")
 	if err != nil {
 		return err
 	}
@@ -247,7 +265,7 @@ func runAssetUpdate(cmd *cobra.Command, arg, owner string) error {
 	if err != nil {
 		return err
 	}
-	result, sent, err := compliance.UpdateAsset(c, fields, arg, given, owner)
+	result, sent, err := compliance.UpdateAsset(c, fields, arg, given, owner, supplier)
 	if err != nil {
 		return err
 	}
