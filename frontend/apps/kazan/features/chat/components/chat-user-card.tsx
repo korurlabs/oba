@@ -6,7 +6,7 @@ import { Loader2, Mail, MessageCircle, Send } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { hasKazanAccess } from "@/lib/kazan-member-access";
 import { useQuickChatDirectMessage } from "../hooks/use-chat-direct";

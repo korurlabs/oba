@@ -6,7 +6,7 @@ import { AlertCircle, Archive, Loader2, Lock, MessagesSquare, type LucideIcon } 
 import { cn } from "@oba/ui/lib/utils";
 import { badgeVariants } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@oba/ui/sky/tabs";
 import { UserAvatarStack, type UserAvatarUser } from "@/components/ui/user-avatar";
 import { useChatOpenChannelId } from "../hooks/use-chat-channels";

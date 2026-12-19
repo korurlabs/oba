@@ -7,7 +7,7 @@ import { SenseySearchInput } from "@oba/shared/components/sensey-search-input";
 import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@oba/ui/sky/tooltip";
 import { cn } from "@/lib/utils";
 import { useGithubContributors } from "../hooks/use-github-pull-requests";

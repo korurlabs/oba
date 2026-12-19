@@ -6,7 +6,7 @@ import { AlertCircle, Loader2, Users } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";
 import { getDisplayName, UserAvatar } from "@/components/ui/user-avatar";
 import { ChatUserCard } from "./chat-user-card";
 import { useChatMembers } from "../hooks/use-chat-messages";

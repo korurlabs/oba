@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@oba/ui/sky/badge";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";
 import { useTranslations, useLocale } from "next-intl";
 import { useProjects } from "@/features/projects/hooks/use-projects";
 import { useMultipleBoardLabels } from "@/features/labels/hooks/use-labels";

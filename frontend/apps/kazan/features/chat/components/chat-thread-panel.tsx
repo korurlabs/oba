@@ -44,7 +44,7 @@ import { EmptyState } from "@oba/ui/sky/page-states";
 import { Form, FormField } from "@/components/ui/form";
 import { TextField } from "@/components/ui/form-fields";
 import { FormFieldWrapper } from "@/components/ui/form-fields/form-field-wrapper";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@oba/ui/sky/tooltip";
 import { getDisplayName, UserAvatarStack, type UserAvatarUser } from "@/components/ui/user-avatar";

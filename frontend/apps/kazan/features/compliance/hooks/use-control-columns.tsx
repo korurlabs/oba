@@ -7,7 +7,7 @@ import { Eye, FileText, Pencil, Trash2 } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";
 import { ItemKeyLink, ItemTitleLink } from "../components/detail/item-link";
 import { controlHref } from "../lib/compliance-routes";
 import { ControlOutcomeChip } from "../components/control-outcome-chip";
@@ -51,7 +51,7 @@ function ControlTextPopover({ control }: { control: ControlListResponse }) {
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className="flex max-h-[min(28rem,70vh)] w-[min(36rem,90vw)] flex-col gap-4 overflow-y-auto"
+        className="flex max-h-[min(28rem,70vh)] w-[min(36rem,90vw)] flex-col gap-4 overflow-y-auto p-4"
       >
         <div className="flex flex-col gap-1">
           <span className="text-muted-foreground font-mono text-xs font-semibold tracking-[0.08em]">
