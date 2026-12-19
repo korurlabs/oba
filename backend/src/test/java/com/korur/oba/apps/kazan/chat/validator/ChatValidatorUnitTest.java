@@ -48,11 +48,13 @@ import com.korur.oba.apps.kazan.dailyupdate.entity.DailyUpdate;
 import com.korur.oba.apps.kazan.dailyupdate.service.DailyUpdateQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.connect.livekit.properties.LiveKitProperties;
 import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
@@ -762,6 +764,66 @@ class ChatValidatorUnitTest {
             assertThatThrownBy(() -> validator.ensureTextChannel(channel))
                     .isInstanceOf(ValidationException.class)
                     .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_NOT_TEXT.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("Ensuring a channel is a voice channel before anyone joins it")
+    class EnsureVoiceChannel {
+
+        @Test
+        @DisplayName("A voice channel passes")
+        void voiceChannel_passes() {
+            // Arrange
+            ChatChannel channel = channel(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
+            channel.setType(ChatChannelType.VOICE);
+
+            // Act and Assert
+            assertThatCode(() -> validator.ensureVoiceChannel(channel)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A text channel has no room to join and is refused")
+        void textChannel_isRefused() {
+            // Arrange
+            ChatChannel channel = channel(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
+
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensureVoiceChannel(channel))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_NOT_VOICE.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("Ensuring the media server is configured before a voice token is signed")
+    class EnsureVoiceConfigured {
+
+        @Test
+        @DisplayName("A configured LiveKit passes")
+        void configured_passes() {
+            // Arrange
+            LiveKitProperties properties = new LiveKitProperties();
+            properties.setPublicUrl("wss://livekit.example.test");
+            properties.setInternalUrl("http://livekit-service:7880");
+            properties.setApiKey("kazan-test");
+            properties.setApiSecret("a-livekit-api-secret-of-at-least-32-bytes");
+
+            // Act and Assert
+            assertThatCode(() -> validator.ensureVoiceConfigured(UUID.randomUUID(), properties))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("Without LiveKit voice is unavailable")
+        void notConfigured_isUnavailable() {
+            // Arrange
+            LiveKitProperties properties = new LiveKitProperties();
+
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensureVoiceConfigured(UUID.randomUUID(), properties))
+                    .isInstanceOf(ServiceUnavailableException.class)
+                    .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.UPS_VOICE_UNAVAILABLE.getCode());
         }
     }
 

@@ -37,12 +37,14 @@ import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.pullrequest.entity.PullRequestShare;
 import com.korur.oba.apps.kazan.pullrequest.service.PullRequestShareQueryService;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.connect.livekit.properties.LiveKitProperties;
 import com.korur.oba.dojo.exception.enums.ExceptionStateError;
 import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -701,6 +703,39 @@ public class ChatValidator {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
                     ChatExceptionLogConstant.CHAT_CHANNEL_NOT_TEXT, channel.getType(), channel.getId());
             throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_NOT_TEXT);
+        }
+    }
+
+    /**
+     * Ensures a channel is a voice channel before anyone joins it: only a
+     * voice channel has a room to talk in.
+     *
+     * @param channel the channel, from
+     *                {@link com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService#verifyChannelAccess}
+     * @throws ValidationException VAL_CHAT_CHANNEL_NOT_VOICE for a channel of another type
+     */
+    public void ensureVoiceChannel(ChatChannel channel) {
+        if (channel.getType() != ChatChannelType.VOICE) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ChatExceptionLogConstant.CHAT_CHANNEL_NOT_VOICE, channel.getType(), channel.getId());
+            throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_NOT_VOICE);
+        }
+    }
+
+    /**
+     * Ensures the LiveKit media server is configured before a voice token is
+     * signed, so the caller learns that voice is off instead of getting a
+     * token no server accepts.
+     *
+     * @param channelId  the channel asked for, for the log line
+     * @param properties the LiveKit integration's settings
+     * @throws ServiceUnavailableException UPS_VOICE_UNAVAILABLE while the integration is off
+     */
+    public void ensureVoiceConfigured(UUID channelId, LiveKitProperties properties) {
+        if (!properties.isConfigured()) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ChatExceptionLogConstant.CHAT_VOICE_NOT_CONFIGURED, channelId);
+            throw new ServiceUnavailableException(ExceptionDomainKazanError.UPS_VOICE_UNAVAILABLE);
         }
     }
 

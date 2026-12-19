@@ -139,11 +139,11 @@ Errors: 404 `KAZ_NOT_015` (missing, deleted, other organization, private without
 `GET /kazan/chat/voice/participants`, `@RequiredUserAccess(GUEST)`: the participants of every voice channel the caller can read (public, or private with the caller on the list), no paging (bounded by organization size).
 ```text
 List<ChatVoiceChannelStateResponse(UUID channelId, List<ChatVoiceParticipantResponse> participants)>
-ChatVoiceParticipantResponse(UUID userId, String displayName, String avatarUrl, Instant joinedAt)
+ChatVoiceParticipantResponse(UUID userId, String firstName, String lastName, Instant joinedAt)
 ```
-`ChatVoiceParticipantMapper.toChannelStateResponses(List<ChatVoiceParticipant>)` groups by channel and looks people up in one batch through `OrganizationMemberQueryService`; it is called only inside the `@Transactional(readOnly = true)` query method.
+`ChatVoiceParticipantMapper.toChannelStateResponses(List<ChatVoiceParticipant>)` groups by channel and looks people up in one batch through `UserQueryService.getUserEntitiesByIds` (no avatar url: the backend holds no avatars); it is called only inside the `@Transactional(readOnly = true)` query method.
 
-`POST /kazan/integrations/livekit/webhook` (new integration chain, no JWT): body `application/webhook+json`, max 64 KiB. The filter verifies `Authorization`: an HS256 JWT signed with the LiveKit API secret, `iss` equal to the API key, not expired, and claim `sha256` equal to base64(SHA-256(raw body)); otherwise 401. Handled events: `participant_joined`, `participant_left`, `participant_connection_aborted`, `room_finished`; others answer 200 and are ignored. Rooms whose name lacks the `kazan-voice-` prefix are ignored. Answers 200 `{}` after commit.
+`POST /kazan/integrations/livekit/webhook` (new integration chain, no JWT): body `application/webhook+json`, max 64 KiB. `LiveKitWebhookFilter` buffers the body and refuses above 64 KiB; `LiveKitTokenHelper.isWebhookTrusted` verifies `Authorization` (bare JWT, `Bearer ` accepted): an HS256 JWT signed with the LiveKit API secret, `iss` equal to the API key, not expired, and claim `sha256` equal to base64(SHA-256(raw body)); otherwise 401. Handled events: `participant_joined`, `participant_left`, `participant_connection_aborted`, `room_finished`; others answer 200 and are ignored. Rooms whose name lacks the `kazan-voice-` prefix are ignored. Answers 200 `{}` after commit.
 
 Realtime: signal `VOICE_STATE` `{type, channelId, participants: [{userId, joinedAt}]}`, the full list of one channel after each change. Public channel: organization chat topic. Private channel: the user queue `/queue/chat` of each member on its list.
 
@@ -151,24 +151,23 @@ Realtime: signal `VOICE_STATE` `{type, channelId, participants: [{userId, joined
 
 ```text
 ChatVoiceService.issueToken(User user, UUID organizationId, UUID channelId): ChatVoiceTokenResponse
-ChatVoiceService.recordJoined(String roomName, String participantSid, String identity, Instant joinedAt): void
-ChatVoiceService.recordLeft(String roomName, String participantSid): void
-ChatVoiceService.clearRoom(String roomName): void
-ChatVoiceService.reconcile(): void
+ChatVoiceService.receiveWebhook(LiveKitWebhookEvent event): void ; recordJoined(String roomName, String participantSid, String identity, Instant joinedAt): void
+ChatVoiceService.recordLeft(String roomName, String participantSid): void ; clearRoom(String roomName): void
+ChatVoiceService.endChannel(UUID channelId) ; removeLostReaders(UUID organizationId, UUID channelId) ; reconcileChannel(UUID channelId) ; listOpenRoomChannelIds(): List<UUID>
 ChatVoiceQueryService.listParticipants(User user, UUID organizationId): List<ChatVoiceChannelStateResponse>
-ChatVoiceQueryService.listChannelParticipantIds(UUID channelId): List<ChatVoiceParticipantRef>
-LiveKitTokenHelper.sign(LiveKitGrant grant, Duration ttl): String ; readVerifiedWebhook(String auth, byte[] body): Optional<LiveKitWebhookEvent>
-LiveKitRoomClient.listParticipants(String room): List<LiveKitParticipant> ; deleteRoom(String room): void
+ChatVoiceQueryService.listChannelParticipantIds(UUID channelId): List<ChatVoiceParticipantRefProjection> ; listOccupiedChannelIds(): List<UUID>
+LiveKitTokenHelper.signJoinToken(String identity, String name, String room, Duration lifetime): LiveKitToken ; signRoomServiceToken(String room): String ; isWebhookTrusted(String token, byte[] body): boolean
+LiveKitRoomClient.listParticipants(String room) ; removeParticipant(String room, String identity) ; deleteRoom(String room) ; listRooms()
 ```
 Rules:
 - Room name: `kazan-voice-` + channel UUID; one persistent room per channel. LiveKit creates it on first join (`empty_timeout` default), so nothing is pre-created.
 - Token: identity = user UUID, name = display name, TTL 10 minutes (only for joining; an active connection is kept by LiveKit). Grant `roomJoin`, `room`, `canSubscribe`, `canPublish`, `canPublishData: false`, `canPublishSources: [microphone, camera, screen_share, screen_share_audio]`. One identity per room means a second tab replaces the first (LiveKit `DUPLICATE_IDENTITY`).
 - `recordJoined` checks again that the identity is an ACTIVE member who can read the channel (`canRead`); otherwise it removes the participant from the room through `LiveKitRoomClient` and records nothing. Upserts on `(channel_id, user_id)` with the new SID.
 - `recordLeft` deletes only the row whose SID matches, so a late `left` of an old session never removes a re-join.
-- Each change publishes `ChatVoiceChangedEvent(organizationId, channelId, visibility)`; `ChatRealtimeListener.onVoiceChanged` (AFTER_COMMIT, async) reads the channel's rows through `ChatVoiceQueryService.listChannelParticipantIds(channelId)` (ids and `joinedAt` only, no mapper, since a mapper never runs in an after-commit listener) and publishes `VOICE_STATE` with the audience rule of 4.4.
+- Each change publishes `ChatVoiceChangedEvent(channelId)` (PR 7 adds `disconnectedUserIds`, `roomClosed`, acted on by `ChatVoiceRoomListener` after commit); `ChatRealtimeListener.onVoiceChanged` (AFTER_COMMIT, async) reads the channel's rows through `ChatVoiceQueryService.listChannelParticipantIds(channelId)` (ids and `joinedAt` only, no mapper, since a mapper never runs in an after-commit listener) and publishes `VOICE_STATE` with the audience rule of 4.4.
 - `deleteChannel` of a VOICE channel deletes the channel's participant rows explicitly in the same transaction and calls `LiveKitRoomClient.deleteRoom` after commit. `deleteChannel` soft-deletes (`ChatChannelServiceImpl.java:194`), so the FK cascade never runs there; it covers only a hard delete. A visibility change or member removal on a voice channel removes the participant rows of users who lost access and their LiveKit connections.
 - Text paths refuse a VOICE channel: `ChatValidator.ensureTextChannel(ChatChannel)` (`ChatValidator.java:699`, 422 `KAZ_VAL_113 VAL_CHAT_CHANNEL_NOT_TEXT`) in message create, forward target, thread create and pin; message lists return empty.
-- `reconcile()` (`ChatVoiceReconcileScheduler`, fixed delay 60 s, initial 30 s): for each channel that has rows, `listParticipants`; drop rows whose SID LiveKit no longer lists, publish a change per touched channel. A room-not-found clears the channel. Any client failure logs at error and changes nothing (no silent failures, no ghost removal on an outage). Runs on every replica; it is idempotent.
+- `ChatVoiceReconcileScheduler` (fixed delay 60 s, initial 30 s) calls `reconcileChannel` for each occupied channel and each open `kazan-voice-` room (`listRooms`): rows whose SID LiveKit no longer lists are dropped, users who lost read access are removed from rows and room, and the room of a deleted or non-VOICE channel is deleted (decision 2026-12-19). A room-not-found clears the channel. Any client failure logs at error and changes nothing (no silent failures, no ghost removal on an outage). Runs on every replica; it is idempotent.
 - Transactions: `@Transactional` per webhook event and per reconciled channel; LiveKit calls happen outside the transaction.
 
 ### 4.6 Client
@@ -244,14 +243,14 @@ Rotation: set a new secret in `/oba/livekit`, wait for the Last Sync of `kagi-ob
 | 3 | database-migration-engineer | schema | enum value, participants table | `V1_2_219__Kazan_Add_Voice_Channels.sql` | none | 40 | 1 |
 | 4 | coding-engineer | backend | `VOICE` type, create request `type`, purpose rule, `ensureTextChannel` on text paths, error codes, tests | enum, request, validator, services, `ExceptionDomainKazanError` | 3 | 280 | 1 |
 | 5 | coding-engineer | backend | `connect/livekit`: properties, config, token helper, room client, dto, exception, tests | `connect/livekit/**`, `application.properties` | none | 420 | 2 |
-| 6 | coding-engineer | backend | token endpoint, `ChatVoiceService.issueToken`, tests | `ChatVoiceController`, service | 4, 5 | 170 | 2 |
-| 7 | coding-engineer | backend | webhook chain, filter, controller, `recordJoined/Left`, `clearRoom`, entity, repository, tests | `dojo/security/**`, `apps/kazan/chat/**` | 3, 5 | 520 | 3 |
-| 8 | coding-engineer | backend | `VOICE_STATE` signal and listener, `GET participants`, delete and access-loss cleanup, reconcile scheduler, tests | listener, query service, scheduler | 7 | 540 | 4 |
-| 9 | coding-engineer | frontend | schemas, API, participants hook and realtime patch, create dialog type, voice rows with participants, tests | `features/voice`, `features/chat`, `sidebar-chat-nav.tsx`, locales | 1-8 merged | 520 | 5 |
-| 10 | coding-engineer | frontend | `livekit-client`, session provider, connected bar (mic, deafen, leave, speaking), tests | `features/voice`, `layout.tsx`, `kazan-menu.tsx` | 9 | 520 | 6 |
-| 11 | coding-engineer | frontend | camera, screen share, stage view on the channel page, tests | `features/voice/components`, `chat-route-page.tsx` | 10 | 480 | 7 |
+| 6 | coding-engineer | backend | token endpoint, `ChatVoiceService.issueToken`, tests | `ChatVoiceController`, service | 4, 5 | 334 | 3 |
+| 7 | coding-engineer | backend | webhook chain, filter, controller, `recordJoined/Left`, `clearRoom`, entity, repository, tests | `dojo/security/**`, `apps/kazan/chat/**` | 3, 5 | 905 | 4, 5 |
+| 8 | coding-engineer | backend | `VOICE_STATE` signal and listener, `GET participants`, delete and access-loss cleanup, reconcile scheduler, tests | listener, query service, scheduler | 7 | 1100 | 6, 7 |
+| 9 | coding-engineer | frontend | schemas, API, participants hook and realtime patch, create dialog type, voice rows with participants, tests | `features/voice`, `features/chat`, `sidebar-chat-nav.tsx`, locales | 1-8 merged | 520 | FE1 |
+| 10 | coding-engineer | frontend | `livekit-client`, session provider, connected bar (mic, deafen, leave, speaking), tests | `features/voice`, `layout.tsx`, `kazan-menu.tsx` | 9 | 520 | FE2 |
+| 11 | coding-engineer | frontend | camera, screen share, stage view on the channel page, tests | `features/voice/components`, `chat-route-page.tsx` | 10 | 480 | FE3 |
 
-Merge order and the review loop: see Delivery. K1 (kara, merged as korurlabs/kara#250) applied, then V1 (village; the Kagi step is done), then oba PR 1 to 7. Backend PRs 1 to 4 can be released before the frontend; with LiveKit unconfigured the token endpoint answers 503.
+Merge order and the review loop: see Delivery. K1 (kara, merged as korurlabs/kara#250) applied, then V1 (village; the Kagi step is done), then oba PR 1 to 7 and FE1 to FE3. Backend PRs 1 to 7 can be released before the frontend; with LiveKit unconfigured the token endpoint answers 503.
 
 ## 8. Testing
 
@@ -296,15 +295,18 @@ Strictly one pull request at a time: the next one starts only after the previous
 |---|---|---|---|---|
 | K1 | kara | `sensey-prod-public-ip-livekit` and its output, NSG rules UDP 7882 and TCP 7881, delete lock, `livekit.korur.com` record (merged: korurlabs/kara#250) | 1 | 60 |
 | V1 | village | oba-korur `livekit` values block, `templates/livekit.yaml` (ConfigMap, Deployment with `LIVEKIT_KEYS`, Services, IngressRoute), `KagiSecret` `oba-livekit`, network policies, oba api env | 2 | 300 |
-| 1 | oba | migration, `VOICE` type, create `type`, purpose rule, `ensureTextChannel`, error codes, tests | 3, 4 | 320 |
-| 2 | oba | `connect/livekit` (properties, config, token helper, room client), token endpoint, tests | 5, 6 | 590 |
-| 3 | oba | webhook chain, filter, controller, entity, repository, `recordJoined/Left`, `clearRoom`, tests | 7 | 520 |
-| 4 | oba | `VOICE_STATE` signal and listener, `GET participants`, mapper, delete and access-loss cleanup, reconcile scheduler, tests | 8 | 540 |
-| 5 | oba | frontend schemas, API, participants hook, realtime patch, create dialog type, sidebar voice rows, locales, tests | 9 | 520 |
-| 6 | oba | `livekit-client`, session provider, connected bar, speaking ring, tests | 10 | 520 |
-| 7 | oba | camera, screen share, stage view, tests | 11 | 480 |
+| 1 | oba | migration, `VOICE` type, create `type`, purpose rule, `ensureTextChannel`, error codes, tests (merged: oba#407) | 3, 4 | 320 |
+| 2 | oba | `connect/livekit`: properties, config, `signJoinToken`, `signRoomServiceToken`, `listParticipants`, tests (oba#409) | 5 | 600 |
+| 3 | oba | token endpoint `POST /kazan/chat/voice/channels/{channelId}/token`, `KAZ_VAL_114` (422), `KAZ_UPS_003` (503), tests | 6 | 334 |
+| 4 | oba | `ChatVoiceParticipant` entity and repository, `receiveWebhook`, `recordJoined/Left`, `clearRoom`, `removeParticipant`, tests | 7 | 484 |
+| 5 | oba | webhook chain: `LiveKitWebhookFilter` (64 KiB), `LiveKitWebhookSecurityConfig`, `POST /kazan/integrations/livekit/webhook`, `isWebhookTrusted`, tests | 7 | 421 |
+| 6 | oba | `ChatVoiceChangedEvent`, `VOICE_STATE` signal and listener, `GET /kazan/chat/voice/participants`, mapper, tests | 8 | 519 |
+| 7 | oba | channel delete and access-loss cleanup, `deleteRoom`, `listRooms`, reconcile scheduler (ghosts, lost readers, orphan rooms), tests | 8 | under 600 |
+| FE1 | oba | frontend schemas, API, participants hook, realtime patch, create dialog type, sidebar voice rows, locales, tests | 9 | 520 |
+| FE2 | oba | `livekit-client`, session provider, connected bar, speaking ring, tests | 10 | 520 |
+| FE3 | oba | camera, screen share, stage view, tests | 11 | 480 |
 
-The Kagi step (section 6, Deployment step 6) was the user's and is done (2026-12-19); it is no PR. PR 2 sits close to the limit: if the measured count passes 600, the token endpoint moves to PR 3 and the webhook work moves to PR 3b, each with its tests. Never `size/override`.
+The Kagi step (section 6, Deployment step 6) was the user's and is done (2026-12-19); it is no PR. Measured counts split the backend into PRs 1 to 7 above. Never `size/override`.
 
 Feedback loop per pull request:
 1. A `coding-engineer` subagent implements the PR's units in the worktree, runs compilation, lint and tests, and measures the count with the `pr-size-limit` command. The main agent pushes and opens the PR with `gh` under the default account (Merthan Tukus).
@@ -320,3 +322,4 @@ No AI tool is credited in commits, PR text or review comments. K1 and V1 follow 
 - 2026-12-19: LiveKit keys come from the Kagi app `/oba/livekit` (production, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, created by the user) instead of a root `/livekit` app plus copies in `/oba/api`. V1 has two Secret-mode `KagiSecret` objects: `livekit-keys` in `livekit` and `oba-livekit` in `sensey`, which the api env reads by `secretKeyRef`. The upstream chart is dropped for own templates (A13), since it is not published past 1.9.0, cannot take `LIVEKIT_KEYS` and mounts `key_file` as `subPath`. Kagi step marked done; K1 merged as korurlabs/kara#250; local dev without keys answers 503.
 - 2026-12-19 (later): LiveKit moves into the oba-korur chart in `sensey` beside oba-api, like Euro Office (`templates/livekit.yaml`, `livekit` values key), with one `KagiSecret` `oba-livekit` read by both pods. The separate chart, the `livekit` namespace, the Argo CD application and the `livekit-keys` Secret are dropped; RoomService URL is `livekit-service.sensey`; network policies follow the Euro Office pairs. A13 rewritten, V1 estimate 300.
 - 2026-12-19 (PR 1 review, korurlabs/oba#407): `KAZ_VAL_113` is `VAL_CHAT_CHANNEL_NOT_TEXT` (`ensureTextChannel`); the token endpoint's not-a-voice-channel error is the new `KAZ_VAL_114 VAL_CHAT_CHANNEL_NOT_VOICE`; VAL codes answer 422, not 400; `type` on create is optional with default `TEXT`. `ChatChannel` is soft-deleted, so `deleteChannel` deletes the voice participant rows explicitly and the FK cascade covers only hard deletes.
+- 2026-12-19 (as built): Delivery and section 7 follow the measured split: PR 2 `connect/livekit` (oba#409), PR 3 token endpoint, PR 4 participants, PR 5 webhook chain, PR 6 `VOICE_STATE` and `GET participants`, PR 7 cleanup and reconcile (which also disconnects lost readers and deletes rooms of deleted channels), then FE1 to FE3. Sections 4.4 and 4.5 carry the built names: participants have `firstName` and `lastName`, no avatar url; `signJoinToken`, `signRoomServiceToken`, `isWebhookTrusted`, `receiveWebhook`, `reconcileChannel`.

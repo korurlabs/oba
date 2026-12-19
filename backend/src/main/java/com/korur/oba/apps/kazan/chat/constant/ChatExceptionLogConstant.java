@@ -224,6 +224,16 @@ public final class ChatExceptionLogConstant {
     public static final String CHAT_CHANNEL_NOT_TEXT = "Chat text operation refused on a {} channel: channelId={}";
 
     /**
+     * Log message for when a voice token is asked for a channel that is not a voice channel.
+     */
+    public static final String CHAT_CHANNEL_NOT_VOICE = "Chat voice token refused on a {} channel: channelId={}";
+
+    /**
+     * Log message for when a voice token is asked while the LiveKit integration is not configured.
+     */
+    public static final String CHAT_VOICE_NOT_CONFIGURED = "Chat voice token refused: LiveKit is not configured, channelId={}";
+
+    /**
      * Log message for when a channel asks for a purpose that another live channel holds.
      */
     public static final String CHAT_CHANNEL_PURPOSE_TAKEN = "Chat channel purpose {} is held by another channel: channelId={}, holderId={}, organizationId={}";

@@ -209,6 +209,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_CHAT_VOICE_PURPOSE("KAZ_VAL_112", "A voice channel has the General purpose.", ExceptionCategory.VAL),
     // A voice channel holds no messages, so every message, thread, reaction, pin and typing signal is refused there.
     VAL_CHAT_CHANNEL_NOT_TEXT("KAZ_VAL_113", "This is available only in a text channel.", ExceptionCategory.VAL),
+    // Only a voice channel has a room to talk in, so joining any other channel is refused.
+    VAL_CHAT_CHANNEL_NOT_VOICE("KAZ_VAL_114", "This is available only in a voice channel.", ExceptionCategory.VAL),
 
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),
@@ -323,7 +325,9 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),
-    UPS_AI_ANALYSIS_FAILED("KAZ_UPS_002", "AI ticket analysis failed.", ExceptionCategory.UPS);
+    UPS_AI_ANALYSIS_FAILED("KAZ_UPS_002", "AI ticket analysis failed.", ExceptionCategory.UPS),
+    // Voice needs the LiveKit media server; while it is not configured nobody can join, and the client says so.
+    UPS_VOICE_UNAVAILABLE("KAZ_UPS_003", "Voice is not available right now.", ExceptionCategory.UPS);
 
     private final String code;
     private final String message;

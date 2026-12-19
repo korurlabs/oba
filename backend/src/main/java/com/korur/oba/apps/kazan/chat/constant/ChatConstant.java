@@ -5,6 +5,7 @@ package com.korur.oba.apps.kazan.chat.constant;
 // 2. Third-party
 
 // 3. Java SDK
+import java.time.Duration;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -692,4 +693,23 @@ public final class ChatConstant {
      * Replacement of a whitespace run in a default thread title.
      */
     public static final String TITLE_WHITESPACE = " ";
+
+    // ── Voice ────────────────────────────────────────────────────────────────
+
+    /**
+     * Prefix of a voice channel's LiveKit room name, followed by the channel id: one room per channel, and a
+     * room name leads back to its channel.
+     */
+    public static final String VOICE_ROOM_PREFIX = "kazan-voice-";
+
+    /**
+     * How long a voice token lets its holder join. It is used only to connect; LiveKit keeps a connection that
+     * is open, so a short lifetime limits a leaked token without ending a call.
+     */
+    public static final Duration VOICE_TOKEN_LIFETIME = Duration.ofMinutes(10);
+
+    /**
+     * Separator between first and last name in the name a voice participant is shown by.
+     */
+    public static final String VOICE_NAME_SEPARATOR = " ";
 }
