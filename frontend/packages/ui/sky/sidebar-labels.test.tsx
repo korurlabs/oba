@@ -22,7 +22,8 @@ describe("menu toggle", () => {
           close: "Sluiten",
           toggleMenu: "Menu tonen of verbergen",
           menu: "Menu",
-          menuDescription: "De pagina\'s en onderdelen van de app",
+          menuDescription: "De pagina's en onderdelen van de app",
+          resizeMenu: "Zijbalk vergroten of verkleinen",
         }}
       >
         {menuControls()}

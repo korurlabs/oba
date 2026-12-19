@@ -99,6 +99,7 @@ export function OtakAppShell({
       <SkyAppShell
         logo={<OtakLogo className="h-6 w-auto sm:h-7" />}
         homeLabel={tApps("otak.name")}
+        menuWidthKey="otak-sidebar-width"
         actions={
           <>
             <OrganizationSelector app={GrantedApp.OTAK} />

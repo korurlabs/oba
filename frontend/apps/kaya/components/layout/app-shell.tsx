@@ -70,6 +70,7 @@ export function AppShell({ children }: AppShellProps) {
       <SkyAppShell
         logo={<KayaLogo className="h-6 w-auto sm:h-7" />}
         homeLabel={t("homeLabel")}
+        menuWidthKey="kaya-sidebar-width"
         actions={
           <>
             <ChangeControl />
