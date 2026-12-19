@@ -16,7 +16,13 @@
     "spacesEmpty": "Nog geen ruimte om te tonen.",
     "spaces": "Ruimtes",
     "addSpace": "Ruimte toevoegen",
-    "newSpaceName": "Naam van de nieuwe ruimte"
+    "newSpaceName": "Naam van de nieuwe ruimte",
+    "moveSpaceDialog": {
+      "title": "{space} onder een andere pagina zetten?",
+      "description": "{space} is dan geen ruimte meer, maar een pagina onder {target}. De toegangsregels ervan worden samengevoegd met die van de ruimte van {target}, zodat iedereen met toegang tot die ruimte de pagina's daarna kan zien.",
+      "cancel": "Annuleren",
+      "confirm": "Ruimte verplaatsen"
+    }
   },
   "errors": {
     "somethingWentWrong": "Er is iets misgegaan",

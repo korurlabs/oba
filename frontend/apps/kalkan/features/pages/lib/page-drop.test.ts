@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { PageListItem } from "../schemas";
-import { resolvePageDrop, subtreeHeight, zoneAt } from "./page-drop";
+import { canDragPage, canDropUnder, resolvePageDrop, subtreeHeight, zoneAt } from "./page-drop";
 
 function page(id: string, parentPath: string | null, position: number): PageListItem {
   const parentId = parentPath === null ? null : parentPath.split("/").pop()!;
@@ -98,5 +98,44 @@ describe("page drop", () => {
 
   test("answers null for a page the tree does not hold", () => {
     expect(resolvePageDrop(TREE, "missing", "a", "inside")).toBeNull();
+  });
+});
+
+describe("move rights", () => {
+  const member = { isMember: true, isAdmin: false };
+  const admin = { isMember: true, isAdmin: true };
+  const guest = { isMember: false, isAdmin: false };
+  const tree = TREE.map((item) =>
+    item.id === "tech" ? { ...item, level: "MANAGE" as const } : item
+  );
+  const byId = (id: string) => tree.find((item) => item.id === id)!;
+
+  test("lets a member with EDIT on the space drag its pages, never a guest", () => {
+    expect(canDragPage(tree, byId("a1"), member)).toBe(true);
+    expect(canDragPage(tree, byId("x"), member)).toBe(true);
+    expect(canDragPage(tree, byId("a1"), guest)).toBe(false);
+    expect(
+      canDragPage(
+        [...tree.filter((item) => item.id !== "isms"), { ...byId("isms"), level: "VIEW" }],
+        byId("x"),
+        member
+      )
+    ).toBe(false);
+  });
+
+  test("lets only an organization admin who manages a space drag it", () => {
+    expect(canDragPage(tree, byId("tech"), admin)).toBe(true);
+    expect(canDragPage(tree, byId("tech"), member)).toBe(false);
+    expect(canDragPage(tree, byId("isms"), admin)).toBe(false);
+  });
+
+  test("puts a page under a page of a space the reader may edit", () => {
+    expect(canDropUnder(tree, byId("x"), byId("a"), member)).toBe(true);
+    expect(canDropUnder(tree, byId("x"), byId("a"), guest)).toBe(false);
+  });
+
+  test("puts a space only under a page of a space the reader manages", () => {
+    expect(canDropUnder(tree, byId("isms"), byId("a"), admin)).toBe(true);
+    expect(canDropUnder(tree, byId("tech"), byId("x"), admin)).toBe(false);
   });
 });

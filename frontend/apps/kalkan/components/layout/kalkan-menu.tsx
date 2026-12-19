@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ComponentType } from "react";
+import { useCallback, useRef, useState, type ComponentType } from "react";
 import { Folder, Plus } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import type { SkyLinkProps } from "@oba/ui/sky/app-shell";
@@ -27,6 +27,7 @@ import { isLevelAtLeast, KalkanLevel } from "@/features/pages/schemas";
 import { useIsOrganizationAdmin, useIsOrganizationMember } from "@/hooks/use-is-organization-admin";
 import { sectionHref } from "@/lib/routes";
 import { cn } from "@/lib/utils";
+import { PageTreeDnd } from "./page-tree-dnd";
 
 /**
  * The "+" beside the Spaces label, in the look of the tree rows' "+". It shows
@@ -57,7 +58,8 @@ export type KalkanMenuProps = {
  * it says that too, instead of leaving an empty panel. A tree already loaded
  * stays in view when a later refetch fails. The trees start folded: on each navigation only
  * the rows above the page in view open by themselves, and a row the user
- * opened stays open until closed. An organization ADMIN or OWNER, who alone
+ * opened stays open until closed. A page can be dragged before, after or into
+ * another page, and a space under a page. An organization ADMIN or OWNER, who alone
  * may create a space, gets a "+" beside the Spaces label that opens a name
  * field below the spaces; the new space opens in its editor.
  */
@@ -93,7 +95,7 @@ export function KalkanMenu({ pathname, link }: KalkanMenuProps) {
     setOpenIds(new Set([...userOpenIds, ...ancestorIds(pages, pageInView)]));
   }
 
-  const toggle = (pageId: string, open: boolean) => {
+  const toggle = useCallback((pageId: string, open: boolean) => {
     const update = (current: ReadonlySet<string>) => {
       const next = new Set(current);
       if (open) next.add(pageId);
@@ -102,7 +104,8 @@ export function KalkanMenu({ pathname, link }: KalkanMenuProps) {
     };
     setUserOpenIds(update);
     setOpenIds(update);
-  };
+  }, []);
+  const openRow = useCallback((pageId: string) => toggle(pageId, true), [toggle]);
 
   const cancelSpaceField = () => {
     // Escape hands the focus back to the "+" that opened the field.
@@ -146,26 +149,37 @@ export function KalkanMenu({ pathname, link }: KalkanMenuProps) {
               {spaceField}
             </>
           ) : (
-            <SidebarMenu className="gap-0.5">
-              {roots.map((root) => (
-                <PageTreeNode
-                  key={root.id}
-                  page={root}
-                  pages={pages}
-                  section={{
-                    label: pageTitle(root, locale),
-                    href: sectionHref(root.slug),
-                    icon: Folder,
-                  }}
-                  canEdit={isMember && isLevelAtLeast(root.level, KalkanLevel.EDIT)}
-                  openIds={openIds}
-                  onToggle={toggle}
-                  pathname={pathname}
-                  link={link}
-                />
-              ))}
-              {spaceField && <SidebarMenuItem>{spaceField}</SidebarMenuItem>}
-            </SidebarMenu>
+            <PageTreeDnd
+              pages={pages}
+              openIds={openIds}
+              onOpen={openRow}
+              isMember={isMember}
+              isAdmin={isAdmin}
+            >
+              {(drag) => (
+                <SidebarMenu className="gap-0.5">
+                  {roots.map((root) => (
+                    <PageTreeNode
+                      drag={drag}
+                      key={root.id}
+                      page={root}
+                      pages={pages}
+                      section={{
+                        label: pageTitle(root, locale),
+                        href: sectionHref(root.slug),
+                        icon: Folder,
+                      }}
+                      canEdit={isMember && isLevelAtLeast(root.level, KalkanLevel.EDIT)}
+                      openIds={openIds}
+                      onToggle={toggle}
+                      pathname={pathname}
+                      link={link}
+                    />
+                  ))}
+                  {spaceField && <SidebarMenuItem>{spaceField}</SidebarMenuItem>}
+                </SidebarMenu>
+              )}
+            </PageTreeDnd>
           )
         ) : tree.isError ? (
           <div role="alert" className="flex flex-col items-start gap-1.5 px-2 py-1.5">

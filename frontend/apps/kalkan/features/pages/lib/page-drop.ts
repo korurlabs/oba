@@ -1,4 +1,4 @@
-import { PAGE_LIMITS, type PageListItem } from "../schemas";
+import { isLevelAtLeast, KalkanLevel, PAGE_LIMITS, type PageListItem } from "../schemas";
 import { ancestorIds, childrenOf, depthOf } from "./page-tree";
 
 /** Where a drop lands relative to the row under the pointer. */
@@ -69,4 +69,44 @@ export function resolvePageDrop(
     if (currentIndex === index) return null;
   }
   return { parentId, index };
+}
+
+/** What the reader is in the organization, as far as a move needs it. */
+export type MoveRights = { isMember: boolean; isAdmin: boolean };
+
+function rootLevelOf(pages: readonly PageListItem[], page: PageListItem) {
+  const rootId = page.rootId ?? page.id;
+  return pages.find((candidate) => candidate.id === rootId)?.level ?? null;
+}
+
+/**
+ * Whether the reader may drag `page`, as the server would allow its move: a
+ * page needs EDIT on its space, and a space needs an organization admin who
+ * manages it.
+ */
+export function canDragPage(
+  pages: readonly PageListItem[],
+  page: PageListItem,
+  rights: MoveRights
+): boolean {
+  if (page.parentId === null) {
+    return rights.isAdmin && isLevelAtLeast(page.level, KalkanLevel.MANAGE);
+  }
+  return rights.isMember && isLevelAtLeast(rootLevelOf(pages, page), KalkanLevel.EDIT);
+}
+
+/**
+ * Whether `dragged` may go under `parent`: a page needs EDIT on the space of
+ * its new parent, a space needs MANAGE on it, as its access rules join that
+ * space.
+ */
+export function canDropUnder(
+  pages: readonly PageListItem[],
+  dragged: PageListItem,
+  parent: PageListItem,
+  rights: MoveRights
+): boolean {
+  const level = rootLevelOf(pages, parent);
+  if (dragged.parentId === null) return isLevelAtLeast(level, KalkanLevel.MANAGE);
+  return rights.isMember && isLevelAtLeast(level, KalkanLevel.EDIT);
 }
