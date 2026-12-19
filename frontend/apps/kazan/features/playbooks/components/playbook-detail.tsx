@@ -29,6 +29,8 @@ import { PLAYBOOKS_PATH } from "../lib/playbook-routes";
 import type { Playbook, PlaybookRunbook } from "../schemas";
 import { PlaybookDeleteDialog } from "./playbook-delete-dialog";
 import { PlaybookDialog } from "./playbook-dialog";
+import { CARD_SURFACE_CLASS } from "@/lib/card-surface";
+import { cn } from "@/lib/utils";
 
 interface PlaybookDetailProps {
   playbookId: string;
@@ -52,7 +54,7 @@ function BackLink() {
 /** One runbook the agent may choose, with a link to it. */
 function RunbookItem({ runbook }: { runbook: PlaybookRunbook }) {
   return (
-    <li className="kazan-grid-frame bg-card p-4">
+    <li className={cn(CARD_SURFACE_CLASS, "p-4")}>
       <Link
         href={runbookDetailHref(runbook.runbookId)}
         className="text-foreground min-w-0 text-sm font-semibold break-words underline-offset-2 hover:underline"

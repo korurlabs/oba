@@ -21,6 +21,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { cn } from "@/lib/utils";
+import { CARD_SURFACE_CLASS } from "@/lib/card-surface";
 import {
   KanbanColumnHeader,
   KanbanColumnHeaderSkeleton,
@@ -95,7 +96,8 @@ function ControlKanbanCard({ control, canDrag, isOverlay = false }: ControlKanba
       style={isOverlay ? undefined : style}
       {...(canDrag && !isOverlay ? { ...attributes, ...listeners } : {})}
       className={cn(
-        "kazan-card border-border relative flex flex-col gap-3 rounded-none border p-[14px]",
+        CARD_SURFACE_CLASS,
+        "relative flex flex-col gap-3 p-[14px]",
         "transition-[border-color,box-shadow,opacity] duration-150 ease-in-out",
         "hover:border-primary/50 focus-visible:ring-ring outline-none focus-visible:ring-2",
         canDrag && "cursor-grab active:cursor-grabbing",

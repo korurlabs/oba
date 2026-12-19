@@ -10,8 +10,9 @@ import { cn } from "@/lib/utils";
 import { useHomeDeadlines } from "../hooks/use-home-deadlines";
 import type { HomeDeadlineResponse } from "../schemas";
 import { HomeSectionError } from "./home-section-error";
+import { CARD_SURFACE_CLASS } from "@/lib/card-surface";
 
-const SECTION_CLASS = "kazan-grid-frame bg-card text-card-foreground flex flex-col gap-4 p-4 sm:p-5";
+const SECTION_CLASS = `${CARD_SURFACE_CLASS} flex flex-col gap-4 p-4 sm:p-5`;
 const DAY_MS = 86_400_000;
 
 function daysUntil(targetDate: string, today: string): number {

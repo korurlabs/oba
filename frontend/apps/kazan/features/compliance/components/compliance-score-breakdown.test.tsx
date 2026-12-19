@@ -33,13 +33,12 @@ describe("ComplianceScoreBreakdown", () => {
     ]);
   });
 
-  test("a row names its category, score and level, hovers like a ticket card and shows focus", () => {
+  test("a row names its category, score and level, and shows hover and focus", () => {
     const html = markup({ IDENTITY: 23 });
     const link = html.match(/<a [^>]*>/)?.[0] ?? "";
     expect(link).toContain(
       `aria-label="${en.compliance.categories.IDENTITY}: 23 percent, ${en.compliance.levels.HIGH}. Show its controls."`
     );
-    expect(link).toContain("kazan-card");
     expect(link).toContain("hover:border-primary/50");
     expect(link).toContain("focus-visible:ring-2");
     expect(html).toContain("23%");

@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { Check, ChevronRight } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@oba/ui/components/collapsible";
 import { cn } from "@oba/ui/lib/utils";
+import { CARD_SURFACE_CLASS } from "@/lib/card-surface";
 import { Badge } from "@/components/ui/badge";
 import { InfoTip } from "@/components/ui/info-tip";
 import { TicketPriorityIcon } from "@/features/tickets/components/ticket-priority-icon";
@@ -33,7 +34,7 @@ export function UpdateCardBody({ data }: { data: UpdateCardData }) {
   );
 
   return (
-    <div className="kazan-grid-frame space-y-3">
+    <div className={cn(CARD_SURFACE_CLASS, "space-y-3 p-3")}>
       <UpdateSection title={t("sections.tickets")}>
         <ol className="space-y-1.5">
           {items.map((item, index) => (

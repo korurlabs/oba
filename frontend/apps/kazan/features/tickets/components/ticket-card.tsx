@@ -18,6 +18,7 @@ import { useSearchPathFilter } from "@/features/tickets/lib/search-match";
 import { UserMultipleAvatar } from "@/components/ui/user-avatar";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@oba/ui/lib/utils";
+import { CARD_SURFACE_CLASS } from "@/lib/card-surface";
 import { User as UserIcon } from "lucide-react";
 import { getPriorityLabel } from "./ticket-priority-icon";
 import { DueDateBadge } from "./due-date-badge";
@@ -154,10 +155,10 @@ export const TicketCard = memo(function TicketCard({
       {...listeners}
       onClick={onClick}
       className={cn(
-        // The column already tells the status, so the card stays neutral
-        // apart from its faint blue fade; a primary edge on hover is the only
-        // cue that it opens.
-        "group kazan-card border-border relative cursor-pointer rounded-none border p-[14px]",
+        // The column already tells the status, so the card stays a plain sky
+        // card; a primary edge on hover is the only cue that it opens.
+        CARD_SURFACE_CLASS,
+        "group relative cursor-pointer p-[14px]",
         "transition-[border-color,box-shadow,opacity] duration-150 ease-in-out",
         "hover:border-primary/50",
         isDragging && "opacity-50 shadow-xl",
@@ -303,7 +304,7 @@ export const TicketCard = memo(function TicketCard({
 // Skeleton loading state for TicketCard
 export function TicketCardSkeleton() {
   return (
-    <div className="border-border bg-card dark:bg-muted animate-pulse rounded-none border p-3.5">
+    <div className={cn(CARD_SURFACE_CLASS, "dark:bg-muted animate-pulse p-3.5")}>
       <div className="mb-2.5 flex items-center justify-between">
         <div className="bg-muted h-5 w-14" />
         <div className="bg-muted h-4 w-16" />

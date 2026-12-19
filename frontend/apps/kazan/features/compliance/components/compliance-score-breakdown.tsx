@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { cn } from "@/lib/utils";
+import { CARD_SURFACE_CLASS } from "@/lib/card-surface";
 import { clampPercentage, levelFromPercentage, SCORE_LEVEL_FILL_CLASSES } from "../lib/score-level";
 import { CONTROL_CATEGORIES, type ControlCategory, type ComplianceScoreResponse } from "../schemas";
 import { ComplianceScoreLevelChip } from "./compliance-score-level-chip";
@@ -55,7 +56,8 @@ export function ComplianceScoreBreakdown({ breakdown }: ComplianceScoreBreakdown
                 level: t(`levels.${level}`),
               })}
               className={cn(
-                "kazan-card border-border grid grid-cols-[minmax(0,1fr)_40%_8rem] items-center gap-3 rounded-none border px-3 py-2",
+                CARD_SURFACE_CLASS,
+                "grid grid-cols-[minmax(0,1fr)_40%_8rem] items-center gap-3 px-3 py-2",
                 "transition-[border-color,box-shadow] duration-150 ease-in-out",
                 "hover:border-primary/50 focus-visible:ring-ring focus-visible:border-primary/50 outline-none focus-visible:ring-2"
               )}

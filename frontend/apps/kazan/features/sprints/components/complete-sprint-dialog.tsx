@@ -26,6 +26,7 @@ import {
 import { SelectFieldStandalone } from "@oba/shared/features/form/components";
 import { Loader2, CheckCircle2, AlertCircle, ListTodo } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
+import { Card } from "@oba/ui/sky/card";
 import { BOARD_TREE_PARAMS, useBoards } from "@/features/boards/hooks/use-boards";
 import { useBoardSelect } from "@/features/boards/hooks/use-board-select";
 import { isBoardManageRole } from "@/features/boards/hooks/use-board-role";
@@ -220,7 +221,7 @@ export function CompleteSprintDialog({
 
         <div className="flex flex-col gap-6 py-2">
           {/* Sprint Summary */}
-          <div className="kazan-grid-frame bg-card p-4">
+          <Card className="gap-0 p-4">
             <h4 className="kazan-grid-heading mb-3">
               {t("sprint.completeDialog.summary")}
             </h4>
@@ -260,7 +261,7 @@ export function CompleteSprintDialog({
                 </span>
               </div>
             </div>
-          </div>
+          </Card>
 
           {/* Incomplete Tickets Action */}
           {incompleteTicketsCount > 0 && (

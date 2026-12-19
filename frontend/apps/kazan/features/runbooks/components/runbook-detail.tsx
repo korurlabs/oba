@@ -28,6 +28,8 @@ import { RUNBOOKS_PATH } from "../lib/runbook-routes";
 import type { Runbook, RunbookStep } from "../schemas";
 import { RunbookDeleteDialog } from "./runbook-delete-dialog";
 import { RunbookDialog } from "./runbook-dialog";
+import { CARD_SURFACE_CLASS } from "@/lib/card-surface";
+import { cn } from "@/lib/utils";
 
 interface RunbookDetailProps {
   runbookId: string;
@@ -52,7 +54,7 @@ function BackLink() {
 function StepItem({ step, number }: { step: RunbookStep; number: number }) {
   const t = useTranslations("runbooks");
   return (
-    <li className="kazan-grid-frame bg-card flex flex-col gap-3 p-4">
+    <li className={cn(CARD_SURFACE_CLASS, "flex flex-col gap-3 p-4")}>
       <h3 className="text-foreground flex items-baseline gap-2 text-sm font-semibold">
         <span className="text-muted-foreground font-mono text-xs tabular-nums">
           {t("stepNumber", { number })}

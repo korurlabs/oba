@@ -14,11 +14,12 @@ import { useHomeSprint } from "../hooks/use-home-sprint";
 import type { HomeSprintResponse } from "../schemas";
 import { BurndownChart } from "./burndown-chart";
 import { HomeSectionError } from "./home-section-error";
+import { CARD_SURFACE_CLASS } from "@/lib/card-surface";
 
 /** The URL parameter that names the focus board by slug. */
 export const HOME_BOARD_PARAM = "board";
 
-const STRIP_CLASS = "kazan-grid-frame bg-card text-card-foreground p-4 sm:p-5";
+const STRIP_CLASS = `${CARD_SURFACE_CLASS} p-4 sm:p-5`;
 const DAY_MS = 86_400_000;
 
 /**

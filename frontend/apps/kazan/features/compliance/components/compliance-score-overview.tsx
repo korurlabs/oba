@@ -17,10 +17,11 @@ import { COMPLIANCE_ROUTES } from "../lib/compliance-routes";
 import { ComplianceLoadError } from "./compliance-load-error";
 import { ComplianceScoreTrend } from "./compliance-score-trend";
 import { IsoReadinessTile } from "./iso-readiness-tile";
+import { CARD_SURFACE_CLASS } from "@/lib/card-surface";
 
-const PANEL_CLASS = "kazan-grid-frame bg-card text-card-foreground flex flex-col gap-4 p-4 sm:p-5";
+const PANEL_CLASS = `${CARD_SURFACE_CLASS} flex flex-col gap-4 p-4 sm:p-5`;
 
-/** One instrument of the overview: a grid frame whose heading leads with Korur's bow and arrow. */
+/** One instrument of the overview: a card whose heading leads with Korur's bow and arrow. */
 function Panel({
   title,
   description,
@@ -46,7 +47,7 @@ function Panel({
   );
 }
 
-/** Empty frames in the panels' layout while the score loads, so the page does not jump. */
+/** Empty cards in the panels' layout while the score loads, so the page does not jump. */
 function OverviewSkeleton() {
   return (
     <div aria-busy className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">

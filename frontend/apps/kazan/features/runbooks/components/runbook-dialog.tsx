@@ -42,6 +42,8 @@ import {
   type RunbookFormInput,
   type RunbookFormValues,
 } from "../schemas";
+import { CARD_SURFACE_CLASS } from "@/lib/card-surface";
+import { cn } from "@/lib/utils";
 
 interface RunbookDialogProps {
   /** The runbook to edit; absent when one is written. */
@@ -257,7 +259,7 @@ export function RunbookDialog({ runbook, open, onOpenChange, onSaved }: RunbookD
                 {fields.map((field, index) => (
                   <li
                     key={field.fieldKey}
-                    className="kazan-grid-frame bg-card flex flex-col gap-3 p-3"
+                    className={cn(CARD_SURFACE_CLASS, "flex flex-col gap-3 p-3")}
                   >
                     <div className="flex items-center gap-2">
                       <span className="kazan-grid-label">

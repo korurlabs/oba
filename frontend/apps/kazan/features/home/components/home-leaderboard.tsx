@@ -16,6 +16,7 @@ import {
   type HomeLeaderboardEntryResponse,
 } from "../schemas";
 import { HomeSectionError } from "./home-section-error";
+import { CARD_SURFACE_CLASS } from "@/lib/card-surface";
 
 /** Rows shown before the list is cut; the current user's row follows when it ranks lower. */
 const LEADERBOARD_ROWS = 10;
@@ -27,7 +28,7 @@ const MEDAL_CLASS: Record<number, string> = {
   3: "text-orange-700 dark:text-orange-400",
 };
 
-const SECTION_CLASS = "kazan-grid-frame bg-card text-card-foreground flex flex-col gap-4 p-4 sm:p-5";
+const SECTION_CLASS = `${CARD_SURFACE_CLASS} flex flex-col gap-4 p-4 sm:p-5`;
 
 function LeaderboardRow({
   entry,
