@@ -70,7 +70,7 @@ function CriticalityPreview() {
   >({ name: ["confidentiality", "integrity", "availability"] });
   return (
     <div className="flex min-h-8 items-center gap-3" aria-live="polite">
-      <span className="kazan-grid-label">{t("fields.criticality")}</span>
+      <span className="text-muted-foreground text-xs font-medium">{t("fields.criticality")}</span>
       <CriticalityChip criticality={assetCriticality(confidentiality, integrity, availability)} />
       <span className="text-muted-foreground text-xs">{t("fields.criticalityHint")}</span>
     </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { Badge } from "@oba/ui/sky/badge";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { backupRunErrorKey, backupRunStatusChipClass } from "../lib/backup-status";
@@ -21,9 +22,9 @@ export function BackupRunStatusCell({
   const isFailed = run.status === BackupRunStatus.FAILED;
   return (
     <div className={cn("flex min-w-0 flex-col items-start gap-1 py-1", className)}>
-      <span className={cn("kazan-grid-chip", backupRunStatusChipClass(run.status))}>
+      <Badge variant="outline" className={backupRunStatusChipClass(run.status)}>
         {t(`runStatuses.${run.status}`)}
-      </span>
+      </Badge>
       {isFailed && (
         <span className="text-destructive text-xs">
           {t(backupRunErrorKey(run.errorCode, t.has))}

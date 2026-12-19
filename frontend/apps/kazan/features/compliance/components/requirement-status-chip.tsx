@@ -1,5 +1,6 @@
 "use client";
 
+import { Badge } from "@oba/ui/sky/badge";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { REQUIREMENT_STATUS_CHIP_CLASSES } from "../lib/readiness";
@@ -15,8 +16,8 @@ export function RequirementStatusChip({
 }) {
   const t = useTranslations("compliance.soa");
   return (
-    <span className={cn("kazan-grid-chip", REQUIREMENT_STATUS_CHIP_CLASSES[status], className)}>
+    <Badge variant="outline" className={cn(REQUIREMENT_STATUS_CHIP_CLASSES[status], className)}>
       {t(`statuses.${status}`)}
-    </span>
+    </Badge>
   );
 }

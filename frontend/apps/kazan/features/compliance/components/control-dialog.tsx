@@ -191,7 +191,7 @@ export function ControlDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[640px]">
         <DialogHeader>
-          {/* No icon: the title then leads with Kazan's bow and arrow, as the other form dialogs. */}
+          {/* No icon, as the other form dialogs: the title alone names the control. */}
           <DialogTitle>
             {control
               ? t(readOnly ? "controls.viewTitle" : "controls.editTitle", { key: control.key })

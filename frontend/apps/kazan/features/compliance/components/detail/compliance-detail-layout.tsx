@@ -1,5 +1,6 @@
 "use client";
 
+import { Badge } from "@oba/ui/sky/badge";
 import { useId, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { ArrowLeft } from "lucide-react";
@@ -76,9 +77,9 @@ export function ComplianceDetailLayout({
         <div className="flex min-w-0 flex-col gap-1">
           <h1 className="text-foreground flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-2xl font-semibold">
             {itemKey && (
-              <span className="kazan-grid-chip shrink-0 font-mono text-xs tracking-[0.08em]">
+              <Badge variant="outline" className="shrink-0 font-mono">
                 {itemKey}
-              </span>
+              </Badge>
             )}
             <span className="min-w-0 break-words">{title}</span>
           </h1>

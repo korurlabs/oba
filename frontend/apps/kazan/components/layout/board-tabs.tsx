@@ -123,7 +123,7 @@ export function BoardTabs({ boardId }: BoardTabsProps) {
       */}
       <div className="flex flex-wrap items-center gap-x-6 px-4 lg:px-6">
         <div className="flex min-w-0 items-center gap-6">
-          <h1 className="kazan-grid-heading max-w-[180px] shrink-0">
+          <h1 className="flex max-w-[180px] shrink-0 text-sm font-semibold">
             {isLoading ? (
               <Skeleton className="inline-block h-4 w-24" />
             ) : (

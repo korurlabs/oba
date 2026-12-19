@@ -161,7 +161,7 @@ function ControlGroupSection({
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-3">
-      <h2 id={headingId} className="kazan-grid-heading">
+      <h2 id={headingId} className="text-sm font-semibold">
         {t(`categories.${group.category ?? "NONE"}`)}
       </h2>
       <div className="flex flex-col gap-3">{group.controls.map(renderControl)}</div>

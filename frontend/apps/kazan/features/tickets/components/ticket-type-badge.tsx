@@ -1,7 +1,7 @@
 /**
  * TicketTypeBadge Component
  *
- * The ticket type as a square outline chip in neutral ink. Red marks what is
+ * The ticket type as an outline badge in neutral ink. Red marks what is
  * broken, graded by urgency so a reader scanning a board finds the worst
  * first: an INCIDENT is live damage and gets a solid red chip, a BUG a red
  * outline, and a PROBLEM (a root cause still being found) only a faint red
@@ -14,6 +14,7 @@
  * it, renders as a neutral chip with its own name, so the card still shows.
  */
 
+import { Badge } from '@oba/ui/sky/badge';
 import type { TicketType } from '@/features/tickets/schemas';
 import { cn } from '@oba/ui/lib/utils';
 
@@ -47,15 +48,16 @@ export function TicketTypeBadge({
   const config = typeConfig[type] ?? { label: String(type) };
 
   return (
-    <span
+    <Badge
+      variant="outline"
       className={cn(
-        'kazan-grid-chip justify-center font-semibold',
+        'font-semibold',
         size === 'sm' ? 'px-1 text-[10px]' : 'text-[11px]',
         config.className,
         className
       )}
     >
       {config.label}
-    </span>
+    </Badge>
   );
 }

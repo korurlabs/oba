@@ -1,5 +1,6 @@
 "use client";
 
+import { Badge } from "@oba/ui/sky/badge";
 import { useCallback, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import {
@@ -108,7 +109,7 @@ function ControlKanbanCard({ control, canDrag, isOverlay = false }: ControlKanba
         <span className="text-foreground shrink-0 font-mono text-xs font-semibold tracking-[0.08em]">
           {control.key}
         </span>
-        <span className="kazan-grid-label truncate">
+        <span className="text-muted-foreground truncate text-xs font-medium">
           {t(`categories.${control.category ?? "NONE"}`)}
         </span>
       </div>
@@ -127,13 +128,14 @@ function ControlKanbanCard({ control, canDrag, isOverlay = false }: ControlKanba
       <ControlRequirementChips controlId={control.id} />
       <div className="flex items-center justify-between gap-2">
         <ControlOutcomeChip outcome={control.outcome} />
-        <span
-          className="kazan-grid-number h-5 w-auto min-w-5 px-1"
+        <Badge
+          variant="muted"
+          className="min-w-5 px-1 tabular-nums"
           title={t("controls.columns.weight")}
           aria-label={`${t("controls.columns.weight")}: ${control.weight}`}
         >
           {control.weight}
-        </span>
+        </Badge>
       </div>
     </div>
   );

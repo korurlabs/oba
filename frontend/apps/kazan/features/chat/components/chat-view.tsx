@@ -151,7 +151,7 @@ function ChatHeader({
           </>
         )}
         {/* The name stays the page heading for screen readers when a search field takes its place. */}
-        <h1 className={search ? "sr-only" : "kazan-grid-heading min-w-0 text-sm"}>
+        <h1 className={search ? "sr-only" : "flex min-w-0 text-sm font-semibold"}>
           <span className="truncate">{channel?.name ?? t("title")}</span>
         </h1>
         {search}

@@ -1,5 +1,6 @@
 "use client";
 
+import { Badge } from "@oba/ui/sky/badge";
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { CalendarRange, CheckCircle2, Loader2, Pencil, RotateCcw, Trash2, X } from "lucide-react";
@@ -143,9 +144,9 @@ export function MilestoneDetailDialog({
                 <section className="space-y-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <MilestoneHealthBadge health={milestone.health} />
-                    <span className="kazan-grid-chip text-muted-foreground">
+                    <Badge variant="outline" className="text-muted-foreground">
                       {t(`status.${milestone.status}`)}
-                    </span>
+                    </Badge>
                   </div>
                   <div className="text-muted-foreground flex items-center gap-2 text-sm">
                     <CalendarRange className="h-4 w-4 shrink-0" aria-hidden />

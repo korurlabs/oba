@@ -222,9 +222,7 @@ export function CompleteSprintDialog({
         <div className="flex flex-col gap-6 py-2">
           {/* Sprint Summary */}
           <Card className="gap-0 p-4">
-            <h4 className="kazan-grid-heading mb-3">
-              {t("sprint.completeDialog.summary")}
-            </h4>
+            <h4 className="mb-3 text-sm font-semibold">{t("sprint.completeDialog.summary")}</h4>
 
             <div className="flex flex-col gap-2">
               {/* Completed Tickets */}

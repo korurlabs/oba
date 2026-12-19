@@ -21,7 +21,7 @@ import { CARD_SURFACE_CLASS } from "@/lib/card-surface";
 
 const PANEL_CLASS = `${CARD_SURFACE_CLASS} flex flex-col gap-4 p-4 sm:p-5`;
 
-/** One instrument of the overview: a card whose heading leads with Korur's bow and arrow. */
+/** One instrument of the overview: a card with its own heading and description. */
 function Panel({
   title,
   description,
@@ -37,7 +37,7 @@ function Panel({
   return (
     <section aria-labelledby={headingId} className={cn(PANEL_CLASS, className)}>
       <div className="flex flex-col gap-1.5">
-        <h2 id={headingId} className="kazan-grid-heading">
+        <h2 id={headingId} className="text-sm font-semibold">
           {title}
         </h2>
         <p className="text-muted-foreground text-sm">{description}</p>

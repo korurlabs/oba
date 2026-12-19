@@ -1,5 +1,6 @@
 "use client";
 
+import { Badge } from "@oba/ui/sky/badge";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { ExternalLink, Pencil, Unlink } from "lucide-react";
@@ -93,9 +94,9 @@ function ProviderRows({ asset }: { asset: AssetListResponse }) {
         ) : (
           <span className="flex flex-wrap gap-1">
             {tags.map(([name, value]) => (
-              <span key={name} className="kazan-grid-chip font-mono text-xs">
+              <Badge variant="outline" key={name} className="font-mono">
                 {value ? `${name}=${value}` : name}
-              </span>
+              </Badge>
             ))}
           </span>
         )}
@@ -138,9 +139,9 @@ function AssetParts({ asset, canManage }: { asset: AssetListResponse; canManage:
   return (
     <DetailSection title={t("detail.parts")}>
       {asset.missingPartCount > 0 && (
-        <span className="kazan-grid-chip text-destructive border-destructive/40 self-start">
+        <Badge variant="error" className="self-start">
           {t("discovery.missingParts", { count: asset.missingPartCount })}
-        </span>
+        </Badge>
       )}
       {query.isPending ? (
         <LinkedItemsSkeleton />

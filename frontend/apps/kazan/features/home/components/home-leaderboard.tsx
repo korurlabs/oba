@@ -113,7 +113,7 @@ export function HomeLeaderboard() {
     <section aria-labelledby="home-leaderboard-heading" className={SECTION_CLASS}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <h2 id="home-leaderboard-heading" className="kazan-grid-heading">
+          <h2 id="home-leaderboard-heading" className="text-sm font-semibold">
             {t("title")}
           </h2>
           <InfoTip label={t("infoLabel")}>{t("info")}</InfoTip>

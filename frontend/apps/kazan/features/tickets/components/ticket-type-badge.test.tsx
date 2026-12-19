@@ -11,6 +11,7 @@ describe("TicketTypeBadge", () => {
   });
 
   test("leaves a calm type unmarked", () => {
-    expect(renderToStaticMarkup(<TicketTypeBadge type="FEATURE" />)).not.toContain("bg-");
+    // A hover fill of the badge itself (`[a&]:hover:bg-accent`) is not a fill of the type.
+    expect(renderToStaticMarkup(<TicketTypeBadge type="FEATURE" />)).not.toMatch(/[\s"]bg-/);
   });
 });

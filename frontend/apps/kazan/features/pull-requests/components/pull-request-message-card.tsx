@@ -1,5 +1,6 @@
 "use client";
 
+import { Badge } from "@oba/ui/sky/badge";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
@@ -48,7 +49,11 @@ export function PullRequestShareStatusBadge({
   className?: string;
 }) {
   const t = useTranslations("pullRequests.statuses");
-  return <span className={cn("kazan-grid-chip", STATUS_CLASSES[status], className)}>{t(status)}</span>;
+  return (
+    <Badge variant="outline" className={cn(STATUS_CLASSES[status], className)}>
+      {t(status)}
+    </Badge>
+  );
 }
 
 interface PullRequestShareContentProps {
@@ -117,15 +122,15 @@ export function PullRequestShareContent({
           </p>
         </div>
 
-        <div className="kazan-grid-divider flex flex-wrap items-start gap-2">
-          <span className="kazan-grid-label inline-flex items-center gap-1 pt-0.5">{t("status")}</span>
+        <div className="flex flex-wrap items-start gap-2 border-t pt-3">
+          <span className="text-muted-foreground pt-0.5 text-xs font-medium">{t("status")}</span>
           <PullRequestShareStatusBadge status={share.status} />
           {share.note && <span className="text-foreground min-w-0 break-words whitespace-pre-wrap">{share.note}</span>}
         </div>
 
         {share.relatedTickets.length > 0 && (
-          <div className="kazan-grid-divider space-y-1">
-            <span className="kazan-grid-label flex items-center gap-1">{t("relatedTickets")}</span>
+          <div className="space-y-1 border-t pt-3">
+            <span className="text-muted-foreground text-xs font-medium">{t("relatedTickets")}</span>
             <ul className="space-y-1" aria-label={t("relatedTickets")}>
               {share.relatedTickets.map((ticket) => (
                 <li key={ticket.ticketId}>
@@ -136,8 +141,8 @@ export function PullRequestShareContent({
           </div>
         )}
 
-        <div className="kazan-grid-divider flex flex-wrap items-center gap-2">
-          <span className="kazan-grid-label inline-flex items-center gap-1">{t("reviewers")}</span>
+        <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+          <span className="text-muted-foreground text-xs font-medium">{t("reviewers")}</span>
           {share.reviewers.length > 0 ? (
             <ul className="flex flex-wrap items-center gap-2" aria-label={t("reviewers")}>
               {share.reviewers.map((reviewer) => (

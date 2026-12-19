@@ -179,13 +179,13 @@ export const TicketCard = memo(function TicketCard({
             );
           }}
         >
-          <span className="kazan-grid-label hover:text-primary inline-flex items-center gap-1.5">
+          <span className="text-muted-foreground hover:text-primary text-xs font-medium">
             {tTicket("boardField")}: {ticket.board?.prefix}
           </span>
         </button>
       )}
       {shouldShowBoard && !isFromDifferentBoard && (
-        <div className="kazan-grid-label mb-2 flex items-center gap-1.5">
+        <div className="text-muted-foreground mb-2 text-xs font-medium">
           {tTicket("boardField")}: {ticket.board?.prefix}
         </div>
       )}

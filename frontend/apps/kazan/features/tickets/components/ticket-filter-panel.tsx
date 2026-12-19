@@ -14,7 +14,7 @@ import {
 import { getDateFnsLocale } from "@oba/shared/lib/date-fns-locale";
 import { Filter, Loader2, RotateCcw, Save, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@oba/ui/sky/badge";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -402,9 +402,9 @@ export function TicketFilterPanelContent({
               >
                 <span className="font-medium">{cat.label}</span>
                 {count > 0 && (
-                  <span className="kazan-grid-number h-5 w-auto min-w-5 px-1">
+                  <Badge variant="muted" className="min-w-5 px-1 tabular-nums">
                     {count}
-                  </span>
+                  </Badge>
                 )}
               </button>
             );

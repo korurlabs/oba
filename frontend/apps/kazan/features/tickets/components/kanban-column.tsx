@@ -1,11 +1,12 @@
 "use client";
 
+import { Badge } from "@oba/ui/sky/badge";
 import type { ReactNode } from "react";
 import { Plus } from "lucide-react";
 
 /**
  * The parts every kanban column shares (sprint, backlog and all tickets), in
- * Kazan's grid look: a mono label over a hairline, the count in a square, and
+ * one look: a heading over a hairline, the count in a muted badge, and
  * dashed neutral slots. Status is told by the label and the column position,
  * never by a colour, so the board reads the same for every reader.
  */
@@ -23,7 +24,7 @@ export function KanbanColumnHeader({ title, index, hint, count }: KanbanColumnHe
   return (
     <div className="border-border flex items-center justify-between gap-2 border-b pb-2">
       <div className="flex min-w-0 flex-col gap-1">
-        <h3 className="kazan-grid-label inline-flex min-w-0 items-center gap-1.5">
+        <h3 className="inline-flex min-w-0 items-center gap-1.5 text-sm font-semibold">
           {index !== undefined && (
             <>
               <span className="tabular-nums">{String(index).padStart(2, "0")}</span>
@@ -34,8 +35,10 @@ export function KanbanColumnHeader({ title, index, hint, count }: KanbanColumnHe
         </h3>
         {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
       </div>
-      {/* The count can run to three digits, so the square widens instead of clipping. */}
-      <span className="kazan-grid-number h-5 w-auto min-w-5 px-1">{count}</span>
+      {/* The count can run to three digits, so the badge widens instead of clipping. */}
+      <Badge variant="muted" className="min-w-5 px-1 tabular-nums">
+        {count}
+      </Badge>
     </div>
   );
 }

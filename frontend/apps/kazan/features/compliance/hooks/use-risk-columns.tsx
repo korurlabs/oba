@@ -1,5 +1,6 @@
 "use client";
 
+import { Badge } from "@oba/ui/sky/badge";
 import { useMemo } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { formatDateOnly } from "@oba/shared/lib/date-only";
@@ -163,9 +164,7 @@ export function useRiskColumns({ canManage, onEdit, onDelete }: RiskColumnsOptio
         accessorKey: "status",
         header: t("columns.status"),
         size: 130,
-        cell: ({ row }) => (
-          <span className="kazan-grid-chip">{t(`statuses.${row.original.status}`)}</span>
-        ),
+        cell: ({ row }) => <Badge variant="outline">{t(`statuses.${row.original.status}`)}</Badge>,
       },
       {
         id: "approval",
@@ -174,7 +173,7 @@ export function useRiskColumns({ canManage, onEdit, onDelete }: RiskColumnsOptio
         size: 110,
         enableSorting: false,
         cell: ({ row }) => (
-          <span className="kazan-grid-chip">{t(`approvals.${row.original.approval}`)}</span>
+          <Badge variant="outline">{t(`approvals.${row.original.approval}`)}</Badge>
         ),
       },
       {

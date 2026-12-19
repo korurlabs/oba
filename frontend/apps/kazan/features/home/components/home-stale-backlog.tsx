@@ -199,7 +199,7 @@ export function HomeStaleBacklog() {
     <section aria-labelledby="home-stale-backlog-heading" className={SECTION_CLASS}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <h2 id="home-stale-backlog-heading" className="kazan-grid-heading">
+          <h2 id="home-stale-backlog-heading" className="text-sm font-semibold">
             {heading}
           </h2>
           <InfoTip label={t("infoLabel")}>{t("info")}</InfoTip>

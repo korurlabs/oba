@@ -247,7 +247,7 @@ export function RunbookDialog({ runbook, open, onOpenChange, onSaved }: RunbookD
 
             <section className="flex flex-col gap-3" aria-label={t("fields.steps")}>
               <div className="flex items-center justify-between gap-2">
-                <h3 className="kazan-grid-heading">
+                <h3 className="text-sm font-semibold">
                   {t("fields.steps")}{" "}
                   <span className="text-muted-foreground font-mono text-xs tabular-nums">
                     {t("stepLimit", { count: fields.length, max: RUNBOOK_STEPS_MAX })}
@@ -262,7 +262,7 @@ export function RunbookDialog({ runbook, open, onOpenChange, onSaved }: RunbookD
                     className={cn(CARD_SURFACE_CLASS, "flex flex-col gap-3 p-3")}
                   >
                     <div className="flex items-center gap-2">
-                      <span className="kazan-grid-label">
+                      <span className="text-muted-foreground text-xs font-medium">
                         {t("stepNumber", { number: index + 1 })}
                       </span>
                       <div className="ml-auto flex items-center gap-1">

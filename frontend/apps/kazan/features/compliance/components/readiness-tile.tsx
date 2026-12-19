@@ -43,7 +43,7 @@ export function ReadinessTile({ framework }: { framework: FrameworkListResponse 
   return (
     <section aria-labelledby={headingId} className={TILE_CLASS}>
       <div className="flex flex-col gap-1.5">
-        <h2 id={headingId} className="kazan-grid-heading">
+        <h2 id={headingId} className="text-sm font-semibold">
           {t("readiness.title", { framework: framework.name })}
         </h2>
         <p className="text-muted-foreground text-sm">{t("readiness.description")}</p>

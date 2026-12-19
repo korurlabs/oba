@@ -65,7 +65,7 @@ export function ControlTable({
   const rows = useMemo(() => toControlTableRows(groups), [groups]);
   const renderCategoryHeading = useCallback(
     (row: ControlTableRow) => (
-      <span className="kazan-grid-heading">
+      <span className="text-sm font-semibold">
         {t(`categories.${row.groupControls?.[0]?.category ?? "NONE"}`)}
       </span>
     ),

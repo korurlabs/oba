@@ -226,7 +226,7 @@ export function BackupOverview() {
       />
 
       <section className="flex flex-col gap-3" aria-labelledby="backup-sources-heading">
-        <h2 id="backup-sources-heading" className="kazan-grid-label flex items-center gap-2">
+        <h2 id="backup-sources-heading" className="text-sm font-semibold">
           {t("sources.title")}
         </h2>
         {renderSources()}
@@ -234,7 +234,7 @@ export function BackupOverview() {
 
       <section className="flex flex-col gap-3" aria-labelledby="backup-runs-heading">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 id="backup-runs-heading" className="kazan-grid-label flex items-center gap-2">
+          <h2 id="backup-runs-heading" className="text-sm font-semibold">
             {t("runs.title")}
           </h2>
           <div className="ml-auto flex flex-wrap items-center gap-2">
