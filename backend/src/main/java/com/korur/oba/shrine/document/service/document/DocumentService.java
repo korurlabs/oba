@@ -36,8 +36,7 @@ import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
  * - Blob lifecycle. New blobs are uploaded before the row points at them and old blobs are
  *   deleted only after it stopped pointing at them, as for templates.
  * - Transactions. Every method runs in one read-write transaction, except {@link #upload} and
- *   {@link #saveEditedFile}, which write their row in a short transaction of their own after the file is in
- *   Blob Storage.
+ *   {@link #saveEditedFile}, which write their row in a short transaction after the file is in Blob Storage.
  *
  * Callers: {@link com.korur.oba.shrine.document.controller.document.DocumentController} and,
  * for {@link #deleteDocumentsByEntity},

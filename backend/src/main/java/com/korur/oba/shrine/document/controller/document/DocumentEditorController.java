@@ -57,8 +57,7 @@ import com.korur.oba.shrine.document.service.document.DocumentService;
 @RequiredArgsConstructor
 @RequestMapping("/documents/integrations/euro-office")
 @Tag(name = "Documents | Euro Office Integration",
-        description = "Downloads and save callbacks of the Euro Office editor server, signed with the shared "
-                + "editor secret")
+        description = "Downloads and save callbacks of the Euro Office editor server, signed with its secret")
 public class DocumentEditorController {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DocumentEditorController.class);
@@ -124,11 +123,9 @@ public class DocumentEditorController {
      * with changes, and acknowledges every other status.
      *
      * Bigger picture:
-     * The verified token's payload is the callback of record; the body is not read, and a body over 64 KiB
-     * is refused with 413 before this handler. The answer is the editor protocol's {@code {"error":n}}, not
-     * the JSON envelope: 0 when handled, 1 when the file could not be stored, so the editor server keeps the
-     * changes and reports the error. A callback token is not bound to this path by the security chain, so
-     * the service saves only when the callback's key is the document's current key.
+     * The verified token's payload is the callback of record; the body is not read (over 64 KiB it is refused
+     * with 413 before this handler). The answer is the editor protocol's {@code {"error":n}}, not the JSON
+     * envelope; with 1 the editor server keeps the changes and reports the error.
      *
      * @docType STANDARD
      * @author Merthan Tukus

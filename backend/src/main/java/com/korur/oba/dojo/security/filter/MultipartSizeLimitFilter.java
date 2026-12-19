@@ -77,9 +77,8 @@ public class MultipartSizeLimitFilter extends OncePerRequestFilter {
     static final String DOCUMENT_FILE_UPLOAD_PATH = "/documents/files";
     static final long DOCUMENT_FILE_UPLOAD_LIMIT_BYTES = 251L * 1024 * 1024;
 
-    // Override, for a body of any content type: POST of the editor's save callback. Its callback of record is
-    // the signed token in the header; the body repeats it as a small JSON status with the editors and the
-    // session's change list, which stays far below 64 KiB, so nothing larger is ever read.
+    // Override, for a body of any content type: POST of the editor's save callback. The signed token is the
+    // callback of record; the body only repeats it as a small JSON, far below 64 KiB.
     static final String EDITOR_CALLBACK_PATH_PATTERN = "/documents/integrations/euro-office/*/*/callback";
     static final long EDITOR_CALLBACK_LIMIT_BYTES = 64L * 1024;
     private static final AntPathMatcher PATH_MATCHER = new AntPathMatcher();

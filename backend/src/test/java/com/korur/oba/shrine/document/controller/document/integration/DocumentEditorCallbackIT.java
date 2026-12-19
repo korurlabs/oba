@@ -43,7 +43,8 @@ import com.korur.oba.support.EuroOfficeFileServerStub;
  * Proves the editor server's save callback through the real security chain, the database, Azurite and a
  * stand-in of the editor's file cache: a finished edit replaces the stored file with the edited one as a new
  * blob, records the last editor and deletes the old blob; an unsigned callback answers 401; a key of an
- * older version and a file the editor cannot give answer {"error":1} and keep the stored file; a status
+ * older version, a last editor who is not a member and a file the editor cannot give answer {"error":1} and
+ * keep the stored file; a status
  * without a file is acknowledged; a body over 64 KiB is refused with 413.
  *
  * Bigger picture:
@@ -110,13 +111,18 @@ class DocumentEditorCallbackIT extends AbstractDocumentFolderIT {
         return "/documents/integrations/euro-office/" + tenant.id() + "/" + documentId + "/callback";
     }
 
+    private MockHttpServletRequestBuilder callback(String documentId, int status, String key, String cachePath) {
+        return callbackBy(lastEditor.user().getId().toString(), documentId, status, key, cachePath);
+    }
+
     /**
      * A callback as the editor server sends it: the callback in the token's payload claim and in the body.
      */
-    private MockHttpServletRequestBuilder callback(String documentId, int status, String key, String cachePath) {
+    private MockHttpServletRequestBuilder callbackBy(String editorId, String documentId, int status, String key,
+                                                     String cachePath) {
         Map<String, Object> payload = Map.of("key", key, "status", status,
                 "url", "https://otak.test/office" + cachePath + "?md5=abc&expires=1",
-                "users", List.of(lastEditor.user().getId().toString()), "filetype", "docx");
+                "users", List.of(editorId), "filetype", "docx");
         String token = euroOfficeJwtHelper.sign(Map.of("payload", payload));
         return post(callbackPath(documentId))
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
@@ -184,6 +190,31 @@ class DocumentEditorCallbackIT extends AbstractDocumentFolderIT {
 
         // Assert
         assertThat(storedFileUrl(documentId)).isEqualTo(oldFileUrl);
+    }
+
+    @Test
+    @DisplayName("A last editor who is not a member of the organization answers error 1 and changes nothing")
+    void editorNotMember_answersErrorOneAndKeepsTheFile() throws Exception {
+        // Arrange
+        byte[] original = uniqueContent("original");
+        String documentId = uploadFile(original);
+        String key = currentKey(documentId);
+        String oldFileUrl = storedFileUrl(documentId);
+        String cachePath = "/cache/files/" + key + "/output.docx";
+        EuroOfficeFileServerStub.serve(cachePath, uniqueContent("edited by an outsider"));
+
+        // Act
+        mockMvc.perform(callbackBy(UUID.randomUUID().toString(), documentId, 2, key, cachePath))
+                .andExpect(status().isOk())
+                .andExpect(content().json("{\"error\":1}", true));
+
+        // Assert
+        assertThat(storedFileUrl(documentId)).isEqualTo(oldFileUrl);
+        assertThat(readStoredFile(oldFileUrl)).isEqualTo(original);
+        mockMvc.perform(in(tenant, get(DOCUMENTS_PATH + "/" + documentId), member.jwt(), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.fileSize").value(original.length))
+                .andExpect(jsonPath("$.data.updatedBy.id").value(member.user().getId().toString()));
     }
 
     @Test

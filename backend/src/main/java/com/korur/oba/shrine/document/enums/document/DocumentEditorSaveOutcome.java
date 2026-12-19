@@ -16,10 +16,8 @@ import com.korur.oba.connect.eurooffice.constant.EuroOfficeConstant;
  * What became of a save callback of the editor, and the error number the editor server is answered with.
  *
  * Bigger picture:
- * SAVED: the edited file replaced the stored one. ACKNOWLEDGED: nothing to store (still editing, closed
- * without changes, an editor-side error, or a document deleted during the session), and retrying would not
- * change that. FAILED: the edited file could not be stored, so the editor server keeps the changes and
- * reports the error.
+ * SAVED: the edited file replaced the stored one. ACKNOWLEDGED: nothing to store, and retrying would not
+ * change that. FAILED: the edited file could not be stored, so the editor server keeps the changes.
  *
  * @docType STANDARD
  * @author Merthan Tukus

@@ -565,13 +565,10 @@ public class DocumentServiceImpl implements DocumentService {
      * Stores the edited file as the document's new file and records the last editor, or answers why not.
      *
      * Bigger picture:
-     * Order: the document within the organization, the key of the stored file, the last editor, then the
-     * fetch from the editor server (only its file cache, inside the cluster) into a temporary file, the
-     * upload as a new blob, and the row change in one short transaction that checks the key again, so a
-     * save that landed in between is never overwritten. The new blob is deleted when the row change fails;
-     * the old blob only after the row points at the new one. A document deleted during the session is
-     * logged and acknowledged, as retrying could not save the edits; every other failure is logged at
-     * error level and answered FAILED.
+     * Checks first, then the fetch from the editor's file cache into a temporary file, the upload as a new
+     * blob, and the row change in a short transaction that checks the key again, so a save that landed in
+     * between is never overwritten. The new blob is deleted when the row change fails, the old one only
+     * after the row points at the new one. A document deleted during the session is acknowledged.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -584,7 +581,7 @@ public class DocumentServiceImpl implements DocumentService {
             Document document = documentValidator.ensureDocumentExists(organizationId, documentId);
             documentValidator.ensureCurrentFileVersion(documentId,
                     documentEditorConfigHelper.findDocumentKey(document), callback.key());
-            UUID lastEditorId = documentValidator.ensureLastEditorKnown(documentId, callback.users());
+            UUID lastEditorId = documentValidator.ensureLastEditorKnown(organizationId, documentId, callback.users());
             String oldFileUrl = document.getFileBlobUrl();
 
             EuroOfficeEditedFile editedFile = euroOfficeClient.downloadEditedFile(callback.url());

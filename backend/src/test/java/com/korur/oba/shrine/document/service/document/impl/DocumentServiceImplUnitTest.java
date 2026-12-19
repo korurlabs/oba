@@ -92,6 +92,8 @@ import com.korur.oba.shrine.storage.dto.response.attachment.AttachmentContent;
 import com.korur.oba.shrine.storage.dto.response.attachment.AttachmentResponse;
 import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
 import com.korur.oba.shrine.storage.service.attachment.AttachmentService;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
@@ -149,6 +151,9 @@ class DocumentServiceImplUnitTest {
     private OrganizationAccessService organizationAccessService;
 
     @Mock
+    private OrganizationMemberQueryService organizationMemberQueryService;
+
+    @Mock
     private LoggingService loggingService;
 
     @Mock
@@ -187,7 +192,7 @@ class DocumentServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         // The real validators run over the mocked repositories, so the error codes are the production ones.
-        service = new DocumentServiceImpl(documentRepository, new DocumentValidator(documentRepository, loggingService),
+        service = new DocumentServiceImpl(documentRepository, new DocumentValidator(documentRepository, organizationMemberQueryService, loggingService),
                 new DocumentTemplateValidator(documentTemplateRepository, loggingService), documentMapperHelper, documentFileStorage, documentTemplateQueryService, legalEntityQueryService,
                 resourceAccessQueryService, mailQueryService, attachmentService, loggingService, documentFolderQueryService,
                 new DocumentAccessHelper(resourceAccessQueryService, organizationAccessService, loggingService),
@@ -1346,6 +1351,11 @@ class DocumentServiceImplUnitTest {
             return new EuroOfficeCallback(key, status, EDITED_FILE_URL, users, "docx");
         }
 
+        private void lastEditorIsMember() {
+            when(organizationMemberQueryService.findMember(organizationId, lastEditorId))
+                    .thenReturn(Optional.of(mock(OrganizationMember.class)));
+        }
+
         private EuroOfficeEditedFile editedFileOf(int size) throws IOException {
             Path file = Files.createTempFile("document-service-", ".edited");
             Files.write(file, new byte[size]);
@@ -1357,6 +1367,7 @@ class DocumentServiceImplUnitTest {
         void finishedEdit_replacesTheFileAndDeletesTheOldBlob() throws IOException {
             // Arrange
             storedFile();
+            lastEditorIsMember();
             EuroOfficeEditedFile editedFile = editedFileOf(2048);
             when(euroOfficeClient.downloadEditedFile(EDITED_FILE_URL)).thenReturn(editedFile);
             when(documentFileStorage.storeFile(any(InputStreamSource.class), eq(2048L), eq("Offerte Fabrikam.docx")))
@@ -1386,6 +1397,7 @@ class DocumentServiceImplUnitTest {
         void forcedSave_replacesTheFile() throws IOException {
             // Arrange
             storedFile();
+            lastEditorIsMember();
             when(euroOfficeClient.downloadEditedFile(EDITED_FILE_URL)).thenReturn(editedFileOf(10));
             when(documentFileStorage.storeFile(any(InputStreamSource.class), eq(10L), anyString()))
                     .thenReturn("https://blob/n.docx");
@@ -1468,6 +1480,7 @@ class DocumentServiceImplUnitTest {
         void fetchFails_keepsTheFileAndFails() {
             // Arrange
             storedFile();
+            lastEditorIsMember();
             when(euroOfficeClient.downloadEditedFile(EDITED_FILE_URL))
                     .thenThrow(new BadGatewayException(ExceptionDomainEuroOfficeError.UPS_EURO_OFFICE_FILE_UNAVAILABLE));
 
@@ -1486,6 +1499,7 @@ class DocumentServiceImplUnitTest {
         void uploadFails_failsAndDeletesTheTemporaryFile() throws IOException {
             // Arrange
             storedFile();
+            lastEditorIsMember();
             EuroOfficeEditedFile editedFile = editedFileOf(10);
             when(euroOfficeClient.downloadEditedFile(EDITED_FILE_URL)).thenReturn(editedFile);
             when(documentFileStorage.storeFile(any(InputStreamSource.class), anyLong(), anyString()))
@@ -1506,6 +1520,7 @@ class DocumentServiceImplUnitTest {
         void rowWriteFails_deletesTheNewBlobAndFails() throws IOException {
             // Arrange
             storedFile();
+            lastEditorIsMember();
             when(euroOfficeClient.downloadEditedFile(EDITED_FILE_URL)).thenReturn(editedFileOf(10));
             when(documentFileStorage.storeFile(any(InputStreamSource.class), anyLong(), anyString()))
                     .thenReturn("https://blob/n.docx");
@@ -1527,6 +1542,7 @@ class DocumentServiceImplUnitTest {
         void keyChangedDuringFetch_deletesTheNewBlobAndFails() throws IOException {
             // Arrange
             Document document = storedFile();
+            lastEditorIsMember();
             when(euroOfficeClient.downloadEditedFile(EDITED_FILE_URL)).thenAnswer(invocation -> {
                 document.setFileBlobUrl("https://blob/other.docx");
                 return editedFileOf(10);
