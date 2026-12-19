@@ -120,9 +120,8 @@ function KazanFrame({ children }: { children: ReactNode }) {
       <AccountSessionSync />
       <IncidentAlertWatcher />
       <ChatUnreadTitle />
-      {/* The page area is Kazan's canvas: a pale blue sheet with the grid of
-          the menu, painted on the scroll container so it stays put while a
-          page scrolls. Toolbars, cards and tables lie on it as solid plates. */}
+      {/* The page area scrolls on its own and shows the shared sky page
+          background; tables on it are solid plates (see .kazan-canvas). */}
       <div className="kazan-canvas min-h-0 flex-1 overflow-auto">
         {/* One gate holds the page and the ticket dialog, so an organization
             without Kazan shows one panel and no dialog over it. The dialog

@@ -116,19 +116,14 @@
 
 @layer components {
   /*
-   * Kazan's grid panel, a Korur command-post frame used by the daily update
-   * and pull request cards. The grid and the corner brackets are background
-   * paint only, so assistive technology reads the card exactly as before; the
-   * bubble around it keeps its own colours.
+   * Kazan's framed panel, a Korur command-post frame used by the page panels
+   * and the daily update and pull request cards. The corner brackets are paint
+   * only, so assistive technology reads the card exactly as before. A panel on
+   * a page carries no grid: the grid belongs to the menu and to the surfaces
+   * that float over the page.
    */
   .kazan-grid-frame {
     @apply border-primary/20 relative rounded-none border p-3;
-    background-image:
-      linear-gradient(var(--kazan-grid-line) 1px, transparent 1px),
-      linear-gradient(90deg, var(--kazan-grid-line) 1px, transparent 1px);
-    background-size:
-      16px 16px,
-      16px 16px;
   }
 
   /*
@@ -575,27 +570,10 @@
 }
 
 /*
- * The page area behind boards, lists and chat: a pale blue sheet with the
- * menu's 16px grid. The background belongs to the scroll container, so the
- * grid stays fixed to the area instead of sliding with a long page. Text
- * never sits on the lines: tables and the chat's message list are solid
- * plates on top of it.
+ * The page area shows the shared sky page background, as in every other app,
+ * so the page and the strip under the menu read as one surface. Tables are
+ * solid plates on it.
  */
-.kazan-canvas {
-  background-color: #f6fbff;
-  background-image:
-    linear-gradient(rgb(47 143 233 / 0.07) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(47 143 233 / 0.07) 1px, transparent 1px);
-  background-size: 16px 16px;
-}
-
-.dark .kazan-canvas {
-  background-color: var(--background);
-  background-image:
-    linear-gradient(rgb(255 255 255 / 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(255 255 255 / 0.04) 1px, transparent 1px);
-}
-
 .kazan-canvas [data-slot="table"] {
   background-color: var(--card);
 }
