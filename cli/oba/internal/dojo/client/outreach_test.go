@@ -48,3 +48,15 @@ func TestListOutreachTestSends(t *testing.T) {
 		t.Errorf("test sends = %+v", sends)
 	}
 }
+
+func TestConvertOutreachToTestSend(t *testing.T) {
+	srv, reqs := adminServer(t, http.StatusCreated, `{"data":{"id":"t1","outreachId":"o2","sentTo":"ayse@korur.com"}}`)
+	sent, err := NewWithToken(srv.URL, "org-1", "tok").ConvertOutreachToTestSend("o1", "o2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	onlyRequest(t, *reqs, recorded{"POST", "/otak/outreaches/o1/test-send-conversion", "org-1", `{"targetOutreachId":"o2"}`})
+	if sent.ID != "t1" || sent.OutreachID != "o2" {
+		t.Errorf("test send = %+v", sent)
+	}
+}
