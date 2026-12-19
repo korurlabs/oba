@@ -15,15 +15,12 @@ import com.korur.oba.apps.otak.relation.enums.PipelineStage;
 import com.korur.oba.apps.otak.relation.enums.RelationType;
 
 /**
- * One row of the relations list: the Leads, Customers and Suppliers lists and the
- * battlefield.
+ * One row of the Leads, Customers and Suppliers lists.
  *
  * Built by {@link com.korur.oba.apps.otak.relation.mapper.RelationMapper#toListResponse} in
- * {@link com.korur.oba.apps.otak.relation.service.impl.RelationQueryServiceImpl#list} and
- * {@link com.korur.oba.apps.otak.relation.service.impl.RelationQueryServiceImpl#listPipeline};
+ * {@link com.korur.oba.apps.otak.relation.service.impl.RelationQueryServiceImpl#list};
  * answered by
- * {@link com.korur.oba.apps.otak.relation.controller.RelationController#listRelations} and
- * {@link com.korur.oba.apps.otak.battlefield.controller.BattlefieldController#getBattlefield}.
+ * {@link com.korur.oba.apps.otak.relation.controller.RelationController#listRelations}.
  *
  * Person versus business contacts: a row shows the name and email of the main person
  * contact, the one to talk to first, and the email of the main business contact, the inbox

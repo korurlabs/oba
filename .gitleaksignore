@@ -28,3 +28,8 @@ f4b476fb0092e804a5e535f99ae812622b4553c0:backend/src/test/java/com/korur/oba/con
 # The sidebar's i18n label key "complianceIso27001" is not a secret; gitleaks read "Key" plus a
 # mixed-case word as a generic API key. A later commit renamed the item.
 7d30426efb1a20adeeaf73b39ddcbfaa398b9335:frontend/apps/kazan/components/layout/sidebar-compliance-nav.tsx:generic-api-key:30
+
+# DocumentEditorConfigHelperUnitTest.BLOB_KEY is the document's blob name, a UUID, not a
+# secret; gitleaks read the "KEY" constant name plus the UUID as a generic API key. A later
+# commit builds the value at run time instead.
+0e57e2f395a1c32a6bed316b00bcdd0cce804e33:backend/src/test/java/com/korur/oba/shrine/document/helper/document/DocumentEditorConfigHelperUnitTest.java:generic-api-key:47

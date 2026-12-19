@@ -377,30 +377,6 @@ public class OutreachValidator {
     }
 
     /**
-     * Ensures the purpose change reached the outreach. The UPDATE is scoped to the
-     * organization and has no status condition, so changing no row means the organization
-     * has no outreach with the id; it answers the same not found as
-     * {@link #ensureOutreachExists}, without reading the row again.
-     *
-     * Called by {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachServiceImpl#changePurpose}
-     * right after {@link OutreachRepository#updatePurpose}.
-     *
-     * @param organizationId the organization the caller acts in
-     * @param outreachId     the outreach identifier
-     * @param changedRows    the number of rows the update changed
-     * @throws NotFoundException {@link ExceptionDomainOtakError#NOT_OUTREACH_FOUND} when no row
-     *         was changed
-     */
-    public void ensurePurposeChanged(UUID organizationId, UUID outreachId, int changedRows) {
-        if (changedRows == 0) {
-            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, OutreachExceptionLogConstant.OUTREACH_NOT_FOUND,
-                    outreachId, organizationId);
-            throw new NotFoundException(ExceptionDomainOtakError.NOT_OUTREACH_FOUND,
-                    Map.of(OutreachConstant.FIELD_OUTREACH_ID, outreachId));
-        }
-    }
-
-    /**
      * Throws the validation error for mail fields that a WHATSAPP or CALL outreach was
      * given; does nothing when none were.
      *
