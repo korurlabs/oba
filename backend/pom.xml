@@ -36,6 +36,8 @@
              Date: Nov 29, 2026 -->
         <flyway.version>13.14.0</flyway.version>
         <guava.version>33.8.0-jre</guava.version>
+        <!-- bcprov and bcpkix must stay on one release: bcpkix calls into bcprov's internals. -->
+        <bouncycastle.version>1.87</bouncycastle.version>
     </properties>
 
     <dependencyManagement>
@@ -423,6 +425,35 @@
 
         <!-- =======================
             Image Dependencies END
+        ======================= -->
+
+        <!-- =======================
+            Cryptography Dependencies START
+        ======================= -->
+
+        <!-- https://mvnrepository.com/artifact/org.bouncycastle/bcprov-jdk18on -->
+        <dependency>
+            <!-- Bouncy Castle provider: reads the PEM keys of the Ulak device CA, profile signer,
+                FileVault escrow, APNs and Apple Business Manager credentials, in PKCS#1, SEC1 and
+                PKCS#8. Used as a provider instance, never registered with the JCA. Pinned exactly
+                because older releases have ASN.1 and CMS parsing CVEs; 1.87 has no open advisory.
+                Date: Nov 11, 2026 -->
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcprov-jdk18on</artifactId>
+            <version>${bouncycastle.version}</version>
+        </dependency>
+
+        <!-- https://mvnrepository.com/artifact/org.bouncycastle/bcpkix-jdk18on -->
+        <dependency>
+            <!-- Bouncy Castle PKIX: PEM parsing and key conversion for the Ulak credentials.
+                Date: Nov 11, 2026 -->
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcpkix-jdk18on</artifactId>
+            <version>${bouncycastle.version}</version>
+        </dependency>
+
+        <!-- =======================
+            Cryptography Dependencies END
         ======================= -->
 
         <!-- =======================
