@@ -33,8 +33,13 @@ export interface BranchDropPreview {
   board: BoardListWithChildrenResponse;
 }
 
+/**
+ * Each indented level hangs off a thin guide line, so the eye can follow a
+ * branch down to its parent. Past the indent cap a level shares its parent's
+ * line, since it no longer moves right.
+ */
 function indentClass(depth: number) {
-  return depth > 0 && depth <= MAX_INDENT_DEPTH ? "ml-3" : undefined;
+  return depth > 0 && depth <= MAX_INDENT_DEPTH ? "border-sidebar-border ml-3 border-l" : undefined;
 }
 
 interface SidebarBoardBranchProps {

@@ -1,6 +1,6 @@
 "use client";
 
-import { SquareKanban } from "lucide-react";
+import { BoardDot } from "@/components/ui/board-dot";
 import { cn } from "@/lib/utils";
 import type { BoardListWithChildrenResponse } from "@/features/boards/schemas";
 
@@ -38,10 +38,8 @@ export function SidebarBoardDropGhost({ board, variant, targetId }: SidebarBoard
           : "bg-background text-foreground border shadow-lg"
       )}
     >
-      {/* Same slot and gap as a row's icon, so the icon and name line up with real rows */}
-      <span className="flex w-4 shrink-0 items-center justify-center">
-        <SquareKanban className="text-muted-foreground h-3.5 w-3.5 shrink-0" />
-      </span>
+      {/* The same colour dot, slot and gap as a row, so the dot and name line up with real rows */}
+      <BoardDot color={board.color} />
       <span className="min-w-0 flex-1 truncate">{board.name}</span>
     </div>
   );
