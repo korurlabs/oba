@@ -190,7 +190,7 @@
     "compliance": "Compliance",
     "actions": "Acties voor {title}",
     "dragHandle": "Sleep {title} om de pagina te verplaatsen",
-    "dropHint": "Zet een pagina op een andere pagina neer om haar direct daarvoor te plaatsen.",
+    "dropHint": "Zet een pagina boven- of onderaan een andere pagina neer om haar ervoor of erna te plaatsen, of in het midden om haar erin te zetten.",
     "moving": "De pagina wordt verplaatst",
     "moveUp": "Omhoog",
     "moveDown": "Omlaag",

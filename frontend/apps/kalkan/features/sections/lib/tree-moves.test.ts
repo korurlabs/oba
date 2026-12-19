@@ -4,7 +4,6 @@ import {
   ancestorsOf,
   buildNodes,
   descendantCountOf,
-  dropTargetOf,
   moveTargetOf,
   planMove,
   POSITION_GAP,
@@ -74,15 +73,6 @@ describe("move targets", () => {
     });
     expect(moveTargetOf(TREE, byId("b"), "outdent", "root")).toBeNull();
     expect(moveTargetOf(TREE, ROOT, "up", "root")).toBeNull();
-  });
-
-  test("drops a page just before the page it lands on, never into its own subtree", () => {
-    expect(dropTargetOf(TREE, "c", byId("a"))).toEqual({ parentId: "root", index: 0 });
-    expect(dropTargetOf(TREE, "c", byId("a1"))).toEqual({ parentId: "a", index: 0 });
-    expect(dropTargetOf(TREE, "a", byId("a1"))).toBeNull();
-    expect(dropTargetOf(TREE, "a", byId("a"))).toBeNull();
-    expect(dropTargetOf(TREE, "a", byId("b"))).toBeNull();
-    expect(dropTargetOf(TREE, "a", ROOT)).toBeNull();
   });
 });
 
