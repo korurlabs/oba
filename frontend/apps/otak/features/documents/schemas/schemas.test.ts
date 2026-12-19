@@ -4,6 +4,7 @@ import {
   createDocumentEditFormSchema,
   createDocumentFilesFormSchema,
   documentDetailSchema,
+  documentEditorSchema,
   documentListItemSchema,
   documentToEditFormValues,
   emptyDocumentCreateFormValues,
@@ -224,5 +225,39 @@ describe("file replacement form", () => {
     const result = schema.safeParse({ htmlFile: pdf, pdfFile: html });
     const messages = result.error?.issues.map((issue) => issue.message) ?? [];
     expect(messages).toEqual(["t:errors.htmlFileType", "t:errors.pdfFileType"]);
+  });
+});
+
+describe("editor response", () => {
+  const EDITOR = {
+    documentServerUrl: "https://otak.korur.com/office",
+    config: {
+      document: { fileType: "xlsx", key: "8f0c", title: "Prices.xlsx" },
+      documentType: "cell",
+      editorConfig: { mode: "edit", lang: "nl" },
+      token: "jwt",
+    },
+  };
+
+  test("takes the editor address and keeps the config as it came", () => {
+    expect(documentEditorSchema.parse(EDITOR)).toEqual(EDITOR);
+  });
+
+  test("takes a local http address", () => {
+    const local = { ...EDITOR, documentServerUrl: "http://localhost:3000/office" };
+    expect(documentEditorSchema.safeParse(local).success).toBe(true);
+  });
+
+  test.each([["javascript:alert(1)"], ["office"], [""]])(
+    "refuses the editor address %p",
+    (documentServerUrl) => {
+      expect(documentEditorSchema.safeParse({ ...EDITOR, documentServerUrl }).success).toBe(false);
+    }
+  );
+
+  test("refuses an answer without a config", () => {
+    expect(
+      documentEditorSchema.safeParse({ documentServerUrl: EDITOR.documentServerUrl }).success
+    ).toBe(false);
   });
 });

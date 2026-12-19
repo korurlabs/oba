@@ -11,7 +11,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -298,26 +297,6 @@ class RelationQueryServiceImplUnitTest {
 
         @SuppressWarnings("unchecked")
         @Test
-        void listPipeline_mapsPersonAndBusinessContactFields() {
-            // Arrange
-            Relation lead = relation("Fabrikam");
-            when(relationRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of(lead));
-            when(relationRepository.findMainContacts(organizationId, List.of(lead.getId())))
-                    .thenReturn(List.of(
-                            mainContact(lead.getId(), "Jan de Vries", "jan@fabrikam.example", true),
-                            mainContact(lead.getId(), "Info", "info@fabrikam.example", false)));
-
-            // Act
-            List<RelationListResponse> result = service.listPipeline(organizationId);
-
-            // Assert
-            assertThat(result).hasSize(1);
-            assertThat(result.getFirst().mainPersonContactEmail()).isEqualTo("jan@fabrikam.example");
-            assertThat(result.getFirst().mainBusinessContactEmail()).isEqualTo("info@fabrikam.example");
-        }
-
-        @SuppressWarnings("unchecked")
-        @Test
         void list_emptyPage_doesNotQueryTheMainContacts() {
             // Arrange
             when(relationRepository.findAll(any(Specification.class), any(Pageable.class)))
@@ -331,35 +310,6 @@ class RelationQueryServiceImplUnitTest {
             verify(relationRepository, never()).findMainContacts(any(), any());
         }
 
-        @SuppressWarnings("unchecked")
-        @Test
-        void listPipeline_mapsTheMainContactName() {
-            // Arrange
-            Relation lead = relation("Fabrikam");
-            when(relationRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of(lead));
-            when(relationRepository.findMainContacts(organizationId, List.of(lead.getId())))
-                    .thenReturn(List.of(mainContact(lead.getId(), "Jan de Vries")));
-
-            // Act
-            List<RelationListResponse> result = service.listPipeline(organizationId);
-
-            // Assert
-            assertThat(result).extracting(RelationListResponse::mainPersonContactName).containsExactly("Jan de Vries");
-        }
-
-        @SuppressWarnings("unchecked")
-        @Test
-        void listPipeline_noRelation_doesNotQueryTheMainContacts() {
-            // Arrange
-            when(relationRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of());
-
-            // Act
-            List<RelationListResponse> result = service.listPipeline(organizationId);
-
-            // Assert
-            assertThat(result).isEmpty();
-            verify(relationRepository, never()).findMainContacts(any(), any());
-        }
     }
 
     @Nested

@@ -33,14 +33,6 @@ public interface RelationQueryService {
     Page<RelationListResponse> list(UUID organizationId, RelationQueryRequest request);
 
     /**
-     * Every lead and customer of the organization, every stage, by name.
-     *
-     * @param organizationId the organization that owns the relations
-     * @return the leads and customers in name order
-     */
-    List<RelationListResponse> listPipeline(UUID organizationId);
-
-    /**
      * Lists the members of the organization that the relation owner picker offers: an ACTIVE
      * membership held by an ACTIVE account, of any role, ordered by first name, last name and
      * email. Each says whether it may open Otak in the organization, read for all members with

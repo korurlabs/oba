@@ -4,7 +4,6 @@ import type { ApiResponse } from "@oba/shared/schema";
 import type {
   OutreachDetail,
   OutreachListApiResponse,
-  OutreachPurposeRequest,
   OutreachQueryRequest,
   OutreachRequest,
   OutreachSendRequest,
@@ -64,18 +63,6 @@ export async function sendOutreach(outreachId: string, data: OutreachSendRequest
 export async function completeOutreach(outreachId: string) {
   const res = await api.post<ApiResponse<OutreachDetail>>(
     API_ROUTES.outreaches.complete(outreachId)
-  );
-  return res.data;
-}
-
-/**
- * Marks the outreach as real or test, in every status; only the purpose and
- * `updatedAt` change. An unknown id answers `OTK_NOT_005`. ADMIN or OWNER only.
- */
-export async function changeOutreachPurpose(outreachId: string, data: OutreachPurposeRequest) {
-  const res = await api.put<ApiResponse<OutreachDetail>>(
-    API_ROUTES.outreaches.purpose(outreachId),
-    data
   );
   return res.data;
 }

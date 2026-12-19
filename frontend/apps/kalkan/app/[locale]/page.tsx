@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { redirect as nextRedirect } from "next/navigation";
-import { makeQueryClient } from "@oba/shared/providers/query-client";
 import { auth, sanitizeCallbackUrl, signOut } from "@oba/shared/libs/auth";
 import { retrySignInOnce } from "@oba/shared/libs/auth/sign-in-failure";
 import { displayableErrorCode } from "@oba/shared/libs/auth/sign-in-retry";
@@ -10,12 +8,10 @@ import { SignInFailedView } from "@oba/shared/components/sign-in-failed-view";
 import { AuthError } from "@oba/shared/libs/auth/types";
 import { redirect } from "@oba/shared/libs/i18n/navigation";
 import { Locale } from "@oba/shared/types";
-import { prefetchMe } from "@oba/shared/features/users/api/prefetch-me";
 import { accountOnboardingUrl, appUrl } from "@oba/shared/constants/apps";
-import { KalkanAppShell } from "@/components/layout/kalkan-app-shell";
-import { OverviewView } from "@/features/overview/components/overview-view";
-import { prefetchPageTree, prefetchRecentPages } from "@/features/pages/lib/prefetch";
-import { OVERVIEW_RECENT_LIMIT } from "@/features/recent/lib/recent-limits";
+import { listPages } from "@/features/pages/api";
+import { spaceRoots } from "@/features/pages/lib/page-tree";
+import { RECENT_HREF, sectionHref } from "@/lib/routes";
 
 export const dynamic = "force-dynamic";
 
@@ -84,16 +80,13 @@ async function SignInFailed({ error, signInUrl }: { error: string; signInUrl: st
  * - onboarding required -> account onboarding (keeps callbackUrl)
  * - active with a callbackUrl -> callbackUrl
  * - active with an `error` -> `/`, so the error leaves the URL
- * - active, no callbackUrl -> the overview inside the Kalkan shell
+ * - active, no callbackUrl -> the first space in sidebar order, or the
+ *   Recent page when the user sees no space or has no organization
  *
  * `/` cannot sit in the dashboard group, whose layout sends a visitor without
  * a session straight to sign-in and would break the failed-sign-in handling
- * above, so this page renders the shell itself, as the dashboard layout does:
- * the current-user ("me") query and the page tree prefetched and hydrated
- * around the shell, which reads both, together with the overview's recent
- * changes, and the session's default organization
- * handed to the shell so the first render keys its queries on the
- * organization they were prefetched under.
+ * above. The "Signing in failed" screen is the only thing it renders; a
+ * signed-in user is always sent on, because every page lives in a space.
  */
 export default async function HomePage({
   params,
@@ -138,28 +131,27 @@ export default async function HomePage({
   if (callbackUrl) {
     nextRedirect(callbackUrl);
   }
-  // A signed-in user who opened a failed sign-in's `?error=` URL sees the
-  // home page under its clean URL, so a reload or a shared link carries no error.
+  // A signed-in user who opened a failed sign-in's `?error=` URL is routed on
+  // from the clean URL, so a reload or a shared link carries no error.
   if (error) {
     redirect({ href: { pathname: "/", query: {} }, locale });
   }
 
-  const queryClient = makeQueryClient();
-  // Best-effort: on a failed prefetch the client fetches through useGetMe.
-  await prefetchMe(queryClient, session.accessToken, "home-page");
-  const organizationId = session.user.defaultOrganizationId ?? null;
-  if (organizationId) {
-    await Promise.all([
-      prefetchPageTree(queryClient, organizationId, "home-page"),
-      prefetchRecentPages(queryClient, organizationId, OVERVIEW_RECENT_LIMIT, locale, "home-page"),
-    ]);
-  }
+  redirect({ href: await homeHref(session.user.defaultOrganizationId ?? null), locale });
+}
 
-  return (
-    <HydrationBoundary state={dehydrate(queryClient)}>
-      <KalkanAppShell organizationId={organizationId}>
-        <OverviewView />
-      </KalkanAppShell>
-    </HydrationBoundary>
-  );
+/**
+ * Where a signed-in user lands: the first space the sidebar lists, so `/`
+ * opens content the user can read. Without an organization there is no tree
+ * to read, and without a visible space the Recent page is the one screen
+ * that still says something. A failed tree request is not caught: the route's
+ * error boundary shows it, as a guessed landing page would hide it.
+ */
+async function homeHref(organizationId: string | null): Promise<string> {
+  if (!organizationId) {
+    return RECENT_HREF;
+  }
+  const tree = await listPages();
+  const firstSpace = spaceRoots(tree.data ?? [])[0];
+  return firstSpace ? sectionHref(firstSpace.slug) : RECENT_HREF;
 }

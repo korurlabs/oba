@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { File, FileImage, FileSpreadsheet, FileText, Presentation } from "lucide-react";
-import { fileIconFor, formatFileSize } from "./document-file";
+import { fileIconFor, formatFileSize, isEditableInOffice } from "./document-file";
 
 describe("fileIconFor", () => {
   test.each([
@@ -32,5 +32,43 @@ describe("formatFileSize", () => {
     [5 * 1024 ** 4, "en", "5,120 GB"],
   ])("%d bytes in %s read %s", (bytes, locale, text) => {
     expect(formatFileSize(bytes, locale)).toBe(text);
+  });
+});
+
+describe("isEditableInOffice", () => {
+  const MIB = 1024 * 1024;
+  const file = (fileName: string | null, fileSize: number | null) => ({
+    kind: "FILE" as const,
+    fileName,
+    fileSize,
+  });
+
+  test.each([
+    ["Offerte.docx", 48213],
+    ["Prices.XLSX", 1024],
+    ["limit.docx", 100 * MIB],
+  ])("a stored %s of %d bytes opens in the editor", (name, size) => {
+    expect(isEditableInOffice(file(name, size))).toBe(true);
+  });
+
+  test.each([
+    ["legacy.doc", 1024],
+    ["legacy.xls", 1024],
+    ["deck.pptx", 1024],
+    ["report.pdf", 1024],
+    ["notes.odt", 1024],
+    ["docx", 1024],
+    ["too-big.docx", 100 * MIB + 1],
+  ])("%s of %d bytes does not", (name, size) => {
+    expect(isEditableInOffice(file(name, size))).toBe(false);
+  });
+
+  test("a file without a stored name or size does not", () => {
+    expect(isEditableInOffice(file(null, 1024))).toBe(false);
+    expect(isEditableInOffice(file("a.docx", null))).toBe(false);
+  });
+
+  test("an HTML document does not, whatever its file name", () => {
+    expect(isEditableInOffice({ kind: "HTML", fileName: "a.docx", fileSize: 1024 })).toBe(false);
   });
 });
