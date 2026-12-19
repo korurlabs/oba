@@ -10,6 +10,7 @@ import { LanguageSwitcherSubMenu } from "@oba/shared/components/language-switche
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
 import { GrantedApp } from "@oba/shared/features/users/schema";
 import { Link, usePathname } from "@oba/shared/libs/i18n/navigation";
+import { useDarkMode } from "@oba/shared/features/users/hooks/use-dark-mode";
 import { SkyAppShell, type SkyLinkProps, type SkyNavItem } from "@oba/ui/sky/app-shell";
 import { useIsOrganizationMember } from "@/hooks/use-is-organization-admin";
 import { OrganizationIdProvider } from "@/hooks/use-organization-id";
@@ -69,6 +70,7 @@ function KalkanFrame({ children }: { children: ReactNode }) {
   // pages, so the user menu sends it there. Read on render, because the
   // account origin arrives with the run-time config.
   const profileHref = ACCOUNT_LINKS.profile;
+  const darkMode = useDarkMode();
   const footerItems: SkyNavItem[] = [
     { label: t("recent"), href: RECENT_HREF, icon: History },
     ...(isMember ? [{ label: t("trash"), href: TRASH_HREF, icon: Trash2 }] : []),
@@ -86,6 +88,7 @@ function KalkanFrame({ children }: { children: ReactNode }) {
           <AppSwitcher currentAppId="kalkan" />
           <ProfileDropdown
             profileHref={profileHref}
+            darkMode={darkMode}
             extraMenuContent={
               <LanguageSwitcherSubMenu supportedLocales={SUPPORTED_LOCALES} label={t("language")} />
             }

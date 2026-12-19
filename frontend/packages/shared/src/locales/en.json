@@ -60,6 +60,7 @@
   "common": {
     "profile": "Profile",
     "darkMode": "Dark mode",
+    "themeSaveError": "Could not save your theme",
     "soon": "Soon",
     "logOut": "Log out"
   },

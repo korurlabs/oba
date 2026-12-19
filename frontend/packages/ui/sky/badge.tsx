@@ -15,10 +15,13 @@ const badgeVariants = cva(
         destructive: "border-transparent bg-destructive text-white [a&]:hover:bg-destructive/90",
         outline: "text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
         muted: "border-transparent bg-muted text-muted-foreground [a&]:hover:bg-muted/90",
-        success: "border-[#bfe8cd] bg-[var(--success-light)] text-[#16793a]",
-        warning: "border-[#f4e39a] bg-[var(--warning-light)] text-[var(--warning-text)]",
-        error: "border-[#f7c4c4] bg-[var(--error-light)] text-[#b81f1f]",
-        info: "border-[#cbe6ff] bg-[var(--info-light)] text-[#1f6fbe]",
+        success:
+          "border-[#bfe8cd] bg-[var(--success-light)] text-[#16793a] dark:border-[#22a84b]/40 dark:text-[#6fdc8f]",
+        warning:
+          "border-[#f4e39a] bg-[var(--warning-light)] text-[var(--warning-text)] dark:border-[#fcd435]/35",
+        error:
+          "border-[#f7c4c4] bg-[var(--error-light)] text-[#b81f1f] dark:border-[#eb3333]/40 dark:text-[#ff8a8a]",
+        info: "border-[#cbe6ff] bg-[var(--info-light)] text-[#1f6fbe] dark:border-[#4aa3ff]/40 dark:text-[#8cc6ff]",
       },
     },
     defaultVariants: {

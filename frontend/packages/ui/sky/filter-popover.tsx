@@ -288,7 +288,7 @@ export function FilterPopoverPanel({
                       onChange={(event) => onSearchChange(event.target.value)}
                       placeholder={shown.searchPlaceholder ?? labels.searchOptions}
                       aria-label={shown.searchPlaceholder ?? labels.searchOptions}
-                      className="h-8 bg-white/80 pl-8"
+                      className="dark:bg-background/60 h-8 bg-white/80 pl-8"
                     />
                   </div>
                 </div>

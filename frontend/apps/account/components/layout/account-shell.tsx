@@ -9,6 +9,7 @@ import { OrganizationSelector } from "@oba/shared/components/app-header/organiza
 import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropdown";
 import { LanguageSwitcherSubMenu } from "@oba/shared/components/language-switcher";
 import { Link, usePathname } from "@oba/shared/libs/i18n/navigation";
+import { useDarkMode } from "@oba/shared/features/users/hooks/use-dark-mode";
 import { SkyAppShell, type SkyNavSection } from "@oba/ui/sky/app-shell";
 import { SUPPORTED_LOCALES } from "@/lib/i18n/supported-locales";
 import { AccountLogo } from "./account-logo";
@@ -34,6 +35,7 @@ export function AccountShell({ children }: { children: ReactNode }) {
   const t = useTranslations("sidebar");
   const tApps = useTranslations("apps");
   const pathname = usePathname();
+  const darkMode = useDarkMode();
 
   const sections: readonly SkyNavSection[] = [
     {
@@ -58,6 +60,7 @@ export function AccountShell({ children }: { children: ReactNode }) {
           <AppSwitcher currentAppId="account" />
           <ProfileDropdown
             profileHref={PROFILE_HREF}
+            darkMode={darkMode}
             extraMenuContent={
               <LanguageSwitcherSubMenu supportedLocales={SUPPORTED_LOCALES} label={t("language")} />
             }

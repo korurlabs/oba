@@ -60,6 +60,7 @@
   "common": {
     "profile": "Profil",
     "darkMode": "Karanlık mod",
+    "themeSaveError": "Temanız kaydedilemedi",
     "soon": "Yakında",
     "logOut": "Çıkış Yap"
   },

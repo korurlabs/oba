@@ -19,6 +19,7 @@ import { LanguageSwitcherSubMenu } from "@oba/shared/components/language-switche
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
 import { GrantedApp } from "@oba/shared/features/users/schema";
 import { Link, usePathname } from "@oba/shared/libs/i18n/navigation";
+import { useDarkMode } from "@oba/shared/features/users/hooks/use-dark-mode";
 import { SkyAppShell, type SkyLinkProps, type SkyNavSection } from "@oba/ui/sky/app-shell";
 import { OrganizationIdProvider } from "@/hooks/use-organization-id";
 import { SUPPORTED_LOCALES } from "@/lib/i18n/supported-locales";
@@ -72,6 +73,7 @@ export function OtakAppShell({
   // the user menu sends it there. Read on render, because
   // the account origin arrives with the run-time config.
   const profileHref = ACCOUNT_LINKS.profile;
+  const darkMode = useDarkMode();
 
   const sections = useMemo(
     (): SkyNavSection[] => [
@@ -103,6 +105,7 @@ export function OtakAppShell({
             <AppSwitcher currentAppId="otak" />
             <ProfileDropdown
               profileHref={profileHref}
+              darkMode={darkMode}
               extraMenuContent={
                 <LanguageSwitcherSubMenu
                   supportedLocales={SUPPORTED_LOCALES}
