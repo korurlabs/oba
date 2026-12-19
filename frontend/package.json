@@ -57,7 +57,6 @@
       "@tanstack/react-virtual": "^3.14.34",
       "react-day-picker": "^10.0.2",
       "@radix-ui/react-slot": "^1.2.4",
-      "@radix-ui/react-switch": "^1.4.4",
       "embla-carousel-autoplay": "8.6.0",
       "motion": "14.14.0",
       "vitest": "^3.2.4",

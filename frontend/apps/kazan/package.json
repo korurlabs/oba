@@ -23,7 +23,6 @@
     "@dnd-kit/utilities": "catalog:",
     "@hookform/resolvers": "catalog:",
     "@radix-ui/react-slot": "catalog:",
-    "@radix-ui/react-switch": "catalog:",
     "@tanstack/react-query": "catalog:",
     "@tanstack/react-table": "catalog:",
     "@tiptap/core": "^3.35.2",
