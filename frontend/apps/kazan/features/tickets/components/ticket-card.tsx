@@ -16,7 +16,7 @@ import { TicketPriorityIcon } from "./ticket-priority-icon";
 import { InlineSubTickets } from "./inline-sub-tickets";
 import { useSearchPathFilter } from "@/features/tickets/lib/search-match";
 import { UserMultipleAvatar } from "@/components/ui/user-avatar";
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@oba/ui/sky/badge";
 import { cn } from "@oba/ui/lib/utils";
 import { CARD_SURFACE_CLASS } from "@/lib/card-surface";
 import { User as UserIcon } from "lucide-react";

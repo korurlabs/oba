@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { ExternalLink, GitBranch, Loader2 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@oba/ui/sky/badge";
 import {
   PullRequestShareStatus,
   type GithubPullRequestState,

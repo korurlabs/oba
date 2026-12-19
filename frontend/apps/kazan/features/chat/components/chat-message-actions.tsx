@@ -53,7 +53,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@oba/ui/sky/tooltip";
 import { useChatChannels } from "../hooks/use-chat-channels";
 import { useChatCopy } from "../hooks/use-chat-copy";
 import { useChatMeId } from "../hooks/use-chat-messages";

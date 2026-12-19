@@ -31,14 +31,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@oba/ui/sky/tabs";
 import { TextField, TextareaField, DateField } from "@/components/ui/form-fields";
 import { SelectFieldStandalone } from "@oba/shared/features/form/components";
 import { FormGrid, ObaForm } from "@oba/shared/features/form";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@oba/ui/sky/page-states";
 import { Loader2, Settings, Workflow, Plus, X, Repeat, Globe } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@oba/ui/sky/badge";
 import { BoardDot } from "@/components/ui/board-dot";
 import {
   buildEditSprintFormSchema,
@@ -134,15 +134,15 @@ export function EditSprintDialog({
 
         <Tabs defaultValue="general" className="w-full">
           <TabsList className="grid w-full grid-cols-3">
-            <TabsTrigger value="general" className="gap-2">
+            <TabsTrigger value="general" className="justify-center gap-2">
               <Settings className="h-4 w-4 shrink-0" />
               {t("tabs.general")}
             </TabsTrigger>
-            <TabsTrigger value="boards" className="gap-2">
+            <TabsTrigger value="boards" className="justify-center gap-2">
               <Workflow className="h-4 w-4 shrink-0" />
               {t("tabs.boards")}
             </TabsTrigger>
-            <TabsTrigger value="automation" className="gap-2">
+            <TabsTrigger value="automation" className="justify-center gap-2">
               <Repeat className="h-4 w-4 shrink-0" />
               {t("tabs.automation")}
             </TabsTrigger>

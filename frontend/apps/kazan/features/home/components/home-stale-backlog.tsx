@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { InfoTip } from "@/components/ui/info-tip";
+import { InfoTip } from "@oba/ui/sky/info-tip";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TicketKeyLink } from "@/features/tickets/components/ticket-key-link";
 import {

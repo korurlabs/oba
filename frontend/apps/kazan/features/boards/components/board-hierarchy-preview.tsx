@@ -1,8 +1,8 @@
 "use client";
 
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@oba/ui/sky/badge";
 import { BoardDot } from "@/components/ui/board-dot";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@oba/ui/sky/tooltip";
 import { cn } from "@/lib/utils";
 import { useTranslations } from "next-intl";
 import { Info, X } from "lucide-react";

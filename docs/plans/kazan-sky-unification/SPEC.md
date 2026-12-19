@@ -118,3 +118,4 @@ Text contrast at WCAG AA in both themes. No layout shift on boards or the ticket
 
 - 2026-12-19: Kazan's menu was made 92% of the sky size (#415) with a Kazan-only stylesheet block. To keep one menu for every app, unit 4 moves that scaling into `packages/ui/sky` (`--sky-sidebar-scale` in `styles.css`, `SIDEBAR_SCALE` and the scaled `SIDEBAR_WIDTH` in `sidebar.tsx`), so every sky app's desktop menu is drawn at 92%; Kazan's resizable width reads the sky constants.
 - 2026-12-19: `kazan-grid-divider` became a plain `border-t` on the section it divides instead of sky `Separator`, so the divided sections keep their markup and no extra element is added; the look is the same hairline.
+- 2026-12-19: the small primitives (separator, card, info tip, tabs, tooltip, popover, badge) moved in one pull request, one commit each, because together they stayed well under the size limit; dropdown menu and dialog follow in one, and button, with the most call sites, alone.

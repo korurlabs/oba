@@ -16,7 +16,7 @@ import {
   SidebarMenuItem,
 } from "@oba/ui/sky/sidebar";
 import { cn } from "@oba/ui/lib/utils";
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@oba/ui/sky/badge";
 import { ChatChannelList } from "@/features/chat/components/chat-channel-list";
 import { useChatChannelOrder } from "@/features/chat/hooks/use-chat-channel-order";
 import { useChatChannels } from "@/features/chat/hooks/use-chat-channels";

@@ -4,7 +4,7 @@ import { useCallback, useState, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { EmojiPicker, type Locale as EmojiLocale } from "frimousse";
 import { cn } from "@oba/ui/lib/utils";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";
 
 /**
  * The Emojibase data the picker reads, served by the app itself from

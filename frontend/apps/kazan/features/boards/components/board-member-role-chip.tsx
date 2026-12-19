@@ -1,6 +1,6 @@
 "use client";
 
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@oba/ui/sky/badge";
 import { Crown, Shield, Edit, Eye } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { BoardMemberRole } from "../schemas";
@@ -36,8 +36,8 @@ export function BoardMemberRoleChip({ role, size = "default" }: BoardMemberRoleC
 
   if (size === "sm") {
     return (
-      <Badge className={`${color} px-1.5 py-0 text-[10px] leading-4`}>
-        <Icon className="mr-0.5 h-2.5 w-2.5" />
+      <Badge className={`${color} gap-0.5 px-1.5 py-0 text-[10px] leading-4 [&>svg]:size-2.5`}>
+        <Icon />
         {t(role)}
       </Badge>
     );
@@ -45,7 +45,7 @@ export function BoardMemberRoleChip({ role, size = "default" }: BoardMemberRoleC
 
   return (
     <Badge className={color}>
-      <Icon className="mr-1 h-3 w-3" />
+      <Icon />
       {t(role)}
     </Badge>
   );

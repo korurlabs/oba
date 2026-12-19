@@ -12,7 +12,7 @@ interface ReviewerChipProps {
 }
 
 /**
- * One chosen reviewer of a share, as a square outline chip. An approval gives
+ * One chosen reviewer of a share, as an outline chip. An approval gives
  * the chip a primary edge and a tick at its bottom-right corner; screen
  * readers hear "Approved", so the state does not rest on colour alone.
  */
@@ -26,7 +26,7 @@ export function ReviewerChip({ reviewer, className }: ReviewerChipProps) {
   return (
     <span
       className={cn(
-        "relative inline-flex max-w-48 items-center rounded-none border px-2 py-0.5 text-[11px] font-medium",
+        "relative inline-flex max-w-48 items-center rounded-md border px-2 py-0.5 text-[11px] font-medium",
         approved
           ? "border-primary/50 bg-primary/5 text-primary"
           : "border-border bg-background text-foreground",
@@ -38,7 +38,7 @@ export function ReviewerChip({ reviewer, className }: ReviewerChipProps) {
         <>
           <span
             aria-hidden
-            className="ring-background bg-primary text-primary-foreground absolute -right-1 -bottom-1 flex size-3.5 items-center justify-center rounded-none ring-2"
+            className="ring-background bg-primary text-primary-foreground absolute -right-1 -bottom-1 flex size-3.5 items-center justify-center rounded-full ring-2"
           >
             <Check className="size-2.5" strokeWidth={3} />
           </span>

@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { Link } from "@oba/shared/libs/i18n/navigation";
-import { Separator } from "@/components/ui/separator";
+import { Separator } from "@oba/ui/sky/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAllTickets } from "@/features/all-tickets/hooks/use-all-tickets";
 import { RegisterLoadError } from "@/features/compliance/components/register-load-error";

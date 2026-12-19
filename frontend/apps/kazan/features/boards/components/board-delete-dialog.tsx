@@ -6,7 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { AlertTriangle } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@oba/ui/sky/badge";
 import { BoardDot } from "@/components/ui/board-dot";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,7 +27,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { SelectFieldStandalone } from "@oba/shared/features/form/components";
-import { Separator } from "@/components/ui/separator";
+import { Separator } from "@oba/ui/sky/separator";
 import { BoardHierarchyPreview } from "./board-hierarchy-preview";
 import { useBoards } from "../hooks/use-boards";
 import { useBoardSelect } from "../hooks/use-board-select";

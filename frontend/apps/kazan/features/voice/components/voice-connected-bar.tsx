@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { cn } from "@oba/ui/lib/utils";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@oba/ui/sky/tooltip";
 import { chatChannelPath } from "@/features/chat/lib/chat-route";
 import { useVoiceSession } from "./voice-session-provider";
 

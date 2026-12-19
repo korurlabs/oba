@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Card } from "@/components/ui/card";
+import { Card } from "@oba/ui/sky/card";
 import { cn } from "@/lib/utils";
 import type { BackupSourceContainerSummaryResponse } from "../schemas";
 
@@ -18,7 +18,7 @@ export function BackupContainerTable({
 }) {
   const t = useTranslations("backupRuns");
   return (
-    <Card className="flex flex-col gap-3 p-5">
+    <Card className="gap-3 p-5">
       <h2 className="text-sm font-semibold">{t("containers.title")}</h2>
       {containers.length === 0 ? (
         <p className="text-muted-foreground text-sm">{t("containers.empty")}</p>

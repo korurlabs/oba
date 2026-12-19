@@ -22,7 +22,7 @@ import { AlertCircle, Globe, Info, Loader2 } from "lucide-react";
 import { ObaForm } from "@oba/shared/features/form";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@oba/ui/sky/badge";
 import { DialogFooter } from "@/components/ui/dialog";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { useOptionalBoardRoleContext } from "@/features/boards/providers/board-role-provider";
@@ -243,13 +243,10 @@ function NormalizeDatesNote({
 
 // ── Run status ───────────────────────────────────────────────────────
 
-const RUN_STATUS_VARIANT: Record<
-  SprintRecurrenceRunStatus,
-  "secondary" | "outline" | "destructive"
-> = {
-  OK: "secondary",
-  BLOCKED: "outline",
-  FAILED: "destructive",
+const RUN_STATUS_VARIANT: Record<SprintRecurrenceRunStatus, "success" | "warning" | "error"> = {
+  OK: "success",
+  BLOCKED: "warning",
+  FAILED: "error",
 };
 
 /**

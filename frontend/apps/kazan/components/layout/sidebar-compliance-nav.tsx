@@ -18,7 +18,7 @@ import {
 } from "@oba/ui/sky/sidebar";
 import { cn } from "@oba/ui/lib/utils";
 import { COMPLIANCE_ROUTES } from "@/features/compliance/lib/compliance-routes";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@oba/ui/sky/tooltip";
 import { HoverPrefetchLink } from "./hover-prefetch-link";
 import { useSidebarContext } from "./sidebar-context";
 import { SIDEBAR_ROW_CLASS } from "./sidebar-item";

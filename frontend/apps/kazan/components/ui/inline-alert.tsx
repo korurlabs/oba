@@ -4,9 +4,10 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 /*
- * A notice in the grid look: a card-coloured plate with a hairline rim and a
- * 2px leading rule. The rule and the icon carry the tone (primary for
- * information, ink for a warning, red for danger), never a tinted fill.
+ * A notice on a card-coloured plate with a hairline rim and a 2px leading
+ * rule. The rule and the icon carry the tone (primary for information, ink for
+ * a warning, red for danger), never a tinted fill, so a notice stays calm next
+ * to the cards around it.
  */
 const inlineAlertVariants = cva("flex flex-row items-center gap-2 border border-l-2 bg-card p-3", {
   variants: {

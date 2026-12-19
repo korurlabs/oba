@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@oba/ui/sky/badge";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";
 import { useTranslations, useLocale } from "next-intl";
 import { useProjects } from "@/features/projects/hooks/use-projects";
 import { useMultipleBoardLabels } from "@/features/labels/hooks/use-labels";
@@ -38,7 +38,7 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { SenseySearchInput } from "@oba/shared/components/sensey-search-input";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { BoardDot } from "@/components/ui/board-dot";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@oba/ui/sky/tooltip";
 import { cn } from "@oba/ui/lib/utils";
 
 // ── Types ─────────────────────────────────────────────────────────────

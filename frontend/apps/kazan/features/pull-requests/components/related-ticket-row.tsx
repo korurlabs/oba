@@ -1,6 +1,6 @@
 "use client";
 
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@oba/ui/sky/badge";
 import { UpdateTicketKey } from "@/features/updates/components/update-ticket-key";
 import type { PullRequestShareTicketResponse } from "../schemas";
 

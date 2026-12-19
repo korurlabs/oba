@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { Filter, X } from "lucide-react";
 import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";
 import { cn } from "@/lib/utils";
 
 /** One field of a channel filter, listed in the left pane with the number of its chosen values. */
