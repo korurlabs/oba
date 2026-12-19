@@ -190,7 +190,7 @@
     "compliance": "Uyum",
     "actions": "{title} için işlemler",
     "dragHandle": "{title} sayfasını taşımak için sürükleyin",
-    "dropHint": "Bir sayfayı başka bir sayfanın üzerine bırakarak onun hemen önüne yerleştirin.",
+    "dropHint": "Bir sayfayı başka bir sayfanın üst ya da alt kenarına bırakarak önüne ya da arkasına, ortasına bırakarak içine yerleştirin.",
     "moving": "Sayfa taşınıyor",
     "moveUp": "Yukarı taşı",
     "moveDown": "Aşağı taşı",

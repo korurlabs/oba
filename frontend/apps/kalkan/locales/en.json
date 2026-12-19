@@ -190,7 +190,7 @@
     "compliance": "Compliance",
     "actions": "Actions for {title}",
     "dragHandle": "Drag {title} to move it",
-    "dropHint": "Drop a page on another page to place it just before that one.",
+    "dropHint": "Drop a page near the top or bottom of another page to place it before or after that one, or on its middle to put it inside.",
     "moving": "Moving the page",
     "moveUp": "Move up",
     "moveDown": "Move down",

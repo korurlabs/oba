@@ -142,22 +142,3 @@ export function moveTargetOf(
     }
   }
 }
-
-/**
- * Where a drop puts the dragged page: just before the page it was dropped
- * on, under that page's parent. Null when the drop would put the page into
- * its own subtree, onto the root, or nowhere new.
- */
-export function dropTargetOf(
-  pages: readonly PageListItem[],
-  draggedId: string,
-  onto: PageListItem
-): MoveTarget | null {
-  if (onto.parentId === null || isInSubtree(pages, draggedId, onto.id)) return null;
-  const siblings = childrenOf(pages, onto.parentId).filter((page) => page.id !== draggedId);
-  const index = siblings.findIndex((page) => page.id === onto.id);
-  const current = childrenOf(pages, onto.parentId).map((page) => page.id);
-  const draggedIndex = current.indexOf(draggedId);
-  if (draggedIndex >= 0 && current[draggedIndex + 1] === onto.id) return null;
-  return { parentId: onto.parentId, index };
-}

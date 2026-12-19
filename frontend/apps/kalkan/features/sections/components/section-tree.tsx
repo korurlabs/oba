@@ -30,6 +30,7 @@ import {
 } from "@oba/ui/sky/dropdown-menu";
 import { DeletePageDialog } from "@/features/pages/components/delete-page-dialog";
 import { useDeletePage } from "@/features/pages/hooks/use-pages";
+import { resolvePageDrop, zoneAt, type DropZone } from "@/features/pages/lib/page-drop";
 import { pageTitle } from "@/features/pages/lib/page-tree";
 import type { PageListItem } from "@/features/pages/schemas";
 import { newPageHref, pageEditHref, pageHref } from "@/lib/routes";
@@ -37,7 +38,6 @@ import { useMoveSectionPage } from "../hooks/use-move-section-page";
 import {
   buildNodes,
   descendantCountOf,
-  dropTargetOf,
   moveTargetOf,
   planMove,
   type MoveKind,
@@ -68,7 +68,7 @@ interface SectionTreeProps {
 /**
  * The pages of a section as a tree below its root page, every level in
  * sibling order and expanded at first. With EDIT on the section a page can be
- * dragged before another page, moved up, down, into the page above or out one
+ * dragged before, after or into another page, moved up, down, into the page above or out one
  * level from its menu, edited, given a subpage or deleted with its subtree.
  * A search hides the other pages and opens every page above a hit, but moves
  * still place a page among all its siblings, as the order is kept on the
@@ -81,7 +81,7 @@ export function SectionTree({ pages, root, sectionTitle, canEdit, visibleIds }: 
   const deletePage = useDeletePage();
   const [storedFolds, setFolds] = useState<TreeFolds>(NO_FOLDS);
   const [draggedId, setDraggedId] = useState<string | null>(null);
-  const [overId, setOverId] = useState<string | null>(null);
+  const [over, setOver] = useState<{ id: string; zone: DropZone } | null>(null);
   const [pendingDelete, setPendingDelete] = useState<PageListItem | null>(null);
 
   const nodes = buildNodes(pages, root.id);
@@ -104,11 +104,11 @@ export function SectionTree({ pages, root, sectionTitle, canEdit, visibleIds }: 
 
   const endDrag = () => {
     setDraggedId(null);
-    setOverId(null);
+    setOver(null);
   };
 
-  const dropTarget = (onto: PageListItem) =>
-    draggedId === null ? null : dropTargetOf(pages, draggedId, onto);
+  const dropTarget = (ontoId: string, zone: DropZone) =>
+    draggedId === null ? null : resolvePageDrop(pages, draggedId, ontoId, zone);
 
   const confirmDelete = () => {
     if (pendingDelete === null) return;
@@ -131,7 +131,7 @@ export function SectionTree({ pages, root, sectionTitle, canEdit, visibleIds }: 
         const hasChildren = children.length > 0;
         const open = !collapsed.has(page.id);
         const Chevron = open ? ChevronDown : ChevronRight;
-        const isDropTarget = overId === page.id && dropTarget(page) !== null;
+        const dropZone = over?.id === page.id ? over.zone : null;
 
         return (
           <li
@@ -151,22 +151,34 @@ export function SectionTree({ pages, root, sectionTitle, canEdit, visibleIds }: 
                 setDraggedId(page.id);
               }}
               onDragOver={(event: DragEvent<HTMLDivElement>) => {
-                if (dropTarget(page) === null) return;
+                const box = event.currentTarget.getBoundingClientRect();
+                const zone = zoneAt(
+                  { top: box.top, height: box.height, hasVisibleChildren: hasChildren && open },
+                  event.clientY
+                );
+                if (dropTarget(page.id, zone) === null) {
+                  setOver((current) => (current?.id === page.id ? null : current));
+                  return;
+                }
                 event.preventDefault();
                 event.dataTransfer.dropEffect = "move";
-                setOverId(page.id);
+                if (over?.id !== page.id || over.zone !== zone) setOver({ id: page.id, zone });
               }}
-              onDragLeave={() => setOverId((current) => (current === page.id ? null : current))}
+              onDragLeave={() => setOver((current) => (current?.id === page.id ? null : current))}
               onDrop={(event: DragEvent<HTMLDivElement>) => {
                 event.preventDefault();
-                if (draggedId !== null) runMove(draggedId, dropTarget(page));
+                if (draggedId !== null && dropZone !== null) {
+                  runMove(draggedId, dropTarget(page.id, dropZone));
+                }
                 endDrag();
               }}
               onDragEnd={endDrag}
               style={{ paddingLeft: `${(depth - 1) * 1.25}rem` }}
               className={cn(
                 "group hover:bg-muted flex min-h-10 items-center gap-1 rounded-md pr-1",
-                isDropTarget && "border-primary border-t-2",
+                dropZone === "before" && "border-primary border-t-2",
+                dropZone === "after" && "border-primary border-b-2",
+                dropZone === "inside" && "bg-primary/10 ring-primary/40 ring-1",
                 draggedId === page.id && "opacity-50"
               )}
             >
