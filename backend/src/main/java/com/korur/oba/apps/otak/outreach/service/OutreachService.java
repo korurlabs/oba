@@ -132,8 +132,8 @@ public interface OutreachService {
      * {@link com.korur.oba.apps.otak.outreach.repository.OutreachRepository#claimForSending}
      * before {@link com.korur.oba.connect.notification.client.MsGraphClient#sendEmail} is
      * called. A second send of the same outreach meanwhile finds nothing to claim and is
-     * refused, so the contact never gets the mail twice, and an edit or delete, which hold
-     * the same row lock, see SENT and are refused too. The mail and its attachments
+     * refused, so the contact never gets the mail twice, and an edit, which holds the same
+     * row lock, sees SENT and is refused too. The mail and its attachments
      * are read only after the claim, so what goes out is exactly what the claim froze. When
      * building the mail or the Graph call fails, the claim is released with
      * {@link com.korur.oba.apps.otak.outreach.repository.OutreachRepository#markSendFailed}
@@ -209,11 +209,11 @@ public interface OutreachService {
     OutreachDetailResponse complete(UUID organizationId, UUID outreachId);
 
     /**
-     * Deletes an outreach that was not sent, together with its mail, which belongs to this
-     * outreach alone, and the mail's attachments.
+     * Deletes an outreach in any status, SENT included, together with its mail, which belongs
+     * to this outreach alone, the mail's attachments and the outreach's test sends.
      *
-     * The outreach is locked like in {@link #update}, so a delete cannot remove an outreach
-     * that a send is mailing. The outreach row is removed and flushed before
+     * The outreach is locked like in {@link #update}, so the delete runs wholly before or
+     * wholly after a send's claim. The outreach row is removed and flushed before
      * {@link com.korur.oba.apps.otak.mail.service.MailService#delete} removes the mail, because
      * the row's foreign key to the mail has no cascade.
      *
@@ -224,9 +224,6 @@ public interface OutreachService {
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
      *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#NOT_OUTREACH_FOUND} if the
      *         organization has no such outreach
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException
-     *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#STA_OUTREACH_NOT_EDITABLE}
-     *         if the outreach is SENT or being sent
      * @see com.korur.oba.apps.otak.outreach.service.impl.OutreachServiceImpl#delete
      */
     void delete(UUID organizationId, UUID outreachId);

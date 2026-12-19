@@ -35,8 +35,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * draft to an internal address and reads it back, that a member may not send one, that an outsider,
  * a SENT outreach and a Graph failure store nothing, that every member reads the
  * test sends of an outreach newest first, that a guest reads none, that the test sends of an
- * outreach of another organization answer not found, that deleting a DRAFT outreach deletes
- * its test sends, and that test sends never show up as outreaches. Also proves that an admin
+ * outreach of another organization answer not found, that deleting a DRAFT or a SENT outreach
+ * deletes its test sends, and that test sends never show up as outreaches. Also proves that an admin
  * converts a sent rehearsal into a test send of another outreach, deleting the rehearsal and its
  * mail, and that a member, another organization, an outsider recipient, an unsent rehearsal and
  * the outreach itself as target change nothing.
@@ -379,6 +379,18 @@ class OutreachTestSendIT extends AbstractOtakDocumentsIT {
                 .andExpect(status().isOk());
 
         assertThat(testSendsOf(outreachId)).isZero();
+    }
+
+    @Test
+    void admin_deleteOfASentOutreach_removesItsTestSends() throws Exception {
+        insertTestSend(outreachId, "Versie 1", "2026-12-18T09:00:00Z");
+        markSent(outreachId);
+
+        mockMvc.perform(in(tenant, delete(OUTREACHES_PATH + "/" + outreachId), admin.jwt(), null))
+                .andExpect(status().isOk());
+
+        assertThat(testSendsOf(outreachId)).isZero();
+        assertThat(count("SELECT count(*) FROM otak.outreaches WHERE id = ?::uuid", outreachId)).isZero();
     }
 
     @Test

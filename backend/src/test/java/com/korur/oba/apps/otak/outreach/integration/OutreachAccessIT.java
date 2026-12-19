@@ -19,8 +19,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * Proves, through the real security chain, that a MEMBER reads outreaches but cannot write or
  * send them, that a GUEST reads nothing, that an ADMIN writes them under the validation and
- * lock rules, that every outreach owns its own mail, and that a sent outreach can no longer
- * change.
+ * lock rules, that every outreach owns its own mail, that a sent outreach can no longer
+ * change, and that only an admin deletes a sent outreach, with its mail.
  */
 class OutreachAccessIT extends AbstractOtakDocumentsIT {
 
@@ -218,14 +218,37 @@ class OutreachAccessIT extends AbstractOtakDocumentsIT {
     }
 
     @Test
-    void admin_editsOfASentOutreach_answer409() throws Exception {
+    void admin_deleteOfASentOutreach_removesTheOutreachAndItsMail() throws Exception {
+        markSent(outreachId);
+
+        mockMvc.perform(in(tenant, delete(OUTREACHES_PATH + "/" + outreachId), admin.jwt(), null))
+                .andExpect(status().isOk());
+
+        assertThat(outreachesOfTenant()).isZero();
+        assertThat(count("SELECT count(*) FROM otak.mails WHERE id = ?::uuid", mailId)).isZero();
+    }
+
+    @Test
+    void member_deleteOfASentOutreach_answers403AndKeepsIt() throws Exception {
+        markSent(outreachId);
+
+        MvcResult result = mockMvc.perform(in(tenant, delete(OUTREACHES_PATH + "/" + outreachId), member.jwt(),
+                        null))
+                .andExpect(status().isForbidden()).andReturn();
+
+        assertThat(result.getResponse().getContentAsString()).contains("ORG_SEC_003");
+        assertThat(count("SELECT count(*) FROM otak.outreaches WHERE id = ?::uuid AND status::text = 'SENT'",
+                outreachId)).isEqualTo(1L);
+        assertThat(count("SELECT count(*) FROM otak.mails WHERE id = ?::uuid", mailId)).isEqualTo(1L);
+    }
+
+    @Test
+    void admin_editOfASentOutreach_answers409() throws Exception {
         markSent(outreachId);
 
         MvcResult update = mockMvc.perform(in(tenant, put(OUTREACHES_PATH + "/" + outreachId), admin.jwt(),
                 outreachUpdateBody(contactId, "Late")))
                 .andExpect(status().isConflict()).andReturn();
-        mockMvc.perform(in(tenant, delete(OUTREACHES_PATH + "/" + outreachId), admin.jwt(), null))
-                .andExpect(status().isConflict());
 
         assertThat(update.getResponse().getContentAsString()).contains("OTK_STA_011");
         assertThat(count("SELECT count(*) FROM otak.outreaches WHERE id = ?::uuid AND title = ?",
