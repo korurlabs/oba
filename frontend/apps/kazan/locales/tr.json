@@ -3412,6 +3412,9 @@
         "changeDescription": "Adı, kanalı kimin okuyabileceğini ve amacını değiştirin.",
         "name": "Ad",
         "namePlaceholder": "Örneğin: tasarım",
+        "type": "Tür",
+        "typeText": "Metin: mesajlar ve konular",
+        "typeVoice": "Ses: konuşma, kamera ve ekran paylaşımı",
         "visibility": "Görünürlük",
         "visibilityPublic": "Herkese açık: kuruluştaki herkes",
         "visibilityPrivate": "Özel: yalnızca üyeleri",
@@ -3846,5 +3849,9 @@
     "save": "Varsayılanı kaydet",
     "reset": "Yerleşik düzene sıfırla",
     "discard": "Değişiklikleri at"
+  },
+  "voice": {
+    "participants": "{name} kanalındakiler",
+    "unknownParticipant": "Bilinmeyen üye"
   }
 }

@@ -3412,6 +3412,9 @@
         "changeDescription": "Change the name, who can read the channel, and its purpose.",
         "name": "Name",
         "namePlaceholder": "For example: design",
+        "type": "Type",
+        "typeText": "Text: messages and threads",
+        "typeVoice": "Voice: talk, camera and screen share",
         "visibility": "Visibility",
         "visibilityPublic": "Public: everyone in the organization",
         "visibilityPrivate": "Private: only its members",
@@ -3846,5 +3849,9 @@
     "save": "Save default",
     "reset": "Reset to built-in layout",
     "discard": "Discard changes"
+  },
+  "voice": {
+    "participants": "People in {name}",
+    "unknownParticipant": "Unknown member"
   }
 }

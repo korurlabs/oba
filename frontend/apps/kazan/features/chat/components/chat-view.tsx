@@ -61,6 +61,7 @@ import {
 } from "../lib/chat-route";
 import {
   ChatChannelPurpose,
+  ChatChannelType,
   ChatChannelVisibility,
   type ChatChannelResponse,
   type ChatMessageResponse,
@@ -225,7 +226,9 @@ function useOpenChannel(orgId: string) {
   const [followedId, setFollowedId] = useState(routeChannel?.id);
   if (routeChannel && routeChannel.id !== followedId) setFollowedId(routeChannel.id);
   const current = routeChannel ?? channels.find((channel) => channel.id === followedId);
-  const readable = !!current && current.member && !lostIds.has(current.id);
+  // A voice channel holds no messages, so its path is replaced like an unreadable one.
+  const readable =
+    !!current && current.member && current.type === ChatChannelType.TEXT && !lostIds.has(current.id);
   const fallback =
     ready && !readable
       ? (firstReadableChatChannel(channels, lostIds, ChatChannelPurpose.GENERAL) ??

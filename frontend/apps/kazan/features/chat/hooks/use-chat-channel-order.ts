@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { useUpdateUserPreferences } from "@oba/shared/features/users/hooks/use-update-user-preferences";
 import type { UserPreferences } from "@oba/shared/features/users/schema";
-import { ChatChannelPurpose, type ChatChannelResponse } from "../schemas";
+import { ChatChannelPurpose, ChatChannelType, type ChatChannelResponse } from "../schemas";
 import { useChatChannels } from "./use-chat-channels";
 import { useChatOrganizationId } from "./use-chat-messages";
 
@@ -53,10 +53,10 @@ export function orderChatChannels(
 }
 
 /**
- * The first channel the reader can read in their order, of the given purpose
- * when one is given. OWNER and ADMIN see private channels they are not on
- * (`member` false) and read none of their content, so such a channel is never
- * opened by default.
+ * The first text channel the reader can read in their order, of the given
+ * purpose when one is given. OWNER and ADMIN see private channels they are
+ * not on (`member` false) and read none of their content, so such a channel
+ * is never opened by default; a voice channel holds no messages to open.
  */
 export function firstReadableChatChannel(
   ordered: ChatChannelResponse[],
@@ -65,7 +65,10 @@ export function firstReadableChatChannel(
 ): ChatChannelResponse | undefined {
   return ordered.find(
     (channel) =>
-      channel.member && !excludeIds.has(channel.id) && (!purpose || channel.purpose === purpose)
+      channel.member &&
+      channel.type === ChatChannelType.TEXT &&
+      !excludeIds.has(channel.id) &&
+      (!purpose || channel.purpose === purpose)
   );
 }
 

@@ -9,7 +9,7 @@ import {
   CHATS_PATH,
   LEGACY_CHANNEL_ID_PARAM,
 } from "@/features/chat/lib/chat-route";
-import { ChatChannelPurpose } from "@/features/chat/schemas";
+import { ChatChannelPurpose, ChatChannelType } from "@/features/chat/schemas";
 
 interface ChannelPageProps {
   params: Promise<{ locale: string; channelSlug: string }>;
@@ -24,8 +24,9 @@ export async function generateMetadata({ params }: Pick<ChannelPageProps, "param
 /**
  * A channel by its slug, among the channels of the session's default
  * organization. A slug the reader does not see or cannot read (unknown,
- * renamed, deleted, private) redirects to `/chats`, which opens their default
- * channel; what pointed into the lost channel is dropped. The daily updates
+ * renamed, deleted, private) or a voice channel, which holds no messages,
+ * redirects to `/chats`, which opens their default channel; what pointed into
+ * the lost channel is dropped. The daily updates
  * and pull requests channels have their own URLs, so their slug redirects
  * there with the query kept.
  */
@@ -37,7 +38,7 @@ export default async function ChannelPage({ params, searchParams }: ChannelPageP
   if (!channels) return <ChatRoutePage />;
 
   const channel = channels.find((candidate) => candidate.slug === channelSlug);
-  if (!channel?.member) {
+  if (!channel?.member || channel.type !== ChatChannelType.TEXT) {
     return redirect({
       href: chatRouteHref(CHATS_PATH, query, [LEGACY_CHANNEL_ID_PARAM, ...CHAT_CHANNEL_CONTENT_PARAMS]),
       locale,

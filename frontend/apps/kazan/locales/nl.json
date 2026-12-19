@@ -3412,6 +3412,9 @@
         "changeDescription": "Wijzig de naam, wie het kanaal kan lezen en het doel.",
         "name": "Naam",
         "namePlaceholder": "Bijvoorbeeld: ontwerp",
+        "type": "Type",
+        "typeText": "Tekst: berichten en threads",
+        "typeVoice": "Spraak: praten, camera en scherm delen",
         "visibility": "Zichtbaarheid",
         "visibilityPublic": "Openbaar: iedereen in de organisatie",
         "visibilityPrivate": "Privé: alleen de leden",
@@ -3846,5 +3849,9 @@
     "save": "Standaard opslaan",
     "reset": "Herstellen naar ingebouwde indeling",
     "discard": "Wijzigingen negeren"
+  },
+  "voice": {
+    "participants": "Mensen in {name}",
+    "unknownParticipant": "Onbekend lid"
   }
 }

@@ -4,6 +4,7 @@ import { organizationRoleSchema } from "@oba/shared/features/users/schema";
 import { MEMBER_WITHOUT_KAZAN_ACCESS_CODE } from "@/lib/kazan-member-access";
 import { updateAuthorResponseSchema, updateResponseSchema } from "@/features/updates/schemas";
 import { PullRequestShareStatusSchema, pullRequestShareResponseSchema } from "@/features/pull-requests/schemas";
+import { chatVoiceStateSignalSchema } from "@/features/voice/schemas";
 
 // ── Limits (mirror the chat requests and validator on the server) ───
 
@@ -376,9 +377,14 @@ export const chatMembersParamsSchema = z.object({
   includeAgents: z.boolean().optional(),
 });
 
-/** OWNER and ADMIN only. A private channel's members are the creator plus `memberIds`, each an active member. */
+/**
+ * OWNER and ADMIN only. A private channel's members are the creator plus
+ * `memberIds`, each an active member. `type` left out means `TEXT`; a
+ * `VOICE` channel takes only the GENERAL purpose (422 `KAZ_VAL_112`).
+ */
 export const chatChannelCreateRequestSchema = z.object({
   name: z.string().trim().min(CHAT_CHANNEL_NAME_MIN).max(CHAT_CHANNEL_NAME_MAX),
+  type: ChatChannelTypeSchema.optional(),
   visibility: ChatChannelVisibilitySchema,
   purpose: ChatChannelPurposeSchema,
   memberIds: z.array(z.string()).max(CHAT_CHANNEL_MAX_MEMBER_IDS).optional(),
@@ -390,7 +396,7 @@ export const chatChannelCreateRequestSchema = z.object({
  * a channel made public loses its member list. `DAILY_UPDATES` moves the
  * purpose here, and the previous holder becomes `GENERAL`.
  */
-export const chatChannelUpdateRequestSchema = chatChannelCreateRequestSchema;
+export const chatChannelUpdateRequestSchema = chatChannelCreateRequestSchema.omit({ type: true });
 
 /** Adds users to a private channel's member list (422 `KAZ_VAL_052` for a public channel). */
 export const chatChannelMembersRequestSchema = z.object({
@@ -818,6 +824,7 @@ export const chatSignalSchema = z.discriminatedUnion("type", [
   chatTypingSignalSchema,
   chatPresenceSignalSchema,
   chatChannelSignalSchema,
+  chatVoiceStateSignalSchema,
 ]);
 
 export const chatUnreadSignalSchema = z.object({
@@ -851,6 +858,7 @@ export const chatUserSignalSchema = z.discriminatedUnion("type", [
   chatUnreadSignalSchema,
   chatThreadMembershipSignalSchema,
   chatChannelSignalSchema,
+  chatVoiceStateSignalSchema,
 ]);
 
 // ── Inferred Types ──────────────────────────────────────────────────

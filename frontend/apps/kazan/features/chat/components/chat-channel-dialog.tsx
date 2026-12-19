@@ -54,12 +54,14 @@ import {
   CHAT_CHANNEL_NAME_MAX,
   CHAT_ERROR_CODES,
   ChatChannelPurpose,
+  ChatChannelType,
   ChatChannelVisibility,
   chatChannelCreateRequestSchema,
   isChatChannelDialogErrorCode,
   type ChatChannelCreateRequest,
   type ChatChannelDialogErrorCode,
   type ChatChannelResponse,
+  type ChatChannelUpdateRequest,
   type ChatMemberResponse,
 } from "../schemas";
 
@@ -126,7 +128,9 @@ interface ChatChannelDialogProps {
 
 /**
  * Creates a channel or changes one (OWNER and ADMIN): its name, visibility
- * and purpose. A private channel's members are picked here when it is
+ * and purpose, and on create its type, which never changes after. A voice
+ * channel always has the GENERAL purpose, so the choice is hidden for it.
+ * A private channel's members are picked here when it is
  * created or made private; the reader is added by the server. Making a public
  * channel private pre-selects everyone who wrote in it, so nobody loses a
  * conversation they took part in without the admin seeing it.
@@ -156,6 +160,7 @@ export function ChatChannelDialog({
   const defaultValues = useMemo<ChatChannelCreateRequest>(
     () => ({
       name: channel?.name ?? "",
+      type: channel?.type ?? ChatChannelType.TEXT,
       visibility: channel?.visibility ?? ChatChannelVisibility.PUBLIC,
       purpose: channel?.purpose ?? ChatChannelPurpose.GENERAL,
       memberIds: [],
@@ -174,7 +179,7 @@ export function ChatChannelDialog({
       values.visibility === ChatChannelVisibility.PRIVATE &&
       (!channel || channel.visibility === ChatChannelVisibility.PUBLIC);
     // Members go only with a channel that becomes private; any other update refuses them.
-    const request: ChatChannelCreateRequest = {
+    const request: ChatChannelUpdateRequest = {
       name: values.name.trim(),
       visibility: values.visibility,
       purpose: values.purpose,
@@ -192,7 +197,7 @@ export function ChatChannelDialog({
       );
       return;
     }
-    createChannel.mutate(request, {
+    createChannel.mutate({ ...request, type: values.type }, {
       onSuccess: (created) => {
         toast.success(t("created"));
         onOpenChange(false);
@@ -274,6 +279,12 @@ function ChannelFormFields({
   const meId = useChatMeId();
   const visibility = watch("visibility");
   const purpose = watch("purpose");
+  const voice = watch("type") === ChatChannelType.VOICE;
+
+  // The server refuses a voice channel with any other purpose, and the choice is hidden for it.
+  useEffect(() => {
+    if (voice && purpose !== ChatChannelPurpose.GENERAL) setValue("purpose", ChatChannelPurpose.GENERAL);
+  }, [voice, purpose, setValue]);
 
   const makesPrivate =
     visibility === ChatChannelVisibility.PRIVATE &&
@@ -345,6 +356,19 @@ function ChannelFormFields({
         required
         disabled={isPending}
       />
+      {!channel && (
+        <SelectField
+          name="type"
+          label={t("type")}
+          control={control}
+          required
+          disabled={isPending}
+          options={[
+            { value: ChatChannelType.TEXT, label: t("typeText") },
+            { value: ChatChannelType.VOICE, label: t("typeVoice") },
+          ]}
+        />
+      )}
       <SelectField
         name="visibility"
         label={t("visibility")}
@@ -377,40 +401,42 @@ function ChannelFormFields({
           disabled={isPending}
         />
       )}
-      <FormField
-        control={control}
-        name="purpose"
-        render={({ field: { value, onChange, ...field } }) => (
-          <FormFieldWrapper
-            label={t("purpose")}
-            required
-            description={purposeDescription || undefined}
-          >
-            <Select value={value} onValueChange={onChange} disabled={isPending}>
-              <SelectTrigger {...field}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value={ChatChannelPurpose.GENERAL}>{t("purposeGeneral")}</SelectItem>
-                  <SelectItem
-                    value={ChatChannelPurpose.DAILY_UPDATES}
-                    disabled={!!dailyUpdatesHolder}
-                  >
-                    {t("purposeDailyUpdates")}
-                  </SelectItem>
-                  <SelectItem
-                    value={ChatChannelPurpose.PULL_REQUESTS}
-                    disabled={!!pullRequestsHolder}
-                  >
-                    {t("purposePullRequests")}
-                  </SelectItem>
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </FormFieldWrapper>
-        )}
-      />
+      {!voice && (
+        <FormField
+          control={control}
+          name="purpose"
+          render={({ field: { value, onChange, ...field } }) => (
+            <FormFieldWrapper
+              label={t("purpose")}
+              required
+              description={purposeDescription || undefined}
+            >
+              <Select value={value} onValueChange={onChange} disabled={isPending}>
+                <SelectTrigger {...field}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value={ChatChannelPurpose.GENERAL}>{t("purposeGeneral")}</SelectItem>
+                    <SelectItem
+                      value={ChatChannelPurpose.DAILY_UPDATES}
+                      disabled={!!dailyUpdatesHolder}
+                    >
+                      {t("purposeDailyUpdates")}
+                    </SelectItem>
+                    <SelectItem
+                      value={ChatChannelPurpose.PULL_REQUESTS}
+                      disabled={!!pullRequestsHolder}
+                    >
+                      {t("purposePullRequests")}
+                    </SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </FormFieldWrapper>
+          )}
+        />
+      )}
       {isPrivateWithPurpose({ visibility, purpose }) && (
         <InlineAlert variant="warning" icon={<AlertTriangle />} description={t("autoPostPrivate")} />
       )}
