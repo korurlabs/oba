@@ -118,3 +118,18 @@
 .page-reading .tiptap pre code {
   font-size: 0.875rem;
 }
+
+/*
+ * A table needs more width than prose, so a top-level table leaves the
+ * centred reading column and grows to at most 64rem, centred on the column.
+ * `100cqi` is the page's width (the page view is a size container), so on a
+ * narrow screen the table never grows past the page itself.
+ */
+.page-reading .tiptap > table,
+.page-reading .tiptap > .tableWrapper {
+  position: relative;
+  left: 50%;
+  width: min(64rem, 100cqi);
+  max-width: none;
+  transform: translateX(-50%);
+}
