@@ -95,6 +95,18 @@ updates:
         versions: [">9.2.1"]
       - dependency-name: "@react-native-segmented-control/segmented-control"
         versions: [">2.5.7"]
+      # Expo SDK 59 is published at the highest version numbers while it is still
+      # a beta (npm `latest` stays on SDK 58), and Dependabot picks the highest
+      # number regardless, proposing a half upgrade that `expo install --check`
+      # refuses. The SDK 59 upgrade removes these rules with the ones above.
+      - dependency-name: "expo"
+        versions: [">=59.0.0"]
+      - dependency-name: "expo-*"
+        versions: [">=59.0.0"]
+      - dependency-name: "@expo/*"
+        versions: [">=59.0.0"]
+      - dependency-name: "eslint-config-expo"
+        versions: [">=59.0.0"]
 
   - package-ecosystem: gomod
     directories:

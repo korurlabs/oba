@@ -29,6 +29,11 @@ export const DocumentKindSchema = z.enum(["HTML", "FILE"]);
 export type DocumentKind = z.infer<typeof DocumentKindSchema>;
 export const DocumentKind = DocumentKindSchema.enum;
 
+/** Whether the office editor opens a file to change it or only to read it. */
+export const DocumentEditorModeSchema = z.enum(["EDIT", "VIEW"]);
+export type DocumentEditorMode = z.infer<typeof DocumentEditorModeSchema>;
+export const DocumentEditorMode = DocumentEditorModeSchema.enum;
+
 // ── Constants ───────────────────────────────────────────────────────
 
 /** The limits the server validates; the forms check the same ones first. */
@@ -39,6 +44,8 @@ export const DOCUMENT_LIMITS = {
   filesMaxBytes: DOCUMENT_TEMPLATE_LIMITS.filesMaxBytes,
   /** The server stores a library file of at most 250 MiB. */
   libraryFileMaxBytes: 250 * 1024 * 1024,
+  /** The office editor opens a file of at most 100 MiB. */
+  editorFileMaxBytes: 100 * 1024 * 1024,
 } as const;
 
 /** Rows per page of the document list. */
@@ -227,6 +234,18 @@ export const documentDetailSchema = documentListItemSchema.extend({
   snapshots: z.array(documentSnapshotSchema),
 });
 
+/**
+ * What the office editor needs to open a document: the editor server's public
+ * URL, which serves its script, and the signed config it starts with. The
+ * config is the editor's own protocol and goes to it unchanged; its token
+ * expires after five minutes. The page loads a script from the URL, so only
+ * an http or https address passes.
+ */
+export const documentEditorSchema = z.object({
+  documentServerUrl: z.url({ protocol: /^https?$/ }),
+  config: z.record(z.string(), z.unknown()),
+});
+
 /** A legal company of the organization that issues documents; the pickers show its short name. */
 export const legalEntityListItemSchema = z.object({
   id: z.string(),
@@ -249,6 +268,7 @@ export type DocumentUser = z.infer<typeof documentUserSchema>;
 export type DocumentListItem = z.infer<typeof documentListItemSchema>;
 export type DocumentSnapshot = z.infer<typeof documentSnapshotSchema>;
 export type DocumentDetail = z.infer<typeof documentDetailSchema>;
+export type DocumentEditor = z.infer<typeof documentEditorSchema>;
 export type LegalEntityListItem = z.infer<typeof legalEntityListItemSchema>;
 
 /** The list envelope, with the API's own paging block. */

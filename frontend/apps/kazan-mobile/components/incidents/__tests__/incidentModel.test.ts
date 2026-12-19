@@ -121,7 +121,6 @@ describe("incidentTiming", () => {
     resources: { en: { translation: en } },
     lng: "en",
     interpolation: { escapeValue: false },
-    compatibilityJSON: "v4",
     initAsync: false,
   });
   const fixed = instance.getFixedT("en");

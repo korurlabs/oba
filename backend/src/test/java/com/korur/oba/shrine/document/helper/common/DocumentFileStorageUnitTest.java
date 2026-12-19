@@ -24,6 +24,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
 // 4. Internal
@@ -162,6 +164,25 @@ class DocumentFileStorageUnitTest {
 
             // Assert
             assertThat(pdf).isSameAs(PDF_BYTES);
+        }
+    }
+
+    @Nested
+    @DisplayName("Open the stored file of a FILE document")
+    class OpenFile {
+
+        @Test
+        @DisplayName("A stored file is opened as a stream from the private container by its blob name")
+        void storedFile_isOpenedByItsLastUrlSegment() {
+            // Arrange
+            InputStream stored = new ByteArrayInputStream(new byte[]{7, 8, 9});
+            when(azureBlobStorageQueryService.openPrivateBlob("offer.docx")).thenReturn(stored);
+
+            // Act
+            InputStream file = storage.openFile("https://blob/container/offer.docx");
+
+            // Assert
+            assertThat(file).isSameAs(stored);
         }
     }
 

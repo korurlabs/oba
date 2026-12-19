@@ -18,6 +18,8 @@ describe("documentErrorText", () => {
     ["DOC_VAL_006", "t:errors.folderIntoOwnSubtree"],
     ["DOC_VAL_001", "t:errors.fileNotHtmlOrPdf"],
     ["DOC_VAL_002", "t:errors.templateOfOtherLegalEntity"],
+    ["DOC_VAL_008", "t:editor.notEditable"],
+    ["DOC_STA_005", "t:editor.notConfigured"],
     ["LGE_NOT_001", "t:errors.legalEntityNotFound"],
     ["OTK_NOT_001", "t:errors.relationNotFound"],
     ["AZR_UPS_001", "t:errors.uploadFailed"],

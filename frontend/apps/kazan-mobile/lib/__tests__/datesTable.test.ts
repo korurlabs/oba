@@ -25,7 +25,6 @@ void instance.init({
   lng: "en",
   fallbackLng: "en",
   interpolation: { escapeValue: false },
-  compatibilityJSON: "v4",
   initAsync: false,
 });
 
