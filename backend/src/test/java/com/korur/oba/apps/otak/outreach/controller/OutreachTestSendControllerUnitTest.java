@@ -1,0 +1,99 @@
+package com.korur.oba.apps.otak.outreach.controller;
+
+// 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.RequestMapping;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
+
+// 2. Third-party
+
+// 3. Java SDK
+import java.lang.reflect.Method;
+import java.util.List;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.otak.outreach.constant.controller.OutreachTestSendControllerResponseConstant;
+import com.korur.oba.apps.otak.outreach.dto.response.OutreachTestSendResponse;
+import com.korur.oba.apps.otak.outreach.service.OutreachTestSendQueryService;
+import com.korur.oba.dojo.dto.CustomResponse;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+
+@ExtendWith(MockitoExtension.class)
+class OutreachTestSendControllerUnitTest {
+
+    private final UUID organizationId = UUID.randomUUID();
+    private final UUID outreachId = UUID.randomUUID();
+
+    @Mock
+    private OutreachTestSendQueryService outreachTestSendQueryService;
+
+    private OutreachTestSendController controller;
+
+    @BeforeEach
+    void setUp() {
+        controller = new OutreachTestSendController(outreachTestSendQueryService, new LoggingService());
+    }
+
+    @Test
+    @DisplayName("The test sends live under the outreach they belong to")
+    void controller_servesTheNestedTestSendsPath() {
+        // Act
+        String[] paths = OutreachTestSendController.class.getAnnotation(RequestMapping.class).value();
+
+        // Assert
+        assertThat(paths).containsExactly("/otak/outreaches/{outreachId}/test-sends");
+    }
+
+    @Nested
+    @DisplayName("Listing the test sends of an outreach")
+    class ListOutreachTests {
+
+        @Test
+        @DisplayName("Every member may read the test sends; a guest may not")
+        void handler_requiresMember() throws NoSuchMethodException {
+            // Arrange
+            Method handler = OutreachTestSendController.class.getMethod("listOutreachTests", UUID.class, UUID.class);
+
+            // Act
+            RequiredUserAccess access = handler.getAnnotation(RequiredUserAccess.class);
+
+            // Assert
+            assertThat(access).isNotNull();
+            assertThat(access.value()).isEqualTo(OrganizationMemberRole.MEMBER);
+        }
+
+        @Test
+        @DisplayName("The list is read for the header's organization and answered unpaged with 200")
+        void outreachOfTheOrganization_delegatesAndReturns200() {
+            // Arrange
+            OutreachTestSendResponse testSend = OutreachTestSendResponse.builder().id(UUID.randomUUID())
+                    .outreachId(outreachId).build();
+            List<OutreachTestSendResponse> testSends = List.of(testSend);
+            when(outreachTestSendQueryService.list(organizationId, outreachId)).thenReturn(testSends);
+
+            // Act
+            ResponseEntity<CustomResponse<List<OutreachTestSendResponse>>> response =
+                    controller.listOutreachTests(organizationId, outreachId);
+
+            // Assert
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(response.getBody().message())
+                    .isEqualTo(OutreachTestSendControllerResponseConstant.RESPONSE_OUTREACH_TEST_LIST_RETRIEVED);
+            assertThat(response.getBody().data()).isSameAs(testSends);
+            assertThat(response.getBody().pagination()).isNull();
+        }
+    }
+}
