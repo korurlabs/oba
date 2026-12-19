@@ -8,6 +8,7 @@ import { python } from "@codemirror/lang-python";
 import { yaml, yamlFrontmatter } from "@codemirror/lang-yaml";
 import { StreamLanguage } from "@codemirror/language";
 import { shell } from "@codemirror/legacy-modes/mode/shell";
+import { useTheme } from "next-themes";
 
 import { languageOf, type EditorLanguage } from "./editor-language";
 import { fromEditorText, keptSeparator, toEditorText, type KeptSeparator } from "./line-separator";
@@ -63,6 +64,8 @@ export default function CodeEditorView({
   if (next.path !== kept.path || next.separator !== kept.separator) setKept(next);
   const separator = next.separator;
   const language = languageOf(path);
+  // CodeMirror's light theme draws dark text, unreadable on a dark page.
+  const { resolvedTheme } = useTheme();
   const editorText = useMemo(() => toEditorText(value), [value]);
   const onEditorChange = useCallback(
     (text: string) => onChange?.(fromEditorText(text, separator)),
@@ -95,7 +98,7 @@ export default function CodeEditorView({
         readOnly={readOnly}
         editable={!readOnly}
         extensions={extensions}
-        theme="light"
+        theme={resolvedTheme === "dark" ? "dark" : "light"}
         minHeight={minHeight}
         maxHeight={maxHeight}
         basicSetup={{ foldGutter: false, highlightActiveLine: !readOnly }}

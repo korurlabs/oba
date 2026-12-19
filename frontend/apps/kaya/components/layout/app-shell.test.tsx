@@ -6,9 +6,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 // The header's real parts are Kaya's shell and the shared organization
 // selector. A static render cannot open a menu or click a row, so the Select
 // keeps the `onValueChange` the selector registers and a test calls it as Radix
-// does. The identity, the session, the current user and the save are fixed
-// values or recorders; the profile menu and app switcher are stand-ins that
-// show only what the shell hands them.
+// does. The identity, the session, the current user, the save and the theme
+// are fixed values or recorders; the profile menu and app switcher are
+// stand-ins that show only what the shell hands them.
 type Membership = { organizationId: string; name: string };
 
 let memberships: Membership[];
@@ -19,6 +19,7 @@ const updatedMe: unknown[] = [];
 const switched: string[] = [];
 const order: string[] = [];
 const errorToasts: string[] = [];
+let storedThemeCalls = 0;
 
 const actualSelect = { ...(await import("@oba/ui/components/select")) };
 const actualIntl = { ...(await import("next-intl")) };
@@ -30,6 +31,8 @@ const actualGetMe = { ...(await import("@oba/shared/features/users/hooks/use-get
 const actualUpdateMe = { ...(await import("@oba/shared/features/users/hooks/use-update-me")) };
 const actualSwitcher = { ...(await import("@oba/shared/components/app-header/app-switcher")) };
 const actualProfile = { ...(await import("@oba/shared/components/app-header/profile-dropdown")) };
+const actualDarkMode = { ...(await import("@oba/shared/features/users/hooks/use-dark-mode")) };
+const actualStoredTheme = { ...(await import("@/hooks/use-stored-theme")) };
 const actualNext = { ...(await import("next/navigation")) };
 const actualMenu = { ...(await import("@oba/ui/components/dropdown-menu")) };
 const actualIdentity = { ...(await import("@/lib/identity/identity-context")) };
@@ -118,12 +121,28 @@ mock.module("@oba/shared/components/app-header/app-switcher", () => ({
   AppSwitcher: () => null,
 }));
 // The real dropdown draws its content only once open; the stand-in draws the
-// extra content in place, so the test sees whether the shell passes any.
+// extra content in place and the Dark mode switch's state as an attribute, so
+// the test sees what the shell passes.
 mock.module("@oba/shared/components/app-header/profile-dropdown", () => ({
   ...actualProfile,
-  ProfileDropdown: (props: { extraMenuContent?: ReactNode }) => (
-    <div data-profile="">{props.extraMenuContent}</div>
+  ProfileDropdown: (props: { extraMenuContent?: ReactNode; darkMode?: { isDark: boolean } }) => (
+    <div
+      data-profile=""
+      data-dark-mode={props.darkMode ? String(props.darkMode.isDark) : undefined}
+    >
+      {props.extraMenuContent}
+    </div>
   ),
+}));
+mock.module("@oba/shared/features/users/hooks/use-dark-mode", () => ({
+  ...actualDarkMode,
+  useDarkMode: () => ({ isDark: true, onChange: async () => undefined }),
+}));
+mock.module("@/hooks/use-stored-theme", () => ({
+  ...actualStoredTheme,
+  useStoredTheme: () => {
+    storedThemeCalls += 1;
+  },
 }));
 mock.module("@/lib/identity/identity-context", () => ({
   ...actualIdentity,
@@ -159,6 +178,8 @@ afterAll(() => {
   mock.module("@oba/shared/features/users/hooks/use-update-me", () => actualUpdateMe);
   mock.module("@oba/shared/components/app-header/app-switcher", () => actualSwitcher);
   mock.module("@oba/shared/components/app-header/profile-dropdown", () => actualProfile);
+  mock.module("@oba/shared/features/users/hooks/use-dark-mode", () => actualDarkMode);
+  mock.module("@/hooks/use-stored-theme", () => actualStoredTheme);
   mock.module("@/lib/identity/identity-context", () => actualIdentity);
   mock.module("@/features/versions/components/change-control", () => actualChange);
   mock.module("@/features/versions/components/open-change", () => actualOpen);
@@ -195,6 +216,7 @@ beforeEach(() => {
   ];
   selectValue = undefined;
   updateResult = async () => ({ success: true });
+  storedThemeCalls = 0;
   for (const list of [updatedMe, switched, order, errorToasts]) list.length = 0;
 });
 
@@ -234,8 +256,14 @@ describe("Kaya header", () => {
 
   test("the profile menu gets no extra item, such as an Organization item", () => {
     const html = render();
-    expect(html).toContain('<div data-profile=""></div>');
+    expect(html).toContain('<div data-profile="" data-dark-mode="true"></div>');
     expect(html).not.toContain("Organization</span>");
+  });
+
+  test("the account menu gets the Dark mode switch and the page takes the stored theme", () => {
+    const html = render();
+    expect(html).toContain('data-dark-mode="true"');
+    expect(storedThemeCalls).toBe(1);
   });
 
   test("Changes sits at the foot of the menu, Repositories in it, and the page is shown", () => {
