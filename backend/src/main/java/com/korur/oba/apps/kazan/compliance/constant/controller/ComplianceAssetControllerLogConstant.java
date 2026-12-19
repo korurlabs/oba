@@ -61,4 +61,10 @@ public final class ComplianceAssetControllerLogConstant {
 
     // Logged when an asset delete request completes.
     public static final String ASSET_DELETE_COMPLETED = "Delete asset request completed";
+
+    // Logged when a request to list the suppliers an asset may name arrives.
+    public static final String SUPPLIER_CANDIDATES_REQUEST = "Received request to list asset supplier candidates";
+
+    // Logged when a request to list the suppliers an asset may name completes.
+    public static final String SUPPLIER_CANDIDATES_COMPLETED = "List asset supplier candidates request completed";
 }

@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -286,6 +287,22 @@ public class RelationQueryServiceImpl implements RelationQueryService {
         }
         // The relation counts only when this organization holds it as a supplier.
         return relationRepository.existsByIdAndOrganizationIdAndType(relationId, organizationId, RelationType.SUPPLIER);
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * One query through {@link RelationRepository#findNamesByType}; a LinkedHashMap keeps its name order.
+     */
+    @Override
+    public Map<UUID, String> getSupplierNames(UUID organizationId) {
+        Map<UUID, String> supplierNames = new LinkedHashMap<>();
+        // Each supplier of the organization is kept with its name, in the order the query sorted them.
+        for (RelationNameProjection supplier : relationRepository.findNamesByType(organizationId,
+                RelationType.SUPPLIER)) {
+            supplierNames.put(supplier.getId(), supplier.getName());
+        }
+        return supplierNames;
     }
 
     /**

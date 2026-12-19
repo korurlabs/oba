@@ -104,6 +104,18 @@ public interface RelationQueryService {
     boolean isSupplier(UUID organizationId, UUID relationId);
 
     /**
+     * Reads the id and name of every supplier of the organization in one query, by name with case ignored and
+     * then by id. A relation of another organization, a lead and a customer are left out.
+     *
+     * Called by {@link com.korur.oba.apps.kazan.compliance.service.ComplianceAssetQueryService#listSupplierCandidates},
+     * so the asset supplier picker offers exactly the relations an asset may name.
+     *
+     * @param organizationId the organization
+     * @return the name per supplier id, in name order; empty when the organization has no supplier
+     */
+    Map<UUID, String> getSupplierNames(UUID organizationId);
+
+    /**
      * Reads the mails of a relation with the title of the outreach that sends each one, in one
      * query. No access check runs here; the caller has checked READ on the relation.
      *

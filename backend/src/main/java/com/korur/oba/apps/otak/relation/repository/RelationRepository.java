@@ -116,6 +116,19 @@ public interface RelationRepository extends JpaRepository<Relation, UUID>, JpaSp
                                            @Param("relationIds") Collection<UUID> relationIds);
 
     /**
+     * Reads the id and name of every relation of one type of the organization in one query, by name with case
+     * ignored and then by id, so a picker lists them in a stable order.
+     *
+     * @param organizationId the organization
+     * @param type           the type to keep
+     * @return one row per relation of the type, by name and id
+     */
+    @Query("SELECT r.id AS id, r.name AS name FROM Relation r "
+            + "WHERE r.organizationId = :organizationId AND r.type = :type ORDER BY LOWER(r.name), r.id")
+    List<RelationNameProjection> findNamesByType(@Param("organizationId") UUID organizationId,
+                                                 @Param("type") RelationType type);
+
+    /**
      * Reads every mail of a relation with the title of the outreach that sends it, in one
      * native query over otak.mails and otak.outreaches, as {@link #findMainContacts} reads
      * otak.contacts: the relation's files and snapshots list needs only these two columns.

@@ -22,18 +22,18 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
 
 /**
  * Purpose:
- * Holds the links, users, owner positions, parents and part counts of a set of assets, grouped by asset ID,
- * and the last complete sync of each discovery source.
+ * Holds the links, users, owner positions, parents, part counts and supplier names of a set of assets, grouped
+ * by asset ID, and the last complete sync of each discovery source.
  *
  * Bigger picture:
  * Read once by {@link ComplianceAssetQueryServiceImpl} for a list or a detail, so a row
- * and a detail always show the same risks, controls, editor, reviewer, owner, parent, missing flag
- * and part counts.
+ * and a detail always show the same risks, controls, editor, reviewer, owner, parent, missing flag,
+ * part counts and supplier.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-07
- * @updated 2026-12-16
+ * @updated 2026-12-19
  * @param risks    the risk summaries per asset ID, by risk number
  * @param controls the control links per asset ID, by control number
  * @param users    the last editors, reviewers and owners by user ID
@@ -43,6 +43,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
  * @param partCounts the part and missing part counts by asset ID; an asset without parts has no entry
  * @param lastSucceededAtBySource the start of each source's last complete sync; a source that never
  *                                succeeded has no entry
+ * @param supplierNames the names of the Otak suppliers the assets name, by relation ID; a supplier gone from
+ *                      Otak is absent
  */
 public record ComplianceAssetLinksInternal(
 
@@ -65,6 +67,9 @@ public record ComplianceAssetLinksInternal(
         Map<UUID, ComplianceAssetPartCountProjection> partCounts,
 
         // The start of the last complete sync of each source that ever succeeded.
-        Map<ComplianceAssetSource, Instant> lastSucceededAtBySource
+        Map<ComplianceAssetSource, Instant> lastSucceededAtBySource,
+
+        // The names of the Otak suppliers the assets name, by relation ID.
+        Map<UUID, String> supplierNames
 ) {
 }

@@ -14,7 +14,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -24,11 +26,13 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.otak.relation.dto.projection.RelationMainContactProjection;
+import com.korur.oba.apps.otak.relation.dto.projection.RelationNameProjection;
 import com.korur.oba.apps.otak.relation.dto.request.RelationQueryRequest;
 import com.korur.oba.apps.otak.relation.dto.response.RelationListResponse;
 import com.korur.oba.apps.otak.relation.dto.response.RelationOwnerCandidateResponse;
@@ -357,6 +361,54 @@ class RelationQueryServiceImplUnitTest {
             // Act and Assert: no id is no supplier, and the repository is not asked.
             assertThat(service.isSupplier(organizationId, null)).isFalse();
             verify(relationRepository, never()).existsByIdAndOrganizationIdAndType(any(), any(), any());
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading the suppliers of the organization")
+    class GetSupplierNames {
+
+        @Test
+        @DisplayName("The suppliers are read in one scoped query and keep its name order")
+        void suppliersOfTheOrganization_keepTheNameOrder() {
+            // Arrange: the scoped query answers Atlassian before Microsoft.
+            UUID atlassianId = UUID.randomUUID();
+            UUID microsoftId = UUID.randomUUID();
+            RelationNameProjection atlassian = aRelationName(atlassianId, "Atlassian");
+            RelationNameProjection microsoft = aRelationName(microsoftId, "Microsoft");
+            when(relationRepository.findNamesByType(organizationId, RelationType.SUPPLIER))
+                    .thenReturn(List.of(atlassian, microsoft));
+
+            // Act: the suppliers are read.
+            Map<UUID, String> supplierNames = service.getSupplierNames(organizationId);
+
+            // Assert: both suppliers keep the order of the query.
+            assertThat(supplierNames).containsExactly(entry(atlassianId, "Atlassian"),
+                    entry(microsoftId, "Microsoft"));
+        }
+
+        @Test
+        @DisplayName("An organization without suppliers reads an empty map")
+        void noSuppliers_readsEmptyMap() {
+            // Arrange: the scoped query finds no supplier.
+            when(relationRepository.findNamesByType(organizationId, RelationType.SUPPLIER)).thenReturn(List.of());
+
+            // Act and Assert: nothing is read.
+            assertThat(service.getSupplierNames(organizationId)).isEmpty();
+        }
+
+        /**
+         * Builds the name row the repository answers for one relation.
+         *
+         * @param id   the relation id
+         * @param name the relation name
+         * @return the mocked row
+         */
+        private RelationNameProjection aRelationName(UUID id, String name) {
+            RelationNameProjection row = mock(RelationNameProjection.class);
+            when(row.getId()).thenReturn(id);
+            when(row.getName()).thenReturn(name);
+            return row;
         }
     }
 }

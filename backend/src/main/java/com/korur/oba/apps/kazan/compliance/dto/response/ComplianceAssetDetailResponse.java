@@ -39,7 +39,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-16
+ * @updated 2026-12-19
  * @param id the asset ID
  * @param key the asset key, such as KAST-03, or null for a discovered asset never in scope
  * @param number the number the key is built from, or null when the key is
@@ -48,6 +48,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
  * @param owner the member who owns the asset, or null for a discovered asset not yet in scope
  * @param ownerPositions the positions the owner holds in the organization, in the order of the position list;
  *        empty when none is set or the asset has no owner
+ * @param supplier the Otak supplier that provides the asset, or null when it names none
  * @param location where the asset lives, or null
  * @param confidentiality the confidentiality level, or null
  * @param integrity the integrity level, or null
@@ -120,6 +121,11 @@ public record ComplianceAssetDetailResponse(
         @Schema(description = "Positions the owner holds in the organization, in the order of the position list; "
                 + "empty when none is set or the asset has no owner", nullable = false, example = "[\"CISO\"]")
         List<OrganizationMemberPosition> ownerPositions,
+
+        // The Otak supplier that provides the asset, its name read from Otak on every read; null when it names none.
+        @Schema(description = "Supplier, a supplier relation in Otak; null when the asset names none",
+                nullable = true)
+        ComplianceAssetSupplierResponse supplier,
 
         // Where the asset lives, or null.
         @Schema(description = "Location", nullable = true, example = "Azure West Europe")

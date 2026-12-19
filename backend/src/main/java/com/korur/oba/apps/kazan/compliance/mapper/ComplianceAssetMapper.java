@@ -23,6 +23,7 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailRes
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetOwnerResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSupplierResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
@@ -48,7 +49,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-16
+ * @updated 2026-12-19
  */
 @Mapper(componentModel = "spring", injectionStrategy = InjectionStrategy.CONSTRUCTOR)
 public interface ComplianceAssetMapper {
@@ -206,6 +207,8 @@ public interface ComplianceAssetMapper {
      * @param owner       the owner of the asset, built by {@link #toOwnerResponse}, or null when it has none
      * @param ownerPositions the positions the owner holds in the organization, in the order of the position
      *                    list; empty when none is set or the asset has no owner
+     * @param supplier    the Otak supplier of the asset, built by {@link #toSupplierResponse}, or null when it
+     *                    names none
      * @param partOf      the summary of the keyed asset behind the asset's partOfId, or null when it is not LINKED
      * @param criticality the asset's criticality, derived from its three levels
      * @param risks       the asset's risks with their levels, by risk number
@@ -222,6 +225,7 @@ public interface ComplianceAssetMapper {
     @Mapping(target = "category", source = "asset.category")
     @Mapping(target = "owner", source = "owner")
     @Mapping(target = "ownerPositions", source = "ownerPositions")
+    @Mapping(target = "supplier", source = "supplier")
     @Mapping(target = "location", source = "asset.location")
     @Mapping(target = "confidentiality", source = "asset.confidentiality")
     @Mapping(target = "integrity", source = "asset.integrity")
@@ -262,6 +266,7 @@ public interface ComplianceAssetMapper {
     ComplianceAssetListResponse toListResponse(ComplianceAsset asset, User updatedBy, User reviewedBy,
                                                ComplianceAssetOwnerResponse owner,
                                                List<OrganizationMemberPosition> ownerPositions,
+                                               ComplianceAssetSupplierResponse supplier,
                                                ComplianceAssetSummaryResponse partOf, ComplianceAssetLevel criticality,
                                                List<ComplianceRiskSummaryResponse> risks,
                                                List<ComplianceControlLinkProjection> controls, boolean missing,
@@ -290,6 +295,8 @@ public interface ComplianceAssetMapper {
      * @param owner       the owner of the asset, built by {@link #toOwnerResponse}, or null when it has none
      * @param ownerPositions the positions the owner holds in the organization, in the order of the position
      *                    list; empty when none is set or the asset has no owner
+     * @param supplier    the Otak supplier of the asset, built by {@link #toSupplierResponse}, or null when it
+     *                    names none
      * @param partOf      the summary of the keyed asset behind the asset's partOfId, or null when it is not LINKED
      * @param criticality the asset's criticality, derived from its three levels
      * @param risks       the asset's risks with their levels, by risk number
@@ -306,6 +313,7 @@ public interface ComplianceAssetMapper {
     @Mapping(target = "category", source = "asset.category")
     @Mapping(target = "owner", source = "owner")
     @Mapping(target = "ownerPositions", source = "ownerPositions")
+    @Mapping(target = "supplier", source = "supplier")
     @Mapping(target = "location", source = "asset.location")
     @Mapping(target = "confidentiality", source = "asset.confidentiality")
     @Mapping(target = "integrity", source = "asset.integrity")
@@ -346,6 +354,7 @@ public interface ComplianceAssetMapper {
     ComplianceAssetDetailResponse toDetailResponse(ComplianceAsset asset, User updatedBy, User reviewedBy,
                                                    ComplianceAssetOwnerResponse owner,
                                                    List<OrganizationMemberPosition> ownerPositions,
+                                                   ComplianceAssetSupplierResponse supplier,
                                                    ComplianceAssetSummaryResponse partOf,
                                                    ComplianceAssetLevel criticality,
                                                    List<ComplianceRiskSummaryResponse> risks,
@@ -374,6 +383,33 @@ public interface ComplianceAssetMapper {
     @Mapping(target = "firstName", source = "owner.profile.firstName")
     @Mapping(target = "lastName", source = "owner.profile.lastName")
     ComplianceAssetOwnerResponse toOwnerResponse(UUID ownerId, User owner);
+
+    /**
+     * Purpose:
+     * Builds the supplier an asset names from its supplier id and the name Otak holds for it, or null when either is
+     * missing.
+     *
+     * Bigger picture:
+     * The id is the asset's own supplier id and the name is read from Otak for a whole page at once. An asset that
+     * names no supplier has no id, and a supplier deleted in Otak clears the id through the foreign key, so a
+     * missing name only shows a read that raced a delete; either way the response shows no supplier rather than a
+     * supplier without a name. Written by hand because MapStruct returns an object as soon as one source is set.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param supplierId the supplier id stored on the asset, or null when it names none
+     * @param supplierName the name of that supplier in Otak, or null when Otak has none
+     * @return the supplier response, or null when the id or the name is missing
+     */
+    default ComplianceAssetSupplierResponse toSupplierResponse(UUID supplierId, String supplierName) {
+        // Without both an id and a name there is no supplier to show.
+        if (supplierId == null || supplierName == null) {
+            return null;
+        }
+        return new ComplianceAssetSupplierResponse(supplierId, supplierName);
+    }
 
     /**
      * Purpose:

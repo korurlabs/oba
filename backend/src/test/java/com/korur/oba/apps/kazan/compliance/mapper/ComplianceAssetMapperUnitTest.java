@@ -24,6 +24,7 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailRes
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetOwnerResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSupplierResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetCategory;
@@ -276,7 +277,7 @@ class ComplianceAssetMapperUnitTest {
 
             // Act: the detail of the asset is built.
             ComplianceAssetDetailResponse assetDetail = assetMapper.toDetailResponse(asset, editor, null,
-                    null, List.of(), null, ComplianceAssetLevel.HIGH, List.of(criticalRisk),
+                    null, List.of(), null, null, ComplianceAssetLevel.HIGH, List.of(criticalRisk),
                     List.of(aPassingControlLink(asset.getId(), controlId)), false, 2, 1);
 
             // Assert: the criticality, the risk, the control, the editor and the version are all shown.
@@ -319,11 +320,40 @@ class ComplianceAssetMapperUnitTest {
 
             // Act: the detail of the asset is built with its owner and positions.
             ComplianceAssetDetailResponse assetDetail = assetMapper.toDetailResponse(asset, null, null, owner,
-                    List.of(OrganizationMemberPosition.CISO), null, null, List.of(), List.of(), false, 0, 0);
+                    List.of(OrganizationMemberPosition.CISO), null, null, null, List.of(), List.of(), false, 0, 0);
 
             // Assert: the owner and the positions are shown as given.
             assertThat(assetDetail.owner()).isEqualTo(owner);
             assertThat(assetDetail.ownerPositions()).containsExactly(OrganizationMemberPosition.CISO);
+        }
+
+        /**
+         * Purpose:
+         * Pins that the detail places the Otak supplier the caller built.
+         *
+         * Bigger picture:
+         * ISO/IEC 27001 asks which supplier provides each service, so the detail must name it, not only its id.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-19
+         * @updated 2026-12-19
+         */
+        @Test
+        @DisplayName("The detail shows the Otak supplier that provides the asset")
+        void suppliedAsset_carriesSupplier() {
+            // Arrange: a SaaS asset provided by Microsoft.
+            UUID supplierId = UUID.randomUUID();
+            ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID())
+                    .category(ComplianceAssetCategory.THIRD_PARTY_SERVICE).supplierId(supplierId).build();
+            ComplianceAssetSupplierResponse supplier = assetMapper.toSupplierResponse(supplierId, "Microsoft");
+
+            // Act: the detail of the asset is built with its supplier.
+            ComplianceAssetDetailResponse assetDetail = assetMapper.toDetailResponse(asset, null, null, null,
+                    List.of(), supplier, null, null, List.of(), List.of(), false, 0, 0);
+
+            // Assert: the supplier is shown with its id and name.
+            assertThat(assetDetail.supplier()).isEqualTo(new ComplianceAssetSupplierResponse(supplierId, "Microsoft"));
         }
     }
 
@@ -340,7 +370,7 @@ class ComplianceAssetMapperUnitTest {
 
             // Act: the register row of the asset is built.
             ComplianceAssetListResponse assetRow = assetMapper.toListResponse(asset, null, null, null, List.of(), null,
-                    ComplianceAssetLevel.MEDIUM, List.of(), List.of(), false, 0, 0);
+                    null, ComplianceAssetLevel.MEDIUM, List.of(), List.of(), false, 0, 0);
 
             // Assert: the criticality is shown and the editor fields are empty.
             assertThat(assetRow.criticality()).isEqualTo(ComplianceAssetLevel.MEDIUM);
@@ -367,7 +397,7 @@ class ComplianceAssetMapperUnitTest {
 
             // Act: the register row of the missing find is built without editor or criticality.
             ComplianceAssetListResponse findRow = assetMapper.toListResponse(asset, null, reviewer, null, List.of(),
-                    parent, null, List.of(), List.of(), true, 0, 0);
+                    null, parent, null, List.of(), List.of(), true, 0, 0);
 
             // Assert: the provider fields, the parent, the reviewer and the version are shown, the inventory fields
             // stay empty.
@@ -413,8 +443,8 @@ class ComplianceAssetMapperUnitTest {
 
             // Act: the register row of the asset is built with its owner and positions.
             ComplianceAssetListResponse assetRow = assetMapper.toListResponse(asset, null, null, owner,
-                    List.of(OrganizationMemberPosition.CTO, OrganizationMemberPosition.CISO), null, null, List.of(),
-                    List.of(), false, 0, 0);
+                    List.of(OrganizationMemberPosition.CTO, OrganizationMemberPosition.CISO), null, null, null,
+                    List.of(), List.of(), false, 0, 0);
 
             // Assert: the owner and the positions are shown as given.
             assertThat(assetRow.owner()).isEqualTo(owner);
@@ -444,7 +474,8 @@ class ComplianceAssetMapperUnitTest {
 
             // Act: the register row of the find is built with no owner and no positions.
             ComplianceAssetListResponse findRow = assetMapper.toListResponse(asset, null, null,
-                    assetMapper.toOwnerResponse(null, null), List.of(), null, null, List.of(), List.of(), false, 0, 0);
+                    assetMapper.toOwnerResponse(null, null), List.of(), null, null, null, List.of(), List.of(), false,
+                    0, 0);
 
             // Assert: neither an owner nor a position is shown.
             assertThat(findRow.owner()).isNull();
@@ -530,6 +561,82 @@ class ComplianceAssetMapperUnitTest {
 
             // Assert: there is no owner.
             assertThat(assetOwner).isNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("Describing the supplier of an asset")
+    class ToSupplierResponse {
+
+        /**
+         * Purpose:
+         * Pins that a supplier with an id and a name is shown with both.
+         *
+         * Bigger picture:
+         * The id comes from the asset and the name from Otak, so both sources must reach the response.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-19
+         * @updated 2026-12-19
+         */
+        @Test
+        @DisplayName("A supplier is shown with the id stored on the asset and the name Otak holds")
+        void idAndName_isShownWithBoth() {
+            // Arrange: the asset names a supplier that Otak calls Microsoft.
+            UUID supplierId = UUID.randomUUID();
+
+            // Act: the supplier is described.
+            ComplianceAssetSupplierResponse supplier = assetMapper.toSupplierResponse(supplierId, "Microsoft");
+
+            // Assert: the id and the name are shown.
+            assertThat(supplier.id()).isEqualTo(supplierId);
+            assertThat(supplier.name()).isEqualTo("Microsoft");
+        }
+
+        /**
+         * Purpose:
+         * Pins that an asset without a supplier id gets no supplier.
+         *
+         * Bigger picture:
+         * Most assets name no supplier; a supplier object without an id would read as a broken link on the client.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-19
+         * @updated 2026-12-19
+         */
+        @Test
+        @DisplayName("An asset that names no supplier gets no supplier")
+        void noSupplierId_returnsNoSupplier() {
+            // Act: the supplier of an asset without one is described.
+            ComplianceAssetSupplierResponse supplier = assetMapper.toSupplierResponse(null, "Microsoft");
+
+            // Assert: there is no supplier.
+            assertThat(supplier).isNull();
+        }
+
+        /**
+         * Purpose:
+         * Pins that a supplier id whose name Otak no longer holds gets no supplier.
+         *
+         * Bigger picture:
+         * A supplier deleted in Otak loses its name before the foreign key clears the id; the response then shows
+         * no supplier rather than one without a name.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-19
+         * @updated 2026-12-19
+         */
+        @Test
+        @DisplayName("A supplier whose name Otak no longer holds is not shown")
+        void noSupplierName_returnsNoSupplier() {
+            // Act: the supplier is described without a name.
+            ComplianceAssetSupplierResponse supplier = assetMapper.toSupplierResponse(UUID.randomUUID(), null);
+
+            // Assert: there is no supplier.
+            assertThat(supplier).isNull();
         }
     }
 
