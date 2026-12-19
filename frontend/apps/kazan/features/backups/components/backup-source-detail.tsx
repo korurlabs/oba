@@ -126,7 +126,7 @@ export function BackupSourceDetail({ sourceId }: { sourceId: string }) {
         source={source}
         actions={
           canManage && (
-            <div className="flex shrink-0 flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button variant="outline" size="sm" disabled={isSyncing} onClick={handleSync}>
                 {isSyncing ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -234,8 +234,8 @@ function SourceHeader({
   const lastErrorKey = backupErrorKeyOfCode(source.lastError);
 
   return (
-    <header className="border-primary/25 flex flex-col gap-4 border-b border-dashed pb-4 lg:flex-row lg:items-start lg:justify-between">
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+    <header className="border-primary/25 flex flex-wrap items-start justify-between gap-4 border-b border-dashed pb-4">
+      <div className="flex min-w-0 flex-[1_1_20rem] flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-foreground min-w-0 text-2xl font-semibold">
             <span className="min-w-0 break-all">{source.name}</span>

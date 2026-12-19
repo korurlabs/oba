@@ -73,8 +73,8 @@ export function ComplianceDetailLayout({
   const t = useTranslations("compliance.detail");
   return (
     <DetailFrame register={register}>
-      <header className="border-primary/25 flex flex-col gap-3 border-b border-dashed pb-4 lg:flex-row lg:items-end lg:justify-between">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <header className="border-primary/25 flex flex-wrap items-end justify-between gap-3 border-b border-dashed pb-4">
+        <div className="flex min-w-0 flex-[1_1_20rem] flex-col gap-1">
           <h1 className="text-foreground flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-2xl font-semibold">
             {itemKey && (
               <Badge variant="outline" className="shrink-0 font-mono">
@@ -85,7 +85,7 @@ export function ComplianceDetailLayout({
           </h1>
           {subtitle && <div className="text-muted-foreground text-sm">{subtitle}</div>}
         </div>
-        {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </header>
 
       <div className="grid w-full grid-cols-1 gap-x-6 gap-y-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
