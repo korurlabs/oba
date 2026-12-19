@@ -6,6 +6,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -80,15 +82,20 @@ class ChatVoiceWebhookIT extends AbstractTenantIT {
     @Nested
     @TestPropertySource(properties = {
             "oba.integrations.livekit.public-url=wss://livekit.test",
-            "oba.integrations.livekit.internal-url=http://livekit.test:7880",
-            "oba.integrations.livekit.api-key=" + ConfiguredLiveKit.API_KEY,
-            "oba.integrations.livekit.api-secret=" + ConfiguredLiveKit.API_SECRET
+            "oba.integrations.livekit.internal-url=http://livekit.test:7880"
     })
     @DisplayName("With LiveKit configured")
     class ConfiguredLiveKit {
 
         static final String API_KEY = "test-api-key";
-        static final String API_SECRET = "test-api-secret-of-at-least-32-bytes-long";
+        // Made at run time so that no secret-like value is committed; two UUIDs give the 32 bytes HS256 needs.
+        static final String API_SECRET = UUID.randomUUID().toString() + UUID.randomUUID();
+
+        @DynamicPropertySource
+        static void liveKitCredentials(DynamicPropertyRegistry registry) {
+            registry.add("oba.integrations.livekit.api-key", () -> API_KEY);
+            registry.add("oba.integrations.livekit.api-secret", () -> API_SECRET);
+        }
 
         private Tenant tenant;
         private UUID channelId;

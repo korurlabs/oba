@@ -33,3 +33,7 @@ f4b476fb0092e804a5e535f99ae812622b4553c0:backend/src/test/java/com/korur/oba/con
 # secret; gitleaks read the "KEY" constant name plus the UUID as a generic API key. A later
 # commit builds the value at run time instead.
 0e57e2f395a1c32a6bed316b00bcdd0cce804e33:backend/src/test/java/com/korur/oba/shrine/document/helper/document/DocumentEditorConfigHelperUnitTest.java:generic-api-key:47
+
+# ChatVoiceWebhookIT.API_SECRET is a fixed test-only signing string for the LiveKit webhook
+# integration test, never a real LiveKit secret. A later commit builds the value at run time.
+d30a2552a5d51ba2aac0345d521bf4f431803aff:backend/src/test/java/com/korur/oba/apps/kazan/chat/integration/ChatVoiceWebhookIT.java:generic-api-key:91
