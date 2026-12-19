@@ -50,7 +50,7 @@ function ControlTextPopover({ control }: { control: ControlListResponse }) {
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className="flex max-h-[min(28rem,70vh)] w-[min(36rem,90vw)] flex-col gap-4 overflow-y-auto rounded-none"
+        className="flex max-h-[min(28rem,70vh)] w-[min(36rem,90vw)] flex-col gap-4 overflow-y-auto"
       >
         <div className="flex flex-col gap-1">
           <span className="text-muted-foreground font-mono text-xs font-semibold tracking-[0.08em]">

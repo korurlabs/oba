@@ -29,7 +29,7 @@ const SelectTrigger = React.forwardRef<
     data-slot="select-trigger"
     ref={ref}
     className={cn(
-      "border-input bg-background dark:bg-input/30 text-foreground flex w-full items-center justify-between border text-sm whitespace-nowrap transition-colors duration-150",
+      "border-input bg-background dark:bg-input/30 text-foreground flex w-full items-center justify-between rounded-md border text-sm whitespace-nowrap shadow-xs transition-colors duration-150",
       selectTriggerSizes[size],
       "data-placeholder:text-muted-foreground",
       "hover:border-border dark:hover:bg-input/50",

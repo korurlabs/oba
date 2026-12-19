@@ -113,3 +113,7 @@ Text contrast at WCAG AA in both themes. No layout shift on boards or the ticket
 - Apps that never ran dark may hold hard-coded light colours; unit 2 can grow past its estimate and then splits per app.
 - Replacing Kazan primitives can change spacing on dense pages; each primitive PR gets a screenshot check.
 - Assumption: Kaya's users are Oba users with `userPreferences.theme`; it calls `PUT /users/me` already. If its identity gate makes the shared sync unusable, unit 3 adds a Kaya-local sync.
+
+## Revisions
+
+- 2026-12-19: Kazan's menu was made 92% of the sky size (#415) with a Kazan-only stylesheet block. To keep one menu for every app, unit 4 moves that scaling into `packages/ui/sky` (`--sky-sidebar-scale` in `styles.css`, `SIDEBAR_SCALE` and the scaled `SIDEBAR_WIDTH` in `sidebar.tsx`), so every sky app's desktop menu is drawn at 92%; Kazan's resizable width reads the sky constants.

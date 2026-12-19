@@ -9,18 +9,18 @@ import { useIsMobile } from "./use-mobile";
 import { cn } from "../src/lib/utils";
 import { Button } from "./button";
 import { Separator } from "./separator";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "./sheet";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "./sheet";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./tooltip";
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state";
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
-const SIDEBAR_WIDTH = "16rem";
+/**
+ * The menu panel is drawn at this share of the base sky size on a desktop,
+ * as `--sky-sidebar-scale` in styles.css scales its text, icons and spacing.
+ */
+const SIDEBAR_SCALE = 0.92;
+/** The base 16rem panel at the menu scale (236px). */
+const SIDEBAR_WIDTH = `${16 * SIDEBAR_SCALE}rem`;
 const SIDEBAR_WIDTH_MOBILE = "18rem";
 const SIDEBAR_WIDTH_ICON = "3rem";
 
@@ -607,6 +607,7 @@ function SidebarMenuSubButton({
 }
 
 export {
+  SIDEBAR_SCALE,
   SIDEBAR_WIDTH,
   Sidebar,
   SidebarContent,

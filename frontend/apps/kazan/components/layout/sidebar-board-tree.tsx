@@ -721,7 +721,7 @@ export function SidebarBoardTree() {
             </div>
             <SidebarDragOverlay>
               {activePinnedDrag ? (
-                <div className="bg-background border-primary/50 border shadow-(--kazan-grid-shadow)">
+                <div className="bg-background border-primary/50 rounded-md border shadow-lg">
                   <SidebarBoardTreeItem
                     board={activePinnedDrag.board}
                     depth={activePinnedDrag.depth}
