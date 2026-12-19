@@ -39,12 +39,15 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.otak.exception.ExceptionDomainOtakError;
+import com.korur.oba.apps.otak.mail.service.MailQueryService;
+import com.korur.oba.apps.otak.mail.service.MailService;
 import com.korur.oba.apps.otak.mailsender.dto.response.MailSenderListResponse;
 import com.korur.oba.apps.otak.mailsender.entity.MailSender;
 import com.korur.oba.apps.otak.mailsender.enums.EmailType;
 import com.korur.oba.apps.otak.mailsender.service.MailSenderQueryService;
 import com.korur.oba.apps.otak.mailsender.validator.MailSenderValidator;
 import com.korur.oba.apps.otak.outreach.dto.internal.ComposedOutreachMailInternal;
+import com.korur.oba.apps.otak.outreach.dto.request.OutreachTestSendConversionRequest;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachTestSendRequest;
 import com.korur.oba.apps.otak.outreach.dto.response.OutreachTestSendResponse;
 import com.korur.oba.apps.otak.outreach.entity.Outreach;
@@ -59,6 +62,7 @@ import com.korur.oba.apps.otak.outreach.validator.OutreachValidator;
 import com.korur.oba.connect.notification.client.MsGraphClient;
 import com.korur.oba.connect.notification.dto.Mail;
 import com.korur.oba.connect.notification.exception.ExceptionDomainNotificationError;
+import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -66,6 +70,9 @@ import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
+import com.korur.oba.shrine.storage.dto.response.attachment.AttachmentResponse;
+import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
+import com.korur.oba.shrine.storage.service.attachment.AttachmentQueryService;
 
 @ExtendWith(MockitoExtension.class)
 class OutreachTestSendServiceImplUnitTest {
@@ -102,6 +109,15 @@ class OutreachTestSendServiceImplUnitTest {
     @Mock
     private PlatformTransactionManager transactionManager;
 
+    @Mock
+    private MailQueryService mailQueryService;
+
+    @Mock
+    private MailService mailService;
+
+    @Mock
+    private AttachmentQueryService attachmentQueryService;
+
     private OutreachTestSendMapper outreachTestSendMapper;
     private OutreachTestSendServiceImpl service;
     private User user;
@@ -120,7 +136,8 @@ class OutreachTestSendServiceImplUnitTest {
                 organizationMemberQueryService, mailSenderQueryService, clock, loggingService);
         outreachTestSendMapper = spy(new OutreachTestSendMapper(loggingService));
         service = new OutreachTestSendServiceImpl(outreachTestSendRepository, outreachTestSendMapper,
-                outreachValidator, mailSenderValidator, outreachMailComposer, msGraphClient,
+                outreachValidator, mailSenderValidator, outreachMailComposer, msGraphClient, outreachRepository,
+                mailQueryService, mailService, mailSenderQueryService, attachmentQueryService,
                 new TransactionTemplate(transactionManager), clock, loggingService);
         user = User.builder().build();
         user.setId(UUID.randomUUID());
@@ -359,6 +376,199 @@ class OutreachTestSendServiceImplUnitTest {
             // Act and Assert
             assertThatThrownBy(() -> service.send(organizationId, user, outreachId, request)).isSameAs(databaseDown);
             verify(msGraphClient).sendEmail(any(Mail.class));
+        }
+    }
+
+    @Nested
+    @DisplayName("Converting a sent rehearsal outreach into a test send of another outreach")
+    class Convert {
+
+        private static final Instant SENT_AT = Instant.parse("2026-12-01T08:30:00Z");
+
+        private final UUID targetOutreachId = UUID.randomUUID();
+        private final UUID mailId = UUID.randomUUID();
+        private final OutreachTestSendConversionRequest conversion =
+                new OutreachTestSendConversionRequest(targetOutreachId);
+
+        /** The rehearsal, read with the row lock, sent by the mail sender to the given address. */
+        private Outreach sourceLocked(OutreachStatus status, OutreachType type, String sentTo) {
+            Outreach source = Outreach.builder().id(outreachId).title("Test v3").type(type).status(status)
+                    .organizationId(organizationId).mailId(mailId).mailSenderId(mailSenderId).sentTo(sentTo)
+                    .sentAt(SENT_AT).build();
+            when(outreachRepository.findByIdAndOrganizationIdForUpdate(outreachId, organizationId))
+                    .thenReturn(Optional.of(source));
+            return source;
+        }
+
+        private Outreach targetStored(OutreachType type) {
+            Outreach target = Outreach.builder().id(targetOutreachId).title("Offerte").type(type)
+                    .status(OutreachStatus.SENT).organizationId(organizationId).build();
+            when(outreachRepository.findByIdAndOrganizationId(targetOutreachId, organizationId))
+                    .thenReturn(Optional.of(target));
+            return target;
+        }
+
+        /** The organization's senders: the rehearsal's sender and one whose address is the recipient. */
+        private void sendersOfTheOrganization(UUID rehearsalSenderId) {
+            when(mailSenderQueryService.list(organizationId)).thenReturn(List.of(
+                    new MailSenderListResponse(rehearsalSenderId, SENDER_ADDRESS, EmailType.PERSONAL,
+                            UUID.randomUUID(), NOW),
+                    new MailSenderListResponse(UUID.randomUUID(), RECIPIENT, EmailType.PERSONAL,
+                            UUID.randomUUID(), NOW)));
+        }
+
+        private void mailWithOneAttachment() {
+            com.korur.oba.apps.otak.mail.entity.Mail mail = com.korur.oba.apps.otak.mail.entity.Mail.builder()
+                    .subject("Versie 3").body("Beste Jan,").organizationId(organizationId).build();
+            mail.setId(mailId);
+            when(mailQueryService.getEntity(organizationId, mailId)).thenReturn(mail);
+            AttachmentResponse attachment = new AttachmentResponse(UUID.randomUUID(), "url", "Offerte.pdf",
+                    "application/pdf", 10L, StorageEntityType.MAIL, mailId, NOW, null, null, null);
+            when(attachmentQueryService.listAttachmentsByEntity(user, organizationId, StorageEntityType.MAIL,
+                    mailId)).thenReturn(List.of(attachment));
+        }
+
+        @Test
+        @DisplayName("A sent rehearsal becomes a test send of the target with its snapshot, then goes with its mail")
+        void sentRehearsal_storesTheSnapshotOnTheTargetAndDeletesTheRehearsal() {
+            // Arrange
+            Outreach source = sourceLocked(OutreachStatus.SENT, OutreachType.MAIL, RECIPIENT);
+            targetStored(OutreachType.MAIL);
+            sendersOfTheOrganization(mailSenderId);
+            mailWithOneAttachment();
+            saveReturnsTheRecordWithAnId();
+
+            // Act
+            OutreachTestSendResponse response = service.convert(organizationId, user, outreachId, conversion);
+
+            // Assert
+            ArgumentCaptor<OutreachTestSend> saved = ArgumentCaptor.forClass(OutreachTestSend.class);
+            InOrder order = inOrder(outreachTestSendRepository, outreachRepository, mailService);
+            order.verify(outreachTestSendRepository).save(saved.capture());
+            order.verify(outreachRepository).delete(source);
+            order.verify(outreachRepository).flush();
+            order.verify(mailService).delete(organizationId, mailId);
+            assertThat(saved.getValue().getOutreachId()).isEqualTo(targetOutreachId);
+            assertThat(saved.getValue().getSentTo()).isEqualTo(RECIPIENT);
+            assertThat(saved.getValue().getSentAt()).isEqualTo(SENT_AT);
+            assertThat(saved.getValue().getMailSenderId()).isEqualTo(mailSenderId);
+            assertThat(saved.getValue().getMailSenderAddress()).isEqualTo(SENDER_ADDRESS);
+            assertThat(saved.getValue().getSubject()).isEqualTo("Versie 3");
+            assertThat(saved.getValue().getBody()).isEqualTo("Beste Jan,");
+            assertThat(saved.getValue().getAttachmentNames()).containsExactly("Offerte.pdf");
+            assertThat(response.id()).isEqualTo(saved.getValue().getId());
+            assertThat(response.outreachId()).isEqualTo(targetOutreachId);
+            verifyNoInteractions(msGraphClient);
+        }
+
+        @Test
+        @DisplayName("A sender deleted since the rehearsal leaves the test send without a sender address")
+        void senderGone_storesNoSenderAddress() {
+            // Arrange
+            sourceLocked(OutreachStatus.SENT, OutreachType.MAIL, RECIPIENT);
+            targetStored(OutreachType.MAIL);
+            sendersOfTheOrganization(UUID.randomUUID());
+            mailWithOneAttachment();
+            saveReturnsTheRecordWithAnId();
+
+            // Act
+            OutreachTestSendResponse response = service.convert(organizationId, user, outreachId, conversion);
+
+            // Assert
+            assertThat(response.mailSenderAddress()).isNull();
+        }
+
+        @Test
+        @DisplayName("An outreach cannot become a test send of itself, refused before anything is read")
+        void targetIsTheSource_throwsValidation() {
+            // Arrange
+            OutreachTestSendConversionRequest itself = new OutreachTestSendConversionRequest(outreachId);
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.convert(organizationId, user, outreachId, itself))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
+                            assertThat(exception.getErrorCode())
+                                    .isEqualTo(ExceptionValidationError.VALIDATION.getCode()));
+            verifyNoInteractions(outreachRepository, outreachTestSendRepository, mailService);
+        }
+
+        @Test
+        @DisplayName("An unknown rehearsal answers not found")
+        void unknownSource_throwsNotFound() {
+            // Arrange
+            when(outreachRepository.findByIdAndOrganizationIdForUpdate(outreachId, organizationId))
+                    .thenReturn(Optional.empty());
+            when(outreachRepository.findByIdAndOrganizationId(outreachId, organizationId))
+                    .thenReturn(Optional.empty());
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.convert(organizationId, user, outreachId, conversion))
+                    .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
+                            assertThat(exception.getErrorCode())
+                                    .isEqualTo(ExceptionDomainOtakError.NOT_OUTREACH_FOUND.getCode()));
+            verifyNoInteractions(outreachTestSendRepository, mailService);
+        }
+
+        @Test
+        @DisplayName("A rehearsal that was never sent is refused and kept")
+        void draftSource_throwsConflict() {
+            // Arrange
+            sourceLocked(OutreachStatus.DRAFT, OutreachType.MAIL, null);
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.convert(organizationId, user, outreachId, conversion))
+                    .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
+                            assertThat(exception.getErrorCode())
+                                    .isEqualTo(ExceptionDomainOtakError.STA_OUTREACH_NOT_EDITABLE.getCode()));
+            verifyNoInteractions(outreachTestSendRepository, mailService);
+        }
+
+        @Test
+        @DisplayName("A rehearsal sent to an address outside the organization is refused and kept")
+        void outsiderSentTo_throwsValidation() {
+            // Arrange
+            sourceLocked(OutreachStatus.SENT, OutreachType.MAIL, "jan@fabrikam.example");
+            sendersOfTheOrganization(mailSenderId);
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.convert(organizationId, user, outreachId, conversion))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
+                            assertThat(exception.getErrorCode()).isEqualTo(
+                                    ExceptionDomainOtakError.VAL_TEST_RECIPIENT_NOT_INTERNAL.getCode()));
+            verifyNoInteractions(outreachTestSendRepository, mailService);
+        }
+
+        @Test
+        @DisplayName("A target that is no MAIL outreach is refused and the rehearsal kept")
+        void callTarget_throwsValidation() {
+            // Arrange
+            sourceLocked(OutreachStatus.SENT, OutreachType.MAIL, RECIPIENT);
+            sendersOfTheOrganization(mailSenderId);
+            targetStored(OutreachType.CALL);
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.convert(organizationId, user, outreachId, conversion))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
+                            assertThat(exception.getErrorCode())
+                                    .isEqualTo(ExceptionDomainOtakError.VAL_ACTION_NOT_FOR_TYPE.getCode()));
+            verifyNoInteractions(outreachTestSendRepository, mailService);
+        }
+
+        @Test
+        @DisplayName("A failing mail delete reaches the caller, so the transaction rolls the conversion back")
+        void mailDeleteFails_rethrowsTheFailure() {
+            // Arrange
+            sourceLocked(OutreachStatus.SENT, OutreachType.MAIL, RECIPIENT);
+            targetStored(OutreachType.MAIL);
+            sendersOfTheOrganization(mailSenderId);
+            mailWithOneAttachment();
+            saveReturnsTheRecordWithAnId();
+            IllegalStateException databaseDown = new IllegalStateException("database down");
+            doThrow(databaseDown).when(mailService).delete(organizationId, mailId);
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.convert(organizationId, user, outreachId, conversion))
+                    .isSameAs(databaseDown);
         }
     }
 }

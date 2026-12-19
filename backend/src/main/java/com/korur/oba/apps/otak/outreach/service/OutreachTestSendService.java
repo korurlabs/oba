@@ -8,6 +8,7 @@ package com.korur.oba.apps.otak.outreach.service;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.otak.outreach.dto.request.OutreachTestSendConversionRequest;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachTestSendRequest;
 import com.korur.oba.apps.otak.outreach.dto.response.OutreachTestSendResponse;
 import com.korur.oba.shrine.identity.entity.User;
@@ -49,4 +50,36 @@ public interface OutreachTestSendService {
      *         a Microsoft Graph code when the mailbox lookup or the send fails
      */
     OutreachTestSendResponse send(UUID organizationId, User user, UUID outreachId, OutreachTestSendRequest request);
+
+    /**
+     * Turns a sent rehearsal outreach into a test send of the real outreach it rehearsed, then
+     * deletes the rehearsal with its mail and the mail's attachment files, in one transaction.
+     * The test send keeps the rehearsal's subject, plain-text body, attachment names, recipient,
+     * send time, sender and that sender's current address. Any failure rolls the whole
+     * conversion back.
+     *
+     * Called by
+     * {@link com.korur.oba.apps.otak.outreach.controller.OutreachTestSendController#convertOutreachToTestSend}.
+     *
+     * @param organizationId the organization that owns both outreaches, from the checked request header
+     * @param user           the admin or owner who converts the outreach
+     * @param outreachId     the sent rehearsal outreach, deleted by the conversion
+     * @param request        the outreach that receives the test send
+     * @return the stored test send, under the target outreach
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
+     *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#NOT_OUTREACH_FOUND} when the
+     *         organization has either outreach not
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException
+     *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#STA_OUTREACH_NOT_EDITABLE}
+     *         when the rehearsal is not SENT
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
+     *         {@link com.korur.oba.dojo.exception.enums.ExceptionValidationError#VALIDATION} when the target is
+     *         the rehearsal itself,
+     *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#VAL_ACTION_NOT_FOR_TYPE} when
+     *         either outreach is not MAIL, or
+     *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#VAL_TEST_RECIPIENT_NOT_INTERNAL}
+     *         when the rehearsal went to an address outside the organization
+     */
+    OutreachTestSendResponse convert(UUID organizationId, User user, UUID outreachId,
+                                     OutreachTestSendConversionRequest request);
 }

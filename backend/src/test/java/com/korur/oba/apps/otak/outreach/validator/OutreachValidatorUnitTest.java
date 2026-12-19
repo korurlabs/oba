@@ -496,4 +496,65 @@ class OutreachValidatorUnitTest {
                                     .isEqualTo(ExceptionDomainOtakError.VAL_TEST_RECIPIENT_NOT_INTERNAL.getCode()));
         }
     }
+
+    @Nested
+    @DisplayName("Ensuring an outreach to convert went out")
+    class EnsureSent {
+
+        @Test
+        @DisplayName("A SENT outreach may be converted")
+        void sent_passes() {
+            // Arrange
+            Outreach sent = outreach(OutreachStatus.SENT);
+
+            // Act and Assert
+            assertThatCode(() -> validator.ensureSent(sent)).doesNotThrowAnyException();
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = OutreachStatus.class, names = {"DRAFT", "FAILED"})
+        @DisplayName("An outreach that never went out is a status conflict")
+        void notSent_throwsConflict(OutreachStatus status) {
+            // Arrange
+            Outreach notSent = outreach(status);
+
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensureSent(notSent))
+                    .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
+                            assertThat(exception.getErrorCode())
+                                    .isEqualTo(ExceptionDomainOtakError.STA_OUTREACH_NOT_EDITABLE.getCode()));
+        }
+    }
+
+    @Nested
+    @DisplayName("Ensuring an outreach is converted into another outreach")
+    class EnsureOtherOutreach {
+
+        @Test
+        @DisplayName("Another outreach may receive the test send")
+        void otherOutreach_passes() {
+            // Arrange
+            UUID outreachId = UUID.randomUUID();
+            UUID targetOutreachId = UUID.randomUUID();
+
+            // Act and Assert
+            assertThatCode(() -> validator.ensureOtherOutreach(organizationId, outreachId, targetOutreachId))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("The outreach itself is refused on the target field")
+        void sameOutreach_throwsValidationOnTheTarget() {
+            // Arrange
+            UUID outreachId = UUID.randomUUID();
+
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensureOtherOutreach(organizationId, outreachId, outreachId))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) -> {
+                        assertThat(exception.getErrorCode()).isEqualTo(ExceptionValidationError.VALIDATION.getCode());
+                        assertThat(exception.getErrorValues())
+                                .containsKey(OutreachConstant.FIELD_TARGET_OUTREACH_ID);
+                    });
+        }
+    }
 }

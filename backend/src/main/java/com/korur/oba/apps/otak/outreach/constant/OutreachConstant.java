@@ -42,6 +42,7 @@ public final class OutreachConstant {
     public static final String FIELD_SIZE_BYTES = "sizeBytes";
     public static final String FIELD_MAX_SIZE_BYTES = "maxSizeBytes";
     public static final String FIELD_TITLE = "title";
+    public static final String FIELD_TARGET_OUTREACH_ID = "targetOutreachId";
 
     /**
      * Mail address of a contact, which the list search matches besides the contact's name.
@@ -209,4 +210,6 @@ public final class OutreachConstant {
     public static final String RECIPIENT_REQUIRED_MESSAGE = "Recipient is required";
     public static final String RECIPIENT_FORMAT_MESSAGE = "Recipient is not a valid mail address";
     public static final String RECIPIENT_SIZE_MESSAGE = "Recipient can not be longer than 254 characters";
+    public static final String TARGET_OUTREACH_REQUIRED_MESSAGE = "Target outreach is required";
+    public static final String TARGET_OUTREACH_IS_SOURCE_MESSAGE = "The target outreach must be another outreach than the one converted";
 }
