@@ -16,7 +16,6 @@ import { CreateBoardDialog } from "@/features/boards/components/create-board-dia
 import { BoardSettingsDialog } from "@/features/boards/components/board-settings-dialog";
 import { DEFAULT_BOARD_COLOR } from "@/features/boards/lib/board-colors";
 import { BoardDot } from "@/components/ui/board-dot";
-import { getReadableTextColor, normalizeHexColor } from "@/lib/utils/color";
 import { HoverPrefetchLink } from "./hover-prefetch-link";
 import { useSidebarContext } from "./sidebar-context";
 import { cn } from "@/lib/utils";
@@ -53,25 +52,6 @@ interface SidebarBoardTreeItemProps {
   onTogglePin?: (boardId: string) => void;
   /** The nested children, rendered inside this tree item so assistive tech reads the hierarchy. */
   children?: ReactNode;
-}
-
-/**
- * The collapsed rail's stand-in for a board: its colour as a tile with the
- * first letter of its name, so boards stay apart without their names. The
- * letter takes black or white, whichever reads best on the board's colour.
- */
-function BoardInitialTile({ board }: { board: BoardListWithChildrenResponse }) {
-  const background = normalizeHexColor(board.color) ?? DEFAULT_BOARD_COLOR;
-  const initial = Array.from(board.name.trim())[0]?.toUpperCase() ?? "";
-  return (
-    <span
-      aria-hidden="true"
-      className="flex size-6 shrink-0 items-center justify-center rounded-md text-xs font-semibold"
-      style={{ backgroundColor: background, color: getReadableTextColor(background) }}
-    >
-      {initial}
-    </span>
-  );
 }
 
 // The row is the drag activator, so a press on a control inside it (or in the menu it opens,
@@ -124,7 +104,7 @@ export function SidebarBoardTreeItem({
     <BoardDot color={board.color} />
   );
 
-  // Collapsed rail mode: only the board's initial tile, with the name in a tooltip
+  // Collapsed rail mode: only the board's colour dot, with the name in a tooltip
   if (collapsed) {
     return (
       <Tooltip>
@@ -133,12 +113,9 @@ export function SidebarBoardTreeItem({
             href={boardHref}
             onClick={closeMobile}
             aria-label={board.name}
-            className={cn(
-              "flex items-center justify-center py-2",
-              isActive && "bg-primary/10"
-            )}
+            className={cn("flex items-center justify-center py-2", isActive && "bg-primary/10")}
           >
-            <BoardInitialTile board={board} />
+            <BoardDot color={board.color} />
           </HoverPrefetchLink>
         </TooltipTrigger>
         <TooltipContent side="right">{board.name}</TooltipContent>

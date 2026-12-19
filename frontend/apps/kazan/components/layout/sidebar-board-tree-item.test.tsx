@@ -188,12 +188,13 @@ describe("SidebarBoardTreeItem", () => {
     expect(actions).toContain("[@media(hover:none)]:opacity-100");
   });
 
-  test("shows the board's initial on its colour in the collapsed rail", () => {
+  test("shows only the board's colour dot in the collapsed rail", () => {
     sidebarState = "collapsed";
     const html = renderToStaticMarkup(
-      wrap(<SidebarBoardTreeItem board={board({ name: " platform", color: "#FBBF24" })} />)
+      wrap(<SidebarBoardTreeItem board={board({ name: "platform", color: "#FBBF24" })} />)
     );
-    expect(html).toMatch(/style="background-color:#FBBF24;color:#0A0A0A"[^>]*>P<\/span>/);
+    expect(html).toContain("size-2 shrink-0 rounded-full bg-amber-400");
+    expect(html).not.toMatch(/>P</);
     expect(html).not.toContain("lucide-square-kanban");
   });
 });
