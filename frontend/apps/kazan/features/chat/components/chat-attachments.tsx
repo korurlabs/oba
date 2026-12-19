@@ -6,7 +6,7 @@ import { Download, FileText, Paperclip, X } from "lucide-react";
 import { AttachmentPreview } from "@oba/shared/features/attachments/components";
 import type { AttachmentResponse } from "@oba/shared/features/attachments/schemas";
 import { cn } from "@oba/ui/lib/utils";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@oba/ui/sky/dialog";
 import { useFileObjectUrl } from "../hooks/use-file-object-url";
 
 /** Whether a file of this content type shows as an image in the chat. */

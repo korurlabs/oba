@@ -10,7 +10,7 @@ import type { RiskDetailResponse, RiskListResponse } from "../schemas";
 // The dialog's content sits in a portal that a static render leaves out, so the
 // dialog shows it in place; the review hook, the detail read, the member list
 // and the current member are replaced. The form body is real.
-const actualDialog = { ...(await import("@/components/ui/dialog")) };
+const actualDialog = { ...(await import("@oba/ui/sky/dialog")) };
 const actualRisks = { ...(await import("../hooks/use-risks")) };
 const actualMembers = { ...(await import("@/features/users/hooks/use-organization-members")) };
 const actualMe = { ...(await import("@oba/shared/features/users/hooks/use-get-me")) };
@@ -26,7 +26,7 @@ const emptyQuery = () => ({
 
 const ME_ID = "7d1f4a0e-6a3b-4c0e-9a55-2f0c1b8d9e10";
 
-mock.module("@/components/ui/dialog", () => ({
+mock.module("@oba/ui/sky/dialog", () => ({
   ...actualDialog,
   Dialog: passthrough,
   DialogContent: passthrough,
@@ -81,7 +81,7 @@ mock.module("@oba/shared/features/users/hooks/use-get-me", () => ({
   useGetMe: () => ({ data: { success: true, message: "ok", data: { id: ME_ID } } }),
 }));
 afterAll(() => {
-  mock.module("@/components/ui/dialog", () => actualDialog);
+  mock.module("@oba/ui/sky/dialog", () => actualDialog);
   mock.module("../hooks/use-risks", () => actualRisks);
   mock.module("@/features/users/hooks/use-organization-members", () => actualMembers);
   mock.module("@oba/shared/features/users/hooks/use-get-me", () => actualMe);

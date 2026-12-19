@@ -11,7 +11,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
+} from "@oba/ui/sky/dialog";
 import { DateField, TextareaField, TextField } from "@/components/ui/form-fields";
 import { FormGrid, ObaForm } from "@oba/shared/features/form";
 import { formatDateOnly, parseDateOnly, toDateOnly } from "@oba/shared/lib/date-only";

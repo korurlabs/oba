@@ -39,7 +39,7 @@ const connection: AzureConnection = {
 
 const actualApi = { ...(await import("../api")) };
 const actualSonner = { ...(await import("sonner")) };
-const actualDialog = { ...(await import("@/components/ui/dialog")) };
+const actualDialog = { ...(await import("@oba/ui/sky/dialog")) };
 const actualRadio = { ...(await import("@/components/ui/radio-group")) };
 
 const ok = <T,>(data: T): ApiResponse<T> => ({ success: true, message: "ok", data });
@@ -67,7 +67,7 @@ mock.module("sonner", () => ({
     error: (message: string) => toasts.push({ kind: "error", message }),
   },
 }));
-mock.module("@/components/ui/dialog", () => ({
+mock.module("@oba/ui/sky/dialog", () => ({
   ...actualDialog,
   Dialog: ({ open, children }: { open: boolean; children?: ReactNode }) =>
     open ? <div>{children}</div> : null,
@@ -94,7 +94,7 @@ mock.module("@/components/ui/radio-group", () => ({
 afterAll(() => {
   mock.module("../api", () => actualApi);
   mock.module("sonner", () => actualSonner);
-  mock.module("@/components/ui/dialog", () => actualDialog);
+  mock.module("@oba/ui/sky/dialog", () => actualDialog);
   mock.module("@/components/ui/radio-group", () => actualRadio);
 });
 afterEach(cleanup);

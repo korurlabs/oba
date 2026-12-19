@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import type { ApiResponse } from "@oba/shared/schema";
-import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogDescription, DialogHeader, DialogTitle } from "@oba/ui/sky/dialog";
 import { ComplianceLoadError } from "./compliance-load-error";
 
 interface RegisterDetailLoaderProps<T> {

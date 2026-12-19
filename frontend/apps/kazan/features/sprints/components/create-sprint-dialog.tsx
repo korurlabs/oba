@@ -28,7 +28,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
+} from "@oba/ui/sky/dialog";
 import { TextField, TextareaField, DateField } from "@/components/ui/form-fields";
 import { FormGrid, ObaForm } from "@oba/shared/features/form";
 import { Button } from "@/components/ui/button";

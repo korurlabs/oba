@@ -10,7 +10,7 @@ import { makeAsset } from "../testing/make-asset";
 // The dialog's content sits in a portal that a static render leaves out, so the
 // dialog shows it in place; the save hooks, the detail read and the member
 // query are replaced. The form body is real.
-const actualDialog = { ...(await import("@/components/ui/dialog")) };
+const actualDialog = { ...(await import("@oba/ui/sky/dialog")) };
 const actualAssets = { ...(await import("../hooks/use-assets")) };
 const actualMembers = { ...(await import("@/features/users/hooks/use-organization-members")) };
 const passthrough = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
@@ -23,7 +23,7 @@ const emptyQuery = () => ({
   refetch: () => undefined,
 });
 
-mock.module("@/components/ui/dialog", () => ({
+mock.module("@oba/ui/sky/dialog", () => ({
   ...actualDialog,
   Dialog: passthrough,
   DialogContent: passthrough,
@@ -67,7 +67,7 @@ mock.module("@/features/users/hooks/use-organization-members", () => ({
   }),
 }));
 afterAll(() => {
-  mock.module("@/components/ui/dialog", () => actualDialog);
+  mock.module("@oba/ui/sky/dialog", () => actualDialog);
   mock.module("../hooks/use-assets", () => actualAssets);
   mock.module("@/features/users/hooks/use-organization-members", () => actualMembers);
 });

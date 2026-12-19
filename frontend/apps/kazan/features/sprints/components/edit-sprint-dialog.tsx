@@ -30,7 +30,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
+} from "@oba/ui/sky/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@oba/ui/sky/tabs";
 import { TextField, TextareaField, DateField } from "@/components/ui/form-fields";
 import { SelectFieldStandalone } from "@oba/shared/features/form/components";

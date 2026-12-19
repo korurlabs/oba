@@ -6,7 +6,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
+} from "@oba/ui/sky/dialog";
 import { useTranslations } from "next-intl";
 import { Plus, FolderTree } from "lucide-react";
 import { cn } from "@/lib/utils";

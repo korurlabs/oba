@@ -2,7 +2,7 @@
 
 import { Fragment, useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@oba/ui/sky/dialog";
 import {
   CHAT_CHANNEL_SHORTCUTS,
   CHAT_COMPOSER_SHORTCUTS,

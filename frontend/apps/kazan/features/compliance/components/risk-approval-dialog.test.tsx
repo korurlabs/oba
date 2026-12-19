@@ -11,11 +11,11 @@ import type { RiskDetailResponse } from "../schemas";
 // The dialog's content sits in a portal that a static render leaves out, so the
 // dialog shows it in place; the approval hook and the detail read are replaced.
 // The form body is real.
-const actualDialog = { ...(await import("@/components/ui/dialog")) };
+const actualDialog = { ...(await import("@oba/ui/sky/dialog")) };
 const actualRisks = { ...(await import("../hooks/use-risks")) };
 const passthrough = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
 
-mock.module("@/components/ui/dialog", () => ({
+mock.module("@oba/ui/sky/dialog", () => ({
   ...actualDialog,
   Dialog: passthrough,
   DialogContent: passthrough,
@@ -38,7 +38,7 @@ mock.module("../hooks/use-risks", () => ({
   }),
 }));
 afterAll(() => {
-  mock.module("@/components/ui/dialog", () => actualDialog);
+  mock.module("@oba/ui/sky/dialog", () => actualDialog);
   mock.module("../hooks/use-risks", () => actualRisks);
 });
 

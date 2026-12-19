@@ -8,11 +8,11 @@ import { createApplicabilityFormSchema, type RequirementListResponse } from "../
 
 // The dialog's content sits in a portal that a static render leaves out, so the
 // dialog shows it in place; the save hook is replaced. The form body is real.
-const actualDialog = { ...(await import("@/components/ui/dialog")) };
+const actualDialog = { ...(await import("@oba/ui/sky/dialog")) };
 const actualSoa = { ...(await import("../hooks/use-statement-of-applicability")) };
 const passthrough = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
 
-mock.module("@/components/ui/dialog", () => ({
+mock.module("@oba/ui/sky/dialog", () => ({
   ...actualDialog,
   Dialog: passthrough,
   DialogContent: passthrough,
@@ -26,7 +26,7 @@ mock.module("../hooks/use-statement-of-applicability", () => ({
   useSetRequirementApplicability: () => ({ isPending: false, mutate: () => undefined }),
 }));
 afterAll(() => {
-  mock.module("@/components/ui/dialog", () => actualDialog);
+  mock.module("@oba/ui/sky/dialog", () => actualDialog);
   mock.module("../hooks/use-statement-of-applicability", () => actualSoa);
 });
 
