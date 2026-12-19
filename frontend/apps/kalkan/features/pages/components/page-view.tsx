@@ -9,7 +9,6 @@ import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Alert, AlertDescription } from "@oba/ui/sky/alert";
 import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@oba/ui/sky/button";
-import { Card, CardContent } from "@oba/ui/sky/card";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { EmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { ToggleGroup, ToggleGroupItem } from "@oba/ui/sky/toggle-group";
@@ -260,26 +259,31 @@ function PageContent({ page }: { page: PageDetail }) {
         }
       />
 
-      {!hasPreferred && shownLocale && (
-        <p className="text-muted-foreground text-sm" role="note">
-          {t("fallback", {
-            wanted: t(`locales.${preferred}`),
-            shown: t(`locales.${shownLocale}`),
-          })}
-        </p>
-      )}
+      {/*
+       * The body is read, not managed: it sits unframed in a column of about
+       * 70 characters, and the note and attachments share that column so the
+       * page keeps one left edge.
+       */}
+      <div className="flex max-w-[70ch] flex-col gap-6">
+        {!hasPreferred && shownLocale && (
+          <p className="text-muted-foreground text-sm" role="note">
+            {t("fallback", {
+              wanted: t(`locales.${preferred}`),
+              shown: t(`locales.${shownLocale}`),
+            })}
+          </p>
+        )}
 
-      <Card className="py-4">
-        <CardContent className="px-3">
+        <article>
           {translation && translation.body.trim() !== "" ? (
             <PageMarkdownBody key={shownLocale} markdown={translation.body} label={t("body")} />
           ) : (
-            <p className="text-muted-foreground px-3 py-2 text-sm">{t("emptyBody")}</p>
+            <p className="text-muted-foreground text-sm">{t("emptyBody")}</p>
           )}
-        </CardContent>
-      </Card>
+        </article>
 
-      <PageAttachmentsCard pageId={page.id} />
+        <PageAttachmentsCard pageId={page.id} />
+      </div>
 
       <DeletePageDialog
         open={deleteOpen}

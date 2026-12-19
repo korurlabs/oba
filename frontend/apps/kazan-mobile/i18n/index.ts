@@ -11,7 +11,7 @@ import tr from "./locales/tr.json";
 
 /**
  * The base name of a plural key: en.json holds `x_one` and `x_other`, and
- * `t("x", { count })` picks the form (`compatibilityJSON: "v4"`; en, nl and tr
+ * `t("x", { count })` picks the form (the CLDR plural suffixes; en, nl and tr
  * each have exactly the CLDR categories one and other).
  */
 type PluralBaseKey<Key> = Key extends `${infer Base}_one` ? Base : never;
@@ -96,7 +96,6 @@ i18n
     lng: readStoredLanguage() ?? getInitialLanguage(),
     fallbackLng: DEFAULT_LANGUAGE,
     interpolation: { escapeValue: false },
-    compatibilityJSON: "v4",
   })
   .then(() => {
     // Listening only after init keeps the device language from being stored
