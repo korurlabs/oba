@@ -88,7 +88,8 @@ func runOutreachDelete(cmd *cobra.Command, args []string, yes bool) error {
 }
 
 // deleteIDs trims the ids and refuses, before any call, an empty one and one given twice (the
-// second delete would find it gone).
+// second delete would find it gone). An id is a UUID, so the same id in another case counts as
+// given twice.
 func deleteIDs(args []string) ([]string, error) {
 	ids := make([]string, 0, len(args))
 	seen := make(map[string]bool, len(args))
@@ -97,10 +98,10 @@ func deleteIDs(args []string) ([]string, error) {
 		switch {
 		case id == "":
 			return nil, errors.New("an outreach id is empty")
-		case seen[id]:
+		case seen[strings.ToLower(id)]:
 			return nil, fmt.Errorf("outreach %s is given twice", id)
 		}
-		seen[id] = true
+		seen[strings.ToLower(id)] = true
 		ids = append(ids, id)
 	}
 	return ids, nil

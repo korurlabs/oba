@@ -125,6 +125,7 @@ func TestOutreachDeleteRefusedBeforeAnyCall(t *testing.T) {
 		{"no id", []string{"--yes"}, "requires at least 1 arg"},
 		{"empty id", []string{" ", "--yes"}, "an outreach id is empty"},
 		{"twice", []string{deleteOne, " " + deleteOne, "--yes"}, "is given twice"},
+		{"twice in another case", []string{"abc-def", "ABC-def", "--yes"}, "is given twice"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -146,6 +147,9 @@ func TestOutreachDeleteUnknownIDExits2BeforeAnyDelete(t *testing.T) {
 	_, _, err := runDelete(t, "", deleteOne, deleteTwo, "--yes")
 	if client.ExitCode(err) != 2 || len(deletes(api)) != 0 {
 		t.Fatalf("err = %v, exit %d, calls = %v", err, client.ExitCode(err), api.Calls())
+	}
+	if want := "outreach " + deleteTwo + " not found in this organization"; err.Error() != want {
+		t.Errorf("err = %q, want %q", err, want)
 	}
 }
 
