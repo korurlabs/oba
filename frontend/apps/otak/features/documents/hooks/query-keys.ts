@@ -1,4 +1,4 @@
-import type { DocumentQueryRequest } from "../schemas";
+import type { DocumentEditorMode, DocumentQueryRequest } from "../schemas";
 
 /**
  * Query keys of the documents and the legal entities that issue them. Every
@@ -13,6 +13,8 @@ export const DOCUMENT_KEYS = {
     [...DOCUMENT_KEYS.lists(organizationId), params] as const,
   detail: (organizationId: string, documentId: string) =>
     [...DOCUMENT_KEYS.all(organizationId), "detail", documentId] as const,
+  editor: (organizationId: string, documentId: string, mode: DocumentEditorMode) =>
+    [...DOCUMENT_KEYS.all(organizationId), "editor", documentId, mode] as const,
 };
 
 export const LEGAL_ENTITY_KEYS = {

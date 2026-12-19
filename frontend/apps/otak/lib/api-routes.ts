@@ -32,6 +32,7 @@ export const API_ROUTES = {
     files: (documentId: string) => `/documents/${documentId}/files`,
     attachments: (documentId: string) => `/documents/${documentId}/attachments`,
     folder: (documentId: string) => `/documents/${documentId}/folder`,
+    editor: (documentId: string) => `/documents/${documentId}/editor`,
   },
   documentFolders: {
     list: "/document-folders",

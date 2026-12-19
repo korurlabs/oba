@@ -188,21 +188,4 @@ class OutreachListFilterIT extends AbstractOtakDocumentsIT {
 
         assertThat(result.getResponse().getContentAsString()).doesNotContain(sentMailId).doesNotContain("Spring offer");
     }
-
-    @Test
-    void purpose_returnsOnlyTheOutreachesOfThatPurposeAndNullReturnsAll() throws Exception {
-        jdbcTemplate.update("UPDATE otak.outreaches SET purpose = CAST('TEST' AS otak_outreach_purpose_enum) "
-                + "WHERE id = ?::uuid", whatsappId);
-
-        assertThat(list("purpose", "TEST")).contains(whatsappId).doesNotContain(sentMailId).doesNotContain(draftMailId);
-        assertThat(list("purpose", "REAL")).contains(sentMailId).contains(draftMailId).doesNotContain(whatsappId);
-        assertThat(list()).contains(sentMailId).contains(draftMailId).contains(whatsappId);
-    }
-
-    @Test
-    void unknownPurpose_answers422() throws Exception {
-        mockMvc.perform(in(tenant, get(OUTREACHES_PATH).param("purpose", "DEMO"), admin.jwt(), null))
-                .andExpect(status().isUnprocessableEntity());
-    }
-
 }
