@@ -7,6 +7,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.lang.NonNull;
+import org.springframework.util.AntPathMatcher;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -25,6 +26,7 @@ import jakarta.servlet.http.Part;
 
 // 3. Java SDK
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.Collection;
 import java.util.Map;
 
@@ -42,7 +44,8 @@ import com.korur.oba.dojo.security.helper.RequestPathHelper;
 /**
  * Purpose:
  * Keeps every multipart request at the default limit of 12 MiB, except the paths in the short
- * override list below, and refuses a larger declared body with 413 before it is parsed.
+ * override list below, and refuses a larger declared body with 413 before it is parsed. The editor's save
+ * callback is held to its own limit for a body of any content type.
  *
  * Bigger picture:
  * The servlet multipart limits are the ceiling of the largest override. A multipart body without a
@@ -74,6 +77,12 @@ public class MultipartSizeLimitFilter extends OncePerRequestFilter {
     static final String DOCUMENT_FILE_UPLOAD_PATH = "/documents/files";
     static final long DOCUMENT_FILE_UPLOAD_LIMIT_BYTES = 251L * 1024 * 1024;
 
+    // Override, for a body of any content type: POST of the editor's save callback. The signed token is the
+    // callback of record; the body only repeats it as a small JSON, far below 64 KiB.
+    static final String EDITOR_CALLBACK_PATH_PATTERN = "/documents/integrations/euro-office/*/*/callback";
+    static final long EDITOR_CALLBACK_LIMIT_BYTES = 64L * 1024;
+    private static final AntPathMatcher PATH_MATCHER = new AntPathMatcher();
+
     private final ObjectMapper objectMapper;
     private final LoggingService loggingService;
 
@@ -98,9 +107,16 @@ public class MultipartSizeLimitFilter extends OncePerRequestFilter {
         long limitBytes = selectLimit(request);
         // Only multipart bodies are held to this limit; other bodies keep their own limits
         boolean multipart = StringUtils.startsWithIgnoreCase(request.getContentType(), MULTIPART_PREFIX);
-        // A multipart body declared larger than the limit is refused unread
-        if (multipart && request.getContentLengthLong() > limitBytes) {
+        // The editor's save callback is held to its limit whatever its content type
+        boolean editorCallback = isEditorCallback(request);
+        // A body held to the limit and declared larger than it is refused unread
+        if ((multipart || editorCallback) && request.getContentLengthLong() > limitBytes) {
             refuse(request, response, limitBytes);
+            return;
+        }
+        // The editor's callback body is read within the limit, so a chunked one is cut off at the limit
+        if (editorCallback) {
+            passEditorCallbackWithinLimit(request, response, filterChain, limitBytes);
             return;
         }
         // A multipart body without a declared length has its parts counted when they are parsed
@@ -118,11 +134,56 @@ public class MultipartSizeLimitFilter extends OncePerRequestFilter {
      * @updated 2026-12-16
      */
     private static long selectLimit(HttpServletRequest request) {
+        if (isEditorCallback(request)) {
+            return EDITOR_CALLBACK_LIMIT_BYTES;
+        }
         if (HttpMethod.POST.matches(request.getMethod())
                 && DOCUMENT_FILE_UPLOAD_PATH.equals(RequestPathHelper.pathWithinApplication(request))) {
             return DOCUMENT_FILE_UPLOAD_LIMIT_BYTES;
         }
         return DEFAULT_LIMIT_BYTES;
+    }
+
+    /**
+     * Purpose:
+     * Tells whether the request is a POST of the editor's save callback.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     */
+    private static boolean isEditorCallback(HttpServletRequest request) {
+        return HttpMethod.POST.matches(request.getMethod())
+                && PATH_MATCHER.match(EDITOR_CALLBACK_PATH_PATTERN, RequestPathHelper.pathWithinApplication(request));
+    }
+
+    /**
+     * Purpose:
+     * Reads the editor's callback body up to one byte over its limit and passes it on from memory, or
+     * answers 413 when it is larger.
+     *
+     * Bigger picture:
+     * A chunked body declares no length, so reading stops at the limit plus one byte instead of taking the
+     * whole body; the controller then binds the same bytes as usual.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     */
+    private void passEditorCallbackWithinLimit(HttpServletRequest request, HttpServletResponse response,
+                                               FilterChain filterChain, long limitBytes)
+            throws ServletException, IOException {
+        byte[] body;
+        try (InputStream input = request.getInputStream()) {
+            body = input.readNBytes((int) limitBytes + 1);
+        }
+        if (body.length > limitBytes) {
+            refuse(request, response, limitBytes);
+            return;
+        }
+        filterChain.doFilter(new CachedBodyRequest(request, body), response);
     }
 
     /**

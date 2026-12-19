@@ -40,6 +40,7 @@ import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetInventoryRule;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceAssetRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.apps.otak.relation.service.RelationQueryService;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -54,7 +55,7 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 /**
  * Purpose:
  * Pins the asset rules: a lookup never leaks another organization's asset, a list of IDs must all be assets of the
- * organization, the owner is an active member, the retirement reason follows the status, and an asset that risks
+ * organization, the owner is an active member, the supplier is a supplier in Otak, the retirement reason follows the status, and an asset that risks
  * link to cannot be deleted.
  *
  * Bigger picture:
@@ -64,7 +65,7 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-16
+ * @updated 2026-12-19
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Asset rules of the compliance register")
@@ -91,6 +92,10 @@ class ComplianceAssetValidatorUnitTest {
     // Answers the membership of the owner an asset write names.
     @Mock
     private OrganizationMemberQueryService organizationMemberQueryService;
+
+    // Answers whether the supplier an asset write names is a supplier of the organization in Otak.
+    @Mock
+    private RelationQueryService relationQueryService;
 
     // The real inventory rule, so the tests show which assets may be linked.
     @Spy
@@ -855,6 +860,98 @@ class ComplianceAssetValidatorUnitTest {
                         assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_OWNER_NOT_MEMBER);
                         assertThat(exception.getErrorValues())
                                 .isEqualTo(Map.of(ComplianceAssetConstant.FIELD_OWNER_ID, agentId.toString()));
+                    });
+        }
+    }
+
+    /**
+     * Purpose:
+     * Groups the checks of the supplier an asset write names.
+     *
+     * Bigger picture:
+     * ISO/IEC 27001 A.5.19 to A.5.22 ask which supplier provides each service, and only Otak's suppliers of the
+     * organization may be named.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     */
+    @Nested
+    @DisplayName("Checking the supplier of an asset")
+    class EnsureSupplierIsSupplier {
+
+        /**
+         * Purpose:
+         * Checks that an asset without a supplier passes without asking Otak.
+         *
+         * Bigger picture:
+         * The supplier is optional for every category.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-19
+         * @updated 2026-12-19
+         */
+        @Test
+        @DisplayName("An asset without a supplier passes without a lookup")
+        void noSupplier_passesWithoutLookup() {
+            // Act and Assert: no supplier passes.
+            assertThatCode(() -> validator.ensureSupplierIsSupplier(organizationId, null)).doesNotThrowAnyException();
+            // Assert: Otak was not asked.
+            verifyNoInteractions(relationQueryService);
+        }
+
+        /**
+         * Purpose:
+         * Checks that a supplier relation of the organization may be named.
+         *
+         * Bigger picture:
+         * Otak holds the suppliers, so the asset names one of them.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-19
+         * @updated 2026-12-19
+         */
+        @Test
+        @DisplayName("A supplier relation of the organization may be named")
+        void supplierOfTheOrganization_isAccepted() {
+            // Arrange: Otak holds the relation as a supplier of the organization.
+            UUID supplierId = UUID.randomUUID();
+            when(relationQueryService.isSupplier(organizationId, supplierId)).thenReturn(true);
+
+            // Act and Assert: the supplier passes.
+            assertThatCode(() -> validator.ensureSupplierIsSupplier(organizationId, supplierId))
+                    .doesNotThrowAnyException();
+        }
+
+        /**
+         * Purpose:
+         * Checks that a relation that is no supplier of the organization fails with KAZ_VAL_110 naming it.
+         *
+         * Bigger picture:
+         * An unknown id, a relation of another organization, a lead and a customer all read as no supplier in Otak,
+         * so the answer reveals nothing outside the tenant.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-19
+         * @updated 2026-12-19
+         */
+        @Test
+        @DisplayName("A relation that is no supplier of the organization is refused, naming it")
+        void notASupplier_isRefusedNamingIt() {
+            // Arrange: Otak holds no supplier with the id in the organization.
+            UUID relationId = UUID.randomUUID();
+            when(relationQueryService.isSupplier(organizationId, relationId)).thenReturn(false);
+
+            // Act and Assert: the relation is refused, named in the error values.
+            assertThatThrownBy(() -> validator.ensureSupplierIsSupplier(organizationId, relationId))
+                    .isInstanceOfSatisfying(ValidationException.class, exception -> {
+                        assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_SUPPLIER_NOT_SUPPLIER);
+                        assertThat(exception.getErrorValues())
+                                .isEqualTo(Map.of(ComplianceAssetConstant.FIELD_SUPPLIER_ID, relationId.toString()));
                     });
         }
     }

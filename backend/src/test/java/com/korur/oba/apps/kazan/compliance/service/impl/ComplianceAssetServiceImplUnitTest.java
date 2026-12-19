@@ -73,6 +73,9 @@ class ComplianceAssetServiceImplUnitTest {
     // The member every request names as the owner of the asset.
     private static final UUID OWNER_ID = UUID.randomUUID();
 
+    // The Otak supplier every request names as the provider of the asset.
+    private static final UUID SUPPLIER_ID = UUID.randomUUID();
+
     // The organization that owns the assets.
     private final UUID organizationId = UUID.randomUUID();
 
@@ -152,7 +155,7 @@ class ComplianceAssetServiceImplUnitTest {
     private static ComplianceAssetCreateRequest anInfrastructureAssetCreateRequest(ComplianceAssetStatus status,
             String retirementReason) {
         return new ComplianceAssetCreateRequest("  AKS production  ", ComplianceAssetCategory.INFRASTRUCTURE,
-                OWNER_ID, "Azure", ComplianceAssetLevel.HIGH, ComplianceAssetLevel.MEDIUM,
+                OWNER_ID, SUPPLIER_ID, "Azure", ComplianceAssetLevel.HIGH, ComplianceAssetLevel.MEDIUM,
                 ComplianceAssetLevel.LOW, null, status, retirementReason);
     }
 
@@ -176,7 +179,7 @@ class ComplianceAssetServiceImplUnitTest {
     private static ComplianceAssetUpdateRequest anInfrastructureAssetUpdateRequest(ComplianceAssetStatus status,
             String retirementReason) {
         return new ComplianceAssetUpdateRequest("  AKS production  ", ComplianceAssetCategory.INFRASTRUCTURE,
-                OWNER_ID, "Azure", ComplianceAssetLevel.HIGH, ComplianceAssetLevel.MEDIUM,
+                OWNER_ID, SUPPLIER_ID, "Azure", ComplianceAssetLevel.HIGH, ComplianceAssetLevel.MEDIUM,
                 ComplianceAssetLevel.LOW, null, status, retirementReason, 0L);
     }
 
@@ -312,7 +315,7 @@ class ComplianceAssetServiceImplUnitTest {
 
             // Act: the admin registers an asset with padded texts and blank optional texts.
             service.createAsset(user, organizationId, new ComplianceAssetCreateRequest("  AKS production  ",
-                    ComplianceAssetCategory.INFRASTRUCTURE, OWNER_ID, "   ", ComplianceAssetLevel.HIGH,
+                    ComplianceAssetCategory.INFRASTRUCTURE, OWNER_ID, null, "   ", ComplianceAssetLevel.HIGH,
                     ComplianceAssetLevel.MEDIUM, ComplianceAssetLevel.LOW, "  Runs Oba  ", null, " "));
 
             // Assert: the texts are stripped, the blanks are null, and the check saw no reason.
@@ -370,6 +373,60 @@ class ComplianceAssetServiceImplUnitTest {
                     Map.of())).when(assetValidator).ensureOwnerIsMember(organizationId, OWNER_ID);
 
             // Act: the admin registers an asset with that owner.
+            // Assert: the create is refused, no number was issued and nothing was saved.
+            assertThatThrownBy(() -> service.createAsset(user, organizationId,
+                    anInfrastructureAssetCreateRequest(null, null)))
+                    .isInstanceOf(ValidationException.class);
+            verify(settingService, never()).nextNumber(organizationId, KeySequenceKind.ASSET);
+            verify(assetRepository, never()).saveAndFlush(any());
+        }
+
+        /**
+         * Purpose:
+         * Checks that the supplier a create names is checked in Otak and stored on the new asset.
+         *
+         * Bigger picture:
+         * The asset names the Otak supplier that provides it, and only a supplier of the organization.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-19
+         * @updated 2026-12-19
+         */
+        @Test
+        @DisplayName("The supplier the request names is checked to be a supplier and stored on the new asset")
+        void supplierGiven_isCheckedAndStored() {
+            // Arrange: the organization keys assets with AST.
+            when(settingQueryService.getPrefix(organizationId, KeySequenceKind.ASSET)).thenReturn("AST");
+
+            // Act: the admin registers an asset with a supplier.
+            service.createAsset(user, organizationId, anInfrastructureAssetCreateRequest(null, null));
+
+            // Assert: the supplier was checked in the organization and stored on the asset.
+            verify(assetValidator).ensureSupplierIsSupplier(organizationId, SUPPLIER_ID);
+            assertThat(theSavedAsset().getSupplierId()).isEqualTo(SUPPLIER_ID);
+        }
+
+        /**
+         * Purpose:
+         * Checks that a create naming a relation that is no supplier is refused before a number is taken.
+         *
+         * Bigger picture:
+         * A refused create must not use up a number of the asset key counter.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-19
+         * @updated 2026-12-19
+         */
+        @Test
+        @DisplayName("A supplier that is no supplier relation of the organization is refused before a number is used up")
+        void supplierNotSupplier_isRefusedBeforeANumberIsIssued() {
+            // Arrange: the supplier check refuses the supplier the request names.
+            doThrow(new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_SUPPLIER_NOT_SUPPLIER,
+                    Map.of())).when(assetValidator).ensureSupplierIsSupplier(organizationId, SUPPLIER_ID);
+
+            // Act: the admin registers an asset with that supplier.
             // Assert: the create is refused, no number was issued and nothing was saved.
             assertThatThrownBy(() -> service.createAsset(user, organizationId,
                     anInfrastructureAssetCreateRequest(null, null)))
@@ -451,7 +508,7 @@ class ComplianceAssetServiceImplUnitTest {
 
             // Act: the admin retires the asset with padded texts and a blank description.
             service.updateAsset(user, organizationId, assetId, new ComplianceAssetUpdateRequest(" AKS ",
-                    ComplianceAssetCategory.INFRASTRUCTURE, OWNER_ID, "  West Europe  ", ComplianceAssetLevel.HIGH,
+                    ComplianceAssetCategory.INFRASTRUCTURE, OWNER_ID, null, "  West Europe  ", ComplianceAssetLevel.HIGH,
                     ComplianceAssetLevel.MEDIUM, ComplianceAssetLevel.LOW, "  ", ComplianceAssetStatus.RETIRED,
                     "  Replaced  ", 0L));
 
@@ -510,6 +567,65 @@ class ComplianceAssetServiceImplUnitTest {
             theOrganizationHolds(aStoredAsset(ComplianceAssetStatus.ACTIVE));
             doThrow(new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_OWNER_NOT_MEMBER,
                     Map.of())).when(assetValidator).ensureOwnerIsMember(organizationId, OWNER_ID);
+
+            // Act: the admin saves the edit.
+            // Assert: the edit is refused and nothing was saved.
+            assertThatThrownBy(() -> service.updateAsset(user, organizationId, assetId,
+                    anInfrastructureAssetUpdateRequest(null, null)))
+                    .isInstanceOf(ValidationException.class);
+            verify(assetRepository, never()).saveAndFlush(any());
+        }
+
+        /**
+         * Purpose:
+         * Checks that an edit without a supplier clears the stored one.
+         *
+         * Bigger picture:
+         * An edit replaces every field the client owns, so an absent supplier means the asset has none.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-19
+         * @updated 2026-12-19
+         */
+        @Test
+        @DisplayName("An edit without a supplier clears the stored supplier")
+        void noSupplier_clearsTheStoredSupplier() {
+            // Arrange: the organization holds an active asset that names a supplier.
+            ComplianceAsset storedAsset = aStoredAsset(ComplianceAssetStatus.ACTIVE);
+            storedAsset.setSupplierId(SUPPLIER_ID);
+            theOrganizationHolds(storedAsset);
+
+            // Act: the admin saves the edit without a supplier.
+            service.updateAsset(user, organizationId, assetId, new ComplianceAssetUpdateRequest("AKS",
+                    ComplianceAssetCategory.INFRASTRUCTURE, OWNER_ID, null, null, ComplianceAssetLevel.HIGH,
+                    ComplianceAssetLevel.MEDIUM, ComplianceAssetLevel.LOW, null, null, null, 0L));
+
+            // Assert: the check saw no supplier and the asset was saved without one.
+            verify(assetValidator).ensureSupplierIsSupplier(organizationId, null);
+            assertThat(theSavedAsset().getSupplierId()).isNull();
+        }
+
+        /**
+         * Purpose:
+         * Checks that an edit naming a relation that is no supplier is refused and saves nothing.
+         *
+         * Bigger picture:
+         * A relation can stop being a supplier after it was linked, so every edit checks it and a refused edit leaves the stored asset as it was.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-19
+         * @updated 2026-12-19
+         */
+        @Test
+        @DisplayName("An edit naming a relation that is no supplier is refused and saves nothing")
+        void supplierNotSupplier_isRefusedAndSavesNothing() {
+            // Arrange
+            // The organization holds an active asset, and the supplier check refuses the supplier the edit names.
+            theOrganizationHolds(aStoredAsset(ComplianceAssetStatus.ACTIVE));
+            doThrow(new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_SUPPLIER_NOT_SUPPLIER,
+                    Map.of())).when(assetValidator).ensureSupplierIsSupplier(organizationId, SUPPLIER_ID);
 
             // Act: the admin saves the edit.
             // Assert: the edit is refused and nothing was saved.

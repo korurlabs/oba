@@ -12,17 +12,10 @@ const (
 	OutreachTypeCall     = "CALL"
 )
 
-// The purposes of an outreach (OutreachPurpose). A REAL outreach reached a relation for business;
-// a TEST outreach tried a template, a signature or the send path and is no business contact.
-const (
-	OutreachPurposeReal = "REAL"
-	OutreachPurposeTest = "TEST"
-)
-
 // Outreach is one reach-out to one contact of a relation as the outreach endpoints return it.
 // Contact is nil once the contact was deleted. SentTo and SentAt are set once it was sent or
 // recorded as done: SentTo is the mail address of a MAIL, the phone of a WHATSAPP or CALL.
-// MailSenderAddress is set for a sent MAIL only. Purpose is REAL or TEST, never empty. Mail comes with the detail only (get, create,
+// MailSenderAddress is set for a sent MAIL only. Mail comes with the detail only (get, create,
 // complete) and is nil for a WHATSAPP or CALL. The attachments of the mail are shrine
 // attachments of entity type MAIL on Mail.ID, listed with ListAttachments.
 type Outreach struct {
@@ -30,7 +23,6 @@ type Outreach struct {
 	Title             string              `json:"title"`
 	Type              string              `json:"type"`
 	Status            string              `json:"status"`
-	Purpose           string              `json:"purpose"`
 	RelationID        string              `json:"relationId"`
 	Contact           *OutreachContact    `json:"contact"`
 	SentTo            *string             `json:"sentTo"`
@@ -64,8 +56,7 @@ type OutreachMailDetail struct {
 // document templates. The API copies the PDF of each DocumentTemplateIDs entry onto the new mail
 // as an attachment, in the create's transaction. CampaignID links the outreach to a campaign of
 // the organization, nil for none. SignatureTemplateID, MAIL only, is a SIGNATURE document
-// template in the mail's language, nil for none. Purpose is REAL or TEST; empty leaves it out,
-// and the API stores REAL.
+// template in the mail's language, nil for none.
 type NewOutreach struct {
 	RelationID          string        `json:"relationId"`
 	ContactID           string        `json:"contactId"`
@@ -76,7 +67,6 @@ type NewOutreach struct {
 	DocumentTemplateIDs []string      `json:"documentTemplateIds"`
 	CampaignID          *string       `json:"campaignId,omitempty"`
 	SignatureTemplateID *string       `json:"signatureTemplateId,omitempty"`
-	Purpose             string        `json:"purpose,omitempty"`
 }
 
 // OutreachMail is a mail written for one outreach. The API requires its language.
@@ -87,7 +77,7 @@ type OutreachMail struct {
 }
 
 // ListOutreaches reads every outreach of the organization, newest first, filtered by the
-// non-empty query values (relationId, status, campaignId, purpose, search).
+// non-empty query values (relationId, status, campaignId, search).
 func (c *Client) ListOutreaches(query url.Values) ([]Outreach, error) {
 	return ListPages[Outreach](c, outreachesPath, query)
 }
@@ -120,21 +110,6 @@ func (c *Client) CompleteOutreach(outreachID string) (Outreach, error) {
 	return parseData[Outreach](body, "outreach "+outreachID)
 }
 
-// OutreachPurposeChange is the body of an outreach purpose change (OutreachPurposeRequest).
-type OutreachPurposeChange struct {
-	Purpose string `json:"purpose"`
-}
-
-// ChangeOutreachPurpose sets the purpose of an outreach, REAL or TEST, in any status, and returns
-// its detail. The API changes nothing else, so a SENT outreach keeps what the contact received.
-func (c *Client) ChangeOutreachPurpose(outreachID, purpose string) (Outreach, error) {
-	body, err := c.Put(outreachesPath+"/"+url.PathEscape(outreachID)+"/purpose", OutreachPurposeChange{Purpose: purpose})
-	if err != nil {
-		return Outreach{}, err
-	}
-	return parseData[Outreach](body, "outreach "+outreachID)
-}
-
 // OutreachSend is the body of an outreach send (OutreachSendRequest): the mail sender the mail
 // goes out from.
 type OutreachSend struct {
@@ -150,6 +125,53 @@ func (c *Client) SendOutreach(outreachID, mailSenderID string) (Outreach, error)
 		return Outreach{}, err
 	}
 	return parseData[Outreach](body, "outreach "+outreachID)
+}
+
+// OutreachTestSend is one test of a MAIL outreach's mail, sent to an internal address, as the
+// API recorded it: a snapshot of what went out. MailSenderID is nil once the mail sender was
+// deleted; MailSenderAddress keeps the mailbox it went out from.
+type OutreachTestSend struct {
+	ID                string   `json:"id"`
+	OutreachID        string   `json:"outreachId"`
+	SentTo            string   `json:"sentTo"`
+	SentAt            string   `json:"sentAt"`
+	MailSenderID      *string  `json:"mailSenderId"`
+	MailSenderAddress *string  `json:"mailSenderAddress"`
+	Subject           string   `json:"subject"`
+	Body              string   `json:"body"`
+	AttachmentNames   []string `json:"attachmentNames"`
+}
+
+// OutreachTestSendRequest is the body of a test send (OutreachTestSendRequest): the mail sender
+// the test goes out from and the internal address it goes to.
+type OutreachTestSendRequest struct {
+	MailSenderID string `json:"mailSenderId"`
+	Recipient    string `json:"recipient"`
+}
+
+// SendOutreachTest sends the mail of a MAIL outreach, as a send would, to recipient, an address
+// of a member or a mail sender of the organization, and returns the record of it. The outreach
+// itself is never changed.
+func (c *Client) SendOutreachTest(outreachID, mailSenderID, recipient string) (OutreachTestSend, error) {
+	body, err := c.Post(outreachTestSendsPath(outreachID), OutreachTestSendRequest{MailSenderID: mailSenderID, Recipient: recipient})
+	if err != nil {
+		return OutreachTestSend{}, err
+	}
+	return parseData[OutreachTestSend](body, "the test send of outreach "+outreachID)
+}
+
+// ListOutreachTestSends reads every test send of an outreach, newest first, in one call: the
+// endpoint is not paged.
+func (c *Client) ListOutreachTestSends(outreachID string) ([]OutreachTestSend, error) {
+	body, err := c.Get(outreachTestSendsPath(outreachID))
+	if err != nil {
+		return nil, err
+	}
+	return parseData[[]OutreachTestSend](body, "the test sends of outreach "+outreachID)
+}
+
+func outreachTestSendsPath(outreachID string) string {
+	return outreachesPath + "/" + url.PathEscape(outreachID) + "/test-sends"
 }
 
 const outreachesPath = "/otak/outreaches"

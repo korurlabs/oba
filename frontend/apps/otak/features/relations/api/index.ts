@@ -2,15 +2,12 @@ import { api } from "@/lib/api/client";
 import { API_ROUTES } from "@/lib/api-routes";
 import type { ApiResponse } from "@oba/shared/schema";
 import type {
-  PipelineStage,
   RelationCreateRequest,
   RelationDetail,
   RelationAttachment,
   RelationListApiResponse,
-  RelationListItem,
   RelationOwnerCandidate,
   RelationQueryRequest,
-  RelationStageRequest,
   RelationType,
   RelationTypeRequest,
   RelationUpdateRequest,
@@ -67,31 +64,12 @@ export async function deleteRelation(relationId: string): Promise<void> {
 }
 
 /**
- * Every lead and customer of the organization for the battlefield, every
- * stage, ordered by name and not paged.
- */
-export async function getRelationBattlefield() {
-  const res = await api.get<ApiResponse<RelationListItem[]>>(API_ROUTES.relations.battlefield);
-  return res.data;
-}
-
-/**
  * Every active member of the organization, each with whether they have Otak
  * access, for the owner select. Ordered by first name, last name and email.
  */
 export async function listRelationOwnerCandidates() {
   const res = await api.get<ApiResponse<RelationOwnerCandidate[]>>(
     API_ROUTES.relations.ownerCandidates
-  );
-  return res.data;
-}
-
-/** Moves a lead to another stage; a customer or supplier is refused with `OTK_STA_002`. */
-export async function changeRelationStage(relationId: string, stage: PipelineStage) {
-  const body: RelationStageRequest = { stage };
-  const res = await api.patch<ApiResponse<RelationDetail>>(
-    API_ROUTES.relations.stage(relationId),
-    body
   );
   return res.data;
 }

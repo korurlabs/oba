@@ -168,37 +168,4 @@ public interface OutreachRepository extends JpaRepository<Outreach, UUID>, JpaSp
     int markSendFailed(@Param("outreachId") UUID outreachId,
                        @Param("organizationId") UUID organizationId,
                        @Param("failedAt") Instant failedAt);
-
-    /**
-     * Marks an outreach as real or test and stamps the change, in one statement. Only the
-     * purpose and updated_at are written, so marking a SENT outreach keeps its title,
-     * contact, mail and send columns as the record of what the contact received.
-     *
-     * There is no status condition: the purpose is a label about the outreach, allowed in
-     * every status. The UPDATE takes the row lock itself and touches no column a send or an
-     * edit writes, so it needs no lock taken beforehand. Marking to the purpose the outreach
-     * already has still updates the row and returns 1.
-     *
-     * Called by {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachServiceImpl#changePurpose}
-     * inside its transaction; the persistence context is cleared after the update, so the read
-     * that answers the request sees the new purpose instead of a loaded entity.
-     *
-     * @param outreachId     the outreach identifier
-     * @param organizationId the organization that owns the outreach
-     * @param purpose        the name of the new {@link com.korur.oba.apps.otak.outreach.enums.OutreachPurpose}
-     * @param changedAt      the moment of the change
-     * @return 1 when the outreach was marked, 0 when the organization has no outreach with the id
-     */
-    @Modifying(clearAutomatically = true)
-    @Query(value = """
-            UPDATE otak.outreaches
-            SET purpose = CAST(:purpose AS otak_outreach_purpose_enum),
-                updated_at = :changedAt
-            WHERE id = :outreachId
-              AND organization_id = :organizationId
-            """, nativeQuery = true)
-    int updatePurpose(@Param("outreachId") UUID outreachId,
-                      @Param("organizationId") UUID organizationId,
-                      @Param("purpose") String purpose,
-                      @Param("changedAt") Instant changedAt);
 }

@@ -2,6 +2,7 @@ package com.korur.oba.apps.otak.relation.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -10,11 +11,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -24,11 +26,13 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.otak.relation.dto.projection.RelationMainContactProjection;
+import com.korur.oba.apps.otak.relation.dto.projection.RelationNameProjection;
 import com.korur.oba.apps.otak.relation.dto.request.RelationQueryRequest;
 import com.korur.oba.apps.otak.relation.dto.response.RelationListResponse;
 import com.korur.oba.apps.otak.relation.dto.response.RelationOwnerCandidateResponse;
@@ -297,26 +301,6 @@ class RelationQueryServiceImplUnitTest {
 
         @SuppressWarnings("unchecked")
         @Test
-        void listPipeline_mapsPersonAndBusinessContactFields() {
-            // Arrange
-            Relation lead = relation("Fabrikam");
-            when(relationRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of(lead));
-            when(relationRepository.findMainContacts(organizationId, List.of(lead.getId())))
-                    .thenReturn(List.of(
-                            mainContact(lead.getId(), "Jan de Vries", "jan@fabrikam.example", true),
-                            mainContact(lead.getId(), "Info", "info@fabrikam.example", false)));
-
-            // Act
-            List<RelationListResponse> result = service.listPipeline(organizationId);
-
-            // Assert
-            assertThat(result).hasSize(1);
-            assertThat(result.getFirst().mainPersonContactEmail()).isEqualTo("jan@fabrikam.example");
-            assertThat(result.getFirst().mainBusinessContactEmail()).isEqualTo("info@fabrikam.example");
-        }
-
-        @SuppressWarnings("unchecked")
-        @Test
         void list_emptyPage_doesNotQueryTheMainContacts() {
             // Arrange
             when(relationRepository.findAll(any(Specification.class), any(Pageable.class)))
@@ -330,35 +314,6 @@ class RelationQueryServiceImplUnitTest {
             verify(relationRepository, never()).findMainContacts(any(), any());
         }
 
-        @SuppressWarnings("unchecked")
-        @Test
-        void listPipeline_mapsTheMainContactName() {
-            // Arrange
-            Relation lead = relation("Fabrikam");
-            when(relationRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of(lead));
-            when(relationRepository.findMainContacts(organizationId, List.of(lead.getId())))
-                    .thenReturn(List.of(mainContact(lead.getId(), "Jan de Vries")));
-
-            // Act
-            List<RelationListResponse> result = service.listPipeline(organizationId);
-
-            // Assert
-            assertThat(result).extracting(RelationListResponse::mainPersonContactName).containsExactly("Jan de Vries");
-        }
-
-        @SuppressWarnings("unchecked")
-        @Test
-        void listPipeline_noRelation_doesNotQueryTheMainContacts() {
-            // Arrange
-            when(relationRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of());
-
-            // Act
-            List<RelationListResponse> result = service.listPipeline(organizationId);
-
-            // Assert
-            assertThat(result).isEmpty();
-            verify(relationRepository, never()).findMainContacts(any(), any());
-        }
     }
 
     @Nested
@@ -370,6 +325,90 @@ class RelationQueryServiceImplUnitTest {
             when(relationValidator.ensureRelationExists(relation.getId())).thenReturn(relation);
 
             assertThat(service.getEntityById(relation.getId())).isSameAs(relation);
+        }
+    }
+    @Nested
+    @DisplayName("Telling whether a relation is a supplier of the organization")
+    class IsSupplier {
+
+        @Test
+        @DisplayName("A supplier relation of the organization is a supplier")
+        void supplierOfTheOrganization_isSupplier() {
+            // Arrange: the organization holds the relation as a supplier.
+            UUID relationId = UUID.randomUUID();
+            when(relationRepository.existsByIdAndOrganizationIdAndType(relationId, organizationId,
+                    RelationType.SUPPLIER)).thenReturn(true);
+
+            // Act and Assert: the lookup is scoped by organization and type and answers true.
+            assertThat(service.isSupplier(organizationId, relationId)).isTrue();
+        }
+
+        @Test
+        @DisplayName("A relation the organization does not hold as a supplier is no supplier")
+        void noSupplierOfTheOrganization_isNoSupplier() {
+            // Arrange: the organization holds no supplier with the id, as for a lead, a customer or a foreign id.
+            UUID relationId = UUID.randomUUID();
+            when(relationRepository.existsByIdAndOrganizationIdAndType(relationId, organizationId,
+                    RelationType.SUPPLIER)).thenReturn(false);
+
+            // Act and Assert
+            assertThat(service.isSupplier(organizationId, relationId)).isFalse();
+        }
+
+        @Test
+        @DisplayName("No relation id is no supplier and reads nothing")
+        void noRelationId_isNoSupplierWithoutLookup() {
+            // Act and Assert: no id is no supplier, and the repository is not asked.
+            assertThat(service.isSupplier(organizationId, null)).isFalse();
+            verify(relationRepository, never()).existsByIdAndOrganizationIdAndType(any(), any(), any());
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading the suppliers of the organization")
+    class GetSupplierNames {
+
+        @Test
+        @DisplayName("The suppliers are read in one scoped query and keep its name order")
+        void suppliersOfTheOrganization_keepTheNameOrder() {
+            // Arrange: the scoped query answers Atlassian before Microsoft.
+            UUID atlassianId = UUID.randomUUID();
+            UUID microsoftId = UUID.randomUUID();
+            RelationNameProjection atlassian = aRelationName(atlassianId, "Atlassian");
+            RelationNameProjection microsoft = aRelationName(microsoftId, "Microsoft");
+            when(relationRepository.findNamesByType(organizationId, RelationType.SUPPLIER))
+                    .thenReturn(List.of(atlassian, microsoft));
+
+            // Act: the suppliers are read.
+            Map<UUID, String> supplierNames = service.getSupplierNames(organizationId);
+
+            // Assert: both suppliers keep the order of the query.
+            assertThat(supplierNames).containsExactly(entry(atlassianId, "Atlassian"),
+                    entry(microsoftId, "Microsoft"));
+        }
+
+        @Test
+        @DisplayName("An organization without suppliers reads an empty map")
+        void noSuppliers_readsEmptyMap() {
+            // Arrange: the scoped query finds no supplier.
+            when(relationRepository.findNamesByType(organizationId, RelationType.SUPPLIER)).thenReturn(List.of());
+
+            // Act and Assert: nothing is read.
+            assertThat(service.getSupplierNames(organizationId)).isEmpty();
+        }
+
+        /**
+         * Builds the name row the repository answers for one relation.
+         *
+         * @param id   the relation id
+         * @param name the relation name
+         * @return the mocked row
+         */
+        private RelationNameProjection aRelationName(UUID id, String name) {
+            RelationNameProjection row = mock(RelationNameProjection.class);
+            when(row.getId()).thenReturn(id);
+            when(row.getName()).thenReturn(name);
+            return row;
         }
     }
 }

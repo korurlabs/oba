@@ -9,10 +9,13 @@ import org.springframework.data.domain.Page;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.document.dto.internal.DocumentEditorFileInternal;
 import com.korur.oba.shrine.document.dto.request.document.DocumentQueryRequest;
 import com.korur.oba.shrine.document.dto.response.document.DocumentDetailResponse;
+import com.korur.oba.shrine.document.dto.response.document.DocumentEditorResponse;
 import com.korur.oba.shrine.document.dto.response.document.DocumentListResponse;
 import com.korur.oba.shrine.document.entity.document.Document;
+import com.korur.oba.shrine.document.enums.document.DocumentEditorMode;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -60,6 +63,60 @@ public interface DocumentQueryService {
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DOC_NOT_002
      */
     DocumentDetailResponse get(User user, UUID organizationId, UUID documentId);
+
+    /**
+     * Purpose:
+     * Gives the signed editor config that opens a Word or Excel file of the library in the Euro
+     * Office editor, for editing (WRITE on the library) or viewing (READ).
+     *
+     * Bigger picture:
+     * The document is looked up within the organization and access is checked before anything
+     * about the editor is told, so a caller without access learns nothing about its file.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param user           the caller, shown to co-editors
+     * @param organizationId the organization from the checked request header
+     * @param documentId     the document
+     * @param mode           edit or view
+     * @return the editor's public address and the signed config
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DOC_NOT_002
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException without the access the mode needs
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException DOC_STA_005 when the editor
+     *         is not configured
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException DOC_VAL_008 for an HTML
+     *         document, another format, no stored file, or a file over the editor's size limit
+     */
+    DocumentEditorResponse getEditor(User user, UUID organizationId, UUID documentId, DocumentEditorMode mode);
+
+    /**
+     * Purpose:
+     * Reads the stored file of a document for the Euro Office editor server, which opens it.
+     *
+     * Bigger picture:
+     * No user takes part: the editor server's token, verified by its security chain, names the
+     * organization and document of the request path, so the lookup is by both ids and nothing comes
+     * from a user session. Only a file that the editor may open is served, the same rule as for its
+     * config, so a signed address never hands out an HTML document or a file over the size limit.
+     * The document is checked in a short read-only transaction and the file is streamed after it, so no
+     * database connection is held while the editor reads the file.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param organizationId the organization from the signed request path
+     * @param documentId     the document from the signed request path
+     * @return the file's media type, stored size and open stream
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DOC_NOT_002
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException DOC_VAL_008 for an HTML
+     *         document, another format, no stored file, or a file over the editor's size limit
+     * @throws com.korur.oba.dojo.exception.internal.infrastructure.IntegrationErrorException AZR_UPS_002
+     *         when the blob is missing or can not be read
+     */
+    DocumentEditorFileInternal readFileForEditor(UUID organizationId, UUID documentId);
 
     /**
      * Reads one document entity of the organization, without an access check, for other

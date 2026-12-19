@@ -5,6 +5,7 @@ import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
 import org.springframework.http.MediaTypeFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.core.io.InputStreamSource;
 import org.springframework.web.multipart.MultipartFile;
 
 // 2. Third-party
@@ -12,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Locale;
@@ -158,15 +160,36 @@ public class DocumentFileStorage {
      * @return the unsigned URL of the new blob; AZR_UPS_001 when the upload fails
      */
     public String storeFile(MultipartFile file, String fileName) {
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DocumentFileLogConstant.STORING_FILE, file.getSize());
+        return storeFile(file, file.getSize(), fileName);
+    }
 
-        // A random name per upload with only a safe extension, so no two rows share a blob
+    /**
+     * Purpose:
+     * Streams a file into a new blob without reading it into memory.
+     *
+     * Bigger picture:
+     * Same naming as an upload: a fresh UUID and only a safe extension. Also called by
+     * {@link com.korur.oba.shrine.document.service.document.impl.DocumentServiceImpl#saveEditedFile} for a
+     * file the editor saved, so the stored file gets a new name and with it a new document key.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param source   the file, opened as a stream for each attempt of the upload
+     * @param fileSize its size in bytes
+     * @param fileName the name whose extension the blob keeps
+     * @return the unsigned URL of the new blob; AZR_UPS_001 when the upload fails
+     */
+    public String storeFile(InputStreamSource source, long fileSize, String fileName) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DocumentFileLogConstant.STORING_FILE, fileSize);
+
+        // A random name per stored file with only a safe extension, so no two rows share a blob
         String blobName = UUID.randomUUID() + safeExtension(fileName);
-        // The multipart file is opened as a stream for each attempt of the upload
-        String url = azureBlobStorageService.uploadFile(blobName, file, file.getSize());
+        // The source is opened as a stream for each attempt of the upload
+        String url = azureBlobStorageService.uploadFile(blobName, source, fileSize);
 
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DocumentFileLogConstant.FILE_STORED, blobName,
-                file.getSize());
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DocumentFileLogConstant.FILE_STORED, blobName, fileSize);
         return url;
     }
 
@@ -349,6 +372,30 @@ public class DocumentFileStorage {
      */
     public byte[] readPdf(String url) {
         return azureBlobStorageQueryService.downloadPrivateBlob(blobName(url));
+    }
+
+    /**
+     * Purpose:
+     * Opens a read stream over the stored file of a FILE document.
+     *
+     * Bigger picture:
+     * The Euro Office editor server downloads the file it opens through Oba, inside the cluster, because
+     * the container is private and the editor never gets a signed blob URL. The file is streamed, so an
+     * editor file up to its size limit never sits whole in memory. Called by
+     * {@link com.korur.oba.shrine.document.service.document.impl.DocumentQueryServiceImpl#readFileForEditor}
+     * after the document was found within the organization of the signed request.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param url the unsigned URL of the file blob
+     * @return the open stream of the file; the caller closes it
+     * @throws IntegrationErrorException {@link ExceptionDomainAzureError#UPS_AZURE_BLOB_DOWNLOAD} (AZR_UPS_002)
+     *         when the blob is missing or can not be read
+     */
+    public InputStream openFile(String url) {
+        return azureBlobStorageQueryService.openPrivateBlob(blobName(url));
     }
 
     /**

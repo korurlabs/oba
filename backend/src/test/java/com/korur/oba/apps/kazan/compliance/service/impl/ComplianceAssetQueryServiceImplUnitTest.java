@@ -27,6 +27,7 @@ import static org.mockito.Mockito.when;
 // 3. Java SDK
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -41,10 +42,12 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailRes
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetOwnerResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSupplierResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceDiscoverySource;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetCategory;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetDiscoveryStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
@@ -64,6 +67,7 @@ import com.korur.oba.apps.kazan.compliance.repository.ComplianceDiscoverySourceR
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.apps.otak.relation.service.RelationQueryService;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -85,7 +89,7 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-16
+ * @updated 2026-12-19
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Compliance asset reads")
@@ -122,6 +126,10 @@ class ComplianceAssetQueryServiceImplUnitTest {
     @Mock
     private OrganizationMemberQueryService organizationMemberQueryService;
 
+    // Answers the names of the Otak suppliers the assets name, and the organization's suppliers.
+    @Mock
+    private RelationQueryService relationQueryService;
+
     // The service under test, with the real mapper, calculators, grouper and sort resolver.
     private ComplianceAssetQueryServiceImpl service;
 
@@ -143,7 +151,8 @@ class ComplianceAssetQueryServiceImplUnitTest {
                 sourceRepository, new ComplianceAssetMissingRule(), Mappers.getMapper(ComplianceAssetMapper.class), new ComplianceAssetCriticalityCalculator(),
                 new ComplianceRiskLevelCalculator(new LoggingService()), new ComplianceLinkGrouper(),
                 new ComplianceUserLookup(userQueryService), new SortResolver(new LoggingService()), new LoggingService(),
-                assetValidator, new ComplianceAssetInventoryRule(), organizationMemberQueryService);
+                assetValidator, new ComplianceAssetInventoryRule(), organizationMemberQueryService,
+                relationQueryService);
     }
 
     /**
@@ -243,6 +252,36 @@ class ComplianceAssetQueryServiceImplUnitTest {
             assertThat(assetDetail.owner()).isEqualTo(new ComplianceAssetOwnerResponse(ada.getId(), "Ada",
                     "Lovelace"));
             assertThat(assetDetail.ownerPositions()).containsExactly(OrganizationMemberPosition.CISO);
+        }
+
+        /**
+         * Purpose:
+         * Pins that an asset that names a supplier answers with the supplier's name from Otak.
+         *
+         * Bigger picture:
+         * Otak owns the supplier, so the detail reads its name from Otak and never stores a copy.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-19
+         * @updated 2026-12-19
+         */
+        @Test
+        @DisplayName("An asset that names a supplier answers with the supplier's name read from Otak")
+        void suppliedAsset_carriesSupplierNameFromOtak() {
+            // Arrange: a SaaS asset provided by Microsoft.
+            UUID supplierId = UUID.randomUUID();
+            ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID())
+                    .category(ComplianceAssetCategory.THIRD_PARTY_SERVICE).supplierId(supplierId).build();
+            when(relationQueryService.getNames(organizationId, new LinkedHashSet<>(List.of(supplierId))))
+                    .thenReturn(Map.of(supplierId, "Microsoft"));
+
+            // Act: the write answers with the asset detail.
+            ComplianceAssetDetailResponse assetDetail = service.toDetailResponse(organizationId, asset);
+
+            // Assert: the detail names Microsoft as the supplier.
+            assertThat(assetDetail.supplier()).isEqualTo(new ComplianceAssetSupplierResponse(supplierId,
+                    "Microsoft"));
         }
     }
 
@@ -509,6 +548,52 @@ class ComplianceAssetQueryServiceImplUnitTest {
 
         /**
          * Purpose:
+         * Pins that the supplier names of a page are read from Otak in one call, each supplier once, and that a row
+         * without a supplier, or whose supplier Otak no longer holds, shows none.
+         *
+         * Bigger picture:
+         * Reading Otak once per row would make a page of twenty assets cost twenty extra queries.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-19
+         * @updated 2026-12-19
+         */
+        @Test
+        @DisplayName("The suppliers of a page are read from Otak in one call, each once; an asset without a supplier, or whose supplier is gone, shows none")
+        void suppliersOnThePage_areReadInOneCall() {
+            // Arrange
+            // Microsoft provides two assets, a third names a supplier Otak no longer holds, a fourth names none.
+            UUID microsoftId = UUID.randomUUID();
+            UUID goneSupplierId = UUID.randomUUID();
+            ComplianceAsset firstOfMicrosoft = ComplianceAsset.builder().id(UUID.randomUUID()).supplierId(microsoftId)
+                    .build();
+            ComplianceAsset secondOfMicrosoft = ComplianceAsset.builder().id(UUID.randomUUID())
+                    .supplierId(microsoftId).build();
+            ComplianceAsset ofGoneSupplier = ComplianceAsset.builder().id(UUID.randomUUID())
+                    .supplierId(goneSupplierId).build();
+            ComplianceAsset withoutSupplier = ComplianceAsset.builder().id(UUID.randomUUID()).build();
+            anInventoryPageHolding(firstOfMicrosoft, secondOfMicrosoft, ofGoneSupplier, withoutSupplier);
+            when(relationQueryService.getNames(organizationId,
+                    new LinkedHashSet<>(List.of(microsoftId, goneSupplierId))))
+                    .thenReturn(Map.of(microsoftId, "Microsoft"));
+
+            // Act: a member opens the inventory.
+            Page<ComplianceAssetListResponse> inventoryPage = service.listAssets(organizationId,
+                    new ComplianceAssetQueryRequest());
+
+            // Assert
+            // The two Microsoft assets name it; the other two show no supplier.
+            ComplianceAssetSupplierResponse microsoft = new ComplianceAssetSupplierResponse(microsoftId, "Microsoft");
+            assertThat(inventoryPage.getContent()).extracting(ComplianceAssetListResponse::supplier)
+                    .containsExactly(microsoft, microsoft, null, null);
+            // Otak was asked once, for each distinct supplier.
+            verify(relationQueryService).getNames(organizationId,
+                    new LinkedHashSet<>(List.of(microsoftId, goneSupplierId)));
+        }
+
+        /**
+         * Purpose:
          * Pins which rows are flagged missing: only a find last seen before the last successful sync of its own
          * source.
          *
@@ -658,6 +743,67 @@ class ComplianceAssetQueryServiceImplUnitTest {
      * @since 2026-12-07
      * @updated 2026-12-07
      */
+    @Nested
+    @DisplayName("Listing the suppliers an asset may name")
+    class ListSupplierCandidates {
+
+        /**
+         * Purpose:
+         * Pins that the picker offers every supplier Otak holds for the organization, in the order Otak read them.
+         *
+         * Bigger picture:
+         * The picker must offer exactly the suppliers the write accepts, in a stable name order.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-19
+         * @updated 2026-12-19
+         */
+        @Test
+        @DisplayName("Every supplier of the organization is offered with its id and name, in name order")
+        void suppliersInOtak_areOfferedInNameOrder() {
+            // Arrange: Otak holds Atlassian and Microsoft as suppliers, in name order.
+            UUID atlassianId = UUID.randomUUID();
+            UUID microsoftId = UUID.randomUUID();
+            Map<UUID, String> supplierNames = new LinkedHashMap<>();
+            supplierNames.put(atlassianId, "Atlassian");
+            supplierNames.put(microsoftId, "Microsoft");
+            when(relationQueryService.getSupplierNames(organizationId)).thenReturn(supplierNames);
+
+            // Act: the picker asks for the candidates.
+            List<ComplianceAssetSupplierResponse> candidates = service.listSupplierCandidates(organizationId);
+
+            // Assert: both suppliers are offered in the same order.
+            assertThat(candidates).containsExactly(new ComplianceAssetSupplierResponse(atlassianId, "Atlassian"),
+                    new ComplianceAssetSupplierResponse(microsoftId, "Microsoft"));
+        }
+
+        /**
+         * Purpose:
+         * Pins that an organization without suppliers gets an empty list, not an error.
+         *
+         * Bigger picture:
+         * The picker then shows its empty state with a link to Otak.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-19
+         * @updated 2026-12-19
+         */
+        @Test
+        @DisplayName("An organization without suppliers in Otak gets an empty list")
+        void noSuppliersInOtak_returnsEmptyList() {
+            // Arrange: Otak holds no supplier for the organization.
+            when(relationQueryService.getSupplierNames(organizationId)).thenReturn(new LinkedHashMap<>());
+
+            // Act: the picker asks for the candidates.
+            List<ComplianceAssetSupplierResponse> candidates = service.listSupplierCandidates(organizationId);
+
+            // Assert: nothing is offered.
+            assertThat(candidates).isEmpty();
+        }
+    }
+
     @Nested
     @DisplayName("Answering a bulk write with list rows")
     class ToListResponses {

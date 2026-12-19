@@ -16,6 +16,7 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetQueryReque
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSupplierResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetResourceType;
 
@@ -32,7 +33,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetResourceType;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-19
  */
 public interface ComplianceAssetQueryService {
 
@@ -53,6 +54,25 @@ public interface ComplianceAssetQueryService {
      * @return the page of matching assets, with the total that matched
      */
     Page<ComplianceAssetListResponse> listAssets(UUID organizationId, ComplianceAssetQueryRequest query);
+
+    /**
+     * Purpose:
+     * Lists every Otak supplier of the organization that an asset may name, by name with case ignored and then
+     * by id.
+     *
+     * Bigger picture:
+     * Feeds the supplier picker of the asset form. It is read through Kazan, not Otak, so an admin without Otak
+     * access still picks a supplier; the list holds exactly the relations the write check accepts. Unpaged, since
+     * an organization holds tens of suppliers.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param organizationId the organization of the request
+     * @return the suppliers in name order; empty when Otak holds none
+     */
+    List<ComplianceAssetSupplierResponse> listSupplierCandidates(UUID organizationId);
 
     /**
      * Purpose:

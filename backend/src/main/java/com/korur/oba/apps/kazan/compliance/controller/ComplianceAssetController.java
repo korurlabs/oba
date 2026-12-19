@@ -37,6 +37,7 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetQueryReque
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSupplierResponse;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetService;
 import com.korur.oba.dojo.constant.CommonConstant;
@@ -110,7 +111,9 @@ public class ComplianceAssetController {
             + "asset with exactly that key, case ignored; category; status; source; discoveryStatus; resourceType; "
             + "inventory=true keeps only the inventory (source MANUAL, or discovery status IN_SCOPE), false or "
             + "absent keeps every asset; externalId, exact and case ignored; partOfAssetId keeps the parts of that "
-            + "asset; ownerId keeps the assets that member owns; missing=true keeps the finds last seen before the last successful sync of their source, "
+            + "asset; ownerId keeps the assets that member owns; supplierId keeps the assets that Otak supplier "
+            + "provides; hasSupplier=true keeps the assets that name a supplier, false the ones that name none; "
+            + "missing=true keeps the finds last seen before the last successful sync of their source, "
             + "missing=false every other asset. sortBy is one of key (sorts by number), name, category, status, "
             + "updatedAt, source, discoveryStatus, resourceType, firstSeenAt, lastSeenAt")
     @ApiResponses(value = {
@@ -134,6 +137,49 @@ public class ComplianceAssetController {
                 ComplianceAssetControllerLogConstant.ASSET_LIST_COMPLETED);
 
         return ResponseUtil.ok(ComplianceAssetControllerResponseConstant.RESPONSE_ASSET_LIST_RETRIEVED, response);
+    }
+
+    /**
+     * Purpose:
+     * Lists the Otak suppliers an asset may name, by name.
+     *
+     * Bigger picture:
+     * Feeds the supplier picker of the asset form. The handler sits in Kazan, so Kazan access is enough and an
+     * admin without Otak access still picks a supplier. The work is done by
+     * {@link ComplianceAssetQueryService#listSupplierCandidates}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @return the suppliers, wrapped in the standard response
+     */
+    @GetMapping("/supplier-candidates")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "List asset supplier candidates", description = "Every supplier relation of the "
+            + "organization in Otak, by name with case ignored and then by id, unpaged. These are the suppliers an "
+            + "asset's supplierId may name; Otak access is not needed")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "A guest of the organization (ORG_SEC_003), "
+                    + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
+                    + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<List<ComplianceAssetSupplierResponse>>> listSupplierCandidates(
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ComplianceAssetControllerLogConstant.SUPPLIER_CANDIDATES_REQUEST);
+
+        List<ComplianceAssetSupplierResponse> response = assetQueryService.listSupplierCandidates(organizationId);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ComplianceAssetControllerLogConstant.SUPPLIER_CANDIDATES_COMPLETED);
+
+        return ResponseUtil.ok(ComplianceAssetControllerResponseConstant.RESPONSE_SUPPLIER_CANDIDATES_RETRIEVED,
+                response);
     }
 
     /**
@@ -209,8 +255,8 @@ public class ComplianceAssetController {
                     + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), a retirement "
-                    + "reason that does not match the status (KAZ_VAL_073), or an owner who is no active member "
-                    + "(KAZ_VAL_105)"),
+                    + "reason that does not match the status (KAZ_VAL_073), an owner who is no active member "
+                    + "(KAZ_VAL_105), or a supplier that is no supplier relation in Otak (KAZ_VAL_110)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ComplianceAssetDetailResponse>> createAsset(
@@ -262,8 +308,8 @@ public class ComplianceAssetController {
             @ApiResponse(responseCode = "409", description = "The asset changed since the client read it "
                     + "(KAZ_STA_032, error values carry the stored version)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as no version, "
-                    + "a retirement reason that does not match the status (KAZ_VAL_073), or an owner who is no "
-                    + "active member (KAZ_VAL_105)"),
+                    + "a retirement reason that does not match the status (KAZ_VAL_073), an owner who is no "
+                    + "active member (KAZ_VAL_105), or a supplier that is no supplier relation in Otak (KAZ_VAL_110)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ComplianceAssetDetailResponse>> updateAsset(
