@@ -5,6 +5,7 @@ package com.korur.oba.shrine.document.dto.internal;
 // 2. Third-party
 
 // 3. Java SDK
+import java.io.InputStream;
 
 // 4. Internal
 
@@ -12,8 +13,9 @@ package com.korur.oba.shrine.document.dto.internal;
  * The stored file of a document as the Euro Office editor server downloads it, read by
  * {@link com.korur.oba.shrine.document.service.document.DocumentQueryService#readFileForEditor}.
  *
- * @param contentType the media type derived from the file name's extension
- * @param content     the bytes of the stored file
+ * @param contentType   the media type derived from the file name's extension
+ * @param contentLength the stored size of the file in bytes
+ * @param content       the open stream of the stored file; whoever answers it closes it
  */
-public record DocumentEditorFileInternal(String contentType, byte[] content) {
+public record DocumentEditorFileInternal(String contentType, long contentLength, InputStream content) {
 }

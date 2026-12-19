@@ -1,6 +1,7 @@
 package com.korur.oba.shrine.document.controller.document;
 
 // 1. Framework-level
+import org.springframework.core.io.InputStreamResource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -19,6 +20,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.util.UUID;
 
@@ -81,21 +84,22 @@ class DocumentEditorControllerUnitTest {
         }
 
         @Test
-        @DisplayName("The stored file is answered as raw bytes with its media type, length and no caching")
-        void storedFile_isAnsweredAsRawBytes() {
+        @DisplayName("The stored file is streamed raw with its media type, stored length and no caching")
+        void storedFile_isStreamedRaw() throws Exception {
             // Arrange
             UUID organizationId = UUID.randomUUID();
             UUID documentId = UUID.randomUUID();
-            byte[] stored = {1, 2, 3, 4};
+            InputStream stored = new ByteArrayInputStream(new byte[]{1, 2, 3, 4});
             when(documentQueryService.readFileForEditor(organizationId, documentId))
-                    .thenReturn(new DocumentEditorFileInternal(WORD_TYPE, stored));
+                    .thenReturn(new DocumentEditorFileInternal(WORD_TYPE, 4L, stored));
 
             // Act
-            ResponseEntity<byte[]> response = controller.downloadFileForEditor(organizationId, documentId);
+            ResponseEntity<InputStreamResource> response = controller.downloadFileForEditor(organizationId,
+                    documentId);
 
             // Assert
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-            assertThat(response.getBody()).isSameAs(stored);
+            assertThat(response.getBody().getInputStream()).isSameAs(stored);
             assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.parseMediaType(WORD_TYPE));
             assertThat(response.getHeaders().getContentLength()).isEqualTo(4L);
             assertThat(response.getHeaders().getFirst(HttpHeaders.CACHE_CONTROL)).isEqualTo("no-store");

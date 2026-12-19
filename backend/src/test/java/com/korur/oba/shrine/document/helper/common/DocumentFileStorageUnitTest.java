@@ -24,6 +24,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
 // 4. Internal
@@ -166,18 +168,18 @@ class DocumentFileStorageUnitTest {
     }
 
     @Nested
-    @DisplayName("Read the stored file of a FILE document")
-    class ReadFile {
+    @DisplayName("Open the stored file of a FILE document")
+    class OpenFile {
 
         @Test
-        @DisplayName("A stored file is downloaded from the private container by its blob name")
-        void storedFile_isDownloadedByItsLastUrlSegment() {
+        @DisplayName("A stored file is opened as a stream from the private container by its blob name")
+        void storedFile_isOpenedByItsLastUrlSegment() {
             // Arrange
-            byte[] stored = {7, 8, 9};
-            when(azureBlobStorageQueryService.downloadPrivateBlob("offer.docx")).thenReturn(stored);
+            InputStream stored = new ByteArrayInputStream(new byte[]{7, 8, 9});
+            when(azureBlobStorageQueryService.openPrivateBlob("offer.docx")).thenReturn(stored);
 
             // Act
-            byte[] file = storage.readFile("https://blob/container/offer.docx");
+            InputStream file = storage.openFile("https://blob/container/offer.docx");
 
             // Assert
             assertThat(file).isSameAs(stored);

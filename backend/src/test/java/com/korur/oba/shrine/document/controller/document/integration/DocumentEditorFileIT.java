@@ -44,7 +44,7 @@ import com.korur.oba.support.TestJwtDecoderConfiguration;
  * Purpose:
  * Proves the editor server's download of a document file through the real security chains, the
  * database and Azurite: a token signed with the shared editor secret whose payload names the path
- * downloads the stored bytes; no token, a wrongly signed one, one for another document, a user's
+ * streams the stored bytes; a blob missing in storage answers the storage error; no token, a wrongly signed one, one for another document, a user's
  * Keycloak JWT or an API token answer 401; a document of another organization answers 404 and a file
  * the editor does not open 422.
  *
@@ -108,7 +108,7 @@ class DocumentEditorFileIT extends AbstractDocumentFolderIT {
     }
 
     @Test
-    @DisplayName("A token signed with the editor secret for the path downloads the stored bytes")
+    @DisplayName("A token signed with the editor secret for the path streams the stored bytes with their length")
     void signedTokenForThePath_answers200WithTheStoredBytes() throws Exception {
         // Arrange
         byte[] content = uniqueContent();
@@ -120,6 +120,7 @@ class DocumentEditorFileIT extends AbstractDocumentFolderIT {
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CONTENT_TYPE, WORD_TYPE))
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(header().longValue(HttpHeaders.CONTENT_LENGTH, content.length))
                 .andReturn();
 
         // Assert
@@ -217,5 +218,20 @@ class DocumentEditorFileIT extends AbstractDocumentFolderIT {
         mockMvc.perform(download(path, editorToken(path)))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("DOC_VAL_008"));
+    }
+
+    @Test
+    @DisplayName("A document whose blob is missing in storage answers the storage error AZR_UPS_002")
+    void blobMissingInStorage_answersTheStorageError() throws Exception {
+        // Arrange
+        String documentId = uploadFile("Offerte.docx", uniqueContent());
+        jdbcTemplate.update("UPDATE shrine.documents SET file_blob_url = ? WHERE id = ?::uuid",
+                "https://blob.test/documents/missing-" + UUID.randomUUID() + ".docx", documentId);
+        String path = filePath(tenant.id(), documentId);
+
+        // Act and assert
+        mockMvc.perform(download(path, editorToken(path)))
+                .andExpect(status().is5xxServerError())
+                .andExpect(jsonPath("$.error.code").value("AZR_UPS_002"));
     }
 }

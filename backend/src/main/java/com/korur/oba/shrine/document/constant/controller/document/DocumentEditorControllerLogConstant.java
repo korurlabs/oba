@@ -13,5 +13,5 @@ public final class DocumentEditorControllerLogConstant {
     public static final String EDITOR_FILE_REQUEST =
             "Received request of the editor to download a document file: documentId={}, organizationId={}";
     public static final String EDITOR_FILE_COMPLETED =
-            "Editor download of a document file completed: documentId={}, bytes={}";
+            "Editor download of a document file started streaming: documentId={}, bytes={}";
 }

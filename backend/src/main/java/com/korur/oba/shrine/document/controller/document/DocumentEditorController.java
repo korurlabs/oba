@@ -1,6 +1,7 @@
 package com.korur.oba.shrine.document.controller.document;
 
 // 1. Framework-level
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -61,6 +62,7 @@ public class DocumentEditorController {
      *
      * Bigger picture:
      * Answers the raw bytes, not the JSON envelope, because the editor server reads the file as it is.
+     * The file is streamed from storage to the editor, and Spring closes the stream once it is written.
      * The editor config names this address as the document's url, and the editor signs its download with
      * that url, so a token for one document never downloads another.
      *
@@ -70,7 +72,7 @@ public class DocumentEditorController {
      * @updated 2026-12-19
      * @param organizationId the organization named by the signed path
      * @param documentId     the document named by the signed path
-     * @return 200 with the file's bytes and media type
+     * @return 200 with the file's stream, stored length and media type
      */
     @GetMapping("/{organizationId}/{documentId}/file")
     @Operation(summary = "Download a document file for the editor",
@@ -87,7 +89,7 @@ public class DocumentEditorController {
                     + "over the editor's size limit (DOC_VAL_008)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<byte[]> downloadFileForEditor(
+    public ResponseEntity<InputStreamResource> downloadFileForEditor(
             @PathVariable UUID organizationId,
             @PathVariable UUID documentId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DocumentEditorControllerLogConstant.EDITOR_FILE_REQUEST,
@@ -96,12 +98,12 @@ public class DocumentEditorController {
         DocumentEditorFileInternal file = documentQueryService.readFileForEditor(organizationId, documentId);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                DocumentEditorControllerLogConstant.EDITOR_FILE_COMPLETED, documentId, file.content().length);
+                DocumentEditorControllerLogConstant.EDITOR_FILE_COMPLETED, documentId, file.contentLength());
         // A private file: no cache between the editor and Oba keeps a copy.
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(file.contentType()))
-                .contentLength(file.content().length)
+                .contentLength(file.contentLength())
                 .cacheControl(CacheControl.noStore())
-                .body(file.content());
+                .body(new InputStreamResource(file.content()));
     }
 }
