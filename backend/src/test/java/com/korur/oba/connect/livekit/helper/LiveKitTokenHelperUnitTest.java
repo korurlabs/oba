@@ -122,6 +122,7 @@ class LiveKitTokenHelperUnitTest {
             assertThat(claims.getExpirationTime().toInstant()).isEqualTo(NOW.plus(Duration.ofMinutes(1)));
             assertThat(claims.getJSONObjectClaim("video")).containsEntry("room", ROOM)
                     .containsEntry("roomAdmin", true)
+                    .containsEntry("roomCreate", true)
                     .doesNotContainKey("roomJoin");
         }
     }

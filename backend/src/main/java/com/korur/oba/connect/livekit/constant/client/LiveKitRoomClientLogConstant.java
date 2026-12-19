@@ -14,6 +14,8 @@ public final class LiveKitRoomClientLogConstant {
     public static final String PARTICIPANTS_LISTED = "Listed {} participants of LiveKit room {}";
     public static final String REMOVING_PARTICIPANT = "Removing participant {} from LiveKit room {}";
     public static final String PARTICIPANT_REMOVED = "Removed participant {} from LiveKit room {}";
+    public static final String DELETING_ROOM = "Deleting LiveKit room {}";
+    public static final String ROOM_DELETED = "Deleted LiveKit room {}";
     public static final String NOT_CONFIGURED = "LiveKit {} not called: the integration is not configured";
     public static final String NOT_FOUND = "LiveKit {} found nothing to act on in room {}";
     public static final String STATUS_REFUSED = "LiveKit {} answered status {} for room {}";

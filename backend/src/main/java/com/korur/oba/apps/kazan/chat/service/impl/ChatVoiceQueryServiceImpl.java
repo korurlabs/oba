@@ -62,6 +62,11 @@ public class ChatVoiceQueryServiceImpl implements ChatVoiceQueryService {
         return chatVoiceParticipantRepository.findRefsByChannelIdOrderByJoinedAtAscUserIdAsc(channelId);
     }
 
+    @Override
+    public List<UUID> listOccupiedChannelIds() {
+        return chatVoiceParticipantRepository.findOccupiedChannelIds();
+    }
+
     /**
      * The participants of the given channels, in join order; none when the caller reads no channel.
      */

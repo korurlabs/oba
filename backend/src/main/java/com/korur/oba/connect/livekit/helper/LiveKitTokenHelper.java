@@ -96,10 +96,11 @@ public class LiveKitTokenHelper {
      */
     public String signRoomServiceToken(String room) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, SIGNING, room);
-        // Managing this one room only.
+        // Managing this one room only; closing a room needs the room creation grant.
         Map<String, Object> video = new LinkedHashMap<>();
         video.put(LiveKitConstant.GRANT_ROOM, room);
         video.put(LiveKitConstant.GRANT_ROOM_ADMIN, true);
+        video.put(LiveKitConstant.GRANT_ROOM_CREATE, true);
         // Sign it for the call it is used for at once.
         LiveKitToken token = buildSignedToken(null, null, video, LiveKitConstant.ROOM_SERVICE_TOKEN_LIFETIME);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, SIGNED, room, token.expiresAt());

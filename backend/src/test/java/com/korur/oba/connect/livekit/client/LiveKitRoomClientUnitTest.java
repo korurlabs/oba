@@ -190,4 +190,51 @@ class LiveKitRoomClientUnitTest {
                     .isInstanceOf(BadGatewayException.class);
         }
     }
+
+    @Nested
+    @DisplayName("Closing a room")
+    class DeleteRoom {
+
+        @Test
+        @DisplayName("DeleteRoom is called for the room, with a bearer token for the room")
+        void room_isDeleted() {
+            // Arrange: LiveKit closes the room.
+            liveKitServer.expect(requestTo(SERVICE_URL + "DeleteRoom"))
+                    .andExpect(method(HttpMethod.POST))
+                    .andExpect(header("Authorization", Matchers.startsWith("Bearer ey")))
+                    .andExpect(content().json("{\"room\":\"" + ROOM + "\"}"))
+                    .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+
+            // Act: close the room.
+            client.deleteRoom(ROOM);
+
+            // Assert: LiveKit was asked.
+            liveKitServer.verify();
+        }
+
+        @Test
+        @DisplayName("A room that is gone already is no failure")
+        void roomGone_isNoFailure() {
+            // Arrange: LiveKit does not know the room.
+            liveKitServer.expect(requestTo(SERVICE_URL + "DeleteRoom"))
+                    .andRespond(withStatus(HttpStatus.NOT_FOUND));
+
+            // Act: close the room.
+            client.deleteRoom(ROOM);
+
+            // Assert: the call was made and nothing was thrown.
+            liveKitServer.verify();
+        }
+
+        @Test
+        @DisplayName("A failing media server is reported as unavailable")
+        void failingServer_isReportedAsUnavailable() {
+            // Arrange: LiveKit fails.
+            liveKitServer.expect(requestTo(SERVICE_URL + "DeleteRoom"))
+                    .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
+
+            // Act and Assert: a 502 reaches the caller.
+            assertThatThrownBy(() -> client.deleteRoom(ROOM)).isInstanceOf(BadGatewayException.class);
+        }
+    }
 }

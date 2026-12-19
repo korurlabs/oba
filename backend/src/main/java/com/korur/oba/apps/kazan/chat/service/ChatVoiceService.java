@@ -74,4 +74,34 @@ public interface ChatVoiceService {
      * @param roomName the room, named after its channel
      */
     void clearRoom(String roomName);
+
+    /**
+     * Ends a voice channel that is being deleted, inside the deletion's transaction: its participants are
+     * removed, and its room closes once the deletion commits, which disconnects everyone still in it.
+     *
+     * @param channelId the voice channel
+     */
+    void endChannel(UUID channelId);
+
+    /**
+     * Removes from a voice channel, inside the caller's transaction, every participant who can no longer read it
+     * after a member was removed or the channel became private. They are disconnected from the room once the
+     * change commits.
+     *
+     * @param organizationId the channel's organization
+     * @param channelId      the voice channel
+     */
+    void removeLostReaders(UUID organizationId, UUID channelId);
+
+    /**
+     * Corrects a channel's participants against LiveKit. A session LiveKit no longer has is removed, since its
+     * leave was lost; a join recorded while LiveKit is asked is kept. A participant who can no longer read the
+     * channel loses their row and is disconnected.
+     *
+     * @param channelId the voice channel
+     * @throws com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException
+     *         UPS_LIVEKIT_UNAVAILABLE when LiveKit cannot be asked; nothing is removed then, or the rows are
+     *         removed and a disconnect failed, which the next round repeats
+     */
+    void reconcileChannel(UUID channelId);
 }

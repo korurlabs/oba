@@ -84,6 +84,14 @@ public interface ChatVoiceParticipantRepository extends JpaRepository<ChatVoiceP
     int deleteAllByChannelId(@Param("channelId") UUID channelId);
 
     /**
+     * Finds who is connected to a channel, in join order.
+     *
+     * @param channelId ID of the channel
+     * @return the channel's participants
+     */
+    List<ChatVoiceParticipant> findByChannelIdOrderByJoinedAtAscUserIdAsc(UUID channelId);
+
+    /**
      * Finds the user ids and join times of a channel's participants, in join order, for its state signal.
      *
      * @param channelId ID of the channel
@@ -99,4 +107,26 @@ public interface ChatVoiceParticipantRepository extends JpaRepository<ChatVoiceP
      */
     List<ChatVoiceParticipant> findByChannelIdInOrderByJoinedAtAscUserIdAsc(Collection<UUID> channelIds);
 
+    /**
+     * Finds the channels someone is connected to, which the reconciliation checks against LiveKit.
+     *
+     * @return the IDs of the channels with at least one participant
+     */
+    @Query("SELECT DISTINCT p.channelId FROM ChatVoiceParticipant p")
+    List<UUID> findOccupiedChannelIds();
+
+    /**
+     * Removes a user from a channel's participants, whatever session they joined with.
+     *
+     * @param channelId ID of the channel
+     * @param userId    ID of the user
+     * @return 1 when the row was removed, 0 when the user was not connected
+     */
+    @Modifying
+    @Query(value = """
+            DELETE FROM kazan.chat_voice_participants
+            WHERE channel_id = :channelId
+              AND user_id = :userId
+            """, nativeQuery = true)
+    int deleteByChannelIdAndUserId(@Param("channelId") UUID channelId, @Param("userId") UUID userId);
 }

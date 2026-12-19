@@ -18,6 +18,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -31,12 +32,14 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.chat.dto.response.ChatVoiceTokenResponse;
 import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
+import com.korur.oba.apps.kazan.chat.entity.ChatVoiceParticipant;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelPurpose;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelType;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelVisibility;
@@ -48,11 +51,14 @@ import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.chat.validator.ChatValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.connect.livekit.client.LiveKitRoomClient;
+import com.korur.oba.connect.livekit.dto.LiveKitParticipant;
 import com.korur.oba.connect.livekit.dto.LiveKitWebhookEvent;
+import com.korur.oba.connect.livekit.exception.ExceptionDomainLiveKitError;
 import com.korur.oba.connect.livekit.helper.LiveKitTokenHelper;
 import com.korur.oba.connect.livekit.properties.LiveKitProperties;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
@@ -221,7 +227,7 @@ class ChatVoiceServiceImplUnitTest {
                     "PA_1", NOW);
             verifyNoInteractions(liveKitRoomClient);
             // Assert: the channel's readers hear of the join once it commits.
-            verify(applicationEventPublisher).publishEvent(new ChatVoiceChangedEvent(channel.getId()));
+            verify(applicationEventPublisher).publishEvent(new ChatVoiceChangedEvent(channel.getId(), List.of(), false));
         }
 
         @Test
@@ -298,7 +304,7 @@ class ChatVoiceServiceImplUnitTest {
 
             // Assert: the delete names the channel and that session only, and the readers hear of it.
             verify(chatVoiceParticipantRepository).deleteByChannelIdAndParticipantSid(channel.getId(), "PA_old");
-            verify(applicationEventPublisher).publishEvent(new ChatVoiceChangedEvent(channel.getId()));
+            verify(applicationEventPublisher).publishEvent(new ChatVoiceChangedEvent(channel.getId(), List.of(), false));
         }
 
         @Test
@@ -343,7 +349,7 @@ class ChatVoiceServiceImplUnitTest {
 
             // Assert: the channel's rows are removed, and the readers hear of it.
             verify(chatVoiceParticipantRepository).deleteAllByChannelId(channel.getId());
-            verify(applicationEventPublisher).publishEvent(new ChatVoiceChangedEvent(channel.getId()));
+            verify(applicationEventPublisher).publishEvent(new ChatVoiceChangedEvent(channel.getId(), List.of(), false));
         }
     }
 
@@ -447,6 +453,223 @@ class ChatVoiceServiceImplUnitTest {
 
             // Assert: nothing is looked up, stored or removed.
             verifyNoInteractions(chatChannelRepository, chatVoiceParticipantRepository, liveKitRoomClient);
+        }
+    }
+
+    private ChatVoiceParticipant row(UUID channelId, UUID userId, String participantSid) {
+        return ChatVoiceParticipant.builder()
+                .channelId(channelId)
+                .organizationId(organizationId)
+                .userId(userId)
+                .participantSid(participantSid)
+                .joinedAt(NOW)
+                .build();
+    }
+
+    @Nested
+    @DisplayName("Ending the call of a deleted voice channel")
+    class EndChannel {
+
+        @Test
+        @DisplayName("Its participants are removed and its room is asked to close after the commit")
+        void deletedChannel_isEmptiedAndItsRoomCloses() {
+            // Arrange
+            UUID channelId = UUID.randomUUID();
+
+            // Act
+            service.endChannel(channelId);
+
+            // Assert
+            verify(chatVoiceParticipantRepository).deleteAllByChannelId(channelId);
+            verify(applicationEventPublisher).publishEvent(new ChatVoiceChangedEvent(channelId, List.of(), true));
+            verifyNoInteractions(liveKitRoomClient);
+        }
+    }
+
+    @Nested
+    @DisplayName("Taking users who lost access out of a voice channel")
+    class RemoveLostReaders {
+
+        @Test
+        @DisplayName("Only participants who can no longer read the channel are removed and disconnected")
+        void lostReader_isRemovedAndDisconnected() {
+            // Arrange: two participants, one of whom lost access.
+            UUID channelId = UUID.randomUUID();
+            UUID keeper = UUID.randomUUID();
+            UUID leaver = UUID.randomUUID();
+            when(chatVoiceParticipantRepository.findByChannelIdOrderByJoinedAtAscUserIdAsc(channelId))
+                    .thenReturn(List.of(row(channelId, keeper, "PA_1"), row(channelId, leaver, "PA_2")));
+            when(chatChannelQueryService.canRead(organizationId, keeper, channelId)).thenReturn(true);
+            when(chatChannelQueryService.canRead(organizationId, leaver, channelId)).thenReturn(false);
+
+            // Act
+            service.removeLostReaders(organizationId, channelId);
+
+            // Assert: the leaver's row goes and the leaver is disconnected after the commit.
+            verify(chatVoiceParticipantRepository).deleteByChannelIdAndUserId(channelId, leaver);
+            verify(chatVoiceParticipantRepository, never()).deleteByChannelIdAndUserId(channelId, keeper);
+            verify(applicationEventPublisher).publishEvent(new ChatVoiceChangedEvent(channelId, List.of(leaver), false));
+        }
+
+        @Test
+        @DisplayName("When everyone can still read the channel nothing changes")
+        void everyoneReads_changesNothing() {
+            // Arrange
+            UUID channelId = UUID.randomUUID();
+            when(chatVoiceParticipantRepository.findByChannelIdOrderByJoinedAtAscUserIdAsc(channelId))
+                    .thenReturn(List.of(row(channelId, user.getId(), "PA_1")));
+            when(chatChannelQueryService.canRead(organizationId, user.getId(), channelId)).thenReturn(true);
+
+            // Act
+            service.removeLostReaders(organizationId, channelId);
+
+            // Assert
+            verifyNoInteractions(applicationEventPublisher);
+        }
+    }
+
+    @Nested
+    @DisplayName("Correcting a voice channel's participants against LiveKit")
+    class ReconcileChannel {
+
+        private ChatChannel liveChannel() {
+            ChatChannel channel = voiceChannel();
+            when(chatChannelRepository.findById(channel.getId())).thenReturn(Optional.of(channel));
+            return channel;
+        }
+
+        @Test
+        @DisplayName("A recorded session LiveKit no longer lists is removed; a listed one stays")
+        void ghostSession_isRemoved() {
+            // Arrange: two recorded readers; LiveKit lists only one.
+            ChatChannel channel = liveChannel();
+            UUID channelId = channel.getId();
+            when(chatVoiceParticipantRepository.findByChannelIdOrderByJoinedAtAscUserIdAsc(channelId))
+                    .thenReturn(List.of(row(channelId, user.getId(), "PA_live"),
+                            row(channelId, UUID.randomUUID(), "PA_ghost")));
+            when(liveKitRoomClient.listParticipants("kazan-voice-" + channelId))
+                    .thenReturn(List.of(new LiveKitParticipant("PA_live", user.getId().toString())));
+            when(chatChannelQueryService.canRead(eq(organizationId), any(), eq(channelId))).thenReturn(true);
+            when(chatVoiceParticipantRepository.deleteByChannelIdAndParticipantSid(channelId, "PA_ghost"))
+                    .thenReturn(1);
+
+            // Act
+            service.reconcileChannel(channelId);
+
+            // Assert: only the ghost goes, the readers see it gone, and nobody is disconnected.
+            verify(chatVoiceParticipantRepository).deleteByChannelIdAndParticipantSid(channelId, "PA_ghost");
+            verify(chatVoiceParticipantRepository, never()).deleteByChannelIdAndParticipantSid(channelId, "PA_live");
+            verify(applicationEventPublisher).publishEvent(new ChatVoiceChangedEvent(channelId, List.of(), false));
+            verify(liveKitRoomClient, never()).removeParticipant(any(), any());
+        }
+
+        @Test
+        @DisplayName("When LiveKit cannot be asked nothing is removed and the failure reaches the caller")
+        void liveKitUnreachable_removesNothing() {
+            // Arrange
+            ChatChannel channel = liveChannel();
+            UUID channelId = channel.getId();
+            when(chatVoiceParticipantRepository.findByChannelIdOrderByJoinedAtAscUserIdAsc(channelId))
+                    .thenReturn(List.of(row(channelId, user.getId(), "PA_1")));
+            when(liveKitRoomClient.listParticipants("kazan-voice-" + channelId))
+                    .thenThrow(new BadGatewayException(ExceptionDomainLiveKitError.UPS_LIVEKIT_UNAVAILABLE));
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.reconcileChannel(channelId)).isInstanceOf(BadGatewayException.class);
+            verify(chatVoiceParticipantRepository, never()).deleteByChannelIdAndParticipantSid(any(), any());
+            verifyNoInteractions(applicationEventPublisher);
+        }
+
+        @Test
+        @DisplayName("A join recorded after the rows were read is not a ghost, so it is kept")
+        void joinWhileListing_isKept() {
+            // Arrange: nothing recorded when the rows were read; LiveKit already lists a new session of a reader.
+            ChatChannel channel = liveChannel();
+            UUID channelId = channel.getId();
+            when(chatVoiceParticipantRepository.findByChannelIdOrderByJoinedAtAscUserIdAsc(channelId))
+                    .thenReturn(List.of());
+            when(liveKitRoomClient.listParticipants("kazan-voice-" + channelId))
+                    .thenReturn(List.of(new LiveKitParticipant("PA_new", user.getId().toString())));
+            when(chatChannelQueryService.canRead(organizationId, user.getId(), channelId)).thenReturn(true);
+
+            // Act
+            service.reconcileChannel(channelId);
+
+            // Assert
+            verify(chatVoiceParticipantRepository, never()).deleteByChannelIdAndParticipantSid(any(), any());
+            verifyNoInteractions(applicationEventPublisher);
+            verify(liveKitRoomClient, never()).removeParticipant(any(), any());
+        }
+
+        @Test
+        @DisplayName("A participant who can no longer read the channel loses their row and is disconnected")
+        void lostReader_isRemovedAndDisconnected() {
+            // Arrange: a reader and a user who lost access, both connected and recorded.
+            ChatChannel channel = liveChannel();
+            UUID channelId = channel.getId();
+            UUID lostUserId = UUID.randomUUID();
+            when(chatVoiceParticipantRepository.findByChannelIdOrderByJoinedAtAscUserIdAsc(channelId))
+                    .thenReturn(List.of(row(channelId, user.getId(), "PA_reader"),
+                            row(channelId, lostUserId, "PA_lost")));
+            when(liveKitRoomClient.listParticipants("kazan-voice-" + channelId))
+                    .thenReturn(List.of(new LiveKitParticipant("PA_reader", user.getId().toString()),
+                            new LiveKitParticipant("PA_lost", lostUserId.toString())));
+            when(chatChannelQueryService.canRead(organizationId, user.getId(), channelId)).thenReturn(true);
+            when(chatChannelQueryService.canRead(organizationId, lostUserId, channelId)).thenReturn(false);
+            when(chatVoiceParticipantRepository.deleteByChannelIdAndParticipantSid(channelId, "PA_lost"))
+                    .thenReturn(1);
+
+            // Act
+            service.reconcileChannel(channelId);
+
+            // Assert: only the lost reader's row goes, the readers see it, and LiveKit disconnects only them.
+            verify(chatVoiceParticipantRepository, never()).deleteByChannelIdAndParticipantSid(channelId, "PA_reader");
+            verify(applicationEventPublisher).publishEvent(new ChatVoiceChangedEvent(channelId, List.of(), false));
+            verify(liveKitRoomClient).removeParticipant("kazan-voice-" + channelId, lostUserId.toString());
+            verify(liveKitRoomClient, never()).removeParticipant("kazan-voice-" + channelId,
+                    user.getId().toString());
+        }
+
+        @Test
+        @DisplayName("Someone connected without a row who may not read the channel is disconnected")
+        void connectedNonReaderWithoutRow_isDisconnected() {
+            // Arrange: no rows (an earlier disconnect failed); LiveKit still has a non-reader and a bad identity.
+            ChatChannel channel = liveChannel();
+            UUID channelId = channel.getId();
+            UUID lostUserId = UUID.randomUUID();
+            when(chatVoiceParticipantRepository.findByChannelIdOrderByJoinedAtAscUserIdAsc(channelId))
+                    .thenReturn(List.of());
+            when(liveKitRoomClient.listParticipants("kazan-voice-" + channelId))
+                    .thenReturn(List.of(new LiveKitParticipant("PA_lost", lostUserId.toString()),
+                            new LiveKitParticipant("PA_bot", "not-a-user")));
+            when(chatChannelQueryService.canRead(organizationId, lostUserId, channelId)).thenReturn(false);
+
+            // Act
+            service.reconcileChannel(channelId);
+
+            // Assert: both are disconnected; there was no row to remove.
+            verify(liveKitRoomClient).removeParticipant("kazan-voice-" + channelId, lostUserId.toString());
+            verify(liveKitRoomClient).removeParticipant("kazan-voice-" + channelId, "not-a-user");
+            verifyNoInteractions(applicationEventPublisher);
+        }
+
+        @Test
+        @DisplayName("The sessions of a deleted channel are ghosts, removed without asking LiveKit")
+        void deletedChannel_removesItsSessions() {
+            // Arrange: the channel is gone (deleted, so not found) but a row of it is left.
+            UUID channelId = UUID.randomUUID();
+            when(chatChannelRepository.findById(channelId)).thenReturn(Optional.empty());
+            when(chatVoiceParticipantRepository.findByChannelIdOrderByJoinedAtAscUserIdAsc(channelId))
+                    .thenReturn(List.of(row(channelId, user.getId(), "PA_left")));
+            when(chatVoiceParticipantRepository.deleteByChannelIdAndParticipantSid(channelId, "PA_left"))
+                    .thenReturn(1);
+
+            // Act
+            service.reconcileChannel(channelId);
+
+            // Assert: the row goes; LiveKit is neither asked nor told.
+            verify(chatVoiceParticipantRepository).deleteByChannelIdAndParticipantSid(channelId, "PA_left");
+            verifyNoInteractions(liveKitRoomClient, chatChannelQueryService);
         }
     }
 }

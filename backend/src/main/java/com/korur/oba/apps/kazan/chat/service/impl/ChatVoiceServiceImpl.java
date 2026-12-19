@@ -13,6 +13,10 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -20,6 +24,7 @@ import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
 import com.korur.oba.apps.kazan.chat.constant.service.ChatServiceLogConstant;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatVoiceTokenResponse;
 import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
+import com.korur.oba.apps.kazan.chat.entity.ChatVoiceParticipant;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelType;
 import com.korur.oba.apps.kazan.chat.event.ChatVoiceChangedEvent;
 import com.korur.oba.apps.kazan.chat.repository.ChatChannelRepository;
@@ -29,6 +34,7 @@ import com.korur.oba.apps.kazan.chat.service.ChatVoiceService;
 import com.korur.oba.apps.kazan.chat.validator.ChatValidator;
 import com.korur.oba.connect.livekit.client.LiveKitRoomClient;
 import com.korur.oba.connect.livekit.constant.LiveKitConstant;
+import com.korur.oba.connect.livekit.dto.LiveKitParticipant;
 import com.korur.oba.connect.livekit.dto.LiveKitToken;
 import com.korur.oba.connect.livekit.dto.LiveKitWebhookEvent;
 import com.korur.oba.connect.livekit.helper.LiveKitTokenHelper;
@@ -143,6 +149,198 @@ public class ChatVoiceServiceImpl implements ChatVoiceService {
                 roomName, removed);
     }
 
+    @Override
+    @Transactional
+    public void endChannel(UUID channelId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_VOICE_CHANNEL_ENDING,
+                channelId);
+        // Nobody stays in a deleted channel; the rows go explicitly, since a soft delete cascades nothing
+        int removed = chatVoiceParticipantRepository.deleteAllByChannelId(channelId);
+        // Its room closes once the deletion commits, which disconnects everyone still in it
+        applicationEventPublisher.publishEvent(new ChatVoiceChangedEvent(channelId, List.of(), true));
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_VOICE_CHANNEL_ENDED,
+                channelId, removed);
+    }
+
+    @Override
+    @Transactional
+    public void removeLostReaders(UUID organizationId, UUID channelId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_VOICE_ACCESS_CHECKING,
+                channelId);
+        // Who is in the channel now
+        List<ChatVoiceParticipant> participants =
+                chatVoiceParticipantRepository.findByChannelIdOrderByJoinedAtAscUserIdAsc(channelId);
+        // Whoever can no longer read the channel loses their place in it
+        List<UUID> lostReaders = removeNonReaders(organizationId, channelId, participants);
+        // They are disconnected from the room once the change commits, and the readers see them gone
+        publishDisconnects(channelId, lostReaders);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_VOICE_ACCESS_CHECKED,
+                channelId, lostReaders);
+    }
+
+    @Override
+    public void reconcileChannel(UUID channelId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_VOICE_RECONCILING,
+                channelId);
+        String roomName = ChatConstant.VOICE_ROOM_PREFIX + channelId;
+        // The live voice channel the room belongs to; null once it is deleted or is no voice channel
+        ChatChannel channel = findLiveVoiceChannel(channelId);
+        // Who Kazan holds as connected, read before LiveKit is asked, so a join recorded in between stays
+        List<ChatVoiceParticipant> recorded =
+                chatVoiceParticipantRepository.findByChannelIdOrderByJoinedAtAscUserIdAsc(channelId);
+        // Who LiveKit has connected; when LiveKit cannot be asked this throws and nothing is removed
+        List<LiveKitParticipant> connected = findConnectedParticipants(channel, roomName);
+        // Whoever is in the channel but can no longer read it: deactivated, out of the organization, or off a
+        // private channel's list
+        Set<String> lostReaders = selectLostReaders(channel, recorded, connected);
+        // A session LiveKit no longer has is a ghost whose leave was lost; a lost reader's session goes as well
+        List<String> staleSessions = selectStaleSessions(recorded, connected, lostReaders);
+        // The stale sessions go in one transaction, and the channel's readers see them gone
+        int removed = removeStaleSessions(channelId, staleSessions);
+        // Lost readers still in the room are disconnected; a failure throws, and the next round repeats it
+        disconnectLostReaders(roomName, connected, lostReaders);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_VOICE_RECONCILED,
+                channelId, recorded.size(), connected.size(), removed, lostReaders.size());
+    }
+
+    /**
+     * Removes the participants who cannot read the channel, with the same check as reading it.
+     *
+     * @return the users removed
+     */
+    private List<UUID> removeNonReaders(UUID organizationId, UUID channelId, List<ChatVoiceParticipant> participants) {
+        List<UUID> lostReaders = new ArrayList<>();
+        for (ChatVoiceParticipant participant : participants) {
+            if (!chatChannelQueryService.canRead(organizationId, participant.getUserId(), channelId)) {
+                chatVoiceParticipantRepository.deleteByChannelIdAndUserId(channelId, participant.getUserId());
+                lostReaders.add(participant.getUserId());
+            }
+        }
+        return lostReaders;
+    }
+
+    /**
+     * Asks for the users who lost access to be disconnected after the commit; nothing when nobody did.
+     */
+    private void publishDisconnects(UUID channelId, List<UUID> lostReaders) {
+        if (lostReaders.isEmpty()) {
+            return;
+        }
+        applicationEventPublisher.publishEvent(new ChatVoiceChangedEvent(channelId, List.copyOf(lostReaders), false));
+    }
+
+    /**
+     * The live voice channel with the given id; null when it is deleted or no voice channel.
+     */
+    private ChatChannel findLiveVoiceChannel(UUID channelId) {
+        ChatChannel channel = chatChannelRepository.findById(channelId).orElse(null);
+        if (channel == null || channel.getType() != ChatChannelType.VOICE) {
+            return null;
+        }
+        return channel;
+    }
+
+    /**
+     * Who LiveKit has connected to a live voice channel's room; nobody for a channel that is gone, so its
+     * remaining sessions count as ghosts.
+     */
+    private List<LiveKitParticipant> findConnectedParticipants(ChatChannel channel, String roomName) {
+        if (channel == null) {
+            return new ArrayList<>();
+        }
+        return liveKitRoomClient.listParticipants(roomName);
+    }
+
+    /**
+     * The identities, recorded or connected, that may not be in the channel, with the same check as reading
+     * it. An identity that is no user id is never a reader.
+     */
+    private Set<String> selectLostReaders(ChatChannel channel, List<ChatVoiceParticipant> recorded,
+                                          List<LiveKitParticipant> connected) {
+        Set<String> lostReaders = new HashSet<>();
+        if (channel == null) {
+            return lostReaders;
+        }
+        Set<String> identities = new HashSet<>();
+        for (ChatVoiceParticipant participant : recorded) {
+            identities.add(participant.getUserId().toString());
+        }
+        for (LiveKitParticipant participant : connected) {
+            if (participant.identity() != null) {
+                identities.add(participant.identity());
+            }
+        }
+        for (String identity : identities) {
+            UUID userId;
+            try {
+                userId = UUID.fromString(identity);
+            } catch (IllegalArgumentException exception) {
+                // rule-10-no-op -- reason: an identity that is no user id names no reader; it is disconnected
+                // like any other lost reader, with a warning.
+                lostReaders.add(identity);
+                continue;
+            }
+            if (!chatChannelQueryService.canRead(channel.getOrganizationId(), userId, channel.getId())) {
+                lostReaders.add(identity);
+            }
+        }
+        return lostReaders;
+    }
+
+    /**
+     * The recorded sessions LiveKit does not list as connected, and those of users who lost access.
+     */
+    private List<String> selectStaleSessions(List<ChatVoiceParticipant> recorded,
+                                             List<LiveKitParticipant> connected, Set<String> lostReaders) {
+        Set<String> connectedSessions = new HashSet<>();
+        for (LiveKitParticipant participant : connected) {
+            connectedSessions.add(participant.sid());
+        }
+        List<String> staleSessions = new ArrayList<>();
+        for (ChatVoiceParticipant participant : recorded) {
+            if (!connectedSessions.contains(participant.getParticipantSid())
+                    || lostReaders.contains(participant.getUserId().toString())) {
+                staleSessions.add(participant.getParticipantSid());
+            }
+        }
+        return staleSessions;
+    }
+
+    /**
+     * Removes the stale sessions of a channel in one transaction; nothing when there are none.
+     */
+    private int removeStaleSessions(UUID channelId, List<String> staleSessions) {
+        if (staleSessions.isEmpty()) {
+            return 0;
+        }
+        Integer removed = transactionTemplate.execute((TransactionStatus status) -> {
+            int count = 0;
+            for (String participantSid : staleSessions) {
+                count = count + chatVoiceParticipantRepository.deleteByChannelIdAndParticipantSid(channelId,
+                        participantSid);
+            }
+            if (count > 0) {
+                applicationEventPublisher.publishEvent(new ChatVoiceChangedEvent(channelId, List.of(), false));
+            }
+            return count;
+        });
+        return removed.intValue();
+    }
+
+    /**
+     * Disconnects from the room every connected identity that may not be in the channel, outside any
+     * transaction.
+     */
+    private void disconnectLostReaders(String roomName, List<LiveKitParticipant> connected, Set<String> lostReaders) {
+        for (LiveKitParticipant participant : connected) {
+            if (lostReaders.contains(participant.identity())) {
+                loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_VOICE_ACCESS_LOST,
+                        participant.identity(), roomName);
+                liveKitRoomClient.removeParticipant(roomName, participant.identity());
+            }
+        }
+    }
+
     /**
      * Hands each event about who is connected to the step that records it. An event without its room or
      * participant tells nothing about a channel and is ignored, as is every other kind of event.
@@ -248,7 +446,7 @@ public class ChatVoiceServiceImpl implements ChatVoiceService {
         transactionTemplate.executeWithoutResult((TransactionStatus status) -> {
             chatVoiceParticipantRepository.upsertParticipant(channel.getId(), channel.getOrganizationId(),
                     readerId, participantSid, joinedAt);
-            applicationEventPublisher.publishEvent(new ChatVoiceChangedEvent(channel.getId()));
+            applicationEventPublisher.publishEvent(new ChatVoiceChangedEvent(channel.getId(), List.of(), false));
         });
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_VOICE_JOIN_RECORDED,
                 channel.getId(), readerId, participantSid);
@@ -276,7 +474,7 @@ public class ChatVoiceServiceImpl implements ChatVoiceService {
         Integer removed = transactionTemplate.execute((TransactionStatus status) -> {
             int count = chatVoiceParticipantRepository.deleteByChannelIdAndParticipantSid(channelId, participantSid);
             if (count > 0) {
-                applicationEventPublisher.publishEvent(new ChatVoiceChangedEvent(channelId));
+                applicationEventPublisher.publishEvent(new ChatVoiceChangedEvent(channelId, List.of(), false));
             }
             return count;
         });
@@ -293,7 +491,7 @@ public class ChatVoiceServiceImpl implements ChatVoiceService {
         Integer removed = transactionTemplate.execute((TransactionStatus status) -> {
             int count = chatVoiceParticipantRepository.deleteAllByChannelId(channelId);
             if (count > 0) {
-                applicationEventPublisher.publishEvent(new ChatVoiceChangedEvent(channelId));
+                applicationEventPublisher.publishEvent(new ChatVoiceChangedEvent(channelId, List.of(), false));
             }
             return count;
         });

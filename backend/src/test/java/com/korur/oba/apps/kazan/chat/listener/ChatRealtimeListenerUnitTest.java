@@ -1004,7 +1004,7 @@ class ChatRealtimeListenerUnitTest {
             voiceChannelIs(ChatChannelVisibility.PUBLIC);
 
             // Act
-            listener.onVoiceChanged(new ChatVoiceChangedEvent(channelId));
+            listener.onVoiceChanged(new ChatVoiceChangedEvent(channelId, List.of(), false));
 
             // Assert: the organization topic gets the ids and join times, no user queue gets anything.
             verify(realtimeSignalBus).publishToTopic(chatTopic, new ChatVoiceStateSignal(
@@ -1020,7 +1020,7 @@ class ChatRealtimeListenerUnitTest {
             when(chatChannelMemberRepository.findUserIdsByChannelId(channelId)).thenReturn(List.of(readerId));
 
             // Act
-            listener.onVoiceChanged(new ChatVoiceChangedEvent(channelId));
+            listener.onVoiceChanged(new ChatVoiceChangedEvent(channelId, List.of(), false));
 
             // Assert: the member's queue gets the list; no topic and no owner or admin gets it.
             verify(realtimeSignalBus).publishToUser(eq(readerId), eq(organizationId), eq(ChatConstant.CHAT_USER_QUEUE),
@@ -1035,7 +1035,7 @@ class ChatRealtimeListenerUnitTest {
             when(chatChannelRepository.findById(channelId)).thenReturn(Optional.empty());
 
             // Act
-            listener.onVoiceChanged(new ChatVoiceChangedEvent(channelId));
+            listener.onVoiceChanged(new ChatVoiceChangedEvent(channelId, List.of(), true));
 
             // Assert
             verifyNoInteractions(realtimeSignalBus, chatVoiceQueryService);
@@ -1047,7 +1047,7 @@ class ChatRealtimeListenerUnitTest {
             when(chatChannelRepository.findById(channelId)).thenThrow(new IllegalStateException("database down"));
 
             // Act and Assert: the failure stays inside the listener.
-            assertThatCode(() -> listener.onVoiceChanged(new ChatVoiceChangedEvent(channelId)))
+            assertThatCode(() -> listener.onVoiceChanged(new ChatVoiceChangedEvent(channelId, List.of(), false)))
                     .doesNotThrowAnyException();
             verifyNoInteractions(realtimeSignalBus);
         }

@@ -29,7 +29,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import static com.korur.oba.connect.livekit.constant.client.LiveKitRoomClientLogConstant.*;
 
 /**
- * Calls LiveKit's RoomService inside the cluster: lists a room's participants and disconnects one.
+ * Calls LiveKit's RoomService inside the cluster: lists a room's participants, disconnects one, and closes a
+ * room.
  * It knows nothing of channels or organizations.
  *
  * Each call carries its own short-lived token limited to the one room. A room LiveKit does not know is no
@@ -91,6 +92,18 @@ public class LiveKitRoomClient {
         callRoomService(LiveKitConstant.METHOD_REMOVE_PARTICIPANT, room,
                 new LiveKitApiRoomParticipantRequest(room, identity), Void.class);
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, PARTICIPANT_REMOVED, identity, room);
+    }
+
+    /**
+     * Closes a room, which disconnects everyone in it. A room that is gone already is no failure.
+     *
+     * @param room the room's name
+     */
+    public void deleteRoom(String room) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, DELETING_ROOM, room);
+        // Ask LiveKit to close it; a room it does not know is closed already.
+        callRoomService(LiveKitConstant.METHOD_DELETE_ROOM, room, new LiveKitApiRoomRequest(room), Void.class);
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ROOM_DELETED, room);
     }
 
     private <T> T callRoomService(String method, String room, Object request, Class<T> responseType) {
