@@ -82,6 +82,35 @@ class ChatVoiceTokenIT extends AbstractTenantIT {
                 .andExpect(jsonPath("$.error.code").value("KAZ_NOT_015"));
     }
 
+    @Test
+    @DisplayName("A member of another organization is refused with the first organization's header")
+    void issueToken_memberOfAnotherOrganizationWithForeignHeader_answers403() throws Exception {
+        // Arrange
+        String channelId = createChannel("{\"name\":\"Lounge\",\"visibility\":\"PUBLIC\","
+                + "\"purpose\":\"GENERAL\",\"type\":\"VOICE\"}");
+        Tenant other = newTenant();
+        RequestPostProcessor outsider = jwtOf(other.member().getUser());
+
+        // Act and Assert
+        mockMvc.perform(in(tenant, post(tokenPath(channelId)), outsider, null))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("A voice channel of another organization is not found with the caller's own header")
+    void issueToken_forChannelOfAnotherOrganization_answers404() throws Exception {
+        // Arrange
+        String channelId = createChannel("{\"name\":\"Lounge\",\"visibility\":\"PUBLIC\","
+                + "\"purpose\":\"GENERAL\",\"type\":\"VOICE\"}");
+        Tenant other = newTenant();
+        RequestPostProcessor outsider = jwtOf(other.member().getUser());
+
+        // Act and Assert
+        mockMvc.perform(in(other, post(tokenPath(channelId)), outsider, null))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("KAZ_NOT_015"));
+    }
+
     private String createChannel(String body) throws Exception {
         return read(mockMvc.perform(in(tenant, post("/kazan/chat/channels"), admin, body))
                 .andExpect(status().isCreated())
