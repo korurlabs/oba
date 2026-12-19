@@ -116,7 +116,7 @@ describe("page tree", () => {
     expect(pageIdFromPathname("/pages/abc/history")).toBe("abc");
   });
 
-  test("gives no page id for the new-page screen, a section or the overview", () => {
+  test("gives no page id for the new-page screen, a section or the home page", () => {
     expect(pageIdFromPathname("/pages/new")).toBeNull();
     expect(pageIdFromPathname("/sections/policies")).toBeNull();
     expect(pageIdFromPathname("/")).toBeNull();

@@ -197,7 +197,6 @@ public final class OutreachConstant {
     public static final String MAIL_SENDER_REQUIRED_MESSAGE = "Mail sender is required";
     public static final String ONE_MAIL_SOURCE_MESSAGE = "Give either a mail template or a mail, not both and not neither";
     public static final String TYPE_REQUIRED_MESSAGE = "Type is required";
-    public static final String PURPOSE_REQUIRED_MESSAGE = "Purpose is required";
     public static final String MAIL_TEMPLATE_NOT_FOR_TYPE_MESSAGE = "Only a mail outreach takes a mail template";
     public static final String MAIL_NOT_FOR_TYPE_MESSAGE = "Only a mail outreach takes a mail";
     public static final String DOCUMENT_TEMPLATES_NOT_FOR_TYPE_MESSAGE = "Only a mail outreach takes document templates";

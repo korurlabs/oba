@@ -1,9 +1,7 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { AuthError } from "@oba/shared/libs/auth/types";
 import { accountOnboardingUrl, appUrl } from "@oba/shared/constants/apps";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { renderToStaticMarkup } from "react-dom/server";
-import { OVERVIEW_RECENT_LIMIT } from "@/features/recent/lib/recent-limits";
+import type { PageListItem } from "@/features/pages/schemas";
 
 // The root page is the home page and the sign-in gateway: it turns the
 // session and the `callbackUrl` the proxy preserved into a redirect. Each
@@ -27,19 +25,16 @@ class Redirected extends Error {
 
 let session: SessionState;
 let signOutCalls: unknown[];
-let prefetched: number;
-let prefetchedTrees: string[];
-let prefetchedRecent: unknown[][];
+let tree: PageListItem[];
+let treeRequests: number;
 
 // Copies, not the namespaces: mock.module rewrites a loaded module in place, so the
 // afterAll restore would otherwise put the mocks back for the files that run later.
 const actualAuth = { ...(await import("@oba/shared/libs/auth")) };
 const actualNavigation = { ...(await import("next/navigation")) };
 const actualI18nNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
-const actualPrefetch = { ...(await import("@oba/shared/features/users/api/prefetch-me")) };
 const actualServerIntl = { ...(await import("next-intl/server")) };
-const actualShell = { ...(await import("@/components/layout/kalkan-app-shell")) };
-const actualPagePrefetch = { ...(await import("@/features/pages/lib/prefetch")) };
+const actualPagesApi = { ...(await import("@/features/pages/api")) };
 
 mock.module("@oba/shared/libs/auth", () => ({
   ...actualAuth,
@@ -60,34 +55,15 @@ mock.module("@oba/shared/libs/i18n/navigation", () => ({
     throw new Redirected("localized", target);
   },
 }));
-mock.module("@oba/shared/features/users/api/prefetch-me", () => ({
-  ...actualPrefetch,
-  prefetchMe: async () => {
-    prefetched += 1;
-  },
-}));
 mock.module("next-intl/server", () => ({
   ...actualServerIntl,
   getTranslations: async () => (key: string) => key,
 }));
-mock.module("@/components/layout/kalkan-app-shell", () => ({
-  ...actualShell,
-  KalkanAppShell: ({ organizationId }: { organizationId: string | null }) => (
-    <main>kalkan-shell:{organizationId ?? "none"}</main>
-  ),
-}));
-mock.module("@/features/pages/lib/prefetch", () => ({
-  ...actualPagePrefetch,
-  prefetchPageTree: async (_queryClient: unknown, organizationId: string) => {
-    prefetchedTrees.push(organizationId);
-  },
-  prefetchRecentPages: async (
-    _queryClient: unknown,
-    organizationId: string,
-    limit: number,
-    uiLocale: string
-  ) => {
-    prefetchedRecent.push([organizationId, limit, uiLocale]);
+mock.module("@/features/pages/api", () => ({
+  ...actualPagesApi,
+  listPages: async () => {
+    treeRequests += 1;
+    return { success: true, data: tree };
   },
 }));
 
@@ -95,10 +71,8 @@ afterAll(() => {
   mock.module("@oba/shared/libs/auth", () => actualAuth);
   mock.module("next/navigation", () => actualNavigation);
   mock.module("@oba/shared/libs/i18n/navigation", () => actualI18nNavigation);
-  mock.module("@oba/shared/features/users/api/prefetch-me", () => actualPrefetch);
   mock.module("next-intl/server", () => actualServerIntl);
-  mock.module("@/components/layout/kalkan-app-shell", () => actualShell);
-  mock.module("@/features/pages/lib/prefetch", () => actualPagePrefetch);
+  mock.module("@/features/pages/api", () => actualPagesApi);
 });
 
 const { default: RootPage } = await import("./page");
@@ -116,13 +90,18 @@ async function visit(searchParams: { error?: string; callbackUrl?: string } = {}
   });
 }
 
-/** The page renders a HydrationBoundary, which needs a query client above it. */
-function markupOf(page: unknown): string {
-  return renderToStaticMarkup(
-    <QueryClientProvider client={new QueryClient()}>
-      {page as React.ReactElement}
-    </QueryClientProvider>
-  );
+function space(id: string, slug: string, position: number): PageListItem {
+  return {
+    id,
+    parentId: null,
+    rootId: null,
+    slug,
+    path: id,
+    position,
+    compliance: false,
+    titles: { EN: slug },
+    level: "VIEW",
+  };
 }
 
 async function redirectOf(
@@ -140,9 +119,8 @@ async function redirectOf(
 beforeEach(() => {
   session = ACTIVE;
   signOutCalls = [];
-  prefetched = 0;
-  prefetchedTrees = [];
-  prefetchedRecent = [];
+  tree = [];
+  treeRequests = 0;
 });
 
 describe("root page redirects", () => {
@@ -238,7 +216,7 @@ describe("root page redirects", () => {
 
     expect(redirected.kind).toBe("localized");
     expect(redirected.target).toEqual({ href: { pathname: "/", query: {} }, locale: "en" });
-    expect(prefetched).toBe(0);
+    expect(treeRequests).toBe(0);
   });
 
   test("sends an active user with a failed sign-in's error to the safe callbackUrl", async () => {
@@ -248,31 +226,48 @@ describe("root page redirects", () => {
     expect(redirected.target).toBe("/isms/A.5.1");
   });
 
-  test("ignores an unsafe callbackUrl for an active user and shows the home page", async () => {
-    const page = await visit({ callbackUrl: "https://evil.example/" });
+  test("ignores an unsafe callbackUrl for an active user and routes on from the home page", async () => {
+    const redirected = await redirectOf({ callbackUrl: "https://evil.example/" });
 
-    expect(markupOf(page)).toContain("kalkan-shell");
+    expect(redirected.kind).toBe("localized");
+    expect(redirected.target).toEqual({ href: "/recent", locale: "en" });
   });
 });
 
-describe("root page content", () => {
-  test("shows the shell to an active user with the session's organization and prefetches the current user, the page tree and the recent changes", async () => {
-    const page = await visit();
+describe("root page landing", () => {
+  test("sends an active user to the first space in sidebar order", async () => {
+    tree = [
+      space("00000000-0000-4000-8000-000000000002", "handbook", 2),
+      {
+        ...space("00000000-0000-4000-8000-000000000003", "child", 0),
+        parentId: "00000000-0000-4000-8000-000000000002",
+        rootId: "00000000-0000-4000-8000-000000000002",
+      },
+      space("00000000-0000-4000-8000-000000000001", "isms", 1),
+    ];
 
-    expect(markupOf(page)).toContain("kalkan-shell:org-1");
-    expect(prefetched).toBe(1);
-    expect(prefetchedTrees).toEqual(["org-1"]);
-    expect(prefetchedRecent).toEqual([["org-1", OVERVIEW_RECENT_LIMIT, "en"]]);
+    const redirected = await redirectOf();
+
+    expect(redirected.kind).toBe("localized");
+    expect(redirected.target).toEqual({ href: "/isms", locale: "en" });
+    expect(treeRequests).toBe(1);
   });
 
-  test("hands the shell no organization when the session has none", async () => {
+  test("sends an active user who sees no space to the Recent page", async () => {
+    const redirected = await redirectOf();
+
+    expect(redirected.kind).toBe("localized");
+    expect(redirected.target).toEqual({ href: "/recent", locale: "en" });
+    expect(treeRequests).toBe(1);
+  });
+
+  test("sends an active user without an organization to the Recent page without reading the tree", async () => {
     session = { ...ACTIVE, user: { id: "u1", defaultOrganizationId: null } };
 
-    const page = await visit();
+    const redirected = await redirectOf();
 
-    expect(markupOf(page)).toContain("kalkan-shell:none");
-    expect(prefetchedTrees).toEqual([]);
-    expect(prefetchedRecent).toEqual([]);
+    expect(redirected.target).toEqual({ href: "/recent", locale: "en" });
+    expect(treeRequests).toBe(0);
   });
 
   test("signs a deleted user out and renders nothing", async () => {
@@ -282,6 +277,6 @@ describe("root page content", () => {
 
     expect(page).toBeNull();
     expect(signOutCalls).toEqual([{ redirectTo: "/" }]);
-    expect(prefetched).toBe(0);
+    expect(treeRequests).toBe(0);
   });
 });

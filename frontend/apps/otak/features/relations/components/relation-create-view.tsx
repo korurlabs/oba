@@ -12,8 +12,8 @@ import { applyRelationFieldErrors, RelationForm } from "./relation-form";
 
 /**
  * The new-relation page. The type starts as Lead, the relation most often
- * added, unless the link names one (`?type=`, as the battlefield's does); a
- * saved relation opens on its own page.
+ * added, unless the link names one (`?type=`); a saved relation opens on its
+ * own page.
  */
 export function RelationCreateView() {
   const t = useTranslations("relations");

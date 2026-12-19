@@ -13,9 +13,6 @@ export const RELATION_KEYS = {
     [...RELATION_KEYS.lists(organizationId), params] as const,
   detail: (organizationId: string, relationId: string) =>
     [...RELATION_KEYS.all(organizationId), "detail", relationId] as const,
-  /** The battlefield: every lead and customer of the organization, every stage. */
-  battlefield: (organizationId: string) =>
-    [...RELATION_KEYS.all(organizationId), "battlefield"] as const,
   /** Every relation's attachment list, to refresh after a file of a mail changes. */
   attachmentLists: (organizationId: string) =>
     [...RELATION_KEYS.all(organizationId), "attachments"] as const,
@@ -25,10 +22,4 @@ export const RELATION_KEYS = {
   /** The members the owner select offers, with their Otak access. */
   ownerCandidates: (organizationId: string) =>
     [...RELATION_KEYS.all(organizationId), "ownerCandidates"] as const,
-  /**
-   * The mutation key of the battlefield's stage changes, so a settling move can
-   * tell whether another one is still on its way.
-   */
-  stageChanges: (organizationId: string) =>
-    [...RELATION_KEYS.all(organizationId), "stageChange"] as const,
 };
