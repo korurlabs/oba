@@ -7,7 +7,8 @@
  * imports one or the other, never both; Kazan and Kalkan keep theirs.
  *
  * Colours, radii and shadows come from the Korur brand, as used by Kalkan,
- * so every adopting app reads as part of the same product family. The design deliberately has no dark mode.
+ * so every adopting app reads as part of the same product family. Dark mode
+ * follows the `.dark` class on <html>; its tokens close this file.
  *
  * Text is set in Alexandria through `--font-alexandria`: the app loads the
  * font with `next/font/google` under that variable on its root layout.
@@ -573,4 +574,144 @@
   box-shadow: none;
   outline: 2px solid #2f8fe9;
   outline-offset: -2px;
+}
+
+/*
+ * Dark mode: the `.dark` class the theme provider sets on <html> from the
+ * user's theme preference swaps the light tokens above for a deep navy page
+ * with the same Korur blue. Unlayered, like the light tokens they replace.
+ */
+:root.dark {
+  --background: #0b1622;
+  --foreground: #dbe8f5;
+  --card: #0f1d2b;
+  --card-foreground: #dbe8f5;
+  --popover: #0f1d2b;
+  --popover-foreground: #dbe8f5;
+  --primary: #4aa3ff;
+  --primary-foreground: #0b1622;
+  --primary-light: #16273a;
+  --primary-medium: #274158;
+  --secondary: #16273a;
+  --secondary-foreground: #dbe8f5;
+  --muted: #132232;
+  --muted-foreground: #8ea8c0;
+  --accent: #16273a;
+  --accent-foreground: #e6f0fa;
+  --border: #22384f;
+  --input: #2a4560;
+  --ring: #4aa3ff;
+  --destructive: #f05252;
+  --destructive-foreground: #ffffff;
+
+  --korur-blue-deep: #beddff;
+  --korur-blue-light: #16273a;
+  --korur-blue-accent: #132a40;
+  --color-korur-blue-strong: #7abeff;
+  --color-korur-blue-medium: #274158;
+
+  --success-light: rgb(34 168 75 / 0.16);
+  --error-light: rgb(235 51 51 / 0.16);
+  --warning-text: #fcd435;
+  --warning-light: rgb(252 212 53 / 0.14);
+  --info-light: rgb(74 163 255 / 0.16);
+
+  --sidebar: #0d1a27;
+  --sidebar-foreground: #dbe8f5;
+  --sidebar-primary: #4aa3ff;
+  --sidebar-primary-foreground: #0b1622;
+  --sidebar-accent: #16273a;
+  --sidebar-accent-foreground: #e6f0fa;
+  --sidebar-border: #22384f;
+  --sidebar-ring: #4aa3ff;
+}
+
+@layer base {
+  .dark body {
+    background: linear-gradient(180deg, #0b1622 0%, #0e2032 100%);
+    background-attachment: fixed;
+  }
+
+  /* The light scrollbar thumbs glare on a dark page, so dark mode takes the
+     thumb from the border tokens. */
+  .dark ::-webkit-scrollbar-thumb {
+    background-color: var(--border);
+  }
+  .dark ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--input);
+  }
+}
+
+/*
+ * The menu panel in dark mode, set on the same data attributes as the light
+ * panel above: a night sky over the same faint grid.
+ */
+.dark [data-slot="sidebar"] {
+  --sidebar: #0f2133;
+  --sidebar-foreground: #dbe8f5;
+  --sidebar-accent: rgb(74 163 255 / 0.16);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgb(74 163 255 / 0.3);
+  --sidebar-ring: #4aa3ff;
+  --muted-foreground: #9db7cf;
+  --background: #0f2133;
+  --ring: #4aa3ff;
+  --sky-azure: #4aa3ff;
+  --sky-azure-deep: #8cc6ff;
+  --sky-hover-glow: rgb(74 163 255 / 0.35);
+}
+
+.dark [data-slot="sidebar"][data-variant="floating"] [data-slot="sidebar-inner"] {
+  border-color: rgb(74 163 255 / 0.3);
+  background:
+    linear-gradient(rgb(74 163 255 / 0.06) 1px, transparent 1px) 0 0 / 16px 16px,
+    linear-gradient(90deg, rgb(74 163 255 / 0.06) 1px, transparent 1px) 0 0 / 16px 16px,
+    radial-gradient(120% 45% at 0% 0%, rgb(74 163 255 / 0.12), transparent 70%),
+    linear-gradient(
+      180deg,
+      rgb(20 48 76 / 0.92) 0%,
+      rgb(14 33 52 / 0.92) 55%,
+      rgb(11 22 34 / 0.94) 100%
+    );
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.06),
+    0 0 26px -10px rgb(74 163 255 / 0.35),
+    0 18px 36px -18px rgb(0 0 0 / 0.6);
+}
+
+.dark [data-slot="sidebar"][data-mobile="true"] {
+  background: linear-gradient(180deg, #14304c 0%, #0e2134 55%, #0b1622 100%);
+}
+
+.dark [data-slot="sidebar"] [data-slot="sidebar-menu-button"]:hover,
+.dark [data-slot="sidebar"] [data-slot="sidebar-menu-button"][data-active="true"] {
+  background: rgb(74 163 255 / 0.14);
+  color: #ffffff;
+}
+
+/* The glass panel in dark mode: night glass with the same azure halo, and rows that light up in azure instead of white. */
+.dark .sky-glass-panel {
+  border-color: rgb(74 163 255 / 0.3);
+  background:
+    radial-gradient(120% 60% at 0% 0%, rgb(74 163 255 / 0.12), transparent 65%),
+    linear-gradient(180deg, rgb(20 48 76 / 0.95) 0%, rgb(15 29 43 / 0.95) 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.06),
+    0 0 26px -10px rgb(74 163 255 / 0.35),
+    0 22px 44px -22px rgb(0 0 0 / 0.6);
+}
+
+.dark .sky-glass-divider {
+  border-color: rgb(74 163 255 / 0.2);
+}
+
+.dark .sky-glass-item:hover,
+.dark .sky-glass-item:has(input:checked) {
+  background-color: rgb(74 163 255 / 0.14);
+  color: #ffffff;
+}
+
+.dark .sky-glass-item[aria-selected="true"] {
+  background: linear-gradient(90deg, rgb(74 163 255 / 0.22), rgb(74 163 255 / 0.06));
+  color: #ffffff;
 }

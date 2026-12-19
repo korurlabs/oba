@@ -60,6 +60,7 @@
   "common": {
     "profile": "Profiel",
     "darkMode": "Donkere modus",
+    "themeSaveError": "Je thema kon niet worden opgeslagen",
     "soon": "Binnenkort",
     "logOut": "Uitloggen"
   },

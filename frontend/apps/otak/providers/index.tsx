@@ -25,8 +25,8 @@ export function Providers({
     <RuntimeConfigProvider config={runtimeConfig}>
       <NextIntlClientProvider locale={locale}>
         <QueryParamsProvider>
-          {/* The sky design has no dark mode, so a stored dark preference is not applied. */}
-          <ThemeProvider forcedTheme="light">
+          {/* The theme follows the user's Oba-wide preference, light, dark or the system's. */}
+          <ThemeProvider>
             <SessionProvider>
               <QueryClientProvider>
                 <OrganizationSyncProvider>

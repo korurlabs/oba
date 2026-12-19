@@ -4,9 +4,9 @@ import { useCallback } from "react";
 import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
-import { useUpdateUserPreferences } from "@oba/shared/features/users/hooks/use-update-user-preferences";
+import { useUpdateUserPreferences } from "./use-update-user-preferences";
 
-/** The state of the account menu's Dark mode switch, as `ProfileDropdown` takes it. */
+/** The state of the account menu's Dark mode switch, as `ProfileDropdown` takes it in every app. */
 export interface DarkMode {
   isDark: boolean;
   /** Settles once the theme is saved and applied, or the failure is shown. */
@@ -20,6 +20,8 @@ export interface DarkMode {
  * preferences the server holds so the others are kept) and applied once the save went
  * through, as the account app's theme setting does; a failed save keeps the
  * current theme and says so. A choice made while one is saving is ignored.
+ * The error text is `common.themeSaveError`: the shared messages carry it, and
+ * an app whose own `common` replaces the shared one (Kazan) repeats it.
  */
 export function useDarkMode(): DarkMode {
   const t = useTranslations("common");

@@ -15,10 +15,9 @@
 @source "../../../packages/ui/src/components/**/*.{ts,tsx}";
 
 /*
- * The sky design has no dark mode and Account always renders light (see
- * `providers/index.tsx`). The shared components carry `dark:` classes; tied to
- * the theme class, which is never set here, they stay off even when the
- * system prefers dark.
+ * Dark mode follows the `.dark` class the theme provider sets on <html> from
+ * the user's theme preference, not the system setting alone, so the `dark:`
+ * classes of this app and the shared components are tied to that class.
  */
 @custom-variant dark (&:is(.dark *));
 

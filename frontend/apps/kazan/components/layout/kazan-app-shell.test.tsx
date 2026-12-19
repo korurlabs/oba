@@ -24,7 +24,7 @@ const actualSwitcher = { ...(await import("@oba/shared/components/app-header/app
 const actualProfile = { ...(await import("@oba/shared/components/app-header/profile-dropdown")) };
 const actualLanguage = { ...(await import("@oba/shared/components/language-switcher")) };
 const actualMenu = { ...(await import("./kazan-menu")) };
-const actualDarkMode = { ...(await import("@/hooks/use-dark-mode")) };
+const actualDarkMode = { ...(await import("@oba/shared/features/users/hooks/use-dark-mode")) };
 const actualGate = { ...(await import("./app-access-gate")) };
 const actualSync = { ...(await import("./account-session-sync")) };
 const actualTitle = { ...(await import("./chat-unread-title")) };
@@ -88,7 +88,7 @@ mock.module("@oba/shared/components/language-switcher", () => ({
   LanguageSwitcherSubMenu: () => <div data-language="" />,
 }));
 mock.module("./kazan-menu", () => ({ ...actualMenu, KazanMenu: () => <div data-menu="" /> }));
-mock.module("@/hooks/use-dark-mode", () => ({
+mock.module("@oba/shared/features/users/hooks/use-dark-mode", () => ({
   ...actualDarkMode,
   useDarkMode: () => ({ isDark: true, onChange: async () => undefined }),
 }));
@@ -125,7 +125,7 @@ afterAll(() => {
   mock.module("@oba/shared/components/app-header/profile-dropdown", () => actualProfile);
   mock.module("@oba/shared/components/language-switcher", () => actualLanguage);
   mock.module("./kazan-menu", () => actualMenu);
-  mock.module("@/hooks/use-dark-mode", () => actualDarkMode);
+  mock.module("@oba/shared/features/users/hooks/use-dark-mode", () => actualDarkMode);
   mock.module("./app-access-gate", () => actualGate);
   mock.module("./account-session-sync", () => actualSync);
   mock.module("./chat-unread-title", () => actualTitle);

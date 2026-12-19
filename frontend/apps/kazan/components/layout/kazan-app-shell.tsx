@@ -15,7 +15,7 @@ import { ChatDirectBubble } from "@/features/chat/components/direct/chat-direct-
 import { ChatDirectToolbarButton } from "@/features/chat/components/direct/chat-direct-toolbar-button";
 import { IncidentAlertWatcher } from "@/features/incidents/components/incident-alert-watcher";
 import { SUPPORTED_LOCALES } from "@/lib/i18n/supported-locales";
-import { useDarkMode } from "@/hooks/use-dark-mode";
+import { useDarkMode } from "@oba/shared/features/users/hooks/use-dark-mode";
 import { AccountSessionSync } from "./account-session-sync";
 import { AppAccessGate } from "./app-access-gate";
 import { ChatUnreadTitle } from "./chat-unread-title";

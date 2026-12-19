@@ -25,10 +25,8 @@ export function Providers({
     <RuntimeConfigProvider config={runtimeConfig}>
       <NextIntlClientProvider locale={locale}>
         <QueryParamsProvider>
-          {/* The sky design has no dark mode, so Account always renders light. The
-              theme a user picks in Settings is still stored and applied by the
-              Oba apps that have a dark mode. */}
-          <ThemeProvider forcedTheme="light">
+          {/* The theme follows the user's Oba-wide preference, light, dark or the system's. */}
+          <ThemeProvider>
             <SessionProvider>
               <QueryClientProvider>
                 <OrganizationSyncProvider>

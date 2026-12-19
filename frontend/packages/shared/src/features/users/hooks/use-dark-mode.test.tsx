@@ -2,8 +2,9 @@ import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
-import en from "@/locales/en.json";
-import { USERS_KEYS } from "@oba/shared/features/users/hooks/use-get-me";
+import en from "../../../locales/en.json";
+import { Locale } from "../../../types";
+import { USERS_KEYS } from "./use-get-me";
 
 // The save goes through a stand-in for `PUT /users/me`, the theme provider
 // and the toast are recorded; the hook, the query cache and the messages are
@@ -17,13 +18,13 @@ let applied: string[];
 let toasts: string[];
 
 const actualUpdatePreferences = {
-  ...(await import("@oba/shared/features/users/hooks/use-update-user-preferences")),
+  ...(await import("./use-update-user-preferences")),
 };
 const actualThemes = { ...(await import("next-themes")) };
 const actualSonner = { ...(await import("sonner")) };
 
 // The update is applied to the preferences the test says the server holds.
-mock.module("@oba/shared/features/users/hooks/use-update-user-preferences", () => ({
+mock.module("./use-update-user-preferences", () => ({
   ...actualUpdatePreferences,
   useUpdateUserPreferences: () => ({
     isPending: pending,
@@ -42,10 +43,7 @@ mock.module("sonner", () => ({
   toast: { ...actualSonner.toast, error: (message: string) => toasts.push(message) },
 }));
 afterAll(() => {
-  mock.module(
-    "@oba/shared/features/users/hooks/use-update-user-preferences",
-    () => actualUpdatePreferences,
-  );
+  mock.module("./use-update-user-preferences", () => actualUpdatePreferences);
   mock.module("next-themes", () => actualThemes);
   mock.module("sonner", () => actualSonner);
 });
@@ -64,7 +62,7 @@ function darkModeWith(userPreferences: Record<string, unknown>) {
   }
   renderToStaticMarkup(
     <QueryClientProvider client={queryClient}>
-      <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+      <NextIntlClientProvider locale={Locale.EN} messages={en} timeZone="UTC">
         <Probe />
       </NextIntlClientProvider>
     </QueryClientProvider>

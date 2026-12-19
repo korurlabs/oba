@@ -16,6 +16,7 @@ const actualSelector = {
   ...(await import("@oba/shared/components/app-header/organization-selector")),
 };
 const actualProfile = { ...(await import("@oba/shared/components/app-header/profile-dropdown")) };
+const actualDarkMode = { ...(await import("@oba/shared/features/users/hooks/use-dark-mode")) };
 const actualLanguage = { ...(await import("@oba/shared/components/language-switcher")) };
 const actualSync = { ...(await import("./account-session-sync")) };
 
@@ -38,7 +39,13 @@ mock.module("@oba/shared/components/app-header/organization-selector", () => ({
 }));
 mock.module("@oba/shared/components/app-header/profile-dropdown", () => ({
   ...actualProfile,
-  ProfileDropdown: () => null,
+  ProfileDropdown: ({ darkMode }: { darkMode?: { isDark: boolean } }) => (
+    <div data-profile="" data-dark-mode={darkMode ? String(darkMode.isDark) : undefined} />
+  ),
+}));
+mock.module("@oba/shared/features/users/hooks/use-dark-mode", () => ({
+  ...actualDarkMode,
+  useDarkMode: () => ({ isDark: true, onChange: async () => undefined }),
 }));
 mock.module("@oba/shared/components/language-switcher", () => ({
   ...actualLanguage,
@@ -51,6 +58,7 @@ afterAll(() => {
   mock.module("@oba/shared/components/app-header/app-switcher", () => actualSwitcher);
   mock.module("@oba/shared/components/app-header/organization-selector", () => actualSelector);
   mock.module("@oba/shared/components/app-header/profile-dropdown", () => actualProfile);
+  mock.module("@oba/shared/features/users/hooks/use-dark-mode", () => actualDarkMode);
   mock.module("@oba/shared/components/language-switcher", () => actualLanguage);
   mock.module("./account-session-sync", () => actualSync);
 });
@@ -94,6 +102,10 @@ describe("AccountShell menu", () => {
     );
     expect(hrefs.every((position) => position > -1)).toBe(true);
     expect([...hrefs].sort((a, b) => a - b)).toEqual(hrefs);
+  });
+
+  test("gives the profile menu a working Dark mode switch with the theme in use", () => {
+    expect(render()).toContain('data-dark-mode="true"');
   });
 
   test("keeps Settings in the footer", () => {
