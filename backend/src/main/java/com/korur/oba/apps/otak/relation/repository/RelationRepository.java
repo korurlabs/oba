@@ -20,6 +20,7 @@ import com.korur.oba.apps.otak.relation.dto.projection.RelationMailProjection;
 import com.korur.oba.apps.otak.relation.dto.projection.RelationMainContactProjection;
 import com.korur.oba.apps.otak.relation.dto.projection.RelationNameProjection;
 import com.korur.oba.apps.otak.relation.entity.Relation;
+import com.korur.oba.apps.otak.relation.enums.RelationType;
 
 /**
  * Repository interface for {@link Relation} entity database operations.
@@ -38,14 +39,25 @@ public interface RelationRepository extends JpaRepository<Relation, UUID>, JpaSp
     Optional<Relation> findByIdAndOrganizationId(UUID id, UUID organizationId);
 
     /**
+     * Tells whether the organization has a relation with the id and the type, so a module that links
+     * to a supplier checks the link inside the tenant in one query.
+     *
+     * @param id             the relation identifier
+     * @param organizationId the organization that owns the relation
+     * @param type           the type the relation must have
+     * @return true when the organization has a relation with the id and the type
+     */
+    boolean existsByIdAndOrganizationIdAndType(UUID id, UUID organizationId, RelationType type);
+
+    /**
      * Reads the main person and the main business contact of each given relation in one
      * statement, so a list page shows its Contact, Contact mail and Company mail columns
      * without a query per row.
      *
      * Why one query for the page: reading the main contacts relation by relation would cost
      * one extra query per listed relation (the N+1 problem). The caller collects the ids of
-     * the relations it lists (one page, or the whole pipeline of the battlefield) and asks
-     * once, so the list costs the same number of queries whatever its length.
+     * the relations of the page it lists and asks once, so the list costs the same number
+     * of queries whatever its length.
      *
      * Why native and here, not in the contact domain: the contact domain already depends on
      * the relation one (it checks the relation through
@@ -67,8 +79,7 @@ public interface RelationRepository extends JpaRepository<Relation, UUID>, JpaSp
      *
      * Called by the private mainContacts helper of
      * {@link com.korur.oba.apps.otak.relation.service.impl.RelationQueryServiceImpl}, for
-     * {@link com.korur.oba.apps.otak.relation.service.impl.RelationQueryServiceImpl#list} and
-     * {@link com.korur.oba.apps.otak.relation.service.impl.RelationQueryServiceImpl#listPipeline};
+     * {@link com.korur.oba.apps.otak.relation.service.impl.RelationQueryServiceImpl#list};
      * the rows end in
      * {@link com.korur.oba.apps.otak.relation.mapper.RelationMapper#toListResponse}.
      *

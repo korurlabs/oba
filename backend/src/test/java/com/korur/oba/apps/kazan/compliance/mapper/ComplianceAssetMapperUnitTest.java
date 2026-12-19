@@ -58,6 +58,9 @@ class ComplianceAssetMapperUnitTest {
     // The member every request names as the owner of the asset.
     private static final UUID OWNER_ID = UUID.randomUUID();
 
+    // The Otak supplier the requests name as the provider of the asset.
+    private static final UUID SUPPLIER_ID = UUID.randomUUID();
+
     // The generated mapper needs no Spring context, so the test builds it directly.
     private final ComplianceAssetMapper assetMapper = new ComplianceAssetMapperImpl();
 
@@ -100,7 +103,7 @@ class ComplianceAssetMapperUnitTest {
      * @return the {@link ComplianceAssetCreateRequest}
      */
     private static ComplianceAssetCreateRequest anAssetCreateRequest(String name, String location, String description) {
-        return new ComplianceAssetCreateRequest(name, ComplianceAssetCategory.SOFTWARE, OWNER_ID, location,
+        return new ComplianceAssetCreateRequest(name, ComplianceAssetCategory.SOFTWARE, OWNER_ID, SUPPLIER_ID, location,
                 ComplianceAssetLevel.HIGH, ComplianceAssetLevel.HIGH, ComplianceAssetLevel.LOW, description,
                 ComplianceAssetStatus.ACTIVE, null);
     }
@@ -125,7 +128,7 @@ class ComplianceAssetMapperUnitTest {
      */
     private static ComplianceAssetUpdateRequest anAssetUpdateRequest(String name, String location,
                                                                      String description, long version) {
-        return new ComplianceAssetUpdateRequest(name, ComplianceAssetCategory.SOFTWARE, OWNER_ID, location,
+        return new ComplianceAssetUpdateRequest(name, ComplianceAssetCategory.SOFTWARE, OWNER_ID, SUPPLIER_ID, location,
                 ComplianceAssetLevel.HIGH, ComplianceAssetLevel.HIGH, ComplianceAssetLevel.LOW, description,
                 ComplianceAssetStatus.ACTIVE, null, version);
     }
@@ -197,6 +200,7 @@ class ComplianceAssetMapperUnitTest {
             // Assert: every text, the owner, the category and the status are copied unchanged.
             assertThat(newAsset.getName()).isEqualTo("  Oba backend  ");
             assertThat(newAsset.getOwnerId()).isEqualTo(OWNER_ID);
+            assertThat(newAsset.getSupplierId()).isEqualTo(SUPPLIER_ID);
             assertThat(newAsset.getLocation()).isEqualTo("   ");
             assertThat(newAsset.getDescription()).isEqualTo(" ");
             assertThat(newAsset.getCategory()).isEqualTo(ComplianceAssetCategory.SOFTWARE);
@@ -244,6 +248,7 @@ class ComplianceAssetMapperUnitTest {
             // Assert: the name and the owner change, the location is cleared, the key and the version stay.
             assertThat(storedAsset.getName()).isEqualTo("new");
             assertThat(storedAsset.getOwnerId()).isEqualTo(OWNER_ID);
+            assertThat(storedAsset.getSupplierId()).isEqualTo(SUPPLIER_ID);
             assertThat(storedAsset.getLocation()).isNull();
             assertThat(storedAsset.getKey()).isEqualTo("KAST-03");
             assertThat(storedAsset.getVersion()).isEqualTo(2);

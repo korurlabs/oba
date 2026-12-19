@@ -1,6 +1,7 @@
 package com.korur.oba.shrine.document.service.document.impl;
 
 // 1. Framework-level
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionStatus;
@@ -13,6 +14,7 @@ import org.springframework.web.multipart.MultipartFile;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
 
@@ -20,6 +22,12 @@ import java.util.UUID;
 import static com.korur.oba.shrine.document.constant.service.document.DocumentServiceLogConstant.*;
 
 import com.korur.oba.apps.otak.mail.entity.Mail;
+import com.korur.oba.connect.eurooffice.client.EuroOfficeClient;
+import com.korur.oba.connect.eurooffice.constant.EuroOfficeConstant;
+import com.korur.oba.connect.eurooffice.dto.EuroOfficeCallback;
+import com.korur.oba.connect.eurooffice.dto.EuroOfficeEditedFile;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.apps.otak.mail.service.MailQueryService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -35,10 +43,12 @@ import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderAssignRequ
 import com.korur.oba.shrine.document.dto.response.document.DocumentDetailResponse;
 import com.korur.oba.shrine.document.entity.document.Document;
 import com.korur.oba.shrine.document.entity.template.DocumentTemplate;
+import com.korur.oba.shrine.document.enums.document.DocumentEditorSaveOutcome;
 import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
 import com.korur.oba.shrine.document.enums.document.DocumentKind;
 import com.korur.oba.shrine.document.helper.common.DocumentFileStorage;
 import com.korur.oba.shrine.document.helper.document.DocumentAccessHelper;
+import com.korur.oba.shrine.document.helper.document.DocumentEditorConfigHelper;
 import com.korur.oba.shrine.document.mapper.document.DocumentMapperHelper;
 import com.korur.oba.shrine.document.repository.document.DocumentRepository;
 import com.korur.oba.shrine.document.service.document.DocumentService;
@@ -91,6 +101,8 @@ public class DocumentServiceImpl implements DocumentService {
     private final DocumentFolderQueryService documentFolderQueryService;
     private final DocumentAccessHelper documentAccessHelper;
     private final TransactionTemplate transactionTemplate;
+    private final DocumentEditorConfigHelper documentEditorConfigHelper;
+    private final EuroOfficeClient euroOfficeClient;
 
     /**
      * Purpose:
@@ -308,6 +320,30 @@ public class DocumentServiceImpl implements DocumentService {
     /**
      * {@inheritDoc}
      *
+     * Runs outside a transaction, so no database connection is held while the edited file streams from the
+     * editor server into Blob Storage; the row changes in one short transaction that checks the key again.
+     */
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public DocumentEditorSaveOutcome saveEditedFile(UUID organizationId, UUID documentId,
+                                                    EuroOfficeCallback callback) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, SAVING_EDITED_FILE, documentId, organizationId,
+                callback.status());
+
+        // Only a finished edit or a forced save carries a file; every other status is logged and acknowledged
+        if (!isFileToStore(documentId, callback.status())) {
+            return DocumentEditorSaveOutcome.ACKNOWLEDGED;
+        }
+        // The edited file replaces the stored one; a failure is logged and answered so the editor keeps the edits
+        DocumentEditorSaveOutcome outcome = storeEditedFileOrFail(organizationId, documentId, callback);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, EDITED_FILE_SAVE_ANSWERED, documentId, outcome);
+        return outcome;
+    }
+
+    /**
+     * {@inheritDoc}
+     *
      * The row is deleted and flushed before the blobs, so a failed delete keeps them. The
      * snapshots hold blobs of their own, so removing the document's blobs never breaks one.
      */
@@ -481,6 +517,118 @@ public class DocumentServiceImpl implements DocumentService {
                 documentFileStorage.deleteQuietly(newFiles.htmlUrl(), newFiles.pdfUrl());
             }
             throw e;
+        }
+    }
+
+    /**
+     * Purpose:
+     * Tells whether a callback status carries an edited file to store, and logs the statuses that do not.
+     *
+     * Bigger picture:
+     * Status 1 (still editing) and 4 (closed without changes) need nothing. Status 3 and 7 are the editor's
+     * own save errors, logged at error level; its changes stay with the editor server, so Oba has nothing to
+     * store. An unknown status carries no file either, and is logged at error level so it is seen.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     */
+    private boolean isFileToStore(UUID documentId, int status) {
+        switch (status) {
+            case EuroOfficeConstant.CALLBACK_STATUS_READY_FOR_SAVING,
+                 EuroOfficeConstant.CALLBACK_STATUS_FORCE_SAVED -> {
+                return true;
+            }
+            case EuroOfficeConstant.CALLBACK_STATUS_EDITING -> {
+                loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, EDITOR_STILL_EDITING, documentId);
+                return false;
+            }
+            case EuroOfficeConstant.CALLBACK_STATUS_CLOSED_UNCHANGED -> {
+                loggingService.info(LOG_PREFIX, LogLayer.SERVICE, EDITOR_CLOSED_UNCHANGED, documentId);
+                return false;
+            }
+            case EuroOfficeConstant.CALLBACK_STATUS_SAVE_ERROR,
+                 EuroOfficeConstant.CALLBACK_STATUS_FORCE_SAVE_ERROR -> {
+                loggingService.error(LOG_PREFIX, LogLayer.SERVICE, EDITOR_REPORTED_SAVE_ERROR, documentId, status);
+                return false;
+            }
+            default -> {
+                loggingService.error(LOG_PREFIX, LogLayer.SERVICE, EDITOR_STATUS_UNKNOWN, documentId, status);
+                return false;
+            }
+        }
+    }
+
+    /**
+     * Purpose:
+     * Stores the edited file as the document's new file and records the last editor, or answers why not.
+     *
+     * Bigger picture:
+     * Checks first, then the fetch from the editor's file cache into a temporary file, the upload as a new
+     * blob, and the row change in a short transaction that checks the key again, so a save that landed in
+     * between is never overwritten. The new blob is deleted when the row change fails, the old one only
+     * after the row points at the new one. A document deleted during the session is acknowledged.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     */
+    private DocumentEditorSaveOutcome storeEditedFileOrFail(UUID organizationId, UUID documentId,
+                                                            EuroOfficeCallback callback) {
+        try {
+            Document document = documentValidator.ensureDocumentExists(organizationId, documentId);
+            documentValidator.ensureCurrentFileVersion(documentId,
+                    documentEditorConfigHelper.findDocumentKey(document), callback.key());
+            UUID lastEditorId = documentValidator.ensureLastEditorKnown(organizationId, documentId, callback.users());
+            String oldFileUrl = document.getFileBlobUrl();
+
+            EuroOfficeEditedFile editedFile = euroOfficeClient.downloadEditedFile(callback.url());
+            String newFileUrl;
+            try {
+                newFileUrl = documentFileStorage.storeFile(new FileSystemResource(editedFile.file()),
+                        editedFile.size(), document.getFileName());
+            } finally {
+                try {
+                    editedFile.close();
+                } catch (IOException e) {
+                    // The file is stored or refused already; a leftover temporary file is logged for cleanup
+                    loggingService.error(LOG_PREFIX, LogLayer.SERVICE, EDITED_FILE_TEMP_NOT_DELETED, e, documentId);
+                }
+            }
+
+            try {
+                transactionTemplate.executeWithoutResult((TransactionStatus status) -> {
+                    Document current = documentValidator.ensureDocumentExists(organizationId, documentId);
+                    documentValidator.ensureCurrentFileVersion(documentId,
+                            documentEditorConfigHelper.findDocumentKey(current), callback.key());
+                    current.setFileBlobUrl(newFileUrl);
+                    current.setFileSize(editedFile.size());
+                    current.setUpdatedById(lastEditorId);
+                    documentRepository.saveAndFlush(current);
+                });
+            } catch (RuntimeException e) {
+                loggingService.error(LOG_PREFIX, LogLayer.SERVICE, EDITED_FILE_SAVE_FAILED_CLEANUP, e, documentId,
+                        newFileUrl);
+                documentFileStorage.deleteQuietly(newFileUrl);
+                throw e;
+            }
+            documentFileStorage.deleteQuietly(oldFileUrl);
+
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, EDITED_FILE_SAVED, documentId, organizationId,
+                    editedFile.size(), lastEditorId);
+            return DocumentEditorSaveOutcome.SAVED;
+        } catch (NotFoundException e) {
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, EDITED_FILE_DOCUMENT_GONE, documentId, organizationId);
+            return DocumentEditorSaveOutcome.ACKNOWLEDGED;
+        } catch (ApplicationException e) {
+            // Logged with its reason where it was thrown; the error level marks edits that were not stored
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, EDITED_FILE_SAVE_REFUSED, documentId, e.getErrorCode());
+            return DocumentEditorSaveOutcome.FAILED;
+        } catch (RuntimeException e) {
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, EDITED_FILE_SAVE_FAILED, e, documentId);
+            return DocumentEditorSaveOutcome.FAILED;
         }
     }
 }

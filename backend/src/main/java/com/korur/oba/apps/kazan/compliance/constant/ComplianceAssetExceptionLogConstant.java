@@ -82,4 +82,7 @@ public final class ComplianceAssetExceptionLogConstant {
 
     // Logged when the owner a write names is no active member of the organization.
     public static final String OWNER_NOT_MEMBER = "Asset owner not a member: ownerId={}, organizationId={}";
+
+    // Logged when the supplier a write names is no supplier relation of the organization in Otak.
+    public static final String SUPPLIER_NOT_SUPPLIER = "Asset supplier not a supplier: supplierId={}, organizationId={}";
 }

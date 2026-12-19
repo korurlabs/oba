@@ -23,6 +23,7 @@ describe("outreachErrorText", () => {
     ["STG_VAL_005", "t:errors.attachmentDuplicate"],
     ["OTK_VAL_014", "t:errors.actionNotForType"],
     ["OTK_VAL_015", "t:errors.contactWithoutPhone"],
+    ["OTK_VAL_020", "t:errors.testRecipientNotInternal"],
     ["NTF_UPS_001", "t:errors.sendFailed"],
     ["AZR_UPS_002", "t:errors.storageFailed"],
     ["ORG_SEC_003", "t:errors.forbidden"],

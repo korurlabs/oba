@@ -3,7 +3,6 @@ package com.korur.oba.apps.otak.relation.service.impl;
 // 1. Framework-level
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,7 +25,6 @@ import java.util.stream.Collectors;
 // 4. Internal
 import static com.korur.oba.apps.otak.relation.constant.service.RelationServiceLogConstant.*;
 
-import com.korur.oba.apps.otak.relation.constant.RelationConstant;
 import com.korur.oba.apps.otak.relation.dto.projection.RelationMailProjection;
 import com.korur.oba.apps.otak.relation.dto.projection.RelationMainContactProjection;
 import com.korur.oba.apps.otak.relation.dto.projection.RelationNameProjection;
@@ -35,6 +33,7 @@ import com.korur.oba.apps.otak.relation.dto.response.RelationDetailResponse;
 import com.korur.oba.apps.otak.relation.dto.response.RelationListResponse;
 import com.korur.oba.apps.otak.relation.dto.response.RelationOwnerCandidateResponse;
 import com.korur.oba.apps.otak.relation.entity.Relation;
+import com.korur.oba.apps.otak.relation.enums.RelationType;
 import com.korur.oba.apps.otak.relation.helper.RelationOwnerHelper;
 import com.korur.oba.apps.otak.relation.mapper.RelationMapper;
 import com.korur.oba.apps.otak.relation.repository.RelationRepository;
@@ -59,7 +58,7 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * the entities read here are never written back.
  *
  * Organization scoping: every read names the organization of the request, through
- * {@link RelationSpecification#filterBy}, {@link RelationSpecification#pipelineOf} or
+ * {@link RelationSpecification#filterBy} or
  * {@link RelationValidator#ensureRelationExists(UUID, UUID)}, so a relation of another organization is
  * never listed and reads as not found. The one exception is {@link #getEntityById}, whose caller
  * compares the relation's organization with the request's itself.
@@ -73,8 +72,7 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * on this one; going through its query service would close a bean cycle.
  *
  * Called by {@link com.korur.oba.apps.otak.relation.controller.RelationController}, by
- * {@link com.korur.oba.apps.otak.battlefield.service.impl.BattlefieldQueryServiceImpl} for
- * the pipeline, by the services of the contact and outreach domains through
+ * the services of the contact and outreach domains through
  * {@link #getEntity}, and by
  * {@link com.korur.oba.shrine.access.service.impl.ResourceAccessQueryServiceImpl} through
  * {@link #getEntityById}.
@@ -85,9 +83,6 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 public class RelationQueryServiceImpl implements RelationQueryService {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(RelationQueryServiceImpl.class);
-
-    private static final Sort BY_NAME = Sort.by(Sort.Direction.ASC, RelationConstant.FIELD_NAME)
-            .and(Sort.by(Sort.Direction.ASC, RelationConstant.FIELD_ID));
 
     // Candidates by first name, last name and email, whatever their case; the user id settles ties, so the
     // order is the same on every call.
@@ -150,40 +145,6 @@ public class RelationQueryServiceImpl implements RelationQueryService {
         return relations.map((Relation relation) -> relationMapper.toListResponse(relation,
                 relationOwnerHelper.ownerOf(relation, ownerNames), mainPersons.get(relation.getId()),
                 mainBusinesses.get(relation.getId())));
-    }
-
-    /**
-     * Lists every lead and customer of the organization, every stage, by name, unpaged:
-     * the battlefield shows the whole pipeline at once. {@link RelationSpecification#pipelineOf}
-     * selects the relations that have a stage, which are exactly the leads and customers.
-     *
-     * Builds the same list items as {@link #list}, with the owners and main contacts read
-     * once for all relations through {@link RelationOwnerHelper#ownerNames} and
-     * {@link #mainContacts}, and mapped with {@link RelationMapper#toListResponse}.
-     *
-     * Called by
-     * {@link com.korur.oba.apps.otak.battlefield.service.impl.BattlefieldQueryServiceImpl#getBattlefield}.
-     *
-     * @param organizationId the organization that owns the relations
-     * @return the leads and customers in name order, id as tie-breaker; empty when there
-     *         are none
-     */
-    @Override
-    public List<RelationListResponse> listPipeline(UUID organizationId) {
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, LISTING_PIPELINE, organizationId);
-
-        List<Relation> relations = relationRepository.findAll(RelationSpecification.pipelineOf(organizationId), BY_NAME);
-
-        // As in list: owners and main contacts once for all relations, joined by relation id.
-        Map<UUID, String> ownerNames = relationOwnerHelper.ownerNames(relations);
-        Map<Boolean, Map<UUID, RelationMainContactProjection>> mainContacts = mainContacts(organizationId, relations);
-        Map<UUID, RelationMainContactProjection> mainPersons = mainContacts.get(Boolean.TRUE);
-        Map<UUID, RelationMainContactProjection> mainBusinesses = mainContacts.get(Boolean.FALSE);
-        return relations.stream()
-                .map((Relation relation) -> relationMapper.toListResponse(relation,
-                        relationOwnerHelper.ownerOf(relation, ownerNames), mainPersons.get(relation.getId()),
-                        mainBusinesses.get(relation.getId())))
-                .toList();
     }
 
     /**
@@ -314,6 +275,22 @@ public class RelationQueryServiceImpl implements RelationQueryService {
     /**
      * {@inheritDoc}
      *
+     * One exists query scoped by organization and type, through
+     * {@link RelationRepository#existsByIdAndOrganizationIdAndType}; a null id is no supplier.
+     */
+    @Override
+    public boolean isSupplier(UUID organizationId, UUID relationId) {
+        // No id names no relation, so it is no supplier.
+        if (relationId == null) {
+            return false;
+        }
+        // The relation counts only when this organization holds it as a supplier.
+        return relationRepository.existsByIdAndOrganizationIdAndType(relationId, organizationId, RelationType.SUPPLIER);
+    }
+
+    /**
+     * {@inheritDoc}
+     *
      * A HashMap, because a mail without an outreach maps to null, which Collectors.toMap refuses.
      */
     @Override
@@ -336,7 +313,7 @@ public class RelationQueryServiceImpl implements RelationQueryService {
      * because a partial unique index per flag allows one main contact of each kind per relation;
      * that is also why Collectors.toMap, which fails on a duplicate key, is safe here.
      *
-     * Called by {@link #list} and {@link #listPipeline}; the two maps feed
+     * Called by {@link #list}; the two maps feed
      * {@link RelationMapper#toListResponse}.
      *
      * @param organizationId the organization that owns the relations

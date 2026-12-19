@@ -22,7 +22,7 @@ import java.util.UUID;
  * Pins the asset endpoints against the migrated database: a create takes the next number with the asset
  * prefix in force, an update keeps the status when none is given, the retirement reason follows the status, the
  * control links of an asset are replaced, a delete refuses while risks link to the asset and otherwise takes the
- * control links with it, and only admins write.
+ * control links with it, an asset names only a supplier relation of its organization in Otak, and only admins write.
  *
  * Bigger picture:
  * Assets are what the ISO/IEC 27001 risk assessment is about: risks sit on them and controls protect them, so
@@ -31,7 +31,7 @@ import java.util.UUID;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-07
+ * @updated 2026-12-19
  */
 @DisplayName("Asset register endpoints")
 class ComplianceAssetControllerIT extends AbstractComplianceRegisterIT {
@@ -274,5 +274,186 @@ class ComplianceAssetControllerIT extends AbstractComplianceRegisterIT {
             deletion.andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.error.code").value("KAZ_NOT_027"));
         }
+    }
+
+    @Nested
+    @DisplayName("Linking an asset to its supplier")
+    class AssetSupplier {
+
+        @Test
+        @DisplayName("A create stores the Otak supplier it names, and an edit without a supplier clears it")
+        void supplierGiven_isStoredAndAnEditWithoutOneClearsIt() throws Exception {
+            // Arrange: the organization keeps a supplier in Otak.
+            Tenant tenant = newTenant();
+            UUID supplierId = insertRelation(tenant, "SUPPLIER", null);
+
+            // Act: the admin creates an asset with the supplier.
+            ResultActions create = postAsAdmin(tenant, ASSETS,
+                    withSupplier(assetBody(tenant, "Office 365", null, null), supplierId));
+
+            // Assert: the asset is stored with the supplier.
+            create.andExpect(status().isCreated());
+            String assetId = createdId(create);
+            assertThat(supplierOf(assetId)).isEqualTo(supplierId);
+
+            // Act: the admin edits the asset without a supplier.
+            ResultActions edit = mockMvc.perform(in(tenant, put(ASSETS + "/" + assetId),
+                    jwtOf(tenant.admin().getUser()), withVersion(assetBody(tenant, "Office 365", null, null), 0)));
+
+            // Assert: the edit replaced every field, so the asset has no supplier.
+            edit.andExpect(status().isOk());
+            assertThat(supplierOf(assetId)).isNull();
+        }
+
+        @Test
+        @DisplayName("A lead of the organization is refused as supplier with 422 KAZ_VAL_110")
+        void leadGiven_isRefused() throws Exception {
+            // Arrange: the organization keeps a lead in Otak.
+            Tenant tenant = newTenant();
+            UUID leadId = insertRelation(tenant, "LEAD", "NEW");
+
+            // Act: the admin creates an asset that names the lead as supplier.
+            ResultActions create = postAsAdmin(tenant, ASSETS,
+                    withSupplier(assetBody(tenant, "Office 365", null, null), leadId));
+
+            // Assert: the create is refused with 422 KAZ_VAL_110.
+            create.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_110"));
+        }
+
+        @Test
+        @DisplayName("A supplier of another organization is refused with 422 KAZ_VAL_110, as an unknown one would be")
+        void foreignSupplierGiven_isRefused() throws Exception {
+            // Arrange: another organization keeps a supplier in Otak.
+            Tenant tenant = newTenant();
+            UUID foreignSupplierId = insertRelation(newTenant(), "SUPPLIER", null);
+
+            // Act: the admin creates an asset that names the foreign supplier.
+            ResultActions create = postAsAdmin(tenant, ASSETS,
+                    withSupplier(assetBody(tenant, "Office 365", null, null), foreignSupplierId));
+
+            // Assert: the create is refused with 422 KAZ_VAL_110.
+            create.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_110"));
+        }
+
+        @Test
+        @DisplayName("A customer of the organization is refused as supplier with 422 KAZ_VAL_110")
+        void customerGiven_isRefused() throws Exception {
+            // Arrange: the organization keeps a customer in Otak.
+            Tenant tenant = newTenant();
+            UUID customerId = insertRelation(tenant, "CUSTOMER", "DIRECT");
+
+            // Act: the admin creates an asset that names the customer as supplier.
+            ResultActions create = postAsAdmin(tenant, ASSETS,
+                    withSupplier(assetBody(tenant, "Office 365", null, null), customerId));
+
+            // Assert: the create is refused with 422 KAZ_VAL_110.
+            create.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_110"));
+        }
+
+        @Test
+        @DisplayName("A supplier ID that matches no relation is refused with 422 KAZ_VAL_110")
+        void unknownSupplierGiven_isRefused() throws Exception {
+            // Arrange: no relation has this ID.
+            Tenant tenant = newTenant();
+            UUID unknownSupplierId = UUID.randomUUID();
+
+            // Act: the admin creates an asset that names the unknown supplier.
+            ResultActions create = postAsAdmin(tenant, ASSETS,
+                    withSupplier(assetBody(tenant, "Office 365", null, null), unknownSupplierId));
+
+            // Assert: the create is refused with 422 KAZ_VAL_110.
+            create.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_110"));
+        }
+
+        @Test
+        @DisplayName("An edit that keeps a supplier that became a customer is refused with 422 KAZ_VAL_110 and the asset keeps it")
+        void supplierBecameCustomer_editIsRefused() throws Exception {
+            // Arrange: an asset names a supplier, which Otak then turns into a customer.
+            Tenant tenant = newTenant();
+            UUID supplierId = insertRelation(tenant, "SUPPLIER", null);
+            ResultActions create = postAsAdmin(tenant, ASSETS,
+                    withSupplier(assetBody(tenant, "Office 365", null, null), supplierId));
+            create.andExpect(status().isCreated());
+            String assetId = createdId(create);
+            jdbcTemplate.update("UPDATE otak.relations SET type = 'CUSTOMER'::otak_relation_type_enum, "
+                    + "stage = 'DIRECT'::otak_pipeline_stage_enum WHERE id = ?", supplierId);
+
+            // Act: the admin edits the asset and sends the same supplier.
+            ResultActions edit = mockMvc.perform(in(tenant, put(ASSETS + "/" + assetId),
+                    jwtOf(tenant.admin().getUser()),
+                    withVersion(withSupplier(assetBody(tenant, "Office 365", null, null), supplierId), 0)));
+
+            // Assert: the edit is refused with 422 KAZ_VAL_110 and the asset keeps its supplier.
+            edit.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_110"));
+            assertThat(supplierOf(assetId)).isEqualTo(supplierId);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Inserts an Otak relation of the organization with the given type and pipeline stage.
+     *
+     * Bigger picture:
+     * Otak owns the relations; the asset tests only need one to link to.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param tenant the organization
+     * @param type SUPPLIER, LEAD or CUSTOMER
+     * @param stage the pipeline stage, null for a supplier
+     * @return the ID of the relation
+     */
+    private UUID insertRelation(Tenant tenant, String type, String stage) {
+        UUID relationId = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO otak.relations (id, name, type, stage, organization_id) "
+                + "VALUES (?, 'Microsoft', ?::otak_relation_type_enum, ?::otak_pipeline_stage_enum, ?)",
+                relationId, type, stage, tenant.organization().getId());
+        return relationId;
+    }
+
+    /**
+     * Purpose:
+     * Adds the supplier to an asset request.
+     *
+     * Bigger picture:
+     * The shared asset body names no supplier, which the other tests rely on.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param body a JSON object without a supplierId field
+     * @param supplierId the relation ID to send
+     * @return the JSON body with the supplier as its last field
+     */
+    private static String withSupplier(String body, UUID supplierId) {
+        int end = body.lastIndexOf('}');
+        return body.substring(0, end) + ",\"supplierId\":\"" + supplierId + "\"}";
+    }
+
+    /**
+     * Purpose:
+     * Reads the stored supplier of an asset.
+     *
+     * Bigger picture:
+     * The asset responses show the supplier only once the read path carries it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param assetId the asset
+     * @return the supplier's relation ID, or null
+     */
+    private UUID supplierOf(String assetId) {
+        return jdbcTemplate.queryForObject("SELECT supplier_id FROM kazan.compliance_assets WHERE id = ?",
+                UUID.class, UUID.fromString(assetId));
     }
 }

@@ -33,8 +33,8 @@ export { PAGE_KEYS };
 
 /**
  * The organization's page tree, flat, parents before children; waits for the
- * organization. The sidebar, the sections and the overview all read it, so
- * they share one request.
+ * organization. The sidebar and the sections both read it, so they share
+ * one request.
  */
 export function usePageTree() {
   const organizationId = useOrganizationId();

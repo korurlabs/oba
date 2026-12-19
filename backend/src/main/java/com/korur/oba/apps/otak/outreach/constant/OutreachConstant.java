@@ -31,7 +31,6 @@ public final class OutreachConstant {
     public static final String FIELD_RELATION_ID = "relationId";
     public static final String FIELD_CAMPAIGN_ID = "campaignId";
     public static final String FIELD_STATUS = "status";
-    public static final String FIELD_PURPOSE = "purpose";
     public static final String FIELD_CREATED_AT = "createdAt";
     public static final String FIELD_MAIL = "mail";
     public static final String FIELD_MAIL_TEMPLATE_ID = "mailTemplateId";
@@ -53,6 +52,11 @@ public final class OutreachConstant {
 
     public static final int TITLE_MAX_LENGTH = 200;
     public static final int SEARCH_MAX_LENGTH = 200;
+
+    /**
+     * Longest mail address a test send takes, the column size of otak.outreach_test_sends.sent_to.
+     */
+    public static final int RECIPIENT_MAX_LENGTH = 254;
 
     // -------------Search-----------//
 
@@ -197,10 +201,12 @@ public final class OutreachConstant {
     public static final String MAIL_SENDER_REQUIRED_MESSAGE = "Mail sender is required";
     public static final String ONE_MAIL_SOURCE_MESSAGE = "Give either a mail template or a mail, not both and not neither";
     public static final String TYPE_REQUIRED_MESSAGE = "Type is required";
-    public static final String PURPOSE_REQUIRED_MESSAGE = "Purpose is required";
     public static final String MAIL_TEMPLATE_NOT_FOR_TYPE_MESSAGE = "Only a mail outreach takes a mail template";
     public static final String MAIL_NOT_FOR_TYPE_MESSAGE = "Only a mail outreach takes a mail";
     public static final String DOCUMENT_TEMPLATES_NOT_FOR_TYPE_MESSAGE = "Only a mail outreach takes document templates";
     public static final String SIGNATURE_NOT_FOR_TYPE_MESSAGE = "Only a mail outreach takes a signature";
     public static final String SEARCH_SIZE_MESSAGE = "Search can not be longer than 200 characters";
+    public static final String RECIPIENT_REQUIRED_MESSAGE = "Recipient is required";
+    public static final String RECIPIENT_FORMAT_MESSAGE = "Recipient is not a valid mail address";
+    public static final String RECIPIENT_SIZE_MESSAGE = "Recipient can not be longer than 254 characters";
 }

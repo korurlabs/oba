@@ -5,20 +5,21 @@ import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { useOrganizationId } from "@/hooks/use-organization-id";
 import {
-  changeOutreachPurpose,
   completeOutreach,
   createOutreach,
   deleteOutreach,
   getOutreach,
+  listOutreachTestSends,
   listOutreaches,
   sendOutreach,
+  sendOutreachTest,
   updateOutreach,
 } from "../api";
 import { outreachErrorText } from "../lib/outreach-error";
 import type {
-  OutreachPurpose,
   OutreachQueryRequest,
   OutreachRequest,
+  OutreachTestSendRequest,
   OutreachUpdateRequest,
 } from "../schemas";
 import { OUTREACH_KEYS } from "./query-keys";
@@ -45,6 +46,19 @@ export function useOutreach(outreachId: string, { enabled = true }: { enabled?: 
   return useQuery({
     queryKey: OUTREACH_KEYS.detail(organizationId ?? "", outreachId),
     queryFn: () => getOutreach(outreachId),
+    enabled: enabled && !!organizationId && outreachId !== "",
+  });
+}
+
+/** The test sends of one outreach, newest first; waits for the organization and an id. */
+export function useOutreachTestSends(
+  outreachId: string,
+  { enabled = true }: { enabled?: boolean } = {}
+) {
+  const organizationId = useOrganizationId();
+  return useQuery({
+    queryKey: OUTREACH_KEYS.testSends(organizationId ?? "", outreachId),
+    queryFn: () => listOutreachTestSends(outreachId),
     enabled: enabled && !!organizationId && outreachId !== "",
   });
 }
@@ -119,6 +133,30 @@ export function useSendOutreach() {
   });
 }
 
+/**
+ * Sends a test of an outreach. Only its test sends refresh: the outreach
+ * itself never changes. A refusal leaves nothing stored, and the dialog
+ * shows it itself, so no toast is raised for it.
+ */
+export function useSendOutreachTest() {
+  const queryClient = useQueryClient();
+  const organizationId = useOrganizationId();
+  const t = useTranslations("outreaches");
+
+  return useMutation({
+    mutationFn: ({ outreachId, data }: { outreachId: string; data: OutreachTestSendRequest }) =>
+      sendOutreachTest(outreachId, data),
+    onSuccess: (result, { outreachId, data }) => {
+      toast.success(t("toast.testSent", { address: result.data?.sentTo ?? data.recipient }));
+      if (organizationId) {
+        void queryClient.invalidateQueries({
+          queryKey: OUTREACH_KEYS.testSends(organizationId, outreachId),
+        });
+      }
+    },
+  });
+}
+
 /** Records a WHATSAPP or CALL outreach as done. */
 export function useCompleteOutreach() {
   const invalidate = useInvalidateOutreaches();
@@ -132,24 +170,6 @@ export function useCompleteOutreach() {
     },
     onError: (error: unknown) => {
       toast.error(outreachErrorText(error, t, "toast.completeError"));
-    },
-  });
-}
-
-/** Marks an outreach as real or test, in every status. */
-export function useChangeOutreachPurpose() {
-  const invalidate = useInvalidateOutreaches();
-  const t = useTranslations("outreaches");
-
-  return useMutation({
-    mutationFn: ({ outreachId, purpose }: { outreachId: string; purpose: OutreachPurpose }) =>
-      changeOutreachPurpose(outreachId, { purpose }),
-    onSuccess: (_result, { purpose }) => {
-      toast.success(t("toast.purposeChanged", { purpose: t(`purposes.${purpose}`) }));
-      invalidate();
-    },
-    onError: (error: unknown) => {
-      toast.error(outreachErrorText(error, t, "toast.purposeError"));
     },
   });
 }

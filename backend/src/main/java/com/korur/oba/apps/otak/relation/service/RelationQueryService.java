@@ -33,14 +33,6 @@ public interface RelationQueryService {
     Page<RelationListResponse> list(UUID organizationId, RelationQueryRequest request);
 
     /**
-     * Every lead and customer of the organization, every stage, by name.
-     *
-     * @param organizationId the organization that owns the relations
-     * @return the leads and customers in name order
-     */
-    List<RelationListResponse> listPipeline(UUID organizationId);
-
-    /**
      * Lists the members of the organization that the relation owner picker offers: an ACTIVE
      * membership held by an ACTIVE account, of any role, ordered by first name, last name and
      * email. Each says whether it may open Otak in the organization, read for all members with
@@ -96,6 +88,20 @@ public interface RelationQueryService {
      * @return the name per relation found; empty for no ids
      */
     Map<UUID, String> getNames(UUID organizationId, Collection<UUID> relationIds);
+
+    /**
+     * Tells whether the relation is a supplier of the organization. An unknown id, a relation of
+     * another organization, a lead and a customer all answer false, so the answer reveals nothing
+     * outside the tenant.
+     *
+     * Called by {@link com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator#ensureSupplierIsSupplier},
+     * so an asset names only a supplier of its own organization.
+     *
+     * @param organizationId the organization
+     * @param relationId     the relation
+     * @return true when the relation is a SUPPLIER of the organization
+     */
+    boolean isSupplier(UUID organizationId, UUID relationId);
 
     /**
      * Reads the mails of a relation with the title of the outreach that sends each one, in one

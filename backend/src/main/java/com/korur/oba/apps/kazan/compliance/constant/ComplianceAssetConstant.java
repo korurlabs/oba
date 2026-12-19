@@ -95,6 +95,9 @@ public final class ComplianceAssetConstant {
     // Member accountable for the asset; the errorValues key of an owner refusal.
     public static final String FIELD_OWNER_ID = "ownerId";
 
+    // Otak supplier that provides the asset; the errorValues key of a supplier refusal.
+    public static final String FIELD_SUPPLIER_ID = "supplierId";
+
     // The name of sortBy that sorts by number, since the text of a key puts KAST-100 before KAST-99.
     public static final String SORT_BY_KEY = FIELD_KEY;
 
