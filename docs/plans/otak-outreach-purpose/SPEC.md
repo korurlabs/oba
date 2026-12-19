@@ -162,4 +162,4 @@ Risk: another branch may take V1_2_213 first; renumber before merge.
 
 ## Revisions
 
-None.
+- 2026-12-19: Superseded by `docs/plans/otak-outreach-test-sends/SPEC.md`. The user rejected the REAL/TEST label: a rehearsal still created an outreach that cluttered the list. A test is now a test send recorded under the real outreach, and the purpose is removed in every layer: the web filter, Test badge, mark button and "This is a test" option, the CLI `mark`, `--purpose` and `create --test`, the `PUT /otak/outreaches/{outreachId}/purpose` endpoint, and the `purpose` column and type (dropped by a new migration; V1_2_213 stays). Every story, design item and unit of this spec is withdrawn.

@@ -24,7 +24,6 @@ import java.util.stream.Collectors;
 import com.korur.oba.apps.otak.mail.constant.MailConstant;
 import com.korur.oba.apps.otak.mail.dto.request.MailRequest;
 import com.korur.oba.apps.otak.outreach.constant.OutreachConstant;
-import com.korur.oba.apps.otak.outreach.enums.OutreachPurpose;
 import com.korur.oba.apps.otak.outreach.enums.OutreachType;
 import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
 
@@ -53,14 +52,14 @@ class OutreachCreateRequestValidationUnitTest {
     @Test
     void validRequestWithMail_hasNoViolation() {
         OutreachCreateRequest request = new OutreachCreateRequest(UUID.randomUUID(), UUID.randomUUID(), "Title", OutreachType.MAIL, null,
-                new MailRequest("S", "B", DocumentLanguage.NL), List.of(UUID.randomUUID()), null, null, null);
+                new MailRequest("S", "B", DocumentLanguage.NL), List.of(UUID.randomUUID()), null, null);
 
         assertThat(violationMessages(request)).isEmpty();
     }
 
     @Test
     void missingRelationContactAndBlankTitle_reportsEachRequiredMessage() {
-        OutreachCreateRequest request = new OutreachCreateRequest(null, null, " ", OutreachType.MAIL, UUID.randomUUID(), null, null, null, null, null);
+        OutreachCreateRequest request = new OutreachCreateRequest(null, null, " ", OutreachType.MAIL, UUID.randomUUID(), null, null, null, null);
 
         assertThat(violationMessages(request)).containsExactlyInAnyOrder(
                 OutreachConstant.RELATION_REQUIRED_MESSAGE, OutreachConstant.CONTACT_REQUIRED_MESSAGE,
@@ -70,7 +69,7 @@ class OutreachCreateRequestValidationUnitTest {
     @Test
     void titleOf201Characters_reportsTheSizeMessage() {
         OutreachCreateRequest request = new OutreachCreateRequest(UUID.randomUUID(), UUID.randomUUID(),
-                "t".repeat(OutreachConstant.TITLE_MAX_LENGTH + 1), OutreachType.MAIL, UUID.randomUUID(), null, null, null, null, null);
+                "t".repeat(OutreachConstant.TITLE_MAX_LENGTH + 1), OutreachType.MAIL, UUID.randomUUID(), null, null, null, null);
 
         assertThat(violationMessages(request)).containsExactly(OutreachConstant.TITLE_SIZE_MESSAGE);
     }
@@ -78,7 +77,7 @@ class OutreachCreateRequestValidationUnitTest {
     @Test
     void invalidNestedMail_isReported() {
         OutreachCreateRequest request = new OutreachCreateRequest(UUID.randomUUID(), UUID.randomUUID(), "Title", OutreachType.MAIL, null,
-                new MailRequest(" ", "", DocumentLanguage.NL), null, null, null, null);
+                new MailRequest(" ", "", DocumentLanguage.NL), null, null, null);
 
         assertThat(violationMessages(request)).containsExactlyInAnyOrder(
                 MailConstant.SUBJECT_REQUIRED_MESSAGE, MailConstant.BODY_REQUIRED_MESSAGE);
@@ -87,7 +86,7 @@ class OutreachCreateRequestValidationUnitTest {
     @Test
     void nullDocumentTemplateId_isReported() {
         OutreachCreateRequest request = new OutreachCreateRequest(UUID.randomUUID(), UUID.randomUUID(), "Title", OutreachType.MAIL,
-                UUID.randomUUID(), null, Arrays.asList(UUID.randomUUID(), null), null, null, null);
+                UUID.randomUUID(), null, Arrays.asList(UUID.randomUUID(), null), null, null);
 
         assertThat(violationMessages(request)).containsExactly(OutreachConstant.DOCUMENT_TEMPLATE_ID_REQUIRED_MESSAGE);
     }
@@ -113,24 +112,5 @@ class OutreachCreateRequestValidationUnitTest {
     void sendRequestWithoutSender_reportsTheRequiredMessage() {
         assertThat(violationMessages(new OutreachSendRequest(null)))
                 .containsExactly(OutreachConstant.MAIL_SENDER_REQUIRED_MESSAGE);
-    }
-
-    @Test
-    void nullPurpose_hasNoViolation() {
-        OutreachCreateRequest request = new OutreachCreateRequest(UUID.randomUUID(), UUID.randomUUID(), "Title",
-                OutreachType.WHATSAPP, null, null, null, null, null, null);
-
-        assertThat(violationMessages(request)).isEmpty();
-    }
-
-    @Test
-    void purposeRequest_withoutPurpose_hasTheRequiredViolation() {
-        assertThat(violationMessages(new OutreachPurposeRequest(null)))
-                .containsExactly(OutreachConstant.PURPOSE_REQUIRED_MESSAGE);
-    }
-
-    @Test
-    void purposeRequest_withPurpose_hasNoViolation() {
-        assertThat(violationMessages(new OutreachPurposeRequest(OutreachPurpose.TEST))).isEmpty();
     }
 }

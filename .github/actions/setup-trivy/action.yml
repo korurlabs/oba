@@ -1,0 +1,110 @@
+name: 'Set up Trivy'
+description: 'Put the pinned Trivy release on the PATH from a checksum-verified archive: restored from the cache when main has saved it, otherwise downloaded with bounded retries. Callers then run aquasecurity/trivy-action with skip-setup-trivy: true.'
+
+# trivy-action installs Trivy through aquasecurity/setup-trivy, which clones
+# github.com/aquasecurity/trivy for its install script and then downloads the
+# release with a single curl. Neither retries, and both wait five minutes on a
+# connection that hangs, so a slow moment at GitHub failed a scan that never
+# started. setup-trivy's binary cache cannot help here: trivy-action ties it to
+# the same `cache` input as the vulnerability database, which the workflows
+# turn off because they cache the database themselves.
+#
+# This action fetches only the release archive, retries it, and keeps it in the
+# cache. Every run checks the archive against the pinned sha256, whether it came
+# from the cache or from GitHub, so a cached copy is trusted no more than a
+# download. Only main saves the cache entry; pull requests and merge queue
+# groups read it, which keeps one entry of about 50 MB against the budget.
+#
+# Supply chain: see trivy-all-dependency-vulnerability-scan.yml. The version is
+# a release published after GHSA-69fq-xp46-6x23 under immutable releases, and
+# the checksum is the one in trivy_<version>_checksums.txt of that release.
+
+inputs:
+  trivy-version:
+    description: 'Trivy release to install, without the leading v. Change it together with trivy-sha256.'
+    required: false
+    default: '0.76.2'
+  trivy-sha256:
+    description: 'sha256 of trivy_<version>_Linux-64bit.tar.gz of that release. Pinned here rather than read from the release, because a release asset can be replaced after publishing.'
+    required: false
+    default: 'bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf'
+
+runs:
+  using: composite
+  steps:
+    - name: Locate the Trivy archive
+      id: archive
+      shell: bash
+      env:
+        TRIVY_VERSION: ${{ inputs.trivy-version }}
+      run: |
+        set -euo pipefail
+        if [ "$RUNNER_OS" != Linux ] || [ "$RUNNER_ARCH" != X64 ]; then
+          echo "::error::setup-trivy pins the Linux x64 archive only; this runner is $RUNNER_OS $RUNNER_ARCH."
+          exit 1
+        fi
+        echo "dir=$RUNNER_TEMP/trivy-archive" >> "$GITHUB_OUTPUT"
+        echo "name=trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" >> "$GITHUB_OUTPUT"
+
+    # The key carries the checksum, so a new pin never restores an old archive.
+    # A restore that stalls gives up after two minutes instead of the default
+    # ten and counts as a miss, so the download below still runs in time.
+    - name: Restore the Trivy archive
+      id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      env:
+        SEGMENT_DOWNLOAD_TIMEOUT_MINS: '2'
+      with:
+        path: ${{ steps.archive.outputs.dir }}
+        key: trivy-archive-${{ runner.os }}-${{ runner.arch }}-${{ inputs.trivy-version }}-${{ inputs.trivy-sha256 }}
+
+    # The archive is about 50 MB. Each attempt gives up after 10 s without a
+    # connection or 60 s in all, and curl retries timeouts and server errors
+    # alike for up to 4 minutes, so the whole download ends within 5 minutes.
+    # Callers give the step a timeout just above that.
+    - name: Download the Trivy archive
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        TRIVY_VERSION: ${{ inputs.trivy-version }}
+        DIR: ${{ steps.archive.outputs.dir }}
+        ARCHIVE: ${{ steps.archive.outputs.name }}
+      run: |
+        set -euo pipefail
+        mkdir -p "$DIR"
+        curl -fsSL \
+          --connect-timeout 10 \
+          --max-time 60 \
+          --retry 5 \
+          --retry-delay 5 \
+          --retry-all-errors \
+          --retry-max-time 240 \
+          -o "$DIR/$ARCHIVE" \
+          "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/${ARCHIVE}"
+
+    - name: Install Trivy
+      shell: bash
+      env:
+        TRIVY_SHA256: ${{ inputs.trivy-sha256 }}
+        DIR: ${{ steps.archive.outputs.dir }}
+        ARCHIVE: ${{ steps.archive.outputs.name }}
+      run: |
+        set -euo pipefail
+        if ! echo "${TRIVY_SHA256}  $DIR/$ARCHIVE" | sha256sum --check --status; then
+          echo "::error::The checksum of ${ARCHIVE} does not match the pinned trivy-sha256. Refusing to run a binary that differs from the reviewed one."
+          exit 1
+        fi
+        BIN="$RUNNER_TEMP/trivy-bin"
+        mkdir -p "$BIN"
+        tar -xzf "$DIR/$ARCHIVE" -C "$BIN" trivy
+        echo "$BIN" >> "$GITHUB_PATH"
+        "$BIN/trivy" --version
+
+    # Saved after the checksum passed, so the cache never holds an archive that
+    # failed it.
+    - name: Save the Trivy archive
+      if: steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.archive.outputs.dir }}
+        key: ${{ steps.cache.outputs.cache-primary-key }}

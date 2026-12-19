@@ -4,7 +4,6 @@
   },
   "sidebar": {
     "navigation": "Navigation",
-    "battlefield": "Battlefield",
     "relations": "Relation",
     "outreaches": "Outreach",
     "mail": "Mail",
@@ -206,8 +205,7 @@
       "deleted": "Relation deleted",
       "saveError": "The relation could not be saved",
       "deleteError": "The relation could not be deleted",
-      "typeChangeError": "The type could not be changed",
-      "moveError": "The lead could not be moved; it is back in its column"
+      "typeChangeError": "The type could not be changed"
     },
     "errors": {
       "notFound": "This relation no longer exists.",
@@ -222,49 +220,6 @@
       "loadHint": "Check your connection and try again.",
       "eventNotFound": "This event no longer exists.",
       "campaignNotFound": "This campaign no longer exists."
-    },
-    "battlefield": {
-      "title": "Battlefield",
-      "subtitle": "Where every lead and customer stands. Open a stage to move its leads.",
-      "newLead": "New lead",
-      "loading": "Loading the Battlefield",
-      "loadError": "The Battlefield could not be loaded.",
-      "reloadError": "The Battlefield could not be refreshed; it may be out of date.",
-      "empty": "Add a lead to see it here.",
-      "columnCount": "{count, plural, one {# relation} other {# relations}}",
-      "capped": "The Battlefield shows the first {max} relations.",
-      "openPipeline": "Open pipeline: {count, plural, one {# lead} other {# leads}}, {value}",
-      "leadCount": "{count, plural, one {# lead} other {# leads}}",
-      "tileLabel": "{stage}, {count}, {value}",
-      "tileLabelWithRate": "{stage}, {count}, {value}, {rate}",
-      "noValue": "No value",
-      "winRate": "{rate} won, all time",
-      "openInList": "Open in Relations",
-      "drawerEmpty": "Nothing at this stage",
-      "act": {
-        "hot": "Hottest",
-        "quiet": "Gone quiet",
-        "unowned": "No owner",
-        "all": "All {count}",
-        "none": "Nothing to do here",
-        "age": "{days, plural, one {# day} other {# days}}"
-      },
-      "quietCount": "{count} quiet",
-      "unownedCount": "{count} no owner",
-      "owner": {
-        "everyone": "Everyone"
-      },
-      "draftsError": "Drafts could not be loaded",
-      "drafts": "{count, plural, one {# outreach draft} other {# outreach drafts}} not sent",
-      "stageOf": "Stage of {name}",
-      "moved": "{name} moved to {stage}.",
-      "emptyTitle": "No leads or customers yet",
-      "closeOption": "Closed (won): becomes a customer",
-      "closedAsCustomer": "{name} is now a customer (stage Closed (won)). It is no longer a lead.",
-      "dropRefused": {
-        "directNotForLead": "Direct is for customers that never were leads. Pick Closed (won) for {name} to make it a customer.",
-        "notLead": "{name} is a customer; Otak sets its stage."
-      }
     },
     "typeChange": {
       "markAsCustomer": "Mark as customer",
@@ -782,6 +737,17 @@
         "notEmpty": "This folder still holds {folders, plural, =0 {no folders} one {# folder} other {# folders}} and {documents, plural, =0 {no documents} one {# document} other {# documents}}. Move or delete them first.",
         "confirm": "Delete folder"
       }
+    },
+    "editor": {
+      "title": "Edit document",
+      "open": "Open in editor",
+      "back": "Back to document",
+      "loading": "Loading editor...",
+      "errorTitle": "The editor could not be opened",
+      "loadFailed": "The editor did not load. Reload the page to try again; if your session expired, you are asked to sign in first.",
+      "reload": "Reload page",
+      "notEditable": "Only Word (.docx) and Excel (.xlsx) files of at most 100 MB open in the editor.",
+      "notConfigured": "The editor is not available yet. Ask an administrator to set it up."
     }
   },
   "documentTemplates": {
@@ -1030,8 +996,6 @@
     "edit": "Edit {title}",
     "send": "Send {title}",
     "delete": "Delete {title}",
-    "markTest": "Mark {title} as test",
-    "markReal": "Mark {title} as real",
     "deleteTitle": "Delete outreach",
     "deleteConfirm": "Delete {title} with its mail and the mail's attachments? This cannot be undone.",
     "deleteAction": "Delete",
@@ -1039,15 +1003,10 @@
     "contactDeleted": "Deleted contact",
     "notSent": "Not sent",
     "noSender": "None",
-    "testBadge": "Test",
     "statuses": {
       "DRAFT": "Draft",
       "SENT": "Sent",
       "FAILED": "Failed"
-    },
-    "purposes": {
-      "REAL": "Real",
-      "TEST": "Test"
     },
     "types": {
       "MAIL": "Mail",
@@ -1077,8 +1036,7 @@
       "sendersLoadError": "The senders could not be loaded.",
       "clear": "Clear filters",
       "campaignLabel": "Campaign",
-      "campaignsLoadError": "The campaigns could not be loaded.",
-      "purposeLabel": "Purpose"
+      "campaignsLoadError": "The campaigns could not be loaded."
     },
     "pagination": {
       "label": "Pages",
@@ -1115,9 +1073,7 @@
       "signaturePlaceholder": "No signature",
       "signatureHint": "Placed under the mail. Only signatures in the mail's language are listed.",
       "signaturesLoadError": "The signatures could not be loaded.",
-      "signatureUnavailable": "Signature (unavailable)",
-      "isTest": "This is a test",
-      "isTestHint": "Test outreaches can be filtered out of the list"
+      "signatureUnavailable": "Signature (unavailable)"
     },
     "attachments": {
       "filesLegend": "Attach files",
@@ -1133,9 +1089,7 @@
       "sendError": "The outreach could not be sent",
       "completed": "Outreach marked as done",
       "completeError": "The outreach could not be marked as done",
-      "attachmentsUploadError": "The outreach was saved, but its attachments could not be uploaded. Add them on the outreach.",
-      "purposeChanged": "Outreach marked as {purpose}",
-      "purposeError": "The outreach could not be marked"
+      "attachmentsUploadError": "The outreach was saved, but its attachments could not be uploaded. Add them on the outreach."
     },
     "errors": {
       "relationNotFound": "This relation no longer exists.",

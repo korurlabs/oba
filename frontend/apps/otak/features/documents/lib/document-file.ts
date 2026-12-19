@@ -9,6 +9,7 @@ import {
   Presentation,
   type LucideIcon,
 } from "lucide-react";
+import { DOCUMENT_LIMITS, DocumentKind, type DocumentListItem } from "../schemas";
 
 /** The icon of each family of files, by the extensions a library usually holds. */
 const ICON_BY_EXTENSION: Partial<Record<string, LucideIcon>> = {
@@ -68,4 +69,22 @@ export function formatFileSize(bytes: number, locale: string): string {
   }
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: unit === 0 ? 0 : 1 });
   return `${number.format(value)} ${SIZE_UNITS[unit]}`;
+}
+
+/** The extensions the office editor opens and saves in place; other formats would need a conversion. */
+const OFFICE_EDITABLE_EXTENSIONS: ReadonlySet<string> = new Set(["docx", "xlsx"]);
+
+/**
+ * Whether the office editor opens this document: a stored FILE of type docx
+ * or xlsx of at most 100 MiB. The server checks the same rules and refuses
+ * any other document with `DOC_VAL_008`, so this only decides whether to
+ * offer the editor.
+ */
+export function isEditableInOffice(
+  document: Pick<DocumentListItem, "kind" | "fileName" | "fileSize">
+): boolean {
+  if (document.kind !== DocumentKind.FILE) return false;
+  if (document.fileName === null || document.fileSize === null) return false;
+  if (document.fileSize > DOCUMENT_LIMITS.editorFileMaxBytes) return false;
+  return OFFICE_EDITABLE_EXTENSIONS.has(fileExtension(document.fileName));
 }

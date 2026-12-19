@@ -1,6 +1,7 @@
 package com.korur.oba.connect.azure.service;
 
 // 3. Java SDK
+import java.io.InputStream;
 import java.util.List;
 
 /**
@@ -19,6 +20,25 @@ public interface AzureBlobStorageQueryService {
     List<String> listFiles(String containerKey, String prefix);
 
     byte[] downloadPrivateBlob(String blobUrl);
+
+    /**
+     * Purpose:
+     * Opens a read stream over a private blob of the default container.
+     *
+     * Bigger picture:
+     * For files too large to hold in memory: the blob is fetched in chunks while the caller reads the
+     * stream. No transaction is held while the caller reads.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param blobName the blob name relative to the default container root
+     * @return the open stream; the caller closes it
+     * @throws com.korur.oba.dojo.exception.internal.infrastructure.IntegrationErrorException AZR_UPS_002
+     *         when the blob is missing or can not be read
+     */
+    InputStream openPrivateBlob(String blobName);
 
     String generateSasUrl(String filename);
 
