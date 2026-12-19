@@ -177,6 +177,24 @@ func (c *Client) ListOutreachTestSends(outreachID string) ([]OutreachTestSend, e
 	return parseData[[]OutreachTestSend](body, "the test sends of outreach "+outreachID)
 }
 
+// OutreachTestSendConversion is the body of a conversion (OutreachTestSendConversionRequest):
+// the outreach whose test send the source becomes.
+type OutreachTestSendConversion struct {
+	TargetOutreachID string `json:"targetOutreachId"`
+}
+
+// ConvertOutreachToTestSend turns a SENT MAIL outreach that went to an internal address into a
+// test send of targetOutreachID and returns that test send. The API deletes the source with its
+// mail and attachments in the same transaction.
+func (c *Client) ConvertOutreachToTestSend(outreachID, targetOutreachID string) (OutreachTestSend, error) {
+	body, err := c.Post(outreachesPath+"/"+url.PathEscape(outreachID)+"/test-send-conversion",
+		OutreachTestSendConversion{TargetOutreachID: targetOutreachID})
+	if err != nil {
+		return OutreachTestSend{}, err
+	}
+	return parseData[OutreachTestSend](body, "the conversion of outreach "+outreachID)
+}
+
 func outreachTestSendsPath(outreachID string) string {
 	return outreachesPath + "/" + url.PathEscape(outreachID) + "/test-sends"
 }

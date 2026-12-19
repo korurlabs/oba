@@ -459,6 +459,7 @@ oba otak outreach create --relation <relationId> --contact <contactId> --type ma
 oba otak outreach create --relation <relationId> --contact <contactId> --type call --title "Intro call"
 oba otak outreach test <outreachId> --to me@example.com --sender sales@example.com
 oba otak outreach test-sends <outreachId>
+oba otak outreach convert-test <outreachId> <outreachId> --into <targetOutreachId>
 oba otak outreach send <outreachId> --sender sales@example.com
 oba otak outreach complete <outreachId>
 oba otak outreach delete <outreachId> <outreachId>
@@ -485,6 +486,11 @@ oba otak outreach list --search demo
 - `--to` must be the mail address of a member (not a guest) or a mail sender of the organization, case ignored; another address answers `OTK_VAL_020` (exit 1), so the command never mails outside the organization. The outreach is never changed. Graph failures answer as for `send` and record nothing. Sending a test needs the ADMIN role; a member gets 403 (exit 3).
 
 `outreach test-sends <outreachId>` sends `GET /otak/outreaches/{id}/test-sends` and prints `SENT AT  SENT TO  SENDER  SUBJECT  ATTACHMENTS  ID`, newest first, ATTACHMENTS being the number of attachments, or `No test sends.`. `--json` prints the API's array as sent, with each test's body and attachment names. Every member may list them; an unknown outreach answers `OTK_NOT_005` (exit 2).
+
+`outreach convert-test <outreachId>... --into <targetOutreachId>` turns old rehearsal outreaches into test sends of the real one. It reads the target and every source first (`GET /otak/outreaches/{id}`), asks once `Convert <n> outreach(es) into test sends of <targetId> (<title>) and delete them with their mail and attachments?`, then sends `POST /otak/outreaches/{id}/test-send-conversion` with `{"targetOutreachId":"<id>"}` for one source at a time and prints `Converted outreach <id> (<title>) into a test send of <targetId> (<title>)` after each. The API deletes each source with its mail and attachments. With `--json` it prints the test sends made, also when the run stops early.
+
+- `--into` is required. An empty id, a source given twice and a source equal to `--into` are refused before any call. Before the prompt, a target that is not a MAIL and a source that is not a SENT MAIL are refused, so that no source is deleted. Without a terminal the command needs `--yes` (`Pass --yes to delete without a prompt.`); a cancel prints `Cancelled.` and `--json` prints `null`.
+- The run stops at the first error with `stopped at outreach <id> after <k> of <n> converted: <error>`; the sources before it stay converted. A source whose mail went to an address outside the organization answers `OTK_VAL_020` (exit 1), an unknown outreach `OTK_NOT_005` (exit 2). Converting needs the ADMIN role; a member gets 403 (exit 3).
 
 `outreach complete <outreachId>` records a DRAFT WHATSAPP or CALL as done with `POST /otak/outreaches/{id}/complete`: it becomes SENT, now, to the contact's phone, and the command prints `Recorded outreach <id> as done (<title>, <TYPE>, SENT to <phone>)`. The API refuses a MAIL with `OTK_VAL_014`, an outreach already done with `OTK_STA_011` and a contact without a phone with `OTK_VAL_015`.
 
