@@ -53,7 +53,8 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  *
  * Used by {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachServiceImpl} for every write and by
  * {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachQueryServiceImpl#get}, and by
- * {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachTestSendServiceImpl#send}. Reads
+ * {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachTestSendServiceImpl#send} and
+ * {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachTestSendServiceImpl#convert}. Reads
  * outreaches only through {@link OutreachRepository#findByIdAndOrganizationId}.
  *
  * @see OutreachRepository
@@ -419,6 +420,53 @@ public class OutreachValidator {
             throw new ValidationException(ExceptionDomainOtakError.VAL_TEST_RECIPIENT_NOT_INTERNAL);
         }
         return storedAddress;
+    }
+
+    /**
+     * Ensures the outreach went out, so it is a rehearsal whose mail a recipient received and can
+     * be kept as a test send. A DRAFT or FAILED outreach was never sent and is edited or deleted
+     * instead. The refusal carries the code of a status conflict, {@link
+     * ExceptionDomainOtakError#STA_OUTREACH_NOT_EDITABLE}, with the outreach's status, so a client
+     * handles every status conflict of an outreach in one place.
+     *
+     * Called by {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachTestSendServiceImpl#convert}
+     * on the locked outreach.
+     *
+     * @param outreach the stored outreach
+     * @throws ConflictException {@link ExceptionDomainOtakError#STA_OUTREACH_NOT_EDITABLE} when the
+     *         outreach is not SENT
+     */
+    public void ensureSent(Outreach outreach) {
+        if (outreach.getStatus() != OutreachStatus.SENT) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, OutreachExceptionLogConstant.CONVERSION_SOURCE_NOT_SENT,
+                    outreach.getId(), outreach.getOrganizationId(), outreach.getStatus());
+            throw new ConflictException(ExceptionDomainOtakError.STA_OUTREACH_NOT_EDITABLE,
+                    Map.of(OutreachConstant.FIELD_OUTREACH_ID, outreach.getId(),
+                            OutreachConstant.FIELD_STATUS, outreach.getStatus()));
+        }
+    }
+
+    /**
+     * Ensures an outreach is converted into a test send of another outreach. Converting an
+     * outreach into itself would delete the outreach that should keep the record.
+     *
+     * Called by {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachTestSendServiceImpl#convert}
+     * before anything is read or written.
+     *
+     * @param organizationId   the organization the caller acts in
+     * @param outreachId       the outreach to convert
+     * @param targetOutreachId the outreach that receives the test send
+     * @throws ValidationException {@link ExceptionValidationError#VALIDATION} on
+     *         {@link OutreachConstant#FIELD_TARGET_OUTREACH_ID} when both are the same outreach
+     */
+    public void ensureOtherOutreach(UUID organizationId, UUID outreachId, UUID targetOutreachId) {
+        if (outreachId.equals(targetOutreachId)) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, OutreachExceptionLogConstant.CONVERSION_TARGET_IS_SOURCE,
+                    outreachId, organizationId);
+            throw new ValidationException(ExceptionValidationError.VALIDATION,
+                    Map.of(OutreachConstant.FIELD_TARGET_OUTREACH_ID,
+                            OutreachConstant.TARGET_OUTREACH_IS_SOURCE_MESSAGE));
+        }
     }
 
     /**

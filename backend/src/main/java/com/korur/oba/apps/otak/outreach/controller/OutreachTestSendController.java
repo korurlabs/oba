@@ -27,6 +27,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.otak.outreach.constant.controller.OutreachTestSendControllerLogConstant;
 import com.korur.oba.apps.otak.outreach.constant.controller.OutreachTestSendControllerResponseConstant;
+import com.korur.oba.apps.otak.outreach.dto.request.OutreachTestSendConversionRequest;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachTestSendRequest;
 import com.korur.oba.apps.otak.outreach.dto.response.OutreachTestSendResponse;
 import com.korur.oba.apps.otak.outreach.service.OutreachTestSendQueryService;
@@ -46,13 +47,15 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * REST controller for the test sends of an outreach, under
  * /otak/outreaches/{outreachId}/test-sends: rehearsals of a MAIL outreach's mail sent to an
  * internal address, each kept with what the mail looked like. Test sends never count as
- * outreaches and never appear in the outreach list.
+ * outreaches and never appear in the outreach list. Under
+ * /otak/outreaches/{outreachId}/test-send-conversion an older rehearsal that was itself sent
+ * as an outreach becomes a test send of the real outreach.
  *
  * Access: every member reads the test sends and only admins and owners send one, checked by
  * {@link com.korur.oba.dojo.security.interceptor.RequiredUserAccessInterceptor} through
  * {@link RequiredUserAccess} before the method runs; a GUEST reads nothing, because a test
  * shows the organization's mail, and a member sends nothing, because a test goes out from a
- * company mailbox. The header's organization is passed to the service, which
+ * company mailbox. Only admins and owners convert an outreach, because the conversion deletes it. The header's organization is passed to the service, which
  * reads the outreach within it, so the test sends of another organization's outreach answer
  * not found.
  *
@@ -61,11 +64,11 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * through {@link ResponseUtil}.
  *
  * Clients: the Otak web app (the test sends tab of an outreach) and the oba CLI
- * (oba otak outreach test and oba otak outreach test-sends).
+ * (oba otak outreach test, oba otak outreach test-sends and oba otak outreach convert-test).
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/otak/outreaches/{outreachId}/test-sends")
+@RequestMapping("/otak/outreaches/{outreachId}")
 @Tag(name = "Otak Outreach Test Sends", description = "Test sends of an outreach: rehearsals of its mail to an "
         + "internal address")
 public class OutreachTestSendController {
@@ -86,7 +89,7 @@ public class OutreachTestSendController {
      * @param request        the mail sender and the internal recipient
      * @return 201 with the stored test send
      */
-    @PostMapping
+    @PostMapping("/test-sends")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Send outreach test", description = "Sends the current mail of a DRAFT or FAILED MAIL "
             + "outreach, built exactly as a real send builds it, from a mail sender of the organization to one address "
@@ -127,6 +130,54 @@ public class OutreachTestSendController {
     }
 
     /**
+     * POST /otak/outreaches/{outreachId}/test-send-conversion: turns a sent rehearsal outreach
+     * into a test send of the target outreach and deletes the rehearsal with its mail and files.
+     *
+     * @param organizationId the organization from the X-Organization-ID header
+     * @param user           the authenticated user, resolved by {@link GetUser}
+     * @param outreachId     the sent rehearsal outreach
+     * @param request        the outreach that receives the test send
+     * @return 201 with the stored test send, under the target outreach
+     */
+    @PostMapping("/test-send-conversion")
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Convert outreach into test send", description = "Turns a SENT MAIL outreach whose "
+            + "recipient was an active member or a mail sender of the organization into a test send of another MAIL "
+            + "outreach of the organization, in any status, keeping its subject, body, attachment names, recipient, "
+            + "send time and sender, then deletes the converted outreach with its mail and attachment files. All or "
+            + "nothing. Organization admins and owners only.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "201", description = "Outreach converted; the new test send"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), not a "
+                    + "member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "404", description = "Either outreach not found or of another organization "
+                    + "(OTK_NOT_005)"),
+            @ApiResponse(responseCode = "409", description = "Converted outreach not SENT (OTK_STA_011)"),
+            @ApiResponse(responseCode = "422", description = "Invalid request body or target equal to the converted "
+                    + "outreach (GEN_VAL_001); either outreach not MAIL (OTK_VAL_014); converted outreach sent to an "
+                    + "address outside the organization (OTK_VAL_020)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error; nothing changed")
+    })
+    public ResponseEntity<CustomResponse<OutreachTestSendResponse>> convertOutreachToTestSend(
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @Parameter(hidden = true) @GetUser User user,
+            @PathVariable UUID outreachId,
+            @RequestBody @Valid OutreachTestSendConversionRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                OutreachTestSendControllerLogConstant.OUTREACH_TEST_CONVERSION_REQUEST);
+
+        OutreachTestSendResponse response = outreachTestSendService.convert(organizationId, user, outreachId,
+                request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                OutreachTestSendControllerLogConstant.OUTREACH_TEST_CONVERSION_COMPLETED);
+
+        return ResponseUtil.created(OutreachTestSendControllerResponseConstant.RESPONSE_OUTREACH_CONVERTED_TO_TEST_SEND,
+                response);
+    }
+
+    /**
      * GET /otak/outreaches/{outreachId}/test-sends: lists every test send of an outreach,
      * unpaged, newest first.
      *
@@ -137,7 +188,7 @@ public class OutreachTestSendController {
      *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#NOT_OUTREACH_FOUND}
      *         (OTK_NOT_005, 404) when the organization has no outreach with the id
      */
-    @GetMapping
+    @GetMapping("/test-sends")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "List outreach test sends", description = "Every test send of one outreach of the "
             + "organization, not paged, newest first: recipient, sender address, subject, body and attachment names "

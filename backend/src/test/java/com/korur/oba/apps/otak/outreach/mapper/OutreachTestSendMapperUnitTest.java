@@ -20,8 +20,11 @@ import com.korur.oba.apps.otak.mailsender.entity.MailSender;
 import com.korur.oba.apps.otak.outreach.dto.internal.ComposedOutreachMailInternal;
 import com.korur.oba.apps.otak.outreach.dto.response.OutreachTestSendResponse;
 import com.korur.oba.connect.notification.dto.Mail;
+import com.korur.oba.apps.otak.outreach.entity.Outreach;
 import com.korur.oba.apps.otak.outreach.entity.OutreachTestSend;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.storage.dto.response.attachment.AttachmentResponse;
+import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
 
 class OutreachTestSendMapperUnitTest {
 
@@ -77,6 +80,44 @@ class OutreachTestSendMapperUnitTest {
             assertThat(testSend.getSubject()).isEqualTo("Versie 3");
             assertThat(testSend.getBody()).isEqualTo("Beste Jan,");
             assertThat(testSend.getAttachmentNames()).containsExactly("Offerte.pdf");
+        }
+    }
+
+    @Nested
+    @DisplayName("Keeping a sent rehearsal outreach as a test send")
+    class ToConvertedEntity {
+
+        @Test
+        @DisplayName("The record keeps the rehearsal's mail, recipient, send time and sender under the target")
+        void sentRehearsal_fillsEveryField() {
+            // Arrange
+            UUID targetOutreachId = UUID.randomUUID();
+            Instant sentAt = Instant.parse("2026-12-01T08:30:00Z");
+            Outreach source = Outreach.builder().id(UUID.randomUUID()).mailSenderId(UUID.randomUUID())
+                    .sentTo("merthan@korur.example").sentAt(sentAt).build();
+            com.korur.oba.apps.otak.mail.entity.Mail mail = com.korur.oba.apps.otak.mail.entity.Mail.builder()
+                    .subject("Versie 3").body("Beste Jan,").build();
+            List<AttachmentResponse> attachments = List.of(attachment("Offerte.pdf"), attachment("Voorwaarden.pdf"));
+
+            // Act
+            OutreachTestSend testSend = mapper.toConvertedEntity(targetOutreachId, source, mail,
+                    "sales@korur.example", attachments);
+
+            // Assert
+            assertThat(testSend.getOutreachId()).isEqualTo(targetOutreachId);
+            assertThat(testSend.getMailSenderId()).isEqualTo(source.getMailSenderId());
+            assertThat(testSend.getMailSenderAddress()).isEqualTo("sales@korur.example");
+            assertThat(testSend.getSentTo()).isEqualTo("merthan@korur.example");
+            assertThat(testSend.getSentAt()).isEqualTo(sentAt);
+            assertThat(testSend.getSubject()).isEqualTo("Versie 3");
+            assertThat(testSend.getBody()).isEqualTo("Beste Jan,");
+            assertThat(testSend.getAttachmentNames()).containsExactly("Offerte.pdf", "Voorwaarden.pdf");
+        }
+
+        private AttachmentResponse attachment(String fileName) {
+            return new AttachmentResponse(UUID.randomUUID(), "url", fileName, "application/pdf", 10L,
+                    StorageEntityType.MAIL, UUID.randomUUID(), Instant.parse("2026-12-01T08:00:00Z"), null, null,
+                    null);
         }
     }
 
