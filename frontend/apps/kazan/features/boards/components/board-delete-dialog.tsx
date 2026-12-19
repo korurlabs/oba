@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { AlertTriangle } from "lucide-react";
 import { Badge } from "@oba/ui/sky/badge";
 import { BoardDot } from "@/components/ui/board-dot";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import {
   Dialog,
   DialogContent,

@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { AlertTriangle, X } from "lucide-react";
 import { SelectFieldStandalone } from "@oba/shared/features/form/components";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import type { MilestoneDetailResponse } from "../schemas";
 import {
   useAddMilestoneDependency,

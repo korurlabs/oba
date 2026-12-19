@@ -12,7 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@oba/ui/sky/dialog";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";

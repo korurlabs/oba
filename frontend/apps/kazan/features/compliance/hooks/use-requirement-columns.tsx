@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { Pencil } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { cn } from "@/lib/utils";
 import { RequirementStatusChip } from "../components/requirement-status-chip";
 import { ItemKeyLink, ItemTitleLink } from "../components/detail/item-link";

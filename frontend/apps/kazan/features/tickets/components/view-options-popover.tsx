@@ -8,7 +8,7 @@ import {
   type ColumnVisibilityContentProps,
 } from "@oba/shared/components/sensey-table";
 import { Badge } from "@oba/ui/sky/badge";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";
 import { Separator } from "@oba/ui/sky/separator";

@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { Eye, FileText, Pencil, Trash2 } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";
 import { ItemKeyLink, ItemTitleLink } from "../components/detail/item-link";
 import { controlHref } from "../lib/compliance-routes";

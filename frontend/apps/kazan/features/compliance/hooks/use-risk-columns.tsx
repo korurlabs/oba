@@ -7,7 +7,7 @@ import { formatDateOnly } from "@oba/shared/lib/date-only";
 import { formatMemberPositions } from "@oba/shared/features/organizations/lib/member-positions";
 import { Pencil, Trash2 } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { ItemTitleLink } from "../components/detail/item-link";
 import { riskHref } from "../lib/compliance-routes";
 import { NextReviewValue, RiskLevelChip } from "../components/register-chips";

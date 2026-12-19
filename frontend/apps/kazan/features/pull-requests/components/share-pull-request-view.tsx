@@ -6,7 +6,7 @@ import { useWatch, type Control } from "react-hook-form";
 import { AlertCircle, ArrowLeft, Info, Loader2, Lock } from "lucide-react";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { Form } from "@/components/ui/form";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { memberDisplayName, useCanManageChatChannels } from "@/features/chat/components/chat-channel-dialog";

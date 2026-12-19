@@ -15,7 +15,7 @@
 
 import type { ReactNode } from "react";
 import { Plus } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 
 interface TicketSectionHeaderProps {
   /** Section label, e.g. "Backlog". */

@@ -13,7 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@oba/ui/sky/dialog";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { SelectField, TextField, ToggleField } from "@oba/shared/features/form";
 import { useCreateAlertRoute, useUpdateAlertRoute } from "../hooks/use-alert-routes";
 import { useAlertRouteBoardOptions } from "../hooks/use-alert-route-board-options";

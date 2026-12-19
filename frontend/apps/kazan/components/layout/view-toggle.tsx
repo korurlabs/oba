@@ -1,7 +1,7 @@
 "use client";
 
 import { LayoutList, LayoutGrid, LayoutPanelTop, type LucideIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { cn } from "@oba/ui/lib/utils";
 import { useTranslations } from "next-intl";
 

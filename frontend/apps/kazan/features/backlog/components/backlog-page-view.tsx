@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { Plus, Loader2 } from "lucide-react";
 import { AITicketCreator } from "@/features/ai/components/ai-ticket-creator";
 import { BulkMoveTicketsDialog } from "@/features/tickets/components/bulk-move-tickets-dialog";

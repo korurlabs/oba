@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { ArrowDown } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { CHAT_UNREAD_CAP } from "../schemas";
 
 interface ChatJumpButtonProps {

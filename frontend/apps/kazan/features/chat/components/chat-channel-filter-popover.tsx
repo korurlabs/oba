@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Filter, X } from "lucide-react";
 import { Badge } from "@oba/ui/sky/badge";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";
 import { cn } from "@/lib/utils";
 

@@ -11,7 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@oba/ui/sky/dialog";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";

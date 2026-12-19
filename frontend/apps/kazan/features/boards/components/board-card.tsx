@@ -2,7 +2,7 @@
 
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { MoreVertical } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { boardPath } from "@/features/boards/lib/board-route";
 import { useTranslations } from "next-intl";
 

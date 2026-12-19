@@ -9,7 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@oba/ui/sky/dialog";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { SelectFieldStandalone } from "@oba/shared/features/form/components";
 import { BoardHierarchyPreview } from "./board-hierarchy-preview";
 import { useTranslations } from "next-intl";

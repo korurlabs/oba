@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Plus, X } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { BoardBarControls } from "@/components/layout/board-bar-slot";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@oba/ui/sky/page-states";

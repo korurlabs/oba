@@ -2,7 +2,7 @@
 
 import { AlertCircle, RotateCw } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { cn } from "@/lib/utils";
 
 interface HomeSectionErrorProps {

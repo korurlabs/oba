@@ -7,7 +7,7 @@ import { AlertCircle, Loader2, UserMinus } from "lucide-react";
 import { isApiError } from "@oba/shared/api/axios";
 import { SelectFieldStandalone } from "@oba/shared/features/form/components";
 import { Badge } from "@oba/ui/sky/badge";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import {
   Dialog,
   DialogContent,

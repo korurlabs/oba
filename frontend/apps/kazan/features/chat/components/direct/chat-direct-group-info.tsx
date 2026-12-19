@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { AlertCircle, Check, Crown, Loader2, LogOut, Pencil, Trash2, UserMinus, UserPlus } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import {
   AlertDialog,
   AlertDialogAction,

@@ -6,7 +6,7 @@ import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { AlertCircle, GitPullRequest, Loader2 } from "lucide-react";
 import { SenseySearchInput } from "@oba/shared/components/sensey-search-input";
 import { SenseyTable, type RowSelectionState } from "@oba/shared/components/sensey-table";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { useChatOrganizationId } from "@/features/chat/hooks/use-chat-messages";
 import {
   PULL_REQUEST_KEYS,

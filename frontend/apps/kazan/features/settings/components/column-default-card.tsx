@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import type { VisibilityState } from "@tanstack/react-table";
 import { Columns3, Loader2, RotateCcw, Save, Undo2 } from "lucide-react";
 import { ColumnVisibilityContent } from "@oba/shared/components/sensey-table";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useColumnDefault } from "@/hooks/use-board-preferences";
 import { useTicketColumnToggleItems } from "@/features/tickets/hooks/use-ticket-column-toggle-items";

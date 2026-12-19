@@ -11,7 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@oba/ui/sky/dialog";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { SelectFieldStandalone } from "@oba/shared/features/form/components";
 import { MILESTONE_LINK_MAX } from "../schemas";
 import { useLinkMilestoneTickets } from "../hooks/use-milestones";

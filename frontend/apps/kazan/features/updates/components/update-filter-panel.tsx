@@ -3,7 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { format, parseISO } from "date-fns";
 import { getDateFnsLocale } from "@oba/shared/lib/date-fns-locale";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { ChatChannelFilterPopover } from "@/features/chat/components/chat-channel-filter-popover";
 import type { ChatChannelFilterCategory } from "@/features/chat/components/chat-channel-filter-popover";

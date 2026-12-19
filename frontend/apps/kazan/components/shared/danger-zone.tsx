@@ -14,7 +14,7 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Trash2 } from "lucide-react";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@oba/ui/sky/button";
 import {
   AlertDialog,
   AlertDialogAction,

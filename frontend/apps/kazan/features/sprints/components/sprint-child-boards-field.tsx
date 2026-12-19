@@ -25,7 +25,7 @@ import {
   CommandList,
 } from "@oba/ui/components/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { cn } from "@/lib/utils";
 import type { SprintChildBoardResponse } from "@/features/sprints/schemas";

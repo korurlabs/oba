@@ -12,7 +12,7 @@ import {
   CommandList,
 } from "@oba/ui/components/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { cn } from "@/lib/utils";
 import type { GithubRepositoryResponse } from "../schemas";
 
@@ -79,7 +79,7 @@ export function RepositoryCombobox({
             "focus-visible:border-primary focus-visible:ring-primary/20 focus-visible:ring-[3px]",
             open && "border-primary ring-primary/20 ring-[3px]",
             !selected && "text-muted-foreground",
-            className,
+            className
           )}
         >
           {selected ? (
@@ -119,7 +119,7 @@ export function RepositoryCombobox({
                     aria-hidden
                     className={cn(
                       "ml-auto size-4",
-                      repository.githubRepositoryId === value ? "opacity-100" : "opacity-0",
+                      repository.githubRepositoryId === value ? "opacity-100" : "opacity-0"
                     )}
                   />
                 </CommandItem>

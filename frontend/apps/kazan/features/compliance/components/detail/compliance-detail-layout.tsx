@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { ArrowLeft } from "lucide-react";
 import { MarkdownEditor } from "@oba/shared/components/markdown-editor-lazy";
 import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { EmptyState } from "@oba/ui/sky/page-states";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ComplianceLoadError } from "../compliance-load-error";

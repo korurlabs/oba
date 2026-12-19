@@ -9,7 +9,7 @@ import { SenseyTable } from "@oba/shared/components/sensey-table";
 import type { SelectOption } from "@oba/shared/features/form";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { isOrganizationAdmin } from "@/features/updates/lib/organization-admin";

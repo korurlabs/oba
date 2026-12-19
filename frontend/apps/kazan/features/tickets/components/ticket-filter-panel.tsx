@@ -13,7 +13,7 @@ import {
 } from "date-fns";
 import { getDateFnsLocale } from "@oba/shared/lib/date-fns-locale";
 import { Filter, Loader2, RotateCcw, Save, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { Badge } from "@oba/ui/sky/badge";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";

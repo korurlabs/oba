@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { Copy, Pencil, Trash2 } from "lucide-react";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { cn } from "@oba/ui/lib/utils";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { getDisplayName, type UserAvatarUser } from "@/components/ui/user-avatar";
 import type { ChatMessageSide } from "@/features/chat/components/chat-attachments";
 import {

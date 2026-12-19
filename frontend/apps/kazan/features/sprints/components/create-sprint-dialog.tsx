@@ -31,7 +31,7 @@ import {
 } from "@oba/ui/sky/dialog";
 import { TextField, TextareaField, DateField } from "@/components/ui/form-fields";
 import { FormGrid, ObaForm } from "@oba/shared/features/form";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { Loader2, AlertCircle, Globe } from "lucide-react";
 import { addDays } from "date-fns";
 import { InlineAlert } from "@/components/ui/inline-alert";

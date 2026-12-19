@@ -33,7 +33,7 @@ import { CSS } from "@dnd-kit/utilities";
 import type { TicketListResponse } from "@/features/tickets/schemas";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import {
   Accordion,
   AccordionContent,

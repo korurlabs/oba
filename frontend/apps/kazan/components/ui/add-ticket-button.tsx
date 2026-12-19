@@ -1,8 +1,9 @@
+import { Button } from "@oba/ui/sky/button";
 import { Plus } from "lucide-react";
-import { Button, ButtonProps } from "./button";
+import type * as React from "react";
 import { useTranslations } from "next-intl";
 
-export function AddTicketButton(props: ButtonProps) {
+export function AddTicketButton(props: React.ComponentProps<typeof Button>) {
   const t = useTranslations();
   return (
     <Button type="button" size="sm" className="gap-1" {...props}>

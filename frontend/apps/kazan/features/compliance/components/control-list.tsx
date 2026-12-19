@@ -15,7 +15,7 @@ import { SenseySearchInput } from "@oba/shared/components/sensey-search-input";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { ViewToggle } from "@/components/layout/view-toggle";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { isOrganizationAdmin } from "@/features/updates/lib/organization-admin";

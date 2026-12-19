@@ -4,7 +4,7 @@ import { Badge } from "@oba/ui/sky/badge";
 import { useTranslations } from "next-intl";
 import { AlertCircle, RefreshCw } from "lucide-react";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { cn } from "@/lib/utils";
 import { useDiscoverySources, useSyncDiscovery } from "../hooks/use-discovery";
 import type { DiscoverySourceResponse } from "../schemas";

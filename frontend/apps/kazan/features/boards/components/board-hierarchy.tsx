@@ -11,7 +11,7 @@
 
 "use client";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import {
   AlertDialog,
   AlertDialogAction,

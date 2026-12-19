@@ -3,7 +3,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { AlertCircle, AlertTriangle, ExternalLink, Loader2, Lock, ShieldCheck } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { TicketKeyLink } from "@/features/tickets/components/ticket-key-link";
 import { useApprovePullRequest, usePullRequestApprovalView } from "../hooks/use-pull-request-approvals";

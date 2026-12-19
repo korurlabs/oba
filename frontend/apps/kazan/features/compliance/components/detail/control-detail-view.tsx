@@ -7,7 +7,7 @@ import { Pencil, Trash2 } from "lucide-react";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { useRouter } from "@oba/shared/libs/i18n/navigation";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAllTickets } from "@/features/all-tickets/hooks/use-all-tickets";
 import type { AllTicketListResponse } from "@/features/all-tickets/schemas";

@@ -7,7 +7,7 @@ import { BadgeCheck, ClipboardCheck, Pencil } from "lucide-react";
 import { formatDateOnly } from "@oba/shared/lib/date-only";
 import { formatMemberPositions } from "@oba/shared/features/organizations/lib/member-positions";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { isOrganizationAdmin } from "@/features/updates/lib/organization-admin";
 import { SEVERITY_CHIP_CLASSES } from "@/features/vulnerabilities/lib/vulnerability-severity";
 import type {

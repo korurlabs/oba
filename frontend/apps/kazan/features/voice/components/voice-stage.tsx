@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { Loader2, Volume2 } from "lucide-react";
 import { useRouter } from "@oba/shared/libs/i18n/navigation";
 import { cn } from "@oba/ui/lib/utils";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { EmptyState } from "@oba/ui/sky/page-states";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { useChatChannels } from "@/features/chat/hooks/use-chat-channels";

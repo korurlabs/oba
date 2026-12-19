@@ -7,7 +7,7 @@ import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { formatMemberPositions } from "@oba/shared/features/organizations/lib/member-positions";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { useRouter } from "@oba/shared/libs/i18n/navigation";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { isOrganizationAdmin } from "@/features/updates/lib/organization-admin";
 import { useDeletePolicy, usePolicyByKey, usePolicyDetail } from "../../hooks/use-policies";
 import { COMPLIANCE_ROUTES, controlHref } from "../../lib/compliance-routes";

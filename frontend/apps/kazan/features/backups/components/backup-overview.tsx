@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { History, Plus } from "lucide-react";
 import type { SenseyTablePaginationConfig } from "@oba/shared/components/sensey-table";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { EmptyState } from "@oba/ui/sky/page-states";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import {

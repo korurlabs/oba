@@ -6,7 +6,7 @@ import { createSerializer } from "nuqs";
 import { Link, usePathname } from "@oba/shared/libs/i18n/navigation";
 import { cn } from "@oba/ui/lib/utils";
 import { useTranslations } from "next-intl";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   DropdownMenu,

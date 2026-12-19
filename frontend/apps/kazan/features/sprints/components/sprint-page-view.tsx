@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Link2, Loader2, Plus } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { SprintList } from "@/features/sprints/components/sprint-list";
 import { SprintKanban } from "@/features/sprints/components/sprint-kanban";
 import { CreateSprintDialog } from "@/features/sprints/components/create-sprint-dialog";

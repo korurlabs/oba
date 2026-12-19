@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { Eye, Pencil, Trash2 } from "lucide-react";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { Link } from "@oba/shared/libs/i18n/navigation";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { cn } from "@/lib/utils";
 import { CARD_SURFACE_CLASS } from "@/lib/card-surface";
 import {

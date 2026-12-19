@@ -37,7 +37,7 @@ import { toast } from "sonner";
 import { ArrowLeft, Maximize2 } from "lucide-react";
 import type { TicketListResponse } from "@/features/tickets/schemas";
 import { Dialog, DialogContent, DialogTitle } from "@oba/ui/sky/dialog";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { Form } from "@/components/ui/form";
 import { TicketTypeBadge } from "./ticket-type-badge";
 import { TicketCreatorStamp } from "./ticket-creator-stamp";

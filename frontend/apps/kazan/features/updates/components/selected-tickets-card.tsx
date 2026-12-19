@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { useFormContext, useFormState, type FieldArrayWithId } from "react-hook-form";
 import { ListPlus, RefreshCw } from "lucide-react";
 import { Badge } from "@oba/ui/sky/badge";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { Input } from "@/components/ui/input";
 import { FormControl, FormField, FormItem } from "@/components/ui/form";
 import { UPDATE_PERCENTAGE_MAX, UPDATE_PERCENTAGE_MIN, UPDATE_TICKETS_MAX } from "../schemas";

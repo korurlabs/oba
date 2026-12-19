@@ -6,7 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { CalendarRange, CheckCircle2, Loader2, Pencil, RotateCcw, Trash2, X } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
 import { Link } from "@oba/shared/libs/i18n/navigation";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@oba/ui/sky/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Dialog,

@@ -6,7 +6,7 @@ import { Loader2, RefreshCw } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { Link } from "@oba/shared/libs/i18n/navigation";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { BackupStatusChip } from "../components/backup-status-chip";
 import { backupErrorKeyOfCode } from "../lib/backup-errors";
 import { backupStatusReasonKey, isStorageBlobSource } from "../lib/backup-status";

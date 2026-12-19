@@ -6,7 +6,7 @@ import type { ElementContent, Root, RootContent } from "hast";
 import { Check, Copy } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@oba/ui/lib/utils";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { chatCodeLowlight } from "../lib/chat-code-fence";
 
 /** A block longer than this is collapsed behind "Show more". */

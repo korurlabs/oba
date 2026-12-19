@@ -12,7 +12,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@oba/ui/sky/button";
 import { useDeleteChatMessage } from "../hooks/use-chat-mutations";
 import type { ChatMessageResponse } from "../schemas";
 

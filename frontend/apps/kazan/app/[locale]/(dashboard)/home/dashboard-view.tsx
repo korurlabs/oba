@@ -10,7 +10,7 @@ import { HomeStaleBacklog } from "@/features/home/components/home-stale-backlog"
 import { useTranslations } from "next-intl";
 import { AlertCircle, LayoutGrid, Plus, RotateCw } from "lucide-react";
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { Card } from "@oba/ui/sky/card";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { cn } from "@/lib/utils";

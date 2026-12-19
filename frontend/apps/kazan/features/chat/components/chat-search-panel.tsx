@@ -11,7 +11,7 @@ import {
   SearchX,
 } from "lucide-react";
 import { SenseySearchInput } from "@oba/shared/components/sensey-search-input";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";
 import {
   Select,

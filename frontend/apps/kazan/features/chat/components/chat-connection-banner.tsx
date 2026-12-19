@@ -3,7 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
 import { Loader2, WifiOff } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@oba/ui/sky/button";
 import { useRealtimeStatus } from "@/features/realtime/hooks/use-realtime-status";
 import { RTM_SEC_002 } from "@oba/shared/realtime";
 
