@@ -52,8 +52,12 @@ export function PageHeading({
   linkComponent: Link = NextLink,
 }: PageHeadingProps) {
   const heading = (
+    // The title block starts from a fixed width rather than from the length of
+    // its text, so a long title wraps beside the actions instead of pushing
+    // them onto their own line. Only when the column is too narrow for both
+    // does the row wrap, and the actions then wrap among themselves too.
     <div data-slot="page-heading" className="flex flex-wrap items-end justify-between gap-4">
-      <div className="flex min-w-0 flex-col gap-1">
+      <div className="flex min-w-0 flex-[1_1_20rem] flex-col gap-1">
         <h1 className={TITLE_CLASS[titleVariant]}>{title}</h1>
         {typeof description === "string"
           ? description !== "" && <p className="text-muted-foreground">{description}</p>
