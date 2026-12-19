@@ -58,7 +58,7 @@ import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-19
  */
 @Entity
 @Table(name = "compliance_policies", schema = "kazan")
@@ -87,9 +87,10 @@ public class CompliancePolicy extends SoftDeleteBaseEntity {
     @Column(name = "title", length = CompliancePolicyConstant.TITLE_MAX_LENGTH, nullable = false)
     private String title;
 
-    // A role, never a person, so the register stays valid when someone changes role.
-    @Column(name = "owner_role", length = CompliancePolicyConstant.OWNER_ROLE_MAX_LENGTH, nullable = false)
-    private String ownerRole;
+    // Member accountable for the policy, as a plain user id with no relation to the user. The validator checks that a
+    // new owner is an active member of the organization; a policy whose owner left keeps the id until it is reassigned.
+    @Column(name = "owner_id", nullable = false)
+    private UUID ownerId;
 
     // Markdown text of the policy, overwritten in place on edit; the database caps its length.
     @Column(name = "body", nullable = false, columnDefinition = "TEXT")

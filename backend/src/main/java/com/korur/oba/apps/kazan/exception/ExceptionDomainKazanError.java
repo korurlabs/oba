@@ -201,9 +201,10 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_PLAYBOOK_CONTROL_NOT_FOUND("KAZ_VAL_108", "Every control must be a control of this organization.", ExceptionCategory.VAL),
     // ISO/IEC 27001 6.1.3 f: the risk owner approves the treatment plan and accepts the residual risk, so a review recorded by an admin cannot do it; errorValues outcome names the refused outcome.
     VAL_COMPLIANCE_RISK_REVIEW_OUTCOME_RESERVED_FOR_OWNER("KAZ_VAL_109", "Only the risk owner approves a risk or accepts its residual risk, with the approve action; a recorded review is CHANGED or NO_CHANGE.", ExceptionCategory.VAL),
-
     // ISO/IEC 27001 A.5.19 to A.5.22: an asset names the supplier that provides it, and Otak holds the suppliers, so the link names a SUPPLIER relation of the organization; errorValues supplierId names the refused relation.
     VAL_COMPLIANCE_ASSET_SUPPLIER_NOT_SUPPLIER("KAZ_VAL_110", "The supplier must be a supplier relation of this organization in Otak.", ExceptionCategory.VAL),
+    // ISO/IEC 27001 5.2 and A.5.1: a policy is owned by someone accountable for it, so its owner is a person who is a member of the organization, never an agent; errorValues ownerId names the user.
+    VAL_COMPLIANCE_POLICY_OWNER_NOT_MEMBER("KAZ_VAL_111", "The policy owner must be a person who is an active member of this organization.", ExceptionCategory.VAL),
 
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),

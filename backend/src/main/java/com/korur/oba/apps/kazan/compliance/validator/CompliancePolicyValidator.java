@@ -31,22 +31,28 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.validator.AgentValidator;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
- * Checks policy lookups, the version a write is based on and the controls a policy
- * links to.
+ * Checks policy lookups, the version a write is based on, the owner and the controls a
+ * policy links to.
  *
  * Bigger picture:
  * Holds the business rules of the policy register, so the policy services ask one place.
  * A policy that exists is in force; one no longer in force is soft deleted, so no
  * write depends on a lifecycle state. Every refusal is logged with the values it
- * concerns and thrown with its Kazan code; the policy text is never logged.
+ * concerns and thrown with its Kazan code; the policy text is never logged. Of other
+ * domains it reads only the organization members, through
+ * {@link OrganizationMemberQueryService}, to check the owner.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-19
  */
 @Component
 @RequiredArgsConstructor
@@ -60,6 +66,9 @@ public class CompliancePolicyValidator {
 
     // Reads the controls of the organization a policy links to.
     private final ComplianceControlRepository controlRepository;
+
+    // Reads the memberships of the organization, so the owner of a policy is an active member.
+    private final OrganizationMemberQueryService organizationMemberQueryService;
 
     // Logs each refusal before it is thrown.
     private final LoggingService loggingService;
@@ -168,5 +177,61 @@ public class CompliancePolicyValidator {
                 CompliancePolicyExceptionLogConstant.POLICY_CONTROLS_NOT_FOUND, wanted, organizationId);
         throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_CONTROL_NOT_FOUND,
                 Map.of(CompliancePolicyConstant.FIELD_CONTROL_IDS, new ArrayList<>(wanted)));
+    }
+
+    /**
+     * Purpose:
+     * Ensures the owner a policy write names is a person who is an active member of the organization.
+     *
+     * Bigger picture:
+     * ISO/IEC 27001 5.2 and A.5.1 expect a policy that someone accountable owns and reviews, which only a person who is
+     * a member of the organization can be, so an agent never owns a policy. A disabled membership counts as none, and
+     * an unknown user reads the same as a member of another organization, so the answer reveals nothing outside the
+     * tenant. A create and an update both check it, so a policy whose owner left is saved again only with a new owner.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param organizationId the organization of the request
+     * @param ownerId the user id of the owner
+     * @throws ValidationException with {@link ExceptionDomainKazanError#VAL_COMPLIANCE_POLICY_OWNER_NOT_MEMBER} if
+     *         the owner is no active member of the organization or is an agent
+     */
+    public void ensureOwnerIsMember(UUID organizationId, UUID ownerId) {
+        // A person who is an active member of the organization may own its policies.
+        if (isPersonActiveMember(organizationId, ownerId)) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, CompliancePolicyExceptionLogConstant.OWNER_NOT_MEMBER,
+                ownerId, organizationId);
+        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_POLICY_OWNER_NOT_MEMBER,
+                Map.of(CompliancePolicyConstant.FIELD_OWNER_ID, ownerId.toString()));
+    }
+
+    /**
+     * Purpose:
+     * Answers whether a user is a person, not an agent, with an active membership in the organization.
+     *
+     * Bigger picture:
+     * The owner of a policy answers for it, so a missing or disabled membership counts as none and an agent never
+     * qualifies.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param organizationId the organization of the request
+     * @param userId the user
+     * @return true when the user is a person with an active membership in the organization
+     */
+    private boolean isPersonActiveMember(UUID organizationId, UUID userId) {
+        Optional<OrganizationMember> membership = organizationMemberQueryService.findMember(organizationId, userId);
+        // A missing or disabled membership makes the user no member.
+        if (membership.isEmpty() || membership.get().getStatus() != OrganizationMemberStatus.ACTIVE) {
+            return false;
+        }
+        // An agent is a member but never answers for a policy.
+        return !AgentValidator.isAgent(membership.get().getUser());
     }
 }

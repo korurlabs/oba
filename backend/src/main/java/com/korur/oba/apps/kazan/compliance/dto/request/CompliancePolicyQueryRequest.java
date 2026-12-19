@@ -55,12 +55,6 @@ public class CompliancePolicyQueryRequest extends QuerySortRequest {
     @Size(max = CompliancePolicyConstant.KEY_MAX_LENGTH, message = CompliancePolicyConstant.KEY_FILTER_SIZE_MESSAGE)
     private String key;
 
-    // Exact owner role, case ignored, so a role sees the policies it owns.
-    @Schema(description = "Filter by owner role, exact and case ignored", nullable = true, example = "CISO")
-    @Size(max = CompliancePolicyConstant.OWNER_ROLE_MAX_LENGTH,
-            message = CompliancePolicyConstant.OWNER_ROLE_FILTER_SIZE_MESSAGE)
-    private String ownerRole;
-
     // Shows the policies that back one control, as the control detail does; null means all policies.
     @Schema(description = "Keep the policies linked to this control", nullable = true,
             example = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f")

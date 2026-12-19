@@ -44,6 +44,7 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
@@ -79,6 +80,10 @@ class CompliancePolicyQueryServiceImplUnitTest {
     @Mock
     private UserQueryService userQueryService;
 
+    // Answers the memberships the real validator reads; the reads under test never check an owner.
+    @Mock
+    private OrganizationMemberQueryService organizationMemberQueryService;
+
     // Receives the log lines of the reads and of a not-found refusal.
     @Mock
     private LoggingService loggingService;
@@ -104,7 +109,8 @@ class CompliancePolicyQueryServiceImplUnitTest {
     void setUp() {
         service = new CompliancePolicyQueryServiceImpl(policyRepository,
                 Mappers.getMapper(CompliancePolicyMapper.class),
-                new CompliancePolicyValidator(policyRepository, controlRepository, loggingService),
+                new CompliancePolicyValidator(policyRepository, controlRepository,
+                        organizationMemberQueryService, loggingService),
                 new ComplianceUserLookup(userQueryService), new SortResolver(new LoggingService()),
                 loggingService);
     }
@@ -125,7 +131,7 @@ class CompliancePolicyQueryServiceImplUnitTest {
      */
     private CompliancePolicy aPolicy(int number) {
         return CompliancePolicy.builder().id(UUID.randomUUID()).organizationId(organizationId).number(number)
-                .key(String.format("KPOL-%02d", number)).title("Policy " + number).ownerRole("CISO")
+                .key(String.format("KPOL-%02d", number)).title("Policy " + number).ownerId(UUID.randomUUID())
                 .body("## Purpose").build();
     }
 
@@ -300,7 +306,7 @@ class CompliancePolicyQueryServiceImplUnitTest {
             // Assert: the detail shows the text, the owner, both users and version 5.
             assertThat(policyDetail.key()).isEqualTo("KPOL-04");
             assertThat(policyDetail.body()).isEqualTo("## Purpose");
-            assertThat(policyDetail.ownerRole()).isEqualTo("CISO");
+            assertThat(policyDetail.ownerId()).isEqualTo(policy.getOwnerId());
             assertThat(policyDetail.createdByFirstName()).isEqualTo("Ada");
             assertThat(policyDetail.updatedByFirstName()).isEqualTo("Grace");
             assertThat(policyDetail.version()).isEqualTo(5);
