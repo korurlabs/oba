@@ -132,6 +132,7 @@ export function SidebarBoardTreeItem({
           <HoverPrefetchLink
             href={boardHref}
             onClick={closeMobile}
+            aria-label={board.name}
             className={cn(
               "flex items-center justify-center py-2",
               isActive && "bg-primary/10"
