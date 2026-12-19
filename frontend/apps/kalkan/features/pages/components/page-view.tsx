@@ -230,7 +230,7 @@ function PageContent({ page }: { page: PageDetail }) {
             </>
           )}
           {canDelete && (
-            // Outlined, not filled: the heading keeps one filled action, and this one asks first.
+            // Outlined, not filled: the bar keeps one filled action, and this one asks first.
             <Button
               variant="outline"
               className="text-destructive hover:text-destructive"
