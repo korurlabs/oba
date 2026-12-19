@@ -10,6 +10,8 @@ export type SkyLabels = {
   toggleMenu: string;
   /** The title of the app menu when it opens as a sheet on a small screen. */
   menu: string;
+  /** What the app menu holds, read after its title when it opens as a sheet. */
+  menuDescription: string;
 };
 
 // English is the fallback for an app that mounts no provider, such as an
@@ -18,6 +20,7 @@ const SkyLabelsContext = React.createContext<SkyLabels>({
   close: "Close",
   toggleMenu: "Show or hide the menu",
   menu: "Menu",
+  menuDescription: "The pages and sections of the app",
 });
 
 /**

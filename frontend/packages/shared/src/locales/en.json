@@ -65,7 +65,8 @@
     "logOut": "Log out",
     "close": "Close",
     "toggleMenu": "Show or hide the menu",
-    "menu": "Menu"
+    "menu": "Menu",
+    "menuDescription": "The pages and sections of the app"
   },
   "organizationRoles": {
     "OWNER": "Owner",

@@ -65,7 +65,8 @@
     "logOut": "Uitloggen",
     "close": "Sluiten",
     "toggleMenu": "Menu tonen of verbergen",
-    "menu": "Menu"
+    "menu": "Menu",
+    "menuDescription": "De pagina's en onderdelen van de app"
   },
   "organizationRoles": {
     "OWNER": "Eigenaar",

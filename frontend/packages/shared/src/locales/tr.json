@@ -65,7 +65,8 @@
     "logOut": "Çıkış Yap",
     "close": "Kapat",
     "toggleMenu": "Menüyü göster veya gizle",
-    "menu": "Menü"
+    "menu": "Menü",
+    "menuDescription": "Uygulamanın sayfaları ve bölümleri"
   },
   "organizationRoles": {
     "OWNER": "Sahip",

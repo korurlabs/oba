@@ -11,14 +11,18 @@ import { SkyLabelsProvider } from "./SkyLabelsProvider";
 
 function Labels() {
   const labels = useSkyLabels();
-  return <>{[labels.close, labels.toggleMenu, labels.menu].join("|")}</>;
+  return <>{[labels.close, labels.toggleMenu, labels.menu, labels.menuDescription].join("|")}</>;
 }
 
 describe("SkyLabelsProvider", () => {
   const cases: [Locale, AbstractIntlMessages, string][] = [
-    [Locale.EN, en, "Close|Show or hide the menu|Menu"],
-    [Locale.NL, nl, "Sluiten|Menu tonen of verbergen|Menu"],
-    [Locale.TR, tr, "Kapat|Menüyü göster veya gizle|Menü"],
+    [Locale.EN, en, "Close|Show or hide the menu|Menu|The pages and sections of the app"],
+    [
+      Locale.NL,
+      nl,
+      "Sluiten|Menu tonen of verbergen|Menu|De pagina&#x27;s en onderdelen van de app",
+    ],
+    [Locale.TR, tr, "Kapat|Menüyü göster veya gizle|Menü|Uygulamanın sayfaları ve bölümleri"],
   ];
 
   test.each(cases)(
