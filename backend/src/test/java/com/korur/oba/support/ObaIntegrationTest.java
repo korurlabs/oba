@@ -68,6 +68,8 @@ import com.korur.oba.shrine.organization.repository.OrganizationRepository;
  *   delegate to the real beans, and so call no GitHub, until a test stubs them, and are reset after every
  *   test; the pull request approval and agent review tests stub them to stand in for GitHub;
  * - an approval list of one repository, {@link #APPROVAL_REPOSITORY}, for those tests.
+ * - a Euro Office editor secret generated for the run, with its addresses, so the editor's download
+ *   chain is tested end to end; no editor server runs, so nothing calls it.
  * Only a class that needs a setting the others cannot live with (a short stream timeout) declares
  * its own {@code @SpringBootTest} and so starts a second context.
  *
@@ -90,6 +92,8 @@ public abstract class ObaIntegrationTest {
     protected static final KeyPair PREVIOUS_SIGNING_KEY = generateSigningKey();
     protected static final String GITHUB_WEBHOOK_SECRET = "webhook-" + UUID.randomUUID();
     protected static final UUID GITHUB_WEBHOOK_ORGANIZATION_ID = UUID.randomUUID();
+    protected static final String EURO_OFFICE_JWT_SECRET = "euro-office-" + UUID.randomUUID();
+    protected static final String EURO_OFFICE_BACKEND_URL = "http://oba-api.test";
     public static final String APPROVAL_REPOSITORY = "korurlabs/approval-it";
 
     private static KeyPair generateSigningKey() {
@@ -114,6 +118,14 @@ public abstract class ObaIntegrationTest {
         registry.add("oba.integrations.github.webhook-secret", () -> GITHUB_WEBHOOK_SECRET);
         registry.add("oba.integrations.github.installation-id", () -> GithubWebhookMocks.INSTALLATION_ID);
         registry.add("oba.integrations.github.organization-id", GITHUB_WEBHOOK_ORGANIZATION_ID::toString);
+    }
+
+    @DynamicPropertySource
+    static void euroOffice(DynamicPropertyRegistry registry) {
+        registry.add("oba.integrations.euro-office.public-url", () -> "https://otak.test/office");
+        registry.add("oba.integrations.euro-office.internal-url", () -> "http://euro-office.test");
+        registry.add("oba.integrations.euro-office.backend-url", () -> EURO_OFFICE_BACKEND_URL);
+        registry.add("oba.integrations.euro-office.jwt-secret", () -> EURO_OFFICE_JWT_SECRET);
     }
 
     @DynamicPropertySource

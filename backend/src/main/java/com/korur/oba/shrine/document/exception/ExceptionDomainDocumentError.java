@@ -40,6 +40,9 @@ public enum ExceptionDomainDocumentError implements ExceptionDomainError {
     // A folder is deleted only when empty, so no document or subfolder is lost with it.
     STA_DOCUMENT_FOLDER_NOT_EMPTY("DOC_STA_004",
             "The folder still holds folders or documents.", ExceptionCategory.STA),
+    // The editor server's addresses or shared secret are not set, so no editor session can be signed.
+    STA_DOCUMENT_EDITOR_NOT_CONFIGURED("DOC_STA_005",
+            "The document editor is not available.", ExceptionCategory.STA),
 
     // ── Validation (DOC_VAL) ────────────────────────────────────────────────
     VAL_FILE_NOT_HTML_OR_PDF("DOC_VAL_001", "The file is not the HTML or PDF file it should be.", ExceptionCategory.VAL),
@@ -55,7 +58,10 @@ public enum ExceptionDomainDocumentError implements ExceptionDomainError {
     // A FILE document is a stored file without fields, an owner or a PDF, so it can not be edited, have its
     // files replaced or be attached to a mail.
     VAL_ACTION_NOT_ALLOWED_FOR_KIND("DOC_VAL_007",
-            "This action is not available for this kind of document.", ExceptionCategory.VAL);
+            "This action is not available for this kind of document.", ExceptionCategory.VAL),
+    // Only a stored Word or Excel file within the editor's size limit opens in the editor.
+    VAL_DOCUMENT_NOT_EDITABLE("DOC_VAL_008",
+            "This document can not be opened in the editor.", ExceptionCategory.VAL);
 
     private final String code;
     private final String message;

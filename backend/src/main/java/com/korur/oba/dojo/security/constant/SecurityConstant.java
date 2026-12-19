@@ -82,12 +82,30 @@ public class SecurityConstant {
     // unsigned caller can make the server hold.
     public static final int GITHUB_WEBHOOK_MAX_BODY_BYTES = 2 * 1024 * 1024;
 
+    // --- Euro Office editor chain ---
+    // The editor server downloads a document and posts its save callback on its own chain, authenticated by
+    // the HS256 token it signs with the secret Oba shares with it, never by a user session. The path lives
+    // under /documents, the library whose files the editor opens.
+    public static final String EURO_OFFICE_PATH_PATTERN = "/documents/integrations/euro-office/**";
+    // Granted only to a request whose editor token verifies and names the request, and required by the chain
+    public static final String AUTHORITY_INTEGRATION_EURO_OFFICE = "INTEGRATION_EURO_OFFICE";
+    // The name of the editor server as the principal of its requests
+    public static final String EURO_OFFICE_PRINCIPAL = "euro-office";
+    // The editor server wraps what it signs into this claim when the token travels in a header
+    public static final String EURO_OFFICE_PAYLOAD_CLAIM = "payload";
+    // The address a download token names; it must be the address of the request itself
+    public static final String EURO_OFFICE_PAYLOAD_URL = "url";
+    // The verified payload, stored on the request for the controller: the download's url, or the callback's
+    // key, status, url and users. It is the only trusted copy of the callback.
+    public static final String REQUEST_ATTRIBUTE_EURO_OFFICE_PAYLOAD = "oba.euroOfficePayload";
+
     // Paths whose own security chain authenticates the caller with a credential that is neither a JWT
     // nor an API token, and checks what it may do. Only there does the RequiredUserAccess check let such
     // an authentication through; anywhere else it is refused.
     public static final String[] INTEGRATION_CHAIN_PATHS = {
         ALERTMANAGER_WEBHOOK_PATH_PATTERN,
-        GITHUB_WEBHOOK_PATH_PATTERN
+        GITHUB_WEBHOOK_PATH_PATTERN,
+        EURO_OFFICE_PATH_PATTERN
     };
 
     // --- API token chain ---
