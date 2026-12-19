@@ -4,7 +4,6 @@
   },
   "sidebar": {
     "navigation": "Gezinme",
-    "battlefield": "Battlefield",
     "relations": "İlişki",
     "outreaches": "Erişim",
     "mail": "Posta",
@@ -206,8 +205,7 @@
       "deleted": "İlişki silindi",
       "saveError": "İlişki kaydedilemedi",
       "deleteError": "İlişki silinemedi",
-      "typeChangeError": "Tür değiştirilemedi",
-      "moveError": "Kart taşınamadı; eski sütununa geri alındı"
+      "typeChangeError": "Tür değiştirilemedi"
     },
     "errors": {
       "notFound": "Bu ilişki artık yok.",
@@ -222,49 +220,6 @@
       "loadHint": "Bağlantınızı kontrol edip tekrar deneyin.",
       "eventNotFound": "Bu etkinlik artık yok.",
       "campaignNotFound": "Bu kampanya artık yok."
-    },
-    "battlefield": {
-      "title": "Battlefield",
-      "subtitle": "Her potansiyel müşterinin ve müşterinin durumu. Potansiyel müşterileri taşımak için bir aşamayı açın.",
-      "newLead": "Yeni potansiyel müşteri",
-      "loading": "Battlefield yükleniyor",
-      "loadError": "Battlefield yüklenemedi.",
-      "reloadError": "Battlefield yenilenemedi; güncel olmayabilir.",
-      "empty": "Burada görmek için bir tane ekleyin.",
-      "columnCount": "{count, plural, other {# ilişki}}",
-      "capped": "Battlefield ilk {max} ilişkiyi gösteriyor.",
-      "openPipeline": "Açık satış hattı: {count, plural, other {# potansiyel müşteri}}, {value}",
-      "leadCount": "{count, plural, other {# potansiyel müşteri}}",
-      "tileLabel": "{stage}, {count}, {value}",
-      "tileLabelWithRate": "{stage}, {count}, {value}, {rate}",
-      "noValue": "Değer yok",
-      "winRate": "{rate} kazanıldı, tüm zamanlar",
-      "openInList": "İlişkilerde aç",
-      "drawerEmpty": "Bu aşamada kimse yok",
-      "act": {
-        "hot": "En sıcak",
-        "quiet": "Sessizleşenler",
-        "unowned": "Sahibi yok",
-        "all": "Tümü ({count})",
-        "none": "Yapılacak bir şey yok",
-        "age": "{days, plural, other {# gün}}"
-      },
-      "quietCount": "{count} sessiz",
-      "unownedCount": "{count} sahipsiz",
-      "owner": {
-        "everyone": "Herkes"
-      },
-      "draftsError": "Taslaklar yüklenemedi",
-      "drafts": "{count, plural, other {# erişim taslağı}} gönderilmedi",
-      "stageOf": "{name} aşaması",
-      "moved": "{name}, {stage} aşamasına taşındı.",
-      "emptyTitle": "Henüz potansiyel müşteri veya müşteri yok",
-      "closeOption": "Kapandı (kazanıldı): müşteri olur",
-      "closedAsCustomer": "{name} artık bir müşteri (aşama Kapandı (kazanıldı)). Artık potansiyel müşteri değil.",
-      "dropRefused": {
-        "directNotForLead": "Doğrudan, hiç potansiyel müşteri olmamış müşteriler içindir. {name} kaydını müşteri yapmak için Kapandı (kazanıldı) aşamasını seçin.",
-        "notLead": "{name} bir müşteri; aşamasını Otak belirler."
-      }
     },
     "typeChange": {
       "markAsCustomer": "Müşteri olarak işaretle",
@@ -782,6 +737,17 @@
         "notEmpty": "Bu klasörde hâlâ {folders, plural, =0 {klasör yok} other {# klasör}} ve {documents, plural, =0 {belge yok} other {# belge}} var. Önce bunları taşıyın veya silin.",
         "confirm": "Klasörü sil"
       }
+    },
+    "editor": {
+      "title": "Belgeyi düzenle",
+      "open": "Düzenleyicide aç",
+      "back": "Belgeye dön",
+      "loading": "Düzenleyici yükleniyor...",
+      "errorTitle": "Düzenleyici açılamadı",
+      "loadFailed": "Düzenleyici yüklenmedi. Tekrar denemek için sayfayı yenileyin; oturumunuzun süresi dolduysa önce giriş yapmanız istenir.",
+      "reload": "Sayfayı yenile",
+      "notEditable": "Düzenleyicide yalnızca en fazla 100 MB boyutundaki Word (.docx) ve Excel (.xlsx) dosyaları açılır.",
+      "notConfigured": "Düzenleyici henüz kullanılamıyor. Kurulması için bir yöneticiye başvurun."
     }
   },
   "documentTemplates": {

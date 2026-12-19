@@ -5,17 +5,23 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.io.InputStream;
 import java.util.UUID;
 
 // 4. Internal
 import static com.korur.oba.shrine.document.constant.service.document.DocumentServiceLogConstant.*;
 
+import com.korur.oba.connect.eurooffice.properties.EuroOfficeProperties;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -23,12 +29,17 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.ResourceAccessAction;
 import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
+import com.korur.oba.shrine.document.dto.internal.DocumentEditorFileInternal;
 import com.korur.oba.shrine.document.dto.request.document.DocumentQueryRequest;
 import com.korur.oba.shrine.document.dto.response.document.DocumentDetailResponse;
+import com.korur.oba.shrine.document.dto.response.document.DocumentEditorResponse;
 import com.korur.oba.shrine.document.dto.response.document.DocumentListResponse;
 import com.korur.oba.shrine.document.entity.document.Document;
+import com.korur.oba.shrine.document.enums.document.DocumentEditorMode;
 import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
+import com.korur.oba.shrine.document.helper.common.DocumentFileStorage;
 import com.korur.oba.shrine.document.helper.document.DocumentAccessHelper;
+import com.korur.oba.shrine.document.helper.document.DocumentEditorConfigHelper;
 import com.korur.oba.shrine.document.mapper.document.DocumentMapperHelper;
 import com.korur.oba.shrine.document.repository.document.DocumentRepository;
 import com.korur.oba.shrine.document.service.document.DocumentQueryService;
@@ -49,7 +60,7 @@ import com.korur.oba.shrine.organization.service.OrganizationAccessService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-11-22
- * @updated 2026-12-16
+ * @updated 2026-12-19
  * @see com.korur.oba.shrine.document.service.document.DocumentService
  */
 @Service
@@ -68,6 +79,10 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
     private final SortResolver sortResolver;
     private final DocumentFolderQueryService documentFolderQueryService;
     private final DocumentAccessHelper documentAccessHelper;
+    private final DocumentEditorConfigHelper documentEditorConfigHelper;
+    private final EuroOfficeProperties euroOfficeProperties;
+    private final DocumentFileStorage documentFileStorage;
+    private final PlatformTransactionManager transactionManager;
 
     /**
      * Purpose:
@@ -121,6 +136,53 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
         Document document = documentValidator.ensureDocumentExists(organizationId, documentId);
         documentAccessHelper.verifyAccess(user, organizationId, document, ResourceAccessAction.READ);
         return documentMapperHelper.toDetailResponse(organizationId, document);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public DocumentEditorResponse getEditor(User user, UUID organizationId, UUID documentId,
+                                            DocumentEditorMode mode) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, READING_EDITOR, documentId, organizationId, mode);
+
+        // Only a document of the organization is opened; another tenant's answers as missing
+        Document document = documentValidator.ensureDocumentExists(organizationId, documentId);
+        // Editing writes the document, viewing reads it
+        documentAccessHelper.verifyAccess(user, organizationId, document, mode.getRequiredAction());
+        // Without the editor's addresses and secret no session can be signed
+        documentValidator.ensureEditorConfigured(documentId, euroOfficeProperties);
+        // Only a stored Word or Excel file within the editor's size limit opens
+        String fileType = documentEditorConfigHelper.findFileType(document);
+        documentValidator.ensureEditableInOffice(document, fileType, euroOfficeProperties.getMaxFileBytes());
+        // The signed config for this caller and mode
+        DocumentEditorResponse response = documentEditorConfigHelper.buildEditorResponse(organizationId, document,
+                fileType, user, mode);
+
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, EDITOR_READ, documentId, mode);
+        return response;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public DocumentEditorFileInternal readFileForEditor(UUID organizationId, UUID documentId) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, READING_EDITOR_FILE, documentId, organizationId);
+
+        // The document is found and checked in a short read-only transaction, so no database connection
+        // is held while the editor reads the file
+        TransactionTemplate readOnlyTransaction = buildReadOnlyTransaction();
+        Document document = readOnlyTransaction.execute((TransactionStatus status) ->
+                findEditableDocument(organizationId, documentId));
+        // The media type of the file name the editor opens
+        String contentType = documentFileStorage.resolveContentType(document.getFileName());
+        // The stored file opens as a stream only after the transaction ended
+        InputStream content = documentFileStorage.openFile(document.getFileBlobUrl());
+
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, EDITOR_FILE_READ, documentId, document.getFileSize());
+        return new DocumentEditorFileInternal(contentType, document.getFileSize(), content);
     }
 
     /**
@@ -186,5 +248,33 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
             return;
         }
         documentFolderQueryService.getEntity(organizationId, folderId);
+    }
+
+    /**
+     * Builds a read-only transaction for the editor's file lookup, which runs outside the class's own
+     * transaction so that the file stream does not keep a database connection.
+     *
+     * @return a read-only transaction template
+     */
+    private TransactionTemplate buildReadOnlyTransaction() {
+        TransactionTemplate readOnlyTransaction = new TransactionTemplate(transactionManager);
+        readOnlyTransaction.setReadOnly(true);
+        return readOnlyTransaction;
+    }
+
+    /**
+     * Finds the document of the signed request and checks that the editor may open its file.
+     *
+     * @param organizationId the organization from the signed request path
+     * @param documentId     the document from the signed request path
+     * @return the document whose stored file the editor may open
+     */
+    private Document findEditableDocument(UUID organizationId, UUID documentId) {
+        // Only a document of the signed organization is served; another tenant's answers as missing
+        Document document = documentValidator.ensureDocumentExists(organizationId, documentId);
+        // Only a file the editor may open is served, as for its config
+        String fileType = documentEditorConfigHelper.findFileType(document);
+        documentValidator.ensureEditableInOffice(document, fileType, euroOfficeProperties.getMaxFileBytes());
+        return document;
     }
 }

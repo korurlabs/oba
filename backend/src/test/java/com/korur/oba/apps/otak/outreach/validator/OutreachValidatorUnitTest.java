@@ -442,8 +442,8 @@ class OutreachValidatorUnitTest {
         }
 
         @Test
-        @DisplayName("An active member's address passes, with case and spaces ignored, and comes back trimmed")
-        void memberAddressWithOtherCaseAndSpaces_returnsItTrimmed() {
+        @DisplayName("An active member's address passes, with case and spaces ignored, and comes back as stored")
+        void memberAddressWithOtherCaseAndSpaces_returnsTheStoredAddress() {
             // Arrange
             organizationAddresses();
 
@@ -451,7 +451,22 @@ class OutreachValidatorUnitTest {
             String recipient = validator.ensureInternalRecipient(organizationId, "  merthan@KORUR.example ");
 
             // Assert
-            assertThat(recipient).isEqualTo("merthan@KORUR.example");
+            assertThat(recipient).isEqualTo("Merthan@Korur.example");
+        }
+
+        @Test
+        @DisplayName("A spelling that only matches after Unicode case folding comes back as the stored address,"
+                + " so the mail cannot reach another mailbox")
+        void kelvinSignSpelling_returnsTheStoredAddress() {
+            // Arrange
+            organizationAddresses();
+            String kelvinSpelling = "merthan@\u212Aorur.example";
+
+            // Act
+            String recipient = validator.ensureInternalRecipient(organizationId, kelvinSpelling);
+
+            // Assert
+            assertThat(recipient).isEqualTo("Merthan@Korur.example");
         }
 
         @Test

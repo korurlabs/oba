@@ -78,7 +78,7 @@ public class OutreachTestSendServiceImpl implements OutreachTestSendService {
         outreachValidator.ensureType(outreach, OutreachType.MAIL);
         // The mail sender of the organization the test goes out from
         MailSender mailSender = mailSenderValidator.ensureMailSenderExists(organizationId, request.mailSenderId());
-        // Only an address of the organization, never an outsider or the real contact
+        // Only an address of the organization, never an outsider or the real contact, spelled as stored
         String recipient = outreachValidator.ensureInternalRecipient(organizationId, request.recipient());
         // What Graph sends from: the address, or the object id of a shared mailbox
         String sender = outreachMailComposer.senderId(organizationId, mailSender);
@@ -87,9 +87,8 @@ public class OutreachTestSendServiceImpl implements OutreachTestSendService {
         // Send it; a failure stores nothing and reaches the caller
         sendThroughGraph(organizationId, outreachId, mailSender.getId(), composed);
         // Keep what went out, now that Graph accepted it
-        OutreachTestSend testSend = outreachTestSendMapper.toEntity(outreachId, mailSender, recipient,
+        OutreachTestSendResponse response = saveRecord(organizationId, outreachId, mailSender, recipient,
                 Instant.now(clock), composed);
-        OutreachTestSendResponse response = saveRecord(organizationId, testSend);
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, OutreachTestSendServiceLogConstant.OUTREACH_TEST_SENT,
                 outreachId, organizationId, mailSender.getId(), user.getId());
@@ -113,19 +112,25 @@ public class OutreachTestSendServiceImpl implements OutreachTestSendService {
     }
 
     /**
-     * Saves the record of a test that already went out and maps it, in one short transaction.
-     * When the save fails the mail has still reached the recipient: the failure is logged as an
-     * error with the recipient, as the only trace of that mail, and rethrown, so the caller gets
-     * a server error instead of a record that does not exist.
+     * Builds, saves and maps the record of a test that already went out, in one short
+     * transaction, so the mapper runs only inside it. When the save fails the mail has still
+     * reached the recipient: the failure is logged as an error with the recipient, as the only
+     * trace of that mail, and rethrown, so the caller gets a server error instead of a record
+     * that does not exist.
      */
-    private OutreachTestSendResponse saveRecord(UUID organizationId, OutreachTestSend testSend) {
+    private OutreachTestSendResponse saveRecord(UUID organizationId, UUID outreachId, MailSender mailSender,
+                                                String recipient, Instant sentAt,
+                                                ComposedOutreachMailInternal composed) {
         try {
-            return transactionTemplate.execute((TransactionStatus status) ->
-                    outreachTestSendMapper.toResponse(outreachTestSendRepository.save(testSend)));
+            return transactionTemplate.execute((TransactionStatus status) -> {
+                OutreachTestSend testSend = outreachTestSendMapper.toEntity(outreachId, mailSender, recipient,
+                        sentAt, composed);
+                return outreachTestSendMapper.toResponse(outreachTestSendRepository.save(testSend));
+            });
         } catch (RuntimeException e) {
             loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
-                    OutreachTestSendServiceLogConstant.OUTREACH_TEST_SEND_RECORD_FAILED, e, testSend.getOutreachId(),
-                    organizationId, testSend.getMailSenderId(), testSend.getSentTo());
+                    OutreachTestSendServiceLogConstant.OUTREACH_TEST_SEND_RECORD_FAILED, e, outreachId,
+                    organizationId, mailSender.getId(), recipient);
             throw e;
         }
     }

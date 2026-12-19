@@ -2,10 +2,8 @@
 export const API_ROUTES = {
   relations: {
     list: "/otak/relations",
-    battlefield: "/otak/battlefield",
     ownerCandidates: "/otak/relations/owner-candidates",
     detail: (relationId: string) => `/otak/relations/${relationId}`,
-    stage: (relationId: string) => `/otak/relations/${relationId}/stage`,
     type: (relationId: string) => `/otak/relations/${relationId}/type`,
     attachments: (relationId: string) => `/otak/relations/${relationId}/attachments`,
   },
@@ -34,6 +32,7 @@ export const API_ROUTES = {
     files: (documentId: string) => `/documents/${documentId}/files`,
     attachments: (documentId: string) => `/documents/${documentId}/attachments`,
     folder: (documentId: string) => `/documents/${documentId}/folder`,
+    editor: (documentId: string) => `/documents/${documentId}/editor`,
   },
   documentFolders: {
     list: "/document-folders",

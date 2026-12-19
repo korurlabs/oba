@@ -27,9 +27,11 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * is a snapshot that holds everything it shows, including the sender's address, so this mapper
  * looks nothing up.
  *
- * Called only inside a transaction of
- * {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachTestSendQueryServiceImpl} or
- * {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachTestSendServiceImpl}.
+ * Called only inside a transaction: the read-only one of
+ * {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachTestSendQueryServiceImpl}, and the
+ * short transaction in which
+ * {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachTestSendServiceImpl} saves the
+ * record after the mail went out (the send itself runs without one).
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -50,7 +52,7 @@ public class OutreachTestSendMapper {
      *
      * @param outreachId the outreach the test was sent for
      * @param mailSender the mail sender the test went out from
-     * @param sentTo     the trimmed internal address the test went to
+     * @param sentTo     the internal address the test went to, as the organization stores it
      * @param sentAt     the moment Microsoft Graph accepted the mail
      * @param composed   the mail as it was sent
      * @return the unsaved test send

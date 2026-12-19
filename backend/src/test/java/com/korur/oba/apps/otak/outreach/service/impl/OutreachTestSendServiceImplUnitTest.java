@@ -7,16 +7,20 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -98,6 +102,7 @@ class OutreachTestSendServiceImplUnitTest {
     @Mock
     private PlatformTransactionManager transactionManager;
 
+    private OutreachTestSendMapper outreachTestSendMapper;
     private OutreachTestSendServiceImpl service;
     private User user;
     private MailSender mailSender;
@@ -107,12 +112,14 @@ class OutreachTestSendServiceImplUnitTest {
     void setUp() {
         // The real validator and mapper run over the mocked collaborators, so the tenant, status,
         // channel and recipient checks are the real ones; the transaction template is real over a
-        // mocked manager, so the save runs its callback.
+        // mocked manager, so the save runs its callback. The mapper is a spy, so its calls can be
+        // placed inside or outside that transaction.
         LoggingService loggingService = new LoggingService();
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         OutreachValidator outreachValidator = new OutreachValidator(outreachRepository,
                 organizationMemberQueryService, mailSenderQueryService, clock, loggingService);
-        service = new OutreachTestSendServiceImpl(outreachTestSendRepository, new OutreachTestSendMapper(loggingService),
+        outreachTestSendMapper = spy(new OutreachTestSendMapper(loggingService));
+        service = new OutreachTestSendServiceImpl(outreachTestSendRepository, outreachTestSendMapper,
                 outreachValidator, mailSenderValidator, outreachMailComposer, msGraphClient,
                 new TransactionTemplate(transactionManager), clock, loggingService);
         user = User.builder().build();
@@ -182,6 +189,50 @@ class OutreachTestSendServiceImplUnitTest {
             assertThat(saved.getValue().getAttachmentNames()).containsExactly("Offerte.pdf");
             assertThat(response.id()).isEqualTo(saved.getValue().getId());
             assertThat(response.outreachId()).isEqualTo(outreachId);
+        }
+
+        @Test
+        @DisplayName("The record is built and mapped only inside the transaction that saves it, after the mail went out")
+        void draftMailOutreach_mapsOnlyInsideTheRecordTransaction() {
+            // Arrange
+            Outreach outreach = outreachStored(OutreachStatus.DRAFT, OutreachType.MAIL);
+            senderAndRecipientOfTheOrganization();
+            ComposedOutreachMailInternal composed = composed(outreach);
+            saveReturnsTheRecordWithAnId();
+
+            // Act
+            service.send(organizationId, user, outreachId, request);
+
+            // Assert
+            InOrder inTransaction = inOrder(msGraphClient, transactionManager, outreachTestSendMapper,
+                    outreachTestSendRepository);
+            inTransaction.verify(msGraphClient).sendEmail(composed.message());
+            inTransaction.verify(transactionManager).getTransaction(any(TransactionDefinition.class));
+            inTransaction.verify(outreachTestSendMapper).toEntity(outreachId, mailSender, RECIPIENT, NOW, composed);
+            inTransaction.verify(outreachTestSendRepository).save(any(OutreachTestSend.class));
+            inTransaction.verify(outreachTestSendMapper).toResponse(any(OutreachTestSend.class));
+            inTransaction.verify(transactionManager).commit(any());
+        }
+
+        @Test
+        @DisplayName("A spelling that only matches after Unicode case folding is sent to and stored as the internal"
+                + " address the organization has, never as the caller typed it")
+        void kelvinSignSpelling_sendsToTheStoredAddress() {
+            // Arrange
+            Outreach outreach = outreachStored(OutreachStatus.DRAFT, OutreachType.MAIL);
+            senderAndRecipientOfTheOrganization();
+            ComposedOutreachMailInternal composed = composed(outreach);
+            saveReturnsTheRecordWithAnId();
+            OutreachTestSendRequest kelvinSpelling = new OutreachTestSendRequest(mailSenderId,
+                    "merthan@\u212Aorur.example");
+
+            // Act
+            OutreachTestSendResponse response = service.send(organizationId, user, outreachId, kelvinSpelling);
+
+            // Assert
+            verify(outreachMailComposer).compose(outreach, SENDER_ADDRESS, RECIPIENT);
+            verify(msGraphClient).sendEmail(composed.message());
+            assertThat(response.sentTo()).isEqualTo(RECIPIENT);
         }
 
         @Test

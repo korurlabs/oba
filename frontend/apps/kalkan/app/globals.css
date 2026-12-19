@@ -3,6 +3,8 @@
 @import "@oba/ui/sky/styles.css";
 /* The Markdown editor's content styles, for page bodies and the page form. */
 @import "@oba/shared/styles/markdown-editor.css";
+/* Reading type for a page body shown read-only; it must load after the editor styles. */
+@import "./page-reading.css";
 
 /*
  * Tailwind scans only this app and the sky module. The account menu, the app

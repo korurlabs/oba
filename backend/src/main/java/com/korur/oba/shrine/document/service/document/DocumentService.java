@@ -13,6 +13,8 @@ import com.korur.oba.shrine.document.dto.request.document.DocumentCreateRequest;
 import com.korur.oba.shrine.document.dto.request.document.DocumentUpdateRequest;
 import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderAssignRequest;
 import com.korur.oba.shrine.document.dto.response.document.DocumentDetailResponse;
+import com.korur.oba.connect.eurooffice.dto.EuroOfficeCallback;
+import com.korur.oba.shrine.document.enums.document.DocumentEditorSaveOutcome;
 import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.storage.dto.response.attachment.AttachmentResponse;
@@ -33,8 +35,8 @@ import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
  *   the last editor.
  * - Blob lifecycle. New blobs are uploaded before the row points at them and old blobs are
  *   deleted only after it stopped pointing at them, as for templates.
- * - Transactions. Every method runs in one read-write transaction, except {@link #upload}, which
- *   writes its row in a short transaction of its own after the file is in Blob Storage.
+ * - Transactions. Every method runs in one read-write transaction, except {@link #upload} and
+ *   {@link #saveEditedFile}, which write their row in a short transaction after the file is in Blob Storage.
  *
  * Callers: {@link com.korur.oba.shrine.document.controller.document.DocumentController} and,
  * for {@link #deleteDocumentsByEntity},
@@ -189,4 +191,21 @@ public interface DocumentService {
      * @param entityId   the owner
      */
     void deleteDocumentsByEntity(DocumentEntityType entityType, UUID entityId);
+
+    /**
+     * Handles a save callback of the Euro Office editor: on a finished edit (status 2) or a forced save
+     * (status 6) the edited file replaces the document's stored file as a new blob, so the document key
+     * changes, and the last editor is recorded; every other status is logged and acknowledged.
+     *
+     * No caller access check runs: the editor's signed token proved the path, and the document is looked up
+     * within that organization. The file is saved only when the callback's key equals the current key, so an
+     * older session never overwrites a newer file. Failures are logged at error level and answered
+     * {@link DocumentEditorSaveOutcome#FAILED}, never thrown, so the editor server keeps the changes.
+     *
+     * @param organizationId the organization of the signed path
+     * @param documentId     the document of the signed path
+     * @param callback       the verified callback
+     * @return what became of the callback
+     */
+    DocumentEditorSaveOutcome saveEditedFile(UUID organizationId, UUID documentId, EuroOfficeCallback callback);
 }

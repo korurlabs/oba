@@ -9,12 +9,11 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.time.Clock;
 import java.time.Instant;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -53,7 +52,8 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * row of another organization fails the same way as a missing one.
  *
  * Used by {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachServiceImpl} for every write and by
- * {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachQueryServiceImpl#get}. Reads
+ * {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachQueryServiceImpl#get}, and by
+ * {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachTestSendServiceImpl#send}. Reads
  * outreaches only through {@link OutreachRepository#findByIdAndOrganizationId}.
  *
  * @see OutreachRepository
@@ -395,46 +395,58 @@ public class OutreachValidator {
      * to any address and from reaching the real contact by mistake. A guest is left out because
      * a guest is often someone from outside the organization.
      *
-     * The address is trimmed and compared with case ignored ({@link Locale#ROOT}). A refusal
-     * logs only the organization, never the address.
+     * The address is trimmed and compared with case ignored ({@link Locale#ROOT}). The address
+     * returned is the stored one that matched, never the caller's spelling: lower-casing folds
+     * some Unicode letters (the Kelvin sign becomes "k"), so the caller's spelling could pass
+     * the check and still name a different mailbox. A refusal logs only the organization, never
+     * the address.
      *
      * Called by {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachTestSendServiceImpl#send}
      * before anything is sent.
      *
      * @param organizationId the organization the caller acts in
      * @param recipient      the address the caller asked to send the test to
-     * @return the trimmed address
+     * @return the matching address as the organization stores it, trimmed
      * @throws ValidationException {@link ExceptionDomainOtakError#VAL_TEST_RECIPIENT_NOT_INTERNAL}
      *         when the address is neither of an active member nor of a mail sender of the organization
      */
     public String ensureInternalRecipient(UUID organizationId, String recipient) {
-        String address = recipient.trim();
-        Set<String> internalAddresses = findInternalAddresses(organizationId);
-        if (!internalAddresses.contains(address.toLowerCase(Locale.ROOT))) {
+        Map<String, String> internalAddresses = findInternalAddresses(organizationId);
+        String storedAddress = internalAddresses.get(recipient.trim().toLowerCase(Locale.ROOT));
+        if (storedAddress == null) {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, OutreachExceptionLogConstant.TEST_RECIPIENT_NOT_INTERNAL,
                     organizationId);
             throw new ValidationException(ExceptionDomainOtakError.VAL_TEST_RECIPIENT_NOT_INTERNAL);
         }
-        return address;
+        return storedAddress;
     }
 
     /**
-     * Collects, lower case and trimmed, the addresses of the organization's active members
-     * other than guests and of its mail senders.
+     * Collects the addresses of the organization's active members other than guests and of its
+     * mail senders, each trimmed as stored, keyed by its lower-case form. When two stored
+     * addresses differ only in case, the first one found (a member before a mail sender) is kept.
      *
      * Called by {@link #ensureInternalRecipient}.
      */
-    private Set<String> findInternalAddresses(UUID organizationId) {
-        Set<String> addresses = new HashSet<>();
+    private Map<String, String> findInternalAddresses(UUID organizationId) {
+        Map<String, String> addresses = new HashMap<>();
         for (OrganizationMemberSummaryProjection member
                 : organizationMemberQueryService.listActiveMemberSummaries(organizationId, Instant.now(clock))) {
             boolean guest = OrganizationMemberRole.GUEST.name().equals(member.getRole());
             if (!guest && member.getEmail() != null) {
-                addresses.add(member.getEmail().trim().toLowerCase(Locale.ROOT));
+                String storedAddress = member.getEmail().trim();
+                String key = storedAddress.toLowerCase(Locale.ROOT);
+                if (!addresses.containsKey(key)) {
+                    addresses.put(key, storedAddress);
+                }
             }
         }
         for (MailSenderListResponse mailSender : mailSenderQueryService.list(organizationId)) {
-            addresses.add(mailSender.mailAddress().trim().toLowerCase(Locale.ROOT));
+            String storedAddress = mailSender.mailAddress().trim();
+            String key = storedAddress.toLowerCase(Locale.ROOT);
+            if (!addresses.containsKey(key)) {
+                addresses.put(key, storedAddress);
+            }
         }
         return addresses;
     }

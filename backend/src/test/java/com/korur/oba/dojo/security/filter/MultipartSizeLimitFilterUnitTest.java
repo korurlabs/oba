@@ -355,5 +355,54 @@ class MultipartSizeLimitFilterUnitTest {
             // Assert
             assertThat(chain.getRequest()).isNotNull();
         }
+
+        @Test
+        @DisplayName("The editor's save callback refuses a declared body one byte above 64 KiB, of any type")
+        void editorCallbackDeclaredAboveTheLimit_isRefusedWith413() throws Exception {
+            // Act
+            filter.doFilter(declaring("POST", CALLBACK_PATH, "application/json",
+                    MultipartSizeLimitFilter.EDITOR_CALLBACK_LIMIT_BYTES + 1), response, chain);
+
+            // Assert
+            assertThat(chain.getRequest()).isNull();
+            assertThat(response.getStatus()).isEqualTo(413);
+            assertThat(response.getContentAsString()).contains("GEN_API_008");
+        }
+
+        @Test
+        @DisplayName("The editor's save callback refuses a chunked body above 64 KiB once it is read past the limit")
+        void editorCallbackChunkedAboveTheLimit_isRefusedWith413() throws Exception {
+            // Arrange
+            MockHttpServletRequest request = declaring("POST", CALLBACK_PATH, "application/json", -1);
+            request.setContent(new byte[(int) MultipartSizeLimitFilter.EDITOR_CALLBACK_LIMIT_BYTES + 1]);
+
+            // Act
+            filter.doFilter(request, response, chain);
+
+            // Assert
+            assertThat(chain.getRequest()).isNull();
+            assertThat(response.getStatus()).isEqualTo(413);
+        }
+
+        @Test
+        @DisplayName("The editor's save callback passes a body of exactly 64 KiB intact")
+        void editorCallbackAtTheLimit_passesIntact() throws Exception {
+            // Arrange
+            byte[] body = new byte[(int) MultipartSizeLimitFilter.EDITOR_CALLBACK_LIMIT_BYTES];
+            body[body.length - 1] = 7;
+            MockHttpServletRequest request = new MockHttpServletRequest("POST", CALLBACK_PATH);
+            request.setContentType("application/json");
+            request.setContent(body);
+
+            // Act
+            filter.doFilter(request, response, chain);
+
+            // Assert
+            assertThat(chain.getRequest()).isNotNull();
+            assertThat(chain.getRequest().getInputStream().readAllBytes()).isEqualTo(body);
+        }
     }
+
+    private static final String CALLBACK_PATH = "/documents/integrations/euro-office/"
+            + "6f1c2b0a-0000-4000-8000-000000000001/6f1c2b0a-0000-4000-8000-000000000002/callback";
 }
