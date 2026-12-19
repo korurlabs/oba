@@ -1,5 +1,6 @@
 "use client";
 
+import { Badge } from "@oba/ui/sky/badge";
 import { useTranslations } from "next-intl";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { isRetiredButSeen } from "../lib/asset-discovery";
@@ -34,17 +35,19 @@ export function DiscoveryWarningChips({
   return (
     <>
       {missing && asset.lastSeenAt && (
-        <span className="kazan-grid-chip text-destructive border-destructive/40 self-start">
+        <Badge variant="error" className="self-start">
           {t("notSeenSince", { date: formatDate(asset.lastSeenAt) })}
-        </span>
+        </Badge>
       )}
       {retiredButSeen && (
-        <span className="kazan-grid-chip self-start border-dashed">{t("retiredButSeen")}</span>
+        <Badge variant="outline" className="self-start border-dashed">
+          {t("retiredButSeen")}
+        </Badge>
       )}
       {missingParts > 0 && (
-        <span className="kazan-grid-chip text-destructive border-destructive/40 self-start">
+        <Badge variant="error" className="self-start">
           {t("missingParts", { count: missingParts })}
-        </span>
+        </Badge>
       )}
     </>
   );

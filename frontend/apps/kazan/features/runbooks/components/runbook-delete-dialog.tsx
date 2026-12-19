@@ -40,7 +40,7 @@ function UsageList({ label, keys, hrefOf }: UsageListProps) {
   if (keys.length === 0) return null;
   return (
     <div className="flex flex-col gap-1">
-      <span className="kazan-grid-label">{label}</span>
+      <span className="text-muted-foreground text-xs font-medium">{label}</span>
       <ul className="flex flex-wrap gap-x-3 gap-y-1">
         {keys.map((key) => (
           <li key={key}>

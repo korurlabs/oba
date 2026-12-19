@@ -1,5 +1,6 @@
 "use client";
 
+import { Badge } from "@oba/ui/sky/badge";
 import type { CSSProperties, ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { cn } from "@oba/ui/lib/utils";
@@ -79,14 +80,9 @@ export function RoadmapTicketRows({ milestoneId, nameColumnWidth, rowStyle }: Ro
             nameColumnWidth={nameColumnWidth}
             rowStyle={rowStyle}
             chip={
-              <span
-                className={cn(
-                  "kazan-grid-chip text-[10px]",
-                  STATUS_CHIP[ticket.status],
-                )}
-              >
+              <Badge variant="outline" className={cn("text-[10px]", STATUS_CHIP[ticket.status])}>
                 {tStatus(ticket.status)}
-              </span>
+              </Badge>
             }
           >
             {ticket.board?.slug ? (

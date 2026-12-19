@@ -1,5 +1,6 @@
 "use client";
 
+import { Badge } from "@oba/ui/sky/badge";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { ControlOutcome as ControlOutcomeValue, type ControlOutcome } from "../schemas";
@@ -22,14 +23,11 @@ export function ControlOutcomeChip({
 }) {
   const t = useTranslations("compliance");
   return (
-    <span
-      className={cn(
-        "kazan-grid-chip",
-        outcome === ControlOutcomeValue.FAIL && FAIL_CHIP_CLASS,
-        className
-      )}
+    <Badge
+      variant="outline"
+      className={cn(outcome === ControlOutcomeValue.FAIL && FAIL_CHIP_CLASS, className)}
     >
       {t(`outcomes.${outcome}`)}
-    </span>
+    </Badge>
   );
 }

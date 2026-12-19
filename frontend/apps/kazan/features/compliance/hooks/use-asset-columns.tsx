@@ -1,5 +1,6 @@
 "use client";
 
+import { Badge } from "@oba/ui/sky/badge";
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { Pencil, Trash2 } from "lucide-react";
@@ -126,9 +127,9 @@ export function useAssetColumns({ tab, canManage, onEdit, onDelete }: AssetColum
           size: 110,
           cell: ({ row }) =>
             row.original.discoveryStatus ? (
-              <span className="kazan-grid-chip">
+              <Badge variant="outline">
                 {t(`discoveryStatuses.${row.original.discoveryStatus}`)}
-              </span>
+              </Badge>
             ) : (
               NO_VALUE
             ),
@@ -253,14 +254,14 @@ export function useAssetColumns({ tab, canManage, onEdit, onDelete }: AssetColum
         header: t("columns.status"),
         size: 110,
         cell: ({ row }) => (
-          <span
+          <Badge
+            variant="outline"
             className={cn(
-              "kazan-grid-chip",
               row.original.status === AssetStatus.RETIRED && "text-muted-foreground border-dashed"
             )}
           >
             {t(`statuses.${row.original.status}`)}
-          </span>
+          </Badge>
         ),
       },
     ];

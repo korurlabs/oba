@@ -1,5 +1,6 @@
 "use client";
 
+import { Badge } from "@oba/ui/sky/badge";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { ArrowLeft, Info, Plus } from "lucide-react";
@@ -391,12 +392,13 @@ export function AssetRegister() {
             <TabsTrigger key={tab} value={tab} className="gap-1.5">
               {t(`tabs.${tab}`)}
               {tab === AssetTab.new && newFinds.count > 0 && (
-                <span
-                  className="kazan-grid-chip"
+                <Badge
+                  variant="outline"
+
                   aria-label={t("tabs.newCount", { count: newFinds.count })}
                 >
                   {newFinds.count}
-                </span>
+                </Badge>
               )}
             </TabsTrigger>
           ))}

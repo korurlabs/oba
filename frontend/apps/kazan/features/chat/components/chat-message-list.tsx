@@ -964,7 +964,10 @@ export function ChatMessageList({
               return (
                 <div key={row.key} role="separator" className="my-4 flex items-center gap-3 px-4 lg:px-6">
                   <div className="border-border flex-1 border-t border-dashed" />
-                  <span className="kazan-grid-label inline-flex items-center gap-1.5" suppressHydrationWarning>
+                  <span
+                    className="text-muted-foreground text-xs font-medium"
+                    suppressHydrationWarning
+                  >
                     {row.label}
                   </span>
                   <div className="border-border flex-1 border-t border-dashed" />

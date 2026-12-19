@@ -1,5 +1,6 @@
 "use client";
 
+import { Badge } from "@oba/ui/sky/badge";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { backupStatusChipClass } from "../lib/backup-status";
@@ -15,8 +16,8 @@ export function BackupStatusChip({
 }) {
   const t = useTranslations("backupRuns");
   return (
-    <span className={cn("kazan-grid-chip", backupStatusChipClass(status), className)}>
+    <Badge variant="outline" className={cn(backupStatusChipClass(status), className)}>
       {t(`statuses.${status}`)}
-    </span>
+    </Badge>
   );
 }

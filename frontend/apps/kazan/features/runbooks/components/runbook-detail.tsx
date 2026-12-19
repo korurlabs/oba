@@ -62,7 +62,9 @@ function StepItem({ step, number }: { step: RunbookStep; number: number }) {
         <span className="min-w-0 break-words">{step.title}</span>
       </h3>
       <div className="flex flex-col gap-1">
-        <span className="kazan-grid-label">{t("fields.instructions")}</span>
+        <span className="text-muted-foreground text-xs font-medium">
+          {t("fields.instructions")}
+        </span>
         {/* The Markdown text as written; pre-wrap keeps its list and code indents. */}
         <p className="text-foreground text-sm break-words whitespace-pre-wrap">
           {step.instructions}
@@ -70,14 +72,16 @@ function StepItem({ step, number }: { step: RunbookStep; number: number }) {
       </div>
       {step.command && (
         <div className="flex flex-col gap-1">
-          <span className="kazan-grid-label">{t("fields.command")}</span>
+          <span className="text-muted-foreground text-xs font-medium">{t("fields.command")}</span>
           <pre className="bg-muted text-foreground overflow-x-auto p-3 font-mono text-xs whitespace-pre-wrap">
             <code>{step.command}</code>
           </pre>
         </div>
       )}
       <div className="flex flex-col gap-1">
-        <span className="kazan-grid-label">{t("fields.expectedOutcome")}</span>
+        <span className="text-muted-foreground text-xs font-medium">
+          {t("fields.expectedOutcome")}
+        </span>
         <p className="text-foreground text-sm break-words whitespace-pre-wrap">
           {step.expectedOutcome}
         </p>
@@ -96,7 +100,7 @@ function RunbookLinks({ runbook }: { runbook: Runbook }) {
   return (
     <>
       <section className="flex flex-col gap-2">
-        <h2 className="kazan-grid-heading">{t("fields.controls")}</h2>
+        <h2 className="text-sm font-semibold">{t("fields.controls")}</h2>
         {runbook.controls.length === 0 ? (
           <p className="text-muted-foreground text-sm">{t("detail.noControls")}</p>
         ) : (
@@ -114,7 +118,7 @@ function RunbookLinks({ runbook }: { runbook: Runbook }) {
       </section>
 
       <section className="flex flex-col gap-2">
-        <h2 className="kazan-grid-heading">{t("fields.assets")}</h2>
+        <h2 className="text-sm font-semibold">{t("fields.assets")}</h2>
         {runbook.assets.length === 0 ? (
           <p className="text-muted-foreground text-sm">{t("detail.noAssets")}</p>
         ) : (
@@ -225,7 +229,7 @@ export function RunbookDetail({ runbookId }: RunbookDetailProps) {
       </dl>
 
       <section className="flex flex-col gap-2">
-        <h2 className="kazan-grid-heading">{t("fields.description")}</h2>
+        <h2 className="text-sm font-semibold">{t("fields.description")}</h2>
         {runbook.description ? (
           // The Markdown text as written; pre-wrap keeps its list and code indents.
           <p className="text-foreground text-sm break-words whitespace-pre-wrap">
@@ -239,7 +243,7 @@ export function RunbookDetail({ runbookId }: RunbookDetailProps) {
       <RunbookLinks runbook={runbook} />
 
       <section className="flex flex-col gap-3">
-        <h2 className="kazan-grid-heading">
+        <h2 className="text-sm font-semibold">
           {t("fields.steps")}{" "}
           <span className="text-muted-foreground font-mono text-xs tabular-nums">
             {t("stepCount", { count: runbook.steps.length })}

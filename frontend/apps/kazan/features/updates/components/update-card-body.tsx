@@ -6,7 +6,7 @@ import { Check, ChevronRight } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@oba/ui/components/collapsible";
 import { cn } from "@oba/ui/lib/utils";
 import { CARD_SURFACE_CLASS } from "@/lib/card-surface";
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@oba/ui/sky/badge";
 import { InfoTip } from "@/components/ui/info-tip";
 import { TicketPriorityIcon } from "@/features/tickets/components/ticket-priority-icon";
 import { MissionRank, type TicketPriority } from "@/features/tickets/schemas";
@@ -46,13 +46,13 @@ export function UpdateCardBody({ data }: { data: UpdateCardData }) {
         </ol>
       </UpdateSection>
 
-      <UpdateSection title={t("sections.focus")} className="kazan-grid-divider">
+      <UpdateSection title={t("sections.focus")} className="border-t pt-3">
         <TextBullets text={data.focus} emptyLabel={t("none")} />
       </UpdateSection>
 
       <FinishedSection tickets={finishedTickets} />
 
-      <UpdateSection title={t("sections.questions")} className="kazan-grid-divider">
+      <UpdateSection title={t("sections.questions")} className="border-t pt-3">
         <TextBullets text={data.questions} emptyLabel={t("none")} />
       </UpdateSection>
     </div>
@@ -70,13 +70,13 @@ function UpdateSection({
   title: string;
   /** Shown after the title, as an explanation the heading itself leaves out. */
   info?: ReactNode;
-  /** `kazan-grid-divider` on every section after the first. */
+  /** A top border on every section after the first, so each reads apart from the one above. */
   className?: string;
   children: ReactNode;
 }) {
   return (
     <section className={cn("space-y-1", className)}>
-      <h3 className="kazan-grid-label inline-flex items-center gap-1">
+      <h3 className="text-muted-foreground inline-flex items-center gap-1 text-xs font-medium">
         {title}
         {info}
       </h3>
@@ -97,7 +97,7 @@ function FinishedSection({ tickets }: { tickets: UpdateFinishedTicketResponse[] 
 
   if (tickets.length === 0) {
     return (
-      <UpdateSection title={title} info={<UpdateSizingInfo />} className="kazan-grid-divider">
+      <UpdateSection title={title} info={<UpdateSizingInfo />} className="border-t pt-3">
         <p className="text-muted-foreground italic">{t("none")}</p>
       </UpdateSection>
     );
@@ -105,9 +105,9 @@ function FinishedSection({ tickets }: { tickets: UpdateFinishedTicketResponse[] 
 
   return (
     <Collapsible open={open} onOpenChange={setOpen} asChild>
-      <section className="kazan-grid-divider space-y-1">
+      <section className="space-y-1 border-t pt-3">
         {/* The sizing tip sits outside the trigger, so opening it does not toggle the list. */}
-        <h3 className="kazan-grid-label inline-flex items-center gap-1">
+        <h3 className="text-muted-foreground inline-flex items-center gap-1 text-xs font-medium">
           <CollapsibleTrigger asChild>
             <button
               type="button"
@@ -142,9 +142,9 @@ function FinishedSection({ tickets }: { tickets: UpdateFinishedTicketResponse[] 
 /** The visible position of a line; the `<ol>` already gives it to assistive technology. */
 function LineNumber({ value }: { value: number }) {
   return (
-    <span aria-hidden className="kazan-grid-number">
+    <Badge aria-hidden variant="muted" className="min-w-5 px-1 tabular-nums">
       {value}
-    </span>
+    </Badge>
   );
 }
 

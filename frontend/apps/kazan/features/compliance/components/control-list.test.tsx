@@ -194,9 +194,9 @@ describe("ControlList category groups", () => {
     ];
     const html = markup();
 
-    const headers = [
-      ...html.matchAll(/<h2 id="[^"]*" class="kazan-grid-heading">([^<]*)<\/h2>/g),
-    ].map((match) => match[1]);
+    const headers = [...html.matchAll(/<h2 id="[^"]*"[^>]*>([^<]*)<\/h2>/g)].map(
+      (match) => match[1]
+    );
     expect(headers).toEqual([
       en.compliance.categories.IDENTITY,
       en.compliance.categories.DATA,
@@ -319,11 +319,11 @@ describe("ControlList toolbar", () => {
   test("the filter button counts the category and status that narrow the list", () => {
     const badge = (html: string) =>
       html.split(`>${en.filters.title}</span>`)[1]?.split("</button>")[0] ?? "";
-    expect(badge(markup())).not.toMatch(/>\d<\/div>/);
+    expect(badge(markup())).not.toMatch(/>\d<\/span>/);
     filters = { ...filters, category: "IDENTITY" };
-    expect(badge(markup())).toMatch(/>1<\/div>/);
+    expect(badge(markup())).toMatch(/>1<\/span>/);
     filters = { ...filters, status: "DONE", search: "mfa" };
-    expect(badge(markup())).toMatch(/>2<\/div>/);
+    expect(badge(markup())).toMatch(/>2<\/span>/);
   });
 
   test("countControlFilters counts only category and status", () => {

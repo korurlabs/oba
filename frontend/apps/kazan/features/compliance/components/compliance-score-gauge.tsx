@@ -73,7 +73,7 @@ export function ComplianceScoreGauge({ score }: ComplianceScoreGaugeProps) {
               y1={outer.y}
               x2={inner.x}
               y2={inner.y}
-              className="stroke-(--kazan-grid-mark)"
+              className="stroke-primary"
               strokeWidth={1}
             />
           );

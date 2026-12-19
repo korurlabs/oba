@@ -33,7 +33,7 @@ export function BackupProtectionCard({ source }: { source: BackupSourceDetailRes
   const t = useTranslations("backupRuns");
   return (
     <Card className="flex flex-col gap-3 p-5">
-      <h2 className="kazan-grid-label flex items-center gap-2">{t("protection.title")}</h2>
+      <h2 className="text-sm font-semibold">{t("protection.title")}</h2>
       {isStorageBlobSource(source) ? (
         <StorageBlobProtection source={source} />
       ) : (

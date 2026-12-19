@@ -1,5 +1,6 @@
 "use client";
 
+import { Badge } from "@oba/ui/sky/badge";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { NO_VALUE } from "../lib/display";
@@ -10,9 +11,9 @@ import { CiaLevel, RiskLevel, type CiaLevel as CiaLevelValue } from "../schemas"
 export function RiskLevelChip({ level, className }: { level: RiskLevel; className?: string }) {
   const t = useTranslations("compliance.risks");
   return (
-    <span className={cn("kazan-grid-chip", RISK_LEVEL_CHIP_CLASSES[level], className)}>
+    <Badge variant="outline" className={cn(RISK_LEVEL_CHIP_CLASSES[level], className)}>
       {t(`levels.${level}`)}
-    </span>
+    </Badge>
   );
 }
 
@@ -34,9 +35,9 @@ export function NextReviewValue({
     <span className="flex flex-wrap items-center gap-2">
       <span className="text-sm whitespace-nowrap">{formatted ?? NO_VALUE}</span>
       {overdue && (
-        <span className={cn("kazan-grid-chip", RISK_LEVEL_CHIP_CLASSES[RiskLevel.HIGH])}>
+        <Badge variant="outline" className={RISK_LEVEL_CHIP_CLASSES[RiskLevel.HIGH]}>
           {t("overdue")}
-        </span>
+        </Badge>
       )}
     </span>
   );
@@ -60,9 +61,9 @@ export function CriticalityChip({
   const t = useTranslations("compliance.assets");
   if (!criticality) return <span className="text-muted-foreground">{NO_VALUE}</span>;
   return (
-    <span className={cn("kazan-grid-chip", CRITICALITY_CHIP_CLASSES[criticality], className)}>
+    <Badge variant="outline" className={cn(CRITICALITY_CHIP_CLASSES[criticality], className)}>
       {t(`cia.${criticality}`)}
-    </span>
+    </Badge>
   );
 }
 

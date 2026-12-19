@@ -1,5 +1,6 @@
 "use client";
 
+import { Badge } from "@oba/ui/sky/badge";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Pencil } from "lucide-react";
@@ -94,14 +95,12 @@ export function RequirementDetailView({ code }: { code: string }) {
             {requirement.theme ? t(`themes.${requirement.theme}`) : NO_VALUE}
           </DetailRow>
           <DetailRow label={t("columns.applicable")}>
-            <span
-              className={cn(
-                "kazan-grid-chip",
-                !requirement.applicable && "text-muted-foreground border-dashed"
-              )}
+            <Badge
+              variant="outline"
+              className={cn(!requirement.applicable && "text-muted-foreground border-dashed")}
             >
               {requirement.applicable ? t("applicable.yes") : t("applicable.no")}
-            </span>
+            </Badge>
           </DetailRow>
           {decidedBy && (
             <DetailRow label={tDetail("decidedBy")}>

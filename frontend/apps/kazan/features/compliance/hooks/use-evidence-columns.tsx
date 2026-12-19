@@ -1,5 +1,6 @@
 "use client";
 
+import { Badge } from "@oba/ui/sky/badge";
 import { useMemo } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Pencil, Trash2 } from "lucide-react";
@@ -52,9 +53,7 @@ export function useEvidenceColumns({ canManage, today, onEdit, onDelete }: Evide
         accessorKey: "type",
         header: t("columns.type"),
         size: 130,
-        cell: ({ row }) => (
-          <span className="kazan-grid-chip">{t(`types.${row.original.type}`)}</span>
-        ),
+        cell: ({ row }) => <Badge variant="outline">{t(`types.${row.original.type}`)}</Badge>,
       },
       {
         id: "source",

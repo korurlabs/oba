@@ -1,5 +1,6 @@
 "use client";
 
+import { Badge } from "@oba/ui/sky/badge";
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Eye, Pencil, Trash2 } from "lucide-react";
@@ -34,7 +35,7 @@ interface ControlCardProps {
 function ControlField({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <span className="kazan-grid-label flex items-center gap-1.5">{label}</span>
+      <span className="text-muted-foreground text-xs font-medium">{label}</span>
       <div className="flex min-h-8 items-center">{children}</div>
     </div>
   );
@@ -47,7 +48,7 @@ function ControlField({ label, children }: { label: string; children: ReactNode 
 function ControlText({ label, text }: { label: string; text: string }) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <span className="kazan-grid-label flex items-center gap-1.5">{label}</span>
+      <span className="text-muted-foreground text-xs font-medium">{label}</span>
       <p className="text-foreground/85 text-sm leading-relaxed break-words whitespace-pre-line">
         {text}
       </p>
@@ -147,7 +148,9 @@ export function ControlCard({
 
       <div className="relative z-10 flex flex-wrap items-start gap-x-8 gap-y-4">
         <ControlField label={t("controls.columns.weight")}>
-          <span className="kazan-grid-number h-6 w-auto min-w-6 px-1.5">{control.weight}</span>
+          <Badge variant="muted" className="min-w-5 px-1 tabular-nums">
+            {control.weight}
+          </Badge>
         </ControlField>
         <ControlField label={t("controls.columns.outcome")}>
           {canManage ? (
@@ -158,14 +161,12 @@ export function ControlCard({
               onChange={(outcome) => onOutcomeChange(control, outcome)}
             />
           ) : (
-            <span
-              className={cn(
-                "kazan-grid-chip",
-                control.outcome === ControlOutcomeValue.FAIL && FAIL_CHIP_CLASS
-              )}
+            <Badge
+              variant="outline"
+              className={cn(control.outcome === ControlOutcomeValue.FAIL && FAIL_CHIP_CLASS)}
             >
               {t(`outcomes.${control.outcome}`)}
-            </span>
+            </Badge>
           )}
         </ControlField>
         <ControlField label={t("controls.columns.status")}>
@@ -177,7 +178,7 @@ export function ControlCard({
               onChange={(status) => onStatusChange(control, status)}
             />
           ) : (
-            <span className="kazan-grid-chip">{t(`statuses.${control.status}`)}</span>
+            <Badge variant="outline">{t(`statuses.${control.status}`)}</Badge>
           )}
         </ControlField>
         <ControlField label={t("controls.columns.updatedAt")}>
@@ -187,7 +188,7 @@ export function ControlCard({
         </ControlField>
       </div>
 
-      <div className="kazan-grid-divider flex flex-col gap-5 pt-5">
+      <div className="flex flex-col gap-5 border-t pt-5">
         {control.description && (
           <ControlText label={t("controls.fields.description")} text={control.description} />
         )}

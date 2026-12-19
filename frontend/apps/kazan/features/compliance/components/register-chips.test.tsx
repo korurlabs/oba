@@ -22,7 +22,7 @@ describe("CriticalityChip", () => {
   test("shows the dash while a level is unset", () => {
     const html = markup(<CriticalityChip criticality={null} />);
     expect(html).toContain(NO_VALUE);
-    expect(html).not.toContain("kazan-grid-chip");
+    expect(html).not.toContain('data-slot="badge"');
     expect(markup(<CriticalityChip criticality={undefined} />)).toContain(NO_VALUE);
   });
 });

@@ -76,7 +76,7 @@ function PlaybookLinks({ playbook }: { playbook: Playbook }) {
   return (
     <>
       <section className="flex flex-col gap-2">
-        <h2 className="kazan-grid-heading">{t("fields.controls")}</h2>
+        <h2 className="text-sm font-semibold">{t("fields.controls")}</h2>
         {playbook.controls.length === 0 ? (
           <p className="text-muted-foreground text-sm">{t("detail.noControls")}</p>
         ) : (
@@ -94,7 +94,7 @@ function PlaybookLinks({ playbook }: { playbook: Playbook }) {
       </section>
 
       <section className="flex flex-col gap-2">
-        <h2 className="kazan-grid-heading">{t("fields.assets")}</h2>
+        <h2 className="text-sm font-semibold">{t("fields.assets")}</h2>
         {playbook.assets.length === 0 ? (
           <p className="text-muted-foreground text-sm">{t("detail.noAssets")}</p>
         ) : (
@@ -212,7 +212,7 @@ export function PlaybookDetail({ playbookId }: PlaybookDetailProps) {
       </dl>
 
       <section className="flex flex-col gap-2">
-        <h2 className="kazan-grid-heading">{t("fields.description")}</h2>
+        <h2 className="text-sm font-semibold">{t("fields.description")}</h2>
         {playbook.description ? (
           // The Markdown text as written; pre-wrap keeps its list indents.
           <p className="text-foreground text-sm break-words whitespace-pre-wrap">
@@ -224,7 +224,7 @@ export function PlaybookDetail({ playbookId }: PlaybookDetailProps) {
       </section>
 
       <section className="flex flex-col gap-3">
-        <h2 className="kazan-grid-heading">
+        <h2 className="text-sm font-semibold">
           {t("fields.runbooks")}{" "}
           <span className="text-muted-foreground font-mono text-xs tabular-nums">
             {t("runbookCount", { count: playbook.runbooks.length })}

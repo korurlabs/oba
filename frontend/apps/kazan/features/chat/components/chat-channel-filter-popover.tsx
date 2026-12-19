@@ -4,7 +4,7 @@ import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Filter, X } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -93,9 +93,9 @@ function ChatChannelFilterContent({ activeCount, categories, renderOptions, onCl
               >
                 <span className="font-medium">{category.label}</span>
                 {category.count > 0 && (
-                  <span className="kazan-grid-number h-5 w-auto min-w-5 px-1">
+                  <Badge variant="muted" className="min-w-5 px-1 tabular-nums">
                     {category.count}
-                  </span>
+                  </Badge>
                 )}
               </button>
             );

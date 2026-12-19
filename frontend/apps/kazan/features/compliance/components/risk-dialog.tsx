@@ -82,7 +82,7 @@ function ScorePreview() {
     score <= RISK_SCORE_MAX;
   return (
     <div className="flex min-h-8 items-center gap-3" aria-live="polite">
-      <span className="kazan-grid-label">{t("fields.score")}</span>
+      <span className="text-muted-foreground text-xs font-medium">{t("fields.score")}</span>
       {valid ? (
         <>
           <span className="font-mono text-sm font-semibold tabular-nums">{score}</span>
@@ -469,7 +469,9 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
 
           {target && target.requirements.length > 0 && (
             <div className="flex flex-col gap-1">
-              <span className="kazan-grid-label">{tRisks("fields.derivedRequirements")}</span>
+              <span className="text-muted-foreground text-xs font-medium">
+                {tRisks("fields.derivedRequirements")}
+              </span>
               <ul className="flex flex-col gap-1">
                 {target.requirements.map((requirement) => (
                   <li key={requirement.id} className="flex gap-2 text-sm">

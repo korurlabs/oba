@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { Badge } from "@oba/ui/sky/badge";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -46,14 +47,19 @@ export function ControlRequirementChips({
     <ul className={cn("flex flex-wrap gap-1", className)} aria-label={t("columns.requirements")}>
       {requirements.map((requirement) => (
         <li key={requirement.id}>
-          <Link
-            href={requirementHref(requirement.code)}
-            title={requirement.title}
-            onClick={stopRowClick}
-            className="kazan-grid-chip text-primary font-mono text-xs underline-offset-2 hover:underline"
+          <Badge
+            asChild
+            variant="outline"
+            className="text-primary font-mono underline-offset-2 hover:underline"
           >
-            {requirement.code}
-          </Link>
+            <Link
+              href={requirementHref(requirement.code)}
+              title={requirement.title}
+              onClick={stopRowClick}
+            >
+              {requirement.code}
+            </Link>
+          </Badge>
         </li>
       ))}
     </ul>

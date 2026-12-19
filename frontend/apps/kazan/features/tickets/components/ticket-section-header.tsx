@@ -42,11 +42,7 @@ export function TicketSectionHeader({
 }: TicketSectionHeaderProps) {
   return (
     <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">
-      {leading ?? (
-        <h2 className="kazan-grid-label inline-flex items-center gap-1.5 whitespace-nowrap">
-          {title}
-        </h2>
-      )}
+      {leading ?? <h2 className="text-sm font-semibold whitespace-nowrap">{title}</h2>}
 
       {(actions || onAddTicket) && (
         <div className="ml-auto flex items-center gap-2">

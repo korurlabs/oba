@@ -1,5 +1,6 @@
 "use client";
 
+import { Badge } from "@oba/ui/sky/badge";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Loader2 } from "lucide-react";
@@ -121,9 +122,9 @@ export function MoveToSprintDialog({
                   <SelectItem key={sprint.id} value={sprint.id}>
                     {sprint.name}
                     {sprint.status === "ACTIVE" && (
-                      <span className="kazan-grid-chip border-primary/50 text-korur-blue-strong ml-2">
+                      <Badge variant="info" className="ml-2">
                         {t("ticket.actions.activeLabel")}
-                      </span>
+                      </Badge>
                     )}
                   </SelectItem>
                 ))}

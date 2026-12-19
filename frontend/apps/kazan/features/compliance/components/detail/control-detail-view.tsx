@@ -1,5 +1,6 @@
 "use client";
 
+import { Badge } from "@oba/ui/sky/badge";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Pencil, Trash2 } from "lucide-react";
@@ -318,7 +319,9 @@ export function ControlDetailView({ controlKey }: { controlKey: string }) {
             {t(`categories.${control.category ?? "NONE"}`)}
           </DetailRow>
           <DetailRow label={t("controls.columns.weight")}>
-            <span className="kazan-grid-number h-6 w-auto min-w-6 px-1.5">{control.weight}</span>
+            <Badge variant="muted" className="min-w-5 px-1 tabular-nums">
+              {control.weight}
+            </Badge>
           </DetailRow>
           <DetailRow label={t("controls.columns.outcome")}>
             {canManage ? (
@@ -341,7 +344,7 @@ export function ControlDetailView({ controlKey }: { controlKey: string }) {
                 onChange={(status) => setStatus.mutate({ controlId: control.id, status })}
               />
             ) : (
-              <span className="kazan-grid-chip">{t(`statuses.${control.status}`)}</span>
+              <Badge variant="outline">{t(`statuses.${control.status}`)}</Badge>
             )}
           </DetailRow>
           <DetailRow label={tDetail("updatedAt")}>{formatDate(control.updatedAt)}</DetailRow>

@@ -1,5 +1,6 @@
 "use client";
 
+import { Badge } from "@oba/ui/sky/badge";
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { Pencil } from "lucide-react";
@@ -81,14 +82,12 @@ export function useRequirementColumns({
           const decidedBy = applicabilityDeciderName(requirement);
           return (
             <div className="flex min-w-0 flex-col items-start gap-1 py-1">
-              <span
-                className={cn(
-                  "kazan-grid-chip",
-                  !requirement.applicable && "text-muted-foreground border-dashed"
-                )}
+              <Badge
+                variant="outline"
+                className={cn(!requirement.applicable && "text-muted-foreground border-dashed")}
               >
                 {requirement.applicable ? t("applicable.yes") : t("applicable.no")}
-              </span>
+              </Badge>
               {requirement.justification && (
                 <span className="text-muted-foreground line-clamp-2 text-xs break-words whitespace-pre-line">
                   <span className="text-foreground font-medium">

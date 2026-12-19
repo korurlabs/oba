@@ -89,7 +89,7 @@ export function HomeDeadlines() {
 
   return (
     <section aria-labelledby="home-deadlines-heading" className={SECTION_CLASS}>
-      <h2 id="home-deadlines-heading" className="kazan-grid-heading">
+      <h2 id="home-deadlines-heading" className="text-sm font-semibold">
         {t("title")}
       </h2>
 

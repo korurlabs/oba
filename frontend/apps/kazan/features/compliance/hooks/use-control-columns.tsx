@@ -1,5 +1,6 @@
 "use client";
 
+import { Badge } from "@oba/ui/sky/badge";
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { Eye, FileText, Pencil, Trash2 } from "lucide-react";
@@ -60,14 +61,18 @@ function ControlTextPopover({ control }: { control: ControlListResponse }) {
         </div>
         {control.description && (
           <div className="flex flex-col gap-1.5">
-            <span className="kazan-grid-label">{t("controls.fields.description")}</span>
+            <span className="text-muted-foreground text-xs font-medium">
+              {t("controls.fields.description")}
+            </span>
             <p className="text-foreground/85 text-sm leading-relaxed break-words whitespace-pre-line">
               {control.description}
             </p>
           </div>
         )}
         <div className="flex flex-col gap-1.5">
-          <span className="kazan-grid-label">{t("controls.fields.expected")}</span>
+          <span className="text-muted-foreground text-xs font-medium">
+            {t("controls.fields.expected")}
+          </span>
           <p className="text-foreground/85 text-sm leading-relaxed break-words whitespace-pre-line">
             {control.expected}
           </p>
@@ -166,7 +171,9 @@ export function useControlColumns({
         size: 76,
         meta: { align: "center" },
         cell: ({ row }) => (
-          <span className="kazan-grid-number h-5 w-auto min-w-5 px-1">{row.original.weight}</span>
+          <Badge variant="muted" className="min-w-5 px-1 tabular-nums">
+            {row.original.weight}
+          </Badge>
         ),
       },
       {
@@ -200,7 +207,7 @@ export function useControlColumns({
               onChange={(status) => onStatusChange(row.original, status)}
             />
           ) : (
-            <span className="kazan-grid-chip">{t(`statuses.${row.original.status}`)}</span>
+            <Badge variant="outline">{t(`statuses.${row.original.status}`)}</Badge>
           ),
       },
       {

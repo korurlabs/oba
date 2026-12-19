@@ -1,5 +1,6 @@
 "use client";
 
+import { Badge } from "@oba/ui/sky/badge";
 import { useTranslations } from "next-intl";
 import { AlertCircle, RefreshCw } from "lucide-react";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
@@ -25,22 +26,23 @@ function SourceState({ source }: { source: DiscoverySourceResponse }) {
           ? t("discovery.lastRun", { date: formatDateTime(source.lastRunAt) })
           : t("discovery.neverRun")}
       </span>
-      {source.running && <span className="kazan-grid-chip">{t("discovery.running")}</span>}
+      {source.running && <Badge variant="outline">{t("discovery.running")}</Badge>}
       {source.lastError && (
-        <span
-          className="kazan-grid-chip text-destructive border-destructive/40"
+        <Badge
+          variant="error"
+
           title={t("discovery.lastErrorHint")}
         >
           {t("discovery.lastError", { code: source.lastError })}
-        </span>
+        </Badge>
       )}
-      <span className={cn("kazan-grid-chip", source.newCount === 0 && "text-muted-foreground")}>
+      <Badge variant="outline" className={cn(source.newCount === 0 && "text-muted-foreground")}>
         {t("discovery.newCount", { count: source.newCount })}
-      </span>
+      </Badge>
       {source.missingCount > 0 && (
-        <span className="kazan-grid-chip border-dashed">
+        <Badge variant="outline" className="border-dashed">
           {t("discovery.missingCount", { count: source.missingCount })}
-        </span>
+        </Badge>
       )}
     </li>
   );

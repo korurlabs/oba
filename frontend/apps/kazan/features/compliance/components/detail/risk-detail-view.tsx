@@ -1,5 +1,6 @@
 "use client";
 
+import { Badge } from "@oba/ui/sky/badge";
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { BadgeCheck, ClipboardCheck, Pencil } from "lucide-react";
@@ -7,7 +8,6 @@ import { formatDateOnly } from "@oba/shared/lib/date-only";
 import { formatMemberPositions } from "@oba/shared/features/organizations/lib/member-positions";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import { isOrganizationAdmin } from "@/features/updates/lib/organization-admin";
 import { SEVERITY_CHIP_CLASSES } from "@/features/vulnerabilities/lib/vulnerability-severity";
 import type {
@@ -56,9 +56,9 @@ function VulnerabilityStateChips({
   const t = useTranslations("vulnerabilities");
   return (
     <span className="flex items-center gap-2">
-      <span className={cn("kazan-grid-chip", SEVERITY_CHIP_CLASSES[severity])}>
+      <Badge variant="outline" className={SEVERITY_CHIP_CLASSES[severity]}>
         {t(`severities.${severity}`)}
-      </span>
+      </Badge>
       <span className="text-muted-foreground text-xs">{t(`statuses.${status}`)}</span>
     </span>
   );
@@ -85,7 +85,7 @@ function ReviewItem({ review }: { review: RiskReview }) {
     <li className="flex flex-col gap-1 py-3">
       <span className="flex flex-wrap items-center gap-2 text-sm">
         <span className="font-medium">{formatDateOnly(review.reviewedOn, locale)}</span>
-        <span className="kazan-grid-chip">{t(`outcomes.${review.outcome}`)}</span>
+        <Badge variant="outline">{t(`outcomes.${review.outcome}`)}</Badge>
         <span className="text-muted-foreground text-xs">
           {t("history.nextReview", { date: formatDateOnly(review.nextReviewOn, locale) })}
         </span>

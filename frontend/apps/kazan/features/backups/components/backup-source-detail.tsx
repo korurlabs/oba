@@ -237,8 +237,7 @@ function SourceHeader({
     <header className="border-primary/25 flex flex-wrap items-start justify-between gap-4 border-b border-dashed pb-4">
       <div className="flex min-w-0 flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-foreground flex min-w-0 items-center gap-2.5 text-2xl font-semibold">
-            <span aria-hidden className="size-2 shrink-0 bg-(--kazan-grid-mark)" />
+          <h1 className="text-foreground min-w-0 text-2xl font-semibold">
             <span className="min-w-0 break-all">{source.name}</span>
           </h1>
           <BackupStatusChip status={source.status} />
@@ -319,7 +318,7 @@ function BackupSourceRuns({ source }: { source: BackupSourceDetailResponse }) {
 
   return (
     <section className="flex flex-col gap-3" aria-labelledby="backup-source-runs-heading">
-      <h2 id="backup-source-runs-heading" className="kazan-grid-label flex items-center gap-2">
+      <h2 id="backup-source-runs-heading" className="text-sm font-semibold">
         {t("runs.title")}
       </h2>
       <RunsExplainer source={source} />

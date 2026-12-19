@@ -45,7 +45,7 @@ export function IsoReadinessTile() {
   if (!framework) {
     return (
       <div className={TILE_CLASS}>
-        <span className="kazan-grid-heading">{t("title")}</span>
+        <span className="text-sm font-semibold">{t("title")}</span>
         <span className="text-muted-foreground text-sm">{t("missing")}</span>
       </div>
     );
@@ -63,7 +63,7 @@ export function IsoReadinessTile() {
       )}
     >
       <span className="flex flex-col gap-1">
-        <span className="kazan-grid-heading">{t("title")}</span>
+        <span className="text-sm font-semibold">{t("title")}</span>
         <span className="text-muted-foreground text-sm">{t("description")}</span>
       </span>
       <span className="flex items-center gap-4">

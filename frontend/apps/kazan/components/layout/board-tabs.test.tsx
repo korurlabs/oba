@@ -94,10 +94,8 @@ describe("BoardTabs", () => {
     expect(tabOrder(markup())).toEqual(["sprint", "backlog", "roadmap", "all"]);
   });
 
-  test("names the board as a grid heading", () => {
-    const html = markup();
-    expect(html).toContain("kazan-grid-heading");
-    expect(html).toContain("Operations");
+  test("names the board as the page heading", () => {
+    expect(markup()).toMatch(/<h1[^>]*>.*Operations.*<\/h1>/);
   });
 
   test("marks the tab in view", () => {
