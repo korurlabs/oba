@@ -70,7 +70,7 @@ import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
  * its subject and body live in its own {@link Mail}, written through {@link MailService} and
  * read at send time by {@link OutreachMailComposer}; the files the mail carries are shrine attachments with
  * the mail as parent, uploaded and deleted through /storage/attachments, where storage checks
- * that the outreach is not SENT. A delete removes the mail and its attachments with the outreach. A WHATSAPP or
+ * that the outreach is not SENT. A delete, of a SENT outreach too, removes the mail and its attachments with the outreach. A WHATSAPP or
  * CALL outreach happens outside Oba: it has no mail, cannot be sent or carry attachments, and
  * is recorded as done by {@link #complete}, which calls nothing external.
  *
@@ -78,8 +78,9 @@ import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
  * {@link OutreachStatus#SENT} from the moment a send claims it, and
  * {@link OutreachStatus#FAILED} when building or sending the mail failed. A SENT outreach is
  * the record of what the contact received, so {@link OutreachValidator#ensureEditable}
- * refuses every write to it. Update, complete and delete read the row
- * with a pessimistic write lock, so their editable check and their write run wholly before or
+ * refuses every change to it. Delete is the exception: an admin may remove any outreach,
+ * SENT included, with its mail and files. Update, complete and delete read the row
+ * with a pessimistic write lock, so their check and their write run wholly before or
  * wholly after a send's claim, which takes the same row lock.
  *
  * Send: the one write that is not a single transaction, because it calls Microsoft Graph,
@@ -365,8 +366,8 @@ public class OutreachServiceImpl implements OutreachService {
      *    through {@link TransactionTemplate}, and only for a DRAFT or FAILED row of the
      *    organization. The update takes the row lock, so a second send of the same outreach
      *    waits, then finds the row SENT and claims nothing; {@link OutreachValidator#ensureClaimed}
-     *    turns that into a conflict, so the contact never gets the mail twice. Update and
-     *    delete take the same row lock and refuse a SENT outreach, and so does every
+     *    turns that into a conflict, so the contact never gets the mail twice. Update takes
+     *    the same row lock and refuses a SENT outreach, and so does every
      *    attachment write on the mail (storage's WRITE check reads this row's status with a
      *    lock), so from here the mail and its attachments are frozen.
      *
@@ -540,11 +541,15 @@ public class OutreachServiceImpl implements OutreachService {
     }
 
     /**
-     * Deletes an outreach that was not sent, together with its mail and the mail's attachments,
-     * in one transaction.
+     * Deletes an outreach in any status, together with its mail and the mail's attachments,
+     * in one transaction. A SENT outreach may be deleted too: the organization's admins decide
+     * which sent mails stay on record, for instance to remove rehearsals sent to colleagues.
+     * The database deletes the outreach's test sends with it.
      *
-     * The outreach is locked by {@link #lockOutreach} like in {@link #update}, so a delete
-     * cannot remove an outreach that a send has claimed. The outreach row is deleted and
+     * The outreach is locked by {@link #lockOutreach} like in {@link #update}, so the delete
+     * runs wholly before or wholly after a send's claim. A send that claimed the row earlier
+     * reads the mail only after its claim; once the delete has removed that mail, the send
+     * fails and its release updates no row. The outreach row is deleted and
      * flushed before {@link MailService#delete} removes the mail, because the row's foreign
      * key to the mail has no cascade. {@link MailService#delete} also removes the mail's
      * attachments.
@@ -557,17 +562,13 @@ public class OutreachServiceImpl implements OutreachService {
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
      *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#NOT_OUTREACH_FOUND} if the
      *         organization has no such outreach
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException
-     *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#STA_OUTREACH_NOT_EDITABLE}
-     *         if the outreach is SENT or being sent
      * @see OutreachService#delete
      */
     @Override
     @Transactional
     public void delete(UUID organizationId, UUID outreachId) {
-        // Locked, so a send cannot claim the outreach between the check and the delete.
+        // Locked, so a send cannot claim the outreach while the delete runs.
         Outreach outreach = lockOutreach(organizationId, outreachId);
-        outreachValidator.ensureEditable(outreach);
         UUID mailId = outreach.getMailId();
 
         // The outreach row goes first and is flushed: its foreign key to the mail has no
@@ -578,7 +579,8 @@ public class OutreachServiceImpl implements OutreachService {
             mailService.delete(organizationId, mailId);
         }
 
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, OUTREACH_DELETED, outreachId, organizationId, mailId);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, OUTREACH_DELETED, outreachId, organizationId, mailId,
+                outreach.getStatus());
     }
 
     /**

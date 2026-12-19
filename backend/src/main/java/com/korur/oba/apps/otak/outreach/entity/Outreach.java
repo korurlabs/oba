@@ -35,7 +35,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * Composite foreign keys keep the mail on the outreach's relation, and the relation in the
  * outreach's organization. Once SENT the outreach, its mail and the mail's attachments
  * never change, so they stay the record of what the contact
- * received; the contact may later be deleted, which clears contactId but keeps sentTo.
+ * received until an admin deletes them; the contact may later be deleted, which clears contactId but keeps sentTo.
  *
  * The status and the send columns (sentTo, sentAt, mailSenderId) are not updatable: only
  * the conditional updates of
@@ -56,7 +56,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * recorded {@link OutreachStatus#SENT} as done by
  * {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachServiceImpl#complete} (WHATSAPP and
  * CALL), and removed by
- * {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachServiceImpl#delete} while not SENT.
+ * {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachServiceImpl#delete} in any status.
  *
  * @see com.korur.oba.apps.otak.outreach.repository.OutreachRepository
  * @see com.korur.oba.apps.otak.outreach.validator.OutreachValidator#ensureEditable
