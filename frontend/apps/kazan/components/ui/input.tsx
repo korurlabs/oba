@@ -13,7 +13,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
         data-slot="input"
         type={type}
         className={cn(
-          "border-input bg-background dark:bg-input/30 text-foreground flex h-11 w-full border px-4 py-3 text-sm transition-colors duration-150",
+          "border-input bg-background dark:bg-input/30 text-foreground flex h-11 w-full rounded-md border px-4 py-3 text-sm shadow-xs transition-colors duration-150",
           "placeholder:text-muted-foreground",
           "hover:border-border dark:hover:bg-input/50",
           "focus:border-primary focus:outline-none",

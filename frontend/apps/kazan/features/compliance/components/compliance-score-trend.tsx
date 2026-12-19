@@ -173,7 +173,7 @@ function TrendChart({ points }: ComplianceScoreTrendProps) {
         {active && activeIndex !== null && (
           <div
             aria-hidden
-            className="bg-popover text-popover-foreground border-border pointer-events-none absolute top-0 z-10 border px-2 py-1.5 text-xs shadow-(--kazan-grid-shadow)"
+            className="bg-popover text-popover-foreground border-border pointer-events-none absolute top-0 z-10 rounded-md border px-2 py-1.5 text-xs shadow-md"
             style={{
               left: Math.min(
                 Math.max(geometry.x(activeIndex) - TOOLTIP_WIDTH / 2, 0),

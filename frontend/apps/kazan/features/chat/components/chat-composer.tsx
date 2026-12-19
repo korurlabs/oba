@@ -942,7 +942,7 @@ function ChatComposerEditor({
   return (
     <div className="relative">
       {suggestion && (
-        <div className="border-border bg-popover text-popover-foreground absolute right-0 bottom-full left-0 z-20 mb-2 max-h-72 overflow-y-auto border shadow-(--kazan-grid-shadow)">
+        <div className="border-border bg-popover text-popover-foreground absolute right-0 bottom-full left-0 z-20 mb-2 max-h-72 overflow-y-auto rounded-md border shadow-md">
           {suggestion.kind === "@" ? (
             <ChatMentionList ref={suggestionListRef} query={suggestion.query} onSelect={suggestion.command} />
           ) : (

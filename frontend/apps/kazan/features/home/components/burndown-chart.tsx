@@ -229,7 +229,7 @@ export function BurndownChart({ sprintName, points, totalTickets, openTickets, t
         {active && activeIndex !== null && (
           <div
             aria-hidden
-            className="bg-popover text-popover-foreground border-border pointer-events-none absolute top-0 z-10 border px-2 py-1.5 text-xs shadow-(--kazan-grid-shadow)"
+            className="bg-popover text-popover-foreground border-border pointer-events-none absolute top-0 z-10 rounded-md border px-2 py-1.5 text-xs shadow-md"
             style={{
               left: Math.min(Math.max(geometry.x(activeIndex) - 64, 0), Math.max(width - 128, 0)),
               width: 128,

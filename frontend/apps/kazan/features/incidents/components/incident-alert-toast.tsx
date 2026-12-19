@@ -12,7 +12,7 @@ import type { AllTicketListResponse } from "@/features/all-tickets/schemas";
  * on it meets 4.5:1 in both themes.
  */
 const ALERT_SURFACE =
-  "bg-destructive text-white w-[26rem] max-w-[calc(100vw-2rem)] p-4 shadow-(--kazan-grid-shadow)";
+  "bg-destructive text-white w-[26rem] max-w-[calc(100vw-2rem)] rounded-md p-4 shadow-lg";
 
 /** Buttons sit on the red surface, so focus rings are white on red. */
 const ON_RED_FOCUS = "focus-visible:ring-white focus-visible:ring-offset-destructive";
