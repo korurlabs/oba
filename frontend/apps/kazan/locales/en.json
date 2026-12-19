@@ -3,9 +3,7 @@
   "logout": "Logout",
   "total": "Total",
   "empty": {
-    "title": "No items yet",
-    "description": "There are no items in this section. Add some to get started.",
-    "action": "Add"
+    "description": "There are no items in this section. Add some to get started."
   },
   "common": {
     "skipToContent": "Skip to main content",
