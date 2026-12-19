@@ -1,0 +1,110 @@
+/**
+ * Ticket kinds.
+ *
+ * A drill and an incident are tickets on the shared endpoints, but each is
+ * its own kind of work with its own form: the type is fixed, and the form
+ * shows only the fields that matter for that kind. Every other ticket is a
+ * generic ticket, whose form offers every field and every type but these
+ * two, so a generic ticket never turns into a drill or an incident by a
+ * change of its type (the server refuses that change as well).
+ *
+ * Not marked "use client": the create page reads the kind of its url on the
+ * server for its metadata.
+ */
+
+import { TicketType, TicketTypeSchema } from "../schemas";
+
+export const TICKET_KINDS = ["drill", "incident"] as const;
+
+/** A ticket type that has its own form. */
+export type TicketKind = (typeof TICKET_KINDS)[number];
+
+/** The type every ticket of a kind has. */
+export const TICKET_KIND_TYPE: Record<TicketKind, TicketType> = {
+  drill: TicketType.DRILL,
+  incident: TicketType.INCIDENT,
+};
+
+/** The types a generic ticket may take: every type that is not a kind of its own. */
+export const GENERIC_TICKET_TYPES: readonly TicketType[] = TicketTypeSchema.options.filter(
+  (type) => ticketKindOf(type) === null
+);
+
+/** True for a url or stored value that names a kind. */
+export function isTicketKind(value: string | null | undefined): value is TicketKind {
+  return !!value && (TICKET_KINDS as readonly string[]).includes(value);
+}
+
+/** The kind of a ticket of `type`; `null` for a generic ticket. */
+export function ticketKindOf(type: TicketType | undefined | null): TicketKind | null {
+  if (type === TicketType.DRILL) return "drill";
+  if (type === TicketType.INCIDENT) return "incident";
+  return null;
+}
+
+/**
+ * The properties of the ticket form that a kind can leave out. Title,
+ * description, attachments and the type itself are always shown.
+ */
+export type TicketFormFieldName =
+  | "board"
+  | "status"
+  | "placement"
+  | "assignees"
+  | "reviewers"
+  | "priority"
+  | "playbook"
+  | "project"
+  | "labels"
+  | "parent"
+  | "drill"
+  | "milestone"
+  | "control"
+  | "vulnerability"
+  | "dueDate"
+  | "weight"
+  | "missionRank"
+  | "progress";
+
+interface TicketKindFieldProfile {
+  /** The fields a new ticket of the kind shows. */
+  create: readonly TicketFormFieldName[];
+  /** The fields an existing ticket of the kind shows besides those. */
+  editAdds: readonly TicketFormFieldName[];
+}
+
+/**
+ * A drill is planned and proven: who runs it, what it tests, the control it
+ * evidences and when it is due. An incident is declared in a hurry: where,
+ * how urgent, which playbook and who responds; the rest is filled in while
+ * it is worked on.
+ */
+const TICKET_KIND_FIELDS: Record<TicketKind, TicketKindFieldProfile> = {
+  drill: {
+    create: ["board", "assignees", "reviewers", "drill", "control", "dueDate", "priority"],
+    editAdds: ["status", "placement", "labels"],
+  },
+  incident: {
+    create: ["board", "priority", "playbook", "assignees"],
+    editAdds: ["status", "placement", "reviewers", "control", "vulnerability", "labels", "dueDate"],
+  },
+};
+
+/**
+ * Whether the form of a `kind` ticket shows `field`. A generic ticket
+ * (`kind` null) shows every field. In edit mode a field the kind leaves out
+ * still shows when the ticket holds a value for it (`holdsValue`), so
+ * nothing stored is ever out of sight.
+ */
+export function ticketKindShowsField(
+  kind: TicketKind | null,
+  mode: "create" | "edit",
+  field: TicketFormFieldName,
+  holdsValue = false
+): boolean {
+  if (!kind) return true;
+  const profile = TICKET_KIND_FIELDS[kind];
+  if (profile.create.includes(field)) return true;
+  if (mode === "create") return false;
+  return holdsValue || profile.editAdds.includes(field);
+}
