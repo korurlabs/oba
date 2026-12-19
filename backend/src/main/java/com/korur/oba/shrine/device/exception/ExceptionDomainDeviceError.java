@@ -1,0 +1,61 @@
+package com.korur.oba.shrine.device.exception;
+
+// 1. Framework-level
+
+// 2. Third-party
+
+// 3. Java SDK
+
+// 4. Internal
+import com.korur.oba.dojo.exception.enums.ExceptionCategory;
+import com.korur.oba.dojo.exception.enums.ExceptionDomainError;
+
+/**
+ * Purpose:
+ * Domain-specific error codes for devices (DEV), the Macs an organization manages through Ulak.
+ *
+ * Bigger picture:
+ * Codes are namespaced by {@link ExceptionCategory}: DEV_NOT_* for not-found, DEV_STA_* for a state
+ * that refuses the action. Numeric suffixes are append-only: never renumber an existing code, since
+ * clients may already match on it.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-19
+ * @updated 2026-12-19
+ */
+public enum ExceptionDomainDeviceError implements ExceptionDomainError {
+
+    // ── Not Found (DEV_NOT) ─────────────────────────────────────────────────
+    // Also the answer for a device of another organization, so an id reveals nothing to another tenant.
+    NOT_DEVICE_FOUND("DEV_NOT_001", "Device not found.", ExceptionCategory.NOT),
+
+    // ── State (DEV_STA) ─────────────────────────────────────────────────────
+    // A command is always sent to the Mac's current enrollment; without one there is nobody to send it to.
+    STA_DEVICE_NOT_ENROLLED("DEV_STA_001", "The device has no active enrollment.", ExceptionCategory.STA);
+
+    private final String code;
+    private final String message;
+    private final ExceptionCategory category;
+
+    ExceptionDomainDeviceError(String code, String message, ExceptionCategory category) {
+        this.code = code;
+        this.message = message;
+        this.category = category;
+    }
+
+    @Override
+    public String getCode() {
+        return code;
+    }
+
+    @Override
+    public String getMessage() {
+        return message;
+    }
+
+    @Override
+    public ExceptionCategory getCategory() {
+        return category;
+    }
+}
