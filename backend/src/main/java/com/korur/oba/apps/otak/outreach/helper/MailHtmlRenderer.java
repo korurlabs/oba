@@ -46,7 +46,7 @@ import com.korur.oba.connect.notification.dto.AttachmentEmail;
  * img gets a generated content id, its src becomes "cid:" plus that id, and the picture is
  * returned as an {@link AttachmentEmail} with that content id.
  *
- * Called by {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachServiceImpl#send}.
+ * Called by {@link OutreachMailComposer#compose}, for every mail an outreach sends.
  */
 @Component
 public class MailHtmlRenderer {

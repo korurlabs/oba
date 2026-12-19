@@ -58,6 +58,7 @@ import com.korur.oba.apps.otak.outreach.entity.Outreach;
 import com.korur.oba.apps.otak.outreach.enums.OutreachStatus;
 import com.korur.oba.apps.otak.outreach.enums.OutreachType;
 import com.korur.oba.apps.otak.outreach.helper.MailHtmlRenderer;
+import com.korur.oba.apps.otak.outreach.helper.OutreachMailComposer;
 import com.korur.oba.apps.otak.outreach.mapper.OutreachMapperImpl;
 import com.korur.oba.apps.otak.outreach.repository.OutreachRepository;
 import com.korur.oba.apps.otak.outreach.service.OutreachQueryService;
@@ -143,13 +144,16 @@ class OutreachServiceImplUnitTest {
 
     @BeforeEach
     void setUp() {
-        // The real validators and mapper run over the mocked collaborators; the transaction template is
-        // real over a mocked manager, so the claim and the failure marker run their callbacks.
-        service = new OutreachServiceImpl(outreachRepository, new OutreachMapperImpl(),
-                new OutreachValidator(outreachRepository, loggingService), outreachQueryService,
-                relationQueryService, contactValidator, campaignQueryService, mailService, mailQueryService,
-                documentTemplateService, documentTemplateQueryService, new MailHtmlRenderer(), attachmentQueryService,
-                mailSenderValidator, msGraphClient,
+        // The real validators, mapper and mail composer run over the mocked collaborators, so a send
+        // is checked down to the Graph message; the transaction template is real over a mocked
+        // manager, so the claim and the failure marker run their callbacks.
+        OutreachValidator outreachValidator = new OutreachValidator(outreachRepository, loggingService);
+        OutreachMailComposer outreachMailComposer = new OutreachMailComposer(mailQueryService,
+                documentTemplateQueryService, new MailHtmlRenderer(), attachmentQueryService, mailSenderValidator,
+                outreachValidator, loggingService);
+        service = new OutreachServiceImpl(outreachRepository, new OutreachMapperImpl(), outreachValidator,
+                outreachQueryService, relationQueryService, contactValidator, campaignQueryService, mailService,
+                documentTemplateService, outreachMailComposer, mailSenderValidator, msGraphClient,
                 new TransactionTemplate(transactionManager), Clock.fixed(NOW, ZoneOffset.UTC), loggingService);
         user = User.builder().build();
         user.setId(UUID.randomUUID());
