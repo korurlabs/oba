@@ -16,7 +16,13 @@
     "spacesEmpty": "No space to show yet.",
     "spaces": "Spaces",
     "addSpace": "Add a space",
-    "newSpaceName": "Name of the new space"
+    "newSpaceName": "Name of the new space",
+    "moveSpaceDialog": {
+      "title": "Move {space} under another page?",
+      "description": "{space} stops being a space and becomes a page under {target}. Its access rules are merged into the space of {target}, so everyone with access to that space can then see its pages.",
+      "cancel": "Cancel",
+      "confirm": "Move space"
+    }
   },
   "errors": {
     "somethingWentWrong": "Something went wrong",

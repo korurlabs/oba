@@ -8,7 +8,7 @@ import en from "@/locales/en.json";
 import type { PageCreateRequest, PageListItem } from "@/features/pages/schemas";
 
 // The page tree, the user's role in the organization, the create hook and the
-// router are stand-ins. The create hook records each request in `calls` and
+// router are stand-ins, and so is the move hook. The create hook records each request in `calls` and
 // reports success; the tree's refetch records itself there too. The menu, the role checks, its tree nodes and field, the sidebar
 // primitives and the messages are real.
 type Role = "OWNER" | "ADMIN" | "MEMBER" | "GUEST";
@@ -23,6 +23,7 @@ const actualPages = { ...(await import("@/features/pages/hooks/use-pages")) };
 const actualOrganizationId = { ...(await import("@/hooks/use-organization-id")) };
 const actualMe = { ...(await import("@oba/shared/features/users/hooks/use-get-me")) };
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
+const actualMove = { ...(await import("@/features/sections/hooks/use-move-section-page")) };
 
 mock.module("@/features/pages/hooks/use-pages", () => ({
   ...actualPages,
@@ -44,6 +45,10 @@ mock.module("@/features/pages/hooks/use-pages", () => ({
     },
   }),
 }));
+mock.module("@/features/sections/hooks/use-move-section-page", () => ({
+  ...actualMove,
+  useMoveSectionPage: () => ({ isPending: false, mutate: () => calls.push("move") }),
+}));
 mock.module("@/hooks/use-organization-id", () => ({
   ...actualOrganizationId,
   useOrganizationId: () => "org-1",
@@ -62,6 +67,7 @@ afterAll(() => {
   mock.module("@/hooks/use-organization-id", () => actualOrganizationId);
   mock.module("@oba/shared/features/users/hooks/use-get-me", () => actualMe);
   mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
+  mock.module("@/features/sections/hooks/use-move-section-page", () => actualMove);
 });
 
 const { KalkanMenu } = await import("./kalkan-menu");

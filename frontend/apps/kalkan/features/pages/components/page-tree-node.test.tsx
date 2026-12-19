@@ -40,7 +40,8 @@ afterAll(() => {
   mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
 });
 
-const { PageTreeNode } = await import("./page-tree-node");
+const { PageTreeNode, PAGE_DROP_ROW_ATTRIBUTE } = await import("./page-tree-node");
+type PageTreeDrag = import("./page-tree-node").PageTreeDrag;
 
 function page(overrides: Partial<PageListItem> & Pick<PageListItem, "id" | "slug">): PageListItem {
   return {
@@ -89,6 +90,7 @@ type Options = {
   pathname?: string;
   toggled?: Array<[string, boolean]>;
   section?: boolean;
+  drag?: PageTreeDrag;
 };
 
 async function show(options: Options): Promise<Screen> {
@@ -105,6 +107,7 @@ async function show(options: Options): Promise<Screen> {
             onToggle={(id: string, open: boolean) => toggled.push([id, open])}
             pathname={options.pathname ?? "/"}
             link={Link}
+            drag={options.drag}
             section={
               options.section === false
                 ? undefined
@@ -269,5 +272,56 @@ describe("PageTreeNode row", () => {
   test("a page below the root links to its own page route", async () => {
     const screen = await show({ pages: [ROOT, CHILD], open: ["root"] });
     expect(screen.byAttribute("href", "/pages/child")).not.toHaveLength(0);
+  });
+
+  describe("drag and drop", () => {
+    const drag = (over: PageTreeDrag["over"], activeId: string | null = null): PageTreeDrag => ({
+      activeId,
+      over,
+      canDrag: () => true,
+    });
+    const row = (screen: Screen, id: string) =>
+      screen.byAttribute(PAGE_DROP_ROW_ATTRIBUTE, id)[0]?.attribute("className") ?? "";
+
+    test("marks each row as a drop place and keeps its link from a native drag", async () => {
+      const screen = await show({ pages: [ROOT, CHILD], open: ["root"], drag: drag(null) });
+      expect(row(screen, "root")).toContain("group/tree-row");
+      expect(row(screen, "child")).not.toContain("ring-1");
+      for (const link of screen.byTag("a")) expect(link.attribute("draggable")).toBe("false");
+    });
+
+    test("tints a row a page lands inside and lines a row it lands beside", async () => {
+      const pages = [ROOT, CHILD];
+      const inside = await show({
+        pages,
+        open: ["root"],
+        drag: drag({ id: "child", zone: "inside" }),
+      });
+      expect(row(inside, "child")).toContain("bg-primary/10");
+      await cleanup();
+      const before = await show({
+        pages,
+        open: ["root"],
+        drag: drag({ id: "child", zone: "before" }),
+      });
+      expect(row(before, "child")).toContain("before:bg-primary");
+      await cleanup();
+      const after = await show({
+        pages,
+        open: ["root"],
+        drag: drag({ id: "child", zone: "after" }),
+      });
+      expect(row(after, "child")).toContain("after:bg-primary");
+    });
+
+    test("dims the row being dragged", async () => {
+      const screen = await show({
+        pages: [ROOT, CHILD],
+        open: ["root"],
+        drag: drag(null, "child"),
+      });
+      expect(row(screen, "child")).toContain("opacity-50");
+      expect(row(screen, "root")).not.toContain("opacity-50");
+    });
   });
 });

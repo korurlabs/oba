@@ -16,7 +16,13 @@
     "spacesEmpty": "Henüz gösterilecek alan yok.",
     "spaces": "Alanlar",
     "addSpace": "Alan ekle",
-    "newSpaceName": "Yeni alanın adı"
+    "newSpaceName": "Yeni alanın adı",
+    "moveSpaceDialog": {
+      "title": "{space} başka bir sayfanın altına taşınsın mı?",
+      "description": "{space} artık bir alan olmaz, {target} altında bir sayfa olur. Erişim kuralları {target} sayfasının alanına eklenir; o alana erişimi olan herkes sayfalarını görebilir.",
+      "cancel": "Vazgeç",
+      "confirm": "Alanı taşı"
+    }
   },
   "errors": {
     "somethingWentWrong": "Bir şeyler yanlış gitti",
