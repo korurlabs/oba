@@ -4,7 +4,6 @@
   },
   "sidebar": {
     "language": "Taal",
-    "overview": "Overzicht",
     "recent": "Recente wijzigingen",
     "trash": "Prullenbak",
     "expand": "Pagina's van {name} tonen",
@@ -90,20 +89,6 @@
       "notDeleted": "Deze pagina staat niet in de prullenbak.",
       "validation": "Sommige velden zijn ongeldig. Controleer ze en probeer het opnieuw."
     }
-  },
-  "overview": {
-    "title": "Overzicht",
-    "subtitle": "De ruimtes van je compliancewiki en wat het laatst is gewijzigd.",
-    "loading": "De ruimtes worden geladen",
-    "loadError": "De ruimtes konden niet worden geladen",
-    "sectionsLabel": "Ruimtes",
-    "pageCount": "{count, plural, =0 {Nog geen pagina's} one {# pagina} other {# pagina's}}",
-    "empty": "Nog geen ruimte om te tonen.",
-    "emptyHint": "Ruimtes waar je toegang toe hebt, staan hier.",
-    "recentTitle": "Recente wijzigingen",
-    "recentLoading": "De recente wijzigingen worden geladen",
-    "recentLoadError": "De recente wijzigingen konden niet worden geladen",
-    "recentEmpty": "Er is nog geen pagina gewijzigd."
   },
   "recent": {
     "title": "Recente wijzigingen",
