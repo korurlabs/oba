@@ -1,6 +1,6 @@
 # Kazan voice channels
 
-Status: ready for review, 2026-12-19. Branch `feat/kazan-voice-channels`.
+Status: approved, in delivery (K1 merged), 2026-12-19. Branch `feat/kazan-voice-channels`.
 
 ## 1. Summary
 
@@ -79,8 +79,10 @@ US6. As an operator, I want stale state cleared, so that the sidebar never shows
 | API routes `chat` block | existing | `frontend/apps/kazan/lib/api-routes.ts:166` |
 | `RealtimeProvider` mount, `KazanAppShell` | existing | `frontend/apps/kazan/app/[locale]/(dashboard)/layout.tsx:80`, `components/layout/kazan-app-shell.tsx:64` |
 | `ChatRoutePage` | existing | `frontend/apps/kazan/features/chat/components/chat-route-page.tsx:139` |
-| Village wrapper chart and Argo CD app | existing | village `gitops/platform/stormcloud/redis/Chart.yaml`, `gitops/argocd/platform/redis.yaml` |
-| Village Kagi secrets, network policies, Traefik LB | existing | village `gitops/apps/stormcloud/oba/korur/templates/kagi-secrets.yaml`, `networkpolicies.yaml`, `gitops/platform/stormcloud/traefik/values.yaml:3`, `kazan-routes.yaml` (all at village `origin/HEAD`) |
+| Village templates-only platform chart with a `KagiSecret`, Argo CD app | existing | village `gitops/platform/stormcloud/cloudflared/` (`Chart.yaml` without dependencies, `templates/cloudflared-kagi-secret.yaml`, `templates/deployment.yaml`), `gitops/argocd/platform/redis.yaml` |
+| Village third-party server as own Deployment with a `secretKeyRef` | existing | village `gitops/apps/stormcloud/oba/korur/templates/euro-office.yaml:114` |
+| Village Secret-mode `KagiSecret` `kagi-euro-office-jwt`, network policies, Traefik LB | existing | village `gitops/apps/stormcloud/oba/korur/templates/kagi-secrets.yaml:69`, `networkpolicies.yaml`, `gitops/platform/stormcloud/traefik/values.yaml:3`, `kazan-routes.yaml` (all at village `origin/HEAD`) |
+| oba-api env from a Kagi-filled Secret, `optional: true` | existing | village `gitops/apps/stormcloud/oba/values.yaml:47` (`KAZAN_APPROVALS_GITHUB_PRIVATE_KEY`) |
 | `V1_2_219__Kazan_Add_Voice_Channels.sql` (latest applied is `V1_2_218`) | new | `V1_2_155__Kazan_Add_Direct_Messages.sql` |
 | `ChatVoiceParticipant` entity (`extends BaseEntity`), repository | new | `backend/src/main/java/com/korur/oba/apps/kazan/chat/entity/ChatChannelMember.java:37`, `repository/ChatChannelMemberRepository.java` |
 | `ChatVoiceParticipantMapper` (hand-written `@Component`) | new | `backend-mapper` skill; no hand-written mapper exists in `apps/kazan/chat` yet, so its model is the skill's reference, not `ChatChannelMapper` (MapStruct) |
@@ -92,7 +94,7 @@ US6. As an operator, I want stale state cleared, so that the sidebar never shows
 | `LiveKitWebhookSecurityConfig`, `LiveKitWebhookFilter`, `LiveKitWebhookController` | new | `EuroOfficeSecurityConfig`, `GithubWebhookSignatureFilter`, `connect/github/controller/GithubWebhookController.java` |
 | `connected bar` mount point `KazanMenu` | existing | `frontend/apps/kazan/components/layout/kazan-menu.tsx` |
 | `frontend/apps/kazan/features/voice/` | new | `features/chat/` (hooks, api, schemas, components) |
-| village `gitops/platform/stormcloud/livekit/`, `gitops/argocd/platform/livekit.yaml` | new | the redis pair above |
+| village `gitops/platform/stormcloud/livekit/`, `gitops/argocd/platform/livekit.yaml` | new | the `cloudflared` chart and `redis.yaml` above |
 
 Home considered: voice classes live in `apps/kazan/chat` because the channel, its access check and its signals are chat's; a separate `apps/kazan/voice` domain would reach every one of them through `ChatChannelQueryService` and add a second realtime listener (see section 10, A2).
 
@@ -196,11 +198,13 @@ Tenant separation: the token names a room of one channel, the channel is checked
 
 ## 6. Integration points
 
-- LiveKit server (new, village): signaling WSS through Cloudflare, media direct; webhooks to `http://oba-api-service.sensey.svc.cluster.local/kazan/integrations/livekit/webhook`; RoomService (`/twirp/livekit.RoomService/ListParticipants`, `DeleteRoom`, `RemoveParticipant`) from oba-api at `http://livekit-server.livekit.svc.cluster.local`.
-- Properties `oba.integrations.livekit.{public-url,internal-url,api-key,api-secret}` from env `LIVEKIT_PUBLIC_URL`, `LIVEKIT_INTERNAL_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, empty by default so the app starts without LiveKit (`isConfigured()`, secret at least 32 bytes).
+- LiveKit server (new, village): signaling WSS through Cloudflare, media direct; webhooks to `http://oba-api-service.sensey.svc.cluster.local/kazan/integrations/livekit/webhook`; RoomService (`/twirp/livekit.RoomService/ListParticipants`, `DeleteRoom`, `RemoveParticipant`) from oba-api at `http://livekit-server.livekit.svc.cluster.local:7880`.
+- Properties `oba.integrations.livekit.{public-url,internal-url,api-key,api-secret}` from env `LIVEKIT_PUBLIC_URL`, `LIVEKIT_INTERNAL_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, empty by default so the app starts without LiveKit (`isConfigured()`, secret at least 32 bytes). Local dev: the `local` environment of the developer's Kagi app holds no LiveKit keys and none is added, so locally the token endpoint answers 503 (`KAZ_UPS_003`) and the webhook chain refuses every call; nothing else changes.
 - Realtime: `ChatRealtimeListener` and the existing STOMP destinations; no new destination.
 
 ### Infrastructure (kara, lands first)
+
+Done: merged as korurlabs/kara#250. V1 still waits for the `main` apply of both Terraform workflows.
 
 Azure and Cloudflare resources are Terraform in kara (`korurlabs/kara`): a pull request runs `terraform plan` with the read identity, and the merge to `main` plans again and applies with the write identity (`.github/workflows/terraform-azure.yml:8`, `terraform-cloudflare.yml`; kara `README.md:25`). Nothing in Azure or Cloudflare is created by hand.
 
@@ -214,24 +218,33 @@ After the K1 apply, the main agent reads the IP address from the `main` run's jo
 
 ### Deployment (village, after K1)
 
-1. `gitops/platform/stormcloud/livekit/Chart.yaml`: wrapper with dependency `livekit-server` 1.11.0 from `https://helm.livekit.io` (chart `appVersion v1.11.0`, verified upstream on 2026-12-19); `Chart.lock`.
-2. `values.yaml` under `livekit-server:` (keys checked against the upstream chart): `replicaCount: 1` (single node; no Redis needed), `podHostNetwork: false`, `loadBalancer.type: disable` (ClusterIP Service with `http` 7880, `rtc-tcp`, `rtc-udp`), `livekit.rtc.tcp_port: 7881`, `livekit.rtc.udp_port: 7882` (single-port mux), `livekit.rtc.use_external_ip: false` with `node_ip` set to the K1 IP address, `livekit.key_file: /etc/livekit/keys.yaml`, `storeKeysInSecret.enabled: true`, `existingSecret: livekit-keys`, `livekit.webhook.api_key` and `urls` as above, `resources` requests 500m/512Mi, limit memory 2Gi, `priorityClassName` as other platform charts, `terminationGracePeriodSeconds` lowered to 600.
-3. `templates/kagi-secret.yaml`: `KagiSecret` in Secret mode writing `livekit-keys` (key `keys.yaml`: `<key>: <secret>`) from a new Kagi app `/livekit`; oba-api reads the same values from `/oba/api` (`LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`). Rotation needs both sides, as for the Euro Office secret.
-4. `templates/media-service.yaml`: Service `livekit-media`, type LoadBalancer, annotations `azure-load-balancer-resource-group: sensey-prod-rg`, `azure-pip-name: sensey-prod-public-ip-livekit`, `externalTrafficPolicy: Local`; ports UDP 7882, TCP 7881, and TCP 443 to TURN/TLS 5349 once TURN is on.
-5. `templates/ingressroute.yaml`: `livekit.korur.com` on entry point `websecure` with `tls.secretName: korur-com-origin-tls` to service port 7880, like `gitops/apps/stormcloud/oba/korur/templates/api-routes.yaml:19` (WebSocket signaling works through the Cloudflare proxy; every join carries a LiveKit token).
-6. `gitops/argocd/platform/livekit.yaml` (ApplicationSet like `redis.yaml`), namespace `livekit` in `gitops/argocd/dojo/namespaces.yaml`.
-7. oba-korur `networkpolicies.yaml`: egress oba-api to namespace `livekit` TCP 7880; ingress oba-api TCP 8080 from namespace `livekit` (webhooks). oba `values.yaml`: `LIVEKIT_PUBLIC_URL=wss://livekit.korur.com`, `LIVEKIT_INTERNAL_URL`.
-8. User step, no PR: Kagi app `/livekit` and the keys `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` in `/oba/api` (every Kagi secret write needs the user's approval).
+Keys: LiveKit reads its keys only as YAML `<key>: <secret>`, from `--key-file` (no env source) or env `LIVEKIT_KEYS` (livekit `cmd/server/main.go:58`, `:62` at `v1.14.1`). The upstream chart offers only the file: `storeKeysInSecret.existingSecret` mounts the Secret key named like `livekit.key_file` (as both `mountPath` and `subPath`, mode 0600), and it has no value for extra env. Kagi Secret mode writes one Secret key per Kagi key and has no template, so it cannot produce that file from the two keys. V1 therefore renders LiveKit from its own templates (A13) and composes `LIVEKIT_KEYS` with Kubernetes env expansion.
+
+1. `gitops/platform/stormcloud/livekit/Chart.yaml`: a templates-only chart without dependencies, like `cloudflared`. The upstream chart is not used: `https://helm.livekit.io` still publishes 1.9.0 at most (index generated 2025-06-05; 1.11.0 exists only in the GitHub source), and its Deployment sets `hostPort` on every RTC port unconditionally.
+2. `values.yaml`: `image` `livekit/livekit-server` pinned by tag and digest (current release `v1.14.1`, 2026-12-16), `nodeIp` (the K1 address), `apiKey: kazan-prod` (the key name, not a secret; it names the webhook signer), `webhookUrl`, `resources` requests 500m/512Mi, limit memory 2Gi, `priorityClassName` as other platform charts.
+3. `templates/configmap.yaml`: `config.yaml` with `port: 7880`, `rtc.tcp_port: 7881`, `rtc.udp_port: 7882` (single-port mux), `rtc.use_external_ip: false`, `rtc.node_ip`, `webhook.api_key` and `webhook.urls`; no keys in it.
+4. `templates/deployment.yaml`: one replica (single node, no Redis), `strategy: Recreate`, no `hostNetwork` or `hostPort`, ports `http` 7880, `rtc-tcp` 7881, `rtc-udp` 7882/UDP, readiness on `/` port 7880, `terminationGracePeriodSeconds: 600`. Env: `LIVEKIT_CONFIG` from the ConfigMap; `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` by `secretKeyRef` to `livekit-keys`, as `euro-office.yaml:114`; then `LIVEKIT_KEYS` with value `$(LIVEKIT_API_KEY): $(LIVEKIT_API_SECRET)`, which the kubelet expands at start, so the pod spec holds no secret. A pod annotation carries a checksum of the ConfigMap only.
+5. `templates/kagi-secret.yaml`: `KagiSecret` `kagi-livekit` in `kagi-operator-system`, Secret mode, app `/oba/livekit` environment `production`, `managedSecret` `livekit-keys` in namespace `livekit`, no rollout, with a comment like `kagi-euro-office-jwt` (`kagi-secrets.yaml:69`).
+6. `templates/service.yaml`: ClusterIP `livekit-server` port 7880 (signaling, RoomService, Traefik).
+7. `templates/media-service.yaml`: Service `livekit-media`, type LoadBalancer, annotations `azure-load-balancer-resource-group: sensey-prod-rg`, `azure-pip-name: sensey-prod-public-ip-livekit`, `externalTrafficPolicy: Local`; ports UDP 7882, TCP 7881, and TCP 443 to TURN/TLS 5349 once TURN is on.
+8. `templates/ingressroute.yaml`: `livekit.korur.com` on entry point `websecure` with `tls.secretName: korur-com-origin-tls` to service port 7880, like `gitops/apps/stormcloud/oba/korur/templates/api-routes.yaml:19` (WebSocket signaling works through the Cloudflare proxy; every join carries a LiveKit token).
+9. `gitops/argocd/platform/livekit.yaml` (ApplicationSet like `redis.yaml`, destination namespace `livekit`), namespace `livekit` in `gitops/argocd/dojo/namespaces.yaml`.
+10. oba-korur `templates/kagi-secrets.yaml`: a second Secret-mode `KagiSecret` `kagi-oba-api-livekit` from `/oba/livekit` production, `managedSecret` `oba-livekit` in `sensey`, no rollout, shaped like `kagi-euro-office-jwt` at `:69` and rendered only while a `livekit` block (`appId`, `folderPath: /oba/livekit`) is set in oba-korur `values.yaml`. The keys never go into `/oba/api`, where an injected value of the same name would win over the `secretKeyRef`.
+11. oba `values.yaml` api env, after `KAZAN_APPROVALS_GITHUB_PRIVATE_KEY` (`:47`) and in its shape: `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` by `secretKeyRef` to `oba-livekit`, `optional: true` (until the Secret exists oba-api starts and the token endpoint answers 503); `LIVEKIT_PUBLIC_URL=wss://livekit.korur.com`, `LIVEKIT_INTERNAL_URL=http://livekit-server.livekit.svc.cluster.local:7880`.
+12. oba-korur `networkpolicies.yaml`: egress oba-api to namespace `livekit` TCP 7880; ingress oba-api TCP 8080 from namespace `livekit` (webhooks).
+13. User step, done 2026-12-19: Kagi app `/oba/livekit`, environment `production`, keys `LIVEKIT_API_KEY` (`kazan-prod`) and `LIVEKIT_API_SECRET` (48 random bytes, base64). V1 looks up the app's id for both `appId` fields. If the `KagiSecret` status reports an access error, the operator's workload binding lacks the scope `/oba/livekit:production`; adding it is the user's step.
+
+Rotation: set a new secret in `/oba/livekit`, wait for the Last Sync of both `KagiSecret` objects, then restart `livekit-server` and oba-api together; tokens and webhooks signed with the old secret are refused in the gap.
 
 ## 7. Implementation units
 
 | # | Role | Scope | Unit | Files or modules | Needs unit | Est. lines | PR |
 |---|---|---|---|---|---|---|---|
 | 1 | coding-engineer | kara | LiveKit public IP and output, NSG rules, delete lock, `livekit.korur.com` record | kara paths in 6 | none | 60 | K1 |
-| 2 | coding-engineer | village | LiveKit wrapper chart, Kagi secret, media Service, route, Argo app, namespace, network policies, oba env | village paths in 6 | 1 applied | 260 | V1 |
+| 2 | coding-engineer | village | LiveKit templates-only chart (ConfigMap, Deployment, `KagiSecret`, Services, route), Argo app, namespace, oba-korur `KagiSecret`, network policies, oba env | village paths in 6 | 1 applied | 340 | V1 |
 | 3 | database-migration-engineer | schema | enum value, participants table | `V1_2_219__Kazan_Add_Voice_Channels.sql` | none | 40 | 1 |
 | 4 | coding-engineer | backend | `VOICE` type, create request `type`, purpose rule, `ensureTextChannel` on text paths, error codes, tests | enum, request, validator, services, `ExceptionDomainKazanError` | 3 | 280 | 1 |
-| 5 | coding-engineer | backend | `connect/livekit`: properties, config, token helper, room client, dto, exception, tests | `connect/livekit/**`, `application.properties`, `kagi.example.yaml` | none | 420 | 2 |
+| 5 | coding-engineer | backend | `connect/livekit`: properties, config, token helper, room client, dto, exception, tests | `connect/livekit/**`, `application.properties` | none | 420 | 2 |
 | 6 | coding-engineer | backend | token endpoint, `ChatVoiceService.issueToken`, tests | `ChatVoiceController`, service | 4, 5 | 170 | 2 |
 | 7 | coding-engineer | backend | webhook chain, filter, controller, `recordJoined/Left`, `clearRoom`, entity, repository, tests | `dojo/security/**`, `apps/kazan/chat/**` | 3, 5 | 520 | 3 |
 | 8 | coding-engineer | backend | `VOICE_STATE` signal and listener, `GET participants`, delete and access-loss cleanup, reconcile scheduler, tests | listener, query service, scheduler | 7 | 540 | 4 |
@@ -239,7 +252,7 @@ After the K1 apply, the main agent reads the IP address from the `main` run's jo
 | 10 | coding-engineer | frontend | `livekit-client`, session provider, connected bar (mic, deafen, leave, speaking), tests | `features/voice`, `layout.tsx`, `kazan-menu.tsx` | 9 | 520 | 6 |
 | 11 | coding-engineer | frontend | camera, screen share, stage view on the channel page, tests | `features/voice/components`, `chat-route-page.tsx` | 10 | 480 | 7 |
 
-Merge order and the review loop: see Delivery. K1 (kara) merged and applied, then V1 (village) with the Kagi user step done, then oba PR 1 to 7. Backend PRs 1 to 4 can be released before the frontend; with LiveKit unconfigured the token endpoint answers 503.
+Merge order and the review loop: see Delivery. K1 (kara, merged as korurlabs/kara#250) applied, then V1 (village; the Kagi step is done), then oba PR 1 to 7. Backend PRs 1 to 4 can be released before the frontend; with LiveKit unconfigured the token endpoint answers 503.
 
 ## 8. Testing
 
@@ -273,6 +286,7 @@ Assumptions to confirm (the spec is written on the first option):
 - A11. Join is open to GUEST members who can read the channel, as reading a channel is today (`ChatChannelController.java:77`). Alternative: MEMBER and above only.
 - A12. Signaling `livekit.korur.com` is a proxied CNAME to `prod.korur.com` on the public `websecure` entry point, like the API, not a tunnel route: every tunnel route gets a Cloudflare Access application (kara `cloudflare/production/variables-tunnel.tf:7`), and a browser WebSocket to a second Access hostname has no Access cookie and cannot follow the login redirect. Alternative: a tunnel route with Access, which needs the Access session shared across hostnames first.
 
+- A13. V1 renders LiveKit from its own templates and passes the keys as `LIVEKIT_KEYS`, composed by env expansion from the two keys of `livekit-keys`. Alternative: keep the upstream chart (1.9.0, the newest published, with `image.tag` overridden) and add a third Kagi value holding `kazan-prod: <secret>` for its `keys.yaml`; that needs a Kagi key name the operator writes as `keys.yaml`, stores the secret twice so rotation must change both, and keeps the chart's unconditional `hostPort`s.
 Risks: LiveKit CPU on the single node competes with Oba; Azure LB UDP health probes do not exist, so the LB probes TCP 7881; `ALTER TYPE ... ADD VALUE` cannot run inside a transaction with a use of the new value in the same migration (keep the table creation free of it); lost webhooks are repaired only by the reconciliation interval.
 
 ## Delivery
@@ -281,8 +295,8 @@ Strictly one pull request at a time: the next one starts only after the previous
 
 | PR | Repo | Contents | Units | Est. counted lines |
 |---|---|---|---|---|
-| K1 | kara | `sensey-prod-public-ip-livekit` and its output, NSG rules UDP 7882 and TCP 7881, delete lock, `livekit.korur.com` record | 1 | 60 |
-| V1 | village | LiveKit wrapper chart, `Chart.lock`, values, `KagiSecret`, media Service, IngressRoute, Argo CD app, namespace, oba-korur network policies and env | 2 | 260 |
+| K1 | kara | `sensey-prod-public-ip-livekit` and its output, NSG rules UDP 7882 and TCP 7881, delete lock, `livekit.korur.com` record (merged: korurlabs/kara#250) | 1 | 60 |
+| V1 | village | LiveKit templates-only chart (values, ConfigMap, Deployment with `LIVEKIT_KEYS`, `KagiSecret` `livekit-keys`, Services, IngressRoute), Argo CD app, namespace, oba-korur `KagiSecret` `oba-livekit`, network policies, oba api env | 2 | 340 |
 | 1 | oba | migration, `VOICE` type, create `type`, purpose rule, `ensureTextChannel`, error codes, tests | 3, 4 | 320 |
 | 2 | oba | `connect/livekit` (properties, config, token helper, room client), token endpoint, tests | 5, 6 | 590 |
 | 3 | oba | webhook chain, filter, controller, entity, repository, `recordJoined/Left`, `clearRoom`, tests | 7 | 520 |
@@ -291,7 +305,7 @@ Strictly one pull request at a time: the next one starts only after the previous
 | 6 | oba | `livekit-client`, session provider, connected bar, speaking ring, tests | 10 | 520 |
 | 7 | oba | camera, screen share, stage view, tests | 11 | 480 |
 
-The Kagi step (section 6, step 8) is the user's, between K1 and V1; it is no PR. PR 2 sits close to the limit: if the measured count passes 600, the token endpoint moves to PR 3 and the webhook work moves to PR 3b, each with its tests. Never `size/override`.
+The Kagi step (section 6, Deployment step 13) was the user's and is done (2026-12-19); it is no PR. PR 2 sits close to the limit: if the measured count passes 600, the token endpoint moves to PR 3 and the webhook work moves to PR 3b, each with its tests. Never `size/override`.
 
 Feedback loop per pull request:
 1. A `coding-engineer` subagent implements the PR's units in the worktree, runs compilation, lint and tests, and measures the count with the `pr-size-limit` command. The main agent pushes and opens the PR with `gh` under the default account (Merthan Tukus).
@@ -304,4 +318,4 @@ No AI tool is credited in commits, PR text or review comments. K1 and V1 follow 
 
 ## Revisions
 
-None.
+- 2026-12-19: LiveKit keys come from the Kagi app `/oba/livekit` (production, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, created by the user) instead of a root `/livekit` app plus copies in `/oba/api`. V1 has two Secret-mode `KagiSecret` objects: `livekit-keys` in `livekit` and `oba-livekit` in `sensey`, which the api env reads by `secretKeyRef`. The upstream chart is dropped for own templates (A13), since it is not published past 1.9.0, cannot take `LIVEKIT_KEYS` and mounts `key_file` as `subPath`. Kagi step marked done; K1 merged as korurlabs/kara#250; local dev without keys answers 503.
