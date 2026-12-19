@@ -61,6 +61,7 @@ export function TicketModalHost() {
   const statusParam = params[TICKET_ROUTE_PARAM.status];
   const sprintParam = params[TICKET_ROUTE_PARAM.sprint];
   const backlogParam = params[TICKET_ROUTE_PARAM.backlog];
+  const kindParam = params[TICKET_ROUTE_PARAM.kind];
 
   // Reuse the route parser so the dialog and the full create page validate
   // `t_status` and resolve the sprint/backlog exclusivity identically.
@@ -73,9 +74,10 @@ export function TicketModalHost() {
       [TICKET_ROUTE_PARAM.status]: statusParam ?? undefined,
       [TICKET_ROUTE_PARAM.sprint]: sprintParam ?? undefined,
       [TICKET_ROUTE_PARAM.backlog]: backlogParam ?? undefined,
+      [TICKET_ROUTE_PARAM.kind]: kindParam ?? undefined,
     };
     return parseTicketRouteParams(raw).createTarget;
-  }, [boardParam, parentParam, statusParam, sprintParam, backlogParam]);
+  }, [boardParam, parentParam, statusParam, sprintParam, backlogParam, kindParam]);
 
   if (!activeTicket) return null;
   // A stray `t_ticket` on a ticket ROUTE would stack the dialog on top of the
@@ -83,14 +85,15 @@ export function TicketModalHost() {
   if (isTicketRoutePath(pathname)) return null;
 
   if (activeTicket === TICKET_MODAL_CREATE) {
-    // Keyed by placement as well as mode: opening "+ Add" in a sprint and then
-    // in the backlog without closing in between must give a FRESH form, not
-    // one still holding the previous placement's defaults.
+    // Keyed by placement and kind as well as mode: opening "+ Add" in a sprint
+    // and then in the backlog without closing in between must give a FRESH
+    // form, not one still holding the previous placement's or kind's defaults.
     const createKey = [
       "create",
       createTarget.boardSlug ?? "",
       createTarget.sprintSlug ?? (createTarget.backlog ? "backlog" : ""),
       createTarget.parentKey ?? "",
+      createTarget.kind ?? "",
     ].join(":");
     return <TicketForm key={createKey} variant="dialog" createTarget={createTarget} />;
   }

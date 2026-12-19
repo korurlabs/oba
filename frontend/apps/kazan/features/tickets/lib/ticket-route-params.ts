@@ -13,6 +13,7 @@
  */
 
 import { TicketStatus } from "@/types/enums";
+import { isTicketKind, type TicketKind } from "./ticket-kind";
 
 export const TICKET_ROUTE_PARAM = {
   /**
@@ -42,6 +43,11 @@ export const TICKET_ROUTE_PARAM = {
    * it. Old links also carry it beside a ticket UUID in `ticket`.
    */
   board: "t_board",
+  /**
+   * Create a drill or an incident (`TicketKind`): the form opens with that
+   * type fixed and the kind's own fields. Never set beside `parent`.
+   */
+  kind: "t_kind",
 } as const;
 
 /**
@@ -146,6 +152,8 @@ export interface TicketCreateTarget {
   /** Create as a sub-ticket of this ticket. */
   parentKey: string | null;
   initialStatus: TicketStatus | null;
+  /** Create a ticket of this kind, its type fixed; `null` for a generic ticket. */
+  kind: TicketKind | null;
 }
 
 /**
@@ -158,13 +166,16 @@ export interface TicketRouteFormProps {
 
 /**
  * Reads the create params out of a page's `searchParams` (or the dialog's
- * url state). Unknown status values are dropped rather than trusted: the
- * value reaches the form as a select default, and a bogus one would fail
- * validation later with a far less obvious message.
+ * url state). Unknown status and kind values are dropped rather than
+ * trusted: the status reaches the form as a select default, and a bogus one
+ * would fail validation later with a far less obvious message; an unknown
+ * kind opens the generic form.
  */
 export function parseTicketRouteParams(searchParams: RouteSearchParams): TicketRouteFormProps {
   const rawStatus = single(searchParams[TICKET_ROUTE_PARAM.status]);
   const sprintSlug = single(searchParams[TICKET_ROUTE_PARAM.sprint]) || null;
+  const parentKey = single(searchParams[TICKET_ROUTE_PARAM.parent]) || null;
+  const rawKind = single(searchParams[TICKET_ROUTE_PARAM.kind]);
 
   return {
     createTarget: {
@@ -173,8 +184,11 @@ export function parseTicketRouteParams(searchParams: RouteSearchParams): TicketR
       // Any value counts as the backlog flag: old links carried the backlog id.
       sprintSlug,
       backlog: !sprintSlug && !!single(searchParams[TICKET_ROUTE_PARAM.backlog]),
-      parentKey: single(searchParams[TICKET_ROUTE_PARAM.parent]) || null,
+      parentKey,
       initialStatus: isTicketStatus(rawStatus) ? rawStatus : null,
+      // A sub-ticket is generic work under its parent, never a drill or an
+      // incident of its own, so a kind beside a parent is dropped.
+      kind: !parentKey && isTicketKind(rawKind) ? rawKind : null,
     },
   };
 }

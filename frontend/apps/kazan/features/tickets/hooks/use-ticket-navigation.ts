@@ -45,6 +45,7 @@ import { parseAsString, useQueryStates } from "nuqs";
 import { useSearchParams } from "next/navigation";
 import { usePathname, useRouter } from "@oba/shared/libs/i18n/navigation";
 import type { TicketStatus } from "@/types/enums";
+import type { TicketKind } from "../lib/ticket-kind";
 import {
   LEGACY_TICKET_FROM_PARAM,
   TICKET_BACKLOG_PLACEMENT,
@@ -88,6 +89,7 @@ export const ticketModalParams = {
   [TICKET_ROUTE_PARAM.status]: parseAsString,
   [TICKET_ROUTE_PARAM.sprint]: parseAsString,
   [TICKET_ROUTE_PARAM.backlog]: parseAsString,
+  [TICKET_ROUTE_PARAM.kind]: parseAsString,
 };
 
 /**
@@ -110,6 +112,7 @@ const CLEARED_MODAL_PARAMS = {
   [TICKET_ROUTE_PARAM.status]: null,
   [TICKET_ROUTE_PARAM.sprint]: null,
   [TICKET_ROUTE_PARAM.backlog]: null,
+  [TICKET_ROUTE_PARAM.kind]: null,
   id: null,
   [LEGACY_TICKET_FROM_PARAM]: null,
 };
@@ -176,6 +179,8 @@ export interface OpenCreateTicketOptions {
   sprintSlug?: string;
   /** Backlog placement on the board. */
   backlog?: boolean;
+  /** Create a drill or an incident, its type fixed. Ignored for a sub-ticket. */
+  kind?: TicketKind;
 }
 
 /** A ticket as the list rows and the dialog know it. */
@@ -249,6 +254,7 @@ export function useTicketNavigation() {
           [TICKET_ROUTE_PARAM.sprint]: options.sprintSlug ?? null,
           [TICKET_ROUTE_PARAM.backlog]:
             !options.sprintSlug && options.backlog ? TICKET_BACKLOG_PLACEMENT : null,
+          [TICKET_ROUTE_PARAM.kind]: options.parentKey ? null : (options.kind ?? null),
         },
         { history: "push" },
       );
