@@ -1,0 +1,671 @@
+package com.korur.oba.shrine.device.repository.integration;
+
+// 1. Framework-level
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+
+// 2. Third-party
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+// 3. Java SDK
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.shrine.device.entity.Device;
+import com.korur.oba.shrine.device.entity.DeviceEnrollment;
+import com.korur.oba.shrine.device.enums.DeviceDeactivationReason;
+import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
+import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
+import com.korur.oba.shrine.device.repository.DeviceRepository;
+import com.korur.oba.shrine.organization.entity.Organization;
+import com.korur.oba.support.ObaIntegrationTest;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Purpose:
+ * Runs the device enrollment table and its repository against the Flyway-migrated PostgreSQL schema.
+ *
+ * Bigger picture:
+ * What these tests protect lives in the database, not in Java: the partial unique index that allows
+ * one ACTIVE enrollment per device, the composite foreign keys that keep an enrollment and the one it
+ * renews on the same device and organization, the global uniqueness of the certificate fingerprint,
+ * the check that ties the deactivation fields to INACTIVE and the cascade from the organization. A mock
+ * cannot show any of them. Each test makes its own organizations, devices and fingerprints, so a
+ * database shared with other tests is not disturbed.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-20
+ */
+class DeviceEnrollmentRepositoryIT extends ObaIntegrationTest {
+
+    private static final String ACTIVE_UNIQUE_INDEX = "device_enrollments_device_id_active_uk";
+    private static final String DEVICE_FOREIGN_KEY = "device_enrollments_device_id_organization_id_fk";
+    private static final String FINGERPRINT_UNIQUE = "device_enrollments_identity_certificate_sha256_uk";
+    private static final String RENEWAL_FOREIGN_KEY = "device_enrollments_renews_enrollment_id_fk";
+    private static final String INACTIVE_CHECK = "device_enrollments_inactive_ck";
+    private static final Instant DEACTIVATED_AT = Instant.parse("2026-12-20T08:00:00Z");
+
+    @Autowired
+    private DeviceRepository deviceRepository;
+
+    @Autowired
+    private DeviceEnrollmentRepository deviceEnrollmentRepository;
+
+    private Organization organization;
+    private Organization otherOrganization;
+    private Device device;
+
+    /**
+     * Purpose:
+     * Makes two organizations of their own and a managed Mac of the first for each test.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @BeforeEach
+    void setUp() {
+        organization = createOrganization();
+        otherOrganization = createOrganization();
+        device = saveDevice(organization);
+    }
+
+    /**
+     * Purpose:
+     * A new saved device of the organization with a serial no other test uses.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param owningOrganization the organization that manages the Mac
+     * @return the saved device
+     */
+    private Device saveDevice(Organization owningOrganization) {
+        return deviceRepository.saveAndFlush(Device.builder()
+                .organizationId(owningOrganization.getId())
+                .serialNumber("C02" + uniqueSuffix().toUpperCase())
+                .build());
+    }
+
+    /**
+     * Purpose:
+     * A SHA-256 fingerprint no other test uses, as 64 lowercase hex characters.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @return a fresh fingerprint
+     */
+    private static String aFingerprint() {
+        return UUID.randomUUID().toString().replace("-", "") + UUID.randomUUID().toString().replace("-", "");
+    }
+
+    /**
+     * Purpose:
+     * A new PENDING enrollment of the device in the organization, as certificate issuance writes it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param owningOrganization the organization the enrollment is written for
+     * @param enrolledDevice     the device the enrollment names
+     * @return the unsaved enrollment
+     */
+    private static DeviceEnrollment anEnrollment(Organization owningOrganization, Device enrolledDevice) {
+        return DeviceEnrollment.builder()
+                .organizationId(owningOrganization.getId())
+                .deviceId(enrolledDevice.getId())
+                .identityCertificateSha256(aFingerprint())
+                .identityCertificateNotAfter(Instant.parse("2027-12-20T00:00:00Z"))
+                .attestedSerialNumber(enrolledDevice.getSerialNumber())
+                .attestedUdid(UUID.randomUUID().toString().toUpperCase())
+                .build();
+    }
+
+    /**
+     * Purpose:
+     * A new ACTIVE enrollment of the device, as it stands after its first TokenUpdate.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param owningOrganization the organization the enrollment is written for
+     * @param enrolledDevice     the device the enrollment names
+     * @return the unsaved enrollment
+     */
+    private static DeviceEnrollment anActiveEnrollment(Organization owningOrganization, Device enrolledDevice) {
+        DeviceEnrollment enrollment = anEnrollment(owningOrganization, enrolledDevice);
+        enrollment.setStatus(DeviceEnrollmentStatus.ACTIVE);
+        enrollment.setEnrolledAt(DEACTIVATED_AT.minusSeconds(3600));
+        return enrollment;
+    }
+
+    /**
+     * Purpose:
+     * A new INACTIVE enrollment of the device, ended because a newer one replaced it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param owningOrganization the organization the enrollment is written for
+     * @param enrolledDevice     the device the enrollment names
+     * @return the unsaved enrollment
+     */
+    private static DeviceEnrollment anInactiveEnrollment(Organization owningOrganization, Device enrolledDevice) {
+        DeviceEnrollment enrollment = anEnrollment(owningOrganization, enrolledDevice);
+        enrollment.setStatus(DeviceEnrollmentStatus.INACTIVE);
+        enrollment.setDeactivatedAt(DEACTIVATED_AT);
+        enrollment.setDeactivationReason(DeviceDeactivationReason.REPLACED);
+        return enrollment;
+    }
+
+    /**
+     * Purpose:
+     * The message of the database error that refused a write.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param refusal the exception the write raised
+     * @return the message of its root cause, which names the constraint
+     */
+    private static String refusalReason(DataIntegrityViolationException refusal) {
+        return refusal.getMostSpecificCause().getMessage();
+    }
+
+    /**
+     * Purpose:
+     * Saving an enrollment, where the database rules on status, device, fingerprint and renewal hold.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("Saving an enrollment")
+    class SaveAndFlush {
+
+        /**
+         * Purpose:
+         * A device has at most one ACTIVE enrollment, the one its commands go to.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("A second ACTIVE enrollment of one device is refused")
+        void secondActiveEnrollment_isRefused() {
+            // Arrange
+            // The Mac is managed under an ACTIVE enrollment.
+            deviceEnrollmentRepository.saveAndFlush(anActiveEnrollment(organization, device));
+
+            // Act: a second ACTIVE enrollment of the same device is saved.
+            DataIntegrityViolationException refusal = assertThrows(DataIntegrityViolationException.class,
+                    () -> deviceEnrollmentRepository.saveAndFlush(anActiveEnrollment(organization, device)));
+
+            // Assert: the partial unique index on ACTIVE refused it.
+            assertTrue(refusalReason(refusal).contains(ACTIVE_UNIQUE_INDEX));
+        }
+
+        /**
+         * Purpose:
+         * The ended enrollments of a device stay as its history beside the ACTIVE one.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("Several INACTIVE enrollments and one ACTIVE enrollment of one device coexist")
+        void inactiveEnrollmentsBesideOneActive_areKept() {
+            // Arrange
+            // The Mac was enrolled twice before.
+            deviceEnrollmentRepository.saveAndFlush(anInactiveEnrollment(organization, device));
+            deviceEnrollmentRepository.saveAndFlush(anInactiveEnrollment(organization, device));
+
+            // Act: its current enrollment is saved ACTIVE.
+            deviceEnrollmentRepository.saveAndFlush(anActiveEnrollment(organization, device));
+
+            // Assert: all three rows exist, one of them ACTIVE.
+            assertEquals(3L, count("SELECT count(*) FROM shrine.device_enrollments WHERE device_id = ?",
+                    device.getId()));
+            assertEquals(1L, count("SELECT count(*) FROM shrine.device_enrollments WHERE device_id = ? "
+                    + "AND status = 'ACTIVE'", device.getId()));
+        }
+
+        /**
+         * Purpose:
+         * An enrollment can never name a device of another organization.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("An enrollment naming a device of another organization is refused")
+        void deviceOfOtherOrganization_isRefused() {
+            // Arrange
+            // Another organization writes an enrollment that names this organization's device.
+            DeviceEnrollment enrollment = anEnrollment(otherOrganization, device);
+
+            // Act: the enrollment is saved.
+            DataIntegrityViolationException refusal = assertThrows(DataIntegrityViolationException.class,
+                    () -> deviceEnrollmentRepository.saveAndFlush(enrollment));
+
+            // Assert: the composite device foreign key refused it.
+            assertTrue(refusalReason(refusal).contains(DEVICE_FOREIGN_KEY));
+        }
+
+        /**
+         * Purpose:
+         * A certificate fingerprint selects one enrollment before the organization is known, so it is
+         * unique across all organizations.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("The same certificate fingerprint in two organizations is refused")
+        void sameFingerprintInTwoOrganizations_isRefused() {
+            // Arrange
+            // The organization's Mac holds a certificate; another organization manages a Mac too.
+            DeviceEnrollment saved = deviceEnrollmentRepository.saveAndFlush(anEnrollment(organization, device));
+            DeviceEnrollment other = anEnrollment(otherOrganization, saveDevice(otherOrganization));
+            other.setIdentityCertificateSha256(saved.getIdentityCertificateSha256());
+
+            // Act: the other organization saves an enrollment with the same fingerprint.
+            DataIntegrityViolationException refusal = assertThrows(DataIntegrityViolationException.class,
+                    () -> deviceEnrollmentRepository.saveAndFlush(other));
+
+            // Assert: the fingerprint unique constraint refused it.
+            assertTrue(refusalReason(refusal).contains(FINGERPRINT_UNIQUE));
+        }
+
+        /**
+         * Purpose:
+         * A renewal points at the enrollment of the same device it renews.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("A renewal may point at an enrollment of the same device")
+        void renewalOfSameDevice_isStored() {
+            // Arrange
+            // The Mac is managed under an ACTIVE enrollment whose certificate is renewed.
+            DeviceEnrollment renewed = deviceEnrollmentRepository.saveAndFlush(anActiveEnrollment(organization, device));
+            DeviceEnrollment renewal = anEnrollment(organization, device);
+            renewal.setRenewsEnrollmentId(renewed.getId());
+
+            // Act: the PENDING renewal is saved.
+            DeviceEnrollment saved = deviceEnrollmentRepository.saveAndFlush(renewal);
+
+            // Assert: the renewal is read back pointing at the renewed enrollment.
+            DeviceEnrollment found = deviceEnrollmentRepository
+                    .findByIdAndOrganizationId(saved.getId(), organization.getId()).orElseThrow();
+            assertEquals(renewed.getId(), found.getRenewsEnrollmentId());
+        }
+
+        /**
+         * Purpose:
+         * A renewal can never point at an enrollment of another device of the organization.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("A renewal pointing at an enrollment of another device is refused")
+        void renewalOfOtherDevice_isRefused() {
+            // Arrange
+            // Another Mac of the organization has an ACTIVE enrollment; a renewal of this Mac names it.
+            DeviceEnrollment ofOtherDevice = deviceEnrollmentRepository
+                    .saveAndFlush(anActiveEnrollment(organization, saveDevice(organization)));
+            DeviceEnrollment renewal = anEnrollment(organization, device);
+            renewal.setRenewsEnrollmentId(ofOtherDevice.getId());
+
+            // Act: the renewal is saved.
+            DataIntegrityViolationException refusal = assertThrows(DataIntegrityViolationException.class,
+                    () -> deviceEnrollmentRepository.saveAndFlush(renewal));
+
+            // Assert: the composite renewal foreign key refused it.
+            assertTrue(refusalReason(refusal).contains(RENEWAL_FOREIGN_KEY));
+        }
+
+        /**
+         * Purpose:
+         * A renewal can never point at an enrollment of another organization.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("A renewal pointing at an enrollment of another organization is refused")
+        void renewalOfOtherOrganization_isRefused() {
+            // Arrange
+            // This organization's Mac has an ACTIVE enrollment; a renewal in another organization names it.
+            DeviceEnrollment renewed = deviceEnrollmentRepository.saveAndFlush(anActiveEnrollment(organization, device));
+            DeviceEnrollment renewal = anEnrollment(otherOrganization, saveDevice(otherOrganization));
+            renewal.setRenewsEnrollmentId(renewed.getId());
+
+            // Act: the renewal is saved.
+            DataIntegrityViolationException refusal = assertThrows(DataIntegrityViolationException.class,
+                    () -> deviceEnrollmentRepository.saveAndFlush(renewal));
+
+            // Assert: the composite renewal foreign key refused it.
+            assertTrue(refusalReason(refusal).contains(RENEWAL_FOREIGN_KEY));
+        }
+
+        /**
+         * Purpose:
+         * An INACTIVE enrollment always says when and why it ended.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("An INACTIVE enrollment without its deactivation reason is refused")
+        void inactiveWithoutReason_isRefused() {
+            // Arrange
+            // An enrollment is ended with a time and no reason.
+            DeviceEnrollment enrollment = anInactiveEnrollment(organization, device);
+            enrollment.setDeactivationReason(null);
+
+            // Act: the enrollment is saved.
+            DataIntegrityViolationException refusal = assertThrows(DataIntegrityViolationException.class,
+                    () -> deviceEnrollmentRepository.saveAndFlush(enrollment));
+
+            // Assert: the INACTIVE check refused it.
+            assertTrue(refusalReason(refusal).contains(INACTIVE_CHECK));
+        }
+
+        /**
+         * Purpose:
+         * An enrollment that has not ended carries no deactivation time or reason.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("An ACTIVE enrollment with a deactivation time and reason is refused")
+        void activeWithDeactivation_isRefused() {
+            // Arrange
+            // An ACTIVE enrollment carries the fields of an ended one.
+            DeviceEnrollment enrollment = anActiveEnrollment(organization, device);
+            enrollment.setDeactivatedAt(DEACTIVATED_AT);
+            enrollment.setDeactivationReason(DeviceDeactivationReason.FORCED);
+
+            // Act: the enrollment is saved.
+            DataIntegrityViolationException refusal = assertThrows(DataIntegrityViolationException.class,
+                    () -> deviceEnrollmentRepository.saveAndFlush(enrollment));
+
+            // Assert: the INACTIVE check refused it.
+            assertTrue(refusalReason(refusal).contains(INACTIVE_CHECK));
+        }
+
+        /**
+         * Purpose:
+         * The status and deactivation reason are stored as values of their native enums.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("The status and reason round-trip through the PostgreSQL enums")
+        void inactiveEnrollment_isStoredInTheNativeEnums() {
+            // Arrange
+            // An enrollment ended because a newer one replaced it.
+            DeviceEnrollment enrollment = anInactiveEnrollment(organization, device);
+
+            // Act: the enrollment is saved.
+            DeviceEnrollment saved = deviceEnrollmentRepository.saveAndFlush(enrollment);
+
+            // Assert: the columns hold INACTIVE and REPLACED.
+            assertEquals("INACTIVE/REPLACED", jdbcTemplate.queryForObject(
+                    "SELECT status::text || '/' || deactivation_reason::text FROM shrine.device_enrollments "
+                            + "WHERE id = ?", String.class, saved.getId()));
+        }
+    }
+
+    /**
+     * Purpose:
+     * Finding an enrollment of the organization by its ID.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("Finding an enrollment of the organization")
+    class FindByIdAndOrganizationId {
+
+        /**
+         * Purpose:
+         * An enrollment of another organization reads as missing.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("An enrollment of another organization is not found")
+        void enrollmentOfOtherOrganization_isNotFound() {
+            // Arrange
+            // The organization's Mac has an enrollment.
+            DeviceEnrollment enrollment = deviceEnrollmentRepository.saveAndFlush(anEnrollment(organization, device));
+
+            // Act: another organization looks it up by its ID.
+            Optional<DeviceEnrollment> found = deviceEnrollmentRepository
+                    .findByIdAndOrganizationId(enrollment.getId(), otherOrganization.getId());
+
+            // Assert: nothing is found.
+            assertTrue(found.isEmpty());
+        }
+    }
+
+    /**
+     * Purpose:
+     * Finding the enrollment of a certificate by its fingerprint.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("Finding an enrollment by certificate fingerprint")
+    class FindByIdentityCertificateSha256 {
+
+        /**
+         * Purpose:
+         * The fingerprint of an issued certificate finds its enrollment.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("An issued certificate finds its enrollment")
+        void issuedCertificate_findsItsEnrollment() {
+            // Arrange
+            // A certificate was issued to the organization's Mac.
+            DeviceEnrollment enrollment = deviceEnrollmentRepository.saveAndFlush(anEnrollment(organization, device));
+
+            // Act: the enrollment is looked up by the certificate fingerprint.
+            Optional<DeviceEnrollment> found = deviceEnrollmentRepository
+                    .findByIdentityCertificateSha256(enrollment.getIdentityCertificateSha256());
+
+            // Assert: the enrollment and its device are found.
+            assertEquals(enrollment.getId(), found.orElseThrow().getId());
+            assertEquals(device.getId(), found.orElseThrow().getDeviceId());
+        }
+
+        /**
+         * Purpose:
+         * A certificate never issued to a Mac finds nothing.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("A certificate with no enrollment finds nothing")
+        void unknownCertificate_findsNothing() {
+            // Arrange
+            // A fingerprint no enrollment has.
+            String fingerprint = aFingerprint();
+
+            // Act: the enrollment is looked up by it.
+            Optional<DeviceEnrollment> found = deviceEnrollmentRepository.findByIdentityCertificateSha256(fingerprint);
+
+            // Assert: nothing is found.
+            assertTrue(found.isEmpty());
+        }
+    }
+
+    /**
+     * Purpose:
+     * Finding the enrollment of a device with a status, the ACTIVE one.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("Finding the ACTIVE enrollment of a device")
+    class FindByDeviceIdAndOrganizationIdAndStatus {
+
+        /**
+         * Purpose:
+         * The ACTIVE enrollment is found beside the device's ended ones.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("The ACTIVE enrollment is found among ended ones")
+        void activeEnrollment_isFoundAmongInactive() {
+            // Arrange
+            // The Mac has an ended enrollment and an ACTIVE one.
+            deviceEnrollmentRepository.saveAndFlush(anInactiveEnrollment(organization, device));
+            DeviceEnrollment active = deviceEnrollmentRepository.saveAndFlush(anActiveEnrollment(organization, device));
+
+            // Act: the ACTIVE enrollment of the device is looked up.
+            Optional<DeviceEnrollment> found = deviceEnrollmentRepository.findByDeviceIdAndOrganizationIdAndStatus(
+                    device.getId(), organization.getId(), DeviceEnrollmentStatus.ACTIVE);
+
+            // Assert: the ACTIVE enrollment is found.
+            assertEquals(active.getId(), found.orElseThrow().getId());
+        }
+
+        /**
+         * Purpose:
+         * Another organization does not find the ACTIVE enrollment of this organization's device.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("The ACTIVE enrollment is not found for another organization")
+        void activeEnrollmentForOtherOrganization_isNotFound() {
+            // Arrange
+            // The organization's Mac has an ACTIVE enrollment.
+            deviceEnrollmentRepository.saveAndFlush(anActiveEnrollment(organization, device));
+
+            // Act: another organization looks up the ACTIVE enrollment of the device.
+            Optional<DeviceEnrollment> found = deviceEnrollmentRepository.findByDeviceIdAndOrganizationIdAndStatus(
+                    device.getId(), otherOrganization.getId(), DeviceEnrollmentStatus.ACTIVE);
+
+            // Assert: nothing is found.
+            assertTrue(found.isEmpty());
+        }
+    }
+
+    /**
+     * Purpose:
+     * Deleting an organization, the only path that removes enrollment rows.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("Deleting the organization")
+    class OrganizationDeleted {
+
+        /**
+         * Purpose:
+         * The delete rules never block the deletion of an organization, and its devices and their
+         * enrollments, renewals included, go with it.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("Deleting the organization deletes its enrollments and renewals")
+        void organizationDeleted_deletesEnrollments() {
+            // Arrange
+            // The Mac has an ACTIVE enrollment and a pending renewal of it.
+            DeviceEnrollment renewed = deviceEnrollmentRepository.saveAndFlush(anActiveEnrollment(organization, device));
+            DeviceEnrollment renewal = anEnrollment(organization, device);
+            renewal.setRenewsEnrollmentId(renewed.getId());
+            deviceEnrollmentRepository.saveAndFlush(renewal);
+
+            // Act: the organization is deleted.
+            jdbcTemplate.update("DELETE FROM shrine.organizations WHERE id = ?", organization.getId());
+
+            // Assert: no enrollment and no device of it is left.
+            assertEquals(0L, count("SELECT count(*) FROM shrine.device_enrollments WHERE organization_id = ?",
+                    organization.getId()));
+            assertEquals(0L, count("SELECT count(*) FROM shrine.devices WHERE organization_id = ?",
+                    organization.getId()));
+        }
+    }
+}

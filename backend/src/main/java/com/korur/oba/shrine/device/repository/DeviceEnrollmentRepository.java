@@ -1,0 +1,92 @@
+package com.korur.oba.shrine.device.repository;
+
+// 1. Framework-level
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.stereotype.Repository;
+
+// 2. Third-party
+
+// 3. Java SDK
+import java.util.Optional;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.shrine.device.entity.DeviceEnrollment;
+import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
+
+/**
+ * Purpose:
+ * Reads and writes the management identities of an organization's Macs.
+ *
+ * Bigger picture:
+ * Reads on behalf of an organization are scoped by it, so another organization's enrollment reads as
+ * missing. The one exception is the lookup by certificate fingerprint: a signed message names its
+ * enrollment only through the certificate, before the organization is known, and the fingerprint is
+ * unique across all organizations.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-20
+ */
+@Repository
+public interface DeviceEnrollmentRepository
+        extends JpaRepository<DeviceEnrollment, UUID>, JpaSpecificationExecutor<DeviceEnrollment> {
+
+    /**
+     * Purpose:
+     * Finds an enrollment of the organization by its ID.
+     *
+     * Bigger picture:
+     * An enrollment of another organization reads as missing, so its id reveals nothing to another
+     * tenant.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param id             the enrollment ID
+     * @param organizationId the organization of the request
+     * @return the enrollment, empty when the organization has no enrollment with that ID
+     */
+    Optional<DeviceEnrollment> findByIdAndOrganizationId(UUID id, UUID organizationId);
+
+    /**
+     * Purpose:
+     * Finds the enrollment a certificate belongs to by the certificate's SHA-256 fingerprint.
+     *
+     * Bigger picture:
+     * Selects the enrollment of a signed message from the Mac. A certificate with no enrollment row
+     * finds nothing, so a certificate that was never issued to a Mac is refused even when it chains to
+     * the device CA.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param identityCertificateSha256 the fingerprint in lowercase hex
+     * @return the enrollment, empty when no enrollment has that certificate
+     */
+    Optional<DeviceEnrollment> findByIdentityCertificateSha256(String identityCertificateSha256);
+
+    /**
+     * Purpose:
+     * Finds the enrollment of a device of the organization that has the status.
+     *
+     * Bigger picture:
+     * Called with ACTIVE, it finds the one enrollment new commands go to; the database allows at most
+     * one ACTIVE enrollment per device, so the answer is never ambiguous.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param deviceId       the device ID
+     * @param organizationId the organization of the request
+     * @param status         the status to find, ACTIVE
+     * @return the enrollment, empty when the device has none with that status in the organization
+     */
+    Optional<DeviceEnrollment> findByDeviceIdAndOrganizationIdAndStatus(UUID deviceId, UUID organizationId,
+            DeviceEnrollmentStatus status);
+}
