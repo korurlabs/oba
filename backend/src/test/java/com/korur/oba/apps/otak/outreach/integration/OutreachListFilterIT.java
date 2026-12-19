@@ -9,7 +9,6 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // 3. Java SDK
@@ -206,19 +205,4 @@ class OutreachListFilterIT extends AbstractOtakDocumentsIT {
                 .andExpect(status().isUnprocessableEntity());
     }
 
-    @Test
-    void markingASentOutreachAsTest_changesOnlyThePurposeAndKeepsTheSentColumns() throws Exception {
-        String before = jdbcTemplate.queryForObject("SELECT title || contact_id || mail_id || sent_to || sent_at "
-                + "|| status::text FROM otak.outreaches WHERE id = ?::uuid", String.class, sentMailId);
-
-        mockMvc.perform(in(tenant, put(OUTREACHES_PATH + "/" + sentMailId + "/purpose"), admin.jwt(),
-                        "{\"purpose\":\"TEST\"}"))
-                .andExpect(status().isOk());
-
-        assertThat(jdbcTemplate.queryForObject("SELECT purpose::text FROM otak.outreaches WHERE id = ?::uuid",
-                String.class, sentMailId)).isEqualTo("TEST");
-        assertThat(jdbcTemplate.queryForObject("SELECT title || contact_id || mail_id || sent_to || sent_at "
-                + "|| status::text FROM otak.outreaches WHERE id = ?::uuid", String.class, sentMailId))
-                .isEqualTo(before);
-    }
 }

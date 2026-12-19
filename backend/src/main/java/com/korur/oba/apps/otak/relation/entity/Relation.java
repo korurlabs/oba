@@ -126,7 +126,7 @@ public class Relation extends BaseEntity {
     private RelationType type;
 
     /**
-     * Stage on the battlefield: one of {@link PipelineStage#LEAD_STAGES} for a lead, one of
+     * Stage in the sales pipeline: one of {@link PipelineStage#LEAD_STAGES} for a lead, one of
      * {@link PipelineStage#CUSTOMER_STAGES} for a customer, null for a supplier.
      */
     @Enumerated(EnumType.STRING)
