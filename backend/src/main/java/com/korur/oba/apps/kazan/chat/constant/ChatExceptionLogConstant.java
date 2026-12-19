@@ -214,6 +214,16 @@ public final class ChatExceptionLogConstant {
     public static final String CHAT_CHANNEL_PURPOSE_PRIVATE = "Chat channel with purpose {} cannot be private: channelId={}";
 
     /**
+     * Log message for when a voice channel asks for a purpose other than GENERAL.
+     */
+    public static final String CHAT_VOICE_CHANNEL_PURPOSE = "Chat voice channel cannot take purpose {}: channelId={}";
+
+    /**
+     * Log message for when a message, thread, reaction, pin or typing signal targets a channel that is not a text channel.
+     */
+    public static final String CHAT_CHANNEL_NOT_TEXT = "Chat text operation refused on a {} channel: channelId={}";
+
+    /**
      * Log message for when a channel asks for a purpose that another live channel holds.
      */
     public static final String CHAT_CHANNEL_PURPOSE_TAKEN = "Chat channel purpose {} is held by another channel: channelId={}, holderId={}, organizationId={}";

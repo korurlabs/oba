@@ -25,6 +25,7 @@ import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
 import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
 import com.korur.oba.apps.kazan.chat.entity.ChatThread;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelPurpose;
+import com.korur.oba.apps.kazan.chat.enums.ChatChannelType;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelVisibility;
 import com.korur.oba.apps.kazan.chat.enums.ChatThreadStatus;
 import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser.ChatTokens;
@@ -664,6 +665,42 @@ public class ChatValidator {
             throw new ValidationException(
                     ExceptionDomainKazanError.VAL_CHAT_CHANNEL_PURPOSE_PRIVATE,
                     Map.of(ChatConstant.FIELD_PURPOSE, purpose.name()));
+        }
+    }
+
+    /**
+     * Ensures a voice channel keeps the {@link ChatChannelPurpose#GENERAL}
+     * purpose: every other purpose posts messages into its channel, and a
+     * voice channel holds none. The database check chat_channels_purpose_ck
+     * holds the same rule.
+     *
+     * @param channelId the channel; null while creating
+     * @param type      the type of the channel, or the one a create request asks for
+     * @param purpose   the purpose the request asks for
+     * @throws ValidationException VAL_CHAT_VOICE_PURPOSE for a voice channel with such a purpose
+     */
+    public void ensureVoiceChannelGeneral(UUID channelId, ChatChannelType type, ChatChannelPurpose purpose) {
+        if (type == ChatChannelType.VOICE && purpose != ChatChannelPurpose.GENERAL) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ChatExceptionLogConstant.CHAT_VOICE_CHANNEL_PURPOSE, purpose, channelId);
+            throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_VOICE_PURPOSE);
+        }
+    }
+
+    /**
+     * Ensures a channel is a text channel before a message, thread, reaction,
+     * pin or typing signal goes into it: a voice channel is a place to talk
+     * and holds no messages.
+     *
+     * @param channel the channel, from
+     *                {@link com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService#verifyChannelAccess}
+     * @throws ValidationException VAL_CHAT_CHANNEL_NOT_TEXT for a channel of another type
+     */
+    public void ensureTextChannel(ChatChannel channel) {
+        if (channel.getType() != ChatChannelType.TEXT) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ChatExceptionLogConstant.CHAT_CHANNEL_NOT_TEXT, channel.getType(), channel.getId());
+            throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_NOT_TEXT);
         }
     }
 

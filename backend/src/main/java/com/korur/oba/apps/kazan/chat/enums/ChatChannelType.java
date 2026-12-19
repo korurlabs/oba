@@ -7,5 +7,8 @@ package com.korur.oba.apps.kazan.chat.enums;
 public enum ChatChannelType {
 
     // A channel of written messages, threads and files.
-    TEXT
+    TEXT,
+
+    // A channel people talk in by voice, camera and screen share; it holds no messages.
+    VOICE
 }

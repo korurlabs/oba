@@ -80,7 +80,7 @@ class ChatChannelControllerUnitTest {
     void createChannel_returns201WithTheCreatedChannel() {
         // Arrange
         ChatChannelCreateRequest request = new ChatChannelCreateRequest("release", ChatChannelVisibility.PUBLIC,
-                ChatChannelPurpose.GENERAL, null);
+                ChatChannelPurpose.GENERAL, null, null);
         when(chatChannelService.createChannel(user, organizationId, request)).thenReturn(channelResponse);
 
         // Act

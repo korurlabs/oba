@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.chat.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,8 +28,10 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.chat.dto.request.ChatReactionRequest;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatReactionSummaryResponse;
+import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
 import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
 import com.korur.oba.apps.kazan.chat.entity.ChatThread;
+import com.korur.oba.apps.kazan.chat.enums.ChatChannelType;
 import com.korur.oba.apps.kazan.chat.event.ChatReactionChangedEvent;
 import com.korur.oba.apps.kazan.chat.mapper.ChatMessageMapperImpl;
 import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
@@ -86,6 +89,14 @@ class ChatReactionServiceImplUnitTest {
                 .thenReturn(Optional.of(message));
         lenient().when(chatMessageRepository.findReactionSummaries(List.of(message.getId()), user.getId()))
                 .thenReturn(List.of(ChatMocks.reaction(message.getId(), THUMBS_UP, user.getId())));
+        lenient().when(chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(),
+                message.getChannelId())).thenReturn(channel(ChatChannelType.TEXT));
+    }
+
+    private ChatChannel channel(ChatChannelType type) {
+        ChatChannel channel = ChatChannel.builder().name("General").organizationId(organizationId).type(type).build();
+        channel.setId(message.getChannelId());
+        return channel;
     }
 
     private ChatReactionChangedEvent publishedEvent() {
@@ -197,6 +208,22 @@ class ChatReactionServiceImplUnitTest {
             assertThatThrownBy(() -> service.addReaction(user, organizationId, messageId,
                     new ChatReactionRequest(THUMBS_UP)))
                     .isInstanceOf(NotFoundException.class);
+        }
+
+        @Test
+        @DisplayName("A reaction in a voice channel is refused before any insert")
+        void voiceChannel_isRefusedWithVal113() {
+            // Arrange
+            when(chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(), message.getChannelId()))
+                    .thenReturn(channel(ChatChannelType.VOICE));
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.addReaction(user, organizationId, message.getId(),
+                    new ChatReactionRequest(THUMBS_UP)))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_NOT_TEXT.getCode());
+            verify(chatReactionRepository, never()).insertIfAbsent(any(), any(), anyString());
         }
 
         @Test

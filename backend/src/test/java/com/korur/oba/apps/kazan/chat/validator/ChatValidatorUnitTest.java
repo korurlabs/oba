@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.chat.validator;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -37,6 +38,7 @@ import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
 import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
 import com.korur.oba.apps.kazan.chat.entity.ChatThread;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelPurpose;
+import com.korur.oba.apps.kazan.chat.enums.ChatChannelType;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelVisibility;
 import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser.ChatTokens;
 import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
@@ -700,6 +702,66 @@ class ChatValidatorUnitTest {
                     channel(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL)))
                     .isInstanceOf(ValidationException.class)
                     .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_NOT_PRIVATE.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("Keep a voice channel on the General purpose")
+    class EnsureVoiceChannelGeneral {
+
+        @Test
+        @DisplayName("A voice channel with the General purpose passes")
+        void voiceGeneral_passes() {
+            // Act and Assert
+            assertThatCode(() -> validator.ensureVoiceChannelGeneral(null, ChatChannelType.VOICE,
+                    ChatChannelPurpose.GENERAL)).doesNotThrowAnyException();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"DAILY_UPDATES", "PULL_REQUESTS"})
+        @DisplayName("A voice channel with a purpose that posts messages is refused")
+        void voiceWithPostingPurpose_isRefused(String purpose) {
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensureVoiceChannelGeneral(UUID.randomUUID(), ChatChannelType.VOICE,
+                    ChatChannelPurpose.valueOf(purpose)))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.VAL_CHAT_VOICE_PURPOSE.getCode());
+        }
+
+        @Test
+        @DisplayName("A text channel keeps every purpose")
+        void textWithDailyUpdates_passes() {
+            // Act and Assert
+            assertThatCode(() -> validator.ensureVoiceChannelGeneral(null, ChatChannelType.TEXT,
+                    ChatChannelPurpose.DAILY_UPDATES)).doesNotThrowAnyException();
+        }
+    }
+
+    @Nested
+    @DisplayName("Allow messages only in a text channel")
+    class EnsureTextChannel {
+
+        @Test
+        @DisplayName("A text channel passes")
+        void textChannel_passes() {
+            // Arrange
+            ChatChannel channel = channel(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
+
+            // Act and Assert
+            assertThatCode(() -> validator.ensureTextChannel(channel)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A voice channel holds no messages and is refused")
+        void voiceChannel_isRefused() {
+            // Arrange
+            ChatChannel channel = channel(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
+            channel.setType(ChatChannelType.VOICE);
+
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensureTextChannel(channel))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_NOT_TEXT.getCode());
         }
     }
 

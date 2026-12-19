@@ -43,7 +43,7 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_READ_STATE_SKIPPED_NOT_MEMBER = "Chat read state not stored, user is no member of the thread: user {}, organization {}, thread {}";
     public static final String CHAT_TYPING_PUBLISHED = "Chat typing signal published: user {}, organization {}, channel {}, thread {}";
 
-    public static final String CHAT_CHANNEL_CREATED = "Chat channel created: {} in organization {}. Visibility: {}, purpose: {}, members: {}";
+    public static final String CHAT_CHANNEL_CREATED = "Chat channel created: {} in organization {}. Type: {}, visibility: {}, purpose: {}, members: {}";
     public static final String CHAT_CHANNEL_UPDATED = "Chat channel updated: {}. Visibility: {}, purpose: {}";
     public static final String CHAT_CHANNEL_VISIBILITY_CHANGED = "Chat channel visibility changed: {} from {} to {}";
     public static final String CHAT_CHANNEL_DELETED = "Chat channel deleted: {} by {}";

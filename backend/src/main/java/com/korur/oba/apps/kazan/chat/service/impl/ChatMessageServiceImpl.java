@@ -225,6 +225,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
                                              List<MultipartFile> files) {
         ChatChannel channel = chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(),
                 request.channelId());
+        chatValidator.ensureTextChannel(channel);
         chatSendRateLimiter.acquire(user.getId());
 
         List<MultipartFile> attachedFiles = files == null ? List.of() : files;
@@ -324,7 +325,9 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         // to one conversation the caller cannot read stores nothing.
         List<ChatChannel> targets = new ArrayList<>();
         for (UUID channelId : new LinkedHashSet<>(request.channelIds())) {
-            targets.add(chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(), channelId));
+            ChatChannel target = chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(), channelId);
+            chatValidator.ensureTextChannel(target);
+            targets.add(target);
         }
         String content = forwardedContent(user, organizationId, source);
         ChatTokens tokens = chatTokenParser.parse(content);
@@ -453,6 +456,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         ChatMessage message = chatValidator.ensureMessageExists(organizationId, messageId);
         ChatChannel channel = chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(),
                 message.getChannelId());
+        chatValidator.ensureTextChannel(channel);
         chatValidator.ensureNotSystemMessage(message);
         chatValidator.ensureCanPin(message, user, moderatorRole(organizationId, user, channel));
 
@@ -489,6 +493,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     @Transactional(readOnly = true)
     public void signalTyping(UUID userId, UUID organizationId, UUID channelId, UUID threadId) {
         ChatChannel channel = chatChannelQueryService.verifyChannelAccess(organizationId, userId, channelId);
+        chatValidator.ensureTextChannel(channel);
         if (threadId != null) {
             chatValidator.ensureThreadInChannel(chatValidator.ensureThreadExists(organizationId, threadId),
                     channel.getId());
