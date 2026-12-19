@@ -470,7 +470,7 @@ class ComplianceAssetControllerIT extends AbstractComplianceRegisterIT {
             ResultActions create = postAsAdmin(tenant, ASSETS,
                     withSupplier(assetBody(tenant, "Office 365", null, null), supplierId));
             String assetId = createdId(create);
-            long versionBefore = versionIn(create);
+            long versionBefore = Long.parseLong(read(create.andReturn(), "$.data.version"));
 
             // Act: Otak deletes the supplier, then a member reads the asset.
             jdbcTemplate.update("DELETE FROM otak.relations WHERE id = ?", supplierId);
