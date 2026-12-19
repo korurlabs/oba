@@ -62,7 +62,8 @@
     "darkMode": "Karanlık mod",
     "themeSaveError": "Temanız kaydedilemedi",
     "soon": "Yakında",
-    "logOut": "Çıkış Yap"
+    "logOut": "Çıkış Yap",
+    "close": "Kapat"
   },
   "organizationRoles": {
     "OWNER": "Sahip",

@@ -8,6 +8,7 @@
   "common": {
     "skipToContent": "Skip to main content",
     "cancel": "Cancel",
+    "close": "Close",
     "save": "Save",
     "delete": "Delete",
     "create": "Create",

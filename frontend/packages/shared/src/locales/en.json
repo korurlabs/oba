@@ -62,7 +62,8 @@
     "darkMode": "Dark mode",
     "themeSaveError": "Could not save your theme",
     "soon": "Soon",
-    "logOut": "Log out"
+    "logOut": "Log out",
+    "close": "Close"
   },
   "organizationRoles": {
     "OWNER": "Owner",

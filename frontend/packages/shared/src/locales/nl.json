@@ -62,7 +62,8 @@
     "darkMode": "Donkere modus",
     "themeSaveError": "Je thema kon niet worden opgeslagen",
     "soon": "Binnenkort",
-    "logOut": "Uitloggen"
+    "logOut": "Uitloggen",
+    "close": "Sluiten"
   },
   "organizationRoles": {
     "OWNER": "Eigenaar",
