@@ -19,4 +19,5 @@ public final class DocumentControllerResponseConstant {
     public static final String RESPONSE_DOCUMENT_DELETED = "Document deleted successfully";
     public static final String RESPONSE_DOCUMENT_ATTACHED = "Document attached successfully";
     public static final String RESPONSE_DOCUMENT_FOLDER_ASSIGNED = "Document filed in folder successfully";
+    public static final String RESPONSE_DOCUMENT_EDITOR_RETRIEVED = "Document editor config retrieved successfully";
 }

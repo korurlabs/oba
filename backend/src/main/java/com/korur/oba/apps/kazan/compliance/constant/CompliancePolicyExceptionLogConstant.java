@@ -3,7 +3,7 @@ package com.korur.oba.apps.kazan.compliance.constant;
 /**
  * Purpose:
  * Holds the log messages written before a policy lookup, a write based on an older
- * version or a control link is refused.
+ * version, a control link or an owner is refused.
  *
  * Bigger picture:
  * Each refusal is logged with the values it concerns, so a 404, 409 or 422 on the policy
@@ -14,7 +14,7 @@ package com.korur.oba.apps.kazan.compliance.constant;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-19
  */
 public final class CompliancePolicyExceptionLogConstant {
 
@@ -42,4 +42,7 @@ public final class CompliancePolicyExceptionLogConstant {
 
     // Logged when some linked control IDs are no control of the organization.
     public static final String POLICY_CONTROLS_NOT_FOUND = "Controls not found: controlIds={}, organizationId={}";
+
+    // Logged when the owner a write names is no active member of the organization.
+    public static final String OWNER_NOT_MEMBER = "Policy owner not a member: ownerId={}, organizationId={}";
 }

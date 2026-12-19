@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { ArrowLeft, Copy, Download, FileUp, Pencil, Trash2 } from "lucide-react";
+import { ArrowLeft, Copy, Download, FileUp, Pencil, SquarePen, Trash2 } from "lucide-react";
 import { isApiError } from "@oba/shared/api/axios";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
@@ -21,7 +21,7 @@ import { useDocumentTemplate } from "@/features/document-templates/hooks/use-doc
 import { useDeleteDocument, useDocument } from "../hooks/use-documents";
 import { useEditedText } from "../hooks/use-edited-text";
 import { documentErrorText } from "../lib/document-error";
-import { formatFileSize } from "../lib/document-file";
+import { formatFileSize, isEditableInOffice } from "../lib/document-file";
 import { isFileDocument, type DocumentDetail } from "../schemas";
 import { DocumentEditDialog } from "./document-edit-dialog";
 import { FileTypeIcon } from "./file-type-icon";
@@ -283,7 +283,8 @@ function DocumentDetailsCard({ document }: { document: DocumentDetail }) {
 /**
  * The stored file of a FILE document: its name with the icon of its
  * extension, its type and size, its last change in the library it was
- * imported from, and the download under its original name.
+ * imported from, the download under its original name, and for a Word or
+ * Excel file the office editor that changes it in place.
  */
 function DocumentFileCard({ document }: { document: DocumentDetail }) {
   const t = useTranslations("documents");
@@ -328,7 +329,15 @@ function DocumentFileCard({ document }: { document: DocumentDetail }) {
           </div>
         </dl>
         {document.fileUrl ? (
-          <div>
+          <div className="flex flex-wrap gap-2">
+            {isEditableInOffice(document) && (
+              <Button asChild size="sm">
+                <Link href={`/documents/${document.id}/edit`}>
+                  <SquarePen aria-hidden="true" />
+                  {t("editor.open")}
+                </Link>
+              </Button>
+            )}
             <Button asChild variant="outline" size="sm">
               <a href={document.fileUrl}>
                 <Download aria-hidden="true" />

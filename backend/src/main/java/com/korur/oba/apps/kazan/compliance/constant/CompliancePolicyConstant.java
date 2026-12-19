@@ -15,7 +15,7 @@ package com.korur.oba.apps.kazan.compliance.constant;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-19
  */
 public final class CompliancePolicyConstant {
 
@@ -53,9 +53,6 @@ public final class CompliancePolicyConstant {
     // Policy title, matched by search and offered as a sort.
     public static final String FIELD_TITLE = "title";
 
-    // Role accountable for the policy, filtered by exact value.
-    public static final String FIELD_OWNER_ROLE = "ownerRole";
-
     // Last change time, offered as a sort.
     public static final String FIELD_UPDATED_AT = "updatedAt";
 
@@ -90,6 +87,9 @@ public final class CompliancePolicyConstant {
     // Names the control list of a policy write that holds an ID that is no control of the organization.
     public static final String FIELD_CONTROL_IDS = "controlIds";
 
+    // Member accountable for the policy; the errorValues key of an owner refusal.
+    public static final String FIELD_OWNER_ID = "ownerId";
+
     // -------------------------------------------------------------------------
     // Limits
     // -------------------------------------------------------------------------
@@ -102,9 +102,6 @@ public final class CompliancePolicyConstant {
 
     // Longest policy title.
     public static final int TITLE_MAX_LENGTH = 255;
-
-    // Longest owner role, a role name rather than a person so it survives staff changes.
-    public static final int OWNER_ROLE_MAX_LENGTH = 100;
 
     // Longest policy text in characters; the column check uses the same limit.
     public static final int BODY_MAX_LENGTH = 100000;
@@ -125,22 +122,14 @@ public final class CompliancePolicyConstant {
     // The key filter cannot be longer than any key.
     public static final String KEY_FILTER_SIZE_MESSAGE = "Key filter must be at most " + KEY_MAX_LENGTH + " characters";
 
-    // The owner role filter cannot be longer than any owner role.
-    public static final String OWNER_ROLE_FILTER_SIZE_MESSAGE = "Owner role filter must be at most "
-            + OWNER_ROLE_MAX_LENGTH + " characters";
-
     // A policy without a title cannot be found in the register.
     public static final String TITLE_REQUIRED_MESSAGE = "Title is required";
 
     // The title fits its column.
     public static final String TITLE_SIZE_MESSAGE = "Title must not exceed " + TITLE_MAX_LENGTH + " characters";
 
-    // Every policy has a role that answers for it.
-    public static final String OWNER_ROLE_REQUIRED_MESSAGE = "Owner role is required";
-
-    // The owner role fits its column.
-    public static final String OWNER_ROLE_SIZE_MESSAGE = "Owner role must not exceed " + OWNER_ROLE_MAX_LENGTH
-            + " characters";
+    // Every policy has an accountable owner, a member of the organization.
+    public static final String OWNER_ID_REQUIRED_MESSAGE = "Owner id is required";
 
     // A policy is its text, so an empty one commits the organization to nothing.
     public static final String BODY_REQUIRED_MESSAGE = "Policy text is required";

@@ -9,7 +9,6 @@ import {
 import {
   DEFAULT_MAIL_LANGUAGE,
   OUTREACH_LIMITS,
-  OutreachPurpose,
   OutreachType,
   type OutreachRequest,
 } from "../schemas";
@@ -73,8 +72,6 @@ export interface ReachOutSelection {
   campaignId: string | null;
   /** The SIGNATURE template under the mail, in the mail's language; null for none. */
   signatureTemplateId: string | null;
-  /** REAL unless the user marks the outreach as a test. */
-  purpose: OutreachPurpose;
 }
 
 export const emptyReachOutSelection = (): ReachOutSelection => ({
@@ -87,7 +84,6 @@ export const emptyReachOutSelection = (): ReachOutSelection => ({
   title: "",
   campaignId: null,
   signatureTemplateId: null,
-  purpose: OutreachPurpose.REAL,
 });
 
 /**
@@ -252,7 +248,6 @@ export function toReachOutRequest(
     title: selection.title.trim(),
     type: selection.type,
     campaignId: selection.campaignId,
-    purpose: selection.purpose,
   };
   if (selection.type !== OutreachType.MAIL) {
     // The server refuses a signature on a channel without a mail.

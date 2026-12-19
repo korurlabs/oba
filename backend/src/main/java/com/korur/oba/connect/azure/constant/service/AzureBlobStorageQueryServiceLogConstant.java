@@ -34,4 +34,9 @@ public final class AzureBlobStorageQueryServiceLogConstant {
     public static final String PRIVATE_DOWNLOAD_START = "Starting Azure private blob download. BlobURL: {}";
     public static final String PRIVATE_DOWNLOAD_SUCCESS = "Successfully downloaded private blob from Azure. BlobURL: {}, BlobSize: {} bytes";
     public static final String PRIVATE_DOWNLOAD_FAILED = "Failed to download private blob from Azure. BlobURL: {}";
+
+    // Private stream operations
+    public static final String PRIVATE_STREAM_OPEN_START = "Opening Azure private blob stream. BlobName: {}";
+    public static final String PRIVATE_STREAM_OPEN_SUCCESS = "Opened Azure private blob stream. BlobName: {}";
+    public static final String PRIVATE_STREAM_OPEN_FAILED = "Failed to open Azure private blob stream. BlobName: {}";
 }

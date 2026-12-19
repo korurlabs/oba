@@ -3,6 +3,7 @@ package com.korur.oba.connect.azure.service.impl;
 // 1. Framework-level
 import org.springframework.core.io.InputStreamSource;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 // 3. Java SDK
@@ -82,10 +83,13 @@ public class AzureBlobStorageServiceImpl implements AzureBlobStorageService {
     /**
      * {@inheritDoc}
      *
-     * A half-read stream can not be sent again, so each attempt opens its own.
+     * A half-read stream can not be sent again, so each attempt opens its own. Runs outside a
+     * transaction: the class-level one would take a database connection and hold it for the whole
+     * transfer of a file of up to 100 MiB.
      */
     @Override
     @ConnectRetry(ConnectRetryPolicy.AZURE_BLOB_STORAGE)
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public String uploadFile(String fileName, InputStreamSource source, long fileSize) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, UPLOAD_START, fileName, fileSize);
 

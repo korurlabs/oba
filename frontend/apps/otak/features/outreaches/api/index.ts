@@ -4,10 +4,11 @@ import type { ApiResponse } from "@oba/shared/schema";
 import type {
   OutreachDetail,
   OutreachListApiResponse,
-  OutreachPurposeRequest,
   OutreachQueryRequest,
   OutreachRequest,
   OutreachSendRequest,
+  OutreachTestSend,
+  OutreachTestSendRequest,
   OutreachUpdateRequest,
 } from "../schemas";
 
@@ -57,6 +58,29 @@ export async function sendOutreach(outreachId: string, data: OutreachSendRequest
 }
 
 /**
+ * Sends the current mail as a test from the chosen sender to an internal
+ * address and keeps a snapshot; the outreach itself stays as it is. A
+ * recipient outside the organization answers `OTK_VAL_020`, a SENT outreach
+ * `OTK_STA_011`, a Graph failure `NTF_UPS_001` with nothing stored. ADMIN or
+ * OWNER only.
+ */
+export async function sendOutreachTest(outreachId: string, data: OutreachTestSendRequest) {
+  const res = await api.post<ApiResponse<OutreachTestSend>>(
+    API_ROUTES.outreaches.testSends(outreachId),
+    data
+  );
+  return res.data;
+}
+
+/** Every test send of the outreach, newest first, unpaged. Every member may read them. */
+export async function listOutreachTestSends(outreachId: string) {
+  const res = await api.get<ApiResponse<OutreachTestSend[]>>(
+    API_ROUTES.outreaches.testSends(outreachId)
+  );
+  return res.data;
+}
+
+/**
  * Records a WHATSAPP or CALL outreach as done: SENT now, to the contact's
  * phone. A MAIL outreach answers `OTK_VAL_014`, a contact without phone
  * `OTK_VAL_015`, a SENT outreach `OTK_STA_011`. ADMIN or OWNER only.
@@ -64,18 +88,6 @@ export async function sendOutreach(outreachId: string, data: OutreachSendRequest
 export async function completeOutreach(outreachId: string) {
   const res = await api.post<ApiResponse<OutreachDetail>>(
     API_ROUTES.outreaches.complete(outreachId)
-  );
-  return res.data;
-}
-
-/**
- * Marks the outreach as real or test, in every status; only the purpose and
- * `updatedAt` change. An unknown id answers `OTK_NOT_005`. ADMIN or OWNER only.
- */
-export async function changeOutreachPurpose(outreachId: string, data: OutreachPurposeRequest) {
-  const res = await api.put<ApiResponse<OutreachDetail>>(
-    API_ROUTES.outreaches.purpose(outreachId),
-    data
   );
   return res.data;
 }

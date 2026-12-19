@@ -53,7 +53,9 @@ import com.korur.oba.shrine.document.dto.request.document.DocumentQueryRequest;
 import com.korur.oba.shrine.document.dto.request.document.DocumentUpdateRequest;
 import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderAssignRequest;
 import com.korur.oba.shrine.document.dto.response.document.DocumentDetailResponse;
+import com.korur.oba.shrine.document.dto.response.document.DocumentEditorResponse;
 import com.korur.oba.shrine.document.dto.response.document.DocumentListResponse;
+import com.korur.oba.shrine.document.enums.document.DocumentEditorMode;
 import com.korur.oba.shrine.document.service.document.DocumentQueryService;
 import com.korur.oba.shrine.document.service.document.DocumentService;
 import com.korur.oba.shrine.identity.entity.User;
@@ -283,6 +285,58 @@ public class DocumentController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DocumentControllerLogConstant.DOCUMENT_GET_COMPLETED);
 
         return ResponseUtil.ok(DocumentControllerResponseConstant.RESPONSE_DOCUMENT_RETRIEVED, response);
+    }
+
+    /**
+     * Purpose:
+     * Gives the signed config that opens a Word or Excel file of the library in the Euro Office editor.
+     *
+     * Bigger picture:
+     * Delegates to {@link DocumentQueryService#getEditor}. The config holds a token valid for five
+     * minutes, so the client starts the editor at once rather than storing it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param user           the authenticated user, shown to co-editors
+     * @param organizationId the organization from the X-Organization-ID header
+     * @param documentId     the document
+     * @param mode           EDIT (the default) or VIEW
+     * @return 200 with the {@link DocumentEditorResponse}
+     */
+    @GetMapping("/{documentId}/editor")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Get document editor config",
+            description = "The editor's public address and the signed config that opens a .docx or .xlsx FILE "
+                    + "document in the Euro Office editor. mode=EDIT (default) needs WRITE on the library, "
+                    + "mode=VIEW needs READ. The token in the config is valid for 5 minutes.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header, or "
+                    + "an unknown mode"),
+            @ApiResponse(responseCode = "403", description = "No Otak access for the mode (APP_SEC_001, "
+                    + "ORG_SEC_003), or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "404", description = "Document not found or of another organization "
+                    + "(DOC_NOT_002)"),
+            @ApiResponse(responseCode = "409", description = "The editor is not available (DOC_STA_005)"),
+            @ApiResponse(responseCode = "422", description = "Not a .docx or .xlsx file, no stored file, or a file "
+                    + "over 100 MiB (DOC_VAL_008)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<DocumentEditorResponse>> getDocumentEditor(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID documentId,
+            @RequestParam(defaultValue = "EDIT") DocumentEditorMode mode) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DocumentControllerLogConstant.DOCUMENT_EDITOR_REQUEST);
+
+        DocumentEditorResponse response = documentQueryService.getEditor(user, organizationId, documentId, mode);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                DocumentControllerLogConstant.DOCUMENT_EDITOR_COMPLETED);
+
+        return ResponseUtil.ok(DocumentControllerResponseConstant.RESPONSE_DOCUMENT_EDITOR_RETRIEVED, response);
     }
 
     /**

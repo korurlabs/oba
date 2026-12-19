@@ -8,10 +8,10 @@ import {
   isOutreachEditable,
   outreachDetailSchema,
   outreachListItemSchema,
-  OutreachPurposeSchema,
-  outreachPurposeRequestSchema,
   outreachQueryRequestSchema,
   outreachRequestSchema,
+  outreachTestSendRequestSchema,
+  outreachTestSendSchema,
   outreachToFormValues,
   outreachUpdateRequestSchema,
   toOutreachUpdateRequest,
@@ -47,7 +47,6 @@ const detail: OutreachDetail = {
   title: "Intro security check",
   type: "MAIL",
   status: "DRAFT",
-  purpose: "REAL",
   relationId: "r-1",
   campaignId: null,
   contact: { id: "c-1", name: "Jan de Vries" },
@@ -140,54 +139,11 @@ describe("response schemas", () => {
     const mail = { mailTemplateId: null, subject: "S", body: "B", language: "NL" };
     expect(outreachDetailSchema.safeParse({ ...detail, mail }).success).toBe(false);
   });
-});
 
-describe("purpose schemas", () => {
-  test("the enum takes REAL and TEST only", () => {
-    expect(OutreachPurposeSchema.options).toEqual(["REAL", "TEST"]);
-    expect(OutreachPurposeSchema.safeParse("TEST").success).toBe(true);
-    expect(OutreachPurposeSchema.safeParse("DEMO").success).toBe(false);
-  });
-
-  test("the purpose is required on the detail and the list item", () => {
-    const { purpose: _purpose, ...withoutPurpose } = detail;
-    expect(outreachDetailSchema.safeParse(withoutPurpose).success).toBe(false);
-    expect(outreachListItemSchema.safeParse(withoutPurpose).success).toBe(false);
-    expect(outreachDetailSchema.parse({ ...detail, purpose: "TEST" }).purpose).toBe("TEST");
-    expect(outreachListItemSchema.parse({ ...detail, purpose: "TEST" }).purpose).toBe("TEST");
-  });
-
-  test("the purpose is optional on the list query and checked when given", () => {
-    expect(outreachQueryRequestSchema.safeParse({ page: 1, amount: 25 }).success).toBe(true);
-    expect(outreachQueryRequestSchema.parse({ purpose: "TEST", page: 1, amount: 25 }).purpose).toBe(
-      "TEST"
-    );
-    expect(
-      outreachQueryRequestSchema.safeParse({ purpose: "DEMO", page: 1, amount: 25 }).success
-    ).toBe(false);
-  });
-
-  test("the purpose is required on the create request", () => {
-    const base = {
-      relationId: "r-1",
-      contactId: "c-1",
-      title: "Intro",
-      type: "CALL",
-      mailTemplateId: null,
-      mail: null,
-      campaignId: null,
-      signatureTemplateId: null,
-    };
-    expect(outreachRequestSchema.safeParse(base).success).toBe(false);
-    expect(outreachRequestSchema.safeParse({ ...base, purpose: "TEST" }).success).toBe(true);
-  });
-
-  test("the purpose request takes one valid purpose", () => {
-    expect(outreachPurposeRequestSchema.parse({ purpose: "TEST" })).toEqual({ purpose: "TEST" });
-    expect(outreachPurposeRequestSchema.safeParse({}).success).toBe(false);
-    expect(
-      outreachPurposeRequestSchema.safeParse({ purpose: "DEMO", page: 1, amount: 25 }).success
-    ).toBe(false);
+  test("a purpose from an older server is ignored", () => {
+    const withPurpose = { ...detail, purpose: "TEST" };
+    expect(outreachDetailSchema.parse(withPurpose)).toEqual(detail);
+    expect(outreachListItemSchema.parse(withPurpose)).not.toHaveProperty("purpose");
   });
 });
 
@@ -200,7 +156,6 @@ describe("request schemas", () => {
       type: "MAIL",
       campaignId: null,
       signatureTemplateId: null,
-      purpose: "REAL",
     };
     expect(
       outreachRequestSchema.safeParse({ ...base, mailTemplateId: "t-1", mail: null }).success
@@ -222,7 +177,6 @@ describe("request schemas", () => {
       type: "MAIL",
       campaignId: null,
       signatureTemplateId: null,
-      purpose: "REAL",
     };
     for (const language of [null, undefined]) {
       const mail = { subject: "S", body: "B", language };
@@ -354,5 +308,57 @@ describe("helpers", () => {
 
   test("the detail no longer carries attachments", () => {
     expect("attachments" in outreachDetailSchema.parse({ ...detail, attachments: [] })).toBe(false);
+  });
+});
+
+describe("test sends", () => {
+  const senderId = "8c0a2f4e-3b1d-4f6a-9e2c-5d7b1a0c9e11";
+
+  test("the request trims the recipient, as the server does", () => {
+    expect(
+      outreachTestSendRequestSchema.parse({ mailSenderId: senderId, recipient: "  me@korur.nl " })
+    ).toEqual({ mailSenderId: senderId, recipient: "me@korur.nl" });
+  });
+
+  test.each([
+    ["a blank recipient", { mailSenderId: senderId, recipient: "   " }],
+    ["a recipient that is no address", { mailSenderId: senderId, recipient: "me" }],
+    [
+      "a recipient longer than 254 characters",
+      { mailSenderId: senderId, recipient: `${"a".repeat(246)}@korur.nl` },
+    ],
+    ["a sender id that is no UUID", { mailSenderId: "sender-1", recipient: "me@korur.nl" }],
+  ])("the request refuses %s", (_name, value) => {
+    expect(outreachTestSendRequestSchema.safeParse(value).success).toBe(false);
+  });
+
+  test("a test send parses with a deleted sender and no attachments", () => {
+    const testSend = {
+      id: "t1",
+      outreachId: "o1",
+      sentTo: "me@korur.nl",
+      sentAt: "2026-12-19T10:00:00Z",
+      mailSenderId: null,
+      mailSenderAddress: "info@korur.nl",
+      subject: "Hello",
+      body: "Text",
+      attachmentNames: [],
+    };
+    expect(outreachTestSendSchema.parse(testSend)).toEqual(testSend);
+  });
+
+  test("a test send without its attachment names is refused", () => {
+    expect(
+      outreachTestSendSchema.safeParse({
+        id: "t1",
+        outreachId: "o1",
+        sentTo: "me@korur.nl",
+        sentAt: "2026-12-19T10:00:00Z",
+        mailSenderId: null,
+        mailSenderAddress: null,
+        subject: "Hello",
+        body: "Text",
+      }).success
+    ).toBe(false);
   });
 });

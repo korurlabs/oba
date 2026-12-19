@@ -2,9 +2,11 @@ package com.korur.oba.connect.azure.service.impl;
 
 // 1. Framework-level
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 // 3. Java SDK
+import java.io.InputStream;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -127,6 +129,26 @@ public class AzureBlobStorageQueryServiceImpl implements AzureBlobStorageQuerySe
             loggingService.error(LOG_PREFIX, LogLayer.SERVICE, PRIVATE_DOWNLOAD_FAILED, e, fileName);
             throw new IntegrationErrorException(ExceptionDomainAzureError.UPS_AZURE_BLOB_DOWNLOAD,
                     Map.of(FIELD_ERROR, e.getMessage()));
+        }
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @ConnectRetry(ConnectRetryPolicy.AZURE_BLOB_STORAGE)
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public InputStream openPrivateBlob(String blobName) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PRIVATE_STREAM_OPEN_START, blobName);
+
+        try {
+            InputStream blobStream = blobStorageClient.openPrivateBlob(blobName);
+            loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PRIVATE_STREAM_OPEN_SUCCESS, blobName);
+            return blobStream;
+        } catch (Exception e) {
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, PRIVATE_STREAM_OPEN_FAILED, e, blobName);
+            // The SDK message names the storage account and request; it stays in the log, not in the answer
+            throw new IntegrationErrorException(ExceptionDomainAzureError.UPS_AZURE_BLOB_DOWNLOAD);
         }
     }
 

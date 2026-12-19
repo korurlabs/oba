@@ -44,7 +44,7 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
 
     /**
      * Purpose:
-     * Builds the JSON body of a policy create request with the owner CISO and a short Markdown body.
+     * Builds the JSON body of a policy create request owned by the tenant's admin, with a short Markdown body.
      *
      * Bigger picture:
      * Every test needs a valid policy; only the title and the controls differ.
@@ -53,14 +53,15 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
      * @author Merthan Tukus
      * @since 2026-12-08
      * @updated 2026-12-08
+     * @param tenant the organization whose admin owns the policy
      * @param title the title, sent as given
      * @param controlIds the JSON array of control IDs
      * @return the JSON body
      */
-    private static String policyBody(String title, String controlIds) {
-        return ("{\"title\":\"%s\",\"ownerRole\":\"CISO\","
+    private static String policyBody(Tenant tenant, String title, String controlIds) {
+        return ("{\"title\":\"%s\",\"ownerId\":\"%s\","
                 + "\"body\":\"## Purpose\\n\\nProtect information.\",\"controlIds\":%s}")
-                .formatted(title, controlIds);
+                .formatted(title, tenant.admin().getUser().getId(), controlIds);
     }
 
     /**
@@ -68,21 +69,23 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
      * Builds the JSON body of a policy update request.
      *
      * Bigger picture:
-     * An update is the full new state plus the version the client read.
+     * An update is the full new state plus the version the client read; the tenant's admin owns the policy.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-08
-     * @updated 2026-12-08
+     * @updated 2026-12-19
+     * @param tenant the organization whose admin owns the policy
      * @param title the new title
      * @param body the new Markdown body
      * @param controlIds the JSON array of control IDs
      * @param version the version the client read
      * @return the JSON body
      */
-    private static String policyUpdateBody(String title, String body, String controlIds, long version) {
-        return ("{\"title\":\"%s\",\"ownerRole\":\"CISO\",\"body\":\"%s\","
-                + "\"controlIds\":%s,\"version\":%d}").formatted(title, body, controlIds, version);
+    private static String policyUpdateBody(Tenant tenant, String title, String body, String controlIds, long version) {
+        return ("{\"title\":\"%s\",\"ownerId\":\"%s\",\"body\":\"%s\","
+                + "\"controlIds\":%s,\"version\":%d}")
+                .formatted(title, tenant.admin().getUser().getId(), body, controlIds, version);
     }
 
     /**
@@ -102,7 +105,7 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
      * @throws Exception if the request cannot be performed
      */
     private String createPolicy(Tenant tenant, String title) throws Exception {
-        return createdId(postAsAdmin(tenant, POLICIES, policyBody(title, "[]")));
+        return createdId(postAsAdmin(tenant, POLICIES, policyBody(tenant, title, "[]")));
     }
 
     /**
@@ -147,13 +150,12 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
      * @param number the policy number
      * @param key the policy key
      * @param title the title
-     * @param ownerRole the owner role
      * @param body the body
      */
-    private void insertPolicyRow(Tenant tenant, int number, String key, String title, String ownerRole, String body) {
-        jdbcTemplate.update("INSERT INTO kazan.compliance_policies (organization_id, number, key, title, owner_role, "
+    private void insertPolicyRow(Tenant tenant, int number, String key, String title, String body) {
+        jdbcTemplate.update("INSERT INTO kazan.compliance_policies (organization_id, number, key, title, owner_id, "
                         + "body) VALUES (?, ?, ?, ?, ?, ?)",
-                tenant.organization().getId(), number, key, title, ownerRole, body);
+                tenant.organization().getId(), number, key, title, tenant.admin().getUser().getId(), body);
     }
 
     // -------------------------------------------------------------------------
@@ -192,9 +194,9 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
 
             // Act: the member tries all three writes.
             ResultActions create = mockMvc.perform(in(tenant, post(POLICIES), jwtOf(tenant.member().getUser()),
-                    policyBody("Second", "[]")));
+                    policyBody(tenant, "Second", "[]")));
             ResultActions update = mockMvc.perform(in(tenant, put(POLICIES + "/" + policy),
-                    jwtOf(tenant.member().getUser()), policyUpdateBody("Changed", "text", "[]", 0)));
+                    jwtOf(tenant.member().getUser()), policyUpdateBody(tenant, "Changed", "text", "[]", 0)));
             ResultActions removal = mockMvc.perform(in(tenant, delete(POLICIES + "/" + policy),
                     jwtOf(tenant.member().getUser()), null));
 
@@ -217,7 +219,7 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
             // Act: the admin creates, edits and deletes in turn.
             String policy = createPolicy(tenant, "Access control");
             ResultActions update = putAsAdmin(tenant, POLICIES + "/" + policy,
-                    policyUpdateBody("Access control v2", "new", "[]", 0));
+                    policyUpdateBody(tenant, "Access control v2", "new", "[]", 0));
             long versionAfterUpdate = versionIn(update);
             ResultActions removal = mockMvc.perform(in(tenant, delete(POLICIES + "/" + policy),
                     jwtOf(tenant.admin().getUser()), null));
@@ -239,7 +241,7 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
             Tenant tenant = newTenant();
 
             // Act: the admin creates a policy with a padded title.
-            ResultActions creation = postAsAdmin(tenant, POLICIES, policyBody("  Access control  ", "[]"));
+            ResultActions creation = postAsAdmin(tenant, POLICIES, policyBody(tenant, "  Access control  ", "[]"));
 
             // Assert: the answer carries the key and the stripped title, and the row is stored with them.
             creation.andExpect(status().isCreated())
@@ -262,8 +264,8 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
             String foreignControl = createControl(other, "Foreign");
 
             // Act: the admin links the own control, then the foreign one.
-            ResultActions linked = postAsAdmin(tenant, POLICIES, policyBody("Linked", idArray(ownControl)));
-            ResultActions foreign = postAsAdmin(tenant, POLICIES, policyBody("Foreign", idArray(foreignControl)));
+            ResultActions linked = postAsAdmin(tenant, POLICIES, policyBody(tenant, "Linked", idArray(ownControl)));
+            ResultActions foreign = postAsAdmin(tenant, POLICIES, policyBody(tenant, "Foreign", idArray(foreignControl)));
 
             // Assert: the own control is linked and the foreign one is refused without using a number.
             linked.andExpect(status().isCreated()).andExpect(jsonPath("$.data.controlIds[0]").value(ownControl));
@@ -274,19 +276,54 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
         }
 
         @Test
+        @DisplayName("An owner who is a member of another organization is refused with 422 KAZ_VAL_111 naming the owner")
+        void owner_ofAnotherOrganization_isRefused() throws Exception {
+            // Arrange: two organizations; the owner is the other organization's admin.
+            Tenant tenant = newTenant();
+            Tenant other = newTenant();
+
+            // Act: the admin creates a policy owned by the other organization's admin.
+            ResultActions foreign = postAsAdmin(tenant, POLICIES, policyBody(other, "Foreign owner", "[]"));
+
+            // Assert: the owner is refused, named in the error values, and nothing is stored.
+            foreign.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_111"))
+                    .andExpect(jsonPath("$.error.errorValues.ownerId")
+                            .value(other.admin().getUser().getId().toString()));
+            assertThat(count("SELECT count(*) FROM kazan.compliance_policies WHERE organization_id = ?",
+                    tenant.organization().getId())).isZero();
+        }
+
+        @Test
         @DisplayName("A blank title and a missing control list are refused with 422 GEN_VAL_001")
         void invalidRequest_isRefused() throws Exception {
             // Arrange: a new organization.
             Tenant tenant = newTenant();
 
             // Act: the admin posts the invalid requests.
-            ResultActions blank = postAsAdmin(tenant, POLICIES, policyBody("   ", "[]"));
+            ResultActions blank = postAsAdmin(tenant, POLICIES, policyBody(tenant, "   ", "[]"));
             ResultActions noControls = postAsAdmin(tenant, POLICIES,
-                    "{\"title\":\"x\",\"ownerRole\":\"CISO\",\"body\":\"b\"}");
+                    "{\"title\":\"x\",\"ownerId\":\"" + tenant.admin().getUser().getId() + "\",\"body\":\"b\"}");
 
             // Assert: both answer 422 and nothing is stored.
             blank.andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
             noControls.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
+            assertThat(count("SELECT count(*) FROM kazan.compliance_policies WHERE organization_id = ?",
+                    tenant.organization().getId())).isZero();
+        }
+
+        @Test
+        @DisplayName("A policy without an owner is refused with 422 GEN_VAL_001")
+        void missingOwner_isRefused() throws Exception {
+            // Arrange: a new organization.
+            Tenant tenant = newTenant();
+
+            // Act: the admin posts a policy with no ownerId.
+            ResultActions noOwner = postAsAdmin(tenant, POLICIES, "{\"title\":\"x\",\"body\":\"b\",\"controlIds\":[]}");
+
+            // Assert: the request answers 422 and nothing is stored.
+            noOwner.andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
             assertThat(count("SELECT count(*) FROM kazan.compliance_policies WHERE organization_id = ?",
                     tenant.organization().getId())).isZero();
@@ -303,12 +340,12 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
             // Arrange: a new organization with two policies.
             Tenant tenant = newTenant();
             createPolicy(tenant, "One");
-            ResultActions second = postAsAdmin(tenant, POLICIES, policyBody("Two", "[]"));
+            ResultActions second = postAsAdmin(tenant, POLICIES, policyBody(tenant, "Two", "[]"));
             putAsAdmin(tenant, keySequences(tenant), prefixBody("POLICY", "POLX"))
                     .andExpect(status().isOk());
 
             // Act: the admin creates a third policy.
-            ResultActions third = postAsAdmin(tenant, POLICIES, policyBody("Three", "[]"));
+            ResultActions third = postAsAdmin(tenant, POLICIES, policyBody(tenant, "Three", "[]"));
 
             // Assert: the second kept KPOL-02, the third takes POLX-03 and the counter stands at 3.
             second.andExpect(jsonPath("$.data.key").value("KPOL-02"));
@@ -327,8 +364,8 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
             Tenant second = newTenant();
 
             // Act: each admin creates a policy.
-            ResultActions firstPolicy = postAsAdmin(first, POLICIES, policyBody("A", "[]"));
-            ResultActions secondPolicy = postAsAdmin(second, POLICIES, policyBody("B", "[]"));
+            ResultActions firstPolicy = postAsAdmin(first, POLICIES, policyBody(first, "A", "[]"));
+            ResultActions secondPolicy = postAsAdmin(second, POLICIES, policyBody(second, "B", "[]"));
 
             // Assert: both answer KPOL-01.
             firstPolicy.andExpect(jsonPath("$.data.key").value("KPOL-01"));
@@ -345,7 +382,7 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
                     .andExpect(status().isOk());
 
             // Act: the admin creates another policy and the member reads the deleted one.
-            ResultActions next = postAsAdmin(tenant, POLICIES, policyBody("Two", "[]"));
+            ResultActions next = postAsAdmin(tenant, POLICIES, policyBody(tenant, "Two", "[]"));
             ResultActions deleted = mockMvc.perform(in(tenant, get(POLICIES + "/" + policy),
                     jwtOf(tenant.member().getUser()), null));
 
@@ -372,7 +409,7 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
 
             // Act: the admin changes the title and the body, and links the control.
             ResultActions edit = putAsAdmin(tenant, POLICIES + "/" + policy,
-                    policyUpdateBody("Access policy", "Rewritten", idArray(control), 0));
+                    policyUpdateBody(tenant, "Access policy", "Rewritten", idArray(control), 0));
 
             // Assert: the key stays, the text and links change and the version rose.
             edit.andExpect(status().isOk())
@@ -389,11 +426,11 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
             // Arrange: a policy linked to one control.
             Tenant tenant = newTenant();
             String control = createControl(tenant, "Access");
-            String policy = createdId(postAsAdmin(tenant, POLICIES, policyBody("Linked", idArray(control))));
+            String policy = createdId(postAsAdmin(tenant, POLICIES, policyBody(tenant, "Linked", idArray(control))));
 
             // Act: the admin saves it with no controls.
             ResultActions edit = putAsAdmin(tenant, POLICIES + "/" + policy,
-                    policyUpdateBody("Linked", "text", "[]", 0));
+                    policyUpdateBody(tenant, "Linked", "text", "[]", 0));
 
             // Assert: the answer and the join table hold no link.
             edit.andExpect(status().isOk()).andExpect(jsonPath("$.data.controlIds.length()").value(0));
@@ -407,12 +444,12 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
             // Arrange: a policy edited once, so version 0 is old.
             Tenant tenant = newTenant();
             String policy = createPolicy(tenant, "Access control");
-            putAsAdmin(tenant, POLICIES + "/" + policy, policyUpdateBody("First", "a", "[]", 0))
+            putAsAdmin(tenant, POLICIES + "/" + policy, policyUpdateBody(tenant, "First", "a", "[]", 0))
                     .andExpect(status().isOk());
 
             // Act: a second client saves with version 0.
             ResultActions stale = putAsAdmin(tenant, POLICIES + "/" + policy,
-                    policyUpdateBody("Second", "b", "[]", 0));
+                    policyUpdateBody(tenant, "Second", "b", "[]", 0));
 
             // Assert: the edit is refused and the first title stays.
             stale.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("KAZ_STA_035"));
@@ -428,7 +465,7 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
 
             // Act: the admin edits a random ID.
             ResultActions edit = putAsAdmin(tenant, POLICIES + "/" + UUID.randomUUID(),
-                    policyUpdateBody("x", "b", "[]", 0));
+                    policyUpdateBody(tenant, "x", "b", "[]", 0));
 
             // Assert: the answer is 404 KAZ_NOT_030.
             edit.andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value("KAZ_NOT_030"));
@@ -445,19 +482,17 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
         }
 
         @Test
-        @DisplayName("A blank title, owner role or body and a number below 1 are refused by their checks")
+        @DisplayName("A blank title or body and a number below 1 are refused by their checks")
         void blankTextAndNumberBelowOne_areRefused() throws Exception {
             // Arrange: a new organization.
             Tenant tenant = newTenant();
 
             // Act and assert: each bad value is refused by its own check.
-            assertRefused(() -> insertPolicyRow(tenant, 1, "KPOL-01", "  ", "CISO", "b"),
+            assertRefused(() -> insertPolicyRow(tenant, 1, "KPOL-01", "  ", "b"),
                     "compliance_policies_title_ck");
-            assertRefused(() -> insertPolicyRow(tenant, 2, "KPOL-02", "t", "  ", "b"),
-                    "compliance_policies_owner_role_ck");
-            assertRefused(() -> insertPolicyRow(tenant, 3, "KPOL-03", "t", "CISO", "  "),
+            assertRefused(() -> insertPolicyRow(tenant, 3, "KPOL-03", "t", "  "),
                     "compliance_policies_body_ck");
-            assertRefused(() -> insertPolicyRow(tenant, 0, "KPOL-00", "t", "CISO", "b"),
+            assertRefused(() -> insertPolicyRow(tenant, 0, "KPOL-00", "t", "b"),
                     "compliance_policies_number_ck");
         }
 
@@ -468,12 +503,12 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
             Tenant tenant = newTenant();
 
             // Act: the longest allowed body is stored.
-            insertPolicyRow(tenant, 1, "KPOL-01", "t", "CISO", "x".repeat(100000));
+            insertPolicyRow(tenant, 1, "KPOL-01", "t", "x".repeat(100000));
 
             // Assert: it is stored, and one character more is refused.
             assertThat(count("SELECT count(*) FROM kazan.compliance_policies WHERE organization_id = ?",
                     tenant.organization().getId())).isEqualTo(1);
-            assertRefused(() -> insertPolicyRow(tenant, 2, "KPOL-02", "t", "CISO", "x".repeat(100001)),
+            assertRefused(() -> insertPolicyRow(tenant, 2, "KPOL-02", "t", "x".repeat(100001)),
                     "compliance_policies_body_ck");
         }
 
@@ -487,9 +522,9 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
                     .andExpect(status().isOk());
 
             // Act and assert: the same number and the same key are refused.
-            assertRefused(() -> insertPolicyRow(tenant, 1, "KPOL-77", "t", "CISO", "b"),
+            assertRefused(() -> insertPolicyRow(tenant, 1, "KPOL-77", "t", "b"),
                     "compliance_policies_organization_id_number_uk");
-            assertRefused(() -> insertPolicyRow(tenant, 78, "KPOL-01", "t", "CISO", "b"),
+            assertRefused(() -> insertPolicyRow(tenant, 78, "KPOL-01", "t", "b"),
                     "compliance_policies_organization_id_key_uk");
         }
 

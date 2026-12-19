@@ -36,7 +36,6 @@ class RelationOrganizationIsolationIT extends AbstractTenantIT {
     private static final String OWNER_NOT_MEMBER_CODE = "OTK_STA_001";
 
     private static final String RELATIONS_PATH = "/otak/relations";
-    private static final String BATTLEFIELD_PATH = "/otak/battlefield";
 
     private Tenant tenantA;
     private Tenant tenantB;
@@ -126,7 +125,7 @@ class RelationOrganizationIsolationIT extends AbstractTenantIT {
     }
 
     @Test
-    void listsAndBattlefieldWithHeaderOfAnotherOrganization_showNothingOfTheRelationOfA() throws Exception {
+    void listsWithHeaderOfAnotherOrganization_showNothingOfTheRelationOfA() throws Exception {
         String search = "&search=" + nameKey;
         for (String path : List.of(
                 RELATIONS_PATH + "?type=LEAD",
@@ -134,8 +133,7 @@ class RelationOrganizationIsolationIT extends AbstractTenantIT {
                 RELATIONS_PATH + "?type=LEAD&stage=NEW&stage=QUALIFIED&stage=CONTACTED&stage=WARM&stage=PROPOSAL"
                         + "&stage=LOST&stage=PARKED",
                 RELATIONS_PATH + "?type=CUSTOMER",
-                RELATIONS_PATH + "?type=SUPPLIER",
-                BATTLEFIELD_PATH)) {
+                RELATIONS_PATH + "?type=SUPPLIER")) {
             MvcResult result = mockMvc.perform(in(tenantB, get(path), user.jwt(), null))
                     .andExpect(status().isOk()).andReturn();
             assertThat(result.getResponse().getContentAsString()).as(path)
@@ -146,10 +144,10 @@ class RelationOrganizationIsolationIT extends AbstractTenantIT {
 
         MvcResult ownList = mockMvc.perform(in(tenantA, get(RELATIONS_PATH + "?type=LEAD" + search), user.jwt(), null))
                 .andExpect(status().isOk()).andReturn();
-        MvcResult ownBattlefield = mockMvc.perform(in(tenantA, get(BATTLEFIELD_PATH), user.jwt(), null))
+        MvcResult ownEveryType = mockMvc.perform(in(tenantA, get(RELATIONS_PATH), user.jwt(), null))
                 .andExpect(status().isOk()).andReturn();
         assertThat(ownList.getResponse().getContentAsString()).contains(relationId);
-        assertThat(ownBattlefield.getResponse().getContentAsString()).contains(relationId).contains(customerOfAId)
+        assertThat(ownEveryType.getResponse().getContentAsString()).contains(relationId).contains(customerOfAId)
                 .doesNotContain(relationOfBId);
     }
 
