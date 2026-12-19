@@ -36,4 +36,11 @@ public interface ChatVoiceQueryService {
      * @return the channel's participants
      */
     List<ChatVoiceParticipantRefProjection> listChannelParticipantIds(UUID channelId);
+
+    /**
+     * Lists the channels someone is connected to.
+     *
+     * @return the IDs of the channels with at least one participant
+     */
+    List<UUID> listOccupiedChannelIds();
 }

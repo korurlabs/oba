@@ -28,6 +28,7 @@ public final class LiveKitConstant {
     public static final String GRANT_ROOM = "room";
     public static final String GRANT_ROOM_JOIN = "roomJoin";
     public static final String GRANT_ROOM_ADMIN = "roomAdmin";
+    public static final String GRANT_ROOM_CREATE = "roomCreate";
     public static final String GRANT_CAN_PUBLISH = "canPublish";
     public static final String GRANT_CAN_SUBSCRIBE = "canSubscribe";
     public static final String GRANT_CAN_PUBLISH_DATA = "canPublishData";
@@ -41,6 +42,7 @@ public final class LiveKitConstant {
     public static final String ROOM_SERVICE_PATH = "/twirp/livekit.RoomService/";
     public static final String METHOD_LIST_PARTICIPANTS = "ListParticipants";
     public static final String METHOD_REMOVE_PARTICIPANT = "RemoveParticipant";
+    public static final String METHOD_DELETE_ROOM = "DeleteRoom";
 
     // A webhook's token carries the base64 SHA-256 of the body it was signed for in this claim.
     public static final String CLAIM_SHA256 = "sha256";

@@ -88,8 +88,9 @@ public class LiveKitTokenHelper {
     }
 
     /**
-     * Signs the token of one RoomService call about a room, such as listing its participants, without joining
-     * it. It speaks for nobody, so it names no identity.
+     * Signs the token of one RoomService call that manages a room, such as listing its participants or
+     * disconnecting one, without joining it. It speaks for nobody, so it names no identity, and it cannot close
+     * the room.
      *
      * @param room the room
      * @return the compact token, valid for {@link LiveKitConstant#ROOM_SERVICE_TOKEN_LIFETIME}
@@ -100,6 +101,26 @@ public class LiveKitTokenHelper {
         Map<String, Object> video = new LinkedHashMap<>();
         video.put(LiveKitConstant.GRANT_ROOM, room);
         video.put(LiveKitConstant.GRANT_ROOM_ADMIN, true);
+        // Sign it for the call it is used for at once.
+        LiveKitToken token = buildSignedToken(null, null, video, LiveKitConstant.ROOM_SERVICE_TOKEN_LIFETIME);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, SIGNED, room, token.expiresAt());
+        return token.token();
+    }
+
+    /**
+     * Signs the token of the RoomService call that closes a room. LiveKit asks for the room creation grant to
+     * close one, so only this token carries it; every other RoomService call is signed without it.
+     *
+     * @param room the room
+     * @return the compact token, valid for {@link LiveKitConstant#ROOM_SERVICE_TOKEN_LIFETIME}
+     */
+    public String signRoomCloseToken(String room) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, SIGNING, room);
+        // Managing and closing this one room only.
+        Map<String, Object> video = new LinkedHashMap<>();
+        video.put(LiveKitConstant.GRANT_ROOM, room);
+        video.put(LiveKitConstant.GRANT_ROOM_ADMIN, true);
+        video.put(LiveKitConstant.GRANT_ROOM_CREATE, true);
         // Sign it for the call it is used for at once.
         LiveKitToken token = buildSignedToken(null, null, video, LiveKitConstant.ROOM_SERVICE_TOKEN_LIFETIME);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, SIGNED, room, token.expiresAt());

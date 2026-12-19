@@ -713,4 +713,11 @@ public final class ChatConstant {
      * Separator between first and last name in the name a voice participant is shown by.
      */
     public static final String VOICE_NAME_SEPARATOR = " ";
+
+    /**
+     * Pause between two reconciliations of the voice participants against LiveKit, and the wait after
+     * startup: a lost leave is cleared within two minutes.
+     */
+    public static final String VOICE_RECONCILE_INTERVAL = "PT60S";
+    public static final String VOICE_RECONCILE_INITIAL_DELAY = "PT30S";
 }

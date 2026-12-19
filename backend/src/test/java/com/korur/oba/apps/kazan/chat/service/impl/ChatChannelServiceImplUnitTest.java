@@ -54,6 +54,7 @@ import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.kazan.chat.repository.ChatChannelMemberRepository;
 import com.korur.oba.apps.kazan.chat.repository.ChatChannelRepository;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
+import com.korur.oba.apps.kazan.chat.service.ChatVoiceService;
 import com.korur.oba.apps.kazan.chat.validator.ChatValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
@@ -85,6 +86,8 @@ class ChatChannelServiceImplUnitTest {
     private OrganizationMemberQueryService organizationMemberQueryService;
     @Mock
     private ApplicationEventPublisher applicationEventPublisher;
+    @Mock
+    private ChatVoiceService chatVoiceService;
 
     private ChatChannelServiceImpl service;
 
@@ -99,7 +102,7 @@ class ChatChannelServiceImplUnitTest {
         LoggingService loggingService = new LoggingService();
         ChatValidator validator = new ChatValidator(null, null, null, null, appAccessValidator, loggingService);
         service = new ChatChannelServiceImpl(chatChannelRepository, chatChannelMemberRepository,
-                chatChannelQueryService, new ChatChannelMapperImpl(), validator, organizationMemberQueryService, appAccessValidator, applicationEventPublisher, loggingService);
+                chatChannelQueryService, chatVoiceService, new ChatChannelMapperImpl(), validator, organizationMemberQueryService, appAccessValidator, applicationEventPublisher, loggingService);
 
         lenient().when(chatChannelRepository.saveAndFlush(any(ChatChannel.class))).thenAnswer(invocation -> {
             ChatChannel saved = invocation.getArgument(0);
@@ -1156,6 +1159,51 @@ class ChatChannelServiceImplUnitTest {
                         assertThat(exception.getErrorValues()).containsEntry(ChatConstant.FIELD_NAME, "renamed");
                     });
             verifyNoInteractions(applicationEventPublisher);
+        }
+    }
+
+    @Nested
+    class VoiceChannels {
+
+        @Test
+        void deletingAVoiceChannel_endsItsCall() {
+            // Arrange
+            ChatChannel channel = stored(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
+            channel.setType(ChatChannelType.VOICE);
+
+            // Act
+            service.deleteChannel(admin, organizationId, channelId);
+
+            // Assert: its participants go and its room closes.
+            verify(chatVoiceService).endChannel(channelId);
+        }
+
+        @Test
+        void deletingATextChannel_touchesNoCall() {
+            // Arrange
+            stored(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
+
+            // Act
+            service.deleteChannel(admin, organizationId, channelId);
+
+            // Assert
+            verifyNoInteractions(chatVoiceService);
+        }
+
+        @Test
+        void removingAMemberOfAPrivateVoiceChannel_takesLostReadersOutOfTheCall() {
+            // Arrange
+            givenRole(admin, OrganizationMemberRole.ADMIN);
+            ChatChannel channel = stored(ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
+            channel.setType(ChatChannelType.VOICE);
+            when(chatChannelMemberRepository.deleteByChannelIdAndUserId(channelId, colleague.getId()))
+                    .thenReturn(1);
+
+            // Act
+            service.removeMember(admin, organizationId, channelId, colleague.getId());
+
+            // Assert
+            verify(chatVoiceService).removeLostReaders(organizationId, channelId);
         }
     }
 }

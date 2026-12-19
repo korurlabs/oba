@@ -332,4 +332,15 @@ public final class ChatExceptionLogConstant {
      * Log message for when a voice channel's state signal could not be sent after commit.
      */
     public static final String CHAT_VOICE_SIGNAL_PUBLISH_FAILED = "Chat voice state signal publish failed: channelId={}";
+
+    /**
+     * Log message for when LiveKit could not disconnect the users who lost access to a voice channel, or close
+     * the room of a deleted one.
+     */
+    public static final String CHAT_VOICE_DISCONNECT_FAILED = "Chat voice disconnect failed: channelId={}, userIds={}, roomClosed={}";
+
+    /**
+     * Log message for when one voice channel could not be reconciled against LiveKit.
+     */
+    public static final String CHAT_VOICE_RECONCILE_FAILED = "Chat voice reconciliation failed: channelId={}";
 }
