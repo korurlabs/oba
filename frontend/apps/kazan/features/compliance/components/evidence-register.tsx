@@ -140,18 +140,7 @@ export function EvidenceRegister() {
         </Link>
       </Button>
 
-      <PageHeading
-        title={t("title")}
-        description={t("subtitle")}
-        actions={
-          canManage && (
-            <Button size="sm" className="gap-1.5" onClick={handleAdd}>
-              <Plus className="size-4" aria-hidden />
-              {t("add")}
-            </Button>
-          )
-        }
-      />
+      <PageHeading title={t("title")} description={t("subtitle")} />
 
       <div className="flex w-full items-center gap-2">
         <SenseySearchInput
@@ -165,6 +154,12 @@ export function EvidenceRegister() {
           fields={filterFields}
           onClearAll={() => void setFilters({ type: null })}
         />
+        {canManage && (
+          <Button className="ml-auto shrink-0 gap-1.5" onClick={handleAdd}>
+            <Plus className="size-4" aria-hidden />
+            {t("add")}
+          </Button>
+        )}
       </div>
 
       {!canManage && (

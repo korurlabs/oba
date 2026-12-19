@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { CSSProperties, MouseEvent, ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import {
@@ -134,7 +134,14 @@ describe("SkyTopBar", () => {
 
 function shell(props: Partial<Parameters<typeof SkyAppShell>[0]>): string {
   return renderToStaticMarkup(
-    <SkyAppShell logo="Logo" homeLabel="Home" pathname="/" linkComponent={Link} {...props}>
+    <SkyAppShell
+      logo="Logo"
+      homeLabel="Home"
+      pathname="/"
+      linkComponent={Link}
+      menuWidthKey="test-sidebar-width"
+      {...props}
+    >
       <p data-page="">The page</p>
     </SkyAppShell>
   );
@@ -154,14 +161,19 @@ describe("SkyAppShell", () => {
     expect(html).toMatch(/<main class="[^"]*flex-col[^"]*overflow-hidden[^"]*"><p data-page="">/);
   });
 
-  test("passes the provider style and classes to the sidebar wrapper", () => {
-    const html = shell({
-      providerStyle: { "--sidebar-width": "280px" } as CSSProperties,
-      providerClassName: "cursor-col-resize",
-    });
-    const wrapper = html.match(/<div[^>]*data-slot="sidebar-wrapper"[^>]*>/)?.[0] ?? "";
-    expect(wrapper).toContain("--sidebar-width:280px");
-    expect(wrapper).toContain("cursor-col-resize");
+  test("gives the menu the width variable, 236 before a stored width is read", () => {
+    const wrapper = shell({}).match(/<div[^>]*data-slot="sidebar-wrapper"[^>]*>/)?.[0] ?? "";
+    expect(wrapper).toContain("--sidebar-width:236px");
+    // No width animation until the stored width has been painted once.
+    expect(wrapper).toContain("[data-slot=sidebar-container]]:transition-none");
+  });
+
+  test("draws the resize edge in place of the rail by default", () => {
+    const html = shell({});
+    const edge = html.match(/<div[^>]*role="separator"[^>]*>/)?.[0] ?? "";
+    expect(edge).toContain('aria-label="Resize the menu"');
+    expect(edge).toContain('aria-valuenow="236"');
+    expect(html).not.toContain('<button data-sidebar="rail"');
   });
 
   test("passes the edge through", () => {

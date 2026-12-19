@@ -245,7 +245,7 @@ describe("KazanAppShell menu panel", () => {
   test("draws the resize edge in place of the rail", () => {
     const html = markup();
     const edge = between(html, 'role="separator"', ">");
-    expect(edge).toContain(`aria-label="${en.sidebar.resizeSidebar}"`);
+    expect(edge).toContain(`aria-label="${messages.common.resizeMenu}"`);
     expect(edge).toContain('aria-orientation="vertical"');
     expect(edge).toContain('aria-valuenow="236"');
     expect(edge).toContain('tabindex="0"');

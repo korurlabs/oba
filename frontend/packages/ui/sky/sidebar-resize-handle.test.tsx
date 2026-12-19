@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, renderLive, type Screen } from "@oba/shared/testing/live-render";
-import en from "@/locales/en.json";
-import { SidebarResizeHandle } from "./sidebar-resize-handle";
+
+import { SkyLabelsProvider } from "./labels";
+import { SidebarResizeHandle } from "./sidebar-width";
 import { Probe, STORAGE_KEY, storage, tree } from "./sidebar-width-support";
 
 const probe = (screen: Screen) => screen.byAttribute("data-probe", "")[0]!;
@@ -29,7 +30,7 @@ describe("SidebarResizeHandle", () => {
 
   test("is a labelled vertical separator that reports the width", async () => {
     const { separator } = await handle("272");
-    expect(separator().attribute("aria-label")).toBe(en.sidebar.resizeSidebar);
+    expect(separator().attribute("aria-label")).toBe("Resize the menu");
     expect(separator().attribute("aria-orientation")).toBe("vertical");
     expect(separator().attribute("aria-valuenow")).toBe("272");
     expect(separator().attribute("tabIndex")).toBe("0");
@@ -80,5 +81,26 @@ describe("SidebarResizeHandle", () => {
     await separator().keyDown("a");
     expect(probe(screen).attribute("data-width")).toBe("272");
     expect(probe(screen).attribute("data-open")).toBe("true");
+  });
+
+  test("is named in the language the app supplies", async () => {
+    storage.store = new Map();
+    const screen = await renderLive(
+      <SkyLabelsProvider
+        labels={{
+          close: "Sluiten",
+          toggleMenu: "Menu tonen of verbergen",
+          menu: "Menu",
+          menuDescription: "De pagina's en onderdelen van de app",
+          resizeMenu: "Zijbalk vergroten of verkleinen",
+        }}
+      >
+        {tree(<SidebarResizeHandle />)}
+      </SkyLabelsProvider>
+    );
+    await screen.settle();
+    expect(screen.byAttribute("role", "separator")[0]!.attribute("aria-label")).toBe(
+      "Zijbalk vergroten of verkleinen"
+    );
   });
 });

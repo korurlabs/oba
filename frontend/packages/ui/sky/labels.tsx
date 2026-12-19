@@ -12,6 +12,8 @@ export type SkyLabels = {
   menu: string;
   /** What the app menu holds, read after its title when it opens as a sheet. */
   menuDescription: string;
+  /** The name of the edge a viewer drags to make the app menu wider or narrower. */
+  resizeMenu: string;
 };
 
 // English is the fallback for an app that mounts no provider, such as an
@@ -21,6 +23,7 @@ const SkyLabelsContext = React.createContext<SkyLabels>({
   toggleMenu: "Show or hide the menu",
   menu: "Menu",
   menuDescription: "The pages and sections of the app",
+  resizeMenu: "Resize the menu",
 });
 
 /**

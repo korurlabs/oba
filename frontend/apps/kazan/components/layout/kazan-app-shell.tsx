@@ -22,8 +22,6 @@ import { ChatUnreadTitle } from "./chat-unread-title";
 import { HoverPrefetchLink } from "./hover-prefetch-link";
 import { KazanLogo } from "./kazan-logo";
 import { KazanMenu } from "./kazan-menu";
-import { SidebarWidthProvider, useSidebarWidthContext } from "./sidebar-context";
-import { SidebarResizeHandle } from "./sidebar-resize-handle";
 
 /**
  * The shell's menu and top bar link through the locale-aware link, so a page
@@ -53,27 +51,16 @@ function isSettingsPath(pathname: string): boolean {
  * foot, and the organization selector (offering the organizations that grant
  * Kazan), the app switcher and the account menu in the top bar.
  *
- * Kazan's menu is wide enough for nested board names, so the viewer resizes
- * it by dragging its right edge (the handle takes the place of the shell's
- * rail) and the width is remembered in this browser. On a wide window the
+ * The viewer resizes the menu by dragging its right edge, so nested board
+ * names fit, and the width is remembered in this browser. On a wide window the
  * menu is always shown; the top bar's toggle opens it as a sheet only on a
  * narrow one, as in the other apps. Boards lay out and scroll their own
  * panes, so the page fills the space beside the menu and scrolls in its own
  * area here.
  */
 export function KazanAppShell({ children }: { children: ReactNode }) {
-  return (
-    <SidebarWidthProvider>
-      <KazanFrame>{children}</KazanFrame>
-    </SidebarWidthProvider>
-  );
-}
-
-/** The frame inside the width provider, since the shell's provider reads the width. */
-function KazanFrame({ children }: { children: ReactNode }) {
   const t = useTranslations("sidebar");
   const tApps = useTranslations("apps");
-  const { providerStyle, providerClassName } = useSidebarWidthContext();
   // The i18n pathname has the locale stripped, so it compares with the hrefs.
   const pathname = usePathname();
   const darkMode = useDarkMode();
@@ -92,9 +79,8 @@ function KazanFrame({ children }: { children: ReactNode }) {
       linkComponent={LocaleLink}
       pathname={pathname}
       fill
-      edge={<SidebarResizeHandle />}
-      providerStyle={providerStyle}
-      providerClassName={providerClassName}
+      // The key predates the shared shell; keeping it keeps every viewer's stored width.
+      menuWidthKey="kazan-sidebar-width"
       actions={
         <>
           <OrganizationSelector app={GrantedApp.KAZAN} />
