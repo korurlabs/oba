@@ -17,6 +17,7 @@ import { useOutreach } from "../hooks/use-outreaches";
 import { outreachErrorText } from "../lib/outreach-error";
 import { canWriteMailAttachments, type OutreachDetail } from "../schemas";
 import { OutreachStatusBadge } from "./outreach-status-badge";
+import { OutreachTestSends } from "./outreach-test-sends";
 
 export interface OutreachViewDialogProps {
   /** The outreach to show; null keeps the dialog closed. */
@@ -26,7 +27,8 @@ export interface OutreachViewDialogProps {
 
 /**
  * Shows an outreach: the channel, to whom, from where and when, and for a
- * mail its text and, on a tab of their own, its attachments. Every member
+ * mail its text and, on tabs of their own, its attachments and the tests
+ * sent of it. Every member
  * sees them; an admin may still change them until the outreach is sent.
  */
 export function OutreachViewDialog({ outreachId, onOpenChange }: OutreachViewDialogProps) {
@@ -56,12 +58,16 @@ export function OutreachViewDialog({ outreachId, onOpenChange }: OutreachViewDia
             <TabsList aria-label={t("detailTabs.label")}>
               <TabsTrigger value="details">{t("detailTabs.details")}</TabsTrigger>
               <TabsTrigger value="attachments">{t("detailTabs.attachments")}</TabsTrigger>
+              <TabsTrigger value="testSends">{t("detailTabs.testSends")}</TabsTrigger>
             </TabsList>
             <TabsContent value="details">
               <OutreachDetails outreach={data} />
             </TabsContent>
             <TabsContent value="attachments">
               <MailAttachments outreach={data} mailId={data.mail.id} />
+            </TabsContent>
+            <TabsContent value="testSends">
+              <OutreachTestSends outreachId={data.id} />
             </TabsContent>
           </Tabs>
         ) : (

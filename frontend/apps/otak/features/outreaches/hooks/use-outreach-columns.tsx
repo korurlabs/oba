@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import type { ColumnDef } from "@tanstack/react-table";
-import { CircleCheck, Eye, Pencil, Send, Trash2 } from "lucide-react";
+import { CircleCheck, Eye, FlaskConical, Pencil, Send, Trash2 } from "lucide-react";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@oba/ui/sky/button";
@@ -22,6 +22,8 @@ export interface OutreachRowActions {
   onEdit: ((outreach: OutreachListItem) => void) | null;
   /** Null hides the send action: only an admin sends a mail. */
   onSend: ((outreach: OutreachListItem) => void) | null;
+  /** Null hides the test action: only an admin sends a test, as a real send. */
+  onSendTest: ((outreach: OutreachListItem) => void) | null;
   /** Null hides the done action: only an admin marks a WhatsApp message or a call as done. */
   onComplete: ((outreach: OutreachListItem) => void) | null;
   /** Null hides the delete action: only an admin deletes. */
@@ -45,6 +47,7 @@ export function useOutreachColumns({
   onView,
   onEdit,
   onSend,
+  onSendTest,
   onComplete,
   onDelete,
 }: OutreachColumnsOptions) {
@@ -53,7 +56,12 @@ export function useOutreachColumns({
 
   return useMemo<ColumnDef<OutreachListItem, unknown>[]>(() => {
     // Send and done never show on the same row, so they share one slot.
-    const actionCount = 1 + (onEdit ? 1 : 0) + (onSend || onComplete ? 1 : 0) + (onDelete ? 1 : 0);
+    const actionCount =
+      1 +
+      (onEdit ? 1 : 0) +
+      (onSend || onComplete ? 1 : 0) +
+      (onSendTest ? 1 : 0) +
+      (onDelete ? 1 : 0);
     const columns: ColumnDef<OutreachListItem, unknown>[] = [
       {
         id: "title",
@@ -207,6 +215,19 @@ export function useOutreachColumns({
                   <Send aria-hidden="true" />
                 </Button>
               )}
+              {onSendTest && canSendOutreach(outreach) && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("sendTest", { title: outreach.title })}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onSendTest(outreach);
+                  }}
+                >
+                  <FlaskConical aria-hidden="true" />
+                </Button>
+              )}
               {onComplete && canCompleteOutreach(outreach) && (
                 <Button
                   variant="ghost"
@@ -240,5 +261,5 @@ export function useOutreachColumns({
     );
 
     return columns;
-  }, [t, formatDateTime, showLead, onView, onEdit, onSend, onComplete, onDelete]);
+  }, [t, formatDateTime, showLead, onView, onEdit, onSend, onSendTest, onComplete, onDelete]);
 }

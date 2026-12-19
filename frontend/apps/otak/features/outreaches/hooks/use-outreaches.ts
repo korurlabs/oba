@@ -9,12 +9,19 @@ import {
   createOutreach,
   deleteOutreach,
   getOutreach,
+  listOutreachTestSends,
   listOutreaches,
   sendOutreach,
+  sendOutreachTest,
   updateOutreach,
 } from "../api";
 import { outreachErrorText } from "../lib/outreach-error";
-import type { OutreachQueryRequest, OutreachRequest, OutreachUpdateRequest } from "../schemas";
+import type {
+  OutreachQueryRequest,
+  OutreachRequest,
+  OutreachTestSendRequest,
+  OutreachUpdateRequest,
+} from "../schemas";
 import { OUTREACH_KEYS } from "./query-keys";
 
 export { OUTREACH_KEYS };
@@ -39,6 +46,19 @@ export function useOutreach(outreachId: string, { enabled = true }: { enabled?: 
   return useQuery({
     queryKey: OUTREACH_KEYS.detail(organizationId ?? "", outreachId),
     queryFn: () => getOutreach(outreachId),
+    enabled: enabled && !!organizationId && outreachId !== "",
+  });
+}
+
+/** The test sends of one outreach, newest first; waits for the organization and an id. */
+export function useOutreachTestSends(
+  outreachId: string,
+  { enabled = true }: { enabled?: boolean } = {}
+) {
+  const organizationId = useOrganizationId();
+  return useQuery({
+    queryKey: OUTREACH_KEYS.testSends(organizationId ?? "", outreachId),
+    queryFn: () => listOutreachTestSends(outreachId),
     enabled: enabled && !!organizationId && outreachId !== "",
   });
 }
@@ -109,6 +129,30 @@ export function useSendOutreach() {
     },
     onError: () => {
       invalidate();
+    },
+  });
+}
+
+/**
+ * Sends a test of an outreach. Only its test sends refresh: the outreach
+ * itself never changes. A refusal leaves nothing stored, and the dialog
+ * shows it itself, so no toast is raised for it.
+ */
+export function useSendOutreachTest() {
+  const queryClient = useQueryClient();
+  const organizationId = useOrganizationId();
+  const t = useTranslations("outreaches");
+
+  return useMutation({
+    mutationFn: ({ outreachId, data }: { outreachId: string; data: OutreachTestSendRequest }) =>
+      sendOutreachTest(outreachId, data),
+    onSuccess: (result, { outreachId, data }) => {
+      toast.success(t("toast.testSent", { address: result.data?.sentTo ?? data.recipient }));
+      if (organizationId) {
+        void queryClient.invalidateQueries({
+          queryKey: OUTREACH_KEYS.testSends(organizationId, outreachId),
+        });
+      }
     },
   });
 }

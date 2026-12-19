@@ -995,6 +995,7 @@
     "view": "{title} görüntüle",
     "edit": "{title} düzenle",
     "send": "{title} gönder",
+    "sendTest": "{title} için test gönder",
     "delete": "{title} sil",
     "deleteTitle": "Erişimi sil",
     "deleteConfirm": "{title}, e-postası ve e-postanın ekleri silinsin mi? Bu işlem geri alınamaz.",
@@ -1089,7 +1090,9 @@
       "sendError": "Erişim gönderilemedi",
       "completed": "Erişim yapıldı olarak işaretlendi",
       "completeError": "Erişim yapıldı olarak işaretlenemedi",
-      "attachmentsUploadError": "Erişim kaydedildi, ancak ekleri yüklenemedi. Ekleri erişimin üzerinden ekle."
+      "attachmentsUploadError": "Erişim kaydedildi, ancak ekleri yüklenemedi. Ekleri erişimin üzerinden ekle.",
+      "testSent": "Test {address} adresine gönderildi",
+      "testError": "Test gönderilemedi"
     },
     "errors": {
       "relationNotFound": "Bu ilişki artık mevcut değil.",
@@ -1112,7 +1115,8 @@
       "campaignNotFound": "Bu kampanya artık yok.",
       "signatureNotUsable": "Bu imza kullanılamaz, çünkü kayıtlı HTML'i yok. Başka bir imza seçin.",
       "signatureLanguageMismatch": "İmza, e-postadan farklı bir dilde. E-postanın dilinde bir imza seçin.",
-      "signatureNotFound": "Bu imza artık yok. Başka bir imza seçin."
+      "signatureNotFound": "Bu imza artık yok. Başka bir imza seçin.",
+      "testRecipientNotInternal": "Test yalnızca bir kuruluş üyesinin veya bir gönderenin adresine gidebilir."
     },
     "sendDialog": {
       "title": "{title} gönder",
@@ -1128,6 +1132,29 @@
       "failedHint": "Erişim artık başarısız olarak işaretli. Tekrar dene veya başka bir gönderen seç.",
       "send": "Gönder",
       "sending": "Gönderiliyor..."
+    },
+    "testDialog": {
+      "title": "{title} için test gönder",
+      "description": "Güncel e-posta, imzası ve ekleriyle yalnızca aşağıdaki adrese gider. Erişim olduğu gibi kalır, test de Test gönderimleri sekmesinde saklanır.",
+      "recipient": "Alıcı",
+      "recipientHint": "Yalnızca kuruluş üyelerinin veya gönderenlerin adresleri",
+      "recipientInvalid": "Geçerli bir e-posta adresi gir",
+      "refusedTitle": "Test gönderilmedi",
+      "send": "Test gönder"
+    },
+    "testSends": {
+      "label": "Test gönderimleri",
+      "loading": "Test gönderimleri yükleniyor",
+      "loadError": "Test gönderimleri yüklenemedi.",
+      "empty": "Henüz test gönderimi yok",
+      "sentAt": "Gönderilme zamanı",
+      "sentTo": "Alıcı",
+      "sender": "Gönderen",
+      "senderUnknown": "Bilinmiyor",
+      "subject": "Konu",
+      "attachments": "Ekler",
+      "noAttachments": "Yok",
+      "showBody": "Metni göster"
     },
     "reachOut": {
       "button": "Ulaş",
@@ -1186,7 +1213,8 @@
     "detailTabs": {
       "label": "Erişim bölümleri",
       "details": "Ayrıntılar",
-      "attachments": "Ekler"
+      "attachments": "Ekler",
+      "testSends": "Test gönderimleri"
     },
     "mailAttachments": {
       "documentsTitle": "Belgeler",

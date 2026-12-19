@@ -47,6 +47,7 @@ export const API_ROUTES = {
     detail: (outreachId: string) => `/otak/outreaches/${outreachId}`,
     send: (outreachId: string) => `/otak/outreaches/${outreachId}/send`,
     complete: (outreachId: string) => `/otak/outreaches/${outreachId}/complete`,
+    testSends: (outreachId: string) => `/otak/outreaches/${outreachId}/test-sends`,
   },
   mailSenders: {
     list: "/otak/mail-senders",
