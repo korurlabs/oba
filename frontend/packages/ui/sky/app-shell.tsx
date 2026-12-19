@@ -2,13 +2,7 @@
 
 import NextLink from "next/link";
 import { usePathname } from "next/navigation";
-import type {
-  ComponentPropsWithRef,
-  ComponentType,
-  CSSProperties,
-  MouseEvent,
-  ReactNode,
-} from "react";
+import type { ComponentPropsWithRef, ComponentType, MouseEvent, ReactNode } from "react";
 
 import {
   Sidebar,
@@ -26,6 +20,7 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "./sidebar";
+import { SidebarResizeHandle, SidebarWidthProvider, useSidebarWidthContext } from "./sidebar-width";
 
 /** One link of the menu. */
 export type SkyNavItem = {
@@ -289,10 +284,12 @@ export type SkyAppShellProps = Omit<SkyTopBarProps, "linkComponent"> &
      * board. Without it the page scrolls in a centred column of at most 80rem.
      */
     fill?: boolean;
-    /** Style of the sidebar's provider, such as a `--sidebar-width` the app keeps. */
-    providerStyle?: CSSProperties;
-    /** Classes of the sidebar's provider. */
-    providerClassName?: string;
+    /**
+     * Where this browser remembers the menu width the viewer drags to, such as
+     * `"kazan-sidebar-width"`. Each app has its own key, so the menu keeps its
+     * width per app.
+     */
+    menuWidthKey: string;
   };
 
 /**
@@ -301,8 +298,21 @@ export type SkyAppShellProps = Omit<SkyTopBarProps, "linkComponent"> &
  * column of at most 80rem unless `fill` is set. It is a client component, so an app passes its
  * menu from a client module: the icons are components and cannot cross from
  * the server.
+ *
+ * The viewer resizes the menu by dragging its right edge (the resize handle
+ * takes the place of the rail unless the app passes its own `edge`), and the
+ * width is remembered in this browser under `menuWidthKey`.
  */
-export function SkyAppShell({
+export function SkyAppShell({ menuWidthKey, ...props }: SkyAppShellProps) {
+  return (
+    <SidebarWidthProvider storageKey={menuWidthKey}>
+      <SkyFrame {...props} />
+    </SidebarWidthProvider>
+  );
+}
+
+/** The frame inside the width provider, since its sidebar provider reads the width. */
+function SkyFrame({
   children,
   overlay,
   logo,
@@ -318,9 +328,8 @@ export function SkyAppShell({
   onNavClick,
   edge,
   fill = false,
-  providerStyle,
-  providerClassName,
-}: SkyAppShellProps) {
+}: Omit<SkyAppShellProps, "menuWidthKey">) {
+  const { providerStyle, providerClassName } = useSidebarWidthContext();
   return (
     <SidebarProvider style={providerStyle} className={providerClassName}>
       <div className="flex h-svh w-full flex-col overflow-hidden">
@@ -339,7 +348,7 @@ export function SkyAppShell({
             pathname={pathname}
             linkComponent={linkComponent}
             onNavClick={onNavClick}
-            edge={edge}
+            edge={edge ?? <SidebarResizeHandle />}
           >
             {menu}
           </SkySidebar>

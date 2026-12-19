@@ -80,6 +80,7 @@ function KalkanFrame({ children }: { children: ReactNode }) {
     <SkyAppShell
       logo={<KalkanLogo className="h-6 w-auto sm:h-7" />}
       homeLabel={tApps("kalkan.name")}
+      menuWidthKey="kalkan-sidebar-width"
       linkComponent={LocaleLink}
       pathname={pathname}
       actions={

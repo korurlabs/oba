@@ -2,7 +2,7 @@
 
 import { useState, type SyntheticEvent } from "react";
 import { useTranslations } from "next-intl";
-import { FolderInput, Info, MoreHorizontal } from "lucide-react";
+import { Download, FolderInput, Info, MoreHorizontal } from "lucide-react";
 import { useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@oba/ui/sky/button";
 import {
@@ -11,6 +11,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@oba/ui/sky/dropdown-menu";
+import { useDownloadDocumentFile } from "@/features/documents/hooks/use-documents";
 import { isFileDocument, type DocumentListItem } from "@/features/documents/schemas";
 import { FolderPickerDialog } from "./folder-picker-dialog";
 
@@ -19,12 +20,13 @@ const stopAtActions = (event: SyntheticEvent) => event.stopPropagation();
 /**
  * The menu of a document row. Events from the menu and the portalled
  * dialog stop here, as a click on them must not open the document and a
- * press on them must not drag it. A stored file, whose click downloads it,
- * also offers its page here.
+ * press on them must not drag it. A stored file, whose click opens it in the
+ * office editor or downloads it, also offers its page and its download here.
  */
 export function DocumentRowActions({ document }: { document: DocumentListItem }) {
   const t = useTranslations("documents");
   const router = useRouter();
+  const downloadFile = useDownloadDocumentFile();
   const [moveOpen, setMoveOpen] = useState(false);
 
   return (
@@ -50,6 +52,12 @@ export function DocumentRowActions({ document }: { document: DocumentListItem })
             <DropdownMenuItem onSelect={() => router.push(`/documents/${document.id}`)}>
               <Info aria-hidden="true" />
               {t("folders.actions.openDetails")}
+            </DropdownMenuItem>
+          )}
+          {isFileDocument(document) && (
+            <DropdownMenuItem onSelect={() => void downloadFile(document.id)}>
+              <Download aria-hidden="true" />
+              {t("detail.downloadFile")}
             </DropdownMenuItem>
           )}
           <DropdownMenuItem onSelect={() => setMoveOpen(true)}>

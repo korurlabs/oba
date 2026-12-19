@@ -54,6 +54,7 @@ export function AccountShell({ children }: { children: ReactNode }) {
     <SkyAppShell
       logo={<AccountLogo className="h-6 w-auto sm:h-7" />}
       homeLabel={tApps("account.name")}
+      menuWidthKey="account-sidebar-width"
       actions={
         <>
           <OrganizationSelector />

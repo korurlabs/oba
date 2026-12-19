@@ -18,6 +18,7 @@ export function SkyLabelsProvider({ children }: { children: React.ReactNode }) {
       toggleMenu: t("toggleMenu"),
       menu: t("menu"),
       menuDescription: t("menuDescription"),
+      resizeMenu: t("resizeMenu"),
     }),
     [t]
   );

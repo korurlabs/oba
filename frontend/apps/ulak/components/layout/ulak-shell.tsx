@@ -75,6 +75,7 @@ export function UlakShell({
       <SkyAppShell
         logo={<UlakLogo className="h-6 w-auto sm:h-7" />}
         homeLabel={appName}
+        menuWidthKey="ulak-sidebar-width"
         actions={
           <>
             <OrganizationSelector managedOnly />

@@ -20,5 +20,4 @@ public final class OutreachTestSendServiceLogConstant {
     public static final String OUTREACH_TEST_SEND_RECORD_FAILED = "Outreach test went out but its record was not stored: outreachId={}, organizationId={}, mailSenderId={}, sentTo={}";
     public static final String CONVERTING_OUTREACH = "Converting outreach into a test send: outreachId={}, targetOutreachId={}, organizationId={}";
     public static final String OUTREACH_CONVERTED = "Outreach converted into a test send and deleted: outreachId={}, targetOutreachId={}, organizationId={}, testSendId={}, mailId={}, userId={}";
-    public static final String OUTREACH_CONVERSION_FAILED = "Outreach conversion into a test send failed, rolled back: outreachId={}, targetOutreachId={}, organizationId={}";
 }
