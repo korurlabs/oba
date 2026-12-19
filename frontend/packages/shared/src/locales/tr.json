@@ -63,7 +63,9 @@
     "themeSaveError": "Temanız kaydedilemedi",
     "soon": "Yakında",
     "logOut": "Çıkış Yap",
-    "close": "Kapat"
+    "close": "Kapat",
+    "toggleMenu": "Menüyü göster veya gizle",
+    "menu": "Menü"
   },
   "organizationRoles": {
     "OWNER": "Sahip",

@@ -63,7 +63,9 @@
     "themeSaveError": "Je thema kon niet worden opgeslagen",
     "soon": "Binnenkort",
     "logOut": "Uitloggen",
-    "close": "Sluiten"
+    "close": "Sluiten",
+    "toggleMenu": "Menu tonen of verbergen",
+    "menu": "Menu"
   },
   "organizationRoles": {
     "OWNER": "Eigenaar",

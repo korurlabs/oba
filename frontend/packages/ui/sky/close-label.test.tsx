@@ -44,7 +44,11 @@ function sheet(closeLabel?: string): ReactNode {
 
 function inDutch(node: ReactNode): string {
   return renderToStaticMarkup(
-    <SkyLabelsProvider labels={{ close: "Sluiten" }}>{node}</SkyLabelsProvider>
+    <SkyLabelsProvider
+      labels={{ close: "Sluiten", toggleMenu: "Menu tonen of verbergen", menu: "Menu" }}
+    >
+      {node}
+    </SkyLabelsProvider>
   );
 }
 

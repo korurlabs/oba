@@ -63,7 +63,9 @@
     "themeSaveError": "Could not save your theme",
     "soon": "Soon",
     "logOut": "Log out",
-    "close": "Close"
+    "close": "Close",
+    "toggleMenu": "Show or hide the menu",
+    "menu": "Menu"
   },
   "organizationRoles": {
     "OWNER": "Owner",

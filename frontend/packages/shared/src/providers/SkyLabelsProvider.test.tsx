@@ -9,24 +9,25 @@ import tr from "../locales/tr.json";
 import { Locale } from "../types";
 import { SkyLabelsProvider } from "./SkyLabelsProvider";
 
-function CloseLabel() {
-  return <>{useSkyLabels().close}</>;
+function Labels() {
+  const labels = useSkyLabels();
+  return <>{[labels.close, labels.toggleMenu, labels.menu].join("|")}</>;
 }
 
 describe("SkyLabelsProvider", () => {
   const cases: [Locale, AbstractIntlMessages, string][] = [
-    [Locale.EN, en, "Close"],
-    [Locale.NL, nl, "Sluiten"],
-    [Locale.TR, tr, "Kapat"],
+    [Locale.EN, en, "Close|Show or hide the menu|Menu"],
+    [Locale.NL, nl, "Sluiten|Menu tonen of verbergen|Menu"],
+    [Locale.TR, tr, "Kapat|Menüyü göster veya gizle|Menü"],
   ];
 
   test.each(cases)(
-    "gives sky the %s close text from the shared messages",
+    "gives sky the %s close and menu texts from the shared messages",
     (locale, messages, expected) => {
       const html = renderToStaticMarkup(
         <NextIntlClientProvider locale={locale} messages={messages}>
           <SkyLabelsProvider>
-            <CloseLabel />
+            <Labels />
           </SkyLabelsProvider>
         </NextIntlClientProvider>
       );

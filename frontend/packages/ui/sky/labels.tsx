@@ -6,11 +6,19 @@ import * as React from "react";
 export type SkyLabels = {
   /** The name of the icon-only button that closes a dialog or a sheet. */
   close: string;
+  /** The name of the button and edge that show or hide the app menu. */
+  toggleMenu: string;
+  /** The title of the app menu when it opens as a sheet on a small screen. */
+  menu: string;
 };
 
 // English is the fallback for an app that mounts no provider, such as an
 // English-only app; every translated app supplies its own texts once.
-const SkyLabelsContext = React.createContext<SkyLabels>({ close: "Close" });
+const SkyLabelsContext = React.createContext<SkyLabels>({
+  close: "Close",
+  toggleMenu: "Show or hide the menu",
+  menu: "Menu",
+});
 
 /**
  * Supplies the translated texts once for the whole app, so the many dialog and
