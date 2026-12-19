@@ -14,6 +14,8 @@ export default proxy({
   invitationsPath: ACCOUNT_LINKS.invitations,
 });
 
+// The office editor is served under `/office` on the Otak host: its script,
+// frames and file requests carry no Otak session and need no locale.
 export const config = {
-  matcher: "/((?!api|_next|_vercel|.*\\..*).*)",
+  matcher: "/((?!api|_next|_vercel|office|.*\\..*).*)",
 };

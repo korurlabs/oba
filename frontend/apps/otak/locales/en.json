@@ -737,6 +737,17 @@
         "notEmpty": "This folder still holds {folders, plural, =0 {no folders} one {# folder} other {# folders}} and {documents, plural, =0 {no documents} one {# document} other {# documents}}. Move or delete them first.",
         "confirm": "Delete folder"
       }
+    },
+    "editor": {
+      "title": "Edit document",
+      "open": "Open in editor",
+      "back": "Back to document",
+      "loading": "Loading editor...",
+      "errorTitle": "The editor could not be opened",
+      "loadFailed": "The editor did not load. Reload the page to try again; if your session expired, you are asked to sign in first.",
+      "reload": "Reload page",
+      "notEditable": "Only Word (.docx) and Excel (.xlsx) files of at most 100 MB open in the editor.",
+      "notConfigured": "The editor is not available yet. Ask an administrator to set it up."
     }
   },
   "documentTemplates": {
