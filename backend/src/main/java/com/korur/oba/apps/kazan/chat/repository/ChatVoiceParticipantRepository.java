@@ -11,9 +11,12 @@ import org.springframework.stereotype.Repository;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.chat.dto.projection.ChatVoiceParticipantRefProjection;
 import com.korur.oba.apps.kazan.chat.entity.ChatVoiceParticipant;
 
 /**
@@ -79,4 +82,21 @@ public interface ChatVoiceParticipantRepository extends JpaRepository<ChatVoiceP
             WHERE channel_id = :channelId
             """, nativeQuery = true)
     int deleteAllByChannelId(@Param("channelId") UUID channelId);
+
+    /**
+     * Finds the user ids and join times of a channel's participants, in join order, for its state signal.
+     *
+     * @param channelId ID of the channel
+     * @return the channel's participants
+     */
+    List<ChatVoiceParticipantRefProjection> findRefsByChannelIdOrderByJoinedAtAscUserIdAsc(UUID channelId);
+
+    /**
+     * Finds who is connected to any of the given channels, in join order.
+     *
+     * @param channelIds IDs of the channels
+     * @return the participants of those channels
+     */
+    List<ChatVoiceParticipant> findByChannelIdInOrderByJoinedAtAscUserIdAsc(Collection<UUID> channelIds);
+
 }

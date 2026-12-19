@@ -361,6 +361,7 @@ public final class ChatConstant {
     public static final String SIGNAL_PRESENCE = "PRESENCE";
     public static final String SIGNAL_CHANNEL_CHANGED = "CHANNEL_CHANGED";
     public static final String SIGNAL_READ_RECEIPT = "READ_RECEIPT";
+    public static final String SIGNAL_VOICE_STATE = "VOICE_STATE";
 
     /**
      * Destination of typing frames under the application prefix "/app", so a
