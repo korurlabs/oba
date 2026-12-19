@@ -24,7 +24,6 @@ import com.korur.oba.apps.otak.relation.repository.RelationRepository;
 import com.korur.oba.apps.otak.relation.specification.RelationSpecification;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
@@ -129,14 +128,13 @@ class RelationMigrationIT extends AbstractTenantIT {
     }
 
     @Test
-    void listFilter_customersByStage_andPipelineHoldLeadsAndCustomersOnly() {
+    void listFilter_customersByStage_holdCustomersOnly() {
         Relation closed = relationRepository.saveAndFlush(
                 relation(tenantA, RelationType.CUSTOMER, PipelineStage.CLOSED).build());
         Relation direct = relationRepository.saveAndFlush(
                 relation(tenantA, RelationType.CUSTOMER, PipelineStage.DIRECT).build());
-        Relation parked = relationRepository.saveAndFlush(
-                relation(tenantA, RelationType.LEAD, PipelineStage.PARKED).build());
-        Relation supplier = relationRepository.saveAndFlush(relation(tenantA, RelationType.SUPPLIER, null).build());
+        relationRepository.saveAndFlush(relation(tenantA, RelationType.LEAD, PipelineStage.PARKED).build());
+        relationRepository.saveAndFlush(relation(tenantA, RelationType.SUPPLIER, null).build());
         UUID organizationId = tenantA.organization().getId();
 
         RelationQueryRequest onlyClosed = new RelationQueryRequest();
@@ -152,10 +150,6 @@ class RelationMigrationIT extends AbstractTenantIT {
         assertEquals(Set.of(closed.getId(), direct.getId()),
                 Set.copyOf(ids(RelationSpecification.filterBy(organizationId, allCustomers))));
         assertEquals(List.of(), ids(RelationSpecification.filterBy(organizationId, customersAtLeadStage)));
-
-        List<UUID> pipeline = ids(RelationSpecification.pipelineOf(organizationId));
-        assertEquals(Set.of(leadOfA.getId(), closed.getId(), direct.getId(), parked.getId()), Set.copyOf(pipeline));
-        assertFalse(pipeline.contains(supplier.getId()));
     }
 
     private List<UUID> ids(Specification<Relation> specification) {

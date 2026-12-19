@@ -1,12 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { listOrganizationMembers } from "@/features/members/api";
 import { MEMBER_KEYS } from "@/features/members/hooks/query-keys";
-import {
-  getRelation,
-  getRelationBattlefield,
-  listRelationOwnerCandidates,
-  listRelations,
-} from "../api";
+import { getRelation, listRelationOwnerCandidates, listRelations } from "../api";
 import { RELATION_KEYS } from "../hooks/query-keys";
 import type { RelationQueryRequest } from "../schemas";
 
@@ -41,20 +36,6 @@ export async function prefetchRelation(
   } catch (error) {
     // A missing relation is answered by the client with its not-found state.
     console.error("[relation-page] detail prefetch failed — client will refetch:", error);
-  }
-}
-
-export async function prefetchRelationBattlefield(
-  queryClient: QueryClient,
-  organizationId: string
-): Promise<void> {
-  try {
-    queryClient.setQueryData(
-      RELATION_KEYS.battlefield(organizationId),
-      await getRelationBattlefield()
-    );
-  } catch (error) {
-    console.error("[battlefield-page] battlefield prefetch failed — client will refetch:", error);
   }
 }
 

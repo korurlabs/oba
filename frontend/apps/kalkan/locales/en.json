@@ -4,7 +4,6 @@
   },
   "sidebar": {
     "language": "Language",
-    "overview": "Overview",
     "recent": "Recent",
     "trash": "Trash",
     "expand": "Show the pages of {name}",
@@ -14,7 +13,10 @@
     "newChildNameMax": "The name can be at most 200 characters.",
     "spacesLoading": "Loading the spaces",
     "spacesLoadError": "The spaces could not be loaded.",
-    "spacesEmpty": "No space to show yet."
+    "spacesEmpty": "No space to show yet.",
+    "spaces": "Spaces",
+    "addSpace": "Add a space",
+    "newSpaceName": "Name of the new space"
   },
   "errors": {
     "somethingWentWrong": "Something went wrong",
@@ -87,20 +89,6 @@
       "notDeleted": "This page is not in the trash.",
       "validation": "Some fields are not valid. Check them and try again."
     }
-  },
-  "overview": {
-    "title": "Overview",
-    "subtitle": "The spaces of your compliance wiki and what changed last.",
-    "loading": "Loading the spaces",
-    "loadError": "The spaces could not be loaded",
-    "sectionsLabel": "Spaces",
-    "pageCount": "{count, plural, =0 {No pages yet} one {# page} other {# pages}}",
-    "empty": "No space to show yet.",
-    "emptyHint": "Spaces you have access to show here.",
-    "recentTitle": "Recent changes",
-    "recentLoading": "Loading the recent changes",
-    "recentLoadError": "The recent changes could not be loaded",
-    "recentEmpty": "No page has been changed yet."
   },
   "recent": {
     "title": "Recent changes",

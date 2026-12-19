@@ -7,13 +7,19 @@ const withNextIntl = createNextIntlPlugin("./lib/i18n/request.ts");
 const nextConfig = createNextConfig({
   async redirects() {
     return [
-      // The lead page moved to `/battlefield`; bookmarks and shared links to the
-      // old path still land. URLs carry no locale (localePrefix "never"); a typed
-      // or linked prefix keeps its locale, so the proxy still applies it to the
-      // new path. The locales match `SUPPORTED_LOCALES` in
-      // lib/i18n/supported-locales.ts.
-      { source: "/board", destination: "/battlefield", permanent: true },
-      { source: "/:locale(en|nl|tr)/board", destination: "/:locale/battlefield", permanent: true },
+      // The Battlefield and the older `/board` lead page were removed; bookmarks
+      // and shared links to them land on the relations list. URLs carry no locale
+      // (localePrefix "never"); a typed or linked prefix keeps its locale, so the
+      // proxy still applies it to the new path. The locales match
+      // `SUPPORTED_LOCALES` in lib/i18n/supported-locales.ts.
+      { source: "/board", destination: "/relations", permanent: true },
+      { source: "/battlefield", destination: "/relations", permanent: true },
+      { source: "/:locale(en|nl|tr)/board", destination: "/:locale/relations", permanent: true },
+      {
+        source: "/:locale(en|nl|tr)/battlefield",
+        destination: "/:locale/relations",
+        permanent: true,
+      },
     ];
   },
 });
