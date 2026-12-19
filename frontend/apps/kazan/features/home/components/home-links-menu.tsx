@@ -13,7 +13,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+} from "@oba/ui/sky/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { KORUR_APPS } from "@/constants/korur-apps";
 import { useHomeSummary } from "../hooks/use-home-summary";

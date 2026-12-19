@@ -14,7 +14,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+} from '@oba/ui/sky/dropdown-menu';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
   AlertDialog,
@@ -176,10 +176,7 @@ export function TicketActionsMenu({
           {onDelete && (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onClick={() => setShowDeleteConfirm(true)}
-                className="text-destructive focus:bg-destructive focus:text-destructive-foreground"
-              >
+              <DropdownMenuItem onClick={() => setShowDeleteConfirm(true)} variant="destructive">
                 <Trash2 size={14} className="mr-2" />
                 {t('actions.delete')}
               </DropdownMenuItem>

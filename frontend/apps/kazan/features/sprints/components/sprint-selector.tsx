@@ -19,7 +19,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+} from "@oba/ui/sky/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { ChevronDown, Check, Plus, CheckCircle, Clock, Pencil, Trash2 } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";

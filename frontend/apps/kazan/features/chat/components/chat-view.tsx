@@ -28,7 +28,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+} from "@oba/ui/sky/dropdown-menu";
 import { EmptyState } from "@oba/ui/sky/page-states";
 import { PullRequestChannelFilterPanel } from "@/features/pull-requests/components/pull-request-channel-filter-panel";
 import { PULL_REQUEST_SHARE_CREATE_PATH } from "@/features/pull-requests/components/pull-request-share-paths";
@@ -886,7 +886,7 @@ function ChannelMenu({
             </DropdownMenuItem>
           )}
           {canManage && channel && (
-            <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeleteOpen(true)}>
+            <DropdownMenuItem variant="destructive" onClick={() => setDeleteOpen(true)}>
               <Trash2 className="h-3.5 w-3.5" />
               {t("deleteChannel")}
             </DropdownMenuItem>

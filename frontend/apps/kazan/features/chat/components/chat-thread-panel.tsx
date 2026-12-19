@@ -39,7 +39,7 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+} from "@oba/ui/sky/dropdown-menu";
 import { EmptyState } from "@oba/ui/sky/page-states";
 import { Form, FormField } from "@/components/ui/form";
 import { TextField } from "@/components/ui/form-fields";
