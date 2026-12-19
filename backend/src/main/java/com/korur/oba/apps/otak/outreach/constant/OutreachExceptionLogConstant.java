@@ -59,4 +59,10 @@ public final class OutreachExceptionLogConstant {
      * Log message for a send or completion that lost the claim: the outreach was sent or recorded as done meanwhile.
      */
     public static final String OUTREACH_CLAIM_LOST = "Outreach claim refused, sent or done meanwhile: id={}, organizationId={}";
+
+    /**
+     * Log message for a test send refused because its recipient is no address of the organization; the
+     * address itself is never logged.
+     */
+    public static final String TEST_RECIPIENT_NOT_INTERNAL = "Outreach test send refused, recipient not internal: organizationId={}";
 }

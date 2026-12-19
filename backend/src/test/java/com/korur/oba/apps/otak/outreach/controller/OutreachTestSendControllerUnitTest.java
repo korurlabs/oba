@@ -24,11 +24,14 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.otak.outreach.constant.controller.OutreachTestSendControllerResponseConstant;
+import com.korur.oba.apps.otak.outreach.dto.request.OutreachTestSendRequest;
 import com.korur.oba.apps.otak.outreach.dto.response.OutreachTestSendResponse;
 import com.korur.oba.apps.otak.outreach.service.OutreachTestSendQueryService;
+import com.korur.oba.apps.otak.outreach.service.OutreachTestSendService;
 import com.korur.oba.dojo.dto.CustomResponse;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
+import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 @ExtendWith(MockitoExtension.class)
@@ -38,13 +41,17 @@ class OutreachTestSendControllerUnitTest {
     private final UUID outreachId = UUID.randomUUID();
 
     @Mock
+    private OutreachTestSendService outreachTestSendService;
+
+    @Mock
     private OutreachTestSendQueryService outreachTestSendQueryService;
 
     private OutreachTestSendController controller;
 
     @BeforeEach
     void setUp() {
-        controller = new OutreachTestSendController(outreachTestSendQueryService, new LoggingService());
+        controller = new OutreachTestSendController(outreachTestSendService, outreachTestSendQueryService,
+                new LoggingService());
     }
 
     @Test
@@ -55,6 +62,47 @@ class OutreachTestSendControllerUnitTest {
 
         // Assert
         assertThat(paths).containsExactly("/otak/outreaches/{outreachId}/test-sends");
+    }
+
+    @Nested
+    @DisplayName("Sending a test of an outreach")
+    class SendOutreachTest {
+
+        @Test
+        @DisplayName("Only admins and owners may send a test, because it goes out from a company mailbox")
+        void handler_requiresAdmin() throws NoSuchMethodException {
+            // Arrange
+            Method handler = OutreachTestSendController.class.getMethod("sendOutreachTest", UUID.class, User.class,
+                    UUID.class, OutreachTestSendRequest.class);
+
+            // Act
+            RequiredUserAccess access = handler.getAnnotation(RequiredUserAccess.class);
+
+            // Assert
+            assertThat(access).isNotNull();
+            assertThat(access.value()).isEqualTo(OrganizationMemberRole.ADMIN);
+        }
+
+        @Test
+        @DisplayName("The test is sent for the header's organization and the record answered with 201")
+        void validRequest_delegatesAndReturns201() {
+            // Arrange
+            User user = User.builder().build();
+            OutreachTestSendRequest request = new OutreachTestSendRequest(UUID.randomUUID(), "merthan@korur.example");
+            OutreachTestSendResponse testSend = OutreachTestSendResponse.builder().id(UUID.randomUUID())
+                    .outreachId(outreachId).build();
+            when(outreachTestSendService.send(organizationId, user, outreachId, request)).thenReturn(testSend);
+
+            // Act
+            ResponseEntity<CustomResponse<OutreachTestSendResponse>> response =
+                    controller.sendOutreachTest(organizationId, user, outreachId, request);
+
+            // Assert
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+            assertThat(response.getBody().message())
+                    .isEqualTo(OutreachTestSendControllerResponseConstant.RESPONSE_OUTREACH_TEST_SENT);
+            assertThat(response.getBody().data()).isSameAs(testSend);
+        }
     }
 
     @Nested

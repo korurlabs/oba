@@ -14,4 +14,8 @@ public final class OutreachTestSendServiceLogConstant {
     public static final String TEST_SENDS_LISTED = "Outreach test sends listed: outreachId={}, count={}";
     public static final String MAPPING_TEST_SENDS = "Mapping outreach test sends: count={}";
     public static final String TEST_SENDS_MAPPED = "Outreach test sends mapped: count={}";
+    public static final String SENDING_TEST = "Sending outreach test: outreachId={}, organizationId={}, mailSenderId={}";
+    public static final String OUTREACH_TEST_SENT = "Outreach test sent: outreachId={}, organizationId={}, mailSenderId={}, userId={}";
+    public static final String OUTREACH_TEST_SEND_FAILED = "Outreach test send failed at Microsoft Graph, nothing stored: outreachId={}, organizationId={}, mailSenderId={}";
+    public static final String OUTREACH_TEST_SEND_RECORD_FAILED = "Outreach test went out but its record was not stored: outreachId={}, organizationId={}, mailSenderId={}, sentTo={}";
 }

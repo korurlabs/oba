@@ -3,6 +3,8 @@ package com.korur.oba.apps.otak.outreach.integration;
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MvcResult;
 
 // 2. Third-party
@@ -14,15 +16,24 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.otak.support.AbstractOtakDocumentsIT;
+import com.korur.oba.connect.notification.client.MsGraphClient;
+import com.korur.oba.connect.notification.dto.Mail;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Proves, through the real security chain and the migrated schema, that every member reads the
+ * Proves, through the real security chain and the migrated schema, that an admin sends a test of a
+ * draft to an internal address and reads it back, that a member may not send one, that an outsider,
+ * a SENT outreach and a Graph failure store nothing, that every member reads the
  * test sends of an outreach newest first, that a guest reads none, that the test sends of an
  * outreach of another organization answer not found, that deleting a DRAFT outreach deletes
  * its test sends, and that test sends never show up as outreaches.
@@ -30,6 +41,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class OutreachTestSendIT extends AbstractOtakDocumentsIT {
 
     private static final String OUTREACH_NOT_FOUND_CODE = "OTK_NOT_005";
+
+    @MockitoBean
+    private MsGraphClient msGraphClient;
 
     private Tenant tenant;
     private Person member;
@@ -64,8 +78,109 @@ class OutreachTestSendIT extends AbstractOtakDocumentsIT {
         return id.toString();
     }
 
+    private String createMailSender() {
+        return jdbcTemplate.queryForObject("INSERT INTO otak.mail_senders (mail_address, added_by, organization_id, type) "
+                + "VALUES (?, ?::uuid, ?::uuid, 'PERSONAL') RETURNING id::text", String.class,
+                "sales" + uniqueSuffix() + "@" + tenant.domain(), admin.userId(), tenant.id());
+    }
+
+    private static String testSendBody(String mailSenderId, String recipient) {
+        return "{\"mailSenderId\":\"" + mailSenderId + "\",\"recipient\":\"" + recipient + "\"}";
+    }
+
+    private String outreachStatus(String outreach) {
+        return jdbcTemplate.queryForObject("SELECT status::text FROM otak.outreaches WHERE id = ?::uuid", String.class,
+                outreach);
+    }
+
     private long testSendsOf(String outreach) {
         return count("SELECT count(*) FROM otak.outreach_test_sends WHERE outreach_id = ?::uuid", outreach);
+    }
+
+    @Test
+    void admin_sendToOwnAddress_answers201AndTheListShowsTheSnapshot() throws Exception {
+        String senderId = createMailSender();
+
+        MvcResult sent = mockMvc.perform(in(tenant, post(testSendsPath(outreachId)), admin.jwt(),
+                        testSendBody(senderId, admin.email())))
+                .andExpect(status().isCreated()).andReturn();
+
+        ArgumentCaptor<Mail> mail = ArgumentCaptor.forClass(Mail.class);
+        verify(msGraphClient).sendEmail(mail.capture());
+        assertThat(mail.getValue().recipients()).containsExactly(admin.email());
+        assertThat(read(sent, "$.data.sentTo")).isEqualTo(admin.email());
+        assertThat(read(sent, "$.data.subject")).isEqualTo("Subject");
+        assertThat(read(sent, "$.data.body")).isEqualTo("Body");
+        assertThat(outreachStatus(outreachId)).isEqualTo("DRAFT");
+        MvcResult listed = mockMvc.perform(in(tenant, get(testSendsPath(outreachId)), member.jwt(), null))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(read(listed, "$.data[0].id")).isEqualTo(read(sent, "$.data.id"));
+    }
+
+    @Test
+    void member_send_answers403AndSendsNothing() throws Exception {
+        String senderId = createMailSender();
+
+        mockMvc.perform(in(tenant, post(testSendsPath(outreachId)), member.jwt(),
+                        testSendBody(senderId, member.email())))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(msGraphClient);
+        assertThat(testSendsOf(outreachId)).isZero();
+    }
+
+    @Test
+    void admin_sendToAnOutsider_answers422OtkVal020AndStoresNothing() throws Exception {
+        String senderId = createMailSender();
+
+        MvcResult result = mockMvc.perform(in(tenant, post(testSendsPath(outreachId)), admin.jwt(),
+                        testSendBody(senderId, "jan@fabrikam.example")))
+                .andExpect(status().isUnprocessableEntity()).andReturn();
+
+        assertThat(result.getResponse().getContentAsString()).contains("OTK_VAL_020");
+        verifyNoInteractions(msGraphClient);
+        assertThat(testSendsOf(outreachId)).isZero();
+    }
+
+    @Test
+    void admin_sendOfASentOutreach_answers409() throws Exception {
+        String senderId = createMailSender();
+        markSent(outreachId);
+
+        MvcResult result = mockMvc.perform(in(tenant, post(testSendsPath(outreachId)), admin.jwt(),
+                        testSendBody(senderId, admin.email())))
+                .andExpect(status().isConflict()).andReturn();
+
+        assertThat(result.getResponse().getContentAsString()).contains("OTK_STA_011");
+        verifyNoInteractions(msGraphClient);
+    }
+
+    @Test
+    void admin_sendThatGraphFails_answers502AndStoresNothing() throws Exception {
+        String senderId = createMailSender();
+        doThrow(new IllegalStateException("graph down")).when(msGraphClient).sendEmail(any(Mail.class));
+
+        MvcResult result = mockMvc.perform(in(tenant, post(testSendsPath(outreachId)), admin.jwt(),
+                        testSendBody(senderId, admin.email())))
+                .andExpect(status().isBadGateway()).andReturn();
+
+        assertThat(result.getResponse().getContentAsString()).contains("NTF_UPS_001");
+        assertThat(testSendsOf(outreachId)).isZero();
+        assertThat(outreachStatus(outreachId)).isEqualTo("DRAFT");
+    }
+
+    @Test
+    void sendWithHeaderOfAnotherOrganization_answers404AndSendsNothing() throws Exception {
+        String senderId = createMailSender();
+        Tenant other = newTenant();
+        Person otherAdmin = signInAs(other, OrganizationMemberRole.ADMIN, "otakother");
+
+        MvcResult result = mockMvc.perform(in(other, post(testSendsPath(outreachId)), otherAdmin.jwt(),
+                        testSendBody(senderId, otherAdmin.email())))
+                .andExpect(status().isNotFound()).andReturn();
+
+        assertThat(result.getResponse().getContentAsString()).contains(OUTREACH_NOT_FOUND_CODE);
+        verifyNoInteractions(msGraphClient);
     }
 
     @Test
