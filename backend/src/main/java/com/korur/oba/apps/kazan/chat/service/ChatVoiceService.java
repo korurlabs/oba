@@ -5,17 +5,20 @@ package com.korur.oba.apps.kazan.chat.service;
 // 2. Third-party
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.chat.dto.response.ChatVoiceTokenResponse;
+import com.korur.oba.connect.livekit.dto.LiveKitWebhookEvent;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * Voice channels: joining a channel's room on the LiveKit media server.
+ * Voice channels: joining a channel's room on the LiveKit media server, and keeping the copy of who is
+ * connected that LiveKit's webhooks report.
  *
  * Every reader of a voice channel may join it. Media never passes through Oba; Oba only signs the token that
- * lets a browser into the channel's room.
+ * lets a browser into the channel's room. LiveKit is the source of truth for who is connected.
  */
 public interface ChatVoiceService {
 
@@ -36,4 +39,39 @@ public interface ChatVoiceService {
      *         UPS_VOICE_UNAVAILABLE (KAZ_UPS_003) while LiveKit is not configured
      */
     ChatVoiceTokenResponse issueToken(User user, UUID organizationId, UUID channelId);
+
+    /**
+     * Applies one verified LiveKit webhook: a join or leave changes the channel's participants, a finished room
+     * has none left. Every other event, and every room that is not a voice channel's, changes nothing.
+     *
+     * @param event the webhook's event
+     */
+    void receiveWebhook(LiveKitWebhookEvent event);
+
+    /**
+     * Records that a user joined a voice channel's room, replacing an earlier session of theirs. A user who can
+     * no longer read the channel, or an identity that is no user, is disconnected from the room and not recorded.
+     *
+     * @param roomName       the room, named after its channel
+     * @param participantSid LiveKit's session id of the join
+     * @param identity       the identity the token named, the user's id
+     * @param joinedAt       when LiveKit saw the join
+     */
+    void recordJoined(String roomName, String participantSid, String identity, Instant joinedAt);
+
+    /**
+     * Records that a session left a voice channel's room. Only the row of that very session is removed, so a late
+     * leave of an old tab never removes the user's newer session.
+     *
+     * @param roomName       the room, named after its channel
+     * @param participantSid LiveKit's session id that ended
+     */
+    void recordLeft(String roomName, String participantSid);
+
+    /**
+     * Removes every participant of a voice channel whose room has ended.
+     *
+     * @param roomName the room, named after its channel
+     */
+    void clearRoom(String roomName);
 }

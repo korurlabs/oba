@@ -8,6 +8,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -15,6 +17,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 2. Third-party
@@ -26,6 +30,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -35,9 +40,13 @@ import com.korur.oba.apps.kazan.chat.enums.ChatChannelPurpose;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelType;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelVisibility;
 import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
+import com.korur.oba.apps.kazan.chat.repository.ChatChannelRepository;
+import com.korur.oba.apps.kazan.chat.repository.ChatVoiceParticipantRepository;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.chat.validator.ChatValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.connect.livekit.client.LiveKitRoomClient;
+import com.korur.oba.connect.livekit.dto.LiveKitWebhookEvent;
 import com.korur.oba.connect.livekit.helper.LiveKitTokenHelper;
 import com.korur.oba.connect.livekit.properties.LiveKitProperties;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -56,6 +65,12 @@ class ChatVoiceServiceImplUnitTest {
     private ChatChannelQueryService chatChannelQueryService;
     @Mock
     private ChatValidator chatValidator;
+    @Mock
+    private LiveKitRoomClient liveKitRoomClient;
+    @Mock
+    private ChatChannelRepository chatChannelRepository;
+    @Mock
+    private ChatVoiceParticipantRepository chatVoiceParticipantRepository;
 
     private final LiveKitProperties properties = new LiveKitProperties();
     private final UUID organizationId = UUID.randomUUID();
@@ -71,8 +86,10 @@ class ChatVoiceServiceImplUnitTest {
         LoggingService loggingService = mock(LoggingService.class);
         LiveKitTokenHelper tokenHelper = new LiveKitTokenHelper(properties, Clock.fixed(NOW, ZoneOffset.UTC),
                 loggingService);
+        TransactionTemplate transactionTemplate = new TransactionTemplate(mock(PlatformTransactionManager.class));
         service = new ChatVoiceServiceImpl(chatChannelQueryService, chatValidator, tokenHelper, properties,
-                loggingService);
+                liveKitRoomClient, chatChannelRepository, chatVoiceParticipantRepository, transactionTemplate,
+                Clock.fixed(NOW, ZoneOffset.UTC), loggingService);
     }
 
     private ChatChannel voiceChannel() {
@@ -173,6 +190,237 @@ class ChatVoiceServiceImplUnitTest {
             assertThatThrownBy(() -> service.issueToken(user, organizationId, channel.getId()))
                     .isInstanceOf(ServiceUnavailableException.class)
                     .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.UPS_VOICE_UNAVAILABLE.getCode());
+        }
+    }
+
+    private String roomOf(ChatChannel channel) {
+        return "kazan-voice-" + channel.getId();
+    }
+
+    @Nested
+    @DisplayName("Recording that someone joined a voice channel")
+    class RecordJoined {
+
+        @Test
+        @DisplayName("A reader of the channel is recorded with the session and join time LiveKit reported")
+        void reader_isRecorded() {
+            // Arrange: a voice channel the user can read.
+            ChatChannel channel = voiceChannel();
+            when(chatChannelRepository.findById(channel.getId())).thenReturn(Optional.of(channel));
+            when(chatChannelQueryService.canRead(organizationId, user.getId(), channel.getId())).thenReturn(true);
+
+            // Act: LiveKit reports the join.
+            service.recordJoined(roomOf(channel), "PA_1", user.getId().toString(), NOW);
+
+            // Assert: the user is the channel's participant with this session, and stays connected.
+            verify(chatVoiceParticipantRepository).upsertParticipant(channel.getId(), organizationId, user.getId(),
+                    "PA_1", NOW);
+            verifyNoInteractions(liveKitRoomClient);
+        }
+
+        @Test
+        @DisplayName("Someone who can no longer read the channel is disconnected and not recorded")
+        void nonReader_isRemovedFromTheRoom() {
+            // Arrange: a voice channel the user cannot read, as after being taken off its list.
+            ChatChannel channel = voiceChannel();
+            when(chatChannelRepository.findById(channel.getId())).thenReturn(Optional.of(channel));
+            when(chatChannelQueryService.canRead(organizationId, user.getId(), channel.getId())).thenReturn(false);
+
+            // Act: LiveKit reports the join.
+            service.recordJoined(roomOf(channel), "PA_1", user.getId().toString(), NOW);
+
+            // Assert: LiveKit disconnects them and nothing is stored.
+            verify(liveKitRoomClient).removeParticipant(roomOf(channel), user.getId().toString());
+            verifyNoInteractions(chatVoiceParticipantRepository);
+        }
+
+        @Test
+        @DisplayName("An identity that is no user is disconnected without asking who can read the channel")
+        void identityNotAUser_isRemovedFromTheRoom() {
+            // Arrange: a voice channel.
+            ChatChannel channel = voiceChannel();
+            when(chatChannelRepository.findById(channel.getId())).thenReturn(Optional.of(channel));
+
+            // Act: LiveKit reports a join under an identity that is no user id.
+            service.recordJoined(roomOf(channel), "PA_1", "intruder", NOW);
+
+            // Assert: LiveKit disconnects it and nothing is stored.
+            verify(liveKitRoomClient).removeParticipant(roomOf(channel), "intruder");
+            verifyNoInteractions(chatVoiceParticipantRepository);
+        }
+
+        @Test
+        @DisplayName("A room that is no voice channel's is not tracked and nobody is disconnected")
+        void foreignRoom_isIgnored() {
+            // Act: LiveKit reports a join in a room Kazan did not name.
+            service.recordJoined("other-room", "PA_1", user.getId().toString(), NOW);
+
+            // Assert: nothing is looked up, stored or removed.
+            verifyNoInteractions(chatChannelRepository, chatVoiceParticipantRepository, liveKitRoomClient);
+        }
+
+        @Test
+        @DisplayName("The room of a text channel or of a deleted channel is not tracked")
+        void notAVoiceChannel_isIgnored() {
+            // Arrange: the room names a text channel.
+            ChatChannel channel = voiceChannel();
+            channel.setType(ChatChannelType.TEXT);
+            when(chatChannelRepository.findById(channel.getId())).thenReturn(Optional.of(channel));
+
+            // Act: LiveKit reports the join.
+            service.recordJoined(roomOf(channel), "PA_1", user.getId().toString(), NOW);
+
+            // Assert: nothing is stored or removed.
+            verifyNoInteractions(chatVoiceParticipantRepository, liveKitRoomClient);
+        }
+    }
+
+    @Nested
+    @DisplayName("Recording that a session left a voice channel")
+    class RecordLeft {
+
+        @Test
+        @DisplayName("Only the row of the session that left is removed, so a newer session of the user stays")
+        void session_isRemovedBySid() {
+            // Arrange: a voice channel's room.
+            ChatChannel channel = voiceChannel();
+
+            // Act: LiveKit reports the leave of one session.
+            service.recordLeft(roomOf(channel), "PA_old");
+
+            // Assert: the delete names the channel and that session only.
+            verify(chatVoiceParticipantRepository).deleteByChannelIdAndParticipantSid(channel.getId(), "PA_old");
+        }
+
+        @Test
+        @DisplayName("A room that is no voice channel's removes nothing")
+        void foreignRoom_removesNothing() {
+            // Act: LiveKit reports a leave in a room Kazan did not name.
+            service.recordLeft("kazan-voice-not-a-uuid", "PA_1");
+
+            // Assert: nothing is removed.
+            verifyNoInteractions(chatVoiceParticipantRepository);
+        }
+    }
+
+    @Nested
+    @DisplayName("Clearing a finished voice channel room")
+    class ClearRoom {
+
+        @Test
+        @DisplayName("Every participant of the channel is removed")
+        void finishedRoom_removesEveryone() {
+            // Arrange: a voice channel's room.
+            ChatChannel channel = voiceChannel();
+
+            // Act: LiveKit reports the room finished.
+            service.clearRoom(roomOf(channel));
+
+            // Assert: the channel's rows are removed.
+            verify(chatVoiceParticipantRepository).deleteAllByChannelId(channel.getId());
+        }
+    }
+
+    @Nested
+    @DisplayName("Applying a LiveKit webhook")
+    class ReceiveWebhook {
+
+        @Test
+        @DisplayName("A join is recorded at the time LiveKit reports in seconds")
+        void participantJoined_isRecordedWithItsJoinTime() {
+            // Arrange: a voice channel the user can read.
+            ChatChannel channel = voiceChannel();
+            when(chatChannelRepository.findById(channel.getId())).thenReturn(Optional.of(channel));
+            when(chatChannelQueryService.canRead(organizationId, user.getId(), channel.getId())).thenReturn(true);
+            LiveKitWebhookEvent event = new LiveKitWebhookEvent("EV_1", "participant_joined",
+                    new LiveKitWebhookEvent.Room(roomOf(channel)),
+                    new LiveKitWebhookEvent.Participant("PA_1", user.getId().toString(), 1_766_138_400L));
+
+            // Act: apply the webhook.
+            service.receiveWebhook(event);
+
+            // Assert: the join is stored at the reported second.
+            verify(chatVoiceParticipantRepository).upsertParticipant(channel.getId(), organizationId, user.getId(),
+                    "PA_1", Instant.ofEpochSecond(1_766_138_400L));
+        }
+
+        @Test
+        @DisplayName("A join without a join time is recorded as happening now")
+        void participantJoinedWithoutTime_isRecordedNow() {
+            // Arrange: a voice channel the user can read.
+            ChatChannel channel = voiceChannel();
+            when(chatChannelRepository.findById(channel.getId())).thenReturn(Optional.of(channel));
+            when(chatChannelQueryService.canRead(organizationId, user.getId(), channel.getId())).thenReturn(true);
+            LiveKitWebhookEvent event = new LiveKitWebhookEvent("EV_1", "participant_joined",
+                    new LiveKitWebhookEvent.Room(roomOf(channel)),
+                    new LiveKitWebhookEvent.Participant("PA_1", user.getId().toString(), null));
+
+            // Act: apply the webhook.
+            service.receiveWebhook(event);
+
+            // Assert: the join is stored now.
+            verify(chatVoiceParticipantRepository).upsertParticipant(channel.getId(), organizationId, user.getId(),
+                    "PA_1", NOW);
+        }
+
+        @Test
+        @DisplayName("A dropped connection is recorded as a leave of its session")
+        void connectionAborted_isALeave() {
+            // Arrange: a dropped connection in a voice channel's room.
+            ChatChannel channel = voiceChannel();
+            LiveKitWebhookEvent event = new LiveKitWebhookEvent("EV_2", "participant_connection_aborted",
+                    new LiveKitWebhookEvent.Room(roomOf(channel)),
+                    new LiveKitWebhookEvent.Participant("PA_1", user.getId().toString(), null));
+
+            // Act: apply the webhook.
+            service.receiveWebhook(event);
+
+            // Assert: the session's row is removed.
+            verify(chatVoiceParticipantRepository).deleteByChannelIdAndParticipantSid(channel.getId(), "PA_1");
+        }
+
+        @Test
+        @DisplayName("A finished room clears the channel")
+        void roomFinished_clearsTheChannel() {
+            // Arrange: a finished voice channel room, which names no participant.
+            ChatChannel channel = voiceChannel();
+            LiveKitWebhookEvent event = new LiveKitWebhookEvent("EV_3", "room_finished",
+                    new LiveKitWebhookEvent.Room(roomOf(channel)), null);
+
+            // Act: apply the webhook.
+            service.receiveWebhook(event);
+
+            // Assert: the channel's rows are removed.
+            verify(chatVoiceParticipantRepository).deleteAllByChannelId(channel.getId());
+        }
+
+        @Test
+        @DisplayName("Any other event changes nothing")
+        void otherEvent_changesNothing() {
+            // Arrange: a track event in a voice channel's room.
+            ChatChannel channel = voiceChannel();
+            LiveKitWebhookEvent event = new LiveKitWebhookEvent("EV_4", "track_published",
+                    new LiveKitWebhookEvent.Room(roomOf(channel)),
+                    new LiveKitWebhookEvent.Participant("PA_1", user.getId().toString(), null));
+
+            // Act: apply the webhook.
+            service.receiveWebhook(event);
+
+            // Assert: nothing is looked up, stored or removed.
+            verifyNoInteractions(chatChannelRepository, chatVoiceParticipantRepository, liveKitRoomClient);
+        }
+
+        @Test
+        @DisplayName("An event without a room changes nothing")
+        void eventWithoutRoom_changesNothing() {
+            // Arrange: an event that names no room.
+            LiveKitWebhookEvent event = new LiveKitWebhookEvent("EV_5", "participant_joined", null, null);
+
+            // Act: apply the webhook.
+            service.receiveWebhook(event);
+
+            // Assert: nothing is looked up, stored or removed.
+            verifyNoInteractions(chatChannelRepository, chatVoiceParticipantRepository, liveKitRoomClient);
         }
     }
 }

@@ -15,6 +15,7 @@ import java.util.List;
 import com.korur.oba.connect.livekit.constant.LiveKitConstant;
 import com.korur.oba.connect.livekit.dto.LiveKitParticipant;
 import com.korur.oba.connect.livekit.dto.api.LiveKitApiListParticipantsResponse;
+import com.korur.oba.connect.livekit.dto.api.LiveKitApiRoomParticipantRequest;
 import com.korur.oba.connect.livekit.dto.api.LiveKitApiRoomRequest;
 import com.korur.oba.connect.livekit.exception.ExceptionDomainLiveKitError;
 import com.korur.oba.connect.livekit.helper.LiveKitTokenHelper;
@@ -28,7 +29,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import static com.korur.oba.connect.livekit.constant.client.LiveKitRoomClientLogConstant.*;
 
 /**
- * Calls LiveKit's RoomService inside the cluster: lists a room's participants.
+ * Calls LiveKit's RoomService inside the cluster: lists a room's participants and disconnects one.
  * It knows nothing of channels or organizations.
  *
  * Each call carries its own short-lived token limited to the one room. A room LiveKit does not know is no
@@ -78,6 +79,20 @@ public class LiveKitRoomClient {
         return participants;
     }
 
+    /**
+     * Disconnects a participant from a room. One who already left, or a room that is gone, is no failure.
+     *
+     * @param room     the room's name
+     * @param identity the identity the participant's token named
+     */
+    public void removeParticipant(String room, String identity) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, REMOVING_PARTICIPANT, identity, room);
+        // Ask LiveKit to disconnect them; a participant it does not know is gone already.
+        callRoomService(LiveKitConstant.METHOD_REMOVE_PARTICIPANT, room,
+                new LiveKitApiRoomParticipantRequest(room, identity), Void.class);
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, PARTICIPANT_REMOVED, identity, room);
+    }
+
     private <T> T callRoomService(String method, String room, Object request, Class<T> responseType) {
         // Without the integration there is no address or key to call with.
         if (!properties.isConfigured()) {
@@ -94,7 +109,7 @@ public class LiveKitRoomClient {
                     .retrieve()
                     .body(responseType);
         } catch (RestClientResponseException exception) {
-            // LiveKit answers 404 for a room it does not know: it has no participants.
+            // LiveKit answers 404 for a room or participant it does not know: nobody to list or remove.
             if (exception.getStatusCode().value() == HttpStatus.NOT_FOUND.value()) {
                 loggingService.info(LOG_PREFIX, LogLayer.CLIENT, NOT_FOUND, method, room);
                 return null;

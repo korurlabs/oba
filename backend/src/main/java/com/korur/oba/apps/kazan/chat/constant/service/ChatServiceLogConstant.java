@@ -66,4 +66,15 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_DIRECT_CONVERSATIONS_LISTED = "Chat direct conversations listed: userId={}, organizationId={}, count={}";
     public static final String CHAT_VOICE_TOKEN_ISSUING = "Chat voice token requested: channelId={}";
     public static final String CHAT_VOICE_TOKEN_ISSUED = "Chat voice token issued: channelId={}, userId={}, expiresAt={}";
+    public static final String CHAT_VOICE_EVENT_RECEIVING = "Chat voice event received: eventId={}, event={}";
+    public static final String CHAT_VOICE_EVENT_IGNORED = "Chat voice event ignored: eventId={}, event={}";
+    public static final String CHAT_VOICE_EVENT_APPLIED = "Chat voice event applied: eventId={}, event={}";
+    public static final String CHAT_VOICE_JOIN_RECORDING = "Chat voice join reported: room={}, participantSid={}";
+    public static final String CHAT_VOICE_JOIN_RECORDED = "Chat voice join recorded: channelId={}, userId={}, participantSid={}";
+    public static final String CHAT_VOICE_JOIN_IGNORED = "Chat voice join ignored: room {} is no live voice channel";
+    public static final String CHAT_VOICE_JOIN_REFUSED = "Chat voice participant removed: identity {} cannot read channel {}";
+    public static final String CHAT_VOICE_LEAVE_RECORDING = "Chat voice leave reported: room={}, participantSid={}";
+    public static final String CHAT_VOICE_LEAVE_RECORDED = "Chat voice leave recorded: room={}, participantSid={}, removed={}";
+    public static final String CHAT_VOICE_ROOM_CLEARING = "Chat voice room finished: room={}";
+    public static final String CHAT_VOICE_ROOM_CLEARED = "Chat voice room cleared: room={}, removed={}";
 }
