@@ -36,6 +36,26 @@ public final class DocumentServiceLogConstant {
     public static final String EDITOR_CONFIG_BUILT = "Document editor config built: id={}, documentType={}";
     public static final String READING_EDITOR_FILE = "Reading document file for the editor: id={}, organizationId={}";
     public static final String EDITOR_FILE_READ = "Document file read for the editor: id={}, bytes={}";
+    public static final String FINDING_DOCUMENT_KEY = "Finding document key: id={}";
+    public static final String DOCUMENT_KEY_FOUND = "Document key found: id={}, key={}";
+    public static final String SAVING_EDITED_FILE =
+            "Saving edited document file: id={}, organizationId={}, status={}";
+    public static final String EDITED_FILE_SAVE_ANSWERED = "Edited document file save answered: id={}, outcome={}";
+    public static final String EDITOR_STILL_EDITING = "Document still being edited, nothing to save: id={}";
+    public static final String EDITOR_CLOSED_UNCHANGED = "Document editor closed without changes: id={}";
+    public static final String EDITOR_REPORTED_SAVE_ERROR =
+            "Document editor reported a save error, edits not stored: id={}, status={}";
+    public static final String EDITOR_STATUS_UNKNOWN =
+            "Document editor sent an unknown status, nothing saved: id={}, status={}";
+    public static final String EDITED_FILE_SAVED =
+            "Edited document file saved: id={}, organizationId={}, bytes={}, editorId={}";
+    public static final String EDITED_FILE_DOCUMENT_GONE =
+            "Edited document file dropped, document no longer exists: id={}, organizationId={}";
+    public static final String EDITED_FILE_SAVE_REFUSED = "Edited document file not saved: id={}, errorCode={}";
+    public static final String EDITED_FILE_SAVE_FAILED = "Edited document file not saved: id={}";
+    public static final String EDITED_FILE_SAVE_FAILED_CLEANUP =
+            "Edited document file row write failed, removing new blob: id={}, url={}";
+    public static final String EDITED_FILE_TEMP_NOT_DELETED = "Temporary edited file not deleted: id={}";
     public static final String READING_DOCUMENT = "Reading document: id={}, organizationId={}";
     public static final String VERIFYING_LIBRARY_ACCESS = "Verifying library access: organizationId={}, action={}";
     public static final String LIBRARY_ACCESS_VERIFIED = "Library access verified: organizationId={}, action={}";

@@ -14,4 +14,8 @@ public final class DocumentEditorControllerLogConstant {
             "Received request of the editor to download a document file: documentId={}, organizationId={}";
     public static final String EDITOR_FILE_COMPLETED =
             "Editor download of a document file completed: documentId={}, bytes={}";
+    public static final String EDITOR_CALLBACK_REQUEST =
+            "Received save callback of the editor: documentId={}, organizationId={}, status={}";
+    public static final String EDITOR_CALLBACK_COMPLETED =
+            "Editor save callback answered: documentId={}, outcome={}";
 }

@@ -9,6 +9,7 @@ import org.springframework.web.multipart.MultipartFile;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -263,6 +264,63 @@ public class DocumentValidator {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DocumentExceptionLogConstant.DOCUMENT_NOT_EDITABLE,
                     document.getId(), document.getKind(), fileType, document.getFileSize(), maxFileBytes);
             throw new ValidationException(ExceptionDomainDocumentError.VAL_DOCUMENT_NOT_EDITABLE);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Ensures an edited file belongs to the stored file's version: the callback's key equals the document's
+     * current key (DOC_STA_006).
+     *
+     * Bigger picture:
+     * Every saved file gets a new key, so a callback of an older session must not overwrite a newer file.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param documentId  the document, for the log line
+     * @param currentKey  the key of the stored file
+     * @param callbackKey the key the editing session was opened with
+     * @throws ConflictException {@link ExceptionDomainDocumentError#STA_DOCUMENT_EDITED_FILE_STALE}
+     */
+    public void ensureCurrentFileVersion(UUID documentId, String currentKey, String callbackKey) {
+        if (callbackKey == null || !callbackKey.equals(currentKey)) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DocumentExceptionLogConstant.EDITED_FILE_STALE,
+                    documentId, callbackKey, currentKey);
+            throw new ConflictException(ExceptionDomainDocumentError.STA_DOCUMENT_EDITED_FILE_STALE);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Ensures a save callback names the member who edited last, and returns that member's id (DOC_VAL_009).
+     *
+     * Bigger picture:
+     * The editor lists the editors with the last one first; the config gave it member ids, so anything else
+     * is not a member of Oba and the save is not recorded under it. The value itself is not logged.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param documentId the document, for the log line
+     * @param users      the editors the callback names
+     * @return the id of the last editor
+     * @throws ValidationException {@link ExceptionDomainDocumentError#VAL_DOCUMENT_EDITOR_UNKNOWN}
+     */
+    public UUID ensureLastEditorKnown(UUID documentId, List<String> users) {
+        if (users == null || users.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DocumentExceptionLogConstant.EDITOR_USER_MISSING,
+                    documentId);
+            throw new ValidationException(ExceptionDomainDocumentError.VAL_DOCUMENT_EDITOR_UNKNOWN);
+        }
+        try {
+            return UUID.fromString(users.get(0));
+        } catch (IllegalArgumentException e) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DocumentExceptionLogConstant.EDITOR_USER_NOT_MEMBER_ID,
+                    documentId);
+            throw new ValidationException(ExceptionDomainDocumentError.VAL_DOCUMENT_EDITOR_UNKNOWN);
         }
     }
 }

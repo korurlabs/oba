@@ -9,10 +9,12 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
@@ -144,6 +146,64 @@ class DocumentValidatorEditorUnitTest {
                     .isInstanceOf(ValidationException.class)
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainDocumentError.VAL_DOCUMENT_NOT_EDITABLE.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("Ensure an edited file belongs to the stored version")
+    class EnsureCurrentFileVersion {
+
+        @Test
+        @DisplayName("The key of the stored file passes")
+        void sameKey_passes() {
+            // Act and assert
+            assertThatCode(() -> validator.ensureCurrentFileVersion(UUID.randomUUID(), "k1", "k1"))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("Another key, or none, is an older version and is refused")
+        void otherOrMissingKey_throwsConflict() {
+            // Act and assert
+            assertThatThrownBy(() -> validator.ensureCurrentFileVersion(UUID.randomUUID(), "k2", "k1"))
+                    .isInstanceOf(ConflictException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainDocumentError.STA_DOCUMENT_EDITED_FILE_STALE.getCode());
+            assertThatThrownBy(() -> validator.ensureCurrentFileVersion(UUID.randomUUID(), "", null))
+                    .isInstanceOf(ConflictException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Ensure the last editor is a member")
+    class EnsureLastEditorKnown {
+
+        @Test
+        @DisplayName("The first listed editor is the last editor")
+        void memberIds_returnsTheFirst() {
+            // Arrange
+            UUID lastEditor = UUID.randomUUID();
+
+            // Act
+            UUID found = validator.ensureLastEditorKnown(UUID.randomUUID(),
+                    List.of(lastEditor.toString(), UUID.randomUUID().toString()));
+
+            // Assert
+            assertThat(found).isEqualTo(lastEditor);
+        }
+
+        @Test
+        @DisplayName("No editor, or one that is not a member id, is refused")
+        void missingOrForeignEditor_throwsValidation() {
+            // Act and assert
+            assertThatThrownBy(() -> validator.ensureLastEditorKnown(UUID.randomUUID(), List.of()))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainDocumentError.VAL_DOCUMENT_EDITOR_UNKNOWN.getCode());
+            assertThatThrownBy(() -> validator.ensureLastEditorKnown(UUID.randomUUID(), null))
+                    .isInstanceOf(ValidationException.class);
+            assertThatThrownBy(() -> validator.ensureLastEditorKnown(UUID.randomUUID(), List.of("uid-1")))
+                    .isInstanceOf(ValidationException.class);
         }
     }
 }
