@@ -180,6 +180,14 @@
     "tickets": "biletler",
     "create": "Bilet Oluştur",
     "edit": "Bileti Düzenle",
+    "kind": {
+      "drill": {
+        "create": "Tatbikat Oluştur"
+      },
+      "incident": {
+        "create": "Olay Oluştur"
+      }
+    },
     "noTickets": "Bilet yok",
     "titleLabel": "Başlık",
     "titlePlaceholder": "Bilet başlığını girin...",
@@ -979,10 +987,14 @@
     "tickets": {
       "messages": {
         "created": "Bilet başarıyla oluşturuldu",
+        "drillCreated": "Tatbikat oluşturuldu",
+        "incidentCreated": "Olay oluşturuldu",
         "createdImagesFailed": "Bilet oluşturuldu, ancak yapıştırılan görseller yüklenemedi",
         "createdAttachmentsFailed": "Bilet oluşturuldu, ancak ekler yüklenemedi",
         "createdImagesAndAttachmentsFailed": "Bilet oluşturuldu, ancak yapıştırılan görseller ve ekler yüklenemedi",
         "updated": "Bilet başarıyla güncellendi",
+        "drillUpdated": "Tatbikat kaydedildi",
+        "incidentUpdated": "Olay kaydedildi",
         "deleted": "Bilet başarıyla silindi",
         "moved": "Bilet başarıyla taşındı",
         "bulkMoved": "Biletler başarıyla taşındı",

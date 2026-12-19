@@ -12,7 +12,7 @@
  * server for its metadata.
  */
 
-import { TicketType, TicketTypeSchema } from "../schemas";
+import { MissionRank, TicketType, TicketTypeSchema, type TicketDetailResponse } from "../schemas";
 
 export const TICKET_KINDS = ["drill", "incident"] as const;
 
@@ -107,4 +107,51 @@ export function ticketKindShowsField(
   if (profile.create.includes(field)) return true;
   if (mode === "create") return false;
   return holdsValue || profile.editAdds.includes(field);
+}
+
+/**
+ * Whether an existing ticket holds a value of its own for `field`, one a new
+ * ticket does not start with. A field the ticket's kind leaves out is still
+ * shown for such a value, so it can be seen and cleared.
+ */
+export function ticketHoldsField(
+  ticket: TicketDetailResponse | null,
+  field: TicketFormFieldName
+): boolean {
+  if (!ticket) return false;
+  switch (field) {
+    case "reviewers":
+      return (ticket.reviewers?.length ?? 0) > 0;
+    case "labels":
+      return (ticket.labels?.length ?? 0) > 0;
+    case "project":
+      return !!ticket.project;
+    case "parent":
+      return !!ticket.parentTicketId;
+    case "milestone":
+      return !!ticket.milestone;
+    case "control":
+      return !!ticket.control;
+    case "vulnerability":
+      return !!ticket.vulnerability;
+    case "playbook":
+      return !!ticket.playbookId;
+    case "drill":
+      return !!ticket.drill;
+    case "dueDate":
+      return !!ticket.dueDate;
+    case "weight":
+      return (ticket.weight ?? 1) !== 1;
+    case "missionRank":
+      return !!ticket.missionRank && ticket.missionRank !== MissionRank.M;
+    case "progress":
+      return ticket.percentage > 0;
+    // Every kind shows these on an existing ticket.
+    case "board":
+    case "status":
+    case "placement":
+    case "assignees":
+    case "priority":
+      return false;
+  }
 }

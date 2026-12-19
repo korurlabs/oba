@@ -22,6 +22,7 @@ import {
   drillFieldsClearedByType,
   ticketDrillFormValues,
   ticketDrillRequestFields,
+  isTicketDrillFormComplete,
 } from "./ticket-drill-form";
 
 const CHAOS_FORM_VALUES = {
@@ -530,5 +531,41 @@ describe("ticketDrillRequestFields", () => {
       runbookId: "rb-deleted",
       intervalMonths: 6,
     });
+  });
+});
+
+describe("isTicketDrillFormComplete", () => {
+  const chaos = {
+    ...EMPTY_TICKET_DRILL_FORM_VALUES,
+    drillType: TicketDrillType.CHAOS_EXPERIMENT,
+    drillHypothesis: "Checkout answers",
+    drillScope: "Staging",
+    drillAllowedFaults: "Stop a node",
+    drillAbortConditions: "Errors above 5%",
+    drillRollback: "Restart the node",
+  };
+
+  test("needs a drill type", () => {
+    expect(isTicketDrillFormComplete(EMPTY_TICKET_DRILL_FORM_VALUES)).toBe(false);
+  });
+
+  test("a procedure test needs its runbook and a response exercise its playbook", () => {
+    const procedure = {
+      ...EMPTY_TICKET_DRILL_FORM_VALUES,
+      drillType: TicketDrillType.PROCEDURE_TEST,
+    };
+    expect(isTicketDrillFormComplete(procedure)).toBe(false);
+    expect(isTicketDrillFormComplete({ ...procedure, drillRunbookId: "rb-1" })).toBe(true);
+    const response = {
+      ...EMPTY_TICKET_DRILL_FORM_VALUES,
+      drillType: TicketDrillType.RESPONSE_EXERCISE,
+    };
+    expect(isTicketDrillFormComplete(response)).toBe(false);
+    expect(isTicketDrillFormComplete({ ...response, drillPlaybookId: "pb-1" })).toBe(true);
+  });
+
+  test("a chaos experiment needs all five fields, not blank", () => {
+    expect(isTicketDrillFormComplete(chaos)).toBe(true);
+    expect(isTicketDrillFormComplete({ ...chaos, drillRollback: "   " })).toBe(false);
   });
 });

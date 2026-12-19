@@ -55,6 +55,7 @@ import {
 } from "../hooks/use-ticket-navigation";
 import { useTicketCreateTarget } from "../hooks/use-ticket-create-target";
 import type { TicketCreateTarget } from "../lib/ticket-route-params";
+import type { TicketKind } from "../lib/ticket-kind";
 import { BOARD_TAB, boardPath } from "@/features/boards/lib/board-route";
 import type { BoardListWithChildrenResponse } from "@/features/boards/schemas";
 import { devError } from "@oba/shared/helpers/dev-log";
@@ -100,6 +101,11 @@ export interface TicketFormByIdProps {
   sprintId?: string;
   /** Backlog placement for create. Mutually exclusive with `sprintId`. */
   backlogId?: string;
+  /**
+   * Create a drill or an incident, its type fixed. An existing ticket takes
+   * its kind from its own type instead.
+   */
+  kind?: TicketKind | null;
 }
 
 /** The create form for a target named in a url, by slugs and keys. */
@@ -160,7 +166,9 @@ function TicketCreateTargetForm({ variant, createTarget }: TicketFormCreateTarge
       toast.error(t("errors.somethingWentWrong"));
     }
     if (variant === "page") {
-      closePage(createTarget.boardSlug ? boardPath(createTarget.boardSlug, BOARD_TAB.all) : ALL_TICKETS_PATH);
+      closePage(
+        createTarget.boardSlug ? boardPath(createTarget.boardSlug, BOARD_TAB.all) : ALL_TICKETS_PATH
+      );
     } else {
       closeModal();
     }
@@ -178,6 +186,7 @@ function TicketCreateTargetForm({ variant, createTarget }: TicketFormCreateTarge
       initialStatus={target.initialStatus}
       sprintId={target.sprintId}
       backlogId={target.backlogId}
+      kind={target.kind}
     />
   );
 }
@@ -193,6 +202,7 @@ function TicketFormContent({
   initialStatus,
   sprintId,
   backlogId,
+  kind: createKind = null,
 }: TicketFormByIdProps) {
   const t = useTranslations();
   const isPage = variant === "page";
@@ -213,7 +223,7 @@ function TicketFormContent({
       if (isPage) closePage(fallbackHref);
       else closeModal();
     },
-    [isPage, closeModal, closePage, fallbackHref],
+    [isPage, closeModal, closePage, fallbackHref]
   );
 
   // Sub-tickets are opened by key, but the form reports the id of the one
@@ -237,15 +247,16 @@ function TicketFormContent({
       } else {
         openTicket(
           next.key,
-          nextBoard ? { key: next.key, id: next.id, board: nextBoard } : undefined,
+          nextBoard ? { key: next.key, id: next.id, board: nextBoard } : undefined
         );
       }
     },
-    [isPage, openTicketPage, openTicket, t],
+    [isPage, openTicketPage, openTicket, t]
   );
 
   const {
     mode,
+    kind,
     isSaving,
     ticket,
     isTicketLoading,
@@ -290,6 +301,7 @@ function TicketFormContent({
     initialStatus,
     sprintId,
     backlogId,
+    kind: createKind,
     onNavigateToTicket: handleNavigateToTicket,
   });
 
@@ -330,9 +342,10 @@ function TicketFormContent({
       boardId,
       ticketId: ticketId ?? null,
       parentId: activeParentId ?? null,
+      kind: createKind,
     });
     if (draft) form.reset(draft);
-  }, [isTicketLoading, mode, boardId, ticketId, activeParentId, form]);
+  }, [isTicketLoading, mode, boardId, ticketId, activeParentId, createKind, form]);
 
   const handleExpand = useCallback(() => {
     // Pending images live as `blob:` URLs + File handles owned by THIS
@@ -365,8 +378,10 @@ function TicketFormContent({
         // which otherwise share `create:<board>:new`. Symmetric with the
         // consume side, where `activeParentId` comes from `t_parent`.
         parentId: activeParentId ?? null,
+        // A drill or incident draft replays only into a form of that kind.
+        kind: createKind,
       },
-      form.getValues(),
+      form.getValues()
     );
     if (!saved) {
       // Navigating now would silently throw away everything they typed.
@@ -390,6 +405,7 @@ function TicketFormContent({
             ? (findBoardSlug(hierarchicalBoards, selectedBoardId) ?? selectedBoardId)
             : null,
           [TICKET_ROUTE_PARAM.parent]: parentRef,
+          [TICKET_ROUTE_PARAM.kind]: kind,
         },
       });
       return;
@@ -418,6 +434,8 @@ function TicketFormContent({
     ticket?.key,
     ticket?.board?.slug,
     activeParentId,
+    kind,
+    createKind,
     hasPendingImages,
     pendingAttachments,
     form,
@@ -460,8 +478,8 @@ function TicketFormContent({
       />
     ) : null;
 
-  const titleText =
-    mode === "create" ? t("ticket.create") : (ticket?.title ?? t("ticket.edit"));
+  const createText = kind ? t(`ticket.kind.${kind}.create`) : t("ticket.create");
+  const titleText = mode === "create" ? createText : (ticket?.title ?? t("ticket.edit"));
 
   // Both shells name the ticket in the browser tab by key and title, to tell
   // open tickets apart; while the ticket loads, or in create mode, the tab
@@ -473,6 +491,7 @@ function TicketFormContent({
   const fields = (
     <TicketFormFields
       mode={mode}
+      kind={kind}
       withTabs={isPage}
       activeTicketId={activeTicketId}
       ticket={ticket}
@@ -521,11 +540,7 @@ function TicketFormContent({
         // Both shells are fixed-height flex columns with their own scrolling
         // body. `min-h-0` is what lets this column shrink below its content
         // height so the body inside it actually overflows and scrolls.
-        className={
-          isPage
-            ? "flex min-h-0 flex-1 flex-col"
-            : "flex flex-1 flex-col overflow-hidden"
-        }
+        className={isPage ? "flex min-h-0 flex-1 flex-col" : "flex flex-1 flex-col overflow-hidden"}
       >
         {fields}
       </form>
@@ -543,7 +558,9 @@ function TicketFormContent({
         <MoveTicketBoardDialog
           ticket={ticket}
           targetBoard={
-            boardMove.pendingBoardId ? findBoard(hierarchicalBoards, boardMove.pendingBoardId) : null
+            boardMove.pendingBoardId
+              ? findBoard(hierarchicalBoards, boardMove.pendingBoardId)
+              : null
           }
           onConfirm={boardMove.confirmBoardChange}
           onCancel={boardMove.cancelBoardChange}
@@ -609,8 +626,7 @@ function TicketFormContent({
   // there the variants widen it (2xl = 42rem, which fits inside 744px;
   // 5xl = 64rem; 6xl = 72rem): wide enough at `lg+` for the content pane plus
   // the 20rem properties panel, without ever overflowing the viewport.
-  const DIALOG_WIDTH_CLASSES =
-    "max-w-[calc(100vw-2rem)] md:max-w-2xl lg:max-w-5xl xl:max-w-6xl";
+  const DIALOG_WIDTH_CLASSES = "max-w-[calc(100vw-2rem)] md:max-w-2xl lg:max-w-5xl xl:max-w-6xl";
 
   return (
     <Dialog open onOpenChange={handleOpenChange}>
@@ -667,14 +683,12 @@ function TicketFormContent({
  */
 function useParentTicketCandidates(
   boardId: string,
-  activeTicketId: string | null,
+  activeTicketId: string | null
 ): TicketListResponse[] {
   const params = useMemo(
     () =>
-      boardId
-        ? { boardIds: [boardId], sortBy: "displayOrder", sortDirection: "asc" }
-        : undefined,
-    [boardId],
+      boardId ? { boardIds: [boardId], sortBy: "displayOrder", sortDirection: "asc" } : undefined,
+    [boardId]
   );
   const { data } = useAllTickets(params as Record<string, unknown> | undefined);
   return useMemo(() => {
@@ -686,13 +700,13 @@ function useParentTicketCandidates(
 /** The board with `boardId` anywhere in the board tree, or `null`. */
 function findBoard(
   boards: readonly BoardListWithChildrenResponse[],
-  boardId: string,
+  boardId: string
 ): BoardListWithChildrenResponse | null {
   for (const board of boards) {
     if (board.id === boardId) return board;
     const inChildren = findBoard(
       (board.childBoards ?? []) as BoardListWithChildrenResponse[],
-      boardId,
+      boardId
     );
     if (inChildren) return inChildren;
   }
@@ -702,7 +716,7 @@ function findBoard(
 /** Slug of the board with `boardId` anywhere in the board tree, or `null`. */
 function findBoardSlug(
   boards: readonly BoardListWithChildrenResponse[],
-  boardId: string,
+  boardId: string
 ): string | null {
   return findBoard(boards, boardId)?.slug ?? null;
 }

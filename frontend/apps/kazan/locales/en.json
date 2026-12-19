@@ -180,6 +180,14 @@
     "tickets": "tickets",
     "create": "Create Ticket",
     "edit": "Edit Ticket",
+    "kind": {
+      "drill": {
+        "create": "Create Drill"
+      },
+      "incident": {
+        "create": "Create Incident"
+      }
+    },
     "noTickets": "No tickets",
     "titleLabel": "Title",
     "titlePlaceholder": "Enter ticket title...",
@@ -979,10 +987,14 @@
     "tickets": {
       "messages": {
         "created": "Ticket created successfully",
+        "drillCreated": "Drill created",
+        "incidentCreated": "Incident created",
         "createdImagesFailed": "Ticket created, but the pasted images could not be uploaded",
         "createdAttachmentsFailed": "Ticket created, but the attachments could not be uploaded",
         "createdImagesAndAttachmentsFailed": "Ticket created, but the pasted images and the attachments could not be uploaded",
         "updated": "Ticket updated successfully",
+        "drillUpdated": "Drill saved",
+        "incidentUpdated": "Incident saved",
         "deleted": "Ticket deleted successfully",
         "moved": "Ticket moved successfully",
         "bulkMoved": "Tickets moved successfully",
