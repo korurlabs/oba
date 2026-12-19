@@ -16,8 +16,8 @@
 @source "../../../packages/ui/src/components/**/*.{ts,tsx}";
 
 /*
- * The sky design has no dark mode, and the theme provider keeps the page
- * light. The shared components carry `dark:` classes; tied to the `.dark`
- * class they never apply, where the default would follow the system setting.
+ * Dark mode follows the `.dark` class the theme provider sets on <html> from
+ * the user's theme preference, not the system setting alone, so the `dark:`
+ * classes of this app and the shared components are tied to that class.
  */
 @custom-variant dark (&:is(.dark *));

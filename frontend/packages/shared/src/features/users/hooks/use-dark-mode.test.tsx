@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../../locales/en.json";
+import { Locale } from "../../../types";
 import { USERS_KEYS } from "./use-get-me";
 
 // The save goes through a stand-in for `PUT /users/me`, the theme provider
@@ -61,7 +62,7 @@ function darkModeWith(userPreferences: Record<string, unknown>) {
   }
   renderToStaticMarkup(
     <QueryClientProvider client={queryClient}>
-      <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+      <NextIntlClientProvider locale={Locale.EN} messages={en} timeZone="UTC">
         <Probe />
       </NextIntlClientProvider>
     </QueryClientProvider>

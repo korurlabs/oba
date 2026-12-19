@@ -12,9 +12,9 @@
 @source "../../../packages/ui/src/components/**/*.{ts,tsx}";
 
 /*
- * The sky design has no dark mode, and the theme provider holds Ulak on the
- * light theme. The shared components carry `dark:` classes; tied to the class
- * the provider never sets, they stay off on a system in dark mode.
+ * Dark mode follows the `.dark` class the theme provider sets on <html> from
+ * the user's theme preference, not the system setting alone, so the `dark:`
+ * classes of this app and the shared components are tied to that class.
  */
 @custom-variant dark (&:is(.dark *));
 
