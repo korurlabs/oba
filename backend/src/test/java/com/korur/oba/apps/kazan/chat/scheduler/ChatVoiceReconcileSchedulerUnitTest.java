@@ -10,8 +10,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -22,11 +23,14 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.kazan.chat.service.ChatVoiceQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatVoiceService;
 import com.korur.oba.connect.livekit.exception.ExceptionDomainLiveKitError;
 import com.korur.oba.connect.livekit.properties.LiveKitProperties;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 @ExtendWith(MockitoExtension.class)
@@ -36,6 +40,8 @@ class ChatVoiceReconcileSchedulerUnitTest {
     private ChatVoiceService chatVoiceService;
     @Mock
     private ChatVoiceQueryService chatVoiceQueryService;
+    @Mock
+    private LoggingService loggingService;
 
     private final LiveKitProperties properties = new LiveKitProperties();
     private ChatVoiceReconcileScheduler scheduler;
@@ -47,7 +53,7 @@ class ChatVoiceReconcileSchedulerUnitTest {
         properties.setApiKey("kazan-test");
         properties.setApiSecret("a-livekit-api-secret-of-at-least-32-bytes");
         scheduler = new ChatVoiceReconcileScheduler(chatVoiceService, chatVoiceQueryService, properties,
-                new LoggingService());
+                loggingService);
     }
 
     @Nested
@@ -89,18 +95,21 @@ class ChatVoiceReconcileSchedulerUnitTest {
         }
 
         @Test
-        @DisplayName("When LiveKit cannot list its rooms the round checks no channel")
-        void roomsUnlisted_skipsTheRound() {
-            // Arrange
-            when(chatVoiceQueryService.listOccupiedChannelIds()).thenReturn(List.of(UUID.randomUUID()));
-            when(chatVoiceService.listOpenRoomChannelIds())
-                    .thenThrow(new BadGatewayException(ExceptionDomainLiveKitError.UPS_LIVEKIT_UNAVAILABLE));
+        @DisplayName("When LiveKit cannot list its rooms the error is logged and the occupied channels are still checked")
+        void roomsUnlisted_checksOccupiedChannels() {
+            // Arrange: one occupied channel; LiveKit refuses to list its rooms.
+            UUID occupied = UUID.randomUUID();
+            BadGatewayException listFailure = new BadGatewayException(ExceptionDomainLiveKitError.UPS_LIVEKIT_UNAVAILABLE);
+            when(chatVoiceQueryService.listOccupiedChannelIds()).thenReturn(List.of(occupied));
+            when(chatVoiceService.listOpenRoomChannelIds()).thenThrow(listFailure);
 
             // Act
             scheduler.reconcileChannels();
 
-            // Assert
-            verify(chatVoiceService, never()).reconcileChannel(any());
+            // Assert: the occupied channel is checked and the failed list is logged as an error.
+            verify(chatVoiceService).reconcileChannel(occupied);
+            verify(loggingService).error(any(LogPrefix.class), eq(LogLayer.SCHEDULER),
+                    eq(ChatExceptionLogConstant.CHAT_VOICE_ROOMS_LIST_FAILED), same(listFailure));
         }
 
         @Test

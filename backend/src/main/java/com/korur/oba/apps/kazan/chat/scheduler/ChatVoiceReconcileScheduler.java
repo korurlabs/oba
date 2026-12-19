@@ -30,8 +30,9 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  *
  * The channels checked are those Kazan shows someone in and those LiveKit holds an open room for. A channel
  * LiveKit cannot be asked about is logged as an error and keeps its participants until the next round, so an
- * outage never empties the sidebar; the other channels are checked regardless. Every instance runs the round:
- * removing a session that is already gone changes nothing.
+ * outage never empties the sidebar; the other channels are checked regardless. When LiveKit cannot list its
+ * rooms, the round still checks the occupied channels and only the rooms without participants wait for the
+ * next round. Every instance runs the round: removing a session that is already gone changes nothing.
  */
 @Component
 @RequiredArgsConstructor
@@ -69,8 +70,8 @@ public class ChatVoiceReconcileScheduler {
     }
 
     /**
-     * The occupied channels and those with an open room; none this round when LiveKit cannot list its rooms,
-     * since it could not be asked about any channel either.
+     * The occupied channels and those with an open room. When LiveKit cannot list its rooms only the occupied
+     * channels are returned, so a refusal of the list alone does not stop the ghost cleanup of the sidebar.
      */
     private Set<UUID> findChannelsToCheck() {
         Set<UUID> channelIds = new LinkedHashSet<>(chatVoiceQueryService.listOccupiedChannelIds());
@@ -78,10 +79,10 @@ public class ChatVoiceReconcileScheduler {
             channelIds.addAll(chatVoiceService.listOpenRoomChannelIds());
         } catch (RuntimeException e) {
             // rule-10-no-op -- reason: logged as an error for the alerting on error logs; a scheduled job has no
-            // caller to rethrow to, and the next round asks again.
+            // caller to rethrow to, the occupied channels are still checked, and the next round lists the rooms
+            // again.
             loggingService.error(LOG_PREFIX, LogLayer.SCHEDULER, ChatExceptionLogConstant.CHAT_VOICE_ROOMS_LIST_FAILED,
                     e);
-            return new LinkedHashSet<>();
         }
         return channelIds;
     }
