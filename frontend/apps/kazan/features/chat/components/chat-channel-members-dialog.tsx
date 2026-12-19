@@ -14,7 +14,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
+} from "@oba/ui/sky/dialog";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { hasKazanAccess } from "@/lib/kazan-member-access";
 import { useAddChatChannelMembers, useRemoveChatChannelMember } from "../hooks/use-chat-channels";

@@ -36,7 +36,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { ArrowLeft, Maximize2 } from "lucide-react";
 import type { TicketListResponse } from "@/features/tickets/schemas";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@oba/ui/sky/dialog";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form";
 import { TicketTypeBadge } from "./ticket-type-badge";

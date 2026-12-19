@@ -67,7 +67,13 @@ function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-footer"
-      className={cn("flex flex-col-reverse gap-2 sm:flex-row sm:justify-end", className)}
+      className={cn(
+        // The row starts at `sm`, which is 320px in the shared theme, so on a
+        // phone two long button labels wrap rather than widen the dialog. A
+        // gap spaces wrapped buttons evenly, where a margin would offset them.
+        "flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end",
+        className
+      )}
       {...props}
     />
   );

@@ -17,7 +17,7 @@ let runs: BackupRunListResponse[];
 let pickerOptions: Record<string, SelectOption[]>;
 let ticketKeyLookup: { key: string | null | undefined; enabled: boolean | undefined } | undefined;
 
-const actualDialog = { ...(await import("@/components/ui/dialog")) };
+const actualDialog = { ...(await import("@oba/ui/sky/dialog")) };
 const actualForm = { ...(await import("@oba/shared/features/form")) };
 const actualBackups = { ...(await import("@/features/backups/hooks/use-backups")) };
 const actualAllTickets = { ...(await import("@/features/all-tickets/hooks/use-all-tickets")) };
@@ -27,7 +27,7 @@ const actualControls = { ...(await import("../hooks/use-controls")) };
 const passthrough = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
 const idleMutation = () => ({ isPending: false, mutate: () => undefined });
 
-mock.module("@/components/ui/dialog", () => ({
+mock.module("@oba/ui/sky/dialog", () => ({
   ...actualDialog,
   Dialog: passthrough,
   DialogContent: passthrough,
@@ -119,7 +119,7 @@ mock.module("../hooks/use-controls", () => ({
   }),
 }));
 afterAll(() => {
-  mock.module("@/components/ui/dialog", () => actualDialog);
+  mock.module("@oba/ui/sky/dialog", () => actualDialog);
   mock.module("@oba/shared/features/form", () => actualForm);
   mock.module("@/features/backups/hooks/use-backups", () => actualBackups);
   mock.module("@/features/all-tickets/hooks/use-all-tickets", () => actualAllTickets);

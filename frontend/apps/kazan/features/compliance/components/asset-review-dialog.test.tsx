@@ -10,7 +10,7 @@ import { makeAsset } from "../testing/make-asset";
 // The dialog's content sits in a portal that a static render leaves out, so the
 // dialog shows it in place; the review mutation, the parent picker and the
 // member query are replaced. The form body is real.
-const actualDialog = { ...(await import("@/components/ui/dialog")) };
+const actualDialog = { ...(await import("@oba/ui/sky/dialog")) };
 const actualDiscovery = { ...(await import("../hooks/use-discovery")) };
 const actualAssetPicker = { ...(await import("../hooks/use-asset-picker")) };
 const actualMembers = { ...(await import("@/features/users/hooks/use-organization-members")) };
@@ -23,7 +23,7 @@ const emptyQuery = () => ({
   refetch: () => undefined,
 });
 
-mock.module("@/components/ui/dialog", () => ({
+mock.module("@oba/ui/sky/dialog", () => ({
   ...actualDialog,
   Dialog: passthrough,
   DialogContent: passthrough,
@@ -55,7 +55,7 @@ mock.module("@/features/users/hooks/use-organization-members", () => ({
   }),
 }));
 afterAll(() => {
-  mock.module("@/components/ui/dialog", () => actualDialog);
+  mock.module("@oba/ui/sky/dialog", () => actualDialog);
   mock.module("../hooks/use-discovery", () => actualDiscovery);
   mock.module("../hooks/use-asset-picker", () => actualAssetPicker);
   mock.module("@/features/users/hooks/use-organization-members", () => actualMembers);

@@ -27,7 +27,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
+} from "@oba/ui/sky/dialog";
 import { FormField } from "@/components/ui/form";
 import { SelectField, TextField } from "@/components/ui/form-fields";
 import { FormFieldWrapper } from "@/components/ui/form-fields/form-field-wrapper";

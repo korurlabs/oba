@@ -52,7 +52,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+} from "@oba/ui/sky/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@oba/ui/sky/tooltip";
 import { useChatChannels } from "../hooks/use-chat-channels";
 import { useChatCopy } from "../hooks/use-chat-copy";
@@ -771,7 +771,7 @@ export function ChatMessageToolbar({ row }: { row: ChatMessageRowController }) {
                           key={id}
                           // `onClick` rather than `onSelect`: a Shift-click deletes without asking.
                           onClick={(event) => row.choose(id, "menu", event.shiftKey)}
-                          className={cn(id === "delete" && "text-destructive focus:text-destructive")}
+                          variant={id === "delete" ? "destructive" : "default"}
                         >
                           <Icon />
                           {label(id)}

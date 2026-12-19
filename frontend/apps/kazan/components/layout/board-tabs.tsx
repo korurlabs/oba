@@ -13,7 +13,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+} from "@oba/ui/sky/dropdown-menu";
 import { Settings, UserPlus } from "lucide-react";
 import { BoardSettingsDialog } from "@/features/boards/components/board-settings-dialog";
 import { InviteGuestDialog } from "@/features/boards/components/invite-guest-dialog";

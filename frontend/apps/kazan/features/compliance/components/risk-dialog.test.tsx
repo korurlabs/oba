@@ -9,7 +9,7 @@ import type { RiskDetailResponse } from "../schemas";
 // The dialog's content sits in a portal that a static render leaves out, so the
 // dialog shows it in place; the save hooks, the detail read and the picker
 // queries are replaced. The form body is real.
-const actualDialog = { ...(await import("@/components/ui/dialog")) };
+const actualDialog = { ...(await import("@oba/ui/sky/dialog")) };
 const actualRisks = { ...(await import("../hooks/use-risks")) };
 const actualAssetPicker = { ...(await import("../hooks/use-asset-picker")) };
 const actualControls = { ...(await import("../hooks/use-controls")) };
@@ -27,7 +27,7 @@ const emptyQuery = () => ({
   refetch: () => undefined,
 });
 
-mock.module("@/components/ui/dialog", () => ({
+mock.module("@oba/ui/sky/dialog", () => ({
   ...actualDialog,
   Dialog: passthrough,
   DialogContent: passthrough,
@@ -85,7 +85,7 @@ mock.module("@/features/users/hooks/use-organization-members", () => ({
   }),
 }));
 afterAll(() => {
-  mock.module("@/components/ui/dialog", () => actualDialog);
+  mock.module("@oba/ui/sky/dialog", () => actualDialog);
   mock.module("../hooks/use-risks", () => actualRisks);
   mock.module("../hooks/use-asset-picker", () => actualAssetPicker);
   mock.module("../hooks/use-controls", () => actualControls);

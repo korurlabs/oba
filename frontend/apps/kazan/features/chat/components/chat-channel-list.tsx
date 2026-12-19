@@ -49,7 +49,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+} from "@oba/ui/sky/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { VoiceParticipantList } from "@/features/voice/components/voice-participant-list";
 import { useVoiceSession } from "@/features/voice/components/voice-session-provider";

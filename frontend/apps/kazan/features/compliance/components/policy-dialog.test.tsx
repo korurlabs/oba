@@ -10,14 +10,14 @@ import { makePolicyDetail, makePolicyRow } from "../testing/make-policy";
 // The dialog's content sits in a portal that a static render leaves out, so
 // the dialog shows it in place; the save hooks, the detail read, the control
 // list and the members are replaced. The form body is real.
-const actualDialog = { ...(await import("@/components/ui/dialog")) };
+const actualDialog = { ...(await import("@oba/ui/sky/dialog")) };
 const actualPolicies = { ...(await import("../hooks/use-policies")) };
 const actualControls = { ...(await import("../hooks/use-controls")) };
 const actualMembers = { ...(await import("@/features/users/hooks/use-organization-members")) };
 const passthrough = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
 const idleMutation = () => ({ isPending: false, mutate: () => undefined });
 
-mock.module("@/components/ui/dialog", () => ({
+mock.module("@oba/ui/sky/dialog", () => ({
   ...actualDialog,
   Dialog: passthrough,
   DialogContent: passthrough,
@@ -73,7 +73,7 @@ mock.module("@/features/users/hooks/use-organization-members", () => ({
   }),
 }));
 afterAll(() => {
-  mock.module("@/components/ui/dialog", () => actualDialog);
+  mock.module("@oba/ui/sky/dialog", () => actualDialog);
   mock.module("../hooks/use-policies", () => actualPolicies);
   mock.module("../hooks/use-controls", () => actualControls);
   mock.module("@/features/users/hooks/use-organization-members", () => actualMembers);

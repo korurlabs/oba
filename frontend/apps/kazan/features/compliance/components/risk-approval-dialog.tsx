@@ -12,7 +12,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
+} from "@oba/ui/sky/dialog";
 import { Button } from "@/components/ui/button";
 import { TextField, TextareaField } from "@oba/shared/features/form";
 import { RISK_KEYS } from "../hooks/query-keys";

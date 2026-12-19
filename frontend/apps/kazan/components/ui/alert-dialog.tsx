@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
+import { AlertDialog as AlertDialogPrimitive } from "radix-ui";
 
 import type { VariantProps } from "class-variance-authority";
 
@@ -40,10 +40,11 @@ const AlertDialogContent = React.forwardRef<
       data-slot="alert-dialog-content"
       ref={ref}
       className={cn(
-        // The phone gutter (16px each side) is a width, not a max-width:
-        // dialogs pass their own max-width, often as `sm:` (320px in this
-        // theme), and that would replace a max-width gutter on every phone.
-        "border-border bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] fixed top-[50%] left-[50%] z-50 grid w-[calc(100%-2rem)] max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 rounded-xl border p-6 shadow-lg duration-200",
+        // Matches the shared sky dialog, so a confirmation looks like every
+        // other dialog. The phone gutter (16px each side) is a width, not a
+        // max-width: dialogs pass their own max-width, often as `sm:` (320px
+        // in this theme), and that would replace a max-width gutter on every phone.
+        "bg-background data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 fixed top-1/2 left-1/2 z-50 flex max-h-[90svh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto rounded-xl border p-6 shadow-lg",
         className
       )}
       {...props}
@@ -53,7 +54,7 @@ const AlertDialogContent = React.forwardRef<
 AlertDialogContent.displayName = AlertDialogPrimitive.Content.displayName;
 
 const AlertDialogHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div className={cn("flex flex-col space-y-1.5 text-center sm:text-left", className)} {...props} />
+  <div className={cn("flex flex-col gap-1.5", className)} {...props} />
 );
 AlertDialogHeader.displayName = "AlertDialogHeader";
 
@@ -78,7 +79,7 @@ const AlertDialogTitle = React.forwardRef<
   <AlertDialogPrimitive.Title
     data-slot="alert-dialog-title"
     ref={ref}
-    className={cn("text-lg leading-none font-semibold tracking-tight", className)}
+    className={cn("text-lg font-semibold", className)}
     {...props}
   />
 ));

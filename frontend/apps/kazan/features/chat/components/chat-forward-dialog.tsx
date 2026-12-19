@@ -7,7 +7,7 @@ import { Forward, Hash, Loader2, Lock, MessageCircle, Search, Users } from "luci
 import { cn } from "@oba/ui/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@oba/ui/sky/dialog";
 import { Input } from "@/components/ui/input";
 import { useChatChannels } from "../hooks/use-chat-channels";
 import { useChatDirectConversations, useForwardChatMessage } from "../hooks/use-chat-direct";

@@ -8,7 +8,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
+} from "@oba/ui/sky/dialog";
 import { Button } from "@/components/ui/button";
 import { SelectFieldStandalone } from "@oba/shared/features/form/components";
 import { BoardHierarchyPreview } from "./board-hierarchy-preview";

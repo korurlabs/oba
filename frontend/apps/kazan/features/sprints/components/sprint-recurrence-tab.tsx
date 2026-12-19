@@ -23,7 +23,7 @@ import { ObaForm } from "@oba/shared/features/form";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@oba/ui/sky/badge";
-import { DialogFooter } from "@/components/ui/dialog";
+import { DialogFooter } from "@oba/ui/sky/dialog";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { useOptionalBoardRoleContext } from "@/features/boards/providers/board-role-provider";
 import { useSprint, useUpdateSprintSeries } from "@/features/sprints/hooks/use-sprints";

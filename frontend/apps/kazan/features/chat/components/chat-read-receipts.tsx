@@ -18,7 +18,7 @@ import {
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
-} from "@/components/ui/dropdown-menu";
+} from "@oba/ui/sky/dropdown-menu";
 import { getDisplayName } from "@/components/ui/user-avatar";
 import { useChatReadReceipts } from "../hooks/use-chat-read-receipts";
 import { useChatMeId, useChatMembers } from "../hooks/use-chat-messages";

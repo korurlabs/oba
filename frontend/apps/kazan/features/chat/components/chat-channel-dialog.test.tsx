@@ -10,7 +10,7 @@ import type { ChatChannelCreateRequest } from "../schemas";
 // request is recorded. The form, its schema and the messages are real.
 let created: ChatChannelCreateRequest[];
 
-const actualDialog = { ...(await import("@/components/ui/dialog")) };
+const actualDialog = { ...(await import("@oba/ui/sky/dialog")) };
 const actualSelect = { ...(await import("@/components/ui/select")) };
 const actualChannels = { ...(await import("../hooks/use-chat-channels")) };
 const actualMessages = { ...(await import("../hooks/use-chat-messages")) };
@@ -20,7 +20,7 @@ const passthrough = ({ children }: { children?: ReactNode }) => <div>{children}<
 const idleMutation = () => ({ isPending: false, error: null, reset: () => undefined, mutate: () => undefined });
 const SelectContext = createContext<(value: string) => void>(() => undefined);
 
-mock.module("@/components/ui/dialog", () => ({
+mock.module("@oba/ui/sky/dialog", () => ({
   ...actualDialog,
   Dialog: passthrough,
   DialogContent: passthrough,
@@ -67,7 +67,7 @@ mock.module("sonner", () => ({
   toast: { ...actualSonner.toast, success: () => undefined },
 }));
 afterAll(() => {
-  mock.module("@/components/ui/dialog", () => actualDialog);
+  mock.module("@oba/ui/sky/dialog", () => actualDialog);
   mock.module("@/components/ui/select", () => actualSelect);
   mock.module("../hooks/use-chat-channels", () => actualChannels);
   mock.module("../hooks/use-chat-messages", () => actualMessages);
