@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 	"github.com/korurlabs/oba-cli/internal/dojo/clitest"
@@ -153,7 +154,16 @@ func TestOutreachTestShowsAPIError(t *testing.T) {
 	}
 }
 
+// SENT AT is shown in the viewer's zone: 09:00 UTC on 1 Dec is 10:00 in Amsterdam (CET).
 func TestOutreachTestSends(t *testing.T) {
+	amsterdam, err := time.LoadLocation("Europe/Amsterdam")
+	if err != nil {
+		t.Fatalf("cannot load Europe/Amsterdam: %v", err)
+	}
+	oldLocal := time.Local
+	time.Local = amsterdam
+	t.Cleanup(func() { time.Local = oldLocal })
+
 	api := clitest.NewSignedInAPI(t)
 	older := strings.Replace(strings.Replace(testSendJSON, testSendID, "t-older", 1),
 		`"mailSenderId":"`+mailSenderID+`","mailSenderAddress":"`+mailSenderAddress+`"`, `"mailSenderId":null,"mailSenderAddress":null`, 1)
@@ -167,8 +177,8 @@ func TestOutreachTestSends(t *testing.T) {
 		t.Fatalf("out = %q", out)
 	}
 	wantRows := []string{
-		"2026-12-01T09:00:00Z " + testRecipient + " " + mailSenderAddress + " Hallo 2 " + testSendID,
-		"2026-12-01T09:00:00Z " + testRecipient + " - Hallo 2 t-older",
+		"2026-12-01 10:00 " + testRecipient + " " + mailSenderAddress + " Hallo 2 " + testSendID,
+		"2026-12-01 10:00 " + testRecipient + " - Hallo 2 t-older",
 	}
 	for i, want := range wantRows {
 		if got := strings.Join(strings.Fields(lines[i+1]), " "); got != want {
