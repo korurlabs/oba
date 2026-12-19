@@ -9,6 +9,7 @@ import org.springframework.data.domain.Page;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.document.dto.internal.DocumentEditorFileInternal;
 import com.korur.oba.shrine.document.dto.request.document.DocumentQueryRequest;
 import com.korur.oba.shrine.document.dto.response.document.DocumentDetailResponse;
 import com.korur.oba.shrine.document.dto.response.document.DocumentEditorResponse;
@@ -89,6 +90,33 @@ public interface DocumentQueryService {
      *         document, another format, no stored file, or a file over the editor's size limit
      */
     DocumentEditorResponse getEditor(User user, UUID organizationId, UUID documentId, DocumentEditorMode mode);
+
+    /**
+     * Purpose:
+     * Reads the stored file of a document for the Euro Office editor server, which opens it.
+     *
+     * Bigger picture:
+     * No user takes part: the editor server's token, verified by its security chain, names the
+     * organization and document of the request path, so the lookup is by both ids and nothing comes
+     * from a user session. Only a file that the editor may open is served, the same rule as for its
+     * config, so a signed address never hands out an HTML document or a file over the size limit.
+     * The document is checked in a short read-only transaction and the file is streamed after it, so no
+     * database connection is held while the editor reads the file.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param organizationId the organization from the signed request path
+     * @param documentId     the document from the signed request path
+     * @return the file's media type, stored size and open stream
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DOC_NOT_002
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException DOC_VAL_008 for an HTML
+     *         document, another format, no stored file, or a file over the editor's size limit
+     * @throws com.korur.oba.dojo.exception.internal.infrastructure.IntegrationErrorException AZR_UPS_002
+     *         when the blob is missing or can not be read
+     */
+    DocumentEditorFileInternal readFileForEditor(UUID organizationId, UUID documentId);
 
     /**
      * Reads one document entity of the organization, without an access check, for other
