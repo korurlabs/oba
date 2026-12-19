@@ -17,7 +17,9 @@
 --   event of an old sid must not remove the new row.
 --
 -- Delete rules:
---   channel_id: the rows go with the channel (CASCADE).
+--   channel_id: CASCADE, which fires only on a hard delete of the channel. Chat
+--       channels are soft-deleted, so the application deletes a channel's
+--       participant rows itself when it deletes the channel.
 --   organization_id: the rows go with the organization (CASCADE), as chat channels.
 --   user_id: the rows go with the user (CASCADE), a deleted user is in no call.
 --

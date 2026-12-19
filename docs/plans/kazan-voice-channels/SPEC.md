@@ -15,7 +15,7 @@ Discord-style voice channels in Kazan chat (`kazan-voice-channels`). A voice cha
 
 US1. As an owner or admin, I want to create a voice channel, so that the team has a place to talk.
 - [ ] The create dialog offers Text or Voice; Voice with PUBLIC or PRIVATE visibility and purpose GENERAL creates a channel with `type: VOICE`.
-- [ ] Voice with a purpose other than GENERAL is refused with `KAZ_VAL_112` (400); the dialog hides the purpose choice for Voice.
+- [ ] Voice with a purpose other than GENERAL is refused with `KAZ_VAL_112` (422); the dialog hides the purpose choice for Voice.
 - [ ] A MEMBER or GUEST gets 403 on create; the client hides the create button for them, as today (`useCanManageChatChannels`).
 - [ ] The type cannot change after creation; rename, visibility change, member changes and delete work as for a text channel.
 
@@ -58,7 +58,7 @@ US6. As an operator, I want stale state cleared, so that the sidebar never shows
 | `ChatChannelCreateRequest` | existing | `backend/src/main/java/com/korur/oba/apps/kazan/chat/dto/request/ChatChannelCreateRequest.java:36` |
 | `ChatChannelResponse.type` | existing | `backend/src/main/java/com/korur/oba/apps/kazan/chat/dto/response/ChatChannelResponse.java:35` |
 | `POST /kazan/chat/channels`, `@RequiredUserAccess(ADMIN)` | existing | `backend/src/main/java/com/korur/oba/apps/kazan/chat/controller/rest/ChatChannelController.java:150` |
-| `ChatChannelServiceImpl.createChannel`, `deleteChannel` | existing | `backend/src/main/java/com/korur/oba/apps/kazan/chat/service/impl/ChatChannelServiceImpl.java:103`, `:183` |
+| `ChatChannelServiceImpl.createChannel`, `deleteChannel` | existing | `backend/src/main/java/com/korur/oba/apps/kazan/chat/service/impl/ChatChannelServiceImpl.java:104`, `:189` |
 | `ChatChannelMapper.toEntity` (MapStruct, ignores `type` at `:46`) | existing | `backend/src/main/java/com/korur/oba/apps/kazan/chat/mapper/ChatChannelMapper.java:51` |
 | `ChatChannelQueryService.verifyChannelAccess`, `canRead` | existing | `backend/src/main/java/com/korur/oba/apps/kazan/chat/service/ChatChannelQueryService.java:63`, `:76` |
 | Message create path (`storeMessage`) | existing | `backend/src/main/java/com/korur/oba/apps/kazan/chat/service/impl/ChatMessageServiceImpl.java:224` |
@@ -111,7 +111,7 @@ New entity `ChatVoiceParticipant` (`kazan.chat_voice_participants`), `extends Ba
 
 | Field | Type | Rule |
 |---|---|---|
-| `channelId` | UUID, not null | FK `chat_channels(id)` ON DELETE CASCADE |
+| `channelId` | UUID, not null | FK `chat_channels(id)` ON DELETE CASCADE (fires only on a hard delete; `ChatChannel` is a `SoftDeleteBaseEntity`) |
 | `organizationId` | UUID, not null | copied from the channel, for the reconciliation and the REST list |
 | `userId` | UUID, not null | LiveKit identity; unique with `channelId` |
 | `participantSid` | varchar(64), not null | LiveKit participant SID of the latest join |
@@ -128,13 +128,13 @@ New entity `ChatVoiceParticipant` (`kazan.chat_voice_participants`), `extends Ba
 
 All under the main JWT chain, header `X-Organization-ID` required.
 
-`POST /kazan/chat/channels` (existing, ADMIN): request gains `type` (`TEXT` | `VOICE`, `@NotNull`, "Type is required"). `ChatChannelMapper` ignores `type`, so `createChannel` sets it from the request; the MapStruct mapper is not migrated in this feature. Errors: `KAZ_VAL_112 VAL_CHAT_VOICE_PURPOSE` when `type = VOICE` and `purpose != GENERAL`.
+`POST /kazan/chat/channels` (existing, ADMIN): request gains `type` (`TEXT` | `VOICE`), optional: null means `TEXT` (`ChatChannelServiceImpl.selectChannelType`), so existing clients keep working. `ChatChannelMapper` ignores `type`, so `createChannel` sets it from the request; the MapStruct mapper is not migrated in this feature. Errors: 422 `KAZ_VAL_112 VAL_CHAT_VOICE_PURPOSE` when `type = VOICE` and `purpose != GENERAL`.
 
 `POST /kazan/chat/voice/channels/{channelId}/token`, `@RequiredUserAccess(GUEST)` (any reader, as reading a channel). No body. 200:
 ```text
 ChatVoiceTokenResponse(String serverUrl, String roomName, String token, Instant expiresAt)
 ```
-Errors: 404 `KAZ_NOT_015` (missing, deleted, other organization, private without the caller); 400 `KAZ_VAL_113 VAL_CHAT_CHANNEL_NOT_VOICE`; 503 `KAZ_UPS_003 UPS_VOICE_UNAVAILABLE` while LiveKit is not configured.
+Errors: 404 `KAZ_NOT_015` (missing, deleted, other organization, private without the caller); 422 `KAZ_VAL_114 VAL_CHAT_CHANNEL_NOT_VOICE` (new); 503 `KAZ_UPS_003 UPS_VOICE_UNAVAILABLE` while LiveKit is not configured.
 
 `GET /kazan/chat/voice/participants`, `@RequiredUserAccess(GUEST)`: the participants of every voice channel the caller can read (public, or private with the caller on the list), no paging (bounded by organization size).
 ```text
@@ -166,8 +166,8 @@ Rules:
 - `recordJoined` checks again that the identity is an ACTIVE member who can read the channel (`canRead`); otherwise it removes the participant from the room through `LiveKitRoomClient` and records nothing. Upserts on `(channel_id, user_id)` with the new SID.
 - `recordLeft` deletes only the row whose SID matches, so a late `left` of an old session never removes a re-join.
 - Each change publishes `ChatVoiceChangedEvent(organizationId, channelId, visibility)`; `ChatRealtimeListener.onVoiceChanged` (AFTER_COMMIT, async) reads the channel's rows through `ChatVoiceQueryService.listChannelParticipantIds(channelId)` (ids and `joinedAt` only, no mapper, since a mapper never runs in an after-commit listener) and publishes `VOICE_STATE` with the audience rule of 4.4.
-- `deleteChannel` of a VOICE channel calls `LiveKitRoomClient.deleteRoom` after commit; the cascade removes rows. A visibility change or member removal on a voice channel removes the participant rows of users who lost access and their LiveKit connections.
-- Text paths refuse a VOICE channel: `ChatValidator.ensureTextChannel(ChatChannel)` (`KAZ_VAL_113`) in message create, forward target, thread create and pin; message lists return empty.
+- `deleteChannel` of a VOICE channel deletes the channel's participant rows explicitly in the same transaction and calls `LiveKitRoomClient.deleteRoom` after commit. `deleteChannel` soft-deletes (`ChatChannelServiceImpl.java:194`), so the FK cascade never runs there; it covers only a hard delete. A visibility change or member removal on a voice channel removes the participant rows of users who lost access and their LiveKit connections.
+- Text paths refuse a VOICE channel: `ChatValidator.ensureTextChannel(ChatChannel)` (`ChatValidator.java:699`, 422 `KAZ_VAL_113 VAL_CHAT_CHANNEL_NOT_TEXT`) in message create, forward target, thread create and pin; message lists return empty.
 - `reconcile()` (`ChatVoiceReconcileScheduler`, fixed delay 60 s, initial 30 s): for each channel that has rows, `listParticipants`; drop rows whose SID LiveKit no longer lists, publish a change per touched channel. A room-not-found clears the channel. Any client failure logs at error and changes nothing (no silent failures, no ghost removal on an outage). Runs on every replica; it is idempotent.
 - Transactions: `@Transactional` per webhook event and per reconciled channel; LiveKit calls happen outside the transaction.
 
@@ -256,7 +256,7 @@ Merge order and the review loop: see Delivery. K1 (kara, merged as korurlabs/kar
 ## 8. Testing
 
 Backend unit (Mockito): token claims and TTL; webhook verifier accepts a valid token and refuses a wrong secret, wrong issuer, expired token, altered body and missing header; `recordLeft` with an old SID keeps the row; `recordJoined` for a non-reader removes the participant; reconcile removes ghosts and changes nothing when the client throws; create VOICE with DAILY_UPDATES refused; message create in a VOICE channel refused.
-Backend integration (Postgres): migration applies; create VOICE channel; token 404 for a private channel without membership, 403 for no membership, 503 unconfigured; webhook 401 unsigned, 200 signed and row stored; `GET participants` hides private channels; channel delete cascades.
+Backend integration (Postgres): migration applies; create VOICE channel; token 404 for a private channel without membership, 403 for no membership, 503 unconfigured; webhook 401 unsigned, 200 signed and row stored; `GET participants` hides private channels; channel delete removes the participant rows.
 Frontend (Vitest, Testing Library): create dialog sends `type`; sidebar row renders participants and patches on a `VOICE_STATE`; connected bar buttons call the session actions and reflect `aria-pressed`; provider leaves on organization change; error toasts on a failed token and on a denied microphone.
 Manual: two browsers, admin creates public and private voice channels; member joins, the other sees the avatar; mute, deafen, camera, screen share; navigate across boards and keep the call; second tab takes over; kill the LiveKit pod and see ghosts cleared within 2 minutes; a GUEST joins a public channel; a member not on a private channel sees neither the channel nor its participants; a phone hotspot and a UDP-blocked network connect (TCP 7881).
 
@@ -319,3 +319,4 @@ No AI tool is credited in commits, PR text or review comments. K1 and V1 follow 
 
 - 2026-12-19: LiveKit keys come from the Kagi app `/oba/livekit` (production, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, created by the user) instead of a root `/livekit` app plus copies in `/oba/api`. V1 has two Secret-mode `KagiSecret` objects: `livekit-keys` in `livekit` and `oba-livekit` in `sensey`, which the api env reads by `secretKeyRef`. The upstream chart is dropped for own templates (A13), since it is not published past 1.9.0, cannot take `LIVEKIT_KEYS` and mounts `key_file` as `subPath`. Kagi step marked done; K1 merged as korurlabs/kara#250; local dev without keys answers 503.
 - 2026-12-19 (later): LiveKit moves into the oba-korur chart in `sensey` beside oba-api, like Euro Office (`templates/livekit.yaml`, `livekit` values key), with one `KagiSecret` `oba-livekit` read by both pods. The separate chart, the `livekit` namespace, the Argo CD application and the `livekit-keys` Secret are dropped; RoomService URL is `livekit-service.sensey`; network policies follow the Euro Office pairs. A13 rewritten, V1 estimate 300.
+- 2026-12-19 (PR 1 review, korurlabs/oba#407): `KAZ_VAL_113` is `VAL_CHAT_CHANNEL_NOT_TEXT` (`ensureTextChannel`); the token endpoint's not-a-voice-channel error is the new `KAZ_VAL_114 VAL_CHAT_CHANNEL_NOT_VOICE`; VAL codes answer 422, not 400; `type` on create is optional with default `TEXT`. `ChatChannel` is soft-deleted, so `deleteChannel` deletes the voice participant rows explicitly and the FK cascade covers only hard deletes.
