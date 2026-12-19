@@ -11,7 +11,7 @@ import {
   CommandItem,
   CommandList,
 } from "@oba/ui/components/command";
-import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/components/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { GithubRepositoryResponse } from "../schemas";

@@ -4,7 +4,7 @@ import { useId, useState, type ComponentProps, type CSSProperties, type ReactNod
 import { Check, Pipette, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { HexColorInput, HexColorPicker } from "react-colorful";
-import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/components/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";
 import { cn } from "@oba/ui/lib/utils";
 import { getReadableTextColor, isSameColor, normalizeHexColor } from "@/lib/utils/color";
 
