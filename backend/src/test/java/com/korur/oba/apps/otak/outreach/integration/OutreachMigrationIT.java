@@ -311,14 +311,4 @@ class OutreachMigrationIT extends AbstractTenantIT {
         assertEquals(0L, countOf("outreaches", doomedId));
         assertEquals(1L, countOf("mail_templates", organizationId));
     }
-
-    @Test
-    void outreachInsertedWithoutPurpose_readsReal() {
-        UUID relation = relation(organizationId);
-        UUID outreach = outreach(organizationId, relation, contact(organizationId, relation),
-                mail(organizationId, relation), null);
-
-        assertEquals("REAL", jdbcTemplate.queryForObject(
-                "SELECT purpose::text FROM otak.outreaches WHERE id = ?", String.class, outreach));
-    }
 }

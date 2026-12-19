@@ -196,6 +196,31 @@ describe("DocumentDetailView of a stored file", () => {
     expect(screen.text()).not.toContain(tr.detail.commandHint);
   });
 
+  test("a Word file opens in the office editor", async () => {
+    const screen = await render();
+
+    expect(screen.byText(tr.editor.open)?.attribute("href")).toBe("/documents/d-1/edit");
+  });
+
+  test.each([
+    ["a PDF", { fileName: "Offerte.pdf" }],
+    ["a legacy Word file", { fileName: "Offerte.doc" }],
+    ["a file over 100 MiB", { fileName: "Begroting.xlsx", fileSize: 100 * 1024 * 1024 + 1 }],
+  ])("%s offers no office editor", async (_label, file) => {
+    stored = { ...stored, ...file };
+    const screen = await render();
+
+    expect(screen.byText(tr.editor.open)).toBeNull();
+    expect(screen.byText(tr.detail.downloadFile)).not.toBeNull();
+  });
+
+  test("an Excel file opens in the office editor", async () => {
+    stored = { ...stored, fileName: "Begroting.XLSX" };
+    const screen = await render();
+
+    expect(screen.byText(tr.editor.open)).not.toBeNull();
+  });
+
   test("offers no edit or file replacement, which the server refuses, and no owner", async () => {
     const screen = await render();
 

@@ -67,6 +67,14 @@ public final class SecurityLogConstant {
     public static final String OUTCOME_BODY_TOO_LARGE = "REJECTED_BODY_TOO_LARGE";
     public static final String OUTCOME_SIGNATURE_MISMATCH = "REJECTED_SIGNATURE_MISMATCH";
 
+    // --- Euro Office editor filter: one line per request with the method, the URI, the remote address and
+    // the outcome; neither the secret nor the token is part of it ---
+    public static final String EURO_OFFICE_AUTHENTICATION = "Euro Office request {} {} from {}: {}";
+    public static final String OUTCOME_TOKEN_MISSING = "REJECTED_TOKEN_MISSING";
+    public static final String OUTCOME_TOKEN_REFUSED = "REJECTED_TOKEN_REFUSED";
+    public static final String OUTCOME_PAYLOAD_MISSING = "REJECTED_PAYLOAD_MISSING";
+    public static final String OUTCOME_PATH_MISMATCH = "REJECTED_PATH_MISMATCH";
+
     // --- Multipart size filter: method, path, declared length and limit; nothing of the body ---
     public static final String MULTIPART_TOO_LARGE = "Multipart body of {} {} refused: declared {} bytes, limit {} bytes";
     public static final String MULTIPART_COUNTED_TOO_LARGE = "Multipart body of {} {} refused: counted {} bytes, limit {} bytes";

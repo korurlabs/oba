@@ -155,9 +155,9 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("KalkanMenu", () => {
-  test("lists Overview, then every space by its title in root order, under a Spaces label", () => {
+  test("lists every space by its title in root order, under a Spaces label", () => {
     const html = markup();
-    expect(html).toContain(">Overview<");
+    expect(html).not.toContain(">Overview<");
     const positions = ["ISMS", "Technology", "Company"].map((title) =>
       html.indexOf(`<span>${title}</span>`)
     );
@@ -198,13 +198,6 @@ describe("KalkanMenu", () => {
     expect(html).not.toContain("<span>Company</span>");
     expect(html).not.toContain('href="/company"');
     expect(html).toContain("<span>ISMS</span>");
-  });
-
-  test("gives Overview neither a chevron nor a plus and links it to the dashboard", () => {
-    const html = markup();
-    expect(html).not.toContain(expandLabel("Overview"));
-    expect(html).not.toContain(addLabel("Overview"));
-    expect(html).toContain('href="/"');
   });
 
   test("has no New page link", () => {
@@ -296,10 +289,9 @@ describe("KalkanMenu", () => {
     expect(html).not.toContain("Page first");
   });
 
-  test("shows Overview and skeleton rows while the tree loads", () => {
+  test("shows skeleton rows while the tree loads", () => {
     tree = undefined;
     const html = markup();
-    expect(html).toContain(">Overview<");
     expect(html).toContain(`aria-busy="true" aria-label="${en.sidebar.spacesLoading}"`);
     expect(count(html, "animate-pulse")).toBe(3);
     expect(html).not.toContain(en.sidebar.spacesEmpty);
@@ -332,7 +324,7 @@ describe("KalkanMenu", () => {
       tree = [];
       const html = markup();
       expect(html).toContain(en.sidebar.spacesEmpty);
-      expect(count(html, "<li")).toBe(1);
+      expect(count(html, "<li")).toBe(0);
       expect(count(html, "Add a page under")).toBe(0);
     });
   }

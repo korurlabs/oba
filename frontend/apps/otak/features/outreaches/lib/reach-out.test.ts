@@ -198,21 +198,6 @@ describe("isStepComplete", () => {
   });
 });
 
-describe("purpose", () => {
-  test("a new reach-out starts as REAL", () => {
-    expect(emptyReachOutSelection().purpose).toBe("REAL");
-  });
-
-  test("the request carries REAL by default and TEST when checked, on every channel", () => {
-    for (const type of ["MAIL", "WHATSAPP", "CALL"] as const) {
-      expect(toReachOutRequest("relation-1", { ...complete, type }).purpose).toBe("REAL");
-      expect(toReachOutRequest("relation-1", { ...complete, type, purpose: "TEST" }).purpose).toBe(
-        "TEST"
-      );
-    }
-  });
-});
-
 describe("toReachOutRequest", () => {
   test("an untouched template goes by its id", () => {
     expect(isTemplateUnchanged(complete)).toBe(true);
@@ -225,7 +210,6 @@ describe("toReachOutRequest", () => {
       mail: null,
       campaignId: null,
       signatureTemplateId: null,
-      purpose: "REAL",
     });
   });
 
@@ -261,7 +245,6 @@ describe("toReachOutRequest", () => {
       mail: { subject: "Hi", body: "Body", language: "TR" },
       campaignId: null,
       signatureTemplateId: null,
-      purpose: "REAL",
     });
   });
 });
@@ -310,7 +293,6 @@ describe("WhatsApp and call reach-outs", () => {
       mail: null,
       campaignId: null,
       signatureTemplateId: null,
-      purpose: "REAL",
     });
   });
 });
