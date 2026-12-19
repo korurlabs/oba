@@ -51,7 +51,7 @@ import {
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { AgentBadge } from "@/components/shared/agent-badge";
 import { isAgent } from "@/lib/agent-member";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@oba/ui/sky/tabs";
 import { SubTicketList } from "./sub-ticket-list";
 import { TicketComments } from "./ticket-comments";
 import { TicketFormSkeleton } from "./ticket-form-skeleton";
@@ -1237,7 +1237,6 @@ export function TicketFormFields({
               <Tabs
                 value={activeTab === "comments" && !commentsSection ? "details" : activeTab}
                 onValueChange={(value) => void setActiveTab(value as TicketPageTab)}
-                className="flex flex-col gap-4"
               >
                 <TabsList className="w-fit self-start">
                   <TabsTrigger value="details">{t("ticket.tabs.details")}</TabsTrigger>
@@ -1252,7 +1251,7 @@ export function TicketFormFields({
                 <TabsContent
                   value="details"
                   forceMount
-                  className="mt-0 space-y-4 data-[state=inactive]:hidden"
+                  className="space-y-4 data-[state=inactive]:hidden"
                 >
                   {titleField}
                   {descriptionField}
@@ -1263,17 +1262,13 @@ export function TicketFormFields({
                 <TabsContent
                   value="attachments"
                   forceMount
-                  className="mt-0 data-[state=inactive]:hidden"
+                  className="data-[state=inactive]:hidden"
                 >
                   {attachmentsSection}
                 </TabsContent>
 
                 {commentsSection && (
-                  <TabsContent
-                    value="comments"
-                    forceMount
-                    className="mt-0 data-[state=inactive]:hidden"
-                  >
+                  <TabsContent value="comments" forceMount className="data-[state=inactive]:hidden">
                     {commentsSection}
                   </TabsContent>
                 )}

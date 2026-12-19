@@ -12,7 +12,7 @@ import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { PageHeading } from "@oba/ui/sky/page-heading";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsList, TabsTrigger } from "@oba/ui/sky/tabs";
 import { isOrganizationAdmin } from "@/features/updates/lib/organization-admin";
 import { useOrganizationMembers } from "@/features/users/hooks/use-organization-members";
 import { useAssets, useDeleteAsset } from "../hooks/use-assets";

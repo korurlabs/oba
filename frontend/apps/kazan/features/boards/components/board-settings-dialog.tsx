@@ -12,7 +12,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@oba/ui/sky/tabs";
 import { Badge } from "@/components/ui/badge";
 import { BoardDot } from "@/components/ui/board-dot";
 import { Settings, Users, Workflow, Tags, FolderKanban } from "lucide-react";
@@ -152,24 +152,24 @@ export function BoardSettingsDialog({ boardId, board, canManage, children }: Boa
           scrolls. `h-auto` leaves room for a scrollbar that takes space, and
           `min-w-0` keeps the row from widening the dialog's grid column. */}
         <Tabs defaultValue="general" className="w-full min-w-0">
-          <TabsList className="flex h-auto w-full justify-start overflow-x-auto">
-            <TabsTrigger value="general" className="flex-1 gap-2">
+          <TabsList className="w-full">
+            <TabsTrigger value="general" className="flex-1 justify-center gap-2">
               <Settings className="h-4 w-4 shrink-0" />
               {t("board.settings.tabs.general")}
             </TabsTrigger>
-            <TabsTrigger value="members" className="flex-1 gap-2">
+            <TabsTrigger value="members" className="flex-1 justify-center gap-2">
               <Users className="h-4 w-4 shrink-0" />
               {t("board.settings.tabs.members")}
             </TabsTrigger>
-            <TabsTrigger value="labels" className="flex-1 gap-2">
+            <TabsTrigger value="labels" className="flex-1 justify-center gap-2">
               <Tags className="h-4 w-4 shrink-0" />
               {t("board.settings.tabs.labels")}
             </TabsTrigger>
-            <TabsTrigger value="projects" className="flex-1 gap-2">
+            <TabsTrigger value="projects" className="flex-1 justify-center gap-2">
               <FolderKanban className="h-4 w-4 shrink-0" />
               {t("board.settings.tabs.projects")}
             </TabsTrigger>
-            <TabsTrigger value="childboards" className="flex-1 gap-2">
+            <TabsTrigger value="childboards" className="flex-1 justify-center gap-2">
               <Workflow className="h-4 w-4 shrink-0" />
               {t("board.settings.tabs.childBoards")}
             </TabsTrigger>

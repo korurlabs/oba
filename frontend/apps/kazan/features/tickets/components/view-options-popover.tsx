@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Separator } from "@oba/ui/sky/separator";
 import { Switch } from "@/components/ui/switch";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@oba/ui/sky/tabs";
 import {
   TicketFilterPanelContent,
   type TicketFilterPanelProps,
@@ -133,12 +133,14 @@ export function ViewOptionsPopover({
           <Tabs
             value={tab}
             onValueChange={(value) => setTab(value as ViewOptionsTab)}
-            className="flex min-h-0 flex-col"
+            className="min-h-0 gap-0"
           >
             <div className="shrink-0 px-4 pt-3">
               <TabsList className="grid w-full grid-cols-2">
-                <TabsTrigger value="columns">{t("columns")}</TabsTrigger>
-                <TabsTrigger value="filters">
+                <TabsTrigger value="columns" className="justify-center">
+                  {t("columns")}
+                </TabsTrigger>
+                <TabsTrigger value="filters" className="justify-center">
                   {t("filters.title")}
                   {filtersBadge}
                 </TabsTrigger>
@@ -171,7 +173,7 @@ export function ViewOptionsPopover({
               <TabsContent
                 value="columns"
                 forceMount
-                className="mt-0 flex min-h-0 flex-1 flex-col px-4 py-3 data-[state=inactive]:hidden"
+                className="flex min-h-0 flex-1 flex-col px-4 py-3 data-[state=inactive]:hidden"
               >
                 {/* The tab is already labelled "Columns"; hideLabel drops the
                     duplicate heading but keeps its info tooltip. */}
@@ -181,7 +183,7 @@ export function ViewOptionsPopover({
               <TabsContent
                 value="filters"
                 forceMount
-                className="mt-0 flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden"
+                className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden"
               >
                 <TicketFilterPanelContent {...filters} className="min-h-0 flex-1" />
               </TabsContent>
