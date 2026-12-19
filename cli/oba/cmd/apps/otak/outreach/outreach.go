@@ -129,7 +129,7 @@ func NewCmd() *cobra.Command {
 		},
 	}
 
-	cmd.AddCommand(listCmd, createCmd, newSendCmd(), completeCmd)
+	cmd.AddCommand(listCmd, createCmd, newSendCmd(), newTestCmd(), newTestSendsCmd(), completeCmd)
 	return cmd
 }
 

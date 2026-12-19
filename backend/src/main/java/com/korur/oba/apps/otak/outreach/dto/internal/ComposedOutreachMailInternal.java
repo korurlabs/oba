@@ -26,9 +26,12 @@ import com.korur.oba.connect.notification.dto.Mail;
  *                        {@link com.korur.oba.connect.notification.client.MsGraphClient#sendEmail}
  * @param attachmentNames the file names of the mail's attachments, in upload order, without the
  *                        signature's inline pictures
+ * @param plainTextBody   the mail's body as written, before rendering and without the signature,
+ *                        the form a test send keeps as its record
  */
 public record ComposedOutreachMailInternal(
         Mail message,
-        List<String> attachmentNames
+        List<String> attachmentNames,
+        String plainTextBody
 ) {
 }

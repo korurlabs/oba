@@ -38,6 +38,7 @@ import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetInventoryRule;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceAssetRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.apps.otak.relation.service.RelationQueryService;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -103,7 +104,7 @@ class ComplianceAssetReviewValidatorUnitTest {
     void setUp() {
         ComplianceAssetInventoryRule inventoryRule = new ComplianceAssetInventoryRule();
         ComplianceAssetValidator assetValidator = new ComplianceAssetValidator(assetRepository, riskRepository,
-                inventoryRule, organizationMemberQueryService, loggingService);
+                inventoryRule, organizationMemberQueryService, mock(RelationQueryService.class), loggingService);
         validator = new ComplianceAssetReviewValidator(assetRepository, riskRepository, assetValidator,
                 inventoryRule, loggingService);
     }

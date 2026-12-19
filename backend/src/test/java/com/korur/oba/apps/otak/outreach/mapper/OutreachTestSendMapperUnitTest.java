@@ -16,7 +16,10 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.otak.mailsender.entity.MailSender;
+import com.korur.oba.apps.otak.outreach.dto.internal.ComposedOutreachMailInternal;
 import com.korur.oba.apps.otak.outreach.dto.response.OutreachTestSendResponse;
+import com.korur.oba.connect.notification.dto.Mail;
 import com.korur.oba.apps.otak.outreach.entity.OutreachTestSend;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
@@ -42,6 +45,39 @@ class OutreachTestSendMapperUnitTest {
                 .build();
         testSend.setId(UUID.randomUUID());
         return testSend;
+    }
+
+    @Nested
+    @DisplayName("Recording a test that went out")
+    class ToEntity {
+
+        @Test
+        @DisplayName("The record keeps the subject, plain body, attachment names and the sender as it was")
+        void sentTest_fillsEveryField() {
+            // Arrange
+            UUID outreachId = UUID.randomUUID();
+            MailSender mailSender = MailSender.builder().mailAddress("sales@korur.example").build();
+            mailSender.setId(UUID.randomUUID());
+            Instant sentAt = Instant.parse("2026-12-19T10:15:00Z");
+            Mail message = new Mail("sales@korur.example", List.of("merthan@korur.example"), "Versie 3",
+                    "<p>Beste Jan,</p>", List.of());
+            ComposedOutreachMailInternal composed = new ComposedOutreachMailInternal(message,
+                    List.of("Offerte.pdf"), "Beste Jan,");
+
+            // Act
+            OutreachTestSend testSend = mapper.toEntity(outreachId, mailSender, "merthan@korur.example", sentAt,
+                    composed);
+
+            // Assert
+            assertThat(testSend.getOutreachId()).isEqualTo(outreachId);
+            assertThat(testSend.getMailSenderId()).isEqualTo(mailSender.getId());
+            assertThat(testSend.getMailSenderAddress()).isEqualTo("sales@korur.example");
+            assertThat(testSend.getSentTo()).isEqualTo("merthan@korur.example");
+            assertThat(testSend.getSentAt()).isEqualTo(sentAt);
+            assertThat(testSend.getSubject()).isEqualTo("Versie 3");
+            assertThat(testSend.getBody()).isEqualTo("Beste Jan,");
+            assertThat(testSend.getAttachmentNames()).containsExactly("Offerte.pdf");
+        }
     }
 
     @Nested

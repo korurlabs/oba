@@ -147,7 +147,7 @@ class OutreachServiceImplUnitTest {
         // The real validators, mapper and mail composer run over the mocked collaborators, so a send
         // is checked down to the Graph message; the transaction template is real over a mocked
         // manager, so the claim and the failure marker run their callbacks.
-        OutreachValidator outreachValidator = new OutreachValidator(outreachRepository, loggingService);
+        OutreachValidator outreachValidator = new OutreachValidator(outreachRepository, null, null, null, loggingService);
         OutreachMailComposer outreachMailComposer = new OutreachMailComposer(mailQueryService,
                 documentTemplateQueryService, new MailHtmlRenderer(), attachmentQueryService, mailSenderValidator,
                 outreachValidator, loggingService);

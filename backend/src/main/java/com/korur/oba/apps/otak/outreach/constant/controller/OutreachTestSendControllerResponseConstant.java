@@ -11,4 +11,5 @@ public final class OutreachTestSendControllerResponseConstant {
     }
 
     public static final String RESPONSE_OUTREACH_TEST_LIST_RETRIEVED = "Outreach test sends retrieved successfully";
+    public static final String RESPONSE_OUTREACH_TEST_SENT = "Outreach test sent successfully";
 }

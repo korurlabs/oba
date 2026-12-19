@@ -134,6 +134,8 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
         normalizeTexts(asset);
         // The owner answers for the asset's protection, so it is an active member of the organization.
         assetValidator.ensureOwnerIsMember(organizationId, asset.getOwnerId());
+        // The supplier, when one is named, is a supplier of the organization in Otak.
+        assetValidator.ensureSupplierIsSupplier(organizationId, asset.getSupplierId());
         // Refuse a retired asset without a reason before a number is taken, so a refused request uses none.
         assetValidator.validateRetirement(status, asset.getRetirementReason());
 
@@ -170,7 +172,9 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
      * Bigger picture:
      * A missing status keeps the current one, so a client that edits only the ratings
      * does not reset the lifecycle. The owner must be an active member of the
-     * organization, so an asset whose owner left is saved again only with a new owner.
+     * organization, so an asset whose owner left is saved again only with a new owner. A
+     * supplier, when one is named, must be a supplier relation of the organization in
+     * Otak; an absent one clears the stored supplier, since an edit replaces every field.
      * The retirement reason is checked against the resulting status, so a retired asset
      * always says why. The version the client read
      * must be the stored one, checked by {@link ComplianceAssetValidator#ensureVersion},
@@ -205,6 +209,8 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
         normalizeTexts(asset);
         // The owner answers for the asset's protection, so it is an active member of the organization.
         assetValidator.ensureOwnerIsMember(organizationId, asset.getOwnerId());
+        // The supplier, when one is named, is a supplier of the organization in Otak.
+        assetValidator.ensureSupplierIsSupplier(organizationId, asset.getSupplierId());
         // Refuse a retired asset without a reason, so a retired asset always says why.
         assetValidator.validateRetirement(status, asset.getRetirementReason());
         // Store the status and the editor of this save.

@@ -83,7 +83,7 @@ class OutreachMailComposerUnitTest {
     void setUp() {
         // The real renderer and validator run over the mocked reads, so the message is checked as Graph gets it.
         composer = new OutreachMailComposer(mailQueryService, documentTemplateQueryService, new MailHtmlRenderer(),
-                attachmentQueryService, mailSenderValidator, new OutreachValidator(outreachRepository, loggingService),
+                attachmentQueryService, mailSenderValidator, new OutreachValidator(outreachRepository, null, null, null, loggingService),
                 loggingService);
         outreach = Outreach.builder().id(outreachId).title("Title").type(OutreachType.MAIL)
                 .status(OutreachStatus.DRAFT).organizationId(organizationId).mailId(mailId).build();

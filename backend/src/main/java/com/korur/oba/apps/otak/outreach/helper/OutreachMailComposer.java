@@ -188,7 +188,7 @@ public class OutreachMailComposer {
 
         loggingService.debug(LOG_PREFIX, LogLayer.HELPER, OutreachMailComposerLogConstant.MAIL_COMPOSED,
                 outreach.getId(), files.size(), body.inlineImages().size());
-        return new ComposedOutreachMailInternal(message, attachmentNames);
+        return new ComposedOutreachMailInternal(message, attachmentNames, mail.getBody());
     }
 
     /**
