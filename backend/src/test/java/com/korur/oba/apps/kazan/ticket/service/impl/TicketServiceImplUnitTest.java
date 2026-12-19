@@ -2690,18 +2690,5 @@ class TicketServiceImplUnitTest {
             assertThat(ticket.getIncident().getPlaybookId()).isNull();
             verify(ticketLinkValidator).ensurePlaybookLinkable(organizationId, null);
         }
-
-        @Test
-        @DisplayName("A ticket that is no incident loses its playbook on update")
-        void updateOtherType_dropsPlaybook() {
-            // Arrange: a ticket no longer an incident still holds a playbook.
-            Ticket ticket = givenStoredTicket(TicketType.BUG, UUID.randomUUID());
-
-            // Act
-            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, playbookRequest(null, null));
-
-            // Assert
-            assertThat(ticket.getIncident().getPlaybookId()).isNull();
-        }
     }
 }

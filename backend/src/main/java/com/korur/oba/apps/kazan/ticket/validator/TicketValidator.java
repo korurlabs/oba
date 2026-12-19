@@ -210,8 +210,7 @@ public class TicketValidator {
      * @param storedType    the ticket's type before the update
      * @param requestedType the type the update sends, or null for none
      * @throws ValidationException with {@link ExceptionDomainKazanError#VAL_TICKET_KIND_FIXED} if the type changes
-     *         into or out of DRILL or INCIDENT, naming the sent type under {@code type} and the stored one under
-     *         {@code storedType}
+     *         into or out of DRILL or INCIDENT
      */
     public void ensureTicketKindUnchanged(TicketType storedType, TicketType requestedType) {
         // A type that stays, or a change between two types that are neither a drill nor an incident, lets the
@@ -221,9 +220,7 @@ public class TicketValidator {
         }
         loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, TicketExceptionLogConstant.TICKET_KIND_FIXED,
                 storedType, requestedType);
-        throw new ValidationException(ExceptionDomainKazanError.VAL_TICKET_KIND_FIXED,
-                Map.of(TicketConstant.FIELD_TYPE, String.valueOf(requestedType),
-                        TicketConstant.FIELD_STORED_TYPE, String.valueOf(storedType)));
+        throw new ValidationException(ExceptionDomainKazanError.VAL_TICKET_KIND_FIXED);
     }
 
     /**

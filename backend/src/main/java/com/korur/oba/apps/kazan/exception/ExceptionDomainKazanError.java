@@ -211,7 +211,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_CHAT_CHANNEL_NOT_TEXT("KAZ_VAL_113", "This is available only in a text channel.", ExceptionCategory.VAL),
     // Only a voice channel has a room to talk in, so joining any other channel is refused.
     VAL_CHAT_CHANNEL_NOT_VOICE("KAZ_VAL_114", "This is available only in a voice channel.", ExceptionCategory.VAL),
-    // A drill carries its drill details and an incident its response, so neither turns into another type and no other ticket becomes one; errorValues type names the sent type and storedType the stored one.
+    // A drill carries its drill details and an incident its response, so neither turns into another type and no other ticket becomes one.
     VAL_TICKET_KIND_FIXED("KAZ_VAL_115", "A Drill or Incident ticket keeps its type, and no other ticket becomes one. Create a new drill or incident instead.", ExceptionCategory.VAL),
 
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────

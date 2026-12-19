@@ -398,12 +398,10 @@ class TicketDrillIT extends AbstractAgentIT {
         // Arrange
         String ticketId = createdChaosTicket();
 
-        // Act and Assert: the change is refused and names both types.
+        // Act and Assert: the change is refused with its code.
         putTicket(ticketId, "{\"title\":\"Renamed\",\"type\":\"FEATURE\"}")
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_115"))
-                .andExpect(jsonPath("$.error.errorValues.type").value("FEATURE"))
-                .andExpect(jsonPath("$.error.errorValues.storedType").value("DRILL"));
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_115"));
 
         // Assert: nothing changed, the title and the experiment included.
         assertThat(count("SELECT count(*) FROM kazan.tickets WHERE id = ?::uuid AND type::text = 'DRILL' "
@@ -423,9 +421,7 @@ class TicketDrillIT extends AbstractAgentIT {
         // Act and Assert
         putTicket(ticketId, "{\"type\":\"INCIDENT\",\"priority\":\"P1\"}")
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_115"))
-                .andExpect(jsonPath("$.error.errorValues.type").value("INCIDENT"))
-                .andExpect(jsonPath("$.error.errorValues.storedType").value("BUG"));
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_115"));
 
         // Assert: the bug keeps its type and priority.
         assertThat(count("SELECT count(*) FROM kazan.tickets WHERE id = ?::uuid AND type::text = 'BUG' "

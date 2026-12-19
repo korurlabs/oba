@@ -388,10 +388,10 @@ public class TicketServiceImpl implements TicketService {
         // flushes the ticket, because the database type enum has no TASK value.
         ticketTypeNormalizer.normalizeType(ticket);
 
-        // The drill details follow the type before anything flushes the ticket, because the database checks
-        // that a DRILL ticket has them and every other ticket has none.
+        // Only a DRILL ticket takes drill details, since the database checks that a DRILL ticket has them and
+        // every other ticket has none.
         applyUpdatedDrill(ticket, request);
-        // The incident playbook follows the type too, since the database allows it on an INCIDENT ticket only.
+        // Only an INCIDENT ticket takes a playbook, since the database allows it on an INCIDENT ticket only.
         applyUpdatedIncidentPlaybook(ticket, request);
 
         // Users already on the ticket are read before the lists are replaced. An update sends
@@ -896,22 +896,16 @@ public class TicketServiceImpl implements TicketService {
     }
 
     /**
-     * Brings the drill details of an updated ticket in line with its type. A ticket that is no DRILL ticket loses
-     * its drill details, experiment fields included. A DRILL ticket takes the drill details the update sends as a
-     * whole, so a field they leave out is cleared; an update without drill details keeps the stored ones.
+     * Applies the drill details an update sends to a DRILL ticket. The update keeps every ticket of its kind, so a
+     * DRILL ticket already holds drill details and any other ticket holds none. The sent details replace the stored
+     * ones as a whole, so a field they leave out is cleared; an update without drill details keeps the stored ones.
      */
     private void applyUpdatedDrill(Ticket ticket, TicketUpdateRequest request) {
-        // Another type carries no drill details.
-        if (ticket.getType() != TicketType.DRILL) {
-            ticket.setDrill(null);
+        // Another type carries no drill details, and an update without them keeps the stored ones.
+        if (ticket.getType() != TicketType.DRILL || request.drill() == null) {
             return;
         }
-        // A ticket that just became a DRILL ticket gets new drill details; one that was keeps its previous ticket.
-        if (request.drill() != null && ticket.getDrill() == null) {
-            ticket.setDrill(ticketMapper.toDrill(request.drill()));
-        } else if (request.drill() != null) {
-            ticketMapper.updateDrill(ticket.getDrill(), request.drill());
-        }
+        ticketMapper.updateDrill(ticket.getDrill(), request.drill());
     }
 
     /**
@@ -941,13 +935,16 @@ public class TicketServiceImpl implements TicketService {
     }
 
     /**
-     * Brings the incident playbook of an updated ticket in line with its type and the update. A ticket that is no
-     * INCIDENT ticket loses its playbook; on an incident, clearPlaybook removes it and wins, a playbook the update
-     * sends replaces it, and an update that sends neither keeps it.
+     * Applies the playbook an update names to an INCIDENT ticket. The update keeps every ticket of its kind, so a
+     * ticket that is no incident holds no playbook and is left alone. On an incident, clearPlaybook removes it and
+     * wins, a playbook the update sends replaces it, and an update that sends neither keeps it.
      */
     private static void applyUpdatedIncidentPlaybook(Ticket ticket, TicketUpdateRequest request) {
         // Another type is worked by no playbook; a drill names its own in its drill details.
-        if (ticket.getType() != TicketType.INCIDENT || Boolean.TRUE.equals(request.clearPlaybook())) {
+        if (ticket.getType() != TicketType.INCIDENT) {
+            return;
+        }
+        if (Boolean.TRUE.equals(request.clearPlaybook())) {
             clearIncidentPlaybook(ticket);
             return;
         }

@@ -81,7 +81,7 @@ Not applicable.
 
 ### 4.4 API contract
 
-`PUT /kazan/boards/{boardId}/tickets/{ticketId}`: unchanged shape. New 422 `KAZ_VAL_115` (`VAL_TICKET_KIND_FIXED`, "A Drill or Incident ticket keeps its type, and no other ticket becomes one. Create a new drill or incident instead.") when the stored type and the sent type differ and either is DRILL or INCIDENT. `errorValues`: `type` (sent), `storedType`. Create is unchanged: it already refuses a DRILL without drill details (KAZ_VAL_084) and drill details or a playbook on another type (KAZ_VAL_085, KAZ_VAL_096). Add the code to the controller's 422 description.
+`PUT /kazan/boards/{boardId}/tickets/{ticketId}`: unchanged shape. New 422 `KAZ_VAL_115` (`VAL_TICKET_KIND_FIXED`, "A Drill or Incident ticket keeps its type, and no other ticket becomes one. Create a new drill or incident instead.") when the stored type and the sent type differ and either is DRILL or INCIDENT. The refusal carries only its code, no `errorValues`; the log line records both types. Create is unchanged: it already refuses a DRILL without drill details (KAZ_VAL_084) and drill details or a playbook on another type (KAZ_VAL_085, KAZ_VAL_096). Add the code to the controller's 422 description.
 
 ### 4.5 Service layer
 
@@ -188,4 +188,4 @@ Risk: `TicketFormFields` and `useTicketForm` are large; PR 3 must not change gen
 
 ## Revisions
 
-None.
+- 2026-12-20: the `KAZ_VAL_115` refusal carries only its code, no `errorValues`, following the errorValues convention; the log line before the throw records the stored and the sent type.

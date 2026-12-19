@@ -113,17 +113,14 @@ class TicketValidatorUnitTest {
 
         @ParameterizedTest
         @CsvSource({"DRILL,FEATURE", "FEATURE,DRILL", "INCIDENT,BUG", "BUG,INCIDENT", "DRILL,INCIDENT"})
-        @DisplayName("A type change into or out of DRILL or INCIDENT is refused with the sent and the stored type")
+        @DisplayName("A type change into or out of DRILL or INCIDENT is refused with KAZ_VAL_115")
         void changeIntoOrOutOfDrillOrIncident_throwsValidationException(TicketType storedType,
                                                                        TicketType requestedType) {
-            // Act and Assert: the change is refused and names both types.
+            // Act and Assert: the change is refused with its code.
             assertThatThrownBy(() -> ticketValidator.ensureTicketKindUnchanged(storedType, requestedType))
                     .isInstanceOfSatisfying(ValidationException.class, ex -> {
                         assertThat(ex.getErrorCode())
                                 .isEqualTo(ExceptionDomainKazanError.VAL_TICKET_KIND_FIXED.getCode());
-                        assertThat(ex.getErrorValues())
-                                .containsEntry(TicketConstant.FIELD_TYPE, requestedType.name())
-                                .containsEntry(TicketConstant.FIELD_STORED_TYPE, storedType.name());
                     });
         }
 
