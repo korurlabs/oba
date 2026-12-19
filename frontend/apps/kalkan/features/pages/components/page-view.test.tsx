@@ -225,13 +225,15 @@ describe("page content", () => {
     expect(html).toContain('role="note"');
   });
 
-  test("sets the body unframed in one reading column with the note and attachments", () => {
+  test("sets the title and body unframed in one centred column, actions in the bar above", () => {
     pageState = {
       data: detail({ translations: detail().translations.filter((t) => t.locale === "EN") }),
     };
     const html = render("tr");
-    const column = html.slice(html.indexOf("max-w-[70ch]"));
+    const column = html.slice(html.indexOf("mx-auto flex w-full max-w-3xl"));
     expect(html).not.toContain('data-slot="card"');
+    expect(column).toContain('data-slot="page-heading"');
+    expect(column).not.toContain('href="/pages/child/edit"');
     expect(column).toContain('role="note"');
     expect(column).toContain('<article><div data-body="">');
     expect(column).toContain('data-attachments="child"');

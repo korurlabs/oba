@@ -168,103 +168,102 @@ function PageContent({ page }: { page: PageDetail }) {
   };
 
   return (
-    <div className="flex flex-col gap-6">
-      <PageBreadcrumbs page={page} title={title} pages={pages} />
-
-      <PageHeading
-        title={title}
-        description={
-          <div className="flex flex-wrap items-center gap-2">
-            {page.compliance && <Badge variant="info">{t("compliance")}</Badge>}
-            {translation && (
-              <span className="text-muted-foreground text-sm tabular-nums">
-                {translation.updatedByName
-                  ? t("updated", {
-                      date: formatDate(translation.updatedAt),
-                      name: translation.updatedByName,
-                    })
-                  : t("updatedUnknown", { date: formatDate(translation.updatedAt) })}
-              </span>
-            )}
-          </div>
-        }
-        actions={
-          <>
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              size="sm"
-              aria-label={t("language")}
-              value={shownLocale ?? ""}
-              onValueChange={(value: string) => {
-                const parsed = KalkanLocaleSchema.safeParse(value);
-                if (parsed.success) setChosen(parsed.data);
-              }}
-            >
-              {KalkanLocaleSchema.options.map((option) => (
-                <ToggleGroupItem
-                  key={option}
-                  value={option}
-                  disabled={!page.translations.some((candidate) => candidate.locale === option)}
-                >
-                  {option}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-            {canSeeHistory && (
-              <Button asChild variant="outline">
-                <Link href={pageHistoryHref(page.id)}>
-                  <History aria-hidden="true" />
-                  {t("history")}
-                </Link>
-              </Button>
-            )}
-            {canManageAccess && (
-              <Button asChild variant="outline">
-                <Link href={pagePermissionsHref(page.id)}>
-                  <ShieldCheck aria-hidden="true" />
-                  {t("permissions")}
-                </Link>
-              </Button>
-            )}
-            {canEdit && (
-              <>
-                <Button asChild variant="outline">
-                  <Link href={newPageHref(page.id)}>
-                    <FilePlus aria-hidden="true" />
-                    {t("newChild")}
-                  </Link>
-                </Button>
-                <Button asChild>
-                  <Link href={pageEditHref(page.id)}>
-                    <Pencil aria-hidden="true" />
-                    {t("edit")}
-                  </Link>
-                </Button>
-              </>
-            )}
-            {canDelete && (
-              // Outlined, not filled: the heading keeps one filled action, and this one asks first.
-              <Button
-                variant="outline"
-                className="text-destructive hover:text-destructive"
-                onClick={() => setDeleteOpen(true)}
-                disabled={deletePage.isPending}
+    // Laid out like a wiki page: the breadcrumb and the page's actions share a
+    // bar across the top, and the title and body read in one centred column,
+    // so the title lines up with the text under it. The container lets a wide
+    // table in the body grow past that column.
+    <div className="@container flex flex-col gap-8">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <PageBreadcrumbs page={page} title={title} pages={pages} />
+        <div className="flex flex-wrap items-center gap-2">
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            aria-label={t("language")}
+            value={shownLocale ?? ""}
+            onValueChange={(value: string) => {
+              const parsed = KalkanLocaleSchema.safeParse(value);
+              if (parsed.success) setChosen(parsed.data);
+            }}
+          >
+            {KalkanLocaleSchema.options.map((option) => (
+              <ToggleGroupItem
+                key={option}
+                value={option}
+                disabled={!page.translations.some((candidate) => candidate.locale === option)}
               >
-                <Trash2 aria-hidden="true" />
-                {t("delete")}
+                {option}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          {canSeeHistory && (
+            <Button asChild variant="outline">
+              <Link href={pageHistoryHref(page.id)}>
+                <History aria-hidden="true" />
+                {t("history")}
+              </Link>
+            </Button>
+          )}
+          {canManageAccess && (
+            <Button asChild variant="outline">
+              <Link href={pagePermissionsHref(page.id)}>
+                <ShieldCheck aria-hidden="true" />
+                {t("permissions")}
+              </Link>
+            </Button>
+          )}
+          {canEdit && (
+            <>
+              <Button asChild variant="outline">
+                <Link href={newPageHref(page.id)}>
+                  <FilePlus aria-hidden="true" />
+                  {t("newChild")}
+                </Link>
               </Button>
-            )}
-          </>
-        }
-      />
+              <Button asChild>
+                <Link href={pageEditHref(page.id)}>
+                  <Pencil aria-hidden="true" />
+                  {t("edit")}
+                </Link>
+              </Button>
+            </>
+          )}
+          {canDelete && (
+            // Outlined, not filled: the bar keeps one filled action, and this one asks first.
+            <Button
+              variant="outline"
+              className="text-destructive hover:text-destructive"
+              onClick={() => setDeleteOpen(true)}
+              disabled={deletePage.isPending}
+            >
+              <Trash2 aria-hidden="true" />
+              {t("delete")}
+            </Button>
+          )}
+        </div>
+      </div>
 
-      {/*
-       * The body is read, not managed: it sits unframed in a column of about
-       * 70 characters, and the note and attachments share that column so the
-       * page keeps one left edge.
-       */}
-      <div className="flex max-w-[70ch] flex-col gap-6">
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+        <PageHeading
+          title={title}
+          description={
+            <div className="flex flex-wrap items-center gap-2">
+              {page.compliance && <Badge variant="info">{t("compliance")}</Badge>}
+              {translation && (
+                <span className="text-muted-foreground text-sm tabular-nums">
+                  {translation.updatedByName
+                    ? t("updated", {
+                        date: formatDate(translation.updatedAt),
+                        name: translation.updatedByName,
+                      })
+                    : t("updatedUnknown", { date: formatDate(translation.updatedAt) })}
+                </span>
+              )}
+            </div>
+          }
+        />
+
         {!hasPreferred && shownLocale && (
           <p className="text-muted-foreground text-sm" role="note">
             {t("fallback", {
