@@ -65,4 +65,15 @@ public final class OutreachExceptionLogConstant {
      * address itself is never logged.
      */
     public static final String TEST_RECIPIENT_NOT_INTERNAL = "Outreach test send refused, recipient not internal: organizationId={}";
+
+    /**
+     * Log message for a conversion refused because the outreach to convert was not sent, so it is no
+     * rehearsal that went out.
+     */
+    public static final String CONVERSION_SOURCE_NOT_SENT = "Outreach conversion refused, outreach not sent: id={}, organizationId={}, status={}";
+
+    /**
+     * Log message for a conversion refused because the outreach would become a test send of itself.
+     */
+    public static final String CONVERSION_TARGET_IS_SOURCE = "Outreach conversion refused, target is the converted outreach: id={}, organizationId={}";
 }
