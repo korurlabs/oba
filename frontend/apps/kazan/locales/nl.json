@@ -3375,6 +3375,7 @@
       "unreadMentions": "{count} ongelezen, {mentions, plural, one {# melding} other {# meldingen}}",
       "dailyUpdatesBadge": "Dagelijkse updates",
       "notMember": "Je bent geen lid van dit privékanaal. Open de leden om jezelf toe te voegen.",
+      "joinVoice": "Deelnemen aan het gesprek in {name}",
       "rowActions": "Acties voor {name}",
       "moveUp": "Omhoog",
       "moveDown": "Omlaag",
@@ -3852,6 +3853,27 @@
   },
   "voice": {
     "participants": "Mensen in {name}",
-    "unknownParticipant": "Onbekend lid"
+    "unknownParticipant": "Onbekend lid",
+    "bar": "Gesprek in {name}",
+    "connecting": "Verbinden…",
+    "connected": "Spraak verbonden",
+    "reconnecting": "Opnieuw verbinden…",
+    "mute": "Microfoon dempen",
+    "unmute": "Microfoon aanzetten",
+    "deafen": "Geluid uit",
+    "undeafen": "Geluid aan",
+    "leave": "Gesprek verlaten",
+    "startAudio": "Geluid aanzetten",
+    "notices": {
+      "unavailable": "Spraakgesprekken zijn nu niet beschikbaar.",
+      "notFound": "Dit spraakkanaal bestaat niet meer of je kunt het niet openen.",
+      "notVoice": "Dit kanaal is geen spraakkanaal.",
+      "joinFailed": "Deelnemen aan het gesprek is mislukt. Controleer je verbinding en probeer het opnieuw.",
+      "micDenied": "Je bent gedempt binnengekomen: de browser blokkeert de microfoon. Sta hem toe in de site-instellingen van de adresbalk en hef het dempen op.",
+      "micFailed": "Je bent gedempt binnengekomen: er kon geen microfoon worden gestart.",
+      "connectedElsewhere": "Elders verbonden: je bent dit gesprek in een ander tabblad of apparaat binnengegaan.",
+      "disconnected": "Het gesprek is verbroken.",
+      "actionFailed": "Dat is niet gelukt. Probeer het opnieuw."
+    }
   }
 }

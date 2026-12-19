@@ -1,0 +1,67 @@
+import { afterAll, describe, expect, mock, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import { NextIntlClientProvider } from "next-intl";
+import en from "@/locales/en.json";
+import { IDLE_VOICE_SESSION, type VoiceSessionSnapshot } from "../lib/voice-session";
+
+// The session is a stand-in; the bar and the messages are real.
+const actualSession = { ...(await import("./voice-session-provider")) };
+let snapshot: VoiceSessionSnapshot = IDLE_VOICE_SESSION;
+const noop = () => undefined;
+mock.module("./voice-session-provider", () => ({
+  ...actualSession,
+  useVoiceSession: () => ({
+    ...snapshot,
+    join: noop,
+    leave: noop,
+    toggleMic: noop,
+    toggleDeafen: noop,
+    startAudio: noop,
+  }),
+}));
+afterAll(() => {
+  mock.module("./voice-session-provider", () => actualSession);
+});
+
+const { VoiceConnectedBar } = await import("./voice-connected-bar");
+
+function render(patch: Partial<VoiceSessionSnapshot>): string {
+  snapshot = { ...IDLE_VOICE_SESSION, ...patch };
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+      <VoiceConnectedBar />
+    </NextIntlClientProvider>
+  );
+}
+
+const lounge = { id: "lounge", name: "Lounge" };
+
+describe("VoiceConnectedBar", () => {
+  test("shows nothing outside a call", () => {
+    expect(render({})).toBe("");
+  });
+
+  test("names the channel and offers mute, deafen and leave", () => {
+    const html = render({ channel: lounge, state: "connected", micMuted: false });
+
+    expect(html).toContain('aria-label="Call in Lounge"');
+    expect(html).toContain("Voice connected");
+    expect(html).toContain('aria-label="Mute" aria-pressed="false"');
+    expect(html).toContain('aria-label="Deafen" aria-pressed="false"');
+    expect(html).toContain('aria-label="Leave call"');
+  });
+
+  test("marks the muted microphone and deafen as pressed", () => {
+    const html = render({ channel: lounge, state: "connected", micMuted: true, deafened: true });
+
+    expect(html).toContain('aria-label="Unmute" aria-pressed="true"');
+    expect(html).toContain('aria-label="Undeafen" aria-pressed="true"');
+  });
+
+  test("tells a connecting call and offers sound the browser held back", () => {
+    const html = render({ channel: lounge, state: "connecting", audioBlocked: true });
+
+    expect(html).toContain("Connecting…");
+    expect(html).toContain("Turn on sound");
+  });
+});

@@ -8,6 +8,7 @@ import {
   SidebarGroupLabel,
   SidebarMenu,
 } from "@oba/ui/sky/sidebar";
+import { VoiceConnectedBar } from "@/features/voice/components/voice-connected-bar";
 import { useKazanNavGroups, type KazanNavRow } from "./kazan-nav-items";
 
 /**
@@ -23,6 +24,9 @@ import { useKazanNavGroups, type KazanNavRow } from "./kazan-nav-items";
  * The rows close the menu sheet of a narrow window on a click, and the Chats
  * and Boards rows hide their channel list, board tree and "+" while Kazan is
  * shut in the selected organization.
+ *
+ * While the user is in a voice call, its bar stays at the foot of the rows,
+ * in view however far the rows scroll.
  */
 export function KazanMenu() {
   const t = useTranslations("sidebar");
@@ -46,6 +50,7 @@ export function KazanMenu() {
           </SidebarMenu>
         </SidebarGroupContent>
       </SidebarGroup>
+      <VoiceConnectedBar />
     </>
   );
 }
