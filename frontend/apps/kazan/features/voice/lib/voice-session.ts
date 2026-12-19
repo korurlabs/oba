@@ -9,7 +9,7 @@ export type LiveKitModule = Pick<
   "Room" | "RoomEvent" | "Track" | "DisconnectReason" | "MediaDeviceFailure"
 >;
 
-export type VoiceChannelRef = Pick<ChatChannelResponse, "id" | "name">;
+export type VoiceChannelRef = Pick<ChatChannelResponse, "id" | "name" | "slug" | "purpose">;
 
 export type VoiceConnectionState = "idle" | "connecting" | "connected" | "reconnecting";
 
@@ -23,6 +23,22 @@ export interface VoiceSessionSnapshot {
   audioBlocked: boolean;
   /** LiveKit identities, which are user ids, of who is speaking now, the user included. */
   activeSpeakerIds: ReadonlySet<string>;
+  cameraOn: boolean;
+  screenSharing: boolean;
+  /** What the call's token lets the user publish besides the microphone. */
+  canPublishCamera: boolean;
+  canPublishScreen: boolean;
+  /** Everyone in the call, the user first, with the video each shows. */
+  participants: readonly VoiceStageParticipant[];
+}
+
+export interface VoiceStageParticipant {
+  /** The user id. */
+  identity: string;
+  name: string;
+  local: boolean;
+  camera: LiveKit.Track | null;
+  screen: LiveKit.Track | null;
 }
 
 /** What the user is told about a call, by key under `voice.notices`. */
@@ -33,6 +49,10 @@ export type VoiceNotice =
   | "joinFailed"
   | "micDenied"
   | "micFailed"
+  | "cameraDenied"
+  | "cameraFailed"
+  | "screenDenied"
+  | "screenFailed"
   | "connectedElsewhere"
   | "disconnected"
   | "actionFailed";
@@ -51,6 +71,11 @@ export const IDLE_VOICE_SESSION: VoiceSessionSnapshot = {
   deafened: false,
   audioBlocked: false,
   activeSpeakerIds: new Set(),
+  cameraOn: false,
+  screenSharing: false,
+  canPublishCamera: false,
+  canPublishScreen: false,
+  participants: [],
 };
 
 /** The notice of a refused or failed join: the token endpoint's refusals by code, anything else as a failure. */
@@ -111,14 +136,16 @@ export class VoiceSession {
     this.update({ channel, state: "connecting" });
 
     let room: LiveKit.Room;
+    let liveKit: LiveKitModule;
     try {
-      if (previous) await previous.disconnect();
+      if (previous) await previous.disconnect(true);
       const [loaded, grant] = await Promise.all([
         this.deps.loadLiveKit(),
         this.deps.issueToken(channel.id),
       ]);
       if (attempt !== this.attempt) return;
       room = new loaded.Room({ adaptiveStream: true, dynacast: true });
+      liveKit = loaded;
       this.liveKit = loaded;
       this.room = room;
       this.listen(room, loaded);
@@ -137,6 +164,7 @@ export class VoiceSession {
     if (attempt !== this.attempt) return;
 
     this.update({ state: "connected", audioBlocked: !room.canPlaybackAudio });
+    this.refresh(room, liveKit);
     // Deafened while connecting: the microphone stays off, as it was when the user deafened.
     if (!this.snapshot.deafened) await this.setMicrophone(true);
   }
@@ -145,7 +173,8 @@ export class VoiceSession {
     this.attempt++;
     const room = this.room;
     this.reset();
-    if (room) await room.disconnect();
+    // Stops the microphone, camera and screen tracks too, so the browser lets go of them.
+    if (room) await room.disconnect(true);
   }
 
   async toggleMic(): Promise<void> {
@@ -169,6 +198,15 @@ export class VoiceSession {
     if (!this.snapshot.micMuted) await this.setMicrophone(false);
   }
 
+  async toggleCamera(): Promise<void> {
+    await this.setVideo("camera", !this.snapshot.cameraOn);
+  }
+
+  /** Must run in a click: the browser asks which screen or window to share. */
+  async toggleScreenShare(): Promise<void> {
+    await this.setVideo("screen", !this.snapshot.screenSharing);
+  }
+
   /** Starts the sound the browser held back; must run in a click. */
   async startAudio(): Promise<void> {
     const room = this.room;
@@ -179,6 +217,24 @@ export class VoiceSession {
 
   private listen(room: LiveKit.Room, liveKit: LiveKitModule): void {
     const { RoomEvent } = liveKit;
+    const refresh = () => {
+      if (this.room === room) this.refresh(room, liveKit);
+    };
+    for (const event of [
+      RoomEvent.ParticipantConnected,
+      RoomEvent.ParticipantDisconnected,
+      RoomEvent.ParticipantNameChanged,
+      RoomEvent.ParticipantPermissionsChanged,
+      RoomEvent.TrackSubscribed,
+      RoomEvent.TrackUnsubscribed,
+      RoomEvent.TrackMuted,
+      RoomEvent.TrackUnmuted,
+      // Also fired when the browser's own "Stop sharing" ends a screen share.
+      RoomEvent.LocalTrackPublished,
+      RoomEvent.LocalTrackUnpublished,
+    ]) {
+      room.on(event, refresh);
+    }
     room
       .on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
         this.update({ activeSpeakerIds: new Set(speakers.map((speaker) => speaker.identity)) });
@@ -232,6 +288,62 @@ export class VoiceSession {
         liveKit.MediaDeviceFailure.PermissionDenied;
       this.notify(denied ? "micDenied" : "micFailed");
     }
+  }
+
+  /**
+   * Publishes or stops the camera or a shared screen, and only what the
+   * call's token grants. A refused device or screen picker leaves the call
+   * as it was and says why.
+   */
+  private async setVideo(kind: "camera" | "screen", enabled: boolean): Promise<void> {
+    const room = this.room;
+    const liveKit = this.liveKit;
+    if (!room || !liveKit) return;
+    const granted = kind === "camera" ? this.snapshot.canPublishCamera : this.snapshot.canPublishScreen;
+    if (enabled && !granted) return;
+    try {
+      if (kind === "camera") await room.localParticipant.setCameraEnabled(enabled);
+      // Screen audio is granted as its own source, so a shared tab may carry its sound.
+      else await room.localParticipant.setScreenShareEnabled(enabled, { audio: true });
+    } catch (error) {
+      console.warn(`[voice] ${kind} could not be switched`, error);
+      if (this.room !== room) return;
+      const denied =
+        liveKit.MediaDeviceFailure.getFailure(error) ===
+        liveKit.MediaDeviceFailure.PermissionDenied;
+      if (kind === "camera") this.notify(denied ? "cameraDenied" : "cameraFailed");
+      else this.notify(denied ? "screenDenied" : "screenFailed");
+    }
+    if (this.room === room) this.refresh(room, liveKit);
+  }
+
+  /** Reads the call's people, their video and the user's grants from the room. */
+  private refresh(room: LiveKit.Room, liveKit: LiveKitModule): void {
+    const { Source } = liveKit.Track;
+    const local = room.localParticipant;
+    const video = (participant: LiveKit.Participant, source: LiveKit.Track.Source) => {
+      const publication = participant.getTrackPublication(source);
+      return publication?.track && !publication.isMuted ? publication.track : null;
+    };
+    const permissions = local.permissions;
+    // A token that lists no sources lets the user publish every source.
+    const grants = (source: LiveKit.Track.Source) =>
+      !!permissions?.canPublish &&
+      (permissions.canPublishSources.length === 0 ||
+        permissions.canPublishSources.includes(liveKit.Track.sourceToProto(source)));
+    this.update({
+      cameraOn: local.isCameraEnabled,
+      screenSharing: local.isScreenShareEnabled,
+      canPublishCamera: grants(Source.Camera),
+      canPublishScreen: grants(Source.ScreenShare),
+      participants: [local, ...room.remoteParticipants.values()].map((participant) => ({
+        identity: participant.identity,
+        name: participant.name || participant.identity,
+        local: participant === local,
+        camera: video(participant, Source.Camera),
+        screen: video(participant, Source.ScreenShare),
+      })),
+    });
   }
 
   private setDeafened(deafened: boolean): void {

@@ -2,16 +2,31 @@
 
 import type { ComponentType, ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { Headphones, HeadphoneOff, Mic, MicOff, PhoneOff, Volume2 } from "lucide-react";
+import {
+  Headphones,
+  HeadphoneOff,
+  Mic,
+  MicOff,
+  MonitorOff,
+  MonitorUp,
+  PhoneOff,
+  Video,
+  VideoOff,
+  Volume2,
+} from "lucide-react";
+import { Link } from "@oba/shared/libs/i18n/navigation";
 import { cn } from "@oba/ui/lib/utils";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { chatChannelPath } from "@/features/chat/lib/chat-route";
 import { useVoiceSession } from "./voice-session-provider";
 
 /**
  * The call the user is in, at the foot of the menu, on every page: the
- * channel, whether the call is up, and the microphone, deafen and leave
- * controls. Shows nothing while the user is in no call. In the collapsed
- * menu only the controls remain.
+ * channel, which opens the call's stage, whether the call is up, and the
+ * microphone, deafen, camera, screen share and leave controls. Camera and
+ * screen share show only when the call grants them, and screen share only
+ * where the browser can share a screen. Shows nothing while the user is in
+ * no call. In the collapsed menu only the controls remain.
  */
 export function VoiceConnectedBar() {
   const t = useTranslations("voice");
@@ -19,6 +34,10 @@ export function VoiceConnectedBar() {
   if (!session.channel) return null;
 
   const status = t(session.state === "idle" ? "connecting" : session.state);
+  const canShareScreen =
+    session.canPublishScreen &&
+    typeof navigator !== "undefined" &&
+    typeof navigator.mediaDevices?.getDisplayMedia === "function";
 
   return (
     <TooltipProvider delayDuration={300}>
@@ -35,9 +54,13 @@ export function VoiceConnectedBar() {
             )}
           />
           <span className="min-w-0 flex-1">
-            <span className="text-foreground block truncate font-medium">
+            <Link
+              href={chatChannelPath(session.channel)}
+              title={t("openStage")}
+              className="text-foreground block truncate font-medium underline-offset-2 hover:underline"
+            >
               {session.channel.name}
-            </span>
+            </Link>
             <span className="text-muted-foreground block" role="status">
               {status}
             </span>
@@ -66,6 +89,24 @@ export function VoiceConnectedBar() {
             icon={session.deafened ? HeadphoneOff : Headphones}
             onClick={session.toggleDeafen}
           />
+          {session.canPublishCamera && (
+            <BarButton
+              label={t("camera")}
+              pressed={session.cameraOn}
+              icon={session.cameraOn ? Video : VideoOff}
+              onClick={session.toggleCamera}
+              className={cn(session.cameraOn && "text-primary")}
+            />
+          )}
+          {canShareScreen && (
+            <BarButton
+              label={t("shareScreen")}
+              pressed={session.screenSharing}
+              icon={session.screenSharing ? MonitorOff : MonitorUp}
+              onClick={session.toggleScreenShare}
+              className={cn(session.screenSharing && "text-primary")}
+            />
+          )}
           <BarButton
             label={t("leave")}
             icon={PhoneOff}
