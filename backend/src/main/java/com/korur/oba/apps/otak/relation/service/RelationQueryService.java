@@ -90,6 +90,20 @@ public interface RelationQueryService {
     Map<UUID, String> getNames(UUID organizationId, Collection<UUID> relationIds);
 
     /**
+     * Tells whether the relation is a supplier of the organization. An unknown id, a relation of
+     * another organization, a lead and a customer all answer false, so the answer reveals nothing
+     * outside the tenant.
+     *
+     * Called by {@link com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator#ensureSupplierIsSupplier},
+     * so an asset names only a supplier of its own organization.
+     *
+     * @param organizationId the organization
+     * @param relationId     the relation
+     * @return true when the relation is a SUPPLIER of the organization
+     */
+    boolean isSupplier(UUID organizationId, UUID relationId);
+
+    /**
      * Reads the mails of a relation with the title of the outreach that sends each one, in one
      * query. No access check runs here; the caller has checked READ on the relation.
      *

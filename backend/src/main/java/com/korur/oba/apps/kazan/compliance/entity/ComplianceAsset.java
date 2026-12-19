@@ -109,6 +109,12 @@ public class ComplianceAsset extends BaseEntity {
     @Column(name = "owner_id", nullable = true)
     private UUID ownerId;
 
+    // Otak supplier relation that provides the asset, as a plain id (ISO/IEC 27001 A.5.19 to A.5.22); optional for every
+    // category. The validator checks that a new one is a SUPPLIER of the organization, and the foreign key clears it when
+    // Otak deletes the relation. A discovery sync never writes it.
+    @Column(name = "supplier_id", nullable = true)
+    private UUID supplierId;
+
     // Where the asset lives, such as a cloud region or an office; optional.
     @Column(name = "location", length = ComplianceAssetConstant.LOCATION_MAX_LENGTH, nullable = true)
     private String location;
