@@ -1,17 +1,16 @@
+import { Card } from "@oba/ui/sky/card";
 import { Skeleton } from "@/components/ui/skeleton";
-
-const SECTION_CLASS = "kazan-grid-frame bg-card flex flex-col gap-4 p-4 sm:p-5";
 
 function ListSectionSkeleton({ rows }: { rows: number }) {
   return (
-    <div className={SECTION_CLASS}>
+    <Card className="gap-4 p-4 sm:p-5">
       <Skeleton className="h-5 w-40" />
       <div className="flex flex-col gap-2">
         {Array.from({ length: rows }, (_, index) => (
           <Skeleton key={index} className="h-9 w-full" />
         ))}
       </div>
-    </div>
+    </Card>
   );
 }
 
@@ -29,14 +28,14 @@ export default function HomeLoading() {
           <Skeleton className="size-9 rounded-md" />
         </div>
 
-        <div className="kazan-grid-frame bg-card flex flex-col gap-4 p-4 sm:p-5 md:flex-row">
+        <Card className="gap-4 p-4 sm:p-5 md:flex-row">
           <div className="flex flex-1 flex-col gap-3">
             <Skeleton className="h-4 w-32" />
             <Skeleton className="h-9 w-40" />
             <Skeleton className="h-2 w-full" />
           </div>
           <Skeleton className="h-44 flex-[2]" />
-        </div>
+        </Card>
 
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
           <ListSectionSkeleton rows={5} />

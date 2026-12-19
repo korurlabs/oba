@@ -28,8 +28,9 @@ import { cn } from "@/lib/utils";
 import { useHomeStaleBacklog } from "../hooks/use-home-stale-backlog";
 import type { HomeStaleTicketResponse } from "../schemas";
 import { HomeSectionError } from "./home-section-error";
+import { CARD_SURFACE_CLASS } from "@/lib/card-surface";
 
-const SECTION_CLASS = "kazan-grid-frame bg-card text-card-foreground flex flex-col gap-4 p-4 sm:p-5";
+const SECTION_CLASS = `${CARD_SURFACE_CLASS} flex flex-col gap-4 p-4 sm:p-5`;
 const DAY_MS = 86_400_000;
 
 function daysSince(instant: string, now: number): number {

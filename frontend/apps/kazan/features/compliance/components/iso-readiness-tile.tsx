@@ -10,8 +10,9 @@ import { COMPLIANCE_ROUTES } from "../lib/compliance-routes";
 import { formatReadiness } from "../lib/readiness";
 import { ISO27001_FRAMEWORK_KEY } from "../schemas";
 import { ComplianceLoadError } from "./compliance-load-error";
+import { CARD_SURFACE_CLASS } from "@/lib/card-surface";
 
-const TILE_CLASS = "kazan-grid-frame bg-card text-card-foreground flex flex-col gap-3 p-4 sm:p-5";
+const TILE_CLASS = `${CARD_SURFACE_CLASS} flex flex-col gap-3 p-4 sm:p-5`;
 
 /**
  * A small ISO 27001 tile under the score: the readiness (a dash when nothing
@@ -56,7 +57,7 @@ export function IsoReadinessTile() {
       href={COMPLIANCE_ROUTES.requirements}
       className={cn(
         TILE_CLASS,
-        "kazan-card border-border rounded-none border sm:flex-row sm:items-center sm:justify-between",
+        "sm:flex-row sm:items-center sm:justify-between",
         "transition-[border-color,box-shadow] duration-150 ease-in-out",
         "hover:border-primary/50 focus-visible:ring-ring focus-visible:border-primary/50 outline-none focus-visible:ring-2"
       )}

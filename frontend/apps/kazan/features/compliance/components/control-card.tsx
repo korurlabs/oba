@@ -7,6 +7,7 @@ import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { CARD_SURFACE_CLASS } from "@/lib/card-surface";
 import {
   ControlOutcome as ControlOutcomeValue,
   type ControlListResponse,
@@ -80,7 +81,8 @@ export function ControlCard({
   return (
     <article
       className={cn(
-        "kazan-card border-border relative flex min-w-0 flex-col gap-5 rounded-none border p-5 sm:p-6",
+        CARD_SURFACE_CLASS,
+        "relative flex min-w-0 flex-col gap-5 p-5 sm:p-6",
         "transition-[border-color,box-shadow,opacity] duration-150 ease-in-out",
         "hover:border-primary/50"
       )}

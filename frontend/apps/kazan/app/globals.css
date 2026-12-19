@@ -52,7 +52,7 @@
     --warning-foreground: hsl(0 0% 100%);
     --info-foreground: hsl(0 0% 100%);
 
-    /* Kazan's grid look, from the Korur website's survey grid: frame corners, labels and chips */
+    /* Kazan's grid look, from the Korur website's survey grid: headings, labels, chips and numbers */
     /* Korur's bow and arrow, the mark that leads every grid heading. */
     --kazan-grid-bow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 1.5Q10 7 4 12.5'/%3E%3Cpath d='M4 1.5L2 7L4 12.5' stroke-width='0.9'/%3E%3Cpath d='M1 7H13M10.5 4.5L13 7L10.5 9.5'/%3E%3C/svg%3E");
     --kazan-grid-mark: var(--korur-blue-hover);
@@ -114,52 +114,6 @@
 }
 
 @layer components {
-  /*
-   * Kazan's framed panel, a Korur command-post frame used by the page panels
-   * and the daily update and pull request cards. The corner brackets are paint
-   * only, so assistive technology reads the card exactly as before. A panel
-   * carries no grid: in the sky look only the menu panel has one.
-   */
-  .kazan-grid-frame {
-    @apply border-primary/20 relative rounded-none border p-3;
-  }
-
-  /*
-   * A work card (a ticket on a board): a solid surface that fades very
-   * slightly into Korur blue toward its lower right, so a column of cards
-   * reads as lit panels rather than blank paper, while the text
-   * still sits on an almost white ground.
-   */
-  .kazan-card {
-    background-color: var(--card);
-    background-image: linear-gradient(160deg, transparent 45%, rgb(47 143 233 / 0.07) 100%);
-  }
-
-  .dark .kazan-card {
-    background-image: linear-gradient(160deg, transparent 45%, rgb(47 143 233 / 0.12) 100%);
-  }
-
-  /* Four 10px L-shaped brackets, 2px thick, over the frame's corners. */
-  .kazan-grid-frame::before {
-    content: "";
-    position: absolute;
-    inset: -1px;
-    pointer-events: none;
-    background:
-      linear-gradient(var(--kazan-grid-mark), var(--kazan-grid-mark)) left top / 10px 2px no-repeat,
-      linear-gradient(var(--kazan-grid-mark), var(--kazan-grid-mark)) left top / 2px 10px no-repeat,
-      linear-gradient(var(--kazan-grid-mark), var(--kazan-grid-mark)) right top / 10px 2px no-repeat,
-      linear-gradient(var(--kazan-grid-mark), var(--kazan-grid-mark)) right top / 2px 10px no-repeat,
-      linear-gradient(var(--kazan-grid-mark), var(--kazan-grid-mark)) left bottom / 10px 2px
-        no-repeat,
-      linear-gradient(var(--kazan-grid-mark), var(--kazan-grid-mark)) left bottom / 2px 10px
-        no-repeat,
-      linear-gradient(var(--kazan-grid-mark), var(--kazan-grid-mark)) right bottom / 10px 2px
-        no-repeat,
-      linear-gradient(var(--kazan-grid-mark), var(--kazan-grid-mark)) right bottom / 2px 10px
-        no-repeat;
-  }
-
   .kazan-grid-label {
     @apply font-mono text-[11px] font-semibold tracking-[0.14em] uppercase;
     color: var(--kazan-grid-ink);

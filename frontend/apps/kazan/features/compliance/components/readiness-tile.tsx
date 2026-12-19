@@ -5,8 +5,9 @@ import { useTranslations } from "next-intl";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatReadiness, readinessWidth } from "../lib/readiness";
 import type { FrameworkListResponse } from "../schemas";
+import { CARD_SURFACE_CLASS } from "@/lib/card-surface";
 
-const TILE_CLASS = "kazan-grid-frame bg-card text-card-foreground flex flex-col gap-4 p-4 sm:p-5";
+const TILE_CLASS = `${CARD_SURFACE_CLASS} flex flex-col gap-4 p-4 sm:p-5`;
 
 /** The tile's frame while the framework loads, so the page does not jump. */
 export function ReadinessTileSkeleton() {

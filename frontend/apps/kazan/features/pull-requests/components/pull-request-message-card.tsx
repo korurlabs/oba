@@ -7,6 +7,7 @@ import { Check, Copy, ExternalLink, GitBranch, Pencil, ShieldCheck, Trash2, Undo
 import type { ApiResponse } from "@oba/shared/schema";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { cn } from "@oba/ui/lib/utils";
+import { CARD_SURFACE_CLASS } from "@/lib/card-surface";
 import { Button } from "@/components/ui/button";
 import { useCanManageChatChannels } from "@/features/chat/components/chat-channel-dialog";
 import { useChatCopy } from "@/features/chat/hooks/use-chat-copy";
@@ -87,7 +88,7 @@ export function PullRequestShareContent({
 
   return (
     <div role="group" aria-label={t("label", { name: authorName })} className="space-y-3">
-      <div className="kazan-grid-frame space-y-2.5">
+      <div className={cn(CARD_SURFACE_CLASS, "space-y-2.5 p-3")}>
         <div className="space-y-1">
           <p className="text-foreground font-medium break-words">
             <ShareTicketKey share={share} />

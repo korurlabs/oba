@@ -11,6 +11,7 @@ import { useTranslations } from "next-intl";
 import { AlertCircle, LayoutGrid, Plus, RotateCw } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Card } from "@oba/ui/sky/card";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { cn } from "@/lib/utils";
 
@@ -69,7 +70,7 @@ export function DashboardView() {
         )}
 
         {hasNoBoards && (
-          <div className="kazan-grid-frame bg-card flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5">
+          <Card className="gap-4 p-4 sm:flex-row sm:items-center sm:p-5">
             <span className="border-primary/40 text-korur-blue-strong dark:bg-korur-slate dark:text-korur-blue flex size-12 shrink-0 items-center justify-center border border-dashed">
               <LayoutGrid aria-hidden className="size-6" />
             </span>
@@ -81,7 +82,7 @@ export function DashboardView() {
               <Plus className="h-4 w-4" />
               <span>{t("createBoard")}</span>
             </Button>
-          </div>
+          </Card>
         )}
 
         <HomeSprintStrip />
