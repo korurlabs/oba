@@ -346,5 +346,22 @@ class LiveKitRoomClientUnitTest {
             // Act and Assert
             assertThatThrownBy(() -> client.listRooms()).isInstanceOf(BadGatewayException.class);
         }
+
+        @Test
+        @DisplayName("The listing token may only list rooms, and manage, join or close none")
+        void listRoomsToken_onlyLists() throws Exception {
+            // Arrange: LiveKit answers, and the token sent is kept.
+            liveKitServer.expect(requestTo(SERVICE_URL + "ListRooms"))
+                    .andExpect(request -> sentAuthorizations.add(request.getHeaders().getFirst("Authorization")))
+                    .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+
+            // Act: list the open rooms.
+            client.listRooms();
+
+            // Assert: the token carries the listing grant and nothing else.
+            assertThat(findSentGrants()).containsOnlyKeys("roomList")
+                    .containsEntry("roomList", true);
+            liveKitServer.verify();
+        }
     }
 }

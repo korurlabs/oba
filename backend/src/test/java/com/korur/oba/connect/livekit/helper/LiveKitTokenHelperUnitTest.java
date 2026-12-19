@@ -147,6 +147,11 @@ class LiveKitTokenHelperUnitTest {
                     .containsEntry("roomCreate", true)
                     .doesNotContainKey("roomJoin");
         }
+    }
+
+    @Nested
+    @DisplayName("Signing the token that lists the open rooms")
+    class SignRoomListToken {
 
         @Test
         @DisplayName("A room list token may only list rooms: it names no room and manages none")
@@ -158,9 +163,8 @@ class LiveKitTokenHelperUnitTest {
             JWTClaimsSet claims = SignedJWT.parse(token).getJWTClaimsSet();
             assertThat(claims.getSubject()).isNull();
             assertThat(claims.getExpirationTime().toInstant()).isEqualTo(NOW.plus(Duration.ofMinutes(1)));
-            assertThat(claims.getJSONObjectClaim("video")).containsEntry("roomList", true)
-                    .doesNotContainKey("room")
-                    .doesNotContainKey("roomAdmin");
+            assertThat(claims.getJSONObjectClaim("video")).containsOnlyKeys("roomList")
+                    .containsEntry("roomList", true);
         }
     }
 
