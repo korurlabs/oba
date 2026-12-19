@@ -66,6 +66,7 @@ import com.korur.oba.shrine.document.service.folder.DocumentFolderQueryService;
 import com.korur.oba.shrine.document.validator.document.DocumentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.service.OrganizationAccessService;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 import com.korur.oba.dojo.dto.SortResolver;
 
 /**
@@ -97,6 +98,9 @@ class DocumentQueryServiceImplUnitTest {
 
     @Mock
     private OrganizationAccessService organizationAccessService;
+
+    @Mock
+    private OrganizationMemberQueryService organizationMemberQueryService;
 
     @Mock
     private LoggingService loggingService;
@@ -133,7 +137,7 @@ class DocumentQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new DocumentQueryServiceImpl(documentRepository,
-                new DocumentValidator(documentRepository, loggingService), documentMapperHelper,
+                new DocumentValidator(documentRepository, organizationMemberQueryService, loggingService), documentMapperHelper,
                 resourceAccessQueryService, organizationAccessService, loggingService, new SortResolver(new LoggingService()),
                 documentFolderQueryService,
                 new DocumentAccessHelper(resourceAccessQueryService, organizationAccessService, loggingService),

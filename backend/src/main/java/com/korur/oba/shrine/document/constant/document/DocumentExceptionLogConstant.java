@@ -25,4 +25,8 @@ public final class DocumentExceptionLogConstant {
     public static final String EDITOR_NOT_CONFIGURED = "Document editor refused, editor not configured: id={}";
     public static final String DOCUMENT_NOT_EDITABLE =
             "Document editor refused, not editable: id={}, kind={}, fileType={}, size={}, limit={}";
+    public static final String EDITED_FILE_STALE =
+            "Edited document file refused, older version: id={}, callbackKey={}, currentKey={}";
+    public static final String EDITOR_NOT_MEMBER =
+            "Edited document file refused, last editor is not a member: id={}, organizationId={}";
 }

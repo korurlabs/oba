@@ -38,4 +38,23 @@ public final class EuroOfficeConstant {
     public static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
     // A file of up to 100 MiB inside the cluster; the timeout bounds each read, not the whole transfer.
     public static final Duration READ_TIMEOUT = Duration.ofSeconds(60);
+
+    // Statuses of the save callback, as the editor protocol numbers them.
+    public static final int CALLBACK_STATUS_EDITING = 1;
+    public static final int CALLBACK_STATUS_READY_FOR_SAVING = 2;
+    public static final int CALLBACK_STATUS_SAVE_ERROR = 3;
+    public static final int CALLBACK_STATUS_CLOSED_UNCHANGED = 4;
+    public static final int CALLBACK_STATUS_FORCE_SAVED = 6;
+    public static final int CALLBACK_STATUS_FORCE_SAVE_ERROR = 7;
+
+    // The answer to a callback: 0 handled; anything else makes the editor server keep the changes and report it.
+    public static final int CALLBACK_ANSWER_HANDLED = 0;
+    public static final int CALLBACK_ANSWER_FAILED = 1;
+
+    // Field names of the callback payload.
+    public static final String CALLBACK_FIELD_KEY = "key";
+    public static final String CALLBACK_FIELD_STATUS = "status";
+    public static final String CALLBACK_FIELD_URL = "url";
+    public static final String CALLBACK_FIELD_USERS = "users";
+    public static final String CALLBACK_FIELD_FILETYPE = "filetype";
 }

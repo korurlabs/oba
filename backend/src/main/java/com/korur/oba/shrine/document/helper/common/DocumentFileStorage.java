@@ -5,6 +5,7 @@ import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
 import org.springframework.http.MediaTypeFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.core.io.InputStreamSource;
 import org.springframework.web.multipart.MultipartFile;
 
 // 2. Third-party
@@ -159,15 +160,36 @@ public class DocumentFileStorage {
      * @return the unsigned URL of the new blob; AZR_UPS_001 when the upload fails
      */
     public String storeFile(MultipartFile file, String fileName) {
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DocumentFileLogConstant.STORING_FILE, file.getSize());
+        return storeFile(file, file.getSize(), fileName);
+    }
 
-        // A random name per upload with only a safe extension, so no two rows share a blob
+    /**
+     * Purpose:
+     * Streams a file into a new blob without reading it into memory.
+     *
+     * Bigger picture:
+     * Same naming as an upload: a fresh UUID and only a safe extension. Also called by
+     * {@link com.korur.oba.shrine.document.service.document.impl.DocumentServiceImpl#saveEditedFile} for a
+     * file the editor saved, so the stored file gets a new name and with it a new document key.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param source   the file, opened as a stream for each attempt of the upload
+     * @param fileSize its size in bytes
+     * @param fileName the name whose extension the blob keeps
+     * @return the unsigned URL of the new blob; AZR_UPS_001 when the upload fails
+     */
+    public String storeFile(InputStreamSource source, long fileSize, String fileName) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DocumentFileLogConstant.STORING_FILE, fileSize);
+
+        // A random name per stored file with only a safe extension, so no two rows share a blob
         String blobName = UUID.randomUUID() + safeExtension(fileName);
-        // The multipart file is opened as a stream for each attempt of the upload
-        String url = azureBlobStorageService.uploadFile(blobName, file, file.getSize());
+        // The source is opened as a stream for each attempt of the upload
+        String url = azureBlobStorageService.uploadFile(blobName, source, fileSize);
 
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DocumentFileLogConstant.FILE_STORED, blobName,
-                file.getSize());
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DocumentFileLogConstant.FILE_STORED, blobName, fileSize);
         return url;
     }
 

@@ -83,6 +83,31 @@ class DocumentEditorConfigHelperUnitTest {
     }
 
     @Nested
+    @DisplayName("Tell the document key")
+    class FindDocumentKey {
+
+        @Test
+        @DisplayName("The key is the stored blob's name without its extension")
+        void storedFile_returnsTheBlobNameWithoutExtension() {
+            // Act
+            String documentKey = helper.findDocumentKey(wordDocument());
+
+            // Assert
+            assertThat(documentKey).isEqualTo(BLOB_KEY);
+        }
+
+        @Test
+        @DisplayName("A document without a stored file has no key")
+        void noStoredFile_returnsEmpty() {
+            // Act
+            String documentKey = helper.findDocumentKey(Document.builder().id(UUID.randomUUID()).build());
+
+            // Assert
+            assertThat(documentKey).isEmpty();
+        }
+    }
+
+    @Nested
     @DisplayName("Tell the file type")
     class FindFileType {
 

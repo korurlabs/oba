@@ -69,7 +69,7 @@ import com.korur.oba.shrine.organization.repository.OrganizationRepository;
  *   test; the pull request approval and agent review tests stub them to stand in for GitHub;
  * - an approval list of one repository, {@link #APPROVAL_REPOSITORY}, for those tests.
  * - a Euro Office editor secret generated for the run, with its addresses, so the editor's download
- *   chain is tested end to end; no editor server runs, so nothing calls it.
+ *   and save callback are tested end to end; the editor's file cache is {@link EuroOfficeFileServerStub}.
  * Only a class that needs a setting the others cannot live with (a short stream timeout) declares
  * its own {@code @SpringBootTest} and so starts a second context.
  *
@@ -123,7 +123,7 @@ public abstract class ObaIntegrationTest {
     @DynamicPropertySource
     static void euroOffice(DynamicPropertyRegistry registry) {
         registry.add("oba.integrations.euro-office.public-url", () -> "https://otak.test/office");
-        registry.add("oba.integrations.euro-office.internal-url", () -> "http://euro-office.test");
+        registry.add("oba.integrations.euro-office.internal-url", EuroOfficeFileServerStub::url);
         registry.add("oba.integrations.euro-office.backend-url", () -> EURO_OFFICE_BACKEND_URL);
         registry.add("oba.integrations.euro-office.jwt-secret", () -> EURO_OFFICE_JWT_SECRET);
     }

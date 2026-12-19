@@ -121,7 +121,7 @@ public class DocumentEditorConfigHelper {
         loggingService.debug(LOG_PREFIX, LogLayer.HELPER, BUILDING_EDITOR_CONFIG, document.getId(), mode);
 
         // The key names the stored file version, so co-editors share one session until the file changes
-        String documentKey = findDocumentKey(document.getFileBlobUrl());
+        String documentKey = selectKeyOfBlob(document.getFileBlobUrl());
         // The editor server fetches the file and posts the save to Oba's integration paths for this document
         String integrationUrl = withoutTrailingSlash(euroOfficeProperties.getBackendUrl()) + INTEGRATION_PATH
                 + organizationId + PATH_SEPARATOR + document.getId();
@@ -150,6 +150,30 @@ public class DocumentEditorConfigHelper {
 
     /**
      * Purpose:
+     * Tells the document key of the document's stored file, the key an editing session of it is opened with.
+     *
+     * Bigger picture:
+     * A save callback names the key of its session; only a key equal to this one may replace the stored file.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-19
+     * @param document the document
+     * @return the key, or an empty string when the document has no stored file
+     */
+    public String findDocumentKey(Document document) {
+        loggingService.debug(LOG_PREFIX, LogLayer.HELPER, FINDING_DOCUMENT_KEY, document.getId());
+
+        // The key is the stored blob's name, so it changes exactly when the file changes
+        String documentKey = selectKeyOfBlob(document.getFileBlobUrl());
+
+        loggingService.debug(LOG_PREFIX, LogLayer.HELPER, DOCUMENT_KEY_FOUND, document.getId(), documentKey);
+        return documentKey;
+    }
+
+    /**
+     * Purpose:
      * Reads the document key from the stored file's address: the blob name without its extension.
      *
      * Bigger picture:
@@ -159,10 +183,14 @@ public class DocumentEditorConfigHelper {
      * @author Merthan Tukus
      * @since 2026-12-19
      * @updated 2026-12-19
-     * @param fileBlobUrl the address of the stored file
-     * @return the blob name without extension, a UUID
+     * @param fileBlobUrl the address of the stored file, null without one
+     * @return the blob name without extension, a UUID; an empty string without a stored file
      */
-    private String findDocumentKey(String fileBlobUrl) {
+    private String selectKeyOfBlob(String fileBlobUrl) {
+        // A document without a stored file has no editing session
+        if (fileBlobUrl == null) {
+            return "";
+        }
         String blobName = fileBlobUrl.substring(fileBlobUrl.lastIndexOf(PATH_SEPARATOR) + 1);
         // A blob stored without an extension is its own key
         if (!blobName.contains(EXTENSION_SEPARATOR)) {
