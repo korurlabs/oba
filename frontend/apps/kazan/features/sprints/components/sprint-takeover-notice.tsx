@@ -15,7 +15,7 @@
 import { useTranslations } from "next-intl";
 import { AlertCircle, Lock } from "lucide-react";
 import { InlineAlert } from "@/components/ui/inline-alert";
-import { InfoTip } from "@/components/ui/info-tip";
+import { InfoTip } from "@oba/ui/sky/info-tip";
 import type { SprintStartConflictResponse } from "../schemas";
 
 /**

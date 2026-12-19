@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Medal } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
-import { InfoTip } from "@/components/ui/info-tip";
+import { InfoTip } from "@oba/ui/sky/info-tip";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { UserAvatar } from "@/components/ui/user-avatar";

@@ -7,7 +7,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@oba/ui/com
 import { cn } from "@oba/ui/lib/utils";
 import { CARD_SURFACE_CLASS } from "@/lib/card-surface";
 import { Badge } from "@oba/ui/sky/badge";
-import { InfoTip } from "@/components/ui/info-tip";
+import { InfoTip } from "@oba/ui/sky/info-tip";
 import { TicketPriorityIcon } from "@/features/tickets/components/ticket-priority-icon";
 import { MissionRank, type TicketPriority } from "@/features/tickets/schemas";
 import type {

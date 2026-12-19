@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { format, parseISO } from "date-fns";
 import { useLocale, useTranslations } from "next-intl";
-import { InfoTip } from "@/components/ui/info-tip";
+import { InfoTip } from "@oba/ui/sky/info-tip";
 import { getDateFnsLocale } from "@oba/shared/lib/date-fns-locale";
 import type { HomeBurndownPointResponse } from "../schemas";
 
