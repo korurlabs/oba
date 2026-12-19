@@ -1,0 +1,371 @@
+package com.korur.oba.shrine.device.service.impl;
+
+// 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.AdditionalAnswers;
+import org.mockito.InOrder;
+import org.mockito.Mock;
+import org.mockito.Mockito;
+import org.mockito.invocation.Invocation;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+// 3. Java SDK
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.security.service.AESEncryptionService;
+import com.korur.oba.shrine.device.entity.Device;
+import com.korur.oba.shrine.device.entity.DeviceCommand;
+import com.korur.oba.shrine.device.entity.DeviceEnrollment;
+import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
+import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
+import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
+import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
+import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
+import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
+import com.korur.oba.shrine.device.repository.DeviceRepository;
+import com.korur.oba.shrine.device.validator.DeviceValidator;
+
+/**
+ * Purpose:
+ * Pins how another feature queues an MDM command for a Mac: for the device's ACTIVE enrollment only,
+ * under the device-row lock, with the payload stored encrypted and never logged.
+ *
+ * Bigger picture:
+ * The baseline, lock, erase and inventory features all queue through this one method, so a command
+ * queued for the wrong identity, for another tenant's device or with its secrets in clear would reach
+ * every one of them.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-20
+ */
+@ExtendWith(MockitoExtension.class)
+@DisplayName("Queueing device commands")
+class DeviceCommandServiceImplUnitTest {
+
+    private static final String PAYLOAD = "<plist><dict><key>RequestType</key><string>DeviceLock</string>"
+            + "<key>PIN</key><string>482913</string></dict></plist>";
+
+    // The organization the request acts in.
+    private final UUID organizationId = UUID.randomUUID();
+
+    // The Mac the command is for.
+    private final UUID deviceId = UUID.randomUUID();
+
+    // Answers and locks the device.
+    @Mock
+    private DeviceRepository deviceRepository;
+
+    // Answers the ACTIVE enrollment of the device.
+    @Mock
+    private DeviceEnrollmentRepository deviceEnrollmentRepository;
+
+    // Stores the command.
+    @Mock
+    private DeviceCommandRepository deviceCommandRepository;
+
+    // Takes the logs; one test checks that the payload never reaches them.
+    @Mock
+    private LoggingService loggingService;
+
+    // Encrypts with a fixed test key, so a test can decrypt what was stored.
+    private final AESEncryptionService aesEncryptionService =
+            new AESEncryptionService("unit-test-encryption-secret-0123");
+
+    // The service under test.
+    private DeviceCommandServiceImpl service;
+
+    /**
+     * Purpose:
+     * Builds the service with the real validator over the mocked repositories.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @BeforeEach
+    void setUp() {
+        DeviceValidator deviceValidator = new DeviceValidator(deviceRepository, deviceEnrollmentRepository,
+                loggingService);
+        service = new DeviceCommandServiceImpl(deviceCommandRepository, deviceValidator, aesEncryptionService,
+                loggingService);
+    }
+
+    /**
+     * Purpose:
+     * A live device of the organization, as the device-row lock returns it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @return the device
+     */
+    private Device aDevice() {
+        return Device.builder().id(deviceId).organizationId(organizationId).serialNumber("C02TEST0001").build();
+    }
+
+    /**
+     * Purpose:
+     * The ACTIVE enrollment of the device.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @return the enrollment
+     */
+    private DeviceEnrollment anActiveEnrollment() {
+        return DeviceEnrollment.builder()
+                .id(UUID.randomUUID())
+                .organizationId(organizationId)
+                .deviceId(deviceId)
+                .status(DeviceEnrollmentStatus.ACTIVE)
+                .build();
+    }
+
+    /**
+     * Purpose:
+     * Arranges a Mac of the organization that is managed under the given ACTIVE enrollment, with the
+     * store returning what it is given.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param activeEnrollment the enrollment the device is managed under
+     */
+    private void aManagedMacWith(DeviceEnrollment activeEnrollment) {
+        when(deviceRepository.findByIdAndOrganizationIdForUpdate(deviceId, organizationId))
+                .thenReturn(Optional.of(aDevice()));
+        when(deviceEnrollmentRepository.findByDeviceIdAndOrganizationIdAndStatus(deviceId, organizationId,
+                DeviceEnrollmentStatus.ACTIVE)).thenReturn(Optional.of(activeEnrollment));
+        when(deviceCommandRepository.save(any(DeviceCommand.class))).thenAnswer(AdditionalAnswers.returnsFirstArg());
+    }
+
+    /**
+     * Purpose:
+     * Queueing a command for a device of the organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("Queueing a command for a Mac")
+    class Enqueue {
+
+        /**
+         * Purpose:
+         * A command for a managed Mac is stored QUEUED for its ACTIVE enrollment.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("A command for a managed Mac is stored QUEUED for its ACTIVE enrollment")
+        void managedMac_commandIsQueuedForItsActiveEnrollment() {
+            // Arrange
+            // The Mac is managed under an ACTIVE enrollment.
+            DeviceEnrollment activeEnrollment = anActiveEnrollment();
+            aManagedMacWith(activeEnrollment);
+
+            // Act: a feature queues a DeviceLock for it.
+            DeviceCommand queuedCommand = service.enqueue(organizationId, deviceId,
+                    DeviceCommandRequestType.DEVICE_LOCK, PAYLOAD);
+
+            // Assert
+            // The command waits in the queue, for this enrollment of this device and organization.
+            assertThat(queuedCommand.getStatus()).isEqualTo(DeviceCommandStatus.QUEUED);
+            assertThat(queuedCommand.getEnrollmentId()).isEqualTo(activeEnrollment.getId());
+            assertThat(queuedCommand.getDeviceId()).isEqualTo(deviceId);
+            assertThat(queuedCommand.getOrganizationId()).isEqualTo(organizationId);
+            assertThat(queuedCommand.getRequestType()).isEqualTo(DeviceCommandRequestType.DEVICE_LOCK);
+            // It carries a CommandUUID the Mac will answer with.
+            assertThat(queuedCommand.getCommandUuid()).isNotNull();
+            // It was stored.
+            verify(deviceCommandRepository).save(queuedCommand);
+        }
+
+        /**
+         * Purpose:
+         * The device row is locked before the enrollment is read, so no parallel change ends the
+         * enrollment before the command is stored.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("The device is locked before its ACTIVE enrollment is read")
+        void managedMac_isLockedBeforeItsEnrollmentIsRead() {
+            // Arrange: the Mac is managed under an ACTIVE enrollment.
+            aManagedMacWith(anActiveEnrollment());
+
+            // Act: a feature queues a SecurityInfo for it.
+            service.enqueue(organizationId, deviceId, DeviceCommandRequestType.SECURITY_INFO, PAYLOAD);
+
+            // Assert: the lock came first, then the enrollment read.
+            InOrder order = inOrder(deviceRepository, deviceEnrollmentRepository);
+            order.verify(deviceRepository).findByIdAndOrganizationIdForUpdate(deviceId, organizationId);
+            order.verify(deviceEnrollmentRepository).findByDeviceIdAndOrganizationIdAndStatus(deviceId,
+                    organizationId, DeviceEnrollmentStatus.ACTIVE);
+        }
+
+        /**
+         * Purpose:
+         * A Mac with no ACTIVE enrollment has nobody to send a command to.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("A Mac with no ACTIVE enrollment is refused and nothing is stored")
+        void macWithoutActiveEnrollment_isRefused() {
+            // Arrange
+            // The device exists but its enrollment ended.
+            when(deviceRepository.findByIdAndOrganizationIdForUpdate(deviceId, organizationId))
+                    .thenReturn(Optional.of(aDevice()));
+            when(deviceEnrollmentRepository.findByDeviceIdAndOrganizationIdAndStatus(deviceId, organizationId,
+                    DeviceEnrollmentStatus.ACTIVE)).thenReturn(Optional.empty());
+
+            // Act and Assert: queueing is refused as a device that is not enrolled.
+            assertThatThrownBy(() -> service.enqueue(organizationId, deviceId,
+                    DeviceCommandRequestType.DEVICE_INFORMATION, PAYLOAD))
+                    .isInstanceOf(ConflictException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainDeviceError.STA_DEVICE_NOT_ENROLLED.getCode());
+            // Assert: no command was stored.
+            verify(deviceCommandRepository, never()).save(any(DeviceCommand.class));
+        }
+
+        /**
+         * Purpose:
+         * A device of another organization reads as missing, so its id reveals nothing to another
+         * tenant and no command is queued for it.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("A device of another organization is refused as not found and nothing is stored")
+        void deviceOfAnotherOrganization_isRefusedAsNotFound() {
+            // Arrange: the organization has no device with the id; it belongs to another organization.
+            when(deviceRepository.findByIdAndOrganizationIdForUpdate(deviceId, organizationId))
+                    .thenReturn(Optional.empty());
+
+            // Act and Assert: queueing is refused as a missing device.
+            assertThatThrownBy(() -> service.enqueue(organizationId, deviceId,
+                    DeviceCommandRequestType.ERASE_DEVICE, PAYLOAD))
+                    .isInstanceOf(NotFoundException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", ExceptionDomainDeviceError.NOT_DEVICE_FOUND.getCode());
+            // Assert: no enrollment was read and no command was stored.
+            verifyNoInteractions(deviceEnrollmentRepository);
+            verifyNoInteractions(deviceCommandRepository);
+        }
+
+        /**
+         * Purpose:
+         * The payload can carry secrets of the Mac, so it is stored only encrypted.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("The payload is stored encrypted, never in clear")
+        void payload_isStoredEncrypted() {
+            // Arrange: the Mac is managed under an ACTIVE enrollment.
+            aManagedMacWith(anActiveEnrollment());
+
+            // Act: a feature queues a DeviceLock whose payload holds the unlock PIN.
+            DeviceCommand queuedCommand = service.enqueue(organizationId, deviceId,
+                    DeviceCommandRequestType.DEVICE_LOCK, PAYLOAD);
+
+            // Assert
+            // The stored value does not hold the plist or the PIN.
+            assertThat(queuedCommand.getPayloadPlistEncrypted()).isNotEqualTo(PAYLOAD).doesNotContain("482913");
+            // It decrypts back to the payload the feature gave.
+            assertThat(aesEncryptionService.decrypt(queuedCommand.getPayloadPlistEncrypted())).isEqualTo(PAYLOAD);
+        }
+
+        /**
+         * Purpose:
+         * The payload can carry secrets of the Mac, so it never reaches a log line.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("The payload never reaches a log line")
+        void payload_isNeverLogged() {
+            // Arrange: the Mac is managed under an ACTIVE enrollment.
+            aManagedMacWith(anActiveEnrollment());
+
+            // Act: a feature queues a DeviceLock whose payload holds the unlock PIN.
+            service.enqueue(organizationId, deviceId, DeviceCommandRequestType.DEVICE_LOCK, PAYLOAD);
+
+            // Assert: no argument of any log call holds the payload or the PIN.
+            List<String> loggedArguments = loggedArguments();
+            assertThat(loggedArguments).isNotEmpty();
+            for (String loggedArgument : loggedArguments) {
+                assertThat(loggedArgument).doesNotContain("482913");
+            }
+        }
+    }
+
+    /**
+     * Purpose:
+     * Every argument passed to the logging service, as text.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @return the arguments of every log call, the message constant included
+     */
+    private List<String> loggedArguments() {
+        List<String> loggedArguments = new ArrayList<>();
+        // Look at every call made to the logging service.
+        for (Invocation invocation : Mockito.mockingDetails(loggingService).getInvocations()) {
+            // Keep each argument, flattening the varargs the service receives.
+            for (Object argument : invocation.getArguments()) {
+                loggedArguments.add(String.valueOf(argument));
+            }
+        }
+        return loggedArguments;
+    }
+}

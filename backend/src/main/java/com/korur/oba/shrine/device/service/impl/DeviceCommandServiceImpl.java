@@ -1,0 +1,97 @@
+package com.korur.oba.shrine.device.service.impl;
+
+// 1. Framework-level
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+// 2. Third-party
+import lombok.RequiredArgsConstructor;
+
+// 3. Java SDK
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.security.service.AESEncryptionService;
+import com.korur.oba.shrine.device.constant.service.DeviceCommandServiceLogConstant;
+import com.korur.oba.shrine.device.entity.DeviceCommand;
+import com.korur.oba.shrine.device.entity.DeviceEnrollment;
+import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
+import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
+import com.korur.oba.shrine.device.service.DeviceCommandService;
+import com.korur.oba.shrine.device.validator.DeviceValidator;
+
+/**
+ * Purpose:
+ * Stores the MDM commands other features queue for a Mac; see {@link DeviceCommandService}. A command
+ * is written QUEUED for the ACTIVE enrollment read under the device-row lock; nothing is sent here.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-20
+ */
+@Service
+@RequiredArgsConstructor
+public class DeviceCommandServiceImpl implements DeviceCommandService {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DeviceCommandServiceImpl.class);
+
+    private final DeviceCommandRepository deviceCommandRepository;
+    private final DeviceValidator deviceValidator;
+    private final AESEncryptionService aesEncryptionService;
+    private final LoggingService loggingService;
+
+    @Override
+    @Transactional
+    public DeviceCommand enqueue(UUID organizationId, UUID deviceId, DeviceCommandRequestType requestType,
+            String payloadPlist) {
+        // Record what was asked; the payload is never logged, as it can carry secrets of the Mac.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCommandServiceLogConstant.COMMAND_QUEUEING,
+                deviceId, requestType);
+        // Lock the device first, so no parallel change ends its enrollment before the command is stored.
+        deviceValidator.ensureDeviceExistsForUpdate(organizationId, deviceId);
+        // A command goes to the Mac's current management identity; without one it is refused.
+        DeviceEnrollment activeEnrollment = deviceValidator.ensureActiveEnrollment(organizationId, deviceId);
+        // The plist is stored only encrypted, so a read of the database reveals no secret of the Mac.
+        String encryptedPayload = aesEncryptionService.encrypt(payloadPlist);
+        // The command waits in the queue until the Mac fetches it.
+        DeviceCommand queuedCommand = buildQueuedCommand(activeEnrollment, requestType, encryptedPayload);
+        DeviceCommand savedCommand = deviceCommandRepository.save(queuedCommand);
+        // Record the queued command by its ids, so the Mac's later answer can be traced to it.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCommandServiceLogConstant.COMMAND_QUEUED,
+                savedCommand.getCommandUuid(), deviceId, activeEnrollment.getId(), requestType);
+        return savedCommand;
+    }
+
+    /**
+     * Purpose:
+     * Puts together a new QUEUED command for the enrollment, with a fresh CommandUUID.
+     *
+     * Bigger picture:
+     * The organization and device come from the enrollment, so the command always names the same
+     * device and organization as the enrollment it belongs to.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param activeEnrollment the enrollment the command is for
+     * @param requestType      the kind of command
+     * @param encryptedPayload the command plist, already encrypted
+     * @return the unsaved command
+     */
+    private DeviceCommand buildQueuedCommand(DeviceEnrollment activeEnrollment, DeviceCommandRequestType requestType,
+            String encryptedPayload) {
+        return DeviceCommand.builder()
+                .organizationId(activeEnrollment.getOrganizationId())
+                .deviceId(activeEnrollment.getDeviceId())
+                .enrollmentId(activeEnrollment.getId())
+                .commandUuid(UUID.randomUUID())
+                .requestType(requestType)
+                .payloadPlistEncrypted(encryptedPayload)
+                .build();
+    }
+}
