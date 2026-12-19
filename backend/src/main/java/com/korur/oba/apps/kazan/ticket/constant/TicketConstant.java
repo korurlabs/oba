@@ -58,6 +58,10 @@ public final class TicketConstant {
     public static final String FIELD_TYPE = "type";
 
     /**
+     * Field name constant for the type a ticket has before an update.
+     */
+
+    /**
      * Field name constant for assignee ID.
      */
     public static final String FIELD_ASSIGNEE_ID = "assigneeId";
