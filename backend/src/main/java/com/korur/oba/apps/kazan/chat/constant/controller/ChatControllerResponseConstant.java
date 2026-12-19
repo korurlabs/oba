@@ -54,4 +54,5 @@ public final class ChatControllerResponseConstant {
     public static final String RESPONSE_CHAT_GROUP_MEMBER_REMOVED = "Group chat member removed successfully";
     public static final String RESPONSE_CHAT_GROUP_LEFT = "Group chat left successfully";
     public static final String RESPONSE_CHAT_GROUP_DELETED = "Group chat deleted successfully";
+    public static final String RESPONSE_CHAT_VOICE_TOKEN_ISSUED = "Voice channel token issued successfully";
 }
