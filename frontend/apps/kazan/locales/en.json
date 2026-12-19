@@ -8,6 +8,10 @@
   "common": {
     "skipToContent": "Skip to main content",
     "cancel": "Cancel",
+    "close": "Close",
+    "toggleMenu": "Show or hide the menu",
+    "menu": "Menu",
+    "menuDescription": "The pages and sections of the app",
     "save": "Save",
     "delete": "Delete",
     "create": "Create",

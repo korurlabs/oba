@@ -8,6 +8,10 @@
   "common": {
     "skipToContent": "Naar de hoofdinhoud",
     "cancel": "Annuleren",
+    "close": "Sluiten",
+    "toggleMenu": "Menu tonen of verbergen",
+    "menu": "Menu",
+    "menuDescription": "De pagina's en onderdelen van de app",
     "save": "Opslaan",
     "delete": "Verwijderen",
     "create": "Aanmaken",

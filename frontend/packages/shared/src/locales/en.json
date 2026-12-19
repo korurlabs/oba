@@ -62,7 +62,11 @@
     "darkMode": "Dark mode",
     "themeSaveError": "Could not save your theme",
     "soon": "Soon",
-    "logOut": "Log out"
+    "logOut": "Log out",
+    "close": "Close",
+    "toggleMenu": "Show or hide the menu",
+    "menu": "Menu",
+    "menuDescription": "The pages and sections of the app"
   },
   "organizationRoles": {
     "OWNER": "Owner",

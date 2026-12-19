@@ -8,6 +8,10 @@
   "common": {
     "skipToContent": "Ana içeriğe geç",
     "cancel": "İptal",
+    "close": "Kapat",
+    "toggleMenu": "Menüyü göster veya gizle",
+    "menu": "Menü",
+    "menuDescription": "Uygulamanın sayfaları ve bölümleri",
     "save": "Kaydet",
     "delete": "Sil",
     "create": "Oluştur",
