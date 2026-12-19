@@ -8,6 +8,7 @@ import { useState, type ReactNode } from "react";
 
 import type { RuntimeConfig } from "@oba/shared/lib/runtime-config";
 import { RuntimeConfigProvider } from "@oba/shared/providers/RuntimeConfigProvider";
+import { ThemeProvider } from "@oba/shared/providers/ThemeProvider";
 import { Toaster } from "@oba/ui/components/sonner";
 
 import { reportAccessLoss } from "@/lib/api/access";
@@ -44,13 +45,15 @@ export function Providers({
   return (
     <RuntimeConfigProvider config={runtimeConfig}>
       <NextIntlClientProvider locale={LOCALE} messages={messages}>
-        <SessionProvider>
-          <QueryClientProvider client={queryClient}>
-            <NuqsAdapter>{children}</NuqsAdapter>
-            {/* The sky design has no dark mode, so toasts stay light whatever the system theme. */}
-            <Toaster closeButton theme="light" />
-          </QueryClientProvider>
-        </SessionProvider>
+        {/* The theme follows the user's Oba-wide preference, light, dark or the system's. */}
+        <ThemeProvider>
+          <SessionProvider>
+            <QueryClientProvider client={queryClient}>
+              <NuqsAdapter>{children}</NuqsAdapter>
+              <Toaster closeButton />
+            </QueryClientProvider>
+          </SessionProvider>
+        </ThemeProvider>
       </NextIntlClientProvider>
     </RuntimeConfigProvider>
   );

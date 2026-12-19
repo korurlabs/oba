@@ -42,7 +42,8 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   const runtimeConfig = readRuntimeConfig();
 
   return (
-    <html lang="en" data-scroll-behavior="smooth">
+    // The theme provider sets the theme class on <html> before React hydrates.
+    <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
       <body className={`${alexandria.variable} font-sans antialiased`}>
         <Providers runtimeConfig={runtimeConfig}>{children}</Providers>
       </body>
