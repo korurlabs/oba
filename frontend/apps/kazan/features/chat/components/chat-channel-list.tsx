@@ -355,10 +355,18 @@ function SortableChannelRow({
         className={cn("min-w-0 flex-1 pr-1", isDragging && "pointer-events-none")}
       >
         {channel.member && voice ? (
-          // A voice channel holds no messages to open: a click joins its call.
-          <button type="button" title={t("joinVoice", { name: channel.name })} onClick={onJoin}>
+          // A voice channel holds no messages: a click joins its call and opens its stage.
+          <HoverPrefetchLink
+            href={chatChannelPath(channel)}
+            title={t("joinVoice", { name: channel.name })}
+            onClick={() => {
+              onJoin();
+              onNavigate();
+            }}
+            draggable={false}
+          >
             {content}
-          </button>
+          </HoverPrefetchLink>
         ) : channel.member ? (
           // Not natively draggable: the browser's link drag would take over the row's drag.
           <HoverPrefetchLink

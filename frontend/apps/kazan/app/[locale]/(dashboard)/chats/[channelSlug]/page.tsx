@@ -1,7 +1,12 @@
 import type { Metadata } from "next";
 import type { SearchParams } from "nuqs/server";
 import { redirect } from "@oba/shared/libs/i18n/navigation";
-import { ChatRoutePage, chatRouteMetadata, loadChatRoute } from "@/features/chat/components/chat-route-page";
+import {
+  ChatRoutePage,
+  chatRouteMetadata,
+  ChatVoiceRoutePage,
+  loadChatRoute,
+} from "@/features/chat/components/chat-route-page";
 import {
   CHAT_CHANNEL_CONTENT_PARAMS,
   chatChannelPath,
@@ -24,9 +29,9 @@ export async function generateMetadata({ params }: Pick<ChannelPageProps, "param
 /**
  * A channel by its slug, among the channels of the session's default
  * organization. A slug the reader does not see or cannot read (unknown,
- * renamed, deleted, private) or a voice channel, which holds no messages,
- * redirects to `/chats`, which opens their default channel; what pointed into
- * the lost channel is dropped. The daily updates
+ * renamed, deleted, private) redirects to `/chats`, which opens their
+ * default channel; what pointed into the lost channel is dropped. A voice
+ * channel holds no messages, so its page is the stage of its call. The daily updates
  * and pull requests channels have their own URLs, so their slug redirects
  * there with the query kept.
  */
@@ -38,6 +43,9 @@ export default async function ChannelPage({ params, searchParams }: ChannelPageP
   if (!channels) return <ChatRoutePage />;
 
   const channel = channels.find((candidate) => candidate.slug === channelSlug);
+  if (channel?.member && channel.type === ChatChannelType.VOICE) {
+    return <ChatVoiceRoutePage channelId={channel.id} />;
+  }
   if (!channel?.member || channel.type !== ChatChannelType.TEXT) {
     return redirect({
       href: chatRouteHref(CHATS_PATH, query, [LEGACY_CHANNEL_ID_PARAM, ...CHAT_CHANNEL_CONTENT_PARAMS]),

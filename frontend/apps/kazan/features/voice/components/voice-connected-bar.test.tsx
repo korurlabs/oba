@@ -2,6 +2,7 @@ import { afterAll, describe, expect, mock, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import en from "@/locales/en.json";
+import { ChatChannelPurpose } from "@/features/chat/schemas";
 import { IDLE_VOICE_SESSION, type VoiceSessionSnapshot } from "../lib/voice-session";
 
 // The session is a stand-in; the bar and the messages are real.
@@ -16,6 +17,8 @@ mock.module("./voice-session-provider", () => ({
     leave: noop,
     toggleMic: noop,
     toggleDeafen: noop,
+    toggleCamera: noop,
+    toggleScreenShare: noop,
     startAudio: noop,
   }),
 }));
@@ -34,7 +37,7 @@ function render(patch: Partial<VoiceSessionSnapshot>): string {
   );
 }
 
-const lounge = { id: "lounge", name: "Lounge" };
+const lounge = { id: "lounge", name: "Lounge", slug: "lounge", purpose: ChatChannelPurpose.GENERAL };
 
 describe("VoiceConnectedBar", () => {
   test("shows nothing outside a call", () => {
@@ -63,5 +66,26 @@ describe("VoiceConnectedBar", () => {
 
     expect(html).toContain("Connecting…");
     expect(html).toContain("Turn on sound");
+  });
+
+  test("links the channel to its stage", () => {
+    const html = render({ channel: lounge, state: "connected" });
+
+    expect(html).toContain('href="/chats/lounge"');
+    expect(html).toContain('title="Open the call"');
+  });
+
+  test("offers the camera only when the call grants it, pressed while on", () => {
+    expect(render({ channel: lounge, state: "connected" })).not.toContain("camera");
+
+    const html = render({ channel: lounge, state: "connected", canPublishCamera: true, cameraOn: true });
+
+    expect(html).toContain('aria-label="Turn off camera" aria-pressed="true"');
+  });
+
+  test("hides screen share where the browser cannot share a screen", () => {
+    const html = render({ channel: lounge, state: "connected", canPublishScreen: true });
+
+    expect(html).not.toContain("Share screen");
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { DisconnectReason, MediaDeviceFailure, RoomEvent, Track } from "livekit-client";
+import { ChatChannelPurpose } from "@/features/chat/schemas";
 import { ApiError } from "@oba/shared/api/axios";
 import type { ChatVoiceTokenResponse } from "../schemas";
 import {
@@ -19,33 +20,88 @@ class FakeAudioElement {
   }
 }
 
+interface FakePublication {
+  track: { sid: string };
+  isMuted: boolean;
+}
+
+class FakeParticipant {
+  publications = new Map<Track.Source, FakePublication>();
+  constructor(
+    readonly identity: string,
+    readonly name: string
+  ) {}
+
+  getTrackPublication(source: Track.Source) {
+    return this.publications.get(source);
+  }
+}
+
+class FakeLocalParticipant extends FakeParticipant {
+  permissions = {
+    canPublish: true,
+    canPublishSources: [Track.Source.Microphone, Track.Source.Camera, Track.Source.ScreenShare].map(
+      Track.sourceToProto
+    ),
+  };
+  videoError: unknown = null;
+  stopped = false;
+  constructor(private readonly room: FakeRoom) {
+    super("me", "Me Myself");
+  }
+
+  get isCameraEnabled() {
+    return this.publications.has(Track.Source.Camera);
+  }
+
+  get isScreenShareEnabled() {
+    return this.publications.has(Track.Source.ScreenShare);
+  }
+
+  async setMicrophoneEnabled(enabled: boolean) {
+    this.room.micCalls.push(enabled);
+    if (this.room.micError) throw this.room.micError;
+  }
+
+  async setCameraEnabled(enabled: boolean) {
+    this.setVideo(Track.Source.Camera, enabled);
+  }
+
+  async setScreenShareEnabled(enabled: boolean) {
+    this.setVideo(Track.Source.ScreenShare, enabled);
+  }
+
+  private setVideo(source: Track.Source, enabled: boolean) {
+    if (this.videoError) throw this.videoError;
+    if (enabled) this.publications.set(source, { track: { sid: source }, isMuted: false });
+    else this.publications.delete(source);
+  }
+}
+
 class FakeRoom {
   static created: FakeRoom[] = [];
-  handlers = new Map<string, (...args: unknown[]) => void>();
+  handlers = new Map<string, ((...args: unknown[]) => void)[]>();
   canPlaybackAudio = true;
   connectError: unknown = null;
   micError: unknown = null;
   micCalls: boolean[] = [];
   connectedTo: [string, string] | null = null;
   disconnected = false;
-  localParticipant = {
-    setMicrophoneEnabled: async (enabled: boolean) => {
-      this.micCalls.push(enabled);
-      if (this.micError) throw this.micError;
-    },
-  };
+  stoppedTracks: boolean | undefined;
+  localParticipant = new FakeLocalParticipant(this);
+  remoteParticipants = new Map<string, FakeParticipant>();
 
   constructor() {
     FakeRoom.created.push(this);
   }
 
   on(event: string, handler: (...args: unknown[]) => void) {
-    this.handlers.set(event, handler);
+    this.handlers.set(event, [...(this.handlers.get(event) ?? []), handler]);
     return this;
   }
 
   emit(event: string, ...args: unknown[]) {
-    this.handlers.get(event)?.(...args);
+    for (const handler of this.handlers.get(event) ?? []) handler(...args);
   }
 
   async connect(url: string, token: string) {
@@ -53,8 +109,9 @@ class FakeRoom {
     this.connectedTo = [url, token];
   }
 
-  async disconnect() {
+  async disconnect(stopTracks?: boolean) {
     this.disconnected = true;
+    this.stoppedTracks = stopTracks;
   }
 
   async startAudio() {
@@ -108,8 +165,8 @@ function setup(
   return { session, notices, appended };
 }
 
-const lounge = { id: "lounge", name: "Lounge" };
-const standup = { id: "standup", name: "Standup" };
+const lounge = { id: "lounge", name: "Lounge", slug: "lounge", purpose: ChatChannelPurpose.GENERAL };
+const standup = { id: "standup", name: "Standup", slug: "standup", purpose: ChatChannelPurpose.GENERAL };
 
 function audioTrack(element: FakeAudioElement) {
   return { kind: Track.Kind.Audio, attach: () => element, detach: () => [element] };
@@ -286,7 +343,100 @@ describe("VoiceSession", () => {
     FakeRoom.created[0]!.emit(RoomEvent.Disconnected, DisconnectReason.CLIENT_INITIATED);
 
     expect(FakeRoom.created[0]!.disconnected).toBe(true);
+    expect(FakeRoom.created[0]!.stoppedTracks).toBe(true);
     expect(notices).toEqual([]);
+  });
+
+  test("the stage lists the user first, then the others with their video", async () => {
+    const { session } = setup();
+    await session.join(lounge);
+    const room = FakeRoom.created[0]!;
+    const ada = new FakeParticipant("ada", "Ada Lovelace");
+    ada.publications.set(Track.Source.ScreenShare, { track: { sid: "screen" }, isMuted: false });
+    ada.publications.set(Track.Source.Camera, { track: { sid: "camera" }, isMuted: true });
+    room.remoteParticipants.set("ada", ada);
+
+    room.emit(RoomEvent.ParticipantConnected, ada);
+
+    expect(session.getSnapshot().participants).toEqual([
+      { identity: "me", name: "Me Myself", local: true, camera: null, screen: null },
+      { identity: "ada", name: "Ada Lovelace", local: false, camera: null, screen: { sid: "screen" } },
+    ] as never);
+  });
+
+  test("camera and screen share publish and stop their tracks", async () => {
+    const { session, notices } = setup();
+    await session.join(lounge);
+    expect(session.getSnapshot()).toMatchObject({ canPublishCamera: true, canPublishScreen: true });
+
+    await session.toggleCamera();
+    await session.toggleScreenShare();
+    expect(session.getSnapshot()).toMatchObject({ cameraOn: true, screenSharing: true });
+    expect(session.getSnapshot().participants[0]?.camera).toEqual({ sid: Track.Source.Camera } as never);
+
+    await session.toggleCamera();
+    await session.toggleScreenShare();
+    expect(session.getSnapshot()).toMatchObject({ cameraOn: false, screenSharing: false });
+    expect(notices).toEqual([]);
+  });
+
+  test("the browser's own stop of a screen share clears it", async () => {
+    const { session } = setup();
+    await session.join(lounge);
+    await session.toggleScreenShare();
+    const room = FakeRoom.created[0]!;
+
+    room.localParticipant.publications.delete(Track.Source.ScreenShare);
+    room.emit(RoomEvent.LocalTrackUnpublished);
+
+    expect(session.getSnapshot().screenSharing).toBe(false);
+  });
+
+  test("a denied camera or screen picker stays in the call and says why", async () => {
+    const { session, notices } = setup({
+      prepare: (room) => {
+        room.localParticipant.videoError = new DOMException("Permission denied", "NotAllowedError");
+      },
+    });
+    await session.join(lounge);
+
+    await session.toggleCamera();
+    await session.toggleScreenShare();
+
+    expect(session.getSnapshot()).toMatchObject({ state: "connected", cameraOn: false, screenSharing: false });
+    expect(notices).toEqual(["cameraDenied", "screenDenied"]);
+  });
+
+  test("a failed camera says it could not start", async () => {
+    const { session, notices } = setup({
+      prepare: (room) => {
+        room.localParticipant.videoError = new DOMException("Could not start video source", "NotReadableError");
+      },
+    });
+    await session.join(lounge);
+
+    await session.toggleCamera();
+
+    expect(notices).toEqual(["cameraFailed"]);
+  });
+
+  test("only the sources the token grants are published", async () => {
+    const { session } = setup({
+      prepare: (room) => {
+        room.localParticipant.permissions.canPublishSources = [Track.sourceToProto(Track.Source.Microphone)];
+      },
+    });
+    await session.join(lounge);
+
+    await session.toggleCamera();
+    await session.toggleScreenShare();
+
+    expect(session.getSnapshot()).toMatchObject({
+      canPublishCamera: false,
+      canPublishScreen: false,
+      cameraOn: false,
+      screenSharing: false,
+    });
   });
 
   test("blocked playback is shown until the user starts the sound", async () => {

@@ -27,6 +27,8 @@ export interface VoiceSessionValue extends VoiceSessionSnapshot {
   leave: () => void;
   toggleMic: () => void;
   toggleDeafen: () => void;
+  toggleCamera: () => void;
+  toggleScreenShare: () => void;
   startAudio: () => void;
 }
 
@@ -99,6 +101,8 @@ export function VoiceSessionProvider({ children }: { children: ReactNode }) {
     leave: () => session.perform(() => session.leave()),
     toggleMic: () => session.perform(() => session.toggleMic()),
     toggleDeafen: () => session.perform(() => session.toggleDeafen()),
+    toggleCamera: () => session.perform(() => session.toggleCamera()),
+    toggleScreenShare: () => session.perform(() => session.toggleScreenShare()),
     startAudio: () => session.perform(() => session.startAudio()),
   };
 
