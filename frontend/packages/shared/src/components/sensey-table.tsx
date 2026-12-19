@@ -1159,7 +1159,7 @@ export function ColumnVisibilityToggle({ label, ...contentProps }: ColumnVisibil
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="sm" className="border-border h-8 gap-2 border px-3">
+        <Button variant="ghost" className="border-border gap-2 border px-3">
           <Columns3 className="text-foreground h-4 w-4" />
           {label && <span>{label}</span>}
         </Button>
