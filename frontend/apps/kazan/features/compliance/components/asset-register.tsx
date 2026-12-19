@@ -10,7 +10,7 @@ import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { InlineAlert } from "@/components/ui/inline-alert";
-import { PageHeader } from "@/components/ui/page-header";
+import { PageHeading } from "@oba/ui/sky/page-heading";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { isOrganizationAdmin } from "@/features/updates/lib/organization-admin";
 import { useOrganizationMembers } from "@/features/users/hooks/use-organization-members";
@@ -371,14 +371,19 @@ export function AssetRegister() {
         </Link>
       </Button>
 
-      <PageHeader title={t("title")} description={t("subtitle")}>
-        {canManage && !isFindsTab && (
-          <Button size="sm" className="gap-1.5" onClick={handleAdd}>
-            <Plus className="size-4" aria-hidden />
-            {t("add")}
-          </Button>
-        )}
-      </PageHeader>
+      <PageHeading
+        title={t("title")}
+        description={t("subtitle")}
+        actions={
+          canManage &&
+          !isFindsTab && (
+            <Button size="sm" className="gap-1.5" onClick={handleAdd}>
+              <Plus className="size-4" aria-hidden />
+              {t("add")}
+            </Button>
+          )
+        }
+      />
 
       <Tabs value={filters.tab} onValueChange={handleTabChange}>
         <TabsList>

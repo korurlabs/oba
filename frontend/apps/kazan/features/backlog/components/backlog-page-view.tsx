@@ -10,7 +10,7 @@ import { BacklogList } from "@/features/backlog/components/backlog-list";
 import { BacklogKanban } from "@/features/backlog/components/backlog-kanban";
 import { BacklogToolbar } from "@/features/backlog/components/backlog-toolbar";
 import { useBacklogPage } from "@/features/backlog/hooks/use-backlog-page";
-import { EmptyState } from "@/components/ui/empty-state";
+import { EmptyState } from "@oba/ui/sky/page-states";
 import type { TicketListResponse } from "@/features/tickets/schemas";
 import { useTicketColumnToggleItems } from "@/features/tickets/hooks/use-ticket-column-toggle-items";
 import { useBoardRoleContext } from "@/features/boards/providers/board-role-provider";
@@ -132,11 +132,19 @@ function BacklogEmptyState({ onCreateClick }: { onCreateClick?: () => void }) {
   const t = useTranslations();
 
   return (
-    <EmptyState
-      Icon={Plus}
-      title={t("ticket.noTickets")}
-      description={t("backlog.emptyDescription")}
-      action={onCreateClick ? { label: t("ticket.create"), onClick: onCreateClick } : undefined}
-    />
+    <div className="p-4 lg:p-6">
+      <EmptyState
+        title={t("ticket.noTickets")}
+        description={t("backlog.emptyDescription")}
+        action={
+          onCreateClick && (
+            <Button type="button" onClick={onCreateClick}>
+              <Plus aria-hidden />
+              {t("ticket.create")}
+            </Button>
+          )
+        }
+      />
+    </div>
   );
 }

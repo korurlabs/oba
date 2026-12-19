@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import { DatabaseBackup, History, Plus } from "lucide-react";
+import { History, Plus } from "lucide-react";
 import type { SenseyTablePaginationConfig } from "@oba/shared/components/sensey-table";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
-import { PageHeader } from "@/components/ui/page-header";
+import { EmptyState } from "@oba/ui/sky/page-states";
+import { PageHeading } from "@oba/ui/sky/page-heading";
 import {
   Select,
   SelectContent,
@@ -139,10 +139,16 @@ export function BackupOverview() {
 
   const sourcesEmpty = (
     <EmptyState
-      Icon={DatabaseBackup}
       title={t("sources.emptyTitle")}
       description={canManage ? t("sources.emptyAdmin") : t("sources.emptyMember")}
-      action={canManage ? { label: t("add.open"), onClick: handleAdd } : undefined}
+      action={
+        canManage && (
+          <Button type="button" onClick={handleAdd}>
+            <Plus aria-hidden />
+            {t("add.open")}
+          </Button>
+        )
+      }
     />
   );
 
@@ -186,7 +192,7 @@ export function BackupOverview() {
       return loadError(sourcesQuery.isFetching, () => void sourcesQuery.refetch());
     }
     if (!sourcesQuery.isPending && sources.length === 0) {
-      return <div className="kazan-grid-frame bg-card py-10">{sourcesEmpty}</div>;
+      return sourcesEmpty;
     }
     return (
       <BackupSourceTable
@@ -206,14 +212,18 @@ export function BackupOverview() {
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
-      <PageHeader title={t("title")} description={t("description")}>
-        {canManage && (
-          <Button size="sm" className="shrink-0" onClick={handleAdd}>
-            <Plus className="h-4 w-4" />
-            {t("add.open")}
-          </Button>
-        )}
-      </PageHeader>
+      <PageHeading
+        title={t("title")}
+        description={t("description")}
+        actions={
+          canManage && (
+            <Button size="sm" className="shrink-0" onClick={handleAdd}>
+              <Plus className="h-4 w-4" />
+              {t("add.open")}
+            </Button>
+          )
+        }
+      />
 
       <section className="flex flex-col gap-3" aria-labelledby="backup-sources-heading">
         <h2 id="backup-sources-heading" className="kazan-grid-label flex items-center gap-2">

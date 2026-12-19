@@ -1,12 +1,12 @@
 "use client";
 
 import { useId, type ReactNode } from "react";
-import { ListChecks, ShieldCheck } from "lucide-react";
+import { ListChecks } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
-import { PageHeader } from "@/components/ui/page-header";
+import { EmptyState } from "@oba/ui/sky/page-states";
+import { PageHeading } from "@oba/ui/sky/page-heading";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useComplianceScore, useComplianceScoreTrend } from "../hooks/use-compliance-score";
@@ -97,15 +97,7 @@ export function ComplianceScoreOverview() {
       />
     );
   } else if (score.scoreLevel === ComplianceScoreLevel.UNKNOWN) {
-    body = (
-      <div className="kazan-grid-frame bg-card py-10">
-        <EmptyState
-          Icon={ShieldCheck}
-          title={t("emptyTitle")}
-          description={t("emptyDescription")}
-        />
-      </div>
-    );
+    body = <EmptyState title={t("emptyTitle")} description={t("emptyDescription")} />;
   } else {
     const trendPoints = trendQuery.data?.data;
     body = (
@@ -139,14 +131,18 @@ export function ComplianceScoreOverview() {
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
-      <PageHeader title={t("title")} description={t("description")}>
-        <Button asChild variant="outline" size="sm" className="gap-2">
-          <Link href={COMPLIANCE_ROUTES.controls}>
-            <ListChecks aria-hidden className="size-4" />
-            {t("viewControls")}
-          </Link>
-        </Button>
-      </PageHeader>
+      <PageHeading
+        title={t("title")}
+        description={t("description")}
+        actions={
+          <Button asChild variant="outline" size="sm" className="gap-2">
+            <Link href={COMPLIANCE_ROUTES.controls}>
+              <ListChecks aria-hidden className="size-4" />
+              {t("viewControls")}
+            </Link>
+          </Button>
+        }
+      />
       {body}
       <IsoReadinessTile />
     </div>

@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { ArrowLeft, BookX, Pencil, Trash2 } from "lucide-react";
+import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
-import { PageHeader } from "@/components/ui/page-header";
+import { EmptyState } from "@oba/ui/sky/page-states";
+import { PageHeading } from "@oba/ui/sky/page-heading";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ComplianceLoadError } from "@/features/compliance/components/compliance-load-error";
 import { ControlOutcomeChip } from "@/features/compliance/components/control-outcome-chip";
@@ -175,11 +175,7 @@ export function RunbookDetail({ runbookId }: RunbookDetailProps) {
       <div className={PAGE_CLASS}>
         <BackLink />
         {runbookErrorKey(error) === "notFound" || !isError ? (
-          <EmptyState
-            Icon={BookX}
-            title={t("notFound.title")}
-            description={t("notFound.description")}
-          />
+          <EmptyState title={t("notFound.title")} description={t("notFound.description")} />
         ) : (
           <ComplianceLoadError
             message={tErrors("somethingWentWrong")}
@@ -196,25 +192,28 @@ export function RunbookDetail({ runbookId }: RunbookDetailProps) {
   return (
     <div className={PAGE_CLASS}>
       <BackLink />
-      <PageHeader title={`${runbook.key} ${runbook.title}`}>
-        {canWrite && (
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => setIsEditOpen(true)}>
-              <Pencil className="h-4 w-4" />
-              {t("edit")}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="text-destructive hover:text-destructive hover:[&_svg]:text-destructive"
-              onClick={() => setIsDeleteOpen(true)}
-            >
-              <Trash2 className="h-4 w-4" />
-              {t("delete")}
-            </Button>
-          </div>
-        )}
-      </PageHeader>
+      <PageHeading
+        title={`${runbook.key} ${runbook.title}`}
+        actions={
+          canWrite && (
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" onClick={() => setIsEditOpen(true)}>
+                <Pencil className="h-4 w-4" />
+                {t("edit")}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-destructive hover:text-destructive hover:[&_svg]:text-destructive"
+                onClick={() => setIsDeleteOpen(true)}
+              >
+                <Trash2 className="h-4 w-4" />
+                {t("delete")}
+              </Button>
+            </div>
+          )
+        }
+      />
 
       <dl className="flex flex-col gap-2">
         <DetailRow label={t("detail.updatedAt")}>

@@ -7,10 +7,7 @@ import { useSession } from "next-auth/react";
 import { useLocale, useTranslations } from "next-intl";
 import {
   AlertCircle,
-  Building2,
-  CalendarDays,
   GitPullRequest,
-  Hash,
   Keyboard,
   Loader2,
   Lock,
@@ -32,7 +29,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { EmptyState } from "@/components/ui/empty-state";
+import { EmptyState } from "@oba/ui/sky/page-states";
 import { PullRequestChannelFilterPanel } from "@/features/pull-requests/components/pull-request-channel-filter-panel";
 import { PULL_REQUEST_SHARE_CREATE_PATH } from "@/features/pull-requests/components/pull-request-share-paths";
 import { usePullRequestChannelFilterParams } from "@/features/pull-requests/hooks/use-pull-request-channel-filter-params";
@@ -110,11 +107,12 @@ export function ChatView() {
       <div className="flex h-full flex-col">
         <ChatHeader />
         {sessionStatus !== "loading" && (
-          <EmptyState
-            Icon={Building2}
-            title={t("list.noOrganization.title")}
-            description={t("list.noOrganization.description")}
-          />
+          <div className="p-4">
+            <EmptyState
+              title={t("list.noOrganization.title")}
+              description={t("list.noOrganization.description")}
+            />
+          </div>
         )}
       </div>
     );
@@ -555,7 +553,9 @@ function ChatChannel({ orgId }: { orgId: string }) {
             </Button>
           </div>
         ) : noChannel ? (
-          <EmptyState Icon={Hash} title={tChannels("none.title")} description={tChannels("none.description")} />
+          <div className="p-4">
+            <EmptyState title={tChannels("none.title")} description={tChannels("none.description")} />
+          </div>
         ) : (
           <div className="flex min-h-0 flex-1">
             <div className="flex min-w-0 flex-1 flex-col">
@@ -795,9 +795,9 @@ function ChannelMessageList({ channelId, listRef, filter, ...props }: ChannelMes
   const dayLabel = useMemo(() => (day ? formatDateOnly(day, locale) : null), [day, locale]);
   // Only the daily updates channel filters by day, so a filter without one is the pull requests channel's.
   const emptyState = !filter ? undefined : day ? (
-    <EmptyState Icon={CalendarDays} title={t("empty")} description={t("emptyDescription")} />
+    <EmptyState title={t("empty")} description={t("emptyDescription")} />
   ) : (
-    <EmptyState Icon={GitPullRequest} title={tPullRequests("empty")} description={tPullRequests("emptyDescription")} />
+    <EmptyState title={tPullRequests("empty")} description={tPullRequests("emptyDescription")} />
   );
   return (
     <ChatMessageList

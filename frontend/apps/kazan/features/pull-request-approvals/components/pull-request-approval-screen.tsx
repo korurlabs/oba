@@ -3,10 +3,10 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
-import { ArrowLeft, GitPullRequest } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
+import { EmptyState } from "@oba/ui/sky/page-states";
 import { Form } from "@/components/ui/form";
 import { TextField } from "@/components/ui/form-fields";
 import { PULL_REQUESTS_PATH } from "@/features/chat/lib/chat-route";
@@ -45,7 +45,7 @@ export function PullRequestApprovalScreen({ reference }: { reference: PullReques
           {reference ? (
             <PullRequestApprovalPanel key={referenceKey(reference)} {...reference} />
           ) : (
-            <EmptyState Icon={GitPullRequest} title={t("empty.title")} description={t("empty.description")} />
+            <EmptyState title={t("empty.title")} description={t("empty.description")} />
           )}
         </div>
       </div>

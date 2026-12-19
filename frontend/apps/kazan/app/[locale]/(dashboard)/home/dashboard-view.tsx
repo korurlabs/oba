@@ -11,7 +11,7 @@ import { useTranslations } from "next-intl";
 import { AlertCircle, LayoutGrid, Plus, RotateCw } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { PageHeader } from "@/components/ui/page-header";
+import { PageHeading } from "@oba/ui/sky/page-heading";
 import { cn } from "@/lib/utils";
 
 /**
@@ -45,9 +45,7 @@ export function DashboardView() {
   return (
     <div className="h-full overflow-auto">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
-        <PageHeader title={t("title")}>
-          <HomeLinksMenu />
-        </PageHeader>
+        <PageHeading title={t("title")} actions={<HomeLinksMenu />} />
 
         {boardsError && (
           <div
