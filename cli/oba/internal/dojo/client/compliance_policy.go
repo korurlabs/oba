@@ -24,14 +24,17 @@ const CodeCompliancePolicyStale = "KAZ_STA_035"
 // CompliancePolicy is one policy of the register. A policy has no status: one that exists is in
 // force. As a list row (CompliancePolicyListResponse) it has no body, no controls and no version;
 // the detail of GET by id and of every write (CompliancePolicyDetailResponse) adds Body, Controls,
-// ControlIDs, the stored control set an update sends back, and Version. Raw keeps the policy as the
-// API sent it.
+// ControlIDs, the stored control set an update sends back, and Version. Owner is the member who
+// answers for the policy, with names that are empty once the user is gone, and OwnerPositions that
+// member's positions in the organization, such as CISO, empty when none is set. Raw keeps the
+// policy as the API sent it.
 type CompliancePolicy struct {
 	ID                 string                  `json:"id"`
 	Key                string                  `json:"key"`
 	Number             int                     `json:"number"`
 	Title              string                  `json:"title"`
-	OwnerRole          string                  `json:"ownerRole"`
+	Owner              ComplianceOwner         `json:"owner"`
+	OwnerPositions     []string                `json:"ownerPositions"`
 	Body               string                  `json:"body"`
 	Controls           []ComplianceItemControl `json:"controls"`
 	ControlIDs         []string                `json:"controlIds"`

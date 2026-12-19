@@ -13,10 +13,6 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/guardrail"
 )
 
-// Imported policies start with the owner role of the ISMS policy set: the CISO owns them. Their
-// controls are linked afterwards, since Kalkan holds no mapping to import.
-const importedPolicyOwnerRole = "CISO"
-
 // kalkanPolicySlugPattern is the slug of a Kalkan policy page, such as POL-09.
 var kalkanPolicySlugPattern = regexp.MustCompile(`^POL-([0-9]+)$`)
 
@@ -375,21 +371,23 @@ func belowPolicyPage(tree []client.KalkanPageListItem, policyPages map[string]bo
 }
 
 // importedPolicyRequest is the create request of an imported policy: the English title and body,
-// the CISO as owner and no controls.
+// the owner the import names and no controls. The controls are linked afterwards, since Kalkan
+// holds no mapping to import.
 type importedPolicyRequest struct {
 	Title      string   `json:"title"`
-	OwnerRole  string   `json:"ownerRole"`
+	OwnerID    string   `json:"ownerId"`
 	Body       string   `json:"body"`
 	ControlIDs []string `json:"controlIds"`
 }
 
 // ApplyPolicyImport creates the missing policies in ascending number through the normal create and
-// returns how many writes it made. An answer whose key is not
+// returns how many writes it made. ownerID is the user id of the member who owns every created
+// policy, resolved before the plan was read. An answer whose key is not
 // the planned one stops the run before the next create, since the plan's keys and the reference
 // list no longer hold; a second run finds the created policy by its title. With --delete-kalkan,
 // and only after every create succeeded, it moves each imported page, with the pages below it, to
 // the Kalkan trash.
-func ApplyPolicyImport(c *client.Client, plan PolicyImportPlan) (int, error) {
+func ApplyPolicyImport(c *client.Client, plan PolicyImportPlan, ownerID string) (int, error) {
 	applied := 0
 	for i := range plan.Items {
 		it := &plan.Items[i]
@@ -397,7 +395,7 @@ func ApplyPolicyImport(c *client.Client, plan PolicyImportPlan) (int, error) {
 			continue
 		}
 		created, err := c.CreateCompliancePolicy(importedPolicyRequest{
-			Title: it.Name, OwnerRole: importedPolicyOwnerRole, Body: it.body, ControlIDs: []string{},
+			Title: it.Name, OwnerID: ownerID, Body: it.body, ControlIDs: []string{},
 		})
 		if err != nil {
 			return applied, fmt.Errorf("policy of %s: %w", guardrail.OneLine(it.PagePath), err)

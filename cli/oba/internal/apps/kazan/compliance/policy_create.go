@@ -2,7 +2,9 @@ package compliance
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/korurlabs/oba-cli/internal/dojo/apidocs"
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
@@ -11,24 +13,39 @@ import (
 // policyBodyField holds the text of a policy, in Markdown.
 const policyBodyField = "body"
 
+// errPolicyNeedsOwner refuses a policy without an owner before any write: every policy is owned by
+// a member of the organization, who answers for it and reviews it.
+var errPolicyNeedsOwner = errors.New("a policy needs an owner: give --owner with an e-mail or a user id, or ownerId in the object")
+
 // PolicyExtras are what the create and update flags add to the JSON object: Body, when set, is the
 // text of a file and replaces the object's body; Controls are control keys, ids or names whose ids
-// replace its controlIds.
+// replace its controlIds; Owner is an e-mail or a user id, resolved as ResolveOwner does, whose user
+// id replaces its ownerId.
 type PolicyExtras struct {
 	Body     *string
 	Controls []string
+	Owner    string
 }
 
-// CreatePolicy checks the keys of obj against the request fields and creates the policy. Without
-// extras it sends body, the text obj was parsed from, as it is, so that the API alone judges the
-// values. With a body file or --control, the body and the ids of the controls, each resolved
-// exactly, replace those of obj, and the object is sent re-encoded.
+// hasOwner reports whether --owner names the policy's owner.
+func (e PolicyExtras) hasOwner() bool {
+	return strings.TrimSpace(e.Owner) != ""
+}
+
+// CreatePolicy checks the keys of obj against the request fields and creates the policy. A policy
+// needs an owner, from --owner or ownerId. Without extras it sends body, the text obj was parsed
+// from, as it is, so that the API alone judges the values. With a body file, --control or --owner,
+// the body, the ids of the controls, each resolved exactly, and the owner's user id replace those
+// of obj, and the object is sent re-encoded.
 func CreatePolicy(c *client.Client, fields []apidocs.Field, body json.RawMessage, obj map[string]json.RawMessage,
 	extras PolicyExtras) (client.CompliancePolicy, error) {
 	if err := apidocs.CheckKeys(obj, fields); err != nil {
 		return client.CompliancePolicy{}, err
 	}
-	if extras.Body == nil && len(extras.Controls) == 0 {
+	if _, ok := obj[ownerIDField]; !ok && !extras.hasOwner() {
+		return client.CompliancePolicy{}, errPolicyNeedsOwner
+	}
+	if extras.Body == nil && len(extras.Controls) == 0 && !extras.hasOwner() {
 		return c.CreateCompliancePolicy(body)
 	}
 	if err := extras.apply(c, obj); err != nil {
@@ -37,9 +54,12 @@ func CreatePolicy(c *client.Client, fields []apidocs.Field, body json.RawMessage
 	return c.CreateCompliancePolicy(obj)
 }
 
-// apply lays the body file over obj first, then the resolved control ids.
+// apply lays the body file over obj first, then the owner's user id and the resolved control ids.
 func (e PolicyExtras) apply(c *client.Client, obj map[string]json.RawMessage) error {
 	if err := e.applyBody(obj); err != nil {
+		return err
+	}
+	if err := setOwnerID(c, obj, e.Owner); err != nil {
 		return err
 	}
 	if len(e.Controls) == 0 {

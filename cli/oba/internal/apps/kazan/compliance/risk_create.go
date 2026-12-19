@@ -39,7 +39,7 @@ func refuseApprovalKeys(obj map[string]json.RawMessage) error {
 	return nil
 }
 
-// ownerIDField is the request key of the user who owns a risk or an asset.
+// ownerIDField is the request key of the user who owns a risk, an asset or a policy.
 const ownerIDField = "ownerId"
 
 // CreateRisk checks the keys of obj against the request fields and creates the risk. Without

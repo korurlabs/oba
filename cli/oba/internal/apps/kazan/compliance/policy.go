@@ -41,7 +41,8 @@ func ResolvePolicy(c *client.Client, arg string) (client.CompliancePolicy, error
 }
 
 // PolicyFilter is what policy list narrows the register to; an empty field filters nothing.
-// Control is a control key, id or name, resolved exactly to the id the API filters by.
+// Control is a control key, id or name, resolved exactly to the id the API filters by; Owner is the
+// e-mail or the user id of the policies' owner, resolved to the user id the API filters by.
 type PolicyFilter struct {
 	Search, Key, Owner, Control string
 	SortBy, SortDir             string
@@ -63,20 +64,23 @@ func (f PolicyFilter) query() (client.ComplianceListQuery, error) {
 		return q, err
 	}
 	q.Filters["key"] = key
-	owner := strings.TrimSpace(f.Owner)
-	if err := checkLength("--owner", owner, maxOwnerRoleLength); err != nil {
-		return q, err
-	}
-	q.Filters["ownerRole"] = owner
 	q.SortBy, q.SortDirection, err = ParseSort(f.SortBy, f.SortDir, PolicySortFields)
 	return q, err
 }
 
-// Query checks the filter and returns the API's query for it, with the control resolved to its id.
+// Query checks the filter and returns the API's query for it, with the owner resolved to a user id
+// as ResolveOwner does and the control resolved to its id. The resolving reads stay out of --json.
 func (f PolicyFilter) Query(c *client.Client) (client.ComplianceListQuery, error) {
 	q, err := f.query()
 	if err != nil {
 		return q, err
+	}
+	if strings.TrimSpace(f.Owner) != "" {
+		id, err := ResolveOwner(c, "--owner", f.Owner)
+		if err != nil {
+			return q, err
+		}
+		q.Filters["ownerId"] = id
 	}
 	if strings.TrimSpace(f.Control) != "" {
 		ch, err := ResolveControl(c, f.Control)
@@ -93,7 +97,8 @@ func ListPolicies(c *client.Client, q client.ComplianceListQuery) ([]client.Comp
 	return c.ListCompliancePolicies(q)
 }
 
-// PrintPolicies writes the policies as a table, or "No policies found." when there are none.
+// PrintPolicies writes the policies as a table, or "No policies found." when there are none. OWNER
+// is the owner's name, or the user id once the user has no name.
 func PrintPolicies(out io.Writer, list []client.CompliancePolicy) error {
 	if len(list) == 0 {
 		_, _ = fmt.Fprintln(out, "No policies found.")
@@ -102,13 +107,14 @@ func PrintPolicies(out io.Writer, list []client.CompliancePolicy) error {
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintln(w, "KEY\tOWNER\tTITLE")
 	for _, p := range list {
-		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\n", guardrail.OneLine(p.Key), guardrail.OneLine(p.OwnerRole),
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\n", guardrail.OneLine(p.Key), cell(ownerName(p.Owner)),
 			guardrail.OneLine(p.Title))
 	}
 	return w.Flush()
 }
 
-// PrintPolicy writes every field of one policy, its controls and its text.
+// PrintPolicy writes every field of one policy, its owner and the owner's positions, its controls
+// and its text.
 func PrintPolicy(out io.Writer, p client.CompliancePolicy) {
 	line := func(label, value string) {
 		_, _ = fmt.Fprintf(out, "%-13s %s\n", label, value)
@@ -116,7 +122,8 @@ func PrintPolicy(out io.Writer, p client.CompliancePolicy) {
 	line("Key:", guardrail.OneLine(p.Key))
 	line("Title:", guardrail.OneLine(p.Title))
 	line("ID:", p.ID)
-	line("Owner:", guardrail.OneLine(p.OwnerRole))
+	line("Owner:", cell(ownerName(p.Owner)))
+	line("Position:", cell(ownerPositions(p.OwnerPositions)))
 	if len(p.Controls) == 0 {
 		line("Controls:", "-")
 	} else {
