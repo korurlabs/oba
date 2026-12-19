@@ -27,10 +27,14 @@ afterAll(() => {
 });
 
 const { useDocumentEditor } = await import("./use-document-editor");
+const { DOCUMENT_KEYS } = await import("./query-keys");
 
 /** The query the hook registers on its first render. */
-function editorQuery(documentId: string, mode?: "EDIT" | "VIEW") {
-  const client = new QueryClient();
+function editorQuery(
+  documentId: string,
+  mode?: "EDIT" | "VIEW",
+  client: QueryClient = new QueryClient()
+) {
   function Probe() {
     useDocumentEditor(documentId, mode);
     return null;
@@ -51,14 +55,21 @@ beforeEach(() => {
 
 describe("useDocumentEditor", () => {
   test("keys the config by organization, document and mode, EDIT by default", () => {
-    expect(editorQuery("d-1").queryKey).toEqual(["documents", "org-1", "editor", "d-1", "EDIT"]);
+    expect(editorQuery("d-1").queryKey).toEqual(["document-editor", "org-1", "d-1", "EDIT"]);
     expect(editorQuery("d-1", "VIEW").queryKey).toEqual([
-      "documents",
+      "document-editor",
       "org-1",
-      "editor",
       "d-1",
       "VIEW",
     ]);
+  });
+
+  test("is not refetched when every document query is invalidated", async () => {
+    const client = new QueryClient();
+    const query = editorQuery("d-1", "EDIT", client);
+    await client.invalidateQueries({ queryKey: DOCUMENT_KEYS.all("org-1") });
+    expect(query.state.isInvalidated).toBe(false);
+    expect(requested).toEqual([]);
   });
 
   test("never reuses or keeps a short-lived config, and does not refetch on focus", () => {

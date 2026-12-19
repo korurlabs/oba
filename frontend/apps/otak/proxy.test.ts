@@ -12,6 +12,8 @@ describe("otak proxy matcher", () => {
     expect(runsOn("/")).toBe(true);
     expect(runsOn("/documents")).toBe(true);
     expect(runsOn("/documents/d-1/edit")).toBe(true);
+    expect(runsOn("/officers")).toBe(true);
+    expect(runsOn("/office-supplies/list")).toBe(true);
   });
 
   test("leaves the office editor's paths to the editor", () => {

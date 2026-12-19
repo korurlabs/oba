@@ -15,7 +15,8 @@ export default proxy({
 });
 
 // The office editor is served under `/office` on the Otak host: its script,
-// frames and file requests carry no Otak session and need no locale.
+// frames and file requests carry no Otak session and need no locale. Only
+// that exact segment is left out, so a page such as `/officers` still runs here.
 export const config = {
-  matcher: "/((?!api|_next|_vercel|office|.*\\..*).*)",
+  matcher: "/((?!api|_next|_vercel|office(?:/|$)|.*\\..*).*)",
 };
