@@ -75,6 +75,10 @@ public final class SecurityLogConstant {
     public static final String OUTCOME_PAYLOAD_MISSING = "REJECTED_PAYLOAD_MISSING";
     public static final String OUTCOME_PATH_MISMATCH = "REJECTED_PATH_MISMATCH";
 
+    // --- LiveKit webhook filter: one line per webhook with the method, the URI, the remote address and the
+    // outcome; neither the secret, the token nor the body is part of it ---
+    public static final String LIVEKIT_WEBHOOK_AUTHENTICATION = "LiveKit webhook {} {} from {}: {}";
+
     // --- Multipart size filter: method, path, declared length and limit; nothing of the body ---
     public static final String MULTIPART_TOO_LARGE = "Multipart body of {} {} refused: declared {} bytes, limit {} bytes";
     public static final String MULTIPART_COUNTED_TOO_LARGE = "Multipart body of {} {} refused: counted {} bytes, limit {} bytes";

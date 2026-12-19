@@ -27,6 +27,7 @@ import java.util.Map;
 
 // 4. Internal
 import com.korur.oba.connect.livekit.dto.LiveKitToken;
+import com.korur.oba.connect.livekit.mock_data.LiveKitWebhookMocks;
 import com.korur.oba.connect.livekit.properties.LiveKitProperties;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -122,6 +123,84 @@ class LiveKitTokenHelperUnitTest {
             assertThat(claims.getJSONObjectClaim("video")).containsEntry("room", ROOM)
                     .containsEntry("roomAdmin", true)
                     .doesNotContainKey("roomJoin");
+        }
+    }
+
+    @Nested
+    @DisplayName("Verifying a webhook LiveKit sent")
+    class IsWebhookTrusted {
+
+        private final byte[] body = "{\"event\":\"participant_joined\"}".getBytes(StandardCharsets.UTF_8);
+
+        @Test
+        @DisplayName("A webhook signed with the secret by the key, unexpired, for this body is trusted")
+        void signedWebhook_isTrusted() {
+            // Arrange: LiveKit signs the body.
+            String token = LiveKitWebhookMocks.sign("kazan-test", SECRET, body, NOW.plusSeconds(300));
+
+            // Act and Assert: it is trusted.
+            assertThat(helper.isWebhookTrusted(token, body)).isTrue();
+        }
+
+        @Test
+        @DisplayName("A webhook signed with another secret is refused")
+        void wrongSecret_isRefused() {
+            // Arrange: someone signs the body with a secret of their own.
+            String token = LiveKitWebhookMocks.sign("kazan-test", "another-secret-of-at-least-32-bytes!!", body,
+                    NOW.plusSeconds(300));
+
+            // Act and Assert: it is refused.
+            assertThat(helper.isWebhookTrusted(token, body)).isFalse();
+        }
+
+        @Test
+        @DisplayName("A webhook issued by another key is refused")
+        void wrongIssuer_isRefused() {
+            // Arrange: the token names another key.
+            String token = LiveKitWebhookMocks.sign("other-key", SECRET, body, NOW.plusSeconds(300));
+
+            // Act and Assert: it is refused.
+            assertThat(helper.isWebhookTrusted(token, body)).isFalse();
+        }
+
+        @Test
+        @DisplayName("An expired webhook cannot be replayed")
+        void expiredToken_isRefused() {
+            // Arrange: the token expired a second ago.
+            String token = LiveKitWebhookMocks.sign("kazan-test", SECRET, body, NOW.minusSeconds(1));
+
+            // Act and Assert: it is refused.
+            assertThat(helper.isWebhookTrusted(token, body)).isFalse();
+        }
+
+        @Test
+        @DisplayName("A body changed after signing is refused")
+        void alteredBody_isRefused() {
+            // Arrange: the token vouches for the original body.
+            String token = LiveKitWebhookMocks.sign("kazan-test", SECRET, body, NOW.plusSeconds(300));
+            byte[] alteredBody = "{\"event\":\"room_finished\"}".getBytes(StandardCharsets.UTF_8);
+
+            // Act and Assert: another body is refused.
+            assertThat(helper.isWebhookTrusted(token, alteredBody)).isFalse();
+        }
+
+        @Test
+        @DisplayName("A missing or unreadable token is refused")
+        void missingToken_isRefused() {
+            // Act and Assert: neither is trusted.
+            assertThat(helper.isWebhookTrusted(null, body)).isFalse();
+            assertThat(helper.isWebhookTrusted("not-a-jwt", body)).isFalse();
+        }
+
+        @Test
+        @DisplayName("Without the integration no webhook is trusted")
+        void notConfigured_isRefused() {
+            // Arrange: a correctly signed webhook, then the secret is removed.
+            String token = LiveKitWebhookMocks.sign("kazan-test", SECRET, body, NOW.plusSeconds(300));
+            properties.setApiSecret("");
+
+            // Act and Assert: it is refused.
+            assertThat(helper.isWebhookTrusted(token, body)).isFalse();
         }
     }
 }
