@@ -125,4 +125,6 @@ public final class ChatControllerLogConstant {
 
     public static final String CHAT_VOICE_TOKEN_REQUEST = "Received request to join a voice channel";
     public static final String CHAT_VOICE_TOKEN_COMPLETED = "Join voice channel request completed";
+    public static final String CHAT_VOICE_WEBHOOK_REQUEST = "Received LiveKit webhook {}";
+    public static final String CHAT_VOICE_WEBHOOK_COMPLETED = "LiveKit webhook {} handled";
 }

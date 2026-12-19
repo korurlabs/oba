@@ -5,14 +5,19 @@ import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.MACSigner;
+import com.nimbusds.jose.crypto.MACVerifier;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 
 // 3. Java SDK
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.text.ParseException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -33,7 +38,7 @@ import static com.korur.oba.connect.livekit.constant.helper.LiveKitTokenHelperLo
  * Signs LiveKit access tokens: HS256 with the API secret, issued by the API key, as LiveKit checks them.
  * A browser gets one to join a room; Oba signs one for each RoomService call. Each token is limited to one
  * room. A permission LiveKit reads as allowed when it is missing, such as canPublishData, is always written
- * out. The secret never leaves Oba.
+ * out. The secret never leaves Oba. LiveKit signs its webhooks the same way, so they are verified here too.
  */
 public class LiveKitTokenHelper {
 
@@ -129,6 +134,92 @@ public class LiveKitTokenHelper {
             loggingService.error(LOG_PREFIX, LogLayer.HELPER, SIGNING_FAILED, exception,
                     video.get(LiveKitConstant.GRANT_ROOM));
             throw new InternalServerErrorException(ExceptionDomainLiveKitError.INT_LIVEKIT_TOKEN_NOT_SIGNED);
+        }
+    }
+
+    /**
+     * Tells whether a webhook comes from LiveKit unchanged: its token is HS256 with the API secret, issued by the
+     * API key, not expired, and names the SHA-256 of exactly this body. Only then may the body be read.
+     *
+     * @param token the token of the Authorization header, possibly null
+     * @param body  the raw body as received
+     * @return true when the webhook can be trusted
+     */
+    public boolean isWebhookTrusted(String token, byte[] body) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, VERIFYING_WEBHOOK, body.length);
+        // Read the token's parts; a token that is not a signed JWT has none.
+        SignedJWT signedToken = parseWebhookToken(token);
+        // Trust it only when LiveKit signed it with the shared secret, recently, for this very body.
+        boolean trusted = isSignedForBody(signedToken, body);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, WEBHOOK_VERIFIED, trusted);
+        return trusted;
+    }
+
+    private SignedJWT parseWebhookToken(String token) {
+        // A request without a token has nothing to trust.
+        if (token == null || token.isBlank()) {
+            loggingService.warn(LOG_PREFIX, LogLayer.HELPER, WEBHOOK_REFUSED, REASON_UNREADABLE);
+            return null;
+        }
+        try {
+            return SignedJWT.parse(token.trim());
+        } catch (ParseException exception) {
+            // An unsigned token ("alg": "none") is refused here too, as it is no signed JWT.
+            loggingService.warn(LOG_PREFIX, LogLayer.HELPER, WEBHOOK_REFUSED, REASON_UNREADABLE);
+            return null;
+        }
+    }
+
+    private boolean isSignedForBody(SignedJWT signedToken, byte[] body) {
+        // An unreadable token was refused while parsing.
+        if (signedToken == null) {
+            return false;
+        }
+        // Without the integration no secret can vouch for any webhook.
+        if (!properties.isConfigured()) {
+            loggingService.warn(LOG_PREFIX, LogLayer.HELPER, WEBHOOK_REFUSED, REASON_NOT_CONFIGURED);
+            return false;
+        }
+        try {
+            // Only HS256 with the shared secret is accepted, so no token picks its own check.
+            byte[] secret = properties.getApiSecret().getBytes(StandardCharsets.UTF_8);
+            if (!JWSAlgorithm.HS256.equals(signedToken.getHeader().getAlgorithm())
+                    || !signedToken.verify(new MACVerifier(secret))) {
+                loggingService.warn(LOG_PREFIX, LogLayer.HELPER, WEBHOOK_REFUSED, REASON_BAD_SIGNATURE);
+                return false;
+            }
+            JWTClaimsSet claims = signedToken.getJWTClaimsSet();
+            // The key names the signer; another key's webhook is not this server's.
+            if (!properties.getApiKey().trim().equals(claims.getIssuer())) {
+                loggingService.warn(LOG_PREFIX, LogLayer.HELPER, WEBHOOK_REFUSED, REASON_WRONG_ISSUER);
+                return false;
+            }
+            // A webhook without an expiry, or past it, cannot be replayed.
+            Date expiresAt = claims.getExpirationTime();
+            if (expiresAt == null || !expiresAt.toInstant().isAfter(clock.instant())) {
+                loggingService.warn(LOG_PREFIX, LogLayer.HELPER, WEBHOOK_REFUSED, REASON_EXPIRED);
+                return false;
+            }
+            // The token vouches for one body only; any other body is refused.
+            String signedBodyHash = claims.getStringClaim(LiveKitConstant.CLAIM_SHA256);
+            if (signedBodyHash == null) {
+                loggingService.warn(LOG_PREFIX, LogLayer.HELPER, WEBHOOK_REFUSED, REASON_BODY_CHANGED);
+                return false;
+            }
+            byte[] signedDigest = Base64.getDecoder().decode(signedBodyHash);
+            byte[] bodyDigest = MessageDigest.getInstance(LiveKitConstant.BODY_DIGEST_ALGORITHM).digest(body);
+            if (!MessageDigest.isEqual(signedDigest, bodyDigest)) {
+                loggingService.warn(LOG_PREFIX, LogLayer.HELPER, WEBHOOK_REFUSED, REASON_BODY_CHANGED);
+                return false;
+            }
+            return true;
+        } catch (ParseException | JOSEException | IllegalArgumentException exception) {
+            // A token whose claims cannot be read or checked, or whose digest is no base64, is not trusted.
+            loggingService.warn(LOG_PREFIX, LogLayer.HELPER, WEBHOOK_REFUSED, REASON_UNREADABLE);
+            return false;
+        } catch (NoSuchAlgorithmException exception) {
+            loggingService.error(LOG_PREFIX, LogLayer.HELPER, DIGEST_UNAVAILABLE, exception);
+            return false;
         }
     }
 }

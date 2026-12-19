@@ -42,6 +42,10 @@ public final class LiveKitConstant {
     public static final String METHOD_LIST_PARTICIPANTS = "ListParticipants";
     public static final String METHOD_REMOVE_PARTICIPANT = "RemoveParticipant";
 
+    // A webhook's token carries the base64 SHA-256 of the body it was signed for in this claim.
+    public static final String CLAIM_SHA256 = "sha256";
+    public static final String BODY_DIGEST_ALGORITHM = "SHA-256";
+
     // The webhook events that change who is connected to a room.
     public static final String EVENT_PARTICIPANT_JOINED = "participant_joined";
     public static final String EVENT_PARTICIPANT_LEFT = "participant_left";

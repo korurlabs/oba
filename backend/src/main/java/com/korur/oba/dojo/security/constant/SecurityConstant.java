@@ -99,13 +99,27 @@ public class SecurityConstant {
     // key, status, url and users. It is the only trusted copy of the callback.
     public static final String REQUEST_ATTRIBUTE_EURO_OFFICE_PAYLOAD = "oba.euroOfficePayload";
 
+    // --- LiveKit webhook chain ---
+    // The media server reports joins and leaves on its own chain, authenticated by the HS256 token it signs over
+    // each body with the API secret Oba shares with it, not a JWT of a user. The path lives under /kazan, the app
+    // whose voice channels the rooms are; the deployment points LiveKit at /kazan/integrations/livekit/webhook.
+    public static final String LIVEKIT_WEBHOOK_PATH_PATTERN = "/kazan/integrations/livekit/**";
+    // Granted only to a webhook whose token verifies for its body, and required by the chain
+    public static final String AUTHORITY_INTEGRATION_LIVEKIT = "INTEGRATION_LIVEKIT";
+    // The name of the media server as the principal of its webhooks
+    public static final String LIVEKIT_PRINCIPAL = "livekit";
+    // A webhook about one room and one participant is a few KiB; 64 KiB bounds what an unsigned caller can
+    // make the server hold before the token is checked.
+    public static final int LIVEKIT_WEBHOOK_MAX_BODY_BYTES = 64 * 1024;
+
     // Paths whose own security chain authenticates the caller with a credential that is neither a JWT
     // nor an API token, and checks what it may do. Only there does the RequiredUserAccess check let such
     // an authentication through; anywhere else it is refused.
     public static final String[] INTEGRATION_CHAIN_PATHS = {
         ALERTMANAGER_WEBHOOK_PATH_PATTERN,
         GITHUB_WEBHOOK_PATH_PATTERN,
-        EURO_OFFICE_PATH_PATTERN
+        EURO_OFFICE_PATH_PATTERN,
+        LIVEKIT_WEBHOOK_PATH_PATTERN
     };
 
     // --- API token chain ---
