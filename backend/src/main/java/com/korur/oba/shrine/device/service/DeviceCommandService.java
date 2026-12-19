@@ -1,0 +1,53 @@
+package com.korur.oba.shrine.device.service;
+
+// 1. Framework-level
+
+// 2. Third-party
+
+// 3. Java SDK
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.shrine.device.entity.DeviceCommand;
+import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
+
+/**
+ * Purpose:
+ * Write side of the device command queue: the one way other features queue an MDM command for a Mac.
+ * Queueing only stores the command; it never contacts the Mac. The Mac fetches its commands when it
+ * checks in. Reads live in {@link DeviceCommandQueryService}.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-20
+ * @see com.korur.oba.shrine.device.service.impl.DeviceCommandServiceImpl
+ */
+public interface DeviceCommandService {
+
+    /**
+     * Purpose:
+     * Queues a command for the ACTIVE enrollment of a device of the organization and sends nothing.
+     *
+     * Bigger picture:
+     * Takes the device-row lock before it reads the enrollment, so a command is never queued for an
+     * enrollment a parallel change is ending, and joins the caller's transaction, so a feature that
+     * queues several commands stores all or none. The payload is stored encrypted and never logged.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization that manages the Mac
+     * @param deviceId       the device ID
+     * @param requestType    the kind of command
+     * @param payloadPlist   the command plist to send to the Mac, in clear
+     * @return the stored QUEUED command, with the CommandUUID the Mac will answer with
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DEV_NOT_001 when the
+     *         organization has no live device with the ID
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException DEV_STA_001 when the
+     *         device has no ACTIVE enrollment
+     */
+    DeviceCommand enqueue(UUID organizationId, UUID deviceId, DeviceCommandRequestType requestType,
+            String payloadPlist);
+}
