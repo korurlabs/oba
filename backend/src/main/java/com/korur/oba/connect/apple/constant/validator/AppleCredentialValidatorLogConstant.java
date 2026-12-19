@@ -15,4 +15,6 @@ public final class AppleCredentialValidatorLogConstant {
     public static final String STORED_CREDENTIAL_UNREADABLE = "The stored {} could not be used: {}";
     public static final String UPLOADED_KEY_MISMATCH = "Refused the uploaded {}: it does not belong to the {}";
     public static final String STORED_KEY_MISMATCH = "The stored {} does not belong to the stored {}";
+    public static final String CONFIGURED_CREDENTIAL_UNUSABLE = "The configured {} could not be used: {}";
+    public static final String CONFIGURED_KEY_MISMATCH = "The configured {} does not belong to the configured {}";
 }
