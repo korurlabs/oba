@@ -22,6 +22,7 @@ interface SavedFilters {
   statuses?: string[] | null;
   types?: string[] | null;
   priorities?: string[] | null;
+  drillTypes?: string[] | null;
   assigneeIds?: string[] | null;
   reviewerIds?: string[] | null;
   createdByIds?: string[] | null;
@@ -84,6 +85,7 @@ const FILTER_KEYS: (keyof SavedFilters)[] = [
   "statuses",
   "types",
   "priorities",
+  "drillTypes",
   "assigneeIds",
   "reviewerIds",
   "createdByIds",

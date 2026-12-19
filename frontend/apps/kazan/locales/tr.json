@@ -889,6 +889,7 @@
     "reporter": "Bildiren",
     "status": "Durum",
     "type": "Tür",
+    "drillType": "Tatbikat türü",
     "priority": "Öncelik",
     "project": "Proje",
     "label": "Etiket",
@@ -1193,8 +1194,9 @@
     "defaultClearError": "Varsayılan sütun düzeni kaldırılamadı"
   },
   "incidentsPage": {
-    "emptyTitle": "Olay yok",
-    "emptyDescription": "Filtrelerinize uyan olay yok."
+    "emptyTitle": "Henüz olay yok",
+    "emptyDescription": "Üretimde bir şey bozulduğunda bir olay oluşturun, burada görünür.",
+    "create": "Olay Oluştur"
   },
   "allTicketsPage": {
     "emptyDescription": "Mevcut filtrelerle eşleşen bilet bulunamadı. Filtreleri ayarlamayı deneyin veya yeni bir bilet oluşturun.",
@@ -1651,11 +1653,8 @@
     "title": "Tatbikatlar",
     "description": "Panolarınızdaki tatbikat biletleri: prosedür testleri, müdahale tatbikatları ve kaos deneyleri ile kanıtladıkları kontroller.",
     "emptyTitle": "Henüz tatbikat yok",
-    "emptyDescription": "Bir panoda Tatbikat türünde bir bilet oluşturun, burada görünür.",
-    "typeFilter": {
-      "label": "Tatbikat türü",
-      "all": "Tüm tatbikat türleri"
-    },
+    "emptyDescription": "Bir prosedürü, bir müdahaleyi veya sistemi test etmek için bir tatbikat oluşturun, burada görünür.",
+    "create": "Tatbikat Oluştur",
     "noAccess": {
       "title": "Tatbikatlar organizasyon üyeleri içindir",
       "description": "{organization} içinde misafirsiniz ve misafirler tatbikatları görmez. Organizasyonun sahibi veya yöneticisi sizi Ulak'ta üye yapabilir."

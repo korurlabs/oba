@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { drillTypeParser, filterByDrillType } from "./drill-type-filter";
+import { filterByDrillType } from "./drill-type-filter";
 
 const drills = [
   { key: "OPS-1", drillType: "PROCEDURE_TEST" as const },
@@ -8,30 +8,22 @@ const drills = [
   { key: "OPS-4", drillType: null },
 ];
 
+const keysOf = (list: { key: string }[]) => list.map((drill) => drill.key);
+
 describe("filterByDrillType", () => {
-  test("keeps every drill without a type to filter by", () => {
-    expect(filterByDrillType(drills, null).map((drill) => drill.key)).toEqual([
+  test("keeps every drill when no type is chosen", () => {
+    expect(keysOf(filterByDrillType(drills, null))).toEqual(["OPS-1", "OPS-2", "OPS-3", "OPS-4"]);
+    expect(keysOf(filterByDrillType(drills, []))).toEqual(["OPS-1", "OPS-2", "OPS-3", "OPS-4"]);
+  });
+
+  test("keeps only the drills of the one chosen type", () => {
+    expect(keysOf(filterByDrillType(drills, ["RESPONSE_EXERCISE"]))).toEqual(["OPS-2"]);
+  });
+
+  test("keeps the drills of every chosen type", () => {
+    expect(keysOf(filterByDrillType(drills, ["PROCEDURE_TEST", "CHAOS_EXPERIMENT"]))).toEqual([
       "OPS-1",
-      "OPS-2",
-      "OPS-3",
-      "OPS-4",
-    ]);
-  });
-
-  test("keeps only the drills of the chosen type", () => {
-    expect(filterByDrillType(drills, "RESPONSE_EXERCISE").map((drill) => drill.key)).toEqual([
-      "OPS-2",
-    ]);
-    expect(filterByDrillType(drills, "CHAOS_EXPERIMENT").map((drill) => drill.key)).toEqual([
       "OPS-3",
     ]);
-  });
-});
-
-describe("drillTypeParser", () => {
-  test("reads each drill type and ignores an unknown value", () => {
-    expect(drillTypeParser.parse("PROCEDURE_TEST")).toBe("PROCEDURE_TEST");
-    expect(drillTypeParser.parse("RESPONSE_EXERCISE")).toBe("RESPONSE_EXERCISE");
-    expect(drillTypeParser.parse("DISASTER")).toBeNull();
   });
 });

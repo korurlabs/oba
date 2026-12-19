@@ -889,6 +889,7 @@
     "reporter": "Reporter",
     "status": "Status",
     "type": "Type",
+    "drillType": "Drill type",
     "priority": "Priority",
     "project": "Project",
     "label": "Label",
@@ -1193,8 +1194,9 @@
     "defaultClearError": "Failed to remove the default column layout"
   },
   "incidentsPage": {
-    "emptyTitle": "No incidents",
-    "emptyDescription": "No incidents match your filters."
+    "emptyTitle": "No incidents yet",
+    "emptyDescription": "Create an incident when something breaks in production, and it appears here.",
+    "create": "Create Incident"
   },
   "allTicketsPage": {
     "emptyDescription": "No tickets match your current filters. Try adjusting the filters or create a new ticket.",
@@ -1651,11 +1653,8 @@
     "title": "Drills",
     "description": "The drill tickets of your boards: procedure tests, response exercises and chaos experiments, and the controls they prove.",
     "emptyTitle": "No drills yet",
-    "emptyDescription": "Create a ticket of type Drill on a board, and it appears here.",
-    "typeFilter": {
-      "label": "Drill type",
-      "all": "All drill types"
-    },
+    "emptyDescription": "Create a drill to test a procedure, a response or the system, and it appears here.",
+    "create": "Create Drill",
     "noAccess": {
       "title": "Drills are for organization members",
       "description": "You are a guest in {organization}, and guests do not see its drills. An owner or admin of the organization can make you a member in Ulak."

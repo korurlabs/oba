@@ -889,6 +889,7 @@
     "reporter": "Melder",
     "status": "Status",
     "type": "Type",
+    "drillType": "Soort oefening",
     "priority": "Prioriteit",
     "project": "Project",
     "label": "Label",
@@ -1193,8 +1194,9 @@
     "defaultClearError": "Standaard kolomindeling verwijderen mislukt"
   },
   "incidentsPage": {
-    "emptyTitle": "Geen incidenten",
-    "emptyDescription": "Geen incidenten gevonden met je filters."
+    "emptyTitle": "Nog geen incidenten",
+    "emptyDescription": "Maak een incident aan als er in productie iets misgaat, en het verschijnt hier.",
+    "create": "Incident aanmaken"
   },
   "allTicketsPage": {
     "emptyDescription": "Geen tickets gevonden met de huidige filters. Pas de filters aan of maak een nieuw ticket aan.",
@@ -1651,11 +1653,8 @@
     "title": "Oefeningen",
     "description": "De oefentickets van je borden: proceduretests, responsoefeningen en chaosexperimenten, en de beheersmaatregelen die ze aantonen.",
     "emptyTitle": "Nog geen oefeningen",
-    "emptyDescription": "Maak op een bord een ticket van het type Oefening, en het verschijnt hier.",
-    "typeFilter": {
-      "label": "Soort oefening",
-      "all": "Alle soorten oefeningen"
-    },
+    "emptyDescription": "Maak een oefening om een procedure, een respons of het systeem te testen, en ze verschijnt hier.",
+    "create": "Oefening aanmaken",
     "noAccess": {
       "title": "Oefeningen zijn voor leden van de organisatie",
       "description": "Je bent gast in {organization}, en gasten zien de oefeningen niet. Een eigenaar of beheerder van de organisatie kan je in Ulak lid maken."

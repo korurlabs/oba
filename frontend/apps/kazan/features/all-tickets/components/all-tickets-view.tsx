@@ -11,6 +11,7 @@ import {
   type AllTicketsVariant,
 } from "@/features/all-tickets/hooks/use-all-tickets-page";
 import { EmptyState } from "@oba/ui/sky/page-states";
+import { AddTicketButton } from "@/components/ui/add-ticket-button";
 import { IncidentCloseDialog } from "@/features/tickets/components/incident-close-dialog";
 import { useTicketColumnToggleItems } from "@/features/tickets/hooks/use-ticket-column-toggle-items";
 
@@ -61,15 +62,30 @@ export function AllTicketsView({ variant = "tickets" }: AllTicketsViewProps) {
               <EmptyState
                 title={t("drills.emptyTitle")}
                 description={t("drills.emptyDescription")}
+                action={
+                  <AddTicketButton
+                    size="default"
+                    label={t("drills.create")}
+                    onClick={() => page.openCreateTicketDialog()}
+                  />
+                }
+              />
+            ) : isIncidents ? (
+              <EmptyState
+                title={t("incidentsPage.emptyTitle")}
+                description={t("incidentsPage.emptyDescription")}
+                action={
+                  <AddTicketButton
+                    size="default"
+                    label={t("incidentsPage.create")}
+                    onClick={() => page.openCreateTicketDialog()}
+                  />
+                }
               />
             ) : (
               <EmptyState
-                title={isIncidents ? t("incidentsPage.emptyTitle") : t("ticket.noTickets")}
-                description={
-                  isIncidents
-                    ? t("incidentsPage.emptyDescription")
-                    : t("allTicketsPage.emptyDescription")
-                }
+                title={t("ticket.noTickets")}
+                description={t("allTicketsPage.emptyDescription")}
               />
             )}
           </div>
