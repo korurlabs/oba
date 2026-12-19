@@ -18,23 +18,6 @@ const nextConfig = createNextConfig({
     if (!euroOfficeDevProxyUrl) return [];
     return [{ source: "/office/:path*", destination: `${euroOfficeDevProxyUrl}/office/:path*` }];
   },
-  async redirects() {
-    return [
-      // The Battlefield and the older `/board` lead page were removed; bookmarks
-      // and shared links to them land on the relations list. URLs carry no locale
-      // (localePrefix "never"); a typed or linked prefix keeps its locale, so the
-      // proxy still applies it to the new path. The locales match
-      // `SUPPORTED_LOCALES` in lib/i18n/supported-locales.ts.
-      { source: "/board", destination: "/relations", permanent: true },
-      { source: "/battlefield", destination: "/relations", permanent: true },
-      { source: "/:locale(en|nl|tr)/board", destination: "/:locale/relations", permanent: true },
-      {
-        source: "/:locale(en|nl|tr)/battlefield",
-        destination: "/:locale/relations",
-        permanent: true,
-      },
-    ];
-  },
 });
 
 export default withNextIntl(nextConfig);
