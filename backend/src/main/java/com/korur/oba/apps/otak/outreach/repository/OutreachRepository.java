@@ -43,7 +43,8 @@ import com.korur.oba.apps.otak.outreach.entity.Outreach;
  * {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachServiceImpl#complete}
  * are safe against a second send and against an edit that loaded the outreach earlier.
  * {@link #findByIdAndOrganizationIdForUpdate} takes the same row lock for edits and
- * deletes.
+ * deletes. An edit refuses a SENT outreach; an admin deletes an outreach in any status,
+ * SENT included, and the lock only orders that delete with a send's claim.
  *
  * Used by:
  * - {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachServiceImpl}
@@ -67,8 +68,9 @@ public interface OutreachRepository extends JpaRepository<Outreach, UUID>, JpaSp
 
     /**
      * Reads one outreach within an organization with a row lock held until the transaction
-     * ends. An edit or a delete reads the outreach this way, so its status check and its
-     * write run either wholly before a send's claim or after it, and then see SENT.
+     * ends. An edit or a delete reads the outreach this way, so it runs either wholly before
+     * a send's claim or after it. An edit after the claim sees SENT and is refused; a delete
+     * checks no status, so an admin deletes the outreach in any status, SENT included.
      *
      * The lock is PESSIMISTIC_WRITE, a SELECT ... FOR UPDATE in PostgreSQL. It needs a
      * running transaction; the caller's transaction holds it until commit or rollback.
@@ -98,7 +100,7 @@ public interface OutreachRepository extends JpaRepository<Outreach, UUID>, JpaSp
      * The status condition sits in the WHERE clause rather than in a read before the
      * write, so the check and the change are one atomic step. An edit or delete holding the
      * lock of {@link #findByIdAndOrganizationIdForUpdate} makes the claim wait, and after it
-     * the claim sees the edited outreach. The query runs outside the entity, so an
+     * the claim sees the edited outreach, or finds no row after a delete and gets 0. The query runs outside the entity, so an
      * {@link Outreach} loaded before it still shows its old status.
      *
      * Called by {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachServiceImpl#send} in its own
