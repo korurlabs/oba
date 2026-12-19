@@ -91,7 +91,7 @@ export function VoiceConnectedBar() {
           />
           {session.canPublishCamera && (
             <BarButton
-              label={session.cameraOn ? t("cameraOff") : t("cameraOn")}
+              label={t("camera")}
               pressed={session.cameraOn}
               icon={session.cameraOn ? Video : VideoOff}
               onClick={session.toggleCamera}
@@ -100,7 +100,7 @@ export function VoiceConnectedBar() {
           )}
           {canShareScreen && (
             <BarButton
-              label={session.screenSharing ? t("stopSharing") : t("shareScreen")}
+              label={t("shareScreen")}
               pressed={session.screenSharing}
               icon={session.screenSharing ? MonitorOff : MonitorUp}
               onClick={session.toggleScreenShare}

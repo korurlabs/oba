@@ -3,11 +3,11 @@
 import { useEffect, useRef } from "react";
 import type { Track } from "livekit-client";
 import { useTranslations } from "next-intl";
-import { AlertCircle, Loader2, Volume2 } from "lucide-react";
+import { Loader2, Volume2 } from "lucide-react";
 import { useRouter } from "@oba/shared/libs/i18n/navigation";
 import { cn } from "@oba/ui/lib/utils";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
+import { EmptyState } from "@oba/ui/sky/page-states";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { useChatChannels } from "@/features/chat/hooks/use-chat-channels";
 import { CHATS_PATH } from "@/features/chat/lib/chat-route";
@@ -39,7 +39,9 @@ export function VoiceStage({ channelId }: { channelId: string }) {
   if (!channel) {
     // The channel list is shared with the sidebar, which offers its retry.
     return isError ? (
-      <EmptyState Icon={AlertCircle} title={t("stageLoadFailed")} />
+      <div className="p-4">
+        <EmptyState title={t("stageLoadFailed")} description={t("stageLoadFailedHint")} />
+      </div>
     ) : (
       <div className="flex h-full items-center justify-center" role="status" aria-label={t("connecting")}>
         <Loader2 className="text-muted-foreground size-6 animate-spin" />
@@ -75,7 +77,9 @@ export function VoiceStage({ channelId }: { channelId: string }) {
         )}
       </header>
       {people.length === 0 ? (
-        <EmptyState Icon={Volume2} title={t("stageEmpty")} description={t("stageEmptyHint")} />
+        <div className="p-4">
+          <EmptyState title={t("stageEmpty")} description={t("stageEmptyHint")} />
+        </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 lg:p-6">
           {people.map(

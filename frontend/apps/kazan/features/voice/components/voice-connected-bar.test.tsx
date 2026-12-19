@@ -75,12 +75,14 @@ describe("VoiceConnectedBar", () => {
     expect(html).toContain('title="Open the call"');
   });
 
-  test("offers the camera only when the call grants it, pressed while on", () => {
-    expect(render({ channel: lounge, state: "connected" })).not.toContain("camera");
+  test("offers the camera only when the call grants it, under one label that is pressed while on", () => {
+    expect(render({ channel: lounge, state: "connected" })).not.toContain('aria-label="Camera"');
 
-    const html = render({ channel: lounge, state: "connected", canPublishCamera: true, cameraOn: true });
+    const off = render({ channel: lounge, state: "connected", canPublishCamera: true });
+    const on = render({ channel: lounge, state: "connected", canPublishCamera: true, cameraOn: true });
 
-    expect(html).toContain('aria-label="Turn off camera" aria-pressed="true"');
+    expect(off).toContain('aria-label="Camera" aria-pressed="false"');
+    expect(on).toContain('aria-label="Camera" aria-pressed="true"');
   });
 
   test("hides screen share where the browser cannot share a screen", () => {
