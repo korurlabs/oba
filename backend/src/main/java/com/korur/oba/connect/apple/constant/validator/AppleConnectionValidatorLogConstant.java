@@ -1,0 +1,14 @@
+package com.korur.oba.connect.apple.constant.validator;
+
+/**
+ * Log message constants for the refusals of the Apple connection validator.
+ * Kept final with a private constructor to prevent instantiation or extension.
+ */
+public final class AppleConnectionValidatorLogConstant {
+
+    private AppleConnectionValidatorLogConstant() {
+        throw new UnsupportedOperationException("Constant class should not be instantiated");
+    }
+
+    public static final String CONNECTION_NOT_FOUND = "Apple connection not found: connectionId={}";
+}
