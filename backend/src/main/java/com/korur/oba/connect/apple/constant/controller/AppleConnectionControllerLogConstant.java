@@ -16,6 +16,12 @@ public final class AppleConnectionControllerLogConstant {
     public static final String CONNECTION_GET_REQUEST = "Received request to get Apple connection {}";
     public static final String CONNECTION_GET_COMPLETED = "Get Apple connection {} request completed";
 
+    public static final String CONNECTION_CREATE_REQUEST = "Received request to create Apple connection";
+    public static final String CONNECTION_CREATE_COMPLETED = "Create Apple connection request completed: {}";
+
+    public static final String CONNECTION_DELETE_REQUEST = "Received request to delete Apple connection {}";
+    public static final String CONNECTION_DELETE_COMPLETED = "Delete Apple connection {} request completed";
+
     public static final String ABM_CERTIFICATE_REQUEST =
             "Received request to download the Apple Business certificate of Apple connection {}";
     public static final String ABM_CERTIFICATE_COMPLETED =

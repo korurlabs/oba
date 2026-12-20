@@ -10,6 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 // 3. Java SDK
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
@@ -19,7 +20,8 @@ import com.korur.oba.connect.apple.enums.AppleConnectionStatus;
 
 /**
  * Purpose:
- * Pins every field of the Apple connection response, and that it carries no key material.
+ * Pins every field of the Apple connection response and of its audit values, and that neither carries
+ * key material.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -156,6 +158,54 @@ class AppleConnectionMapperUnitTest {
 
             // Assert: the answer is empty.
             assertThat(responses).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("toAuditValues")
+    class ToAuditValues {
+
+        @Test
+        @DisplayName("The audit values hold the status, every expiry and the topic, never key material")
+        void fullConnection_describesPublicFactsOnly() {
+            // Arrange: a connection with every field set.
+            AppleConnection connection = aFullConnection();
+
+            // Act: the audit values are built.
+            Map<String, Object> values = mapper.toAuditValues(connection);
+
+            // Assert: every public fact is there, dates as ISO 8601 text.
+            assertThat(values).containsOnlyKeys("status", "deviceCaNotAfter", "profileSigningNotAfter",
+                    "filevaultEscrowNotAfter", "abmCertificateNotAfter", "abmTokenNotAfter",
+                    "apnsCertificateNotAfter", "apnsTopic");
+            assertThat(values.get("status")).isEqualTo("FAILING");
+            assertThat(values.get("deviceCaNotAfter")).isEqualTo("2046-12-20T09:30:00Z");
+            assertThat(values.get("profileSigningNotAfter")).isEqualTo("2031-12-20T09:30:00Z");
+            assertThat(values.get("filevaultEscrowNotAfter")).isEqualTo("2045-12-20T09:30:00Z");
+            assertThat(values.get("abmCertificateNotAfter")).isEqualTo("2030-12-20T09:30:00Z");
+            assertThat(values.get("abmTokenNotAfter")).isEqualTo("2027-11-20T09:30:00Z");
+            assertThat(values.get("apnsCertificateNotAfter")).isEqualTo("2027-10-20T09:30:00Z");
+            assertThat(values.get("apnsTopic")).isEqualTo("com.apple.mgmt.External.topic");
+            // Assert: no stored secret is among the values.
+            assertThat(values.values()).doesNotContain(STORED_SECRET);
+        }
+
+        @Test
+        @DisplayName("A value not uploaded yet is null in the audit values")
+        void missingUploads_areNull() {
+            // Arrange: a connection without a server token or push certificate.
+            AppleConnection connection = aFullConnection();
+            connection.setAbmTokenNotAfter(null);
+            connection.setApnsCertificateNotAfter(null);
+            connection.setApnsTopic(null);
+
+            // Act: the audit values are built.
+            Map<String, Object> values = mapper.toAuditValues(connection);
+
+            // Assert: the missing values are present as null.
+            assertThat(values).containsEntry("abmTokenNotAfter", null);
+            assertThat(values).containsEntry("apnsCertificateNotAfter", null);
+            assertThat(values).containsEntry("apnsTopic", null);
         }
     }
 }
