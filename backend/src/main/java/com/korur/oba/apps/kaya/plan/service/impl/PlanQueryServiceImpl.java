@@ -68,7 +68,6 @@ import com.korur.oba.apps.kaya.plan.repository.PlanVersionRepository;
 import com.korur.oba.apps.kaya.plan.service.PlanQueryService;
 import com.korur.oba.apps.kaya.plan.specification.PlanSpecification;
 import com.korur.oba.apps.kaya.plan.validator.PlanValidator;
-import com.korur.oba.apps.kaya.repository.constant.RepositoryConstant;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.apps.kaya.repository.helper.RemoteUrlHelper;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
@@ -203,23 +202,21 @@ public class PlanQueryServiceImpl implements PlanQueryService {
         agentReviewValidator.ensureRepositoryListed(repository);
         // The version the review fire named, which must be a version of this plan.
         PlanVersion version = planValidator.ensureVersionOfThePlan(reviewer.getId(), plan, versionId);
-        // Show the version with the ticket it was written for and whether it still takes a verdict, both read by
-        // the mapper.
-        return planMapper.toAgentPlanReviewResponse(plan, version, repository);
+        // Show the version with the ticket it was written for, the repository it changes and whether it still takes
+        // a verdict, all read by the mapper.
+        return planMapper.toAgentPlanReviewResponse(plan, version);
     }
 
     /**
-     * The repository the plan changes as "owner/name": its stored remote is "host/owner/name" in lower case, and
-     * GitHub names a repository without its host and in any case. Without a plan there is no repository, and the
-     * answer is null.
+     * The repository the plan changes as "owner/name", the way GitHub names it, read through the repository domain.
+     * Without a plan there is no repository, and the answer is null.
      */
     private String findOwnerAndName(UUID organizationId, Plan plan) {
         // A plan removed since, together with its repository, names none.
         if (plan == null) {
             return null;
         }
-        String remoteUrl = repositoryQueryService.getEntityById(organizationId, plan.getRepositoryId()).getRemoteUrl();
-        return remoteUrl.substring(remoteUrl.indexOf(RepositoryConstant.PATH_SEPARATOR) + 1);
+        return repositoryQueryService.getOwnerAndName(organizationId, plan.getRepositoryId());
     }
 
     @Override

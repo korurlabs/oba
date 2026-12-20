@@ -118,6 +118,44 @@ class RepositoryQueryServicesUnitTest {
     }
 
     @Nested
+    @DisplayName("Naming a repository of the organization as GitHub does")
+    class GetOwnerAndName {
+
+        @Test
+        @DisplayName("A repository of the organization is named owner/name, without the host of its stored remote")
+        void repositoryOfTheOrganization_isNamedWithoutItsHost() {
+            // Arrange: the organization has the repository stored as github.com/korurlabs/oba.
+            Repository oba = RepositoryMocks.repository(organizationId, "github.com/korurlabs/oba",
+                    RepositoryStatus.ACTIVE);
+            when(repositoryRepository.findByIdAndOrganizationId(oba.getId(), organizationId))
+                    .thenReturn(Optional.of(oba));
+
+            // Act: the repository is named.
+            String ownerAndName = repositoryQuery.getOwnerAndName(organizationId, oba.getId());
+
+            // Assert: GitHub's name of it, owner and name without the host.
+            assertEquals("korurlabs/oba", ownerAndName);
+        }
+
+        @Test
+        @DisplayName("A repository outside the organization answers KAY_NF_001 naming the repository id, as an "
+                + "unknown id does")
+        void repositoryOutsideTheOrganization_answersNotFound() {
+            // Arrange: the organization has no repository of that id; it may belong to another organization.
+            UUID id = UUID.randomUUID();
+            when(repositoryRepository.findByIdAndOrganizationId(id, organizationId)).thenReturn(Optional.empty());
+
+            // Act: the repository is named within the organization.
+            NotFoundException exception = assertThrows(NotFoundException.class,
+                    () -> repositoryQuery.getOwnerAndName(organizationId, id));
+
+            // Assert: the refusal names the code and the repository id, so the repository's existence is not revealed.
+            assertEquals("KAY_NF_001", exception.getErrorCode());
+            assertEquals(id.toString(), exception.getErrorValues().get("repositoryId"));
+        }
+    }
+
+    @Nested
     @DisplayName("Reading one repository of the organization for the repository page")
     class GetRepository {
 

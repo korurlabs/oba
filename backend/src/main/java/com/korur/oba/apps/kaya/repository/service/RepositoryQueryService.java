@@ -67,6 +67,30 @@ public interface RepositoryQueryService {
 
     /**
      * Purpose:
+     * Names a repository of the organization the way GitHub does, as "owner/name". A repository is stored by its
+     * remote, "host/owner/name" in lower case, and GitHub names it without the host.
+     *
+     * Bigger picture:
+     * The reviewer agent reviews pull requests of the repositories on its list, which names them as GitHub does.
+     * The plan domain reads this name to check a plan's repository against that list and to show it to the
+     * reviewer agent, for example through
+     * {@link com.korur.oba.apps.kaya.plan.mapper.PlanMapper#toAgentPlanReviewResponse}, so the host is stripped in
+     * this one place.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization of the request
+     * @param repositoryId   the repository
+     * @return the repository as "owner/name", in the lower case it is stored in
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     *         organization has no such repository, as {@link #getEntityById} answers
+     */
+    String getOwnerAndName(UUID organizationId, UUID repositoryId);
+
+    /**
+     * Purpose:
      * Loads the repositories of the organization among the given ids, ARCHIVED ones included, in one query.
      *
      * Bigger picture:

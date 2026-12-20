@@ -70,6 +70,21 @@ public class RepositoryQueryServiceImpl implements RepositoryQueryService {
     }
 
     @Override
+    public String getOwnerAndName(UUID organizationId, UUID repositoryId) {
+        // Record what was asked, to trace a repository name the reviewer agent was shown or refused on.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RepositoryServiceLogConstant.NAMING_REPOSITORY,
+                repositoryId, organizationId);
+        // A repository of another organization answers the same 404 as an unknown id.
+        String remoteUrl = getEntityById(organizationId, repositoryId).getRemoteUrl();
+        // The stored remote is "host/owner/name" and GitHub names a repository without its host.
+        String ownerAndName = remoteUrl.substring(remoteUrl.indexOf(RepositoryConstant.PATH_SEPARATOR) + 1);
+        // Record the name given, to compare it with the reviewer agent's repository list.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RepositoryServiceLogConstant.REPOSITORY_NAMED,
+                repositoryId, organizationId, ownerAndName);
+        return ownerAndName;
+    }
+
+    @Override
     public List<Repository> getEntitiesByIds(UUID organizationId, Collection<UUID> repositoryIds) {
         // The organization's repositories among the ids; an id of another organization stays unknown.
         return findRepositoriesOfTheOrganization(organizationId, repositoryIds);

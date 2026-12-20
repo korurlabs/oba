@@ -614,24 +614,24 @@ public class PlanMapper {
      * Bigger picture:
      * Called by {@link com.korur.oba.apps.kaya.plan.service.impl.PlanQueryServiceImpl#getAgentPlanReview}. The
      * version is a row of the plan's own version repository that service read and checked against the plan. The
-     * repository name comes from that service too: it works the name out from the plan's repository before it reads
-     * the version, because
-     * {@link com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator#ensureRepositoryListed} refuses a plan
-     * of a repository the reviewer agent does not review on that name, before anything of the version is read. The
-     * ticket is read here, deleted ones included, and whether the version is the latest is worked out here.
+     * repository is named here through {@link RepositoryQueryService#getOwnerAndName}, as GitHub names it, the same
+     * name the reviewer agent's repository list uses. The ticket is read here, deleted ones included, and whether the
+     * version is the latest is worked out here.
      *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
      * @updated 2026-12-20
-     * @param plan       the agent plan
-     * @param version    the version the review fire named
-     * @param repository the repository the plan changes, as "owner/name"
+     * @param plan    the agent plan
+     * @param version the version the review fire named
      * @return the version as the reviewer agent reads it
      */
-    public AgentPlanReviewResponse toAgentPlanReviewResponse(Plan plan, PlanVersion version, String repository) {
+    public AgentPlanReviewResponse toAgentPlanReviewResponse(Plan plan, PlanVersion version) {
         // Whether the version is the plan's latest, the only version a verdict is given on
         boolean latest = isLatestVersion(plan, version);
+
+        // The repository the plan changes, as "owner/name" the way GitHub and the reviewer agent's list name it
+        String repository = repositoryQueryService.getOwnerAndName(plan.getOrganizationId(), plan.getRepositoryId());
 
         // The ticket the plan was written for, deleted ones included; a ticket row removed since names none
         AgentTicketView ticket = findTicket(plan);

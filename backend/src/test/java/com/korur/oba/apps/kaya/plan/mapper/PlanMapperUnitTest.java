@@ -944,11 +944,14 @@ class PlanMapperUnitTest {
             version.setNumber(plan.getLatestVersionNumber());
             when(agentTicketReader.findAllByIds(plan.getOrganizationId(), List.of(ticketId)))
                     .thenReturn(Map.of(ticketId, aTicket(ticketId, UUID.randomUUID())));
+            // The repository domain names the plan's repository as GitHub does.
+            when(repositoryQueryService.getOwnerAndName(plan.getOrganizationId(), plan.getRepositoryId()))
+                    .thenReturn("korurlabs/loop-it");
 
             // Act: the version is mapped for the reviewer agent.
-            AgentPlanReviewResponse review = planMapper.toAgentPlanReviewResponse(plan, version, "korurlabs/loop-it");
+            AgentPlanReviewResponse review = planMapper.toAgentPlanReviewResponse(plan, version);
 
-            // Assert: every field is shown, with the ticket's key, title and description.
+            // Assert: every field is shown, with the ticket's key, title and description and the repository's name.
             assertEquals(plan.getId(), review.planId());
             assertEquals(version.getId(), review.versionId());
             assertTrue(review.latest());
@@ -969,8 +972,7 @@ class PlanMapperUnitTest {
                     .thenReturn(Map.of());
 
             // Act: the version is mapped for the reviewer agent.
-            AgentPlanReviewResponse review = planMapper.toAgentPlanReviewResponse(plan, aPlanVersion(),
-                    "korurlabs/loop-it");
+            AgentPlanReviewResponse review = planMapper.toAgentPlanReviewResponse(plan, aPlanVersion());
 
             // Assert: no ticket is named and the version is not the latest.
             assertNull(review.ticket());
