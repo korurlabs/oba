@@ -279,6 +279,7 @@ public interface TicketMapper {
     @Mapping(target = "drill", ignore = true)
     @Mapping(target = "controlId", ignore = true)
     @Mapping(target = "vulnerabilityId", ignore = true)
+    @Mapping(target = "status", ignore = true)
     @BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     void updateEntity(@MappingTarget Ticket ticket, TicketUpdateRequest request);
 

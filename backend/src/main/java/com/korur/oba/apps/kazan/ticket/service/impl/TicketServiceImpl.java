@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -361,11 +362,6 @@ public class TicketServiceImpl implements TicketService {
         List<UUID> currentReviewerIds = findReviewerUserIds(ticket);
         List<UUID> currentLabelIds = findLabelIds(ticket);
 
-        // DONE stays a person's decision. A ticket already DONE can still be edited by an agent.
-        if (request.status() == TicketStatus.DONE && previousStatus != TicketStatus.DONE) {
-            agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_TICKET_DONE);
-        }
-
         // Reads sign the blob URLs in the description, so a client sends signed ones back. The comparison and
         // the stored description use the unsigned form, which does not expire.
         String description = blobUrlRewriter.stripHtmlBlobUrlSignatures(request.description());
@@ -395,7 +391,6 @@ public class TicketServiceImpl implements TicketService {
         UUID requestedPlaybookId = selectRequestedPlaybookId(request);
         ticketLinkValidator.ensureIncidentPlaybookAllowed(selectTypeAfterUpdate(request.type(), ticket.getType()),
                 requestedPlaybookId);
-        ticketLinkValidator.ensurePlaybookLinkable(organizationId, requestedPlaybookId);
 
         ticketMapper.updateEntity(ticket, request);
         // The description is stored unsigned; a partial update that sends none keeps the stored one.
@@ -410,8 +405,14 @@ public class TicketServiceImpl implements TicketService {
         // Only a DRILL ticket takes drill details, since the database checks that a DRILL ticket has them and
         // every other ticket has none.
         applyUpdatedDrill(ticket, request);
-        // Only an INCIDENT ticket takes a playbook, since the database allows it on an INCIDENT ticket only.
-        applyUpdatedIncidentPlaybook(ticket, request);
+
+        // An incident's playbook is cleared by clearPlaybook, which wins, or set to the one the update sends; a new
+        // one must be a playbook of the organization. An update that sends neither keeps it.
+        if (Boolean.TRUE.equals(request.clearPlaybook())) {
+            applyIncidentPlaybook(organizationId, ticket, null);
+        } else if (request.playbookId() != null) {
+            applyIncidentPlaybook(organizationId, ticket, request.playbookId());
+        }
 
         // The assignees, reviewers and labels follow the lists the update sends; a list it leaves out stays. Only
         // the entries the update adds are checked, so a user who has since left the organization or lost Kazan can
@@ -445,50 +446,35 @@ public class TicketServiceImpl implements TicketService {
             replaceLabels(organizationId, ticket, removedLabelIds, addedLabelIds);
         }
 
+        // Each link the update sends is set, and checked only when it changes, since a client sends the stored
+        // links back. A null link keeps the stored one, and a clear flag removes it and wins over an id.
         if (request.projectId() != null) {
-            Project project = projectValidator.ensureProjectInOrganization(organizationId, request.projectId());
-            ticket.setProject(project);
+            applyProject(organizationId, ticket, request.projectId());
         }
-
-        // clearMilestone wins over milestoneId so a client can never attach and clear at once.
         if (Boolean.TRUE.equals(request.clearMilestone())) {
             ticket.setMilestone(null);
         } else if (request.milestoneId() != null) {
-            ticket.setMilestone(resolveLinkableMilestone(user, organizationId, request.milestoneId(), ticket.getBoard()));
+            applyMilestone(user, organizationId, ticket, request.milestoneId());
         }
-
-        // Like the milestone, a null controlId keeps the stored control because partial updates omit it;
-        // clearControl removes it and wins over controlId.
         updateControlLink(organizationId, ticket, request);
-
-        // The vulnerability follows the same rule: a null vulnerabilityId keeps it, clearVulnerability removes it
-        // and wins over vulnerabilityId.
         updateVulnerabilityLink(organizationId, ticket, request);
 
-        // clearParent wins over parentTicketId so a client can never reparent and unparent at once.
-        // A sub-ticket is planned on its own, so neither changes the placement of the ticket or of
-        // its sub-tickets. A null parentTicketId alone keeps the parent because partial updates
-        // omit it.
+        // A sub-ticket is planned on its own, so a new parent, or none, changes the placement of neither the
+        // ticket nor its sub-tickets.
         if (Boolean.TRUE.equals(request.clearParent())) {
             ticketHelper.unparent(ticket);
         } else if (request.parentTicketId() != null) {
-            Ticket parentTicket = ticketValidator.ensureTicketExists(boardId, request.parentTicketId());
-            ticketHelper.assignParent(ticket, parentTicket);
+            applyParent(boardId, ticket, request.parentTicketId());
         }
 
-        // Top-level backlog tickets may only be TODO. A status the request sets is refused when the
-        // ticket ends up a top-level backlog ticket; without one, a backlog sub-ticket that is
-        // unparented is reset.
+        // The status goes through the same rules as a status change alone, after the parent is set, since the
+        // backlog rule depends on it. An update that sends no status keeps it.
         if (request.status() != null) {
-            ticketValidator.ensureBacklogTicketStatusAllowed(ticket);
+            applyStatusChange(ticket, request.status(), user);
         }
-        ticketStatusNormalizer.normalizeBacklogStatus(ticket);
 
-        // Closing an incident needs its RCA and lessons learned. The type is read after the type
-        // normalizer, so a ticket that becomes an incident in this request counts.
-        if (ticket.getType() == TicketType.INCIDENT) {
-            ticketValidator.ensureIncidentCanBeClosed(ticket, previousStatus);
-        }
+        // Top-level backlog tickets may only be TODO, so a backlog sub-ticket that loses its parent is reset.
+        ticketStatusNormalizer.normalizeBacklogStatus(ticket);
 
         ticket = ticketRepository.save(ticket);
         // The answer carries the raised version, which Hibernate sets only when it flushes, so a client can send
@@ -1078,6 +1064,71 @@ public class TicketServiceImpl implements TicketService {
     }
 
     /**
+     * Sets the project an update sends, or none for null. Only a project that changes is checked to be one of
+     * the organization.
+     */
+    private void applyProject(UUID organizationId, Ticket ticket, UUID projectId) {
+        UUID storedProjectId = null;
+        if (ticket.getProject() != null) {
+            storedProjectId = ticket.getProject().getId();
+        }
+        // The stored project stays as it is.
+        if (Objects.equals(projectId, storedProjectId)) {
+            return;
+        }
+        if (projectId == null) {
+            ticket.setProject(null);
+            return;
+        }
+        ticket.setProject(projectValidator.ensureProjectInOrganization(organizationId, projectId));
+    }
+
+    /**
+     * Sets the milestone an update sends, or none for null. Only a milestone that changes is checked: one on a
+     * board the user is not a member of is reported as not found, so its existence does not leak, and it must
+     * live on a board related to the ticket's board.
+     */
+    private void applyMilestone(User user, UUID organizationId, Ticket ticket, UUID milestoneId) {
+        UUID storedMilestoneId = null;
+        if (ticket.getMilestone() != null) {
+            storedMilestoneId = ticket.getMilestone().getId();
+        }
+        // The stored milestone stays as it is.
+        if (Objects.equals(milestoneId, storedMilestoneId)) {
+            return;
+        }
+        if (milestoneId == null) {
+            ticket.setMilestone(null);
+            return;
+        }
+        Milestone milestone = milestoneValidator.ensureMilestoneExistsOnBoards(
+                milestoneId, boardMemberQueryService.getMemberBoardIds(user.getId(), organizationId));
+        milestoneValidator.ensureMilestoneLinkableToBoard(milestone, ticket.getBoard());
+        ticket.setMilestone(milestone);
+    }
+
+    /**
+     * Sets the parent an update sends, or makes the ticket a top-level ticket for null. Only a parent that
+     * changes is looked up, and it must be a ticket of the same board.
+     */
+    private void applyParent(UUID boardId, Ticket ticket, UUID parentTicketId) {
+        UUID storedParentTicketId = null;
+        if (ticket.getParentTicket() != null) {
+            storedParentTicketId = ticket.getParentTicket().getId();
+        }
+        // The stored parent stays as it is.
+        if (Objects.equals(parentTicketId, storedParentTicketId)) {
+            return;
+        }
+        if (parentTicketId == null) {
+            ticketHelper.unparent(ticket);
+            return;
+        }
+        Ticket parentTicket = ticketValidator.ensureTicketExists(boardId, parentTicketId);
+        ticketHelper.assignParent(ticket, parentTicket);
+    }
+
+    /**
      * Sets the drill details of a new DRILL ticket; a ticket of another type gets none.
      */
     private void setCreatedDrill(Ticket ticket, TicketDrillRequest drill) {
@@ -1127,31 +1178,29 @@ public class TicketServiceImpl implements TicketService {
     }
 
     /**
-     * Applies the playbook an update names to an INCIDENT ticket. The update keeps every ticket of its kind, so a
-     * ticket that is no incident holds no playbook and is left alone. On an incident, clearPlaybook removes it and
-     * wins, a playbook the update sends replaces it, and an update that sends neither keeps it.
+     * Sets the playbook a full update names on an INCIDENT ticket, or none for null. Another ticket holds no
+     * playbook and is left alone. Only a playbook that changes is checked to be a live playbook of the
+     * organization.
      */
-    private static void applyUpdatedIncidentPlaybook(Ticket ticket, TicketUpdateRequest request) {
+    private void applyIncidentPlaybook(UUID organizationId, Ticket ticket, UUID playbookId) {
         // Another type is worked by no playbook; a drill names its own in its drill details.
         if (ticket.getType() != TicketType.INCIDENT) {
             return;
         }
-        if (Boolean.TRUE.equals(request.clearPlaybook())) {
-            clearIncidentPlaybook(ticket);
+        UUID storedPlaybookId = null;
+        if (ticket.getIncident() != null) {
+            storedPlaybookId = ticket.getIncident().getPlaybookId();
+        }
+        // The stored playbook stays as it is.
+        if (Objects.equals(playbookId, storedPlaybookId)) {
             return;
         }
-        // A sent playbook replaces the stored one; none keeps it.
-        setIncidentPlaybook(ticket, request.playbookId());
-    }
-
-    /**
-     * Removes the playbook from a ticket's incident details, when it holds any.
-     */
-    private static void clearIncidentPlaybook(Ticket ticket) {
+        ticketLinkValidator.ensurePlaybookLinkable(organizationId, playbookId);
+        // The incident details are null while none of their fields is written.
         if (ticket.getIncident() == null) {
-            return;
+            ticket.setIncident(TicketIncident.builder().build());
         }
-        ticket.getIncident().setPlaybookId(null);
+        ticket.getIncident().setPlaybookId(playbookId);
     }
 
     /**
@@ -1405,9 +1454,8 @@ public class TicketServiceImpl implements TicketService {
         if (request.controlId() == null) {
             return;
         }
-        // Refuse a control that is unknown, deleted or of another organization before it is stored.
-        ticketLinkValidator.ensureControlLinkable(organizationId, request.controlId());
-        ticket.setControlId(request.controlId());
+        // A sent control is set, and checked only when it changes.
+        applyControlLink(organizationId, ticket, request.controlId());
     }
 
     /**
@@ -1425,9 +1473,38 @@ public class TicketServiceImpl implements TicketService {
         if (request.vulnerabilityId() == null) {
             return;
         }
-        // Refuse a vulnerability that is unknown, deleted or of another organization before it is stored.
-        ticketLinkValidator.ensureVulnerabilityLinkable(organizationId, request.vulnerabilityId());
-        ticket.setVulnerabilityId(request.vulnerabilityId());
+        // A sent vulnerability is set, and checked only when it changes.
+        applyVulnerabilityLink(organizationId, ticket, request.vulnerabilityId());
+    }
+
+    /**
+     * Sets the control link a full update sends, or none for null. Only a control that changes is checked to be
+     * a control of the organization.
+     */
+    private void applyControlLink(UUID organizationId, Ticket ticket, UUID controlId) {
+        // The stored control stays as it is.
+        if (Objects.equals(controlId, ticket.getControlId())) {
+            return;
+        }
+        // Refuse a control that is unknown, deleted or of another organization before it is stored; none
+        // passes.
+        ticketLinkValidator.ensureControlLinkable(organizationId, controlId);
+        ticket.setControlId(controlId);
+    }
+
+    /**
+     * Sets the vulnerability link a full update sends, or none for null. Only a vulnerability that changes is
+     * checked to be a live vulnerability of the organization. Several tickets may fix the same vulnerability.
+     */
+    private void applyVulnerabilityLink(UUID organizationId, Ticket ticket, UUID vulnerabilityId) {
+        // The stored vulnerability stays as it is.
+        if (Objects.equals(vulnerabilityId, ticket.getVulnerabilityId())) {
+            return;
+        }
+        // Refuse a vulnerability that is unknown, deleted or of another organization before it is stored; none
+        // passes.
+        ticketLinkValidator.ensureVulnerabilityLinkable(organizationId, vulnerabilityId);
+        ticket.setVulnerabilityId(vulnerabilityId);
     }
 
     /**
