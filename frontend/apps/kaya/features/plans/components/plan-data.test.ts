@@ -89,9 +89,9 @@ describe("filters and names", () => {
   /** A closed plan, one whose session ended before anyone decided, reads as not reviewed in the neutral badge, says it can still be decided, and works as a list filter that counts as an active filter. */
   test("a closed plan reads as not reviewed, in the neutral badge, apart from the open ones", () => {
     expect(REVIEW_VARIANTS.CLOSED).toBe("muted");
-    expect(t("reviewState.CLOSED")).toBe("Not reviewed");
+    expect(t("reviewStateLabel.CLOSED")).toBe("Not reviewed");
     expect(t("reviewStateHint.CLOSED")).toContain("You can still approve it");
-    expect(t("reviewState.OPEN")).toBe("Waiting for review");
+    expect(t("reviewStateLabel.OPEN")).toBe("Waiting for review");
     expect(toPlanQuery({ ...DEFAULTS, reviewState: "CLOSED" }).reviewState).toBe("CLOSED");
     expect(hasActiveFilter({ ...DEFAULTS, reviewState: "CLOSED" })).toBe(true);
   });

@@ -14,7 +14,7 @@ export function PlanReviewBadge({ state }: { state: PlanReviewState }) {
   const t = useTranslations("plans");
   return (
     <Badge variant={REVIEW_VARIANTS[state]} title={t(`reviewStateHint.${state}`)}>
-      {t(`reviewState.${state}`)}
+      {t(`reviewStateLabel.${state}`)}
     </Badge>
   );
 }

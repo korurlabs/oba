@@ -794,6 +794,12 @@
       "AGENT": "The plan an agent made for a Kazan ticket. Approving it starts the agent's build run."
     },
     "reviewState": {
+      "OPEN": "Open",
+      "APPROVED": "Approved",
+      "CHANGES_REQUESTED": "Changes requested",
+      "CLOSED": "Closed"
+    },
+    "reviewStateLabel": {
       "OPEN": "Waiting for review",
       "APPROVED": "Approved",
       "CHANGES_REQUESTED": "Changes requested",
