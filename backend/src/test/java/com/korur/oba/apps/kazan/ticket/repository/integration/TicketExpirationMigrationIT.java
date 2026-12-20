@@ -19,7 +19,7 @@ import java.util.UUID;
 import com.korur.oba.support.ObaIntegrationTest;
 
 /**
- * Proves the checks of V1_2_238 and V1_2_239 on the expiration fields of a ticket, on the schema the application
+ * Proves the checks of V1_2_240 and V1_2_241 on the expiration fields of a ticket, on the schema the application
  * runs on: an EXPIRATION ticket stores its full details, a partial set is refused, every expiration field is
  * refused on another ticket type, and the first reminder and renewal interval stay inside their ranges.
  */

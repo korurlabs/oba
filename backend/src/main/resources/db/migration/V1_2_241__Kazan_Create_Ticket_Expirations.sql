@@ -1,5 +1,5 @@
 -- Oba Database Schema - Kazan: Create Ticket Expirations
--- V1_2_239__Kazan_Create_Ticket_Expirations.sql
+-- V1_2_241__Kazan_Create_Ticket_Expirations.sql
 --
 -- An expiration is an ordinary Kazan ticket of type EXPIRATION: its fields are columns of
 -- kazan.tickets (expiration_type, expires_at, expiration_first_reminder_days,
