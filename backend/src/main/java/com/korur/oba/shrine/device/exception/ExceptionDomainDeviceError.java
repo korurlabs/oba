@@ -32,6 +32,9 @@ public enum ExceptionDomainDeviceError implements ExceptionDomainError {
     // An owner must be an active person of the device's organization; a user of another organization
     // answers the same, so the check reveals nothing about other tenants.
     NOT_DEVICE_OWNER_FOUND("DEV_NOT_002", "Owner not found.", ExceptionCategory.NOT),
+    // The Mac has not escrowed a FileVault recovery key yet, so there is nothing to reveal.
+    NOT_FILEVAULT_KEY_FOUND("DEV_NOT_003", "No FileVault recovery key is escrowed for the device.",
+            ExceptionCategory.NOT),
 
     // ── State (DEV_STA) ─────────────────────────────────────────────────────
     // A command is always sent to the Mac's current enrollment; without one there is nobody to send it to.

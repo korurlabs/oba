@@ -34,5 +34,6 @@ public enum OutboxEventType {
     INTELLIGENCE_MULTIMODAL_REQUEST,   // intelligence - multimodal (image) chat request
 
     // ── Apple flows ───────────────────────────────────────────────────────────
-    ULAK_DEVICE_PUSH                   // apple - MDM push that wakes a Mac to fetch its queued commands
+    ULAK_DEVICE_PUSH,                  // apple - MDM push that wakes a Mac to fetch its queued commands
+    ULAK_DEVICE_OWNER_EMAIL            // notification - warns every OWNER of a sensitive action on a Mac
 }

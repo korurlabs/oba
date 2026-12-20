@@ -1,0 +1,20 @@
+package com.korur.oba.shrine.device.constant.validator;
+
+/**
+ * Purpose:
+ * Log messages of the refused secret reveals.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-20
+ */
+public final class DeviceSecretRevealValidatorLogConstant {
+
+    private DeviceSecretRevealValidatorLogConstant() {
+        throw new UnsupportedOperationException("Constant class should not be instantiated");
+    }
+
+    public static final String REVEAL_BUDGET_SPENT = "Secret reveal refused, budget spent: reveals={}, budget={}";
+    public static final String FILEVAULT_KEY_NOT_ESCROWED = "No FileVault recovery key escrowed: deviceId={}";
+}
