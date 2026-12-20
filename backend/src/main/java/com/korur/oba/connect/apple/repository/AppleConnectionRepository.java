@@ -1,0 +1,58 @@
+package com.korur.oba.connect.apple.repository;
+
+// 1. Framework-level
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.stereotype.Repository;
+
+// 3. Java SDK
+import java.util.Optional;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.connect.apple.entity.AppleConnection;
+
+/**
+ * Purpose:
+ * Reads and writes the Apple connections of the organizations.
+ *
+ * Bigger picture:
+ * Every read on behalf of a user goes through the organization id, so a connection of another
+ * organization reads as missing and its id reveals nothing to another tenant.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-20
+ */
+@Repository
+public interface AppleConnectionRepository extends JpaRepository<AppleConnection, UUID>,
+        JpaSpecificationExecutor<AppleConnection> {
+
+    /**
+     * Purpose:
+     * Finds a connection of the organization by its ID.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param id             the connection ID
+     * @param organizationId the organization of the request
+     * @return the connection, empty when the organization has no connection with that ID
+     */
+    Optional<AppleConnection> findByIdAndOrganizationId(UUID id, UUID organizationId);
+
+    /**
+     * Purpose:
+     * Finds the organization's one connection.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization
+     * @return the connection, empty when the organization has none
+     */
+    Optional<AppleConnection> findByOrganizationId(UUID organizationId);
+}
