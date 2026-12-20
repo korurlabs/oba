@@ -39,6 +39,7 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.security.constant.SecurityConstant;
 import com.korur.oba.dojo.security.constant.SecurityLogConstant;
+import com.korur.oba.dojo.security.helper.RequestPathHelper;
 
 /**
  * Purpose:
@@ -74,9 +75,10 @@ public class UlakMdmSignatureFilter extends OncePerRequestFilter {
             @NonNull HttpServletRequest request,
             @NonNull HttpServletResponse response,
             @NonNull FilterChain filterChain) throws ServletException, IOException {
-        // The connection in the path decides the organization; an unknown one reads no body.
+        // The connection in the path decides the organization; an unknown one reads no body. The decoded path
+        // within the application is the one the routing matched, so an encoded or prefixed URI names no other id.
         Optional<AppleMdmConnection> connection =
-                appleMdmRequestValidator.resolveConnection(request.getRequestURI());
+                appleMdmRequestValidator.resolveConnection(RequestPathHelper.pathWithinApplication(request));
         if (connection.isEmpty()) {
             pass(request, response, filterChain, SecurityLogConstant.OUTCOME_CONNECTION_UNKNOWN);
             return;

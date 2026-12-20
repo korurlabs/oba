@@ -127,6 +127,22 @@ class UlakMdmSignatureFilterUnitTest {
         }
 
         @Test
+        @DisplayName("The connection is read from the path within the application, without the context path")
+        void contextPath_resolvesConnectionFromPathWithinApplication() throws Exception {
+            // Arrange
+            request.setContextPath("/api");
+            request.setRequestURI("/api" + path);
+            when(appleMdmRequestValidator.resolveConnection(path)).thenReturn(Optional.empty());
+
+            // Act
+            filter.doFilter(request, response, chain);
+
+            // Assert
+            verify(appleMdmRequestValidator).resolveConnection(path);
+            verify(appleMdmSignatureValidator, never()).authenticate(any(), any(), any());
+        }
+
+        @Test
         @DisplayName("A refused signature goes on unauthenticated and is logged without body or signature")
         void refusedSignature_goesOnUnauthenticated() throws Exception {
             // Arrange
