@@ -31,6 +31,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.board.entity.Board;
+import com.korur.oba.apps.kazan.ticket.constant.TicketExpirationConstant;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
 import com.korur.oba.apps.kazan.ticket.entity.TicketReviewer;
@@ -40,6 +41,7 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.helper.TicketExpirationReminderPlanner;
 import com.korur.oba.apps.kazan.ticket.mapper.TicketExpirationReminderMapper;
+import com.korur.oba.apps.kazan.ticket.properties.KazanWebProperties;
 import com.korur.oba.apps.kazan.ticket.repository.TicketExpirationReminderRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.connect.notification.dto.EmailRequest;
@@ -94,13 +96,14 @@ class TicketExpirationServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new TicketExpirationServiceImpl(ticketRepository, ticketExpirationReminderRepository,
-                new TicketExpirationReminderPlanner(), new TicketExpirationReminderMapper(),
+                new TicketExpirationReminderPlanner(),
+                new TicketExpirationReminderMapper(new KazanWebProperties(TicketExpirationConstant.WEB_URL_DEFAULT)),
                 organizationMemberQueryService, userQueryService, outboxEventService, appAccessQueryService,
                 loggingService);
     }
 
     private Ticket expirationTicketExpiringIn(Duration remaining) {
-        Board board = Board.builder().name("Board").prefix("KZN").organizationId(organizationId).build();
+        Board board = Board.builder().name("Board").slug("board").prefix("KZN").organizationId(organizationId).build();
         Ticket ticket = Ticket.builder()
                 .key("KZN-88")
                 .title("Renew the wildcard certificate")

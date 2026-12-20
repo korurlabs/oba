@@ -1,0 +1,25 @@
+package com.korur.oba.apps.kazan.ticket.properties;
+
+// 1. Framework-level
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.DefaultValue;
+
+// 2. Third-party
+
+// 3. Java SDK
+
+// 4. Internal
+import com.korur.oba.apps.kazan.ticket.constant.TicketExpirationConstant;
+
+/**
+ * Where the Kazan web app runs, so that an email about a ticket links to the ticket page of the same
+ * environment. Without the property the production host is used.
+ *
+ * @param webUrl the web app's origin, without a trailing path
+ */
+@ConfigurationProperties(prefix = "kazan")
+public record KazanWebProperties(
+        @DefaultValue(TicketExpirationConstant.WEB_URL_DEFAULT)
+        String webUrl
+) {
+}

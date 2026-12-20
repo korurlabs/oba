@@ -12,10 +12,12 @@ import java.time.Instant;
 import java.util.Map;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.board.entity.Board;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketExpiration;
 import com.korur.oba.apps.kazan.ticket.enums.TicketExpirationType;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
+import com.korur.oba.apps.kazan.ticket.properties.KazanWebProperties;
 import com.korur.oba.connect.notification.dto.EmailRequest;
 import com.korur.oba.connect.notification.enums.EmailTemplateType;
 import com.korur.oba.connect.outbox.dto.OutboxCreateDTO;
@@ -28,11 +30,13 @@ import com.korur.oba.connect.outbox.enums.OutboxEventType;
 @DisplayName("Building the reminder email of an expiration ticket")
 class TicketExpirationReminderMapperUnitTest {
 
-    private final TicketExpirationReminderMapper mapper = new TicketExpirationReminderMapper();
+    private final TicketExpirationReminderMapper mapper =
+            new TicketExpirationReminderMapper(new KazanWebProperties("https://kazan.test.korur.com/"));
 
     private static Ticket ticket() {
         return Ticket.builder()
                 .key("KZN-88")
+                .board(Board.builder().slug("platform").build())
                 .title("Renew the wildcard certificate")
                 .type(TicketType.EXPIRATION)
                 .expiration(TicketExpiration.builder()
@@ -48,7 +52,7 @@ class TicketExpirationReminderMapperUnitTest {
     class ToReminderEmail {
 
         @Test
-        @DisplayName("A coming expiry asks to renew, with the day in UTC, the days left and the ticket link")
+        @DisplayName("A coming expiry asks to renew, with the day in UTC, the days left and this environment's ticket link")
         void comingExpiry_fillsEveryField() {
             // Act
             OutboxCreateDTO outboxEvent = mapper.toReminderEmail("assignee@example.com", ticket(), 30, 20L);
@@ -69,7 +73,7 @@ class TicketExpirationReminderMapperUnitTest {
                     "expiryDate", "2027-01-09 (UTC)",
                     "daysLeft", "20",
                     "action", "Renew it before it expires and move the ticket to Done.",
-                    "link", "https://kazan.korur.com/ticket/KZN-88"));
+                    "link", "https://kazan.test.korur.com/board/platform/ticket/KZN-88"));
         }
 
         @Test

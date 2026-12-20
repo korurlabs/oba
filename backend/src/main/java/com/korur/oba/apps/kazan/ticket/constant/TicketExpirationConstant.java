@@ -101,6 +101,9 @@ public final class TicketExpirationConstant {
             + "ticket.";
     // The email names the day in UTC, as the stored expiry is in UTC and recipients may sit in any zone.
     public static final String EMAIL_DATE_ZONE_SUFFIX = " (UTC)";
-    // The ticket page in the Kazan web app, opened by its key.
-    public static final String KAZAN_TICKET_URL = "https://kazan.korur.com/ticket/";
+    // The Kazan web app's production origin, used where no environment sets its own.
+    public static final String WEB_URL_DEFAULT = "https://kazan.korur.com";
+    public static final String URL_PATH_SEPARATOR = "/";
+    // The ticket page in the Kazan web app: the board's slug, then the ticket key.
+    public static final String TICKET_PAGE_PATH = "/board/%s/ticket/%s";
 }
