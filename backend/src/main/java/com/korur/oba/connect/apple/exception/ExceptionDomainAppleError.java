@@ -10,8 +10,9 @@ import com.korur.oba.dojo.exception.enums.ExceptionDomainError;
  * The not found and state codes answer the administrator's requests on the organization's one
  * connection. The API codes answer an administrator who uploaded a key or certificate Ulak cannot use, so the
  * upload can be fixed. The internal codes mark a stored or generated credential that no longer
- * reads, which only a server fault explains. The upstream codes mark a call to Apple that failed. No
- * code names the value, and the log line before each refusal names which credential was read.
+ * reads, which only a server fault explains. The state code marks a connection that cannot push yet. The
+ * upstream codes mark a call to Apple that failed, or a push Apple refused or did not take. No code names
+ * the value, and the log line before each refusal names which credential was read.
  */
 public enum ExceptionDomainAppleError implements ExceptionDomainError {
 
@@ -53,10 +54,20 @@ public enum ExceptionDomainAppleError implements ExceptionDomainError {
             "The certificate is not an MDM push certificate: its subject has no com.apple.mgmt. topic.",
             ExceptionCategory.API),
 
+    // ── State (APL_STA) ─────────────────────────────────────────────────────
+    STA_APPLE_APNS_CERTIFICATE_MISSING("APL_STA_005",
+            "The Apple connection has no push certificate yet, so no Mac can be woken.", ExceptionCategory.STA),
+
     // ── Upstream (APL_UPS) ──────────────────────────────────────────────────
     UPS_APPLE_UNREACHABLE("APL_UPS_001", "Apple could not be reached.", ExceptionCategory.UPS),
     UPS_APPLE_REFUSED("APL_UPS_002", "Apple refused the request.", ExceptionCategory.UPS),
     UPS_APPLE_ANSWER_UNREADABLE("APL_UPS_003", "Apple's answer could not be read.", ExceptionCategory.UPS),
+    UPS_APPLE_APNS_CERTIFICATE_REJECTED("APL_UPS_004",
+            "Apple refused the push certificate of the Apple connection. Renew it under Integrations > Apple.",
+            ExceptionCategory.UPS),
+    UPS_APPLE_APNS_UNAVAILABLE("APL_UPS_005",
+            "Apple's push service could not be reached or was busy.", ExceptionCategory.UPS),
+    UPS_APPLE_APNS_PUSH_REFUSED("APL_UPS_006", "Apple refused the push.", ExceptionCategory.UPS),
 
     // ── Internal (APL_INT) ──────────────────────────────────────────────────
     INT_APPLE_STORED_CREDENTIAL_UNREADABLE("APL_INT_001",
