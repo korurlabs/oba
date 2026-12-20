@@ -67,6 +67,11 @@ public final class SecurityLogConstant {
     public static final String OUTCOME_BODY_TOO_LARGE = "REJECTED_BODY_TOO_LARGE";
     public static final String OUTCOME_SIGNATURE_MISMATCH = "REJECTED_SIGNATURE_MISMATCH";
 
+    // --- Ulak ACME filters: one line per request with the method, the URI and the outcome; neither the JWS
+    // nor its payload is part of it ---
+    public static final String ULAK_ACME_AUTHENTICATION = "Ulak ACME {} {}: {}";
+    public static final String OUTCOME_CONNECTION_UNKNOWN = "REJECTED_CONNECTION_UNKNOWN";
+
     // --- Euro Office editor filter: one line per request with the method, the URI, the remote address and
     // the outcome; neither the secret nor the token is part of it ---
     public static final String EURO_OFFICE_AUTHENTICATION = "Euro Office request {} {} from {}: {}";

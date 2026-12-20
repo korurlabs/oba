@@ -6,9 +6,11 @@ package com.korur.oba.connect.apple.service;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.apple.dto.AppleDeviceConnection;
 import com.korur.oba.connect.apple.dto.response.AppleConnectionResponse;
 
 /**
@@ -61,4 +63,21 @@ public interface AppleConnectionQueryService {
      *         when the organization has no such connection
      */
     String getAbmCertificate(UUID organizationId, UUID connectionId);
+
+    /**
+     * Purpose:
+     * Finds the connection a device path names, for the device security chains.
+     *
+     * Bigger picture:
+     * A Mac reaches its organization only through the connection id in its URLs, before anyone is
+     * authenticated, so the lookup is by id alone and its organization comes from the row.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param connectionId the connection id from the path
+     * @return the connection, empty when no connection has that id
+     */
+    Optional<AppleDeviceConnection> findDeviceConnection(UUID connectionId);
 }

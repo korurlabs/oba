@@ -19,4 +19,7 @@ public final class AppleConnectionQueryServiceLogConstant {
             "Reading the Apple Business certificate of Apple connection: connectionId={}";
     public static final String ABM_CERTIFICATE_READ =
             "Read the Apple Business certificate of Apple connection: connectionId={}";
+    public static final String DEVICE_CONNECTION_FINDING = "Finding the Apple connection of a device path: connectionId={}";
+    public static final String DEVICE_CONNECTION_FOUND =
+            "Found the Apple connection of a device path: connectionId={}, found={}";
 }
