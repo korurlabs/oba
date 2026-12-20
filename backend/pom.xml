@@ -463,6 +463,16 @@
             <version>${bouncycastle.version}</version>
         </dependency>
 
+        <!-- https://mvnrepository.com/artifact/com.googlecode.plist/dd-plist -->
+        <dependency>
+            <!-- Property lists: writes the Ulak enrollment profile and the other plists the Macs read.
+                Pinned exactly; the only advisory (XML external entities) affects releases before 1.18.
+                Date: Dec 9, 2026 -->
+            <groupId>com.googlecode.plist</groupId>
+            <artifactId>dd-plist</artifactId>
+            <version>1.32.0</version>
+        </dependency>
+
         <!-- =======================
             Cryptography Dependencies END
         ======================= -->
