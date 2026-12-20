@@ -24,6 +24,7 @@ import com.korur.oba.connect.apple.dto.response.AppleConnectionResponse;
 import com.korur.oba.connect.apple.entity.AppleConnection;
 import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.apple.mapper.AppleConnectionMapper;
+import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
 import com.korur.oba.connect.apple.repository.AppleConnectionRepository;
 import com.korur.oba.connect.apple.validator.AppleConnectionValidator;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -62,7 +63,7 @@ class AppleConnectionQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         AppleConnectionValidator validator = new AppleConnectionValidator(appleConnectionRepository,
-                deviceEnrollmentQueryService, loggingService);
+                deviceEnrollmentQueryService, new ApplePlatformSettings(null, null, null), loggingService);
         service = new AppleConnectionQueryServiceImpl(appleConnectionRepository, new AppleConnectionMapper(),
                 validator, loggingService);
     }

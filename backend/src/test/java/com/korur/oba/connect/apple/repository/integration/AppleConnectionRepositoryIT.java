@@ -3,6 +3,9 @@ package com.korur.oba.connect.apple.repository.integration;
 // 1. Framework-level
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 
 // 2. Third-party
 import org.junit.jupiter.api.BeforeEach;
@@ -55,6 +58,9 @@ class AppleConnectionRepositoryIT extends ObaIntegrationTest {
 
     @Autowired
     private AppleConnectionRepository appleConnectionRepository;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private Organization organization;
     private Organization otherOrganization;
@@ -461,6 +467,50 @@ class AppleConnectionRepositoryIT extends ObaIntegrationTest {
 
             // Assert: nothing is found.
             assertTrue(found.isEmpty());
+        }
+    }
+
+    /**
+     * Purpose:
+     * Locking a connection of the organization for an upload step.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("Locking a connection of the organization")
+    class FindByIdAndOrganizationIdForUpdate {
+
+        /**
+         * Purpose:
+         * The lock finds the organization's own connection and never one of another organization.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("The lock finds the organization's own connection and not one of another organization")
+        void connectionOfOtherOrganization_isNotLocked() {
+            // Arrange
+            // The organization has a connection; the lock needs a transaction.
+            AppleConnection connection = appleConnectionRepository.saveAndFlush(aConnection(organization));
+            TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+
+            // Act: the organization and another organization each lock it by its ID.
+            Optional<AppleConnection> own = transaction.execute((TransactionStatus status) ->
+                    appleConnectionRepository.findByIdAndOrganizationIdForUpdate(connection.getId(),
+                            organization.getId()));
+            Optional<AppleConnection> other = transaction.execute((TransactionStatus status) ->
+                    appleConnectionRepository.findByIdAndOrganizationIdForUpdate(connection.getId(),
+                            otherOrganization.getId()));
+
+            // Assert: only the owning organization gets the connection.
+            assertEquals(connection.getId(), own.orElseThrow().getId());
+            assertTrue(other.isEmpty());
         }
     }
 }

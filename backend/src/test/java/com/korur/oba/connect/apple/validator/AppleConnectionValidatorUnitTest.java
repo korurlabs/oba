@@ -15,12 +15,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.apple.entity.AppleConnection;
 import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
+import com.korur.oba.connect.apple.fixture.AppleCredentialTestData;
+import com.korur.oba.connect.apple.fixture.AppleCredentialTestData.Credential;
+import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
 import com.korur.oba.connect.apple.repository.AppleConnectionRepository;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -30,7 +35,8 @@ import com.korur.oba.shrine.device.service.DeviceEnrollmentQueryService;
 /**
  * Purpose:
  * Pins the rules of an organization's Apple connection: another organization's connection reads as
- * missing, an organization has one connection, and an enrolled Mac blocks the delete.
+ * missing, an organization has one connection, an enrolled Mac blocks the delete, and a push request needs
+ * the vendor pair.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -57,7 +63,11 @@ class AppleConnectionValidatorUnitTest {
 
     @BeforeEach
     void setUp() {
-        validator = new AppleConnectionValidator(appleConnectionRepository, deviceEnrollmentQueryService,
+        validator = aValidator(new ApplePlatformSettings(null, null, null));
+    }
+
+    private AppleConnectionValidator aValidator(ApplePlatformSettings settings) {
+        return new AppleConnectionValidator(appleConnectionRepository, deviceEnrollmentQueryService, settings,
                 loggingService);
     }
 
@@ -153,6 +163,65 @@ class AppleConnectionValidatorUnitTest {
                     .isInstanceOf(ConflictException.class)
                     .hasFieldOrPropertyWithValue("errorCode",
                             ExceptionDomainAppleError.STA_APPLE_CONNECTION_IN_USE.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureConnectionExistsForUpdate")
+    class EnsureConnectionExistsForUpdate {
+
+        @Test
+        @DisplayName("The organization's connection is returned locked")
+        void connectionOfTheOrganization_isReturned() {
+            // Arrange
+            AppleConnection connection = aConnection();
+            when(appleConnectionRepository.findByIdAndOrganizationIdForUpdate(connectionId, organizationId))
+                    .thenReturn(Optional.of(connection));
+
+            // Act and Assert
+            assertThat(validator.ensureConnectionExistsForUpdate(organizationId, connectionId)).isSameAs(connection);
+        }
+
+        @Test
+        @DisplayName("A connection of another organization answers APL_NOT_001")
+        void connectionOfAnotherOrganization_isNotFound() {
+            // Arrange
+            when(appleConnectionRepository.findByIdAndOrganizationIdForUpdate(connectionId, organizationId))
+                    .thenReturn(Optional.empty());
+
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensureConnectionExistsForUpdate(organizationId, connectionId))
+                    .isInstanceOf(NotFoundException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainAppleError.NOT_APPLE_CONNECTION_FOUND.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureMdmVendorConfigured")
+    class EnsureMdmVendorConfigured {
+
+        @Test
+        @DisplayName("Without the vendor pair the request answers APL_STA_003")
+        void vendorNotConfigured_isConflict() {
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensureMdmVendorConfigured())
+                    .isInstanceOf(ConflictException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainAppleError.STA_APPLE_MDM_VENDOR_NOT_CONFIGURED.getCode());
+        }
+
+        @Test
+        @DisplayName("With the vendor pair the check passes")
+        void vendorConfigured_passes() {
+            // Arrange: a throwaway vendor pair.
+            Credential vendor = AppleCredentialTestData.rsa("Throwaway MDM Vendor", Instant.now().plus(30,
+                    ChronoUnit.DAYS));
+            AppleConnectionValidator configured = aValidator(new ApplePlatformSettings(vendor.certificate(),
+                    vendor.keyPair().getPrivate(), null));
+
+            // Act and Assert
+            assertThatCode(configured::ensureMdmVendorConfigured).doesNotThrowAnyException();
         }
     }
 }

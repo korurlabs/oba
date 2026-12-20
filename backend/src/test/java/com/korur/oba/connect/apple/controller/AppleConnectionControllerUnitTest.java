@@ -135,7 +135,7 @@ class AppleConnectionControllerUnitTest {
             assertThat(access.value()).as(method.getName()).isEqualTo(OrganizationMemberRole.ADMIN);
             handlers++;
         }
-        assertThat(handlers).isEqualTo(5);
+        assertThat(handlers).isEqualTo(6);
     }
 
     @Nested
@@ -287,6 +287,42 @@ class AppleConnectionControllerUnitTest {
                             .header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.error.code").value("APL_NOT_001"));
+        }
+    }
+
+    @Nested
+    @DisplayName("createApnsRequest")
+    class CreateApnsRequest {
+
+        @Test
+        @DisplayName("The request is answered as a text file attachment")
+        void request_isAnsweredAsTextAttachment() throws Exception {
+            // Arrange: the service makes the request for the admin.
+            when(appleConnectionService.createApnsRequest(user, organizationId, connectionId))
+                    .thenReturn("signed-request");
+
+            // Act and Assert: the base64 file itself, as an attachment.
+            mockMvc.perform(post(PATH + "/" + connectionId + "/apns-request")
+                            .header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId))
+                    .andExpect(status().isOk())
+                    .andExpect(content().contentTypeCompatibleWith("text/plain"))
+                    .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION,
+                            "attachment; filename=\"ulak-apns-request.txt\""))
+                    .andExpect(content().string("signed-request"));
+        }
+
+        @Test
+        @DisplayName("Without the vendor pair the request answers 409 APL_STA_003")
+        void vendorNotConfigured_answersConflict() throws Exception {
+            // Arrange
+            when(appleConnectionService.createApnsRequest(user, organizationId, connectionId))
+                    .thenThrow(new ConflictException(ExceptionDomainAppleError.STA_APPLE_MDM_VENDOR_NOT_CONFIGURED));
+
+            // Act and Assert
+            mockMvc.perform(post(PATH + "/" + connectionId + "/apns-request")
+                            .header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error.code").value("APL_STA_003"));
         }
     }
 }

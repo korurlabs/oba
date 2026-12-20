@@ -3,7 +3,13 @@ package com.korur.oba.connect.apple.repository;
 // 1. Framework-level
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+
+// 2. Third-party
+import jakarta.persistence.LockModeType;
 
 // 3. Java SDK
 import java.util.Optional;
@@ -55,4 +61,26 @@ public interface AppleConnectionRepository extends JpaRepository<AppleConnection
      * @return the connection, empty when the organization has none
      */
     Optional<AppleConnection> findByOrganizationId(UUID organizationId);
+
+    /**
+     * Purpose:
+     * Loads a connection of the organization with a row lock held until the transaction ends.
+     *
+     * Bigger picture:
+     * Every write of a connection stores the whole row, so an Apple Business token upload, a push request
+     * and a push certificate upload of one connection run one after the other and none of them puts back a
+     * value another one just replaced.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param id             the connection ID
+     * @param organizationId the organization of the request
+     * @return the locked connection, empty when the organization has no connection with that ID
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM AppleConnection c WHERE c.id = :id AND c.organizationId = :organizationId")
+    Optional<AppleConnection> findByIdAndOrganizationIdForUpdate(@Param("id") UUID id,
+            @Param("organizationId") UUID organizationId);
 }

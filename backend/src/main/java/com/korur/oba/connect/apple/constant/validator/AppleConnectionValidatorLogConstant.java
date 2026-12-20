@@ -15,4 +15,6 @@ public final class AppleConnectionValidatorLogConstant {
             "Apple connection not created, the organization already has one: connectionId={}";
     public static final String CONNECTION_IN_USE =
             "Apple connection not deleted, Macs of the organization are still enrolled: connectionId={}";
+    public static final String MDM_VENDOR_NOT_CONFIGURED =
+            "APNs request refused, the MDM vendor certificate and key are not configured";
 }

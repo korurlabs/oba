@@ -2,6 +2,10 @@ package com.korur.oba.connect.apple.fixture;
 
 // 2. Third-party
 import org.bouncycastle.asn1.x500.X500Name;
+import org.bouncycastle.asn1.x500.X500NameBuilder;
+import org.bouncycastle.asn1.x500.style.BCStyle;
+import org.bouncycastle.asn1.x509.BasicConstraints;
+import org.bouncycastle.asn1.x509.Extension;
 import org.bouncycastle.cert.X509v3CertificateBuilder;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
@@ -158,5 +162,66 @@ public final class AppleCredentialTestData {
         } catch (Exception exception) {
             throw new IllegalStateException(exception);
         }
+    }
+
+    /**
+     * A throwaway RSA certificate issued by another throwaway certificate, as a CA would issue it.
+     */
+    public static Credential issuedRsa(String commonName, Credential issuer, boolean certificateAuthority) {
+        try {
+            KeyPair keyPair = generate("RSA", null);
+            X500Name subject = new X500Name("CN=" + commonName);
+            X500Name issuerName = X500Name.getInstance(issuer.certificate().getSubjectX500Principal().getEncoded());
+            Instant notBefore = Instant.now().minus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+            Instant notAfter = Instant.now().plus(365, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+            X509v3CertificateBuilder builder = new JcaX509v3CertificateBuilder(issuerName,
+                    BigInteger.valueOf(System.nanoTime()), Date.from(notBefore), Date.from(notAfter), subject,
+                    keyPair.getPublic());
+            if (certificateAuthority) {
+                builder.addExtension(Extension.basicConstraints, true, new BasicConstraints(0));
+            }
+            ContentSigner signer = new JcaContentSignerBuilder("SHA256withRSA").setProvider(BOUNCY_CASTLE)
+                    .build(issuer.keyPair().getPrivate());
+            X509Certificate certificate = new JcaX509CertificateConverter().setProvider(BOUNCY_CASTLE)
+                    .getCertificate(builder.build(signer));
+            return new Credential(keyPair, certificate);
+        } catch (Exception exception) {
+            throw new IllegalStateException(exception);
+        }
+    }
+
+    /**
+     * A throwaway push certificate for the given key, its topic in the subject UID as Apple writes it, signed
+     * by a throwaway issuer key; pass a null topic for a certificate without a UID.
+     */
+    public static Credential pushCertificate(KeyPair keyPair, String topic, Instant notAfter) {
+        try {
+            X500NameBuilder subjectBuilder = new X500NameBuilder(BCStyle.INSTANCE);
+            if (topic != null) {
+                subjectBuilder.addRDN(BCStyle.UID, topic);
+            }
+            subjectBuilder.addRDN(BCStyle.CN, "APSP:" + UUID.randomUUID());
+            X500Name subject = subjectBuilder.build();
+            Credential issuer = rsa("Throwaway Push CA", Instant.now().plus(365, ChronoUnit.DAYS));
+            X500Name issuerName = X500Name.getInstance(issuer.certificate().getSubjectX500Principal().getEncoded());
+            Instant notBefore = Instant.now().minus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+            X509v3CertificateBuilder builder = new JcaX509v3CertificateBuilder(issuerName,
+                    BigInteger.valueOf(System.nanoTime()), Date.from(notBefore),
+                    Date.from(notAfter.truncatedTo(ChronoUnit.SECONDS)), subject, keyPair.getPublic());
+            ContentSigner signer = new JcaContentSignerBuilder("SHA256withRSA").setProvider(BOUNCY_CASTLE)
+                    .build(issuer.keyPair().getPrivate());
+            X509Certificate certificate = new JcaX509CertificateConverter().setProvider(BOUNCY_CASTLE)
+                    .getCertificate(builder.build(signer));
+            return new Credential(keyPair, certificate);
+        } catch (Exception exception) {
+            throw new IllegalStateException(exception);
+        }
+    }
+
+    /**
+     * A throwaway RSA 2048 key pair.
+     */
+    public static KeyPair rsaKeyPair() {
+        return generate("RSA", null);
     }
 }

@@ -14,6 +14,7 @@ import java.util.UUID;
 import com.korur.oba.connect.apple.constant.validator.AppleConnectionValidatorLogConstant;
 import com.korur.oba.connect.apple.entity.AppleConnection;
 import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
+import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
 import com.korur.oba.connect.apple.repository.AppleConnectionRepository;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -25,7 +26,8 @@ import com.korur.oba.shrine.device.service.DeviceEnrollmentQueryService;
 /**
  * Purpose:
  * Checks the rules of an organization's Apple connection that a request annotation cannot express: the
- * connection's organization, one connection per organization, and no enrolled Mac before a delete.
+ * connection's organization, one connection per organization, no enrolled Mac before a delete, and a
+ * configured vendor identity before a push certificate request.
  *
  * Bigger picture:
  * Each refusal logs why with the ids and throws, so the services call these methods first and never
@@ -44,6 +46,7 @@ public class AppleConnectionValidator {
 
     private final AppleConnectionRepository appleConnectionRepository;
     private final DeviceEnrollmentQueryService deviceEnrollmentQueryService;
+    private final ApplePlatformSettings applePlatformSettings;
     private final LoggingService loggingService;
 
     /**
@@ -60,6 +63,28 @@ public class AppleConnectionValidator {
      */
     public AppleConnection ensureConnectionExists(UUID organizationId, UUID connectionId) {
         return appleConnectionRepository.findByIdAndOrganizationId(connectionId, organizationId)
+                .orElseThrow(() -> {
+                    loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                            AppleConnectionValidatorLogConstant.CONNECTION_NOT_FOUND, connectionId);
+                    return new NotFoundException(ExceptionDomainAppleError.NOT_APPLE_CONNECTION_FOUND);
+                });
+    }
+
+    /**
+     * Purpose:
+     * Ensures the organization has the connection and returns it locked until the transaction ends.
+     *
+     * Bigger picture:
+     * Each upload step writes the whole row, so two steps of one connection run one after the other and
+     * neither overwrites what the other stored.
+     *
+     * @param organizationId organization of the request
+     * @param connectionId   ID of the connection
+     * @return the locked connection
+     * @throws NotFoundException NOT_APPLE_CONNECTION_FOUND if the organization has no such connection
+     */
+    public AppleConnection ensureConnectionExistsForUpdate(UUID organizationId, UUID connectionId) {
+        return appleConnectionRepository.findByIdAndOrganizationIdForUpdate(connectionId, organizationId)
                 .orElseThrow(() -> {
                     loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
                             AppleConnectionValidatorLogConstant.CONNECTION_NOT_FOUND, connectionId);
@@ -105,6 +130,20 @@ public class AppleConnectionValidator {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AppleConnectionValidatorLogConstant.CONNECTION_IN_USE,
                     connection.getId());
             throw new ConflictException(ExceptionDomainAppleError.STA_APPLE_CONNECTION_IN_USE);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Ensures Korur's MDM vendor identity is configured, without which Apple issues no push certificate.
+     *
+     * @throws ConflictException STA_APPLE_MDM_VENDOR_NOT_CONFIGURED if the vendor pair is not set
+     */
+    public void ensureMdmVendorConfigured() {
+        if (!applePlatformSettings.isMdmVendorConfigured()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    AppleConnectionValidatorLogConstant.MDM_VENDOR_NOT_CONFIGURED);
+            throw new ConflictException(ExceptionDomainAppleError.STA_APPLE_MDM_VENDOR_NOT_CONFIGURED);
         }
     }
 }
