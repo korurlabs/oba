@@ -1,7 +1,15 @@
 import { api } from "@/lib/api/client";
 import { API_ROUTES } from "@/lib/api-routes";
 import type { ApiResponse } from "@oba/shared/schema";
-import type { DeviceListItem, DeviceQueryRequest } from "../schemas";
+import type {
+  DeviceCommand,
+  DeviceCommandQueryRequest,
+  DeviceDetail,
+  DeviceListItem,
+  DeviceOwnerResult,
+  DeviceOwnerUpdateRequest,
+  DeviceQueryRequest,
+} from "../schemas";
 
 /** One page of the organization's Macs, with the page block in `pagination`. */
 export async function listDevices(organizationId: string, params: DeviceQueryRequest) {
@@ -9,5 +17,42 @@ export async function listDevices(organizationId: string, params: DeviceQueryReq
     params,
     headers: { "X-Organization-ID": organizationId },
   });
+  return res.data;
+}
+
+/** One Mac of the organization; another organization's id answers 404 `DEV_NOT_001`. */
+export async function getDevice(organizationId: string, deviceId: string) {
+  const res = await api.get<ApiResponse<DeviceDetail>>(API_ROUTES.devices.detail(deviceId), {
+    headers: { "X-Organization-ID": organizationId },
+  });
+  return res.data;
+}
+
+/** One page of a Mac's commands, with the page block in `pagination`. */
+export async function listDeviceCommands(
+  organizationId: string,
+  deviceId: string,
+  params: DeviceCommandQueryRequest
+) {
+  const res = await api.get<ApiResponse<DeviceCommand[]>>(API_ROUTES.devices.commands(deviceId), {
+    params,
+    headers: { "X-Organization-ID": organizationId },
+  });
+  return res.data;
+}
+
+/** Sets or changes the person who uses a Mac. */
+export async function assignDeviceOwner(
+  organizationId: string,
+  deviceId: string,
+  data: DeviceOwnerUpdateRequest
+) {
+  const res = await api.put<ApiResponse<DeviceOwnerResult>>(
+    API_ROUTES.devices.owner(deviceId),
+    data,
+    {
+      headers: { "X-Organization-ID": organizationId },
+    }
+  );
   return res.data;
 }

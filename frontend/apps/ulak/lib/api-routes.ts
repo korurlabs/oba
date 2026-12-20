@@ -48,6 +48,9 @@ export const API_ROUTES = {
   },
   devices: {
     list: "/devices",
+    detail: (deviceId: string) => `/devices/${deviceId}`,
+    commands: (deviceId: string) => `/devices/${deviceId}/commands`,
+    owner: (deviceId: string) => `/devices/${deviceId}/owner`,
   },
   invitations: {
     list: "/invitations",
