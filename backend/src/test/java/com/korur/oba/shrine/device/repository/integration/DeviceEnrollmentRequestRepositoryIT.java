@@ -15,12 +15,17 @@ import org.junit.jupiter.api.Test;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.device.entity.Device;
+import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.entity.DeviceEnrollmentRequest;
+import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRequestRepository;
+import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.support.ObaIntegrationTest;
 
@@ -51,6 +56,12 @@ class DeviceEnrollmentRequestRepositoryIT extends ObaIntegrationTest {
 
     @Autowired
     private DeviceEnrollmentRequestRepository deviceEnrollmentRequestRepository;
+
+    @Autowired
+    private DeviceRepository deviceRepository;
+
+    @Autowired
+    private DeviceEnrollmentRepository deviceEnrollmentRepository;
 
     @Autowired
     private TransactionTemplate transactionTemplate;
@@ -106,6 +117,33 @@ class DeviceEnrollmentRequestRepositoryIT extends ObaIntegrationTest {
                 .serialNumber("C02" + uniqueSuffix().toUpperCase())
                 .expiresAt(Instant.parse("2026-12-21T08:00:00Z"))
                 .build();
+    }
+
+    /**
+     * Purpose:
+     * Saves a device of the organization with the serial and a PENDING enrollment of it, for a renewal
+     * request to name.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param serialNumber the Mac's serial number
+     * @return the saved enrollment
+     */
+    private DeviceEnrollment saveEnrollment(String serialNumber) {
+        Device device = deviceRepository.saveAndFlush(Device.builder()
+                .organizationId(organization.getId())
+                .serialNumber(serialNumber)
+                .build());
+        return deviceEnrollmentRepository.saveAndFlush(DeviceEnrollment.builder()
+                .organizationId(organization.getId())
+                .deviceId(device.getId())
+                .identityCertificateSha256(aClientIdentifierHash())
+                .identityCertificateNotAfter(Instant.parse("2027-12-20T00:00:00Z"))
+                .attestedSerialNumber(serialNumber)
+                .attestedUdid(UUID.randomUUID().toString().toUpperCase())
+                .build());
     }
 
     /**
@@ -310,6 +348,63 @@ class DeviceEnrollmentRequestRepositoryIT extends ObaIntegrationTest {
             assertEquals(earlier, deviceEnrollmentRequestRepository.findById(used.getId()).orElseThrow().getUsedAt());
             assertNull(deviceEnrollmentRequestRepository.findById(otherSerial.getId()).orElseThrow().getUsedAt());
             assertNull(deviceEnrollmentRequestRepository.findById(otherTenant.getId()).orElseThrow().getUsedAt());
+        }
+    }
+
+    /**
+     * Purpose:
+     * Listing the live first-enrollment requests of a serial, which a repeated enroll hands out again.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("Listing the live enroll requests of a serial")
+    class FindLiveEnrollRequests {
+
+        @Test
+        @DisplayName("Only unused, unexpired, non-renewal requests of that serial in that organization are listed")
+        void listsOnlyLiveEnrollRequests() {
+            // Arrange
+            // Two live requests of one serial, latest expiry second.
+            Instant now = Instant.parse("2026-12-20T09:00:00Z");
+            DeviceEnrollmentRequest earlier = aRequest(organization, aClientIdentifierHash());
+            String serial = earlier.getSerialNumber();
+            earlier.setExpiresAt(Instant.parse("2026-12-20T12:00:00Z"));
+            deviceEnrollmentRequestRepository.saveAndFlush(earlier);
+            DeviceEnrollmentRequest later = aRequest(organization, aClientIdentifierHash());
+            later.setSerialNumber(serial);
+            later.setExpiresAt(Instant.parse("2026-12-21T08:00:00Z"));
+            deviceEnrollmentRequestRepository.saveAndFlush(later);
+            // A used one, an expired one, one of another serial and one of another organization.
+            DeviceEnrollmentRequest used = aRequest(organization, aClientIdentifierHash());
+            used.setSerialNumber(serial);
+            used.setUsedAt(Instant.parse("2026-12-20T08:00:00Z"));
+            deviceEnrollmentRequestRepository.saveAndFlush(used);
+            DeviceEnrollmentRequest expired = aRequest(organization, aClientIdentifierHash());
+            expired.setSerialNumber(serial);
+            expired.setExpiresAt(now);
+            deviceEnrollmentRequestRepository.saveAndFlush(expired);
+            deviceEnrollmentRequestRepository.saveAndFlush(aRequest(organization, aClientIdentifierHash()));
+            DeviceEnrollmentRequest otherTenant = aRequest(otherOrganization, aClientIdentifierHash());
+            otherTenant.setSerialNumber(serial);
+            deviceEnrollmentRequestRepository.saveAndFlush(otherTenant);
+            // A live renewal request of the serial, which only the renewal profile hands out.
+            DeviceEnrollmentRequest renewal = aRequest(organization, aClientIdentifierHash());
+            renewal.setSerialNumber(serial);
+            renewal.setRenewsEnrollmentId(saveEnrollment(serial).getId());
+            deviceEnrollmentRequestRepository.saveAndFlush(renewal);
+
+            // Act
+            List<DeviceEnrollmentRequest> live =
+                    deviceEnrollmentRequestRepository.findLiveEnrollRequests(organization.getId(), serial, now);
+
+            // Assert: the two live requests, latest expiry first.
+            assertEquals(2, live.size());
+            assertEquals(later.getId(), live.get(0).getId());
+            assertEquals(earlier.getId(), live.get(1).getId());
         }
     }
 }

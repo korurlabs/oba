@@ -12,6 +12,7 @@ import org.springframework.stereotype.Repository;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -113,4 +114,29 @@ public interface DeviceEnrollmentRequestRepository
             + "WHERE r.organizationId = :organizationId AND r.serialNumber = :serialNumber AND r.usedAt IS NULL")
     int markUsedBySerial(@Param("organizationId") UUID organizationId, @Param("serialNumber") String serialNumber,
                          @Param("usedAt") Instant usedAt);
+
+    /**
+     * Purpose:
+     * Lists the live first-enrollment requests of a Mac's serial in the organization, latest expiry first.
+     *
+     * Bigger picture:
+     * A Mac that enrolls again while a request is live gets that request's ClientIdentifier back, so a
+     * replayed enroll never cancels an enrollment in progress. Renewal requests are left out: they are
+     * handed to the Mac only inside the renewal profile, never through enroll.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization
+     * @param serialNumber   the Mac's serial number
+     * @param now            the current time; a request expiring at or before it is not live
+     * @return the unused, unexpired requests without a renewed enrollment, latest expiry first
+     */
+    @Query("SELECT r FROM DeviceEnrollmentRequest r WHERE r.organizationId = :organizationId "
+            + "AND r.serialNumber = :serialNumber AND r.renewsEnrollmentId IS NULL AND r.usedAt IS NULL "
+            + "AND r.expiresAt > :now ORDER BY r.expiresAt DESC, r.id ASC")
+    List<DeviceEnrollmentRequest> findLiveEnrollRequests(@Param("organizationId") UUID organizationId,
+                                                         @Param("serialNumber") String serialNumber,
+                                                         @Param("now") Instant now);
 }
