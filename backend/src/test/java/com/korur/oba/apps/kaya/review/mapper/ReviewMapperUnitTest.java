@@ -10,9 +10,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyCollection;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -200,7 +197,6 @@ class ReviewMapperUnitTest {
             // Assert: the id and the name both stay, and the lookup that drops people who left is not used.
             assertThat(reviewResponse.reviewerId()).isEqualTo(review.getReviewerId());
             assertThat(reviewResponse.reviewerName()).isEqualTo("Grace Hopper");
-            verify(kayaUserQueryService, never()).getDisplayNames(any(), anyCollection());
         }
     }
 
@@ -473,7 +469,6 @@ class ReviewMapperUnitTest {
             // Assert: the approver id and name are both set, and the lookup that drops people who left is not used.
             assertThat(approved.approvedBy()).isEqualTo(review.getReviewerId());
             assertThat(approved.approvedByName()).isEqualTo("Grace Hopper");
-            verify(kayaUserQueryService, never()).getDisplayNames(any(), anyCollection());
         }
     }
 

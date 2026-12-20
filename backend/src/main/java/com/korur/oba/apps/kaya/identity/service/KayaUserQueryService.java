@@ -90,16 +90,6 @@ public interface KayaUserQueryService {
     void lockUserForKeyShare(UUID userId);
 
     /**
-     * Resolves the display names of users, for lists of another domain that show who a row of the
-     * organization belongs to.
-     *
-     * @param organizationId the organization of the rows
-     * @param userIds        the users; may be empty
-     * @return the display name per user id; an unknown id has no entry
-     */
-    Map<UUID, String> getDisplayNames(UUID organizationId, Collection<UUID> userIds);
-
-    /**
      * Purpose:
      * Resolves the display names of the people and agents of the organization, deleted users included,
      * for history that keeps naming the person who made a row after that person left.
@@ -109,8 +99,7 @@ public interface KayaUserQueryService {
      * left still proposed that version or gave that review, so the name stays readable there. The lookup
      * is limited to the members of the organization, removed members included, and to its agents, so an
      * id of a user who never belonged to the organization has no entry and another organization's people
-     * are never named. {@link #getDisplayNames} keeps leaving deleted users out for its other callers and
-     * does not filter on the organization. Both read the users through
+     * are never named. The users are read through
      * {@link com.korur.oba.shrine.identity.service.UserQueryService} in one query.
      *
      * @docType STANDARD

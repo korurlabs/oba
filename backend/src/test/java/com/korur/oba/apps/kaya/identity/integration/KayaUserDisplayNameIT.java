@@ -69,13 +69,11 @@ class KayaUserDisplayNameIT extends ObaIntegrationTest {
 
             // Act
             Map<UUID, String> historyNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organization.getId(), ids);
-            Map<UUID, String> liveNames = kayaUserQueryService.getDisplayNames(organization.getId(), ids);
 
             // Assert
-            // History names both people, the live one by the sign-in email; the live lookup only the live one.
+            // History names both people, the live one by the sign-in email; the unknown id has no entry.
             assertEquals(Map.of(leftPerson.getId(), "Ada Lovelace", livePerson.getId(), livePerson.getEmail()),
                     historyNames);
-            assertEquals(Map.of(livePerson.getId(), livePerson.getEmail()), liveNames);
         }
 
         @Test

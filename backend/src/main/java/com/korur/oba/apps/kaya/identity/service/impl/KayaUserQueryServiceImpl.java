@@ -87,15 +87,6 @@ public class KayaUserQueryServiceImpl implements KayaUserQueryService {
     }
 
     @Override
-    public Map<UUID, String> getDisplayNames(UUID organizationId, Collection<UUID> userIds) {
-        if (userIds.isEmpty()) {
-            return Map.of();
-        }
-        return userQueryService.getUserEntitiesByIds(new ArrayList<>(userIds)).stream()
-                .collect(Collectors.toMap(User::getId, UserDisplayNameHelper::displayNameOf));
-    }
-
-    @Override
     public Map<UUID, String> getDisplayNamesIncludingDeleted(UUID organizationId, Collection<UUID> userIds) {
         // Only the organization's members, removed ones included, and its agents are read, past the soft
         // delete, so a person who left is still found and another organization's people are not.
