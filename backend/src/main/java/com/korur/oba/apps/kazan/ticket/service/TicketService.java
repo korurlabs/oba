@@ -39,8 +39,9 @@ public interface TicketService {
     TicketDetailResponse createTicket(User user, UUID organizationId, UUID boardId, TicketCreateRequest request);
 
     /**
-     * Updates ticket metadata. An agent may not set DONE or change the title or description; the same
-     * title and description sent back unchanged pass.
+     * Replaces a ticket with the full ticket the request sends: a null optional field clears it and an empty list
+     * removes every entry. Links and people are checked only when they change, since every save sends the unchanged ones back. An agent may not
+     * set DONE or change the title or description; the same title and description sent back unchanged pass.
      *
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 when an agent
      *         sets DONE, changes the title or description, or assigns another agent

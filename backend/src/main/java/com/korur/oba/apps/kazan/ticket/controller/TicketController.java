@@ -192,7 +192,7 @@ public class TicketController {
     }
 
     /**
-     * Updates ticket metadata.
+     * Replaces a ticket with the full ticket the request sends.
      */
     @PutMapping("/{ticketId}")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -207,10 +207,10 @@ public class TicketController {
             @ApiResponse(responseCode = "404", description = "Board not found or of another organization, or "
                     + "the caller is not a member of it, or ticket not found (KAZ_NOT_001, KAZ_NOT_002, "
                     + "KAZ_NOT_004)"),
-            @ApiResponse(responseCode = "422", description = "The control is no control of this organization "
-                    + "(KAZ_VAL_090, errorValues.controlId), or the vulnerability is no live vulnerability of it "
-                    + "(KAZ_VAL_104, errorValues.vulnerabilityId), or the type changes into or out of DRILL or "
-                    + "INCIDENT (KAZ_VAL_115)"),
+            @ApiResponse(responseCode = "422", description = "A required field is missing (GEN_VAL_001), a changed "
+                    + "control is no control of this organization (KAZ_VAL_090, errorValues.controlId), a changed "
+                    + "vulnerability is no live vulnerability of it (KAZ_VAL_104, errorValues.vulnerabilityId), or "
+                    + "the type changes into or out of DRILL or INCIDENT (KAZ_VAL_115)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<TicketDetailResponse>> updateTicket(

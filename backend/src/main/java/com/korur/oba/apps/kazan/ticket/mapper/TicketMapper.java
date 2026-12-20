@@ -3,14 +3,12 @@ package com.korur.oba.apps.kazan.ticket.mapper;
 // 1. Framework-level
 
 // 2. Third-party
-import org.mapstruct.BeanMapping;
 import org.mapstruct.Context;
 import org.mapstruct.InjectionStrategy;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingTarget;
 import org.mapstruct.Named;
-import org.mapstruct.NullValuePropertyMappingStrategy;
 
 // 3. Java SDK
 import java.util.UUID;
@@ -246,11 +244,14 @@ public interface TicketMapper {
     void updateDrill(@MappingTarget TicketDrill drill, TicketDrillRequest request);
 
     /**
-     * Updates an existing ticket entity from an update request.
+     * Applies a full update to an existing ticket: every plain field is written as sent, so a null optional field
+     * (description, weight, due date, root cause analysis, lessons learned) is cleared and a null percentage
+     * resets it to 0.
      * <p>
-     * Relational fields (sprint, backlog, project, milestone) referenced by ID in the request
-     * are ignored here and must be resolved manually in the service layer. The root cause analysis and lessons
-     * learned update the incident details and leave the incident key as it is.
+     * Relational fields (sprint, backlog, project, milestone, parent, links) referenced by ID in the request are
+     * resolved in the service layer, which also applies the status, since a status change carries its own rules.
+     * The version is checked against the stored one and bumped by Hibernate, never copied. The root cause analysis
+     * and lessons learned update the incident details and leave the incident key as it is.
      */
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "key", ignore = true)
@@ -280,7 +281,8 @@ public interface TicketMapper {
     @Mapping(target = "controlId", ignore = true)
     @Mapping(target = "vulnerabilityId", ignore = true)
     @Mapping(target = "status", ignore = true)
-    @BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
+    @Mapping(target = "version", ignore = true)
+    @Mapping(source = "percentage", target = "percentage", defaultValue = "0")
     void updateEntity(@MappingTarget Ticket ticket, TicketUpdateRequest request);
 
     /**
