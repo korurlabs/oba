@@ -208,9 +208,12 @@ public interface AgentPullRequestRepository extends JpaRepository<AgentPullReque
      * for once. A verdict the reviewer agent posted on the head meanwhile also keeps the claim from passing,
      * so a head that got its review is never asked for again.
      *
+     * A row the sweep read without any ask is claimed with {@link #claimFirstReviewAsk}, because PostgreSQL
+     * cannot type a null bound to this query's moment.
+     *
      * @param id      the row
      * @param headSha the head the sweep read and asks a review of
-     * @param firedAt the moment of the last ask the sweep read, null when it read none
+     * @param firedAt the moment of the last ask the sweep read
      * @param now     the moment of the ask
      * @return 1 when the ask is claimed, 0 when the row changed meanwhile or the head has a verdict
      */
@@ -221,13 +224,36 @@ public interface AgentPullRequestRepository extends JpaRepository<AgentPullReque
                 p.reviewFiredHeadSha = :headSha, p.reviewFiredAt = :now, p.updatedAt = :now
             WHERE p.id = :id
               AND p.headSha = :headSha
-              AND (p.reviewFiredAt = :firedAt OR (:firedAt IS NULL AND p.reviewFiredAt IS NULL))
+              AND p.reviewFiredAt = :firedAt
               AND (p.reviewedHeadSha IS NULL OR p.reviewedHeadSha <> :headSha)
             """)
     int claimReviewAsk(@Param("id") UUID id,
                        @Param("headSha") String headSha,
                        @Param("firedAt") Instant firedAt,
                        @Param("now") Instant now);
+
+    /**
+     * Claims the sweep's first ask for the reviewer agent's review of a row nobody asked a review for yet, as
+     * {@link #claimReviewAsk} claims a later one: an ask a delivery or another instance's sweep made meanwhile,
+     * a head that moved, or a verdict on the head keeps the claim from passing.
+     *
+     * @param id      the row
+     * @param headSha the head the sweep read and asks a review of
+     * @param now     the moment of the ask
+     * @return 1 when the ask is claimed, 0 when the row changed meanwhile or the head has a verdict
+     */
+    @Modifying
+    @Query("""
+            UPDATE AgentPullRequest p
+            SET p.reviewFireCount = 1, p.reviewFiredHeadSha = :headSha, p.reviewFiredAt = :now, p.updatedAt = :now
+            WHERE p.id = :id
+              AND p.headSha = :headSha
+              AND p.reviewFiredAt IS NULL
+              AND (p.reviewedHeadSha IS NULL OR p.reviewedHeadSha <> :headSha)
+            """)
+    int claimFirstReviewAsk(@Param("id") UUID id,
+                            @Param("headSha") String headSha,
+                            @Param("now") Instant now);
 
     /**
      * Records the head the reviewer agent posted its verdict on, on the row of the pull request, matched as

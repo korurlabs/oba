@@ -283,6 +283,22 @@ public class AgentReviewServiceImpl implements AgentReviewService {
     }
 
     /**
+     * Claims the ask on the row as the sweep read it: a row never asked about by its first-ask claim, any other
+     * by the moment of its last ask.
+     *
+     * @return 1 when the ask is claimed, 0 when the row changed meanwhile or the head has a verdict
+     */
+    private int claimTheAsk(AgentPullRequest agentPullRequest, Instant now) {
+        // A row never asked about has no moment to compare, and PostgreSQL cannot type a null bound to one.
+        if (agentPullRequest.getReviewFiredAt() == null) {
+            return agentPullRequestRepository.claimFirstReviewAsk(agentPullRequest.getId(),
+                    agentPullRequest.getHeadSha(), now);
+        }
+        return agentPullRequestRepository.claimReviewAsk(agentPullRequest.getId(), agentPullRequest.getHeadSha(),
+                agentPullRequest.getReviewFiredAt(), now);
+    }
+
+    /**
      * Claims the ask for the row's head and fires the reviewer's routine with the text a delivery's ask carries.
      * The claim names the ask the sweep read and commits before the fire, so a delivery or another instance's sweep
      * that asked meanwhile is not repeated, and a fire that fails is asked again only after the wait. The last ask
@@ -297,8 +313,7 @@ public class AgentReviewServiceImpl implements AgentReviewService {
             return false;
         }
         Boolean claimed = transactionTemplate.execute((TransactionStatus status) ->
-                agentPullRequestRepository.claimReviewAsk(agentPullRequest.getId(), agentPullRequest.getHeadSha(),
-                        agentPullRequest.getReviewFiredAt(), now) == 1);
+                claimTheAsk(agentPullRequest, now) == 1);
         // A delivery or another instance's sweep asked first, or the head moved, so this sweep does not ask.
         if (!Boolean.TRUE.equals(claimed)) {
             loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.REVIEW_ASK_CLAIM_LOST,

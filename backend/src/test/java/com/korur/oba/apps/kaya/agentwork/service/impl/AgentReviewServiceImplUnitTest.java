@@ -562,6 +562,33 @@ class AgentReviewServiceImplUnitTest {
                     "PR_REVIEW", "repository", LISTED_REPOSITORY, "number", NUMBER, "headSha", HEAD_SHA));
         }
 
+        /** A head nobody asked about has no last ask to compare, so it is claimed by its first-ask claim. */
+        @Test
+        @DisplayName("A head never asked about is claimed by the first-ask claim and the reviewer fired once")
+        void neverAsked_claimsTheFirstAskAndFiresTheReviewer() {
+            // Arrange: the head was never asked about, it is due and wanted, the claim succeeds and the routine starts.
+            AgentPullRequest neverAsked = AgentPullRequest.builder().id(UUID.randomUUID())
+                    .organizationId(organizationId).repositoryFullName(LISTED_REPOSITORY).number(NUMBER)
+                    .headSha(HEAD_SHA).reviewFireCount(0).build();
+            when(agentReviewValidator.isReviewAskDue(neverAsked, reviewerAgentUserId, NOW)).thenReturn(true);
+            when(agentReviewValidator.ensurePullRequestExists(LISTED_REPOSITORY, NUMBER)).thenReturn(pullRequest);
+            when(agentReviewValidator.isOpenPullRequestReviewWanted(neverAsked, pullRequest, reviewerAgentUserId))
+                    .thenReturn(true);
+            when(agentPullRequestRepository.claimFirstReviewAsk(neverAsked.getId(), HEAD_SHA, NOW)).thenReturn(1);
+            when(agentRoutineService.fire(eq(organizationId), eq(reviewerAgentUserId), anyString()))
+                    .thenReturn(Optional.of(new RoutineFireResult(RoutineFireStatus.FIRED, 200, null, null)));
+
+            // Act: the sweep asks for the pull request.
+            boolean asked = service.askForMissingReview(neverAsked);
+
+            // Assert: the first-ask claim came before the one fire, and the later-ask claim was not used.
+            assertThat(asked).isTrue();
+            InOrder order = inOrder(agentPullRequestRepository, agentRoutineService);
+            order.verify(agentPullRequestRepository).claimFirstReviewAsk(neverAsked.getId(), HEAD_SHA, NOW);
+            order.verify(agentRoutineService).fire(eq(organizationId), eq(reviewerAgentUserId), anyString());
+            verify(agentPullRequestRepository, never()).claimReviewAsk(any(), any(), any(), any());
+        }
+
         /** A delivery or another instance's sweep that asked first keeps its ask, so the head is asked for once. */
         @Test
         @DisplayName("A lost claim fires nothing")
