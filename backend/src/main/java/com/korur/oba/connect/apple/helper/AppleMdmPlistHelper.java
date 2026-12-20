@@ -223,6 +223,9 @@ public class AppleMdmPlistHelper {
      *         is unreadable, has a status Ulak does not handle, or an ErrorChain that is no array or too long
      */
     public DeviceConnectMessage readConnect(byte[] body) {
+        // Record what was asked, by size only: a result can carry secrets of the Mac.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.CONNECT_READING,
+                body.length);
         NSDictionary message = readMessage(body);
         // The status decides what the message carries.
         DeviceConnectStatus status = findConnectStatus(readString(message, KEY_STATUS, MAX_NAME_LENGTH));
@@ -232,6 +235,9 @@ public class AppleMdmPlistHelper {
         String errorChain = readErrorChain(message);
         // Only an Acknowledged carries a result to keep.
         String resultPlist = selectResult(status, body);
+        // Record the outcome by status and CommandUUID only.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.CONNECT_READ, status,
+                commandUuid);
         return new DeviceConnectMessage(status, commandUuid, resultPlist, errorChain);
     }
 

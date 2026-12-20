@@ -259,6 +259,10 @@ class AppleMdmPlistHelperUnitTest {
         NSDictionary message = new NSDictionary();
         message.put("Status", status);
         message.put("UDID", "udid-of-the-test-mac");
+        // Keys and values come in pairs; an odd count is a mistake in the test, named here instead of as an index error.
+        if (keysAndValues.length % 2 != 0) {
+            throw new IllegalArgumentException("Keys and values must come in pairs, got " + keysAndValues.length);
+        }
         for (int index = 0; index < keysAndValues.length; index += 2) {
             message.put((String) keysAndValues[index], keysAndValues[index + 1]);
         }
