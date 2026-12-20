@@ -101,6 +101,57 @@ class UserQueryServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("Finding the user with an id")
+    class GetUserEntityById {
+
+        @Test
+        @DisplayName("A live user is found")
+        void liveUser_isFound() {
+            // Arrange: a user who is still on the platform.
+            User livePerson = user();
+            when(userRepository.findById(livePerson.getId())).thenReturn(Optional.of(livePerson));
+
+            // Act
+            User foundPerson = userQueryService.getUserEntityById(livePerson.getId());
+
+            // Assert
+            assertThat(foundPerson).isSameAs(livePerson);
+        }
+
+        @Test
+        @DisplayName("A deleted user that an earlier lookup left in the transaction is not found, as an unknown id is not")
+        void deletedUserFromAnEarlierLookup_isNotFound() {
+            // Arrange: a lookup of people including those who left put a deleted user in the transaction, and
+            // findById hands that copy back.
+            User deletedPerson = user();
+            deletedPerson.setDeleted(true);
+            when(userRepository.findById(deletedPerson.getId())).thenReturn(Optional.of(deletedPerson));
+
+            // Act
+            NotFoundException exception = assertThrows(NotFoundException.class,
+                    () -> userQueryService.getUserEntityById(deletedPerson.getId()));
+
+            // Assert: the same error an unknown id gets.
+            assertEquals(ExceptionDomainIdentityError.NOT_USER_FOUND.getCode(), exception.getErrorCode());
+        }
+
+        @Test
+        @DisplayName("An unknown id is not found")
+        void unknownId_isNotFound() {
+            // Arrange: no user has the id.
+            UUID unknownId = UUID.randomUUID();
+            when(userRepository.findById(unknownId)).thenReturn(Optional.empty());
+
+            // Act
+            NotFoundException exception = assertThrows(NotFoundException.class,
+                    () -> userQueryService.getUserEntityById(unknownId));
+
+            // Assert
+            assertEquals(ExceptionDomainIdentityError.NOT_USER_FOUND.getCode(), exception.getErrorCode());
+        }
+    }
+
+    @Nested
     class FindUserByKeycloakId {
 
         @Test
