@@ -1,6 +1,8 @@
 package com.korur.oba.connect.nvd.constant;
 
 // 3. Java SDK
+import java.time.Duration;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Set;
@@ -15,6 +17,32 @@ public final class NvdConstant {
     private NvdConstant() {
         throw new UnsupportedOperationException("Constant class should not be instantiated");
     }
+
+    // ── Source ──────────────────────────────────────────────────────────────
+    public static final String CVES_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0";
+    public static final String API_KEY_HEADER = "apiKey";
+    // Matches every CVE whose configurations name the CPE, whatever the version.
+    public static final String CPE_MATCH_PARAMETER = "virtualMatchString";
+    public static final String MODIFIED_FROM_PARAMETER = "lastModStartDate";
+    public static final String MODIFIED_TO_PARAMETER = "lastModEndDate";
+    public static final String PAGE_SIZE_PARAMETER = "resultsPerPage";
+    public static final String START_INDEX_PARAMETER = "startIndex";
+    // NVD reads a time without an offset as UTC; leaving the offset out keeps "+" out of the query.
+    public static final DateTimeFormatter QUERY_TIME =
+            DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSS").withZone(ZoneOffset.UTC);
+
+    // ── Limits ──────────────────────────────────────────────────────────────
+    public static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
+    // NVD can take tens of seconds to answer a full page.
+    public static final Duration READ_TIMEOUT = Duration.ofSeconds(60);
+    // A page of 500 CVEs is about 1.3 MB; a larger answer is refused.
+    public static final int MAX_ANSWER_BYTES = 16 * 1024 * 1024;
+    public static final int RESULTS_PER_PAGE = 500;
+    // Chrome, the busiest application, has about 3000 changes in two months; far more is not NVD.
+    public static final int MAX_RESULTS_PER_WINDOW = 50_000;
+    // NVD allows 5 requests in a rolling 30 seconds without an API key and 50 with one.
+    public static final Duration REQUEST_INTERVAL_WITHOUT_KEY = Duration.ofMillis(6500);
+    public static final Duration REQUEST_INTERVAL_WITH_KEY = Duration.ofMillis(700);
 
     // ── Formats ─────────────────────────────────────────────────────────────
     // An application's CPE 2.3 name starts with this, then vendor, product and version.
