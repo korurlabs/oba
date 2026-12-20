@@ -6,6 +6,7 @@ import org.springframework.data.domain.Page;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -46,6 +47,27 @@ public interface UserQueryService {
      * @return the list of User entities
      */
     java.util.List<User> getUserEntitiesByIds(java.util.List<UUID> userIds);
+
+    /**
+     * Purpose:
+     * Retrieves users by id whether or not they are deleted, for a domain that shows who made its
+     * rows: a person who left keeps the name they had there.
+     *
+     * Bigger picture:
+     * {@link #getUserEntitiesByIds} leaves deleted users out, which suits a lookup of who may act now.
+     * This one serves names on history, such as the people behind Kaya's versions and reviews, where
+     * the person who made a change stays its author after leaving. It reads past the soft delete
+     * filter through
+     * {@link com.korur.oba.shrine.identity.repository.UserRepository#findAllByIdIncludingDeleted}.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param userIds the user ids; may be empty
+     * @return the users found, deleted ones included; an unknown id has no user
+     */
+    List<User> getUserEntitiesByIdsIncludingDeleted(Collection<UUID> userIds);
 
     /**
      * Finds a user by email (case-insensitive).

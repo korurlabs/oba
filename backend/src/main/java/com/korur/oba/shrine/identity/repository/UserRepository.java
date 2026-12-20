@@ -13,6 +13,7 @@ import org.springframework.stereotype.Repository;
 import jakarta.persistence.LockModeType;
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -90,6 +91,32 @@ public interface UserRepository extends SoftDeleteRepository<User, UUID>, JpaSpe
             )
             """, nativeQuery = true)
     boolean existsDeletedByKeycloakId(@Param("keycloakId") String keycloakId);
+
+    /**
+     * Purpose:
+     * Finds users by id whether or not they are deleted, so a deleted person keeps the name they had
+     * on the rows they made.
+     *
+     * Bigger picture:
+     * The @SoftDelete filter hides a deleted user from every derived query, findAllById included,
+     * which is why this lookup reads the table natively, as
+     * {@link com.korur.oba.shrine.organization.repository.OrganizationMemberRepository#findByOrgIdAndUserIdIncludingDeleted}
+     * does for a membership. Its only caller,
+     * {@link com.korur.oba.shrine.identity.service.UserQueryService#getUserEntitiesByIdsIncludingDeleted},
+     * skips it for an empty list.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param ids the user ids, not empty
+     * @return the users found, deleted ones included, in no particular order
+     */
+    @Query(value = """
+            SELECT * FROM shrine.users
+            WHERE id IN (:ids)
+            """, nativeQuery = true)
+    List<User> findAllByIdIncludingDeleted(@Param("ids") Collection<UUID> ids);
 
     /**
      * Updates a user's status directly without loading the entity.

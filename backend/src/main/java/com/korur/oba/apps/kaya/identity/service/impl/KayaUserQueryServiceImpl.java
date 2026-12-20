@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -90,6 +91,16 @@ public class KayaUserQueryServiceImpl implements KayaUserQueryService {
         }
         return userQueryService.getUserEntitiesByIds(new ArrayList<>(userIds)).stream()
                 .collect(Collectors.toMap(User::getId, UserDisplayNameHelper::displayNameOf));
+    }
+
+    @Override
+    public Map<UUID, String> getDisplayNamesIncludingDeleted(UUID organizationId, Collection<UUID> userIds) {
+        Map<UUID, String> displayNames = new HashMap<>();
+        // Every user found keeps a name, a deleted one too; an unknown id has no user and no entry.
+        for (User user : userQueryService.getUserEntitiesByIdsIncludingDeleted(userIds)) {
+            displayNames.put(user.getId(), UserDisplayNameHelper.displayNameOf(user));
+        }
+        return displayNames;
     }
 
     @Override

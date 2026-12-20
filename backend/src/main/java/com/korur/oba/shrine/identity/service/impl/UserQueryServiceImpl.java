@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -65,6 +66,15 @@ public class UserQueryServiceImpl implements UserQueryService {
     @Override
     public List<User> getUserEntitiesByIds(List<UUID> userIds) {
         return userRepository.findAllById(userIds);
+    }
+
+    @Override
+    public List<User> getUserEntitiesByIdsIncludingDeleted(Collection<UUID> userIds) {
+        // No ids means no query: an empty IN list is not valid SQL.
+        if (userIds.isEmpty()) {
+            return List.of();
+        }
+        return userRepository.findAllByIdIncludingDeleted(userIds);
     }
 
     @Override

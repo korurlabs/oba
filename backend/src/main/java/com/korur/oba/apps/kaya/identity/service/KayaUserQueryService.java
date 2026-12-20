@@ -98,6 +98,27 @@ public interface KayaUserQueryService {
     Map<UUID, String> getDisplayNames(UUID organizationId, Collection<UUID> userIds);
 
     /**
+     * Purpose:
+     * Resolves the display names of users as {@link #getDisplayNames} does, deleted users included,
+     * for history that keeps naming the person who made a row after that person left.
+     *
+     * Bigger picture:
+     * The versions, reviews, releases and packs pages name the people behind each change. A person who
+     * left still proposed that version or gave that review, so the name stays readable there.
+     * {@link #getDisplayNames} keeps leaving deleted users out for its other callers. Both read the
+     * users through {@link com.korur.oba.shrine.identity.service.UserQueryService} in one query.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization of the rows
+     * @param userIds        the users; may be empty
+     * @return the display name per user id, deleted users included; an unknown id has no entry
+     */
+    Map<UUID, String> getDisplayNamesIncludingDeleted(UUID organizationId, Collection<UUID> userIds);
+
+    /**
      * Resolves the users among the ids that are people, of kind HUMAN, in one query. An agent, and an
      * id with no live user, has no entry, so a caller that serves only people's text leaves both out
      * rather than serving text it cannot tell is a person's.

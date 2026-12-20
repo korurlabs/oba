@@ -1,6 +1,7 @@
 package com.korur.oba.shrine.identity.service.impl;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -157,6 +158,44 @@ class UserQueryServiceImplUnitTest {
                     () -> userQueryService.lockUserForKeyShare(userId));
 
             assertEquals(ExceptionDomainIdentityError.NOT_USER_FOUND.getCode(), exception.getErrorCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("Finding people by id for history, including people who left")
+    class GetUserEntitiesByIdsIncludingDeleted {
+
+        @Test
+        @DisplayName("A deleted and a live person are both found in one lookup that includes deleted rows")
+        void deletedAndLivePeople_areBothFound() {
+            // Arrange: one person left the platform, the other is still there.
+            User deletedPerson = user();
+            deletedPerson.setDeleted(true);
+            User livePerson = user();
+            List<UUID> ids = List.of(deletedPerson.getId(), livePerson.getId());
+            when(userRepository.findAllByIdIncludingDeleted(ids)).thenReturn(List.of(deletedPerson, livePerson));
+
+            // Act
+            List<User> people = userQueryService.getUserEntitiesByIdsIncludingDeleted(ids);
+
+            // Assert: both come back, and the lookup that hides deleted rows is never used.
+            assertThat(people).containsExactly(deletedPerson, livePerson);
+            verify(userRepository).findAllByIdIncludingDeleted(ids);
+            verifyNoMoreInteractions(userRepository);
+        }
+
+        @Test
+        @DisplayName("No ids find nobody without a query")
+        void noIds_findNobodyWithoutAQuery() {
+            // Arrange: nothing to look up.
+            List<UUID> ids = List.of();
+
+            // Act
+            List<User> people = userQueryService.getUserEntitiesByIdsIncludingDeleted(ids);
+
+            // Assert
+            assertThat(people).isEmpty();
+            verifyNoInteractions(userRepository);
         }
     }
 }
