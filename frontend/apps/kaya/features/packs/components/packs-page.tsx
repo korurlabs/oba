@@ -80,7 +80,10 @@ function PackDetail({
           )}
           <InfoTip label={t("parentHelpLabel")}>{t("parentHelp")}</InfoTip>
         </div>
-        <PackInForce currentVersionId={pack.currentVersionId ?? null} />
+        <PackInForce
+          currentVersionId={pack.currentVersionId ?? null}
+          listed={ownerById(owners, pack.id)}
+        />
       </div>
       <PackRepositories pack={pack} repositories={repositories} />
       <PackVersions key={pack.id} packId={pack.id} />

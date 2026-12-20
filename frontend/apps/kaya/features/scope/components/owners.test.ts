@@ -77,6 +77,9 @@ describe("ownersOf", () => {
         required: true,
         mountPaths: [],
         repositoryIds: ["r-1", "r-2"],
+        lastChangedAt: null,
+        lastChangedBy: null,
+        lastChangedByName: null,
       },
       {
         id: "k-web",
@@ -86,8 +89,31 @@ describe("ownersOf", () => {
         required: false,
         mountPaths: ["apps/web"],
         repositoryIds: ["r-1"],
+        lastChangedAt: null,
+        lastChangedBy: null,
+        lastChangedByName: null,
       },
     ]);
+  });
+
+  /** The pack list says when the current version was approved and who proposed it. */
+  test("an owner keeps the pack's last change", () => {
+    const [owner] = ownersOf(
+      [
+        pack({
+          id: "k-web",
+          name: "web",
+          currentVersionId: "v-4",
+          lastChangedAt: "2026-12-18T14:02:00Z",
+          lastChangedBy: "u-ada",
+          lastChangedByName: "Ada Lovelace",
+        }),
+      ],
+      []
+    );
+    expect(owner?.lastChangedAt).toBe("2026-12-18T14:02:00Z");
+    expect(owner?.lastChangedBy).toBe("u-ada");
+    expect(owner?.lastChangedByName).toBe("Ada Lovelace");
   });
 
   test("a pack no repository uses has no repositories, and no packs give no owners", () => {

@@ -22,6 +22,9 @@ export function ownersOf(
         list.packs.some((entry: RepositoryPackEntryResponse) => entry.id === pack.id)
       )
       .map((list: RepositoryPackResponse) => list.repositoryId),
+    lastChangedAt: pack.lastChangedAt ?? null,
+    lastChangedBy: pack.lastChangedBy ?? null,
+    lastChangedByName: pack.lastChangedByName ?? null,
   }));
 }
 

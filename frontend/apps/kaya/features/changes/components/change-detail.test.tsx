@@ -48,6 +48,7 @@ const IN_REVIEW: ChangeDetailResponse = {
   violations: [],
   canApprove: true,
   canReview: true,
+  repositoryCount: 4,
 };
 
 const answer = (data: unknown) => ({
@@ -277,6 +278,59 @@ describe("ChangeDetail", () => {
     expect(html).toContain('href="/runs?agentUserId=user-bot">build-agent</a>');
     expect(html).not.toContain("Needs an admin or owner");
     expect(html).not.toContain("A former member");
+  });
+
+  /** The names the API sent show for people the member list does not hold, linked by their ids. */
+  test("names the proposer, reviewers and approver as the API sent them", () => {
+    const html = render("MEMBER", {
+      ...IN_REVIEW,
+      version: {
+        ...IN_REVIEW.version,
+        status: "APPROVED",
+        proposedBy: "user-grace",
+        proposedByName: "Grace Hopper",
+        approvedBy: "user-carol",
+        approvedByName: "Carol",
+        decidedAt: "2026-10-25T09:00:00Z",
+      },
+      reviews: [
+        {
+          id: "r-3",
+          versionId: "v-7",
+          reviewerId: "user-carol",
+          decision: "APPROVE",
+          comment: null,
+          createdAt: "2026-10-25T09:00:00Z",
+          reviewerName: "Carol",
+        },
+      ],
+      violations: null,
+      canApprove: false,
+      canReview: false,
+    });
+    expect(html).toContain('href="/?userId=user-grace">Grace Hopper</a>');
+    expect(html).toContain('Approved by <a title="Sessions of Carol"');
+    expect(html).toContain('href="/?userId=user-carol">Carol</a>');
+    expect(html).not.toContain("A former member");
+  });
+
+  /** The version it is based on reads by number, and the change says how far it reaches. */
+  test("names the base version by number and the repositories it affects", () => {
+    const html = render("MEMBER", {
+      ...IN_REVIEW,
+      version: { ...IN_REVIEW.version, baseVersionNumber: 6 },
+    });
+    expect(html).toContain('href="/changes/v-6">Version 6</a>');
+    expect(html).not.toContain("The version before");
+    expect(html).toContain("Affects");
+    expect(html).toContain("4 repositories");
+  });
+
+  /** A server that sends no count leaves the field out, never "NaN repositories". */
+  test("a change without a count shows no Affects field", () => {
+    const html = render("MEMBER", { ...IN_REVIEW, repositoryCount: undefined });
+    expect(html).not.toContain("Affects");
+    expect(html).not.toContain("NaN");
   });
 
   test("a child pack's change names the pack, not a repository", () => {

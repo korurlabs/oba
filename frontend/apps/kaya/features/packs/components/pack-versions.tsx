@@ -16,7 +16,11 @@ import { useNow } from "@/lib/use-now";
 import { usePackVersions } from "../hooks/use-packs";
 import { versionRows, type VersionRow } from "./pack-data";
 
-/** A pack's versions, newest first and paged, each opening its change. */
+/**
+ * A pack's versions, newest first and paged, each opening its change, with
+ * who proposed and who approved it. The answer does not say whether a person
+ * is an agent, so each name links to their sessions.
+ */
 export function PackVersions({ packId }: { packId: string }) {
   const t = useTranslations("packs.versions");
   const tChanges = useTranslations("changes");
@@ -51,6 +55,7 @@ export function PackVersions({ packId }: { packId: string }) {
               <TableHead>{t("status")}</TableHead>
               <TableHead>{t("created")}</TableHead>
               <TableHead>{t("by")}</TableHead>
+              <TableHead>{t("approvedBy")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -68,7 +73,14 @@ export function PackVersions({ packId }: { packId: string }) {
                   <RelativeTime value={row.createdAt} now={now} />
                 </TableCell>
                 <TableCell className="whitespace-nowrap">
-                  <MemberLink userId={row.proposedBy} />
+                  <MemberLink userId={row.proposedBy} name={row.proposedByName} />
+                </TableCell>
+                <TableCell className="whitespace-nowrap">
+                  {row.approvedBy === null ? (
+                    <span className="text-muted-foreground">{t("noApprover")}</span>
+                  ) : (
+                    <MemberLink userId={row.approvedBy} name={row.approvedByName} />
+                  )}
                 </TableCell>
               </TableRow>
             ))}

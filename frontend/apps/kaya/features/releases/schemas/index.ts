@@ -20,6 +20,18 @@ export const releaseResponseSchema = z.object({
   keyId: z.string(),
   fileCount: z.number(),
   createdAt: z.string(),
+  /** The pack, number and proposer of the cause version; left out where a release is embedded in another answer. */
+  causePackId: z.string().nullish(),
+  /** Kept for a pack deleted since the release. */
+  causePackName: z.string().nullish(),
+  causeVersionNumber: z.number().nullish(),
+  /**
+   * Who proposed the cause version, not who made the release: a release made
+   * by a change to a repository's packs rests on an older version.
+   */
+  causeVersionProposedBy: z.string().nullish(),
+  /** Left out when the user no longer exists. */
+  causeVersionProposedByName: z.string().nullish(),
 });
 
 /** A delivered path of a release; `versionId` is the version of `ownerId` that holds its content. */

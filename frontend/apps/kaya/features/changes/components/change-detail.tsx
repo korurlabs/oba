@@ -71,7 +71,12 @@ function Reviews({
       {reviews.map((review: ReviewResponse) => (
         <li key={review.id} className="flex flex-col gap-1 rounded-md border p-3">
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <ChangePerson userId={review.reviewerId} people={people} className="font-medium" />
+            <ChangePerson
+              userId={review.reviewerId}
+              name={review.reviewerName}
+              people={people}
+              className="font-medium"
+            />
             <span>{t(`decision.${review.decision}`)}</span>
             <RelativeTime
               value={review.createdAt}
@@ -327,7 +332,11 @@ export function ChangeDetail({ versionId }: { versionId: string }) {
               </Meta>
               <Meta label={t("detail.source")}>{t(`source.${version.source}`)}</Meta>
               <Meta label={t("detail.proposedBy")}>
-                <ChangePerson userId={version.proposedBy} people={people} />
+                <ChangePerson
+                  userId={version.proposedBy}
+                  name={version.proposedByName}
+                  people={people}
+                />
               </Meta>
               <Meta label={t("detail.approvalBy")}>
                 <ApprovalText change={detail} people={people} />
@@ -338,8 +347,17 @@ export function ChangeDetail({ versionId }: { versionId: string }) {
                     href={`/changes/${encodeURIComponent(version.baseVersionId)}`}
                     className="hover:underline"
                   >
-                    {t("detail.previousVersion")}
+                    {version.baseVersionNumber != null
+                      ? t("detail.baseVersion", { number: version.baseVersionNumber })
+                      : t("detail.previousVersion")}
                   </Link>
+                </Meta>
+              )}
+              {detail.repositoryCount != null && (
+                <Meta label={t("detail.affects")}>
+                  <span title={t("repositoryCountHint")}>
+                    {t("detail.repositoryCount", { count: detail.repositoryCount })}
+                  </span>
                 </Meta>
               )}
               <Meta label={t("detail.created")}>

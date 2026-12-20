@@ -90,6 +90,9 @@ describe("version rows", () => {
         statusVariant: "muted",
         createdAt: "2026-10-23T10:00:00Z",
         proposedBy: "u-1",
+        proposedByName: null,
+        approvedBy: null,
+        approvedByName: null,
       },
       {
         id: "v-2",
@@ -98,8 +101,26 @@ describe("version rows", () => {
         statusVariant: "success",
         createdAt: "2026-10-22T10:00:00Z",
         proposedBy: "u-gone",
+        proposedByName: null,
+        approvedBy: null,
+        approvedByName: null,
       },
     ]);
+  });
+
+  /** versionRows carries the names the API sent, so the table names agents and members alike. */
+  test("carry the proposer's and the approver's names", () => {
+    const [row] = versionRows([
+      {
+        ...version("v-4", 4, "APPROVED", "u-bot"),
+        proposedByName: "build-agent",
+        approvedBy: "u-bob",
+        approvedByName: "Bob",
+      },
+    ]);
+    expect(row?.proposedByName).toBe("build-agent");
+    expect(row?.approvedBy).toBe("u-bob");
+    expect(row?.approvedByName).toBe("Bob");
   });
 
   /** Every status a row carries has its words in the changes messages. */

@@ -128,6 +128,16 @@ export const packResponseSchema = z.object({
   mountPaths: z.array(z.string()),
   createdAt: z.string(),
   updatedAt: z.string().nullish(),
+  /**
+   * When the current version was approved, or imported for a seed. Only the
+   * pack list fills the three last-change fields; they are left out for a
+   * pack without an approved version.
+   */
+  lastChangedAt: z.string().nullish(),
+  /** The current version's proposer. */
+  lastChangedBy: z.string().nullish(),
+  /** Left out when the user no longer exists. */
+  lastChangedByName: z.string().nullish(),
 });
 
 /** A pack of a repository's list, with where the repository uses it. */
@@ -221,4 +231,9 @@ export type Owner = {
   mountPaths: string[];
   /** The repositories whose pack list names it, at the root or mounted; required packs are named by every one. */
   repositoryIds: string[];
+  /** When the current version was approved; null for a pack without one. */
+  lastChangedAt?: string | null;
+  /** The current version's proposer, and their name when the user still exists. */
+  lastChangedBy?: string | null;
+  lastChangedByName?: string | null;
 };

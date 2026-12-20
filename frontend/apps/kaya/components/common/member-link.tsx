@@ -16,12 +16,26 @@ export function NamePlaceholder({ label }: { label: string }) {
 }
 
 /**
- * A member by name from the member list, linked to their sessions. While the
- * list loads a grey bar holds the place; when it could not be read the person
- * is an unknown user, since their absence then says nothing; only a list that
+ * A member by name, linked to their sessions. A name the API sent with the id
+ * shows as it is. Without one the member list names them: while it loads a
+ * grey bar holds the place; when it could not be read the person is an
+ * unknown user, since their absence then says nothing; only a list that
  * answered without them makes them a former member.
  */
-export function MemberLink({ userId, className }: { userId: string; className?: string }) {
+export function MemberLink({
+  userId,
+  name,
+  className,
+}: {
+  userId: string;
+  name?: string | null;
+  className?: string;
+}) {
+  if (name?.trim()) return <UserLink userId={userId} name={name} className={className} />;
+  return <ListedMemberLink userId={userId} className={className} />;
+}
+
+function ListedMemberLink({ userId, className }: { userId: string; className?: string }) {
   const t = useTranslations("memberName");
   const members = useMembers();
   if (members.data === undefined) {
