@@ -4,8 +4,11 @@ package com.korur.oba.connect.apple.helper;
 import org.springframework.stereotype.Component;
 
 // 2. Third-party
+import com.dd.plist.NSData;
 import com.dd.plist.NSDictionary;
+import com.dd.plist.NSNumber;
 import com.dd.plist.NSObject;
+import com.dd.plist.NSString;
 import com.dd.plist.PropertyListFormatException;
 import com.dd.plist.XMLPropertyListParser;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +28,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Deque;
+import java.util.HexFormat;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -39,6 +43,8 @@ import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorE
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
+import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
 
 /**
  * Purpose:
@@ -71,6 +77,28 @@ public class AppleMdmPlistHelper {
     private static final String FEATURE_EXTERNAL_PARAMETER_ENTITIES =
             "http://xml.org/sax/features/external-parameter-entities";
     private static final String FEATURE_LOAD_EXTERNAL_DTD = "http://apache.org/xml/features/nonvalidating/load-external-dtd";
+
+    // The longest value each column that stores a check-in value holds; a longer value is refused, never cut.
+    private static final int MAX_TOPIC_LENGTH = 255;
+    private static final int MAX_IDENTIFIER_LENGTH = 64;
+    private static final int MAX_MODEL_LENGTH = 100;
+    private static final int MAX_VERSION_LENGTH = 32;
+    private static final int MAX_NAME_LENGTH = 255;
+    // The push token column holds 255 hex characters; an APNs token is 32 bytes today.
+    private static final int MAX_PUSH_TOKEN_BYTES = 127;
+    private static final String KEY_MESSAGE_TYPE = "MessageType";
+    private static final String KEY_TOPIC = "Topic";
+    private static final String KEY_SERIAL_NUMBER = "SerialNumber";
+    private static final String KEY_UDID = "UDID";
+    private static final String KEY_MODEL = "Model";
+    private static final String KEY_OS_VERSION = "OSVersion";
+    private static final String KEY_BUILD_VERSION = "BuildVersion";
+    private static final String KEY_DEVICE_NAME = "DeviceName";
+    private static final String KEY_TOKEN = "Token";
+    private static final String KEY_PUSH_MAGIC = "PushMagic";
+    private static final String KEY_AWAITING_CONFIGURATION = "AwaitingConfiguration";
+    private static final String KEY_USER_ID = "UserID";
+    private static final String KEY_USER_SHORT_NAME = "UserShortName";
 
     private final AppleMdmRequestValidator appleMdmRequestValidator;
     private final LoggingService loggingService;
@@ -113,6 +141,123 @@ public class AppleMdmPlistHelper {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.MESSAGE_READ,
                 message.count());
         return message;
+    }
+
+    /**
+     * Purpose:
+     * Reads a Mac's check-in body as the message the device domain handles, or refuses it with 400.
+     *
+     * Bigger picture:
+     * Only the message types Ulak acts on are read; another type, a missing required key, a value of
+     * the wrong type or one longer than its column is refused before the device domain runs, so a
+     * message never fails half way through a transition.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param body the raw request body
+     * @return the check-in message
+     * @throws com.korur.oba.dojo.exception.internal.business.BadRequestException APL_API_017 when the body
+     *         is unreadable or not a check-in message Ulak handles
+     */
+    public DeviceCheckInMessage readCheckIn(byte[] body) {
+        NSDictionary message = readMessage(body);
+        // The type decides which keys must be present.
+        DeviceCheckInMessageType messageType = findMessageType(readString(message, KEY_MESSAGE_TYPE, MAX_NAME_LENGTH));
+        appleMdmRequestValidator.ensureMessageReadable(messageType != null,
+                AppleMdmRequestValidatorLogConstant.REASON_UNSUPPORTED_TYPE);
+        String topic = readString(message, KEY_TOPIC, MAX_TOPIC_LENGTH);
+        String serialNumber = readString(message, KEY_SERIAL_NUMBER, MAX_IDENTIFIER_LENGTH);
+        String udid = readString(message, KEY_UDID, MAX_IDENTIFIER_LENGTH);
+        String pushToken = readHexData(message, KEY_TOKEN, MAX_PUSH_TOKEN_BYTES);
+        String pushMagic = readString(message, KEY_PUSH_MAGIC, MAX_IDENTIFIER_LENGTH);
+        // Authenticate names the Mac; TokenUpdate carries what reaches it. Both name the push topic.
+        boolean authenticateComplete = topic != null && serialNumber != null && udid != null;
+        boolean tokenUpdateComplete = topic != null && pushToken != null && pushMagic != null;
+        boolean complete = (messageType != DeviceCheckInMessageType.AUTHENTICATE || authenticateComplete)
+                && (messageType != DeviceCheckInMessageType.TOKEN_UPDATE || tokenUpdateComplete);
+        appleMdmRequestValidator.ensureMessageReadable(complete,
+                AppleMdmRequestValidatorLogConstant.REASON_MISSING_KEY);
+        boolean userChannel = message.containsKey(KEY_USER_ID) || message.containsKey(KEY_USER_SHORT_NAME);
+        return new DeviceCheckInMessage(messageType, topic, serialNumber, udid,
+                readString(message, KEY_MODEL, MAX_MODEL_LENGTH),
+                readString(message, KEY_OS_VERSION, MAX_VERSION_LENGTH),
+                readString(message, KEY_BUILD_VERSION, MAX_VERSION_LENGTH),
+                readString(message, KEY_DEVICE_NAME, MAX_NAME_LENGTH), pushToken, pushMagic,
+                readBoolean(message, KEY_AWAITING_CONFIGURATION), userChannel);
+    }
+
+    /**
+     * Purpose:
+     * Finds the check-in type a MessageType value names.
+     *
+     * @param messageType the MessageType value, or null
+     * @return the type, or null when Ulak does not handle it
+     */
+    private static DeviceCheckInMessageType findMessageType(String messageType) {
+        for (DeviceCheckInMessageType candidate : DeviceCheckInMessageType.values()) {
+            if (candidate.getMessageType().equals(messageType)) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Purpose:
+     * Reads an optional string value, refusing one of another type or longer than its column.
+     *
+     * @param message   the message dictionary
+     * @param key       the key
+     * @param maxLength the longest value accepted
+     * @return the value, or null when the key is absent
+     */
+    private String readString(NSDictionary message, String key, int maxLength) {
+        NSObject value = message.objectForKey(key);
+        if (value == null) {
+            return null;
+        }
+        boolean readable = value instanceof NSString text && text.getContent().length() <= maxLength;
+        appleMdmRequestValidator.ensureMessageReadable(readable, AppleMdmRequestValidatorLogConstant.REASON_BAD_VALUE);
+        return ((NSString) value).getContent();
+    }
+
+    /**
+     * Purpose:
+     * Reads an optional data value as lowercase hex, refusing one of another type or too long.
+     *
+     * @param message  the message dictionary
+     * @param key      the key
+     * @param maxBytes the most bytes accepted
+     * @return the hex value, or null when the key is absent
+     */
+    private String readHexData(NSDictionary message, String key, int maxBytes) {
+        NSObject value = message.objectForKey(key);
+        if (value == null) {
+            return null;
+        }
+        boolean readable = value instanceof NSData data && data.length() > 0 && data.length() <= maxBytes;
+        appleMdmRequestValidator.ensureMessageReadable(readable, AppleMdmRequestValidatorLogConstant.REASON_BAD_VALUE);
+        return HexFormat.of().formatHex(((NSData) value).bytes());
+    }
+
+    /**
+     * Purpose:
+     * Reads an optional boolean value, refusing one of another type.
+     *
+     * @param message the message dictionary
+     * @param key     the key
+     * @return the value, false when the key is absent
+     */
+    private boolean readBoolean(NSDictionary message, String key) {
+        NSObject value = message.objectForKey(key);
+        if (value == null) {
+            return false;
+        }
+        boolean readable = value instanceof NSNumber number && number.type() == NSNumber.BOOLEAN;
+        appleMdmRequestValidator.ensureMessageReadable(readable, AppleMdmRequestValidatorLogConstant.REASON_BAD_VALUE);
+        return ((NSNumber) value).boolValue();
     }
 
     /**
