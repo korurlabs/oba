@@ -11,6 +11,8 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.apple.dto.AppleDeviceConnection;
+import com.korur.oba.connect.apple.abm.dto.AbmSyncState;
+import com.korur.oba.connect.apple.abm.dto.api.AbmProfileRequest;
 import com.korur.oba.connect.apple.dto.response.AppleConnectionResponse;
 
 /**
@@ -114,4 +116,48 @@ public interface AppleConnectionQueryService {
      *         the escrow pair or the envelope cannot be read
      */
     String openFileVaultRecoveryKey(UUID organizationId, String recoveryKeyCms);
+
+    /**
+     * Purpose:
+     * Lists the connections of every organization whose Apple Business server token is stored and not
+     * expired, for the device sync job.
+     *
+     * @return the connection ids
+     */
+    List<UUID> listAbmSyncConnectionIds();
+
+    /**
+     * Purpose:
+     * Returns where the device sync of a connection stands, with its decrypted server token.
+     *
+     * Bigger picture:
+     * Only the device sync job calls it; the token stays in memory for the run and is never returned by an
+     * endpoint or logged.
+     *
+     * @param connectionId ID of the connection
+     * @return the sync state
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_APPLE_CONNECTION_FOUND
+     *         when the connection was deleted meanwhile
+     * @throws com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException
+     *         INT_APPLE_STORED_CREDENTIAL_UNREADABLE when the stored token no longer reads
+     */
+    AbmSyncState getAbmSyncState(UUID connectionId);
+
+    /**
+     * Purpose:
+     * Builds the Apple Business enrollment profile of a connection, assigned to the given Macs.
+     *
+     * Bigger picture:
+     * Setup Assistant fetches the Mac's enrollment from the connection's enroll URL, supervises the Mac,
+     * does not let the user skip or later remove management, and waits until Ulak sends DeviceConfigured.
+     * A connection without the public device origin or a push topic gets no profile, because a Mac given
+     * it could never be reached.
+     *
+     * @param connectionId  ID of the connection
+     * @param serialNumbers the Macs to assign the profile to with its definition
+     * @return the profile request
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_APPLE_ACME_NOT_CONFIGURED or
+     *         STA_APPLE_APNS_TOPIC_MISSING
+     */
+    AbmProfileRequest buildAbmEnrollmentProfile(UUID connectionId, List<String> serialNumbers);
 }

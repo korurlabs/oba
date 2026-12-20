@@ -12,6 +12,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 // 3. Java SDK
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
@@ -114,7 +115,8 @@ public class AbmClient {
 
     /**
      * Fetches one page of the changes to the device list since a cursor. Apple accepts a cursor for
-     * seven days; an older one is refused, and the list must then be fetched again from the start.
+     * seven days; an older one is refused with APL_UPS_007, and the list must then be fetched again from
+     * the start.
      *
      * @param session the open session
      * @param cursor  the cursor of the last fetch or sync
@@ -197,6 +199,23 @@ public class AbmClient {
     }
 
     /**
+     * Tells whether Apple refused the cursor of a device list read. Apple names the refusal in the body of a
+     * 400; the body is only searched for those words, never logged.
+     */
+    private boolean isCursorRefused(String path, AbmHttpAnswer answer) {
+        if (answer.status() != HttpStatus.BAD_REQUEST.value() || !AbmConstant.DEVICE_LIST_PATHS.contains(path)) {
+            return false;
+        }
+        String body = new String(answer.body(), StandardCharsets.UTF_8);
+        for (String refusal : AbmConstant.CURSOR_REFUSALS) {
+            if (body.contains(refusal)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * One call to Apple with its session handling, retries and limits. Without a session the call is
      * the session call itself, signed with OAuth.
      */
@@ -232,6 +251,11 @@ public class AbmClient {
                 }
                 attempt = attempt + 1;
                 continue;
+            }
+            // A device list read whose cursor Apple no longer accepts must start over, which only the caller can do.
+            if (isCursorRefused(path, answer)) {
+                loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, CURSOR_REFUSED, path);
+                throw AppleErrorTranslator.cursorExpired();
             }
             // Any other answer than a success ends the call; a redirect is not followed and ends it too.
             if (!HttpStatusCode.valueOf(answer.status()).is2xxSuccessful()) {

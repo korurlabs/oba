@@ -12,6 +12,7 @@ import org.springframework.stereotype.Repository;
 import jakarta.persistence.LockModeType;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -101,4 +102,24 @@ public interface AppleConnectionRepository extends JpaRepository<AppleConnection
      */
     @Query("SELECT c.id FROM AppleConnection c ORDER BY c.id")
     List<UUID> findAllIds();
+
+    /**
+     * Purpose:
+     * Lists the ids of every organization's connections whose Apple Business server token is stored and
+     * not expired.
+     *
+     * Bigger picture:
+     * The device sync reads Apple only with such a token; it spans every organization because it runs as a
+     * job, and each connection is then read on its own.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param now the current time
+     * @return the connection ids
+     */
+    @Query("SELECT c.id FROM AppleConnection c WHERE c.abmServerTokenEncrypted IS NOT NULL "
+            + "AND c.abmTokenNotAfter > :now ORDER BY c.id")
+    List<UUID> findAbmSyncableIds(@Param("now") Instant now);
 }

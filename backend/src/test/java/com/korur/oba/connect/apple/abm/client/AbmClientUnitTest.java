@@ -406,14 +406,38 @@ class AbmClientUnitTest {
         }
 
         @Test
-        @DisplayName("A cursor older than seven days is reported as refused")
-        void expiredCursor_isRefused() {
+        @DisplayName("A cursor older than seven days is reported as expired, so the list can be read again")
+        void expiredCursor_isExpired() {
             // Arrange: Apple refuses the cursor.
             server.expect(requestTo(BASE + "/devices/sync"))
                     .andRespond(withStatus(HttpStatus.BAD_REQUEST).body("EXPIRED_CURSOR"));
 
-            // Act and Assert: APL_UPS_002.
+            // Act and Assert: APL_UPS_007.
             assertThatThrownBy(() -> client.syncDevices(openSession(), "old-cursor"))
+                    .hasFieldOrPropertyWithValue("errorCode", "APL_UPS_007");
+        }
+
+        @Test
+        @DisplayName("A cursor Apple does not know is reported as expired as well")
+        void invalidCursor_isExpired() {
+            // Arrange: Apple does not know the cursor.
+            server.expect(requestTo(BASE + "/devices/sync"))
+                    .andRespond(withStatus(HttpStatus.BAD_REQUEST).body("INVALID_CURSOR"));
+
+            // Act and Assert: APL_UPS_007.
+            assertThatThrownBy(() -> client.syncDevices(openSession(), "unknown-cursor"))
+                    .hasFieldOrPropertyWithValue("errorCode", "APL_UPS_007");
+        }
+
+        @Test
+        @DisplayName("Another 400 of a sync stays a refusal")
+        void otherBadRequest_isRefused() {
+            // Arrange: Apple refuses the request for another reason.
+            server.expect(requestTo(BASE + "/devices/sync"))
+                    .andRespond(withStatus(HttpStatus.BAD_REQUEST).body("MALFORMED_REQUEST_BODY"));
+
+            // Act and Assert: APL_UPS_002.
+            assertThatThrownBy(() -> client.syncDevices(openSession(), "cursor"))
                     .hasFieldOrPropertyWithValue("errorCode", "APL_UPS_002");
         }
     }

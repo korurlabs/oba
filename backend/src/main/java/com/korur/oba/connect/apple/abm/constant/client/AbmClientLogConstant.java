@@ -24,6 +24,7 @@ public final class AbmClientLogConstant {
     public static final String PROFILE_ASSIGNED = "Assigned ABM enrollment profile {}: {} devices answered";
     public static final String SESSION_REJECTED_RENEWING = "ABM {} answered 401: renewing the session once";
     public static final String THROTTLED_RETRYING = "ABM {} answered {} on attempt {}: retrying after {} ms";
+    public static final String CURSOR_REFUSED = "ABM {} refused the cursor as expired or unknown";
     public static final String CALL_FAILED_STATUS = "ABM {} failed with status {}";
     public static final String CALL_FAILED_IO = "ABM {} failed without an answer: {}";
     public static final String ANSWER_TOO_LARGE = "ABM {} answered more than {} bytes";

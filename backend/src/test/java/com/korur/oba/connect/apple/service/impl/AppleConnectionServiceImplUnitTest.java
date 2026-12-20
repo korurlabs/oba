@@ -1090,4 +1090,92 @@ class AppleConnectionServiceImplUnitTest {
             verify(appleConnectionRepository, never()).save(any(AppleConnection.class));
         }
     }
+
+    @Nested
+    @DisplayName("Apple Business sync records")
+    class AbmSyncRecords {
+
+        @Test
+        @DisplayName("The device list position is stored on the locked row")
+        void devicePosition_isStored() {
+            // Arrange: the row is locked and read again.
+            AppleConnection connection = aStoredConnection();
+            when(appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId))
+                    .thenReturn(connection);
+
+            // Act: store a completed read.
+            service.recordAbmDevicePosition(organizationId, connectionId, "cursor-2", true);
+
+            // Assert: cursor and flag saved.
+            verify(appleConnectionRepository).save(connection);
+            assertThat(connection.getAbmDeviceCursor()).isEqualTo("cursor-2");
+            assertThat(connection.isAbmDevicesFetched()).isTrue();
+        }
+
+        @Test
+        @DisplayName("The defined enrollment profile is stored")
+        void profile_isStored() {
+            // Arrange: the row is locked and read again.
+            AppleConnection connection = aStoredConnection();
+            when(appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId))
+                    .thenReturn(connection);
+
+            // Act: store the profile.
+            service.recordAbmProfile(organizationId, connectionId, "profile-1");
+
+            // Assert: saved.
+            verify(appleConnectionRepository).save(connection);
+            assertThat(connection.getAbmProfileUuid()).isEqualTo("profile-1");
+        }
+
+        @Test
+        @DisplayName("A failed sync stores its code as the last error")
+        void failure_storesCode() {
+            // Arrange: the row is locked and read again.
+            AppleConnection connection = aStoredConnection();
+            when(appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId))
+                    .thenReturn(connection);
+
+            // Act: store the failure.
+            service.recordAbmSyncFailed(organizationId, connectionId, "APL_UPS_002");
+
+            // Assert: the code, saved.
+            verify(appleConnectionRepository).save(connection);
+            assertThat(connection.getLastError()).isEqualTo("APL_UPS_002");
+        }
+
+        @Test
+        @DisplayName("A successful sync clears its earlier error")
+        void success_clearsError() {
+            // Arrange: a connected connection with an earlier sync error.
+            AppleConnection connection = aStoredConnection();
+            connection.setStatus(AppleConnectionStatus.CONNECTED);
+            connection.setLastError("APL_UPS_002");
+            when(appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId))
+                    .thenReturn(connection);
+
+            // Act: store the success.
+            service.recordAbmSyncSucceeded(organizationId, connectionId);
+
+            // Assert: no error.
+            assertThat(connection.getLastError()).isNull();
+        }
+
+        @Test
+        @DisplayName("A successful sync keeps the error of a FAILING connection")
+        void success_keepsFailingError() {
+            // Arrange: the daily check found the connection failing.
+            AppleConnection connection = aStoredConnection();
+            connection.setStatus(AppleConnectionStatus.FAILING);
+            connection.setLastError("APL_UPS_002");
+            when(appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId))
+                    .thenReturn(connection);
+
+            // Act: store the success.
+            service.recordAbmSyncSucceeded(organizationId, connectionId);
+
+            // Assert: the check's error stays.
+            assertThat(connection.getLastError()).isEqualTo("APL_UPS_002");
+        }
+    }
 }

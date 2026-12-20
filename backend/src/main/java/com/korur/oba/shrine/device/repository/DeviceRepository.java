@@ -1,6 +1,7 @@
 package com.korur.oba.shrine.device.repository;
 
 // 1. Framework-level
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -11,6 +12,7 @@ import org.springframework.stereotype.Repository;
 import jakarta.persistence.LockModeType;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -75,4 +77,51 @@ public interface DeviceRepository
     @Query("SELECT d FROM Device d WHERE d.id = :id AND d.organizationId = :organizationId")
     Optional<Device> findByIdAndOrganizationIdForUpdate(@Param("id") UUID id,
             @Param("organizationId") UUID organizationId);
+
+    /**
+     * Purpose:
+     * Finds the live device of the organization with a serial number and locks its row until the
+     * transaction ends.
+     *
+     * Bigger picture:
+     * The Apple Business sync writes the device's list fields under this lock, so its write and a
+     * check-in of the same Mac run one after the other and neither puts back what the other changed.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization
+     * @param serialNumber   the Mac's serial number
+     * @return the locked device, empty when the organization has no live device with that serial
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT d FROM Device d WHERE d.organizationId = :organizationId AND d.serialNumber = :serialNumber")
+    Optional<Device> findByOrganizationIdAndSerialNumberForUpdate(@Param("organizationId") UUID organizationId,
+            @Param("serialNumber") String serialNumber);
+
+    /**
+     * Purpose:
+     * Lists the serial numbers of the organization's Macs that Apple Business lists and that do not hold
+     * the given enrollment profile, those without a failed assignment first, then the oldest first.
+     *
+     * Bigger picture:
+     * The sync assigns the profile to these in batches; a Mac Apple refused keeps its place behind the new
+     * ones, so a Mac that keeps failing never holds up the others.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization
+     * @param profileUuid    the connection's enrollment profile, or an empty text before one is defined
+     * @param pageable       the batch size
+     * @return the serial numbers, at most one page
+     */
+    @Query("SELECT d.serialNumber FROM Device d WHERE d.organizationId = :organizationId "
+            + "AND d.abmAssignedAt IS NOT NULL AND d.abmRemovedAt IS NULL "
+            + "AND (d.abmProfileUuid IS NULL OR d.abmProfileUuid <> :profileUuid) "
+            + "ORDER BY CASE WHEN d.abmProfileError IS NULL THEN 0 ELSE 1 END, d.createdAt, d.id")
+    List<String> findSerialNumbersAwaitingProfile(@Param("organizationId") UUID organizationId,
+            @Param("profileUuid") String profileUuid, Pageable pageable);
 }

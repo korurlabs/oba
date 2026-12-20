@@ -3,6 +3,7 @@ package com.korur.oba.connect.apple.helper;
 // 1. Framework-level
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -33,6 +34,22 @@ class AppleErrorTranslatorUnitTest {
             // Assert: a 502 with the code.
             assertThat(exception).isInstanceOf(BadGatewayException.class);
             assertThat(exception.getErrorCode()).isEqualTo(code);
+        }
+    }
+
+    @Nested
+    @DisplayName("Translating a refused cursor")
+    class CursorExpired {
+
+        @Test
+        @DisplayName("A refused cursor is its own code, so the caller can read the list again")
+        void cursorExpired_isItsOwnCode() {
+            // Act: translate the refusal.
+            ApplicationException exception = AppleErrorTranslator.cursorExpired();
+
+            // Assert: a 502 with APL_UPS_007.
+            assertThat(exception).isInstanceOf(BadGatewayException.class);
+            assertThat(exception.getErrorCode()).isEqualTo("APL_UPS_007");
         }
     }
 }

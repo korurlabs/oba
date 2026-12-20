@@ -351,6 +351,75 @@ public class AppleConnectionServiceImpl implements AppleConnectionService {
         }
     }
 
+    @Override
+    @Transactional
+    public void recordAbmDevicePosition(UUID organizationId, UUID connectionId, String deviceCursor,
+                                        boolean devicesFetched) {
+        // Record what was asked, without the cursor.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                AppleConnectionServiceLogConstant.ABM_DEVICE_POSITION_RECORDING, connectionId, devicesFetched);
+        // Locked and read again, so the save puts back nothing another step stored meanwhile.
+        AppleConnection connection = appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId,
+                connectionId);
+        // Where the next read continues.
+        connection.setAbmDeviceCursor(deviceCursor);
+        connection.setAbmDevicesFetched(devicesFetched);
+        appleConnectionRepository.save(connection);
+    }
+
+    @Override
+    @Transactional
+    public void recordAbmProfile(UUID organizationId, UUID connectionId, String profileUuid) {
+        // Record what was asked.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleConnectionServiceLogConstant.ABM_PROFILE_RECORDING,
+                connectionId, profileUuid);
+        // Locked and read again, so the save puts back nothing another step stored meanwhile.
+        AppleConnection connection = appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId,
+                connectionId);
+        // Later batches are assigned this profile instead of defining a new one.
+        connection.setAbmProfileUuid(profileUuid);
+        appleConnectionRepository.save(connection);
+    }
+
+    @Override
+    @Transactional
+    public void recordAbmSyncSucceeded(UUID organizationId, UUID connectionId) {
+        // Record what was asked.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                AppleConnectionServiceLogConstant.ABM_SYNC_OUTCOME_RECORDING, connectionId, null);
+        // Locked and read again, so the save puts back nothing another step stored meanwhile.
+        AppleConnection connection = appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId,
+                connectionId);
+        // The sync's own earlier failure ends; a FAILING status keeps the daily check's error.
+        clearSyncError(connection);
+        appleConnectionRepository.save(connection);
+    }
+
+    @Override
+    @Transactional
+    public void recordAbmSyncFailed(UUID organizationId, UUID connectionId, String errorCode) {
+        // Record what was asked.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                AppleConnectionServiceLogConstant.ABM_SYNC_OUTCOME_RECORDING, connectionId, errorCode);
+        // Locked and read again, so the save puts back nothing another step stored meanwhile.
+        AppleConnection connection = appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId,
+                connectionId);
+        // The code the admin sees on the connection; never Apple's text.
+        connection.setLastError(errorCode);
+        appleConnectionRepository.save(connection);
+    }
+
+    /**
+     * Clears the last error unless the connection is FAILING: that status and its error are the daily
+     * check's finding of an expired or refused credential, which a sync that happened to succeed does not
+     * disprove.
+     */
+    private static void clearSyncError(AppleConnection connection) {
+        if (connection.getStatus() != AppleConnectionStatus.FAILING) {
+            connection.setLastError(null);
+        }
+    }
+
     /**
      * The error the check stores: the first ended credential, else the account call's refusal while the
      * refused token is still the stored one. A token replaced meanwhile was accepted by Apple at its upload,

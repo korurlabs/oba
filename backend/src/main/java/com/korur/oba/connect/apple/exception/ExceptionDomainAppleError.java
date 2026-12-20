@@ -91,6 +91,12 @@ public enum ExceptionDomainAppleError implements ExceptionDomainError {
     UPS_APPLE_APNS_UNAVAILABLE("APL_UPS_005",
             "Apple's push service could not be reached or was busy.", ExceptionCategory.UPS),
     UPS_APPLE_APNS_PUSH_REFUSED("APL_UPS_006", "Apple refused the push.", ExceptionCategory.UPS),
+    UPS_APPLE_ABM_CURSOR_EXPIRED("APL_UPS_007",
+            "Apple no longer accepts the device list position, so the list is read again from the start.",
+            ExceptionCategory.UPS),
+    UPS_APPLE_ABM_PROFILE_NOT_ASSIGNED("APL_UPS_008",
+            "Apple did not assign the enrollment profile to this Mac. Check that the Mac is assigned to this "
+                    + "connection's MDM server in Apple Business.", ExceptionCategory.UPS),
 
     // ── Internal (APL_INT) ──────────────────────────────────────────────────
     INT_APPLE_STORED_CREDENTIAL_UNREADABLE("APL_INT_001",

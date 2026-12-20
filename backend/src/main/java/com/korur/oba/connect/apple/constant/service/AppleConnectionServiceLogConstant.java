@@ -34,4 +34,10 @@ public final class AppleConnectionServiceLogConstant {
             "Recorded the daily check of Apple connection: connectionId={}, status={}, lastError={}";
     public static final String CHECK_RESULT_SKIPPED_CONNECTION_GONE =
             "Daily check result not recorded, the Apple connection no longer exists: connectionId={}";
+    public static final String ABM_DEVICE_POSITION_RECORDING =
+            "Recording the Apple Business device list position: connectionId={}, devicesFetched={}";
+    public static final String ABM_PROFILE_RECORDING =
+            "Recording the Apple Business enrollment profile: connectionId={}, profileUuid={}";
+    public static final String ABM_SYNC_OUTCOME_RECORDING =
+            "Recording the Apple Business sync outcome: connectionId={}, errorCode={}";
 }

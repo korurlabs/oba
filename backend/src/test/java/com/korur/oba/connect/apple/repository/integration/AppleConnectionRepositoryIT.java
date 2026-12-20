@@ -28,6 +28,7 @@ import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.support.ObaIntegrationTest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -554,6 +555,79 @@ class AppleConnectionRepositoryIT extends ObaIntegrationTest {
             List<UUID> expectedOrder = jdbcTemplate.queryForList(
                     "SELECT id FROM shrine.apple_connections ORDER BY id", UUID.class);
             assertEquals(expectedOrder, connectionIds);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Listing the connections the Apple Business sync can read Apple for, and the new sync columns.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("Listing the connections to sync with Apple Business")
+    class FindAbmSyncableIds {
+
+        /**
+         * Purpose:
+         * Only a connection with a stored, unexpired server token is listed.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("Only a connection with a stored, unexpired server token is listed")
+        void onlyUnexpiredToken_isListed() {
+            // Arrange: one connection with a live token, one with an expired token, one without a token.
+            Instant now = Instant.now();
+            AppleConnection live = aConnection(organization);
+            live.setAbmServerTokenEncrypted("server-token");
+            live.setAbmTokenNotAfter(now.plusSeconds(3600));
+            AppleConnection expired = aConnection(otherOrganization);
+            expired.setAbmServerTokenEncrypted("server-token");
+            expired.setAbmTokenNotAfter(now.minusSeconds(3600));
+            AppleConnection withoutToken = aConnection(createOrganization());
+            UUID liveId = appleConnectionRepository.saveAndFlush(live).getId();
+            UUID expiredId = appleConnectionRepository.saveAndFlush(expired).getId();
+            UUID withoutTokenId = appleConnectionRepository.saveAndFlush(withoutToken).getId();
+
+            // Act: list the syncable connections.
+            List<UUID> syncable = appleConnectionRepository.findAbmSyncableIds(now);
+
+            // Assert: only the live one; other tests' connections may be listed too.
+            assertTrue(syncable.contains(liveId));
+            assertFalse(syncable.contains(expiredId));
+            assertFalse(syncable.contains(withoutTokenId));
+        }
+
+        /**
+         * Purpose:
+         * A new connection has no cursor, has not read its list and has no profile.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("A new connection starts without a cursor, an unread list and no profile")
+        void newConnection_startsWithoutSyncState() {
+            // Arrange and Act: a new connection is stored.
+            AppleConnection connection = appleConnectionRepository.saveAndFlush(aConnection(organization));
+
+            // Assert: the stored row holds the migration's defaults.
+            Boolean fetched = jdbcTemplate.queryForObject(
+                    "SELECT abm_devices_fetched FROM shrine.apple_connections WHERE id = ?", Boolean.class,
+                    connection.getId());
+            AppleConnection stored = appleConnectionRepository.findById(connection.getId()).orElseThrow();
+            assertEquals(Boolean.FALSE, fetched);
+            assertNull(stored.getAbmDeviceCursor());
+            assertNull(stored.getAbmProfileUuid());
         }
     }
 }

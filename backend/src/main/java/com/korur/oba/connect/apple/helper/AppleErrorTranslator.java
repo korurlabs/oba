@@ -44,6 +44,17 @@ public final class AppleErrorTranslator {
     }
 
     /**
+     * The error of a device list read whose cursor Apple no longer accepts: it is older than seven days
+     * or unknown to Apple. Kept apart from a refusal, because the caller then reads the list again from
+     * the start instead of failing.
+     *
+     * @return the exception to throw
+     */
+    public static ApplicationException cursorExpired() {
+        return new BadGatewayException(ExceptionDomainAppleError.UPS_APPLE_ABM_CURSOR_EXPIRED);
+    }
+
+    /**
      * The error of an answer that was too large or not in the shape Apple publishes.
      *
      * @return the exception to throw
