@@ -200,7 +200,13 @@ describe("PlanDetail", () => {
     const html = render(PLAN);
     expect(html).toContain("Show plans");
     expect(html).toContain("Session plan");
-    expect(html).toContain("Version 2 · Message");
+    expect(html).toContain("Version 2 · Chat message");
+    // Sessions are named by their title, never by a cut Claude Code id.
+    expect(html).toContain(
+      '>Untitled session</a> <span class="text-muted-foreground">(not ended)</span>'
+    );
+    expect(html).not.toContain(">sess-lat<");
+    expect(html).not.toContain(">sess-abc<");
     expect(html).toContain("features/plans/components/plan-detail.tsx");
     expect(html).toContain('aria-label="Verification"');
     // The plan has no Risks section, so the outline leaves it out instead of marking it empty.

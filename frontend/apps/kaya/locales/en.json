@@ -788,29 +788,40 @@
       "SESSION": "Session plan",
       "AGENT": "Agent plan"
     },
+    "kindHint": {
+      "SPEC": "A spec file in the repository.",
+      "SESSION": "The plan of one plan mode session.",
+      "AGENT": "The plan an agent made for a Kazan ticket. Approving it starts the agent's build run."
+    },
     "reviewState": {
-      "OPEN": "Open",
+      "OPEN": "Waiting for review",
       "APPROVED": "Approved",
       "CHANGES_REQUESTED": "Changes requested",
-      "CLOSED": "Closed"
+      "CLOSED": "Not reviewed"
+    },
+    "reviewStateHint": {
+      "OPEN": "Nobody has decided on the latest version yet.",
+      "APPROVED": "The latest decision on the latest version approved it.",
+      "CHANGES_REQUESTED": "The latest decision on the latest version asked for changes.",
+      "CLOSED": "The session that wrote the latest version ended before anyone decided. You can still approve it or request changes."
     },
     "fields": {
       "title": "Title",
       "kind": "Kind",
       "repository": "Repository",
       "pack": "Pack",
-      "user": "User",
+      "user": "Author",
       "ticket": "Ticket",
       "latestSession": "Latest session",
       "branch": "Branch",
       "review": "Review",
       "versions": "Versions",
-      "openFeedback": "Open feedback",
+      "openFeedback": "Not yet delivered",
       "updated": "Updated"
     },
     "list": {
       "title": "Plans",
-      "description": "Specs and plan-mode plans written by sessions. Approve them, request changes or comment, and Kaya passes your feedback to the session.",
+      "description": "Specs, plan mode plans and agent plans. Approve, request changes or comment; Kaya passes your feedback to the session, or starts the agent's next run.",
       "searchLabel": "Search plans",
       "searchPlaceholder": "Title or path",
       "allReviewStates": "All",
@@ -823,7 +834,10 @@
       "noPlans": "No plans recorded yet. Plans appear when a session writes a spec or leaves plan mode, or when an agent plans a ticket.",
       "noneWaiting": "No plan waits for review.",
       "noneMatches": "No plan matches these filters.",
-      "pageNoun": "plans"
+      "pageNoun": "plans",
+      "openFeedbackHint": "Feedback that no session of the author has received yet.",
+      "agentFeedbackHint": "An agent plan's feedback reaches the agent with the run a decision starts, so it never waits for a session.",
+      "noCount": "-"
     },
     "pack": {
       "none": "None",
@@ -841,24 +855,24 @@
       "loading": "Loading the plan",
       "allPlans": "All plans",
       "sessionEnded": "(ended)",
-      "sessionRunning": "(running)",
+      "sessionNotEnded": "(not ended)",
       "sessionDeleted": "Not available",
       "branchUnknown": "Unknown",
       "version": "Version",
       "versionNumber": "Version {number}",
       "source": {
-        "FILE": "File",
+        "FILE": "Spec file",
         "PLAN_MODE": "Plan mode",
-        "MESSAGE": "Message",
-        "AGENT_RUN": "Agent run"
+        "MESSAGE": "Chat message",
+        "AGENT_RUN": "Agent plan run"
       },
-      "versionSession": "session {id}",
+      "versionSession": "{session}",
       "versionNoSession": "no session",
       "versionSessionDeleted": "session not available",
       "latest": "(latest)",
       "tabOutline": "Outline",
-      "tabDocument": "Document",
-      "tabChanges": "Changes",
+      "tabDocument": "Full text",
+      "tabChanges": "Compare with previous",
       "versionLoadFailed": "Could not load this version",
       "versionLoading": "Loading the version",
       "documentHint": "Click the number beside a block to select it and comment on it; Shift-click, or Shift and the arrow keys, select several blocks.",
@@ -870,7 +884,9 @@
       "noChangeDescription": "Version {version} equals the one before.",
       "feedbackTitle": "Feedback",
       "agentDecided": "The latest version is decided and its agent run is queued. A new version opens for review when the agent plans again.",
-      "agentApproverOnly": "Only an admin or owner of the organization, other than the plan's agent, approves an agent plan or requests changes. You can comment."
+      "agentApproverOnly": "Only an admin or owner of the organization, other than the plan's agent, or the reviewer agent approves an agent plan or requests changes. You can comment.",
+      "latestSessionUntitled": "the latest session",
+      "anotherSession": "another session"
     },
     "handoff": {
       "title": "Planning handoff",
@@ -898,7 +914,12 @@
       "featureHandoffs": "Handoffs of the feature",
       "unit": "unit {number}",
       "assumptions": "Assumptions to confirm",
-      "toConfirm": "To confirm"
+      "toConfirm": "To confirm",
+      "handoffStatus": {
+        "PARTIAL": "Partly done",
+        "DONE": "Done",
+        "BLOCKED": "Blocked"
+      }
     },
     "document": {
       "empty": "This version is empty.",
