@@ -90,7 +90,7 @@ func (c *Client) GetTicket(boardID, ticketID string) (TicketDetail, error) {
 }
 
 // CreateTicket creates a ticket on board boardID and returns it as the API sent it and read.
-func (c *Client) CreateTicket(boardID string, req TicketCreateRequest) (Ticket, json.RawMessage, error) {
+func (c *Client) CreateTicket(boardID string, req map[string]json.RawMessage) (Ticket, json.RawMessage, error) {
 	body, err := c.Post(boardTicketsPath(boardID), req)
 	if err != nil {
 		return Ticket{}, nil, err

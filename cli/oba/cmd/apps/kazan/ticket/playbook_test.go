@@ -90,7 +90,7 @@ func TestCreateChaosExperimentTakesAnOptionalPlaybook(t *testing.T) {
 	if _, err := drillCreate(t, chaosDrill("", ""), "--playbook", idPlaybook2); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]any{"type": "CHAOS_EXPERIMENT", "playbookId": idPlaybook2, "intervalMonths": nil}
+	want := map[string]any{"type": "CHAOS_EXPERIMENT", "playbookId": idPlaybook2}
 	for k, v := range chaosBody {
 		want[k] = v
 	}

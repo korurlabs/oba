@@ -125,7 +125,7 @@ func TestCreateProcedureTestSendsTheRunbookIDOfTheObject(t *testing.T) {
 	if _, err := drillCreate(t, `{"type":"PROCEDURE_TEST","runbookId":"`+idRunbook4+`"}`); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]any{"type": "PROCEDURE_TEST", "runbookId": idRunbook4, "intervalMonths": nil}
+	want := map[string]any{"type": "PROCEDURE_TEST", "runbookId": idRunbook4}
 	if got := bodyOf(t, api, "POST /kazan/boards/"+idOps+"/tickets")["drill"]; !reflect.DeepEqual(got, want) {
 		t.Errorf("drill = %v\nwant    %v", got, want)
 	}
@@ -141,7 +141,7 @@ func TestCreateChaosExperimentSendsTheFiveFieldsAndNoRunbook(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := bodyOf(t, api, "POST /kazan/boards/"+idOps+"/tickets")
-	want := map[string]any{"type": "CHAOS_EXPERIMENT", "intervalMonths": nil}
+	want := map[string]any{"type": "CHAOS_EXPERIMENT"}
 	for k, v := range chaosBody {
 		want[k] = v
 	}

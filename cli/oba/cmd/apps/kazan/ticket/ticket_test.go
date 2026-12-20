@@ -234,6 +234,24 @@ func TestCreateWithoutPlacementGoesToTheBacklog(t *testing.T) {
 	}
 }
 
+func TestCreateSendsAFieldTheLiveSchemaAddsAtBothLevels(t *testing.T) {
+	api := newTicketAPI(t)
+	doc := strings.Replace(ticketDoc, `"title":{"type":"string"},"description"`, `"title":{"type":"string"},"severity":{"type":"string"},"description"`, 1)
+	api.Respond("GET /v3/api-docs", http.StatusOK, strings.Replace(doc, `"rollback":{"type":"string"}`,
+		`"rollback":{"type":"string"},"blastRadius":{"type":"string"}`, 1))
+	respondCreated(api)
+	drill := `,"drill":{"type":"CHAOS_EXPERIMENT","hypothesis":"h","scope":"s","allowedFaults":"a","abortConditions":"c",` +
+		`"rollback":"r","blastRadius":"one pod"}`
+	if _, _, err := createTicket(t, strings.Replace(newTicket("Chaos", `,"severity":"S2"`+drill), `"BUG"`, `"DRILL"`, 1)); err != nil {
+		t.Fatal(err)
+	}
+	got := bodyOf(t, api, "POST /kazan/boards/"+idOps+"/tickets")
+	sent, _ := got["drill"].(map[string]any)
+	if got["severity"] != "S2" || sent["blastRadius"] != "one pod" || got["backlogId"] != idBacklog {
+		t.Errorf("body = %v", got)
+	}
+}
+
 func TestCreateRefusalsMakeNoCall(t *testing.T) {
 	type refusal struct {
 		name, object string
@@ -254,7 +272,7 @@ func TestCreateRefusalsMakeNoCall(t *testing.T) {
 		{"blank title", newTicket("  ", ""), nil, `"title" is required`},
 		{"unknown key", newTicket("x", `,"storyPoints":3`), nil, `unknown field "storyPoints"`},
 		{"misspelt key", newTicket("x", `,"Weight":3`), nil, `unknown field "Weight". Did you mean "weight"?`},
-		{"wrong JSON type", newTicket("x", `,"weight":"3"`), nil, `"weight" holds a JSON string; give a int`},
+		{"wrong JSON type", newTicket("x", `,"sprintId":3`), nil, `"sprintId" holds a JSON number; give a string`},
 		{"sprint key with parent flag", newTicket("x", `,"sprintId":"`+idSprint3+`"`), []string{"--parent", "OPS-42"},
 			"sprintId, backlogId and --sprint cannot be given with a parent"},
 		{"sprint flag with parent key", newTicket("x", `,"parentTicketId":"`+idT42+`"`), []string{"--sprint", "sprint"},

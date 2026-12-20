@@ -357,16 +357,15 @@ func checkCreateDrill(typ string, drill *client.TicketDrillRequest, runbook, pla
 	return nil
 }
 
-// experimentKeys is the five experiment fields of a drill object, each with its key as the
-// messages name it.
-func experimentKeys(d client.TicketDrillRequest) []struct {
+type experimentKey struct {
 	key   string
 	value *string
-} {
-	return []struct {
-		key   string
-		value *string
-	}{
+}
+
+// experimentKeys is the five experiment fields of a drill object, each with its key as the
+// messages name it.
+func experimentKeys(d client.TicketDrillRequest) []experimentKey {
+	return []experimentKey{
 		{"drill.hypothesis", d.Hypothesis}, {"drill.scope", d.Scope}, {"drill.allowedFaults", d.AllowedFaults},
 		{"drill.abortConditions", d.AbortConditions}, {"drill.rollback", d.Rollback},
 	}
