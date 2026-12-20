@@ -95,10 +95,12 @@ describe("subscriptionOptionLabel", () => {
 
 describe("sessionSkillHref", () => {
   test("opens the skill in the session's repository", () => {
-    expect(sessionSkillHref("frontend-ui", "r1")).toBe("/skills/frontend-ui?scope=repository%3Ar1");
+    expect(sessionSkillHref("frontend-ui", "r1")).toBe(
+      "/skills/.agents%2Fskills%2Ffrontend-ui?scope=repository%3Ar1"
+    );
   });
 
   test("opens the skill alone without a repository", () => {
-    expect(sessionSkillHref("frontend-ui", null)).toBe("/skills/frontend-ui");
+    expect(sessionSkillHref("frontend-ui", null)).toBe("/skills/.agents%2Fskills%2Ffrontend-ui");
   });
 });

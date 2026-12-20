@@ -11,6 +11,7 @@ import {
 } from "@/components/common";
 import { Badge } from "@oba/ui/sky/badge";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@oba/ui/sky/card";
+import { safeHttpsUrl } from "@/features/agent-runs/lib/agent-run-state";
 import { accountPlanText } from "@/lib/claude-plan";
 
 import type { SessionLinkResponse, SessionListResponse } from "../schemas";
@@ -39,8 +40,10 @@ function LinkBadge({ link }: { link: SessionLinkResponse }) {
       {linkText(link)}
     </Badge>
   );
-  return link.url ? (
-    <a href={link.url} target="_blank" rel="noreferrer" className={ABOVE_CARD_LINK}>
+  // The link comes from the recorded session, so only an https address opens.
+  const url = safeHttpsUrl(link.url);
+  return url ? (
+    <a href={url} target="_blank" rel="noreferrer" className={ABOVE_CARD_LINK}>
       {badge}
     </a>
   ) : (

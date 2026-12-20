@@ -175,7 +175,7 @@ export function MachinesTable({
                   </span>
                 ) : (
                   <Link
-                    href={`/?machineId=${machine.id}`}
+                    href={`/?machineId=${encodeURIComponent(machine.id)}`}
                     className="hover:underline"
                     title={t("table.sessionsHelp")}
                   >

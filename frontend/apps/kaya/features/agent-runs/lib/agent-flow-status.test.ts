@@ -150,6 +150,23 @@ describe("flowStatus", () => {
     expect(shown(value)).toEqual(["build", "needsPerson", "planApproved"]);
   });
 
+  test("a plan run that submitted its plan and then timed out leaves the plan in review", () => {
+    const value = work({
+      runs: [run({ state: "TIMED_OUT", createdAt: ago(HOUR) })],
+      plans: [plan(1, "OPEN", { createdAt: ago(50 * MINUTE) })],
+    });
+    expect(shown(value)).toEqual(["planReview", "waiting", "planReview"]);
+    expect(flowStatus(value, NOW).run).toBeNull();
+  });
+
+  test("a plan from before a failed build run does not hide the stop", () => {
+    const value = work({
+      runs: [run({ kind: "BUILD", state: "FAILED", createdAt: ago(30 * MINUTE) })],
+      plans: [plan(1, "APPROVED", { createdAt: ago(2 * HOUR), decidedAt: ago(HOUR) })],
+    });
+    expect(shown(value)).toEqual(["build", "stopped", "runFailed"]);
+  });
+
   test("the moment after a decision reads as the next run being queued", () => {
     const value = work({
       runs: [run({ createdAt: ago(HOUR) })],

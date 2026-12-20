@@ -29,14 +29,19 @@ export type TimelineProps = {
   repositoryId?: string | null;
 };
 
+/** Where a scope delivers its skills, one folder per skill. */
+const SKILLS_DIRECTORY = ".agents/skills";
+
 /**
  * A skill's page in the session's repository, where that skill was loaded
- * from; without a repository, the skill page picks its own scope.
+ * from; without a repository, the skill page picks its own scope. The skill
+ * page finds a skill by its folder, and a delivered skill lives in
+ * `.agents/skills/<name>`, so the session's skill name becomes that folder.
  */
 export function sessionSkillHref(name: string, repositoryId: string | null | undefined): string {
   const query = new URLSearchParams();
   if (repositoryId) query.set("scope", scopeValue({ kind: "REPOSITORY", repositoryId }));
-  return skillDetailHref(name, query);
+  return skillDetailHref(`${SKILLS_DIRECTORY}/${name}`, query);
 }
 
 /** The message key of each command's label. */

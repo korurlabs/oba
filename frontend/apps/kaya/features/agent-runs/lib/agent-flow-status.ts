@@ -162,19 +162,21 @@ export function flowStatus(work: AgentWorkResponse, now: number): FlowStatus {
   }
 
   // A run that ended without success stops the flow until a person retries it,
-  // unless a plan decision came after it and moved the ticket on.
+  // unless the plan moved after the run started: a plan run can submit its plan
+  // and then fail, and that plan still waits for review (a retry would replace
+  // it), or a decision came after the run and moved the ticket on.
   const endedReason = ENDED_REASONS[newestRun.state];
-  const decidedAt = newestPlan?.decidedAt;
-  const decidedAfterRun =
-    typeof decidedAt === "string" && Date.parse(decidedAt) >= Date.parse(newestRun.createdAt);
-  if (endedReason !== undefined && !decidedAfterRun) {
+  const planAfterRun =
+    newestPlan !== undefined &&
+    Date.parse(newestPlan.decidedAt ?? newestPlan.createdAt) >= Date.parse(newestRun.createdAt);
+  if (endedReason !== undefined && !planAfterRun) {
     return status(stepOfKind(newestRun.kind), "stopped", endedReason, newestRun);
   }
 
   // After a plan run the plan's review decides the next step. After a build or
   // fix run the pull request does; a pull request from an earlier round does
   // not, which is why the newest run's kind chooses.
-  if (newestRun.kind === AgentRunKind.PLAN || decidedAfterRun) return planStatus();
+  if (newestRun.kind === AgentRunKind.PLAN || planAfterRun) return planStatus();
   return pullRequestStatus();
 }
 
