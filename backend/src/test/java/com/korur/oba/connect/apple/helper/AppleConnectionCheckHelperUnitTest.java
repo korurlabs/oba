@@ -139,4 +139,46 @@ class AppleConnectionCheckHelperUnitTest {
             assertThat(AppleConnectionCheckHelper.isCheckError("APL_UPS_004")).isFalse();
         }
     }
+
+    @Nested
+    @DisplayName("isComplete")
+    class IsComplete {
+
+        @Test
+        @DisplayName("A connection with an unexpired token and push certificate is complete")
+        void tokenAndPushCertificateUnexpired_isComplete() {
+            // Arrange: both are stored and end in a year.
+            AppleConnection connection = aNewConnection();
+            connection.setAbmServerTokenEncrypted("encrypted:token");
+            connection.setAbmTokenNotAfter(NOW.plus(365, ChronoUnit.DAYS));
+            connection.setApnsCertificateNotAfter(NOW.plus(365, ChronoUnit.DAYS));
+
+            // Act and Assert: complete.
+            assertThat(AppleConnectionCheckHelper.isComplete(connection, NOW)).isTrue();
+        }
+
+        @Test
+        @DisplayName("A connection whose push certificate has ended is not complete")
+        void pushCertificateEnded_isNotComplete() {
+            // Arrange: the token is valid, the push certificate ended now.
+            AppleConnection connection = aNewConnection();
+            connection.setAbmServerTokenEncrypted("encrypted:token");
+            connection.setAbmTokenNotAfter(NOW.plus(365, ChronoUnit.DAYS));
+            connection.setApnsCertificateNotAfter(NOW);
+
+            // Act and Assert: not complete.
+            assertThat(AppleConnectionCheckHelper.isComplete(connection, NOW)).isFalse();
+        }
+
+        @Test
+        @DisplayName("A connection without its token is not complete")
+        void tokenMissing_isNotComplete() {
+            // Arrange: only the push certificate is stored.
+            AppleConnection connection = aNewConnection();
+            connection.setApnsCertificateNotAfter(NOW.plus(365, ChronoUnit.DAYS));
+
+            // Act and Assert: not complete.
+            assertThat(AppleConnectionCheckHelper.isComplete(connection, NOW)).isFalse();
+        }
+    }
 }

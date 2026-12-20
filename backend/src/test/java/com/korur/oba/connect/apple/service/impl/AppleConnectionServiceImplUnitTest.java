@@ -971,6 +971,7 @@ class AppleConnectionServiceImplUnitTest {
         private void lockedReadFinds(AppleConnection connection) {
             when(appleConnectionRepository.findByIdAndOrganizationIdForUpdate(connectionId, organizationId))
                     .thenReturn(Optional.of(connection));
+            when(appleConnectionRepository.save(connection)).thenReturn(connection);
         }
 
         @Test
@@ -1033,9 +1034,11 @@ class AppleConnectionServiceImplUnitTest {
             lockedReadFinds(connection);
 
             // Act: today's check is clean.
-            service.recordCheckResult(organizationId, connectionId, CHECKED_TOKEN, null);
+            Optional<AppleConnection> stored = service.recordCheckResult(organizationId, connectionId,
+                    CHECKED_TOKEN, null);
 
-            // Assert: CONNECTED, the error cleared and the verified time now.
+            // Assert: CONNECTED, the error cleared and the verified time now, the stored row returned.
+            assertThat(stored).containsSame(connection);
             assertThat(connection.getStatus()).isEqualTo(AppleConnectionStatus.CONNECTED);
             assertThat(connection.getLastError()).isNull();
             assertThat(connection.getLastVerifiedAt()).isEqualTo(NOW);
@@ -1079,9 +1082,11 @@ class AppleConnectionServiceImplUnitTest {
                     .thenReturn(Optional.empty());
 
             // Act: the result is stored.
-            service.recordCheckResult(organizationId, connectionId, CHECKED_TOKEN, null);
+            Optional<AppleConnection> stored = service.recordCheckResult(organizationId, connectionId,
+                    CHECKED_TOKEN, null);
 
-            // Assert: nothing is saved.
+            // Assert: nothing is saved or returned.
+            assertThat(stored).isEmpty();
             verify(appleConnectionRepository, never()).save(any(AppleConnection.class));
         }
     }

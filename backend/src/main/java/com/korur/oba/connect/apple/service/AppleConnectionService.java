@@ -6,10 +6,12 @@ import org.springframework.web.multipart.MultipartFile;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.apple.dto.response.AppleConnectionResponse;
+import com.korur.oba.connect.apple.entity.AppleConnection;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -141,7 +143,9 @@ public interface AppleConnectionService {
      * @param checkedServerTokenEncrypted the stored token the account call used, null when none was made
      * @param accountCallError            error code of the refused account call, null when it succeeded or
      *                                    none was made
+     * @return the connection as stored, so the caller judges its credentials on what it holds now; empty
+     *         when it was deleted meanwhile
      */
-    void recordCheckResult(UUID organizationId, UUID connectionId, String checkedServerTokenEncrypted,
-                           String accountCallError);
+    Optional<AppleConnection> recordCheckResult(UUID organizationId, UUID connectionId,
+                                                String checkedServerTokenEncrypted, String accountCallError);
 }

@@ -124,6 +124,23 @@ public final class AppleConnectionCheckHelper {
         return false;
     }
 
+    /**
+     * Purpose:
+     * Tells whether the connection holds the two credentials it needs to work, both unexpired: the Apple
+     * Business server token and the push certificate.
+     *
+     * @param connection the connection
+     * @param now        the current time
+     * @return true when both are stored and end after now
+     */
+    public static boolean isComplete(AppleConnection connection, Instant now) {
+        boolean abmTokenValid = connection.getAbmServerTokenEncrypted() != null
+                && connection.getAbmTokenNotAfter() != null && connection.getAbmTokenNotAfter().isAfter(now);
+        boolean apnsCertificateValid = connection.getApnsCertificateNotAfter() != null
+                && connection.getApnsCertificateNotAfter().isAfter(now);
+        return abmTokenValid && apnsCertificateValid;
+    }
+
     // The token's end means nothing without the token itself, which a delete of the token would clear.
     private static Instant findAbmTokenNotAfter(AppleConnection connection) {
         if (connection.getAbmServerTokenEncrypted() == null) {

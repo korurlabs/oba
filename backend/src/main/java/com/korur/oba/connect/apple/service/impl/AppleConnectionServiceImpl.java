@@ -293,8 +293,8 @@ public class AppleConnectionServiceImpl implements AppleConnectionService {
 
     @Override
     @Transactional
-    public void recordCheckResult(UUID organizationId, UUID connectionId, String checkedServerTokenEncrypted,
-                                  String accountCallError) {
+    public Optional<AppleConnection> recordCheckResult(UUID organizationId, UUID connectionId,
+                                                      String checkedServerTokenEncrypted, String accountCallError) {
         // Record what was asked.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleConnectionServiceLogConstant.CHECK_RESULT_RECORDING,
                 connectionId);
@@ -305,8 +305,10 @@ public class AppleConnectionServiceImpl implements AppleConnectionService {
                 organizationId);
         // An ended credential first, then a refused account call of the token still stored.
         String checkError = findCheckError(found, checkedServerTokenEncrypted, accountCallError, now);
+        // The state the check leads to: FAILING on its error, CONNECTED when clean and complete.
+        AppleConnectionStatus checkedStatus = selectCheckedStatus(found, checkError, now);
         // Store the state the check found.
-        storeCheckResult(connectionId, found, checkError, now);
+        return storeCheckResult(connectionId, found, checkError, checkedStatus, now);
     }
 
     /**
@@ -343,12 +345,7 @@ public class AppleConnectionServiceImpl implements AppleConnectionService {
      * without its token stays PENDING and one whose token expired stays FAILING.
      */
     private void markConnectedWhenComplete(AppleConnection connection) {
-        Instant now = Instant.now(clock);
-        boolean abmTokenValid = connection.getAbmServerTokenEncrypted() != null
-                && connection.getAbmTokenNotAfter() != null && connection.getAbmTokenNotAfter().isAfter(now);
-        boolean apnsCertificateValid = connection.getApnsCertificateNotAfter() != null
-                && connection.getApnsCertificateNotAfter().isAfter(now);
-        if (abmTokenValid && apnsCertificateValid) {
+        if (AppleConnectionCheckHelper.isComplete(connection, Instant.now(clock))) {
             connection.setStatus(AppleConnectionStatus.CONNECTED);
             connection.setLastError(null);
         }
@@ -376,30 +373,53 @@ public class AppleConnectionServiceImpl implements AppleConnectionService {
     }
 
     /**
-     * Sets FAILING with the check's error, or after a clean check marks the connection CONNECTED and
-     * verified when it is complete. An error another step stored, which the check does not test, is kept.
+     * The status the check stores: FAILING on its error; CONNECTED after a clean check of a connection that
+     * holds an unexpired token and push certificate; null when the check changes nothing, because the
+     * connection is gone, incomplete, or holds an error another step stored, which the check does not test.
      */
-    private void storeCheckResult(UUID connectionId, Optional<AppleConnection> found, String checkError,
-                                  Instant now) {
+    private static AppleConnectionStatus selectCheckedStatus(Optional<AppleConnection> found, String checkError,
+                                                             Instant now) {
+        if (found.isEmpty()) {
+            return null;
+        }
+        if (checkError != null) {
+            return AppleConnectionStatus.FAILING;
+        }
+        AppleConnection connection = found.get();
+        if (connection.getLastError() != null && !AppleConnectionCheckHelper.isCheckError(connection.getLastError())) {
+            return null;
+        }
+        if (AppleConnectionCheckHelper.isComplete(connection, now)) {
+            return AppleConnectionStatus.CONNECTED;
+        }
+        return null;
+    }
+
+    /**
+     * Stores the status the check selected: FAILING with its error, or CONNECTED, verified now, with the
+     * error cleared. A connection deleted meanwhile is skipped.
+     */
+    private Optional<AppleConnection> storeCheckResult(UUID connectionId, Optional<AppleConnection> found,
+                                                       String checkError, AppleConnectionStatus checkedStatus,
+                                                       Instant now) {
         if (found.isEmpty()) {
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                     AppleConnectionServiceLogConstant.CHECK_RESULT_SKIPPED_CONNECTION_GONE, connectionId);
-            return;
+            return found;
         }
         AppleConnection connection = found.get();
-        if (checkError != null) {
+        if (checkedStatus == AppleConnectionStatus.FAILING) {
             connection.setStatus(AppleConnectionStatus.FAILING);
             connection.setLastError(checkError);
-        } else if (connection.getLastError() == null
-                || AppleConnectionCheckHelper.isCheckError(connection.getLastError())) {
-            markConnectedWhenComplete(connection);
-            if (connection.getStatus() == AppleConnectionStatus.CONNECTED) {
-                connection.setLastVerifiedAt(now);
-            }
+        } else if (checkedStatus == AppleConnectionStatus.CONNECTED) {
+            connection.setStatus(AppleConnectionStatus.CONNECTED);
+            connection.setLastError(null);
+            connection.setLastVerifiedAt(now);
         }
-        appleConnectionRepository.save(connection);
+        AppleConnection saved = appleConnectionRepository.save(connection);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AppleConnectionServiceLogConstant.CHECK_RESULT_RECORDED,
-                connectionId, connection.getStatus(), connection.getLastError());
+                connectionId, saved.getStatus(), saved.getLastError());
+        return Optional.of(saved);
     }
 
     /**
