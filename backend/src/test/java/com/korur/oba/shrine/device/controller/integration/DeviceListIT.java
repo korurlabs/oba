@@ -1,14 +1,18 @@
 package com.korur.oba.shrine.device.controller.integration;
 
 // 1. Framework-level
+import jakarta.persistence.EntityManagerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 // 2. Third-party
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -43,6 +47,9 @@ class DeviceListIT extends AbstractTenantIT {
     @Autowired
     private DeviceRepository deviceRepository;
 
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
+
     /**
      * Purpose:
      * A live device of the tenant's organization with the given facts.
@@ -70,6 +77,38 @@ class DeviceListIT extends AbstractTenantIT {
                 .lastCheckInAt(lastCheckIn)
                 .ownerUserId(ownerUserId)
                 .build());
+    }
+
+    /**
+     * Purpose:
+     * Lists the first page of the given size as an admin and counts the SQL statements it ran.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param tenant the tenant
+     * @param amount the page size
+     * @return the number of prepared statements
+     * @throws Exception if the request fails
+     */
+    private long countStatementsOfListing(Tenant tenant, int amount) throws Exception {
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        boolean statisticsWereEnabled = statistics.isStatisticsEnabled();
+        try {
+            // Statistics are on for the listing only, so the setup statements are not counted.
+            statistics.setStatisticsEnabled(true);
+            statistics.clear();
+            mockMvc.perform(in(tenant, MockMvcRequestBuilders.get("/devices")
+                                    .param("amount", String.valueOf(amount))
+                                    .param("page", "1"),
+                            jwtOf(tenant.admin().getUser()), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(amount));
+            return statistics.getPrepareStatementCount();
+        } finally {
+            statistics.setStatisticsEnabled(statisticsWereEnabled);
+        }
     }
 
     /**
@@ -240,6 +279,40 @@ class DeviceListIT extends AbstractTenantIT {
             mockMvc.perform(in(tenant, MockMvcRequestBuilders.get("/devices"), jwtOf(tenant.member().getUser()),
                             null))
                     .andExpect(status().isForbidden());
+        }
+
+        /**
+         * Purpose:
+         * Checks that listing a page of 2 and a page of 5 devices, each with an owner, runs the same number
+         * of SQL statements, so the owners are not loaded one device at a time.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         * @throws Exception if a request fails
+         */
+        @Test
+        @DisplayName("A page of 2 and a page of 5 devices with owners run the same number of statements")
+        void pageOfTwoAndPageOfFive_runTheSameNumberOfStatements() throws Exception {
+            // Arrange
+            Tenant tenant = newTenant();
+            UUID adminId = tenant.admin().getUser().getId();
+            UUID memberId = tenant.member().getUser().getId();
+            for (int index = 0; index < 5; index++) {
+                UUID ownerId = index % 2 == 0 ? adminId : memberId;
+                aDevice(tenant, "C02" + index + uniqueSuffix().toUpperCase(), "15.2", DeviceStatus.ENROLLED, null,
+                        ownerId);
+            }
+            // The first call warms the plan caches and the connection pool, as a running server has.
+            countStatementsOfListing(tenant, 2);
+
+            // Act
+            long statementsForTwo = countStatementsOfListing(tenant, 2);
+            long statementsForFive = countStatementsOfListing(tenant, 5);
+
+            // Assert
+            assertThat(statementsForFive).as("statements for 5 vs 2 devices").isEqualTo(statementsForTwo);
         }
     }
 }
