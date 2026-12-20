@@ -38,4 +38,7 @@ public final class AppleConnectionQueryServiceLogConstant {
     public static final String ABM_PROFILE_BUILDING =
             "Building the Apple Business enrollment profile: connectionId={}, devices={}";
     public static final String ABM_PROFILE_BUILT = "Built the Apple Business enrollment profile: connectionId={}";
+    public static final String MDM_CONNECTION_FINDING = "Finding the Apple connection of a device path: connectionId={}";
+    public static final String MDM_CONNECTION_FOUND =
+            "Found the Apple connection of a device path: connectionId={}, found={}";
 }

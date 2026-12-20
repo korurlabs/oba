@@ -33,6 +33,7 @@ import com.korur.oba.connect.apple.abm.AbmTestData;
 import com.korur.oba.connect.apple.abm.dto.AbmSyncState;
 import com.korur.oba.connect.apple.abm.dto.api.AbmProfileRequest;
 import com.korur.oba.connect.apple.dto.AppleDeviceConnection;
+import com.korur.oba.connect.apple.dto.AppleMdmConnection;
 import com.korur.oba.connect.apple.dto.response.AppleConnectionResponse;
 import com.korur.oba.connect.apple.entity.AppleConnection;
 import com.korur.oba.connect.apple.enums.AppleConnectionStatus;
@@ -467,6 +468,43 @@ class AppleConnectionQueryServiceImplUnitTest {
             assertThatThrownBy(() -> withoutOrigin.buildAbmEnrollmentProfile(connectionId, List.of("C02A")))
                     .hasFieldOrPropertyWithValue("errorCode",
                             ExceptionDomainAppleError.STA_APPLE_ACME_NOT_CONFIGURED.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("findMdmConnection")
+    class FindMdmConnection {
+
+        @Test
+        @DisplayName("A device path's connection is found by its id alone, with its organization and device CA")
+        void knownConnection_answersOrganizationAndDeviceCa() {
+            // Arrange: the connection exists with a device CA and a push topic.
+            AppleCredentialTestData.Credential deviceCa =
+                    AppleCredentialTestData.ecP384("Ulak Device CA", Instant.parse("2046-12-20T09:30:00Z"));
+            AppleConnection connection = aConnection();
+            connection.setDeviceCaCertificate(deviceCa.certificatePem());
+            connection.setApnsTopic("com.apple.mgmt.External.test");
+            when(appleConnectionRepository.findById(connectionId)).thenReturn(Optional.of(connection));
+
+            // Act: the device path's connection is resolved.
+            Optional<AppleMdmConnection> found = service.findMdmConnection(connectionId);
+
+            // Assert: it carries the organization, the CA and the topic.
+            assertThat(found).contains(new AppleMdmConnection(connectionId, organizationId, deviceCa.certificate(),
+                    "com.apple.mgmt.External.test"));
+        }
+
+        @Test
+        @DisplayName("An unknown connection id answers nothing")
+        void unknownConnection_answersEmpty() {
+            // Arrange: no connection has the id.
+            when(appleConnectionRepository.findById(connectionId)).thenReturn(Optional.empty());
+
+            // Act: the device path's connection is resolved.
+            Optional<AppleMdmConnection> found = service.findMdmConnection(connectionId);
+
+            // Assert: nothing is found.
+            assertThat(found).isEmpty();
         }
     }
 }

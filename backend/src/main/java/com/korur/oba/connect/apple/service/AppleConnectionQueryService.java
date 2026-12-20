@@ -13,6 +13,7 @@ import java.util.UUID;
 import com.korur.oba.connect.apple.dto.AppleDeviceConnection;
 import com.korur.oba.connect.apple.abm.dto.AbmSyncState;
 import com.korur.oba.connect.apple.abm.dto.api.AbmProfileRequest;
+import com.korur.oba.connect.apple.dto.AppleMdmConnection;
 import com.korur.oba.connect.apple.dto.response.AppleConnectionResponse;
 
 /**
@@ -160,4 +161,18 @@ public interface AppleConnectionQueryService {
      *         STA_APPLE_APNS_TOPIC_MISSING
      */
     AbmProfileRequest buildAbmEnrollmentProfile(UUID connectionId, List<String> serialNumbers);
+
+    /**
+     * Purpose:
+     * Resolves the connection a Mac names in its device path.
+     *
+     * Bigger picture:
+     * A Mac has no user and no organization header: the connection in its path is the only source of the
+     * organization, and its device CA the only anchor of the Mac's identity. The read is not scoped to an
+     * organization, so the result is used only to authenticate the device request.
+     *
+     * @param connectionId the ID in the path
+     * @return the connection with its device CA, empty when no connection has that ID
+     */
+    Optional<AppleMdmConnection> findMdmConnection(UUID connectionId);
 }

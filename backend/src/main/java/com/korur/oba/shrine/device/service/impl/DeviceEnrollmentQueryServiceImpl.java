@@ -20,10 +20,12 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.service.DeviceEnrollmentQueryServiceLogConstant;
+import com.korur.oba.shrine.device.dto.DeviceSignerEnrollment;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
+import com.korur.oba.shrine.device.mapper.DeviceEnrollmentMapper;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.service.DeviceEnrollmentQueryService;
 
@@ -51,6 +53,7 @@ public class DeviceEnrollmentQueryServiceImpl implements DeviceEnrollmentQuerySe
             List.of(DeviceCommandStatus.QUEUED, DeviceCommandStatus.SENT, DeviceCommandStatus.NOT_NOW);
 
     private final DeviceEnrollmentRepository deviceEnrollmentRepository;
+    private final DeviceEnrollmentMapper deviceEnrollmentMapper;
     private final LoggingService loggingService;
 
     @Override
@@ -95,5 +98,21 @@ public class DeviceEnrollmentQueryServiceImpl implements DeviceEnrollmentQuerySe
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 DeviceEnrollmentQueryServiceLogConstant.DUE_INVENTORY_LISTED, dueEnrollments.size());
         return dueEnrollments;
+    }
+
+    @Override
+    public Optional<DeviceSignerEnrollment> findSignerEnrollment(String identityCertificateSha256) {
+        // Record what was asked; the fingerprint names a public certificate.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceEnrollmentQueryServiceLogConstant.SIGNER_ENROLLMENT_FINDING, identityCertificateSha256);
+        // The fingerprint is unique across every organization.
+        Optional<DeviceEnrollment> enrollment =
+                deviceEnrollmentRepository.findByIdentityCertificateSha256(identityCertificateSha256);
+        // Hand on only what the authentication needs.
+        Optional<DeviceSignerEnrollment> signerEnrollment = deviceEnrollmentMapper.toSignerEnrollment(enrollment);
+        // Record whether it was found.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceEnrollmentQueryServiceLogConstant.SIGNER_ENROLLMENT_FOUND, signerEnrollment.isPresent());
+        return signerEnrollment;
     }
 }

@@ -27,10 +27,12 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.dto.DeviceSignerEnrollment;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
+import com.korur.oba.shrine.device.mapper.DeviceEnrollmentMapper;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 
 /**
@@ -58,7 +60,8 @@ class DeviceEnrollmentQueryServiceImplUnitTest {
 
     @BeforeEach
     void setUp() {
-        service = new DeviceEnrollmentQueryServiceImpl(deviceEnrollmentRepository, loggingService);
+        service = new DeviceEnrollmentQueryServiceImpl(deviceEnrollmentRepository, new DeviceEnrollmentMapper(),
+                loggingService);
     }
 
     @Nested
@@ -145,6 +148,42 @@ class DeviceEnrollmentQueryServiceImplUnitTest {
             verify(deviceEnrollmentRepository).findDueForInventory(any(), any(), any(), statuses.capture(), any());
             assertThat(statuses.getValue()).containsExactlyInAnyOrder(DeviceCommandStatus.QUEUED,
                     DeviceCommandStatus.SENT, DeviceCommandStatus.NOT_NOW);
+        }
+    }
+
+    @Nested
+    @DisplayName("findSignerEnrollment")
+    class FindSignerEnrollment {
+
+        @Test
+        @DisplayName("A certificate's fingerprint names its enrollment, its organization, device and status")
+        void knownFingerprint_answersEnrollment() {
+            // Arrange: an enrollment holds the fingerprint.
+            UUID enrollmentId = UUID.randomUUID();
+            UUID deviceId = UUID.randomUUID();
+            DeviceEnrollment enrollment = DeviceEnrollment.builder().id(enrollmentId).organizationId(organizationId)
+                    .deviceId(deviceId).status(DeviceEnrollmentStatus.AUTHENTICATED).build();
+            when(deviceEnrollmentRepository.findByIdentityCertificateSha256("ab12")).thenReturn(Optional.of(enrollment));
+
+            // Act: the signer is looked up.
+            Optional<DeviceSignerEnrollment> found = service.findSignerEnrollment("ab12");
+
+            // Assert: the enrollment's view comes back.
+            assertThat(found).contains(new DeviceSignerEnrollment(enrollmentId, organizationId, deviceId,
+                    DeviceEnrollmentStatus.AUTHENTICATED));
+        }
+
+        @Test
+        @DisplayName("A certificate no enrollment was issued for answers nothing")
+        void unknownFingerprint_answersEmpty() {
+            // Arrange: no enrollment holds the fingerprint.
+            when(deviceEnrollmentRepository.findByIdentityCertificateSha256("ab12")).thenReturn(Optional.empty());
+
+            // Act: the signer is looked up.
+            Optional<DeviceSignerEnrollment> found = service.findSignerEnrollment("ab12");
+
+            // Assert: nothing is found.
+            assertThat(found).isEmpty();
         }
     }
 }
