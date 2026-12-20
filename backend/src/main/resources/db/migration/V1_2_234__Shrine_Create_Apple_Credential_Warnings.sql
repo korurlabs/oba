@@ -1,5 +1,5 @@
 -- Oba Database Schema - Shrine: Create Apple Credential Warnings
--- V1_2_233__Shrine_Create_Apple_Credential_Warnings.sql
+-- V1_2_234__Shrine_Create_Apple_Credential_Warnings.sql
 --
 -- An Apple credential warning records that the OWNERs and ADMINs of an organization were emailed
 -- that a credential of its Apple connection ends soon or has ended. The daily check reports an
