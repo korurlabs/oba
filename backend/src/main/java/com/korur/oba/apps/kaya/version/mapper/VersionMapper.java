@@ -61,27 +61,27 @@ public class VersionMapper {
      * stays empty: the review domain adds it from the version's reviews.
      *
      * Bigger picture:
-     * The proposers are named in one lookup for the whole list, however many versions it holds. The
-     * base numbers come from the caller's one query of the base versions, because the mapper reads no
-     * repository and {@link com.korur.oba.apps.kaya.version.service.VersionQueryService}, which reads
-     * them, builds its responses with this mapper. A first version has no base and so no number.
+     * The proposers are named in one lookup for the whole list, however many versions it holds, in
+     * the organization the versions store: every version of one call belongs to the same
+     * organization, because each list is read within one. The base numbers come from the caller's one
+     * query of the base versions, because the mapper reads no repository and
+     * {@link com.korur.oba.apps.kaya.version.service.VersionQueryService}, which reads them, builds its
+     * responses with this mapper. A first version has no base and so no number.
      *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
      * @updated 2026-12-20
-     * @param organizationId     the organization the versions belong to, in which their proposers are named
-     * @param versions           the versions, in the order to keep
+     * @param versions           the versions, all of one organization, in the order to keep; may be empty
      * @param baseVersionNumbers the number of each base version, by base version id
      * @return one response per version, in the same order, without its files
      */
-    public List<VersionResponse> toResponses(UUID organizationId, List<Version> versions,
-                                             Map<UUID, Integer> baseVersionNumbers) {
+    public List<VersionResponse> toResponses(List<Version> versions, Map<UUID, Integer> baseVersionNumbers) {
         // Every person who proposed one of the versions, each once
         Set<UUID> proposers = selectProposers(versions);
 
-        // Their display names in one lookup; a user who no longer exists has none
-        Map<UUID, String> proposerNames = kayaUserQueryService.getDisplayNames(organizationId, proposers);
+        // Their display names in one lookup, in the versions' organization; a user who no longer exists has none
+        Map<UUID, String> proposerNames = findProposerNames(versions, proposers);
 
         // One response per version, in the given order, with its proposer's name and its base number
         return buildResponses(versions, proposerNames, baseVersionNumbers);
@@ -90,6 +90,11 @@ public class VersionMapper {
     /**
      * Purpose:
      * Maps a version with its rendered file list.
+     *
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.version.service.VersionQueryService#getVersion} when one
+     * version is opened; the file list comes from {@link #toFileResponses}, so the version and its files
+     * are mapped in one place.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -126,6 +131,10 @@ public class VersionMapper {
      * Purpose:
      * Maps one rendered file to its row in a version's file list, without its content.
      *
+     * Bigger picture:
+     * The row step of {@link #toFileResponses}. The content stays out because a file list can be long;
+     * one file's content is read through {@link #toFileContentResponse}.
+     *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
@@ -151,6 +160,9 @@ public class VersionMapper {
      * Purpose:
      * Maps the rendered files of a version to its file list, in the given order.
      *
+     * Bigger picture:
+     * Feeds {@link #toDetailResponse}, one row per file through {@link #toFileResponse}.
+     *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
@@ -167,6 +179,11 @@ public class VersionMapper {
      * Purpose:
      * Keeps what a delivery compares of a rendered file: its hash, mode and link target.
      *
+     * Bigger picture:
+     * {@link com.korur.oba.apps.kaya.version.service.VersionService#propose} compares what a release
+     * delivered, what is proposed and what is current by these three fields to find a stale proposal; the
+     * hash stands in for the content.
+     *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
@@ -181,6 +198,10 @@ public class VersionMapper {
     /**
      * Purpose:
      * Maps a file just saved into a draft to the answer of the save.
+     *
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.version.service.VersionService#saveFile} after it stores
+     * the file, so the editor gets the stored state back.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -210,6 +231,11 @@ public class VersionMapper {
     /**
      * Purpose:
      * Maps one file of a version with its content, encoded as the caller chose.
+     *
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.version.service.VersionQueryService#getFileContent}, which
+     * sends readable text as UTF-8 and anything else as base64, and leaves both empty for a file without
+     * content.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -242,6 +268,10 @@ public class VersionMapper {
     /**
      * Purpose:
      * Maps how one file differs between two versions.
+     *
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.version.service.VersionQueryService#getDiff} for each path
+     * that differs between the two versions.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -286,6 +316,12 @@ public class VersionMapper {
      * Describes one version in the history of a file: how it changed the file and whether it is
      * the version in force.
      *
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.version.service.VersionQueryService#getFileHistory} for
+     * each version that changed the file;
+     * {@link com.korur.oba.apps.kaya.review.service.ReviewQueryService#getFileHistory} then adds the
+     * reviews of each version.
+     *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
@@ -317,6 +353,11 @@ public class VersionMapper {
      * Describes a file that a draft and the current version both changed, so a rebase cannot
      * merge it on its own.
      *
+     * Bigger picture:
+     * Used by {@link com.korur.oba.apps.kaya.version.service.VersionService#rebase} and by
+     * {@link com.korur.oba.apps.kaya.version.service.VersionService#propose} for a stale proposal, so
+     * both answer a conflict in the same shape.
+     *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
@@ -342,6 +383,10 @@ public class VersionMapper {
      * Purpose:
      * Selects the proposer of every version, each person once, in the order first seen.
      *
+     * Bigger picture:
+     * The first step of {@link #toResponses}: the people it picks are named by {@link #findProposerNames}
+     * in one lookup.
+     *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
@@ -360,8 +405,37 @@ public class VersionMapper {
 
     /**
      * Purpose:
+     * Reads the display names of the proposers in the organization the versions belong to.
+     *
+     * Bigger picture:
+     * Lets {@link #toResponses} take the organization from the rows it maps instead of a separate
+     * argument; an empty list has no row to take it from, and no proposer to name.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param versions  the versions, all of one organization
+     * @param proposers their proposers, each once
+     * @return the display name per proposer; empty for an empty list
+     */
+    private Map<UUID, String> findProposerNames(List<Version> versions, Set<UUID> proposers) {
+        // An empty list has no proposers and no organization to name them in.
+        if (versions.isEmpty()) {
+            return Map.of();
+        }
+        // Every version of one call belongs to the same organization, so the first one names it.
+        return kayaUserQueryService.getDisplayNames(versions.getFirst().getOrganizationId(), proposers);
+    }
+
+    /**
+     * Purpose:
      * Builds one response per version, in the given order, with the name and number already read
      * for it.
+     *
+     * Bigger picture:
+     * The last step of {@link #toResponses}, which reads the names first, so building the responses reads
+     * nothing.
      *
      * @docType STANDARD
      * @author Kadir Kara

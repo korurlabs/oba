@@ -128,8 +128,14 @@ public class ReviewServiceImpl implements ReviewService {
     }
 
     /**
+     * Purpose:
      * Builds the version as the review left it. An approval names its reviewer as the approver,
      * because the version records no approver of its own; a reject or a comment leaves it unapproved.
+     *
+     * Bigger picture:
+     * The answer to a review shows the version as the changes list will show it next, approver included;
+     * the copy is built by {@link com.korur.oba.apps.kaya.review.mapper.ReviewMapper#toApprovedVersion},
+     * the same method the list uses.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -146,7 +152,7 @@ public class ReviewServiceImpl implements ReviewService {
         if (review.decision() != ReviewDecision.APPROVE) {
             return response;
         }
-        return response.withApprover(review.reviewerId(), review.reviewerName());
+        return reviewMapper.toApprovedVersion(response, review);
     }
 
     private void requireInReview(User user, Version version) {

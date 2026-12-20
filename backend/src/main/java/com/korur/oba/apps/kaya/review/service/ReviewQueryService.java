@@ -39,10 +39,16 @@ public interface ReviewQueryService {
     Page<ChangeResponse> getChanges(UUID organizationId, ChangeQueryRequest request);
 
     /**
+     * Purpose:
      * Lists the versions of the organization as
-     * {@link com.korur.oba.apps.kaya.version.service.VersionQueryService#getVersions(UUID, VersionQueryRequest)}
-     * does, each approved version with the person who approved it, which only its APPROVE review
-     * records. The approvals and their reviewers' names are read once for the whole page.
+     * {@link com.korur.oba.apps.kaya.version.service.VersionQueryService#getVersions(UUID,
+     * VersionQueryRequest)} does, each approved version with the person who approved it, which only its
+     * APPROVE review records. The approvals and their reviewers' names are read once for the whole page.
+     *
+     * Bigger picture:
+     * The versions list endpoint calls it: the list belongs to the version domain, but the approver lives
+     * in the reviews, and reading it here keeps the version domain free of reviews. Each copy is built by
+     * {@link com.korur.oba.apps.kaya.review.mapper.ReviewMapper#toApprovedVersion}.
      *
      * @docType STANDARD
      * @author Kadir Kara

@@ -14,6 +14,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
@@ -138,8 +139,7 @@ class VersionMapperUnitTest {
                     .thenReturn(Map.of(version.getProposedBy(), "Ada Lovelace"));
 
             // Act: the version is described with the number of its base.
-            List<VersionResponse> versionList = mapper.toResponses(ORGANIZATION, List.of(version),
-                    Map.of(BASE_VERSION_ID, 6));
+            List<VersionResponse> versionList = mapper.toResponses(List.of(version), Map.of(BASE_VERSION_ID, 6));
 
             // Assert: every field carries its value.
             VersionResponse versionResponse = versionList.getFirst();
@@ -168,8 +168,7 @@ class VersionMapperUnitTest {
             Version version = aVersion();
 
             // Act: the version is described.
-            List<VersionResponse> versionList = mapper.toResponses(ORGANIZATION, List.of(version),
-                    Map.of(BASE_VERSION_ID, 6));
+            List<VersionResponse> versionList = mapper.toResponses(List.of(version), Map.of(BASE_VERSION_ID, 6));
 
             // Assert: neither the approver nor the approver's name is set.
             assertThat(versionList.getFirst().approvedBy()).isNull();
@@ -183,7 +182,7 @@ class VersionMapperUnitTest {
             Version version = aFirstVersion();
 
             // Act: the version is described without base numbers.
-            List<VersionResponse> versionList = mapper.toResponses(ORGANIZATION, List.of(version), Map.of());
+            List<VersionResponse> versionList = mapper.toResponses(List.of(version), Map.of());
 
             // Assert: the base version id and number are empty.
             assertThat(versionList.getFirst().baseVersionId()).isNull();
@@ -199,8 +198,7 @@ class VersionMapperUnitTest {
             when(kayaUserQueryService.getDisplayNames(ORGANIZATION, Set.of(version.getProposedBy()))).thenReturn(Map.of());
 
             // Act: the version is described.
-            List<VersionResponse> versionList = mapper.toResponses(ORGANIZATION, List.of(version),
-                    Map.of(BASE_VERSION_ID, 6));
+            List<VersionResponse> versionList = mapper.toResponses(List.of(version), Map.of(BASE_VERSION_ID, 6));
 
             // Assert: the proposer id stays and the name is empty.
             assertThat(versionList.getFirst().proposedBy()).isEqualTo(version.getProposedBy());
@@ -219,14 +217,27 @@ class VersionMapperUnitTest {
                     .thenReturn(Map.of(newer.getProposedBy(), "Ada Lovelace"));
 
             // Act: the list is described, newest first.
-            List<VersionResponse> versionList = mapper.toResponses(ORGANIZATION, List.of(newer, older),
-                    Map.of(BASE_VERSION_ID, 6));
+            List<VersionResponse> versionList = mapper.toResponses(List.of(newer, older), Map.of(BASE_VERSION_ID, 6));
 
             // Assert: the order is kept, both show Ada's name, and the names were read once.
             assertThat(versionList).extracting(VersionResponse::id).containsExactly(newer.getId(), older.getId());
             assertThat(versionList).extracting(VersionResponse::proposedByName)
                     .containsExactly("Ada Lovelace", "Ada Lovelace");
             verify(kayaUserQueryService, times(1)).getDisplayNames(ORGANIZATION, Set.of(newer.getProposedBy()));
+        }
+
+        @Test
+        @DisplayName("An empty list names nobody and reads no names")
+        void emptyList_readsNoNames() {
+            // Arrange: a page without versions.
+            List<Version> noVersions = List.of();
+
+            // Act: the empty page is described.
+            List<VersionResponse> versionList = mapper.toResponses(noVersions, Map.of());
+
+            // Assert: the list is empty and no name was read.
+            assertThat(versionList).isEmpty();
+            verifyNoInteractions(kayaUserQueryService);
         }
     }
 

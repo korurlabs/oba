@@ -58,9 +58,16 @@ public interface ReleaseQueryService {
     Page<ReleaseResponse> getReleases(UUID organizationId, UUID repositoryId, ReleaseQueryRequest request);
 
     /**
-     * Builds the responses of releases with what their cause versions record: the pack and its
-     * name, the version number, and the proposer with their display name. The versions, the packs
-     * and the names are each read once for all the releases, never once per release.
+     * Purpose:
+     * Builds the responses of releases with what their cause versions record: the pack and its name, the
+     * version number, and the proposer with their display name. The versions, the packs and the names are
+     * each read once for all the releases, never once per release.
+     *
+     * Bigger picture:
+     * Used by the releases page and by the review command service, whose answer to an approval lists the
+     * releases it caused. The work itself is done by
+     * {@link com.korur.oba.apps.kaya.release.mapper.ReleaseMapper#toResponses}; this method is how
+     * another domain reaches it.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -190,11 +197,16 @@ public interface ReleaseQueryService {
     List<UUID> getComposingRepositoryIds(UUID organizationId, UUID packId);
 
     /**
+     * Purpose:
      * Counts, for several packs at once, the repositories that compose each pack as
-     * {@link #getComposingRepositoryIds(UUID, UUID)} finds them, for a page that shows how far
-     * each change reaches. The packs, the repository pack rows and, when a pack reaches a required
-     * one, the active repositories are each read once for all the packs, so the cost does not grow
-     * with the number of packs.
+     * {@link #getComposingRepositoryIds(UUID, UUID)} finds them, for a page that shows how far each
+     * change reaches. The packs, the repository pack rows and, when a pack reaches a required one, the
+     * active repositories are each read once for all the packs, so the cost does not grow with the number
+     * of packs.
+     *
+     * Bigger picture:
+     * {@link com.korur.oba.apps.kaya.review.mapper.ReviewMapper} calls it once for a page of changes and
+     * once for an opened change, so the list and the detail show the same number.
      *
      * @docType STANDARD
      * @author Kadir Kara

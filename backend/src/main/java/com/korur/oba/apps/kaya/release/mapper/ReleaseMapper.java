@@ -72,7 +72,8 @@ public class ReleaseMapper {
      * Bigger picture:
      * A release row holds only its cause version's id. The cause versions, with their proposers'
      * names, and the names of their packs are each read once for the whole list, however many
-     * releases it holds. A pack deleted since the release is still named.
+     * releases it holds. A pack deleted since the release is still named. A release stores only its
+     * repository, not its organization, so the caller names the one the versions and packs are read in.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -103,6 +104,10 @@ public class ReleaseMapper {
     /**
      * Purpose:
      * Maps one release with its signature, its delivered paths and the pack versions it composed.
+     *
+     * Bigger picture:
+     * Called when one release is opened; it shows everything the release stored, so it reads nothing else
+     * and names no cause. The releases page uses {@link #toResponses} instead.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -192,6 +197,11 @@ public class ReleaseMapper {
      * Purpose:
      * Maps one pack a repository composes, with the folder it is mounted in.
      *
+     * Bigger picture:
+     * {@link com.korur.oba.apps.kaya.release.service.RepositoryPackQueryService#getComposedPacks} works
+     * out the composed packs, required packs first, and maps each with this method; the result goes into
+     * {@link #toPackResponse}.
+     *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
@@ -217,6 +227,10 @@ public class ReleaseMapper {
      * Purpose:
      * Maps the answer to a change of a pack's required flag.
      *
+     * Bigger picture:
+     * The repository pack command service counts the releases the change caused and passes the count in;
+     * an unchanged flag answers with 0 releases.
+     *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
@@ -238,6 +252,10 @@ public class ReleaseMapper {
      * Purpose:
      * Maps the answer to a change of a pack's parent.
      *
+     * Bigger picture:
+     * The repository pack command service counts the releases the new parent caused and passes the count
+     * in; an unchanged parent answers with 0 releases.
+     *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
@@ -258,6 +276,10 @@ public class ReleaseMapper {
     /**
      * Purpose:
      * Maps one item of a pack's effective config, as the composition works it out.
+     *
+     * Bigger picture:
+     * {@link com.korur.oba.apps.kaya.release.service.ReleaseQueryService#getEffective} walks the pack and
+     * its ancestors and maps every item it finds with this method, own items with their override.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -289,6 +311,10 @@ public class ReleaseMapper {
      * Purpose:
      * Maps how an own item overrides the item an ancestor delivers.
      *
+     * Bigger picture:
+     * Built by the release query service while it works out the effective config, which reads the item
+     * numbers and decides the status; the result goes into {@link #toEffectiveItem}.
+     *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
@@ -317,6 +343,10 @@ public class ReleaseMapper {
     /**
      * Purpose:
      * Turns the files of a composition into the entries a release stores, in the given order.
+     *
+     * Bigger picture:
+     * The release command service stores these entries as the manifest of a new release and signs them
+     * through {@link #toSignedManifest}, so what is stored and what is signed come from the same list.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -367,6 +397,10 @@ public class ReleaseMapper {
      * Purpose:
      * Picks the cause version of every release, each once, so they are read in one query.
      *
+     * Bigger picture:
+     * The first step of {@link #toResponses}: the ids it picks are read in one call to
+     * {@link com.korur.oba.apps.kaya.version.service.VersionQueryService#getVersionResponsesByIds}.
+     *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
@@ -386,6 +420,9 @@ public class ReleaseMapper {
     /**
      * Purpose:
      * Picks the pack of every cause version, each once, so they are read in one query.
+     *
+     * Bigger picture:
+     * The second step of {@link #toResponses}: the packs it picks are named by {@link #findPackNames}.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -408,6 +445,10 @@ public class ReleaseMapper {
      * Reads the names of the given packs in one query, deleted packs included, so an old release
      * still names its pack.
      *
+     * Bigger picture:
+     * The third step of {@link #toResponses}; {@link #buildResponses} looks each cause pack's name up
+     * here.
+     *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
@@ -428,6 +469,10 @@ public class ReleaseMapper {
     /**
      * Purpose:
      * Builds one response per release, in the given order, with the cause already read for it.
+     *
+     * Bigger picture:
+     * The last step of {@link #toResponses}, which reads the cause versions and the pack names first, so
+     * building a page reads nothing.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -471,6 +516,10 @@ public class ReleaseMapper {
      * Purpose:
      * Builds a release embedded in another response, without its cause.
      *
+     * Bigger picture:
+     * Shared by {@link #toPackResponse} and {@link #toCreateResponse}, whose screens show the release
+     * itself and not what caused it, so they read no cause.
+     *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
@@ -498,6 +547,9 @@ public class ReleaseMapper {
     /**
      * Purpose:
      * Builds the stored entry of every composed file, in the given order.
+     *
+     * Bigger picture:
+     * The step behind {@link #toEntries}; its loop stays out of the public method.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -531,6 +583,9 @@ public class ReleaseMapper {
     /**
      * Purpose:
      * Builds the signed part of every stored entry, in the given order.
+     *
+     * Bigger picture:
+     * The step behind {@link #toSignedManifest}; its loop stays out of the public method.
      *
      * @docType STANDARD
      * @author Kadir Kara

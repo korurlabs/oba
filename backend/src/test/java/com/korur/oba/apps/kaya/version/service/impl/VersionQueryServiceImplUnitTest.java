@@ -69,8 +69,8 @@ class VersionQueryServiceImplUnitTest {
         service = new VersionQueryServiceImpl(versionRepository, renderQueryService, packQueryService, versionMapper,
                 loggingService, new SortResolver(new LoggingService()));
         // The mapper describes each version by its id and number, in the order given.
-        when(versionMapper.toResponses(eq(ORGANIZATION), anyList(), anyMap()))
-                .thenAnswer(invocation -> responsesOf(invocation.getArgument(1)));
+        when(versionMapper.toResponses(anyList(), anyMap()))
+                .thenAnswer(invocation -> responsesOf(invocation.getArgument(0)));
     }
 
     /** A version of the pack with the given number and base, proposed by the given person. */
@@ -109,7 +109,7 @@ class VersionQueryServiceImplUnitTest {
 
             // Assert: the bases were read once, and the mapper got the list with each base's number.
             verify(versionRepository, times(1)).findByOrganizationIdAndIdIn(ORGANIZATION, Set.of(second.getId(), first.getId()));
-            verify(versionMapper).toResponses(ORGANIZATION, List.of(third, second),
+            verify(versionMapper).toResponses(List.of(third, second),
                     Map.of(first.getId(), 1, second.getId(), 2));
         }
 
@@ -125,7 +125,7 @@ class VersionQueryServiceImplUnitTest {
 
             // Assert: no base was read, and the mapper got no base numbers.
             verify(versionRepository, never()).findByOrganizationIdAndIdIn(any(), anyCollection());
-            verify(versionMapper).toResponses(ORGANIZATION, List.of(first), Map.of());
+            verify(versionMapper).toResponses(List.of(first), Map.of());
         }
     }
 
@@ -147,7 +147,7 @@ class VersionQueryServiceImplUnitTest {
 
             // Assert: the mapper described the version with base number 4.
             assertEquals(draft.getId(), version.id());
-            verify(versionMapper).toResponses(ORGANIZATION, List.of(draft), Map.of(base.getId(), 4));
+            verify(versionMapper).toResponses(List.of(draft), Map.of(base.getId(), 4));
         }
     }
 

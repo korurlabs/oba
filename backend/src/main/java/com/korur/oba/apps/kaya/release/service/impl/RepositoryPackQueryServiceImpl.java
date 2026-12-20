@@ -131,7 +131,13 @@ public class RepositoryPackQueryServiceImpl implements RepositoryPackQueryServic
     }
 
     /**
+     * Purpose:
      * Picks the current version of every pack that has one.
+     *
+     * Bigger picture:
+     * A step of {@link #getPacksWithMountPaths}, so the current versions of the whole list are read in
+     * one call to
+     * {@link com.korur.oba.apps.kaya.version.service.VersionQueryService#getVersionResponsesByIds}.
      *
      * @docType STANDARD
      * @author Kadir Kara

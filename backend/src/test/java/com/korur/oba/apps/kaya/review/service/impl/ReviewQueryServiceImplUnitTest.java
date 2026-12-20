@@ -6,6 +6,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -97,10 +98,14 @@ class ReviewQueryServiceImplUnitTest {
         // The mapper puts each change together from the version and the reviews filed under it.
         when(reviewMapper.toChangeResponses(eq(ORGANIZATION), anyList(), anyMap()))
                 .thenAnswer(invocation -> changesOf(invocation.getArgument(1), invocation.getArgument(2)));
-        // The mapper opens a change with the version and the reviews it is given.
-        when(reviewMapper.toDetailResponse(any(), anyList(), any(), any(), any()))
-                .thenAnswer(invocation -> ChangeDetailResponse.builder().version(invocation.getArgument(0))
-                        .reviews(invocation.getArgument(1)).build());
+        // The mapper opens a change with the version and the reviews it is given; its pack reaches four
+        // repositories of the organization.
+        when(reviewMapper.toDetailResponse(eq(ORGANIZATION), any(), anyList(), any(), any(), any()))
+                .thenAnswer(invocation -> ChangeDetailResponse.builder().version(invocation.getArgument(1))
+                        .reviews(invocation.getArgument(2)).repositoryCount(4).build());
+        // The mapper copies a version with the reviewer of its approval as the approver.
+        when(reviewMapper.toApprovedVersion(any(), any()))
+                .thenAnswer(invocation -> approvedCopyOf(invocation.getArgument(0), invocation.getArgument(1)));
         // The mapper builds a history row with the entry's version and the reviews it is given.
         when(reviewMapper.toHistoryResponse(any(), anyList()))
                 .thenAnswer(invocation -> FileHistoryResponse.builder()
@@ -120,6 +125,12 @@ class ReviewQueryServiceImplUnitTest {
         return responses;
     }
 
+    /** The approved copy as the mapper gives it: the version with the approval's reviewer and name. */
+    private static VersionResponse approvedCopyOf(VersionResponse version, ReviewResponse approval) {
+        return VersionResponse.builder().id(version.id()).packId(version.packId()).status(version.status())
+                .approvedBy(approval.reviewerId()).approvedByName(approval.reviewerName()).build();
+    }
+
     /** The changes as the mapper gives them: each version with the reviews filed under it. */
     private static List<ChangeResponse> changesOf(List<VersionResponse> versions,
                                                   Map<UUID, List<ReviewResponse>> reviewsByVersion) {
@@ -132,8 +143,9 @@ class ReviewQueryServiceImplUnitTest {
 
     /** A version of the pack in the given state, proposed by Linus. */
     private static VersionResponse aVersion(VersionStatus status) {
-        return new VersionResponse(UUID.randomUUID(), PACK, 1, status, null, UUID.randomUUID(), VersionSource.MANUAL,
-                "Tighten the guardrails", false, null, null, null, null, null, "Linus", null, null, null);
+        return VersionResponse.builder().id(UUID.randomUUID()).packId(PACK).number(1).status(status)
+                .proposedBy(UUID.randomUUID()).source(VersionSource.MANUAL).reason("Tighten the guardrails")
+                .executableChange(false).proposedByName("Linus").build();
     }
 
     /** A review of the version by the reviewer with the given decision. */
@@ -331,6 +343,36 @@ class ReviewQueryServiceImplUnitTest {
             // Assert: the admin is the approver, by id and by name.
             assertEquals(admin, change.version().approvedBy());
             assertEquals("Grace Hopper", change.version().approvedByName());
+        }
+
+        @Test
+        @DisplayName("The opened change shows how many repositories its pack reaches, counted in its organization")
+        void openedChange_showsTheRepositoriesItsPackReaches() {
+            // Arrange
+            VersionResponse approved = anApprovedChangeTheMemberOpens();
+
+            // Act: the member opens the change.
+            ChangeDetailResponse change = service.getChange(reader, ORGANIZATION, approved.id());
+
+            // Assert: the mapper counted the pack's repositories in the change's organization.
+            assertEquals(4, change.repositoryCount());
+            verify(reviewMapper).toDetailResponse(eq(ORGANIZATION), any(), anyList(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("Only the approval names the approver: the mapper copies the version with that review")
+        void openedApprovedChange_copiesTheVersionWithItsApproval() {
+            // Arrange
+            VersionResponse approved = anApprovedChangeTheMemberOpens();
+
+            // Act: the member opens the change.
+            service.getChange(reader, ORGANIZATION, approved.id());
+
+            // Assert: the version was copied once, with the admin's APPROVE review, not the comment.
+            ArgumentCaptor<ReviewResponse> approval = ArgumentCaptor.forClass(ReviewResponse.class);
+            verify(reviewMapper, times(1)).toApprovedVersion(eq(approved), approval.capture());
+            assertEquals(admin, approval.getValue().reviewerId());
+            assertEquals(ReviewDecision.APPROVE, approval.getValue().decision());
         }
     }
 

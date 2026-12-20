@@ -64,9 +64,15 @@ public record VersionResponse(
         Instant updatedAt,
 
         /**
+         * Purpose:
          * The display name of {@link #proposedBy}, so the changes and pack history pages name the
-         * proposer without a lookup of their own. Read for a whole page at once by
-         * {@link com.korur.oba.apps.kaya.version.service.VersionQueryService#getVersionResponses}.
+         * proposer without a lookup of their own.
+         *
+         * Bigger picture:
+         * Read for a whole page at once by
+         * {@link com.korur.oba.apps.kaya.version.mapper.VersionMapper#toResponses}, which every
+         * version list of {@link com.korur.oba.apps.kaya.version.service.VersionQueryService} goes
+         * through.
          *
          * @docType STANDARD
          * @author Kadir Kara
@@ -78,9 +84,14 @@ public record VersionResponse(
         String proposedByName,
 
         /**
+         * Purpose:
          * The reviewer whose APPROVE {@link com.korur.oba.apps.kaya.review.entity.Review} approved the
-         * version, so a page can say who let the change through. A version records no approver of
-         * its own; the review domain adds it with {@link #withApprover}.
+         * version, so a page can say who let the change through.
+         *
+         * Bigger picture:
+         * A version records no approver of its own, so the version domain leaves this empty and the
+         * review domain fills it with
+         * {@link com.korur.oba.apps.kaya.review.mapper.ReviewMapper#toApprovedVersion}.
          *
          * @docType STANDARD
          * @author Kadir Kara
@@ -93,7 +104,13 @@ public record VersionResponse(
         UUID approvedBy,
 
         /**
-         * The display name of {@link #approvedBy}, read with the reviewers' names of the same page.
+         * Purpose:
+         * The display name of {@link #approvedBy}, so a page names the approver without a lookup of
+         * its own.
+         *
+         * Bigger picture:
+         * Read with the reviewers' names of the same page, and set together with {@link #approvedBy}
+         * by {@link com.korur.oba.apps.kaya.review.mapper.ReviewMapper#toApprovedVersion}.
          *
          * @docType STANDARD
          * @author Kadir Kara
@@ -105,8 +122,14 @@ public record VersionResponse(
         String approvedByName,
 
         /**
+         * Purpose:
          * The number of the version this one was derived from, so a page can say "based on 6"
-         * without loading the base. Read for a whole page at once with the proposers' names.
+         * without loading the base.
+         *
+         * Bigger picture:
+         * Read for a whole page at once with the proposers' names: the version query service reads
+         * the base versions in one query and hands their numbers to
+         * {@link com.korur.oba.apps.kaya.version.mapper.VersionMapper#toResponses}.
          *
          * @docType STANDARD
          * @author Kadir Kara
@@ -117,22 +140,4 @@ public record VersionResponse(
                 nullable = true, example = "6")
         Integer baseVersionNumber
 ) {
-
-    /**
-     * The same version with the person who approved it, which the version domain does not hold:
-     * the approval is recorded as a {@link com.korur.oba.apps.kaya.review.entity.Review}.
-     *
-     * @docType STANDARD
-     * @author Kadir Kara
-     * @since 2026-12-20
-     * @updated 2026-12-20
-     * @param approver     the reviewer of the APPROVE review
-     * @param approverName that reviewer's display name; null when the user no longer exists
-     * @return the version with approvedBy and approvedByName set
-     */
-    public VersionResponse withApprover(UUID approver, String approverName) {
-        return new VersionResponse(id, packId, number, status, baseVersionId, proposedBy, source, reason,
-                executableChange, manifestSha256, submittedAt, decidedAt, createdAt, updatedAt, proposedByName,
-                approver, approverName, baseVersionNumber);
-    }
 }

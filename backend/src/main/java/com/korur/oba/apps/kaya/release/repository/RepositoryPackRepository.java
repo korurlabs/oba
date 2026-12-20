@@ -47,8 +47,14 @@ public interface RepositoryPackRepository extends JpaRepository<RepositoryPack, 
     List<UUID> findRepositoryIdsByPackIdIn(@Param("packIds") Collection<UUID> packIds);
 
     /**
-     * The rows that list any of the packs, so the repositories of several packs are told apart
-     * in one query, such as for a page of changes that counts each pack's repositories.
+     * Purpose:
+     * Loads the rows that list any of the packs, so the repositories of several packs are told apart in
+     * one query.
+     *
+     * Bigger picture:
+     * {@link com.korur.oba.apps.kaya.release.service.ReleaseQueryService#countComposingRepositories} uses
+     * it for a page of changes that counts each pack's repositories; {@link #findRepositoryIdsByPackIdIn}
+     * answers the narrower question of which repositories compose any of the packs.
      *
      * @docType STANDARD
      * @author Kadir Kara

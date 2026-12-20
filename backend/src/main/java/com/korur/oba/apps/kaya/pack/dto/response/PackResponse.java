@@ -57,10 +57,16 @@ public record PackResponse(
         Instant deletedAt,
 
         /**
+         * Purpose:
          * When the pack's content last changed: the decision time of {@link #currentVersionId}, so the
-         * config list can show it without loading the version. {@link #updatedAt} also moves on a
-         * rename, so it does not say when the content changed. Filled by
-         * {@link com.korur.oba.apps.kaya.release.service.RepositoryPackQueryService#getPacksWithMountPaths}.
+         * config list can show it without loading the version. {@link #updatedAt} also moves on a rename,
+         * so it does not say when the content changed.
+         *
+         * Bigger picture:
+         * Filled only for the config list, by
+         * {@link com.korur.oba.apps.kaya.release.service.RepositoryPackQueryService#getPacksWithMountPaths},
+         * which reads the current versions of all the packs at once and hands them to
+         * {@link com.korur.oba.apps.kaya.pack.mapper.PackMapper#toListResponses}.
          *
          * @docType STANDARD
          * @author Kadir Kara
@@ -73,7 +79,13 @@ public record PackResponse(
         Instant lastChangedAt,
 
         /**
-         * Who made the pack's last change: the proposer of {@link #currentVersionId}.
+         * Purpose:
+         * Who made the pack's last change: the proposer of {@link #currentVersionId}, so the config list
+         * can name a person next to the date.
+         *
+         * Bigger picture:
+         * Set together with {@link #lastChangedAt} from the same current version, and empty wherever that
+         * is empty.
          *
          * @docType STANDARD
          * @author Kadir Kara
@@ -85,7 +97,12 @@ public record PackResponse(
         UUID lastChangedBy,
 
         /**
-         * The display name of {@link #lastChangedBy}, read once for the whole list.
+         * Purpose:
+         * The display name of {@link #lastChangedBy}, so the config list names the person without a
+         * lookup of its own.
+         *
+         * Bigger picture:
+         * Read once for the whole list with the current versions, which carry their proposers' names.
          *
          * @docType STANDARD
          * @author Kadir Kara

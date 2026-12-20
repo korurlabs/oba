@@ -129,6 +129,10 @@ class ReviewIT extends AbstractVersionIT {
      * Lists the first page of the given size of the changes in review, as a member, and counts the
      * SQL statements it ran.
      *
+     * Bigger picture:
+     * Counts with the Hibernate statistics of the running application, and leaves them switched on or off
+     * as it found them, so the other tests of the class run as before.
+     *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
@@ -380,6 +384,11 @@ class ReviewIT extends AbstractVersionIT {
      * Proves that the changes list reads the proposers, the reviews, their reviewers, the base
      * numbers and the repository counts once per page, so a longer page costs no extra queries.
      *
+     * Bigger picture:
+     * Guards the batch lookups of
+     * {@link com.korur.oba.apps.kaya.review.mapper.ReviewMapper#toChangeResponses}: a lookup that slips
+     * back into a loop makes the page of five run more statements than the page of two.
+     *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
@@ -429,6 +438,24 @@ class ReviewIT extends AbstractVersionIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.violations").doesNotExist())
                 .andExpect(jsonPath("$.data.canApprove").value(false));
+    }
+
+    @Test
+    @DisplayName("An opened change shows how many repositories its pack reaches, the same number as the list")
+    void getChange_showsTheRepositoriesItsPackReaches_asTheListDoes() throws Exception {
+        // Arrange
+        // A second repository of the organization composes the pack too, which has a change in review.
+        composePacks(saveRepository(tenant.organization()), setId);
+        UUID draft = inReview(v1, "AGENTS.md", "# Agents v2\n");
+
+        // Act and assert: the opened change and its row in the list both count the two repositories.
+        mockMvc.perform(in(tenant, get("/kaya/changes/" + draft), member, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.repositoryCount").value(2));
+        mockMvc.perform(in(tenant, get("/kaya/changes?status=IN_REVIEW&packId=" + setId), member, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].version.id").value(draft.toString()))
+                .andExpect(jsonPath("$.data[0].repositoryCount").value(2));
     }
 
     // --- Draft violations ---

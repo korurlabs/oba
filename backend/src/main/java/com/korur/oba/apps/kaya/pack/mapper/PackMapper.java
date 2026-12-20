@@ -71,6 +71,11 @@ public class PackMapper {
      * Maps packs without their folders or last change, for the services that only need the packs
      * themselves, in the given order.
      *
+     * Bigger picture:
+     * Used where the folders and the last change do not matter, such as the live packs that
+     * {@link com.korur.oba.apps.kaya.release.service.ReleaseQueryService#countComposingRepositories}
+     * walks to find a pack's descendants; {@link #toListResponses} adds both for the config list.
+     *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
@@ -152,6 +157,10 @@ public class PackMapper {
      * Writes the name and the description as given, a null description included, so an update that
      * leaves the description out removes it. Whether the name may change is the caller's check.
      *
+     * Bigger picture:
+     * Called by the pack command service after its name and use checks, which then saves the pack
+     * and turns a name taken in the meantime into a conflict.
+     *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
@@ -198,6 +207,10 @@ public class PackMapper {
      * Purpose:
      * Builds one response per pack, in the given order, with the folders and the current version
      * already read for it.
+     *
+     * Bigger picture:
+     * Shared by {@link #toResponse}, {@link #toResponses} and {@link #toListResponses}, so a pack looks
+     * the same in every answer and only the values handed in differ.
      *
      * @docType STANDARD
      * @author Kadir Kara

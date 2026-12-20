@@ -44,9 +44,17 @@ public record ReleaseResponse(
         Instant createdAt,
 
         /**
-         * The pack of {@link #causeVersionId}, so the releases page names what changed without a
-         * lookup of its own. Read for a whole page at once by
-         * {@link com.korur.oba.apps.kaya.release.service.ReleaseQueryService#getReleaseResponses}.
+         * Purpose:
+         * The pack of {@link #causeVersionId}, so the releases page names what changed without a lookup
+         * of its own.
+         *
+         * Bigger picture:
+         * Read for a whole page at once by
+         * {@link com.korur.oba.apps.kaya.release.service.ReleaseQueryService#getReleaseResponses},
+         * together with the other cause fields. Filled by
+         * {@link com.korur.oba.apps.kaya.release.mapper.ReleaseMapper#toResponses} for the releases page
+         * and the result of a review; a release embedded in a repository or repository-pack response
+         * leaves it null.
          *
          * @docType STANDARD
          * @author Kadir Kara
@@ -59,7 +67,14 @@ public record ReleaseResponse(
         UUID causePackId,
 
         /**
-         * The name of {@link #causePackId}, kept for a pack deleted since the release.
+         * Purpose:
+         * The name of {@link #causePackId}, kept for a pack deleted since the release, so an old release
+         * still says what it shipped.
+         *
+         * Bigger picture:
+         * Filled by {@link com.korur.oba.apps.kaya.release.mapper.ReleaseMapper#toResponses} for the
+         * releases page and the result of a review; a release embedded in a repository or repository-pack
+         * response leaves it null.
          *
          * @docType STANDARD
          * @author Kadir Kara
@@ -71,8 +86,14 @@ public record ReleaseResponse(
         String causePackName,
 
         /**
-         * The number of {@link #causeVersionId} within its pack, so the page can say "backend 7"
-         * instead of an id.
+         * Purpose:
+         * The number of {@link #causeVersionId} within its pack, so the page can say "backend 7" instead
+         * of an id.
+         *
+         * Bigger picture:
+         * Filled by {@link com.korur.oba.apps.kaya.release.mapper.ReleaseMapper#toResponses} for the
+         * releases page and the result of a review; a release embedded in a repository or repository-pack
+         * response leaves it null.
          *
          * @docType STANDARD
          * @author Kadir Kara
@@ -84,9 +105,15 @@ public record ReleaseResponse(
         Integer causeVersionNumber,
 
         /**
-         * The person who proposed {@link #causeVersionId}. A release records neither what started
-         * it (an approval, a seed, a pack order or required change) nor who started it, so the
-         * proposer of its cause version is the closest person the data holds.
+         * Purpose:
+         * The person who proposed {@link #causeVersionId}. A release records neither what started it (an
+         * approval, a seed, a pack order or required change) nor who started it, so the proposer of its
+         * cause version is the closest person the data holds.
+         *
+         * Bigger picture:
+         * Filled by {@link com.korur.oba.apps.kaya.release.mapper.ReleaseMapper#toResponses} for the
+         * releases page and the result of a review; a release embedded in a repository or repository-pack
+         * response leaves it null.
          *
          * @docType STANDARD
          * @author Kadir Kara
@@ -99,7 +126,16 @@ public record ReleaseResponse(
         UUID causeVersionProposedBy,
 
         /**
-         * The display name of {@link #causeVersionProposedBy}, read with the other names of the page.
+         * Purpose:
+         * The display name of {@link #causeVersionProposedBy}, so the page names the person without a
+         * lookup of its own.
+         *
+         * Bigger picture:
+         * Comes with the cause version, which carries its proposer's name, so the names of a page cost no
+         * query per release. Filled by
+         * {@link com.korur.oba.apps.kaya.release.mapper.ReleaseMapper#toResponses} for the releases page
+         * and the result of a review; a release embedded in a repository or repository-pack response
+         * leaves it null.
          *
          * @docType STANDARD
          * @author Kadir Kara

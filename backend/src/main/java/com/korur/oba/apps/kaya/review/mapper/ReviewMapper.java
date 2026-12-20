@@ -34,7 +34,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 /**
  * Purpose:
  * Builds a {@link Review} from a reviewer's decision and the responses of the changes pages: a
- * review, a change, one opened change, the history of a file and the result of a review.
+ * review, a change, one opened change, the history of a file, the result of a review and a version
+ * with the person who approved it.
  *
  * Bigger picture:
  * A change is a version with the role its approval needs, its reviews and the repositories its
@@ -44,8 +45,9 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * repository, which a mapper does not read, and
  * {@link com.korur.oba.apps.kaya.review.service.ReviewQueryService}, which reads them, builds its
  * responses with this mapper, so the mapper cannot call it back. The version arrives as the version
- * domain built it, with its approver added from the reviews. Called only inside a transaction of the
- * review services.
+ * domain built it; its approver is added here from the APPROVE review. Neither a review nor a version
+ * response stores its organization, so the methods that read names or counts take it from the caller.
+ * Called only inside a transaction of the review services.
  *
  * @docType STANDARD
  * @author Kadir Kara
@@ -64,6 +66,10 @@ public class ReviewMapper {
      * Purpose:
      * Builds the review a reviewer leaves on a version. The id and the timestamps are set when it
      * is saved.
+     *
+     * Bigger picture:
+     * The review command service saves the result as the record of a decision; an APPROVE review is
+     * also what names the approver of a version, since a version records none of its own.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -145,7 +151,8 @@ public class ReviewMapper {
      * The repositories are counted once for all the packs of the page. The reviews come from the
      * caller's one query for the page, because the mapper reads no repository and
      * {@link com.korur.oba.apps.kaya.review.service.ReviewQueryService}, which reads them, builds its
-     * responses with this mapper.
+     * responses with this mapper. A version response does not carry its organization, so the caller
+     * names the one the packs are counted in.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -170,30 +177,39 @@ public class ReviewMapper {
 
     /**
      * Purpose:
-     * Maps one opened change with what the reader may do with it.
+     * Maps one opened change with the number of repositories its pack reaches now and what the
+     * reader may do with it.
      *
      * Bigger picture:
-     * The reviews come from the caller's query, because the mapper reads no repository and
-     * {@link com.korur.oba.apps.kaya.review.service.ReviewQueryService}, which reads them, builds its
-     * responses with this mapper. The broken rules and the two permissions are passed in as well:
-     * they are decided for the reader, from the reader's role and a check of every repository that
-     * composes the version, which the review query service makes before it maps.
+     * The repositories are counted the way the changes list counts them, so the list and the opened
+     * change show the same reach. The reviews come from the caller's query, because the mapper reads
+     * no repository and {@link com.korur.oba.apps.kaya.review.service.ReviewQueryService}, which reads
+     * them, builds its responses with this mapper. The broken rules and the two permissions are passed
+     * in as well: they are decided for the reader, from the reader's role and a check of every
+     * repository that composes the version, which the review query service makes before it maps. A
+     * version response does not carry its organization, so the caller names the one its pack is
+     * counted in.
      *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
      * @updated 2026-12-20
-     * @param version    the version, with its approver when it has one
-     * @param reviews    its reviews, oldest first
-     * @param violations what a submit or an approval would refuse; null when not checked
-     * @param canApprove whether the reader may approve it now
-     * @param canReview  whether the reader may comment on it or request changes now
+     * @param organizationId the organization of the version, in which its pack is counted
+     * @param version        the version, with its approver when it has one
+     * @param reviews        its reviews, oldest first
+     * @param violations     what a submit or an approval would refuse; null when not checked
+     * @param canApprove     whether the reader may approve it now
+     * @param canReview      whether the reader may comment on it or request changes now
      * @return the opened change
      */
-    public ChangeDetailResponse toDetailResponse(VersionResponse version, List<ReviewResponse> reviews,
-                                                 List<Violation> violations, Boolean canApprove, Boolean canReview) {
+    public ChangeDetailResponse toDetailResponse(UUID organizationId, VersionResponse version,
+                                                 List<ReviewResponse> reviews, List<Violation> violations,
+                                                 Boolean canApprove, Boolean canReview) {
         // An executable change needs an owner to approve it, any other change an admin
         OrganizationMemberRole requiredRole = reviewAccessHelper.requiredRole(version.executableChange());
+
+        // How many repositories compose the version's pack now, counted as in the list
+        Integer repositoryCount = findRepositoryCount(organizationId, version.packId());
 
         return ChangeDetailResponse.builder()
                 .version(version)
@@ -202,6 +218,49 @@ public class ReviewMapper {
                 .violations(violations)
                 .canApprove(canApprove)
                 .canReview(canReview)
+                .repositoryCount(repositoryCount)
+                .build();
+    }
+
+    /**
+     * Purpose:
+     * Copies a version with the reviewer of its APPROVE review as its approver, so a page can say who
+     * let the change through.
+     *
+     * Bigger picture:
+     * A version records no approver of its own: the approval is a {@link Review}, which the review
+     * domain owns, so the version domain builds the response without one. The review services pick
+     * the APPROVE review and this method adds its reviewer, which keeps the copy in a mapper and the
+     * version domain free of reviews.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param version  the version as the version domain built it
+     * @param approval the APPROVE review of the version, with its reviewer's name
+     * @return the same version with approvedBy and approvedByName set
+     */
+    public VersionResponse toApprovedVersion(VersionResponse version, ReviewResponse approval) {
+        return VersionResponse.builder()
+                .id(version.id())
+                .packId(version.packId())
+                .number(version.number())
+                .status(version.status())
+                .baseVersionId(version.baseVersionId())
+                .proposedBy(version.proposedBy())
+                .source(version.source())
+                .reason(version.reason())
+                .executableChange(version.executableChange())
+                .manifestSha256(version.manifestSha256())
+                .submittedAt(version.submittedAt())
+                .decidedAt(version.decidedAt())
+                .createdAt(version.createdAt())
+                .updatedAt(version.updatedAt())
+                .proposedByName(version.proposedByName())
+                .approvedBy(approval.reviewerId())
+                .approvedByName(approval.reviewerName())
+                .baseVersionNumber(version.baseVersionNumber())
                 .build();
     }
 
@@ -244,6 +303,10 @@ public class ReviewMapper {
      * Maps the result of a review: the review, the version after it and the releases an approval
      * made.
      *
+     * Bigger picture:
+     * The answer to a review, so the reviewer sees the decision, the version's new status and, after
+     * an approval, every repository that got a release, without reading them again.
+     *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
@@ -266,6 +329,9 @@ public class ReviewMapper {
      * Purpose:
      * Selects the reviewer of every review, each person once, in the order first seen.
      *
+     * Bigger picture:
+     * Lets {@link #toResponses} name all the reviewers of a page in one lookup.
+     *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
@@ -285,6 +351,10 @@ public class ReviewMapper {
     /**
      * Purpose:
      * Builds one response per review, in the given order, with the name already read for it.
+     *
+     * Bigger picture:
+     * Shared by {@link #toResponse} and {@link #toResponses}, so one review and a list of reviews
+     * look the same.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -315,6 +385,9 @@ public class ReviewMapper {
      * Purpose:
      * Selects the pack of every version, each pack once, so their repositories are counted together.
      *
+     * Bigger picture:
+     * Lets {@link #toChangeResponses} count the repositories of all the packs of a page in one call.
+     *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
@@ -333,7 +406,36 @@ public class ReviewMapper {
 
     /**
      * Purpose:
+     * Counts the repositories that compose one pack now.
+     *
+     * Bigger picture:
+     * Used by {@link #toDetailResponse}; it asks {@link ReleaseQueryService} the same question the
+     * changes list asks for a page, so both show the same number.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization of the pack
+     * @param packId         the pack
+     * @return the number of composing repositories; 0 when the pack reaches none
+     */
+    private Integer findRepositoryCount(UUID organizationId, UUID packId) {
+        Integer counted = releaseQueryService.countComposingRepositories(organizationId, Set.of(packId)).get(packId);
+        // A pack missing from the counts reaches no repository, as in the list.
+        if (counted == null) {
+            return 0;
+        }
+        return counted;
+    }
+
+    /**
+     * Purpose:
      * Builds one change per version, in the given order, from what was read for the whole page.
+     *
+     * Bigger picture:
+     * The last step of {@link #toChangeResponses}: every lookup is done, so this only puts each
+     * version together with its role, reviews and count.
      *
      * @docType STANDARD
      * @author Kadir Kara

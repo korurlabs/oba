@@ -120,17 +120,17 @@ public class ReviewQueryServiceImpl implements ReviewQueryService {
         if (version.getStatus() == VersionStatus.DRAFT && user.getId().equals(version.getProposedBy())) {
             // A submit checks the same compositions, so the proposer sees what it would refuse.
             List<Violation> violations = releaseQueryService.validateVersion(organizationId, version);
-            return reviewMapper.toDetailResponse(response, reviews, violations, false, false);
+            return reviewMapper.toDetailResponse(organizationId, response, reviews, violations, false, false);
         }
         if (version.getStatus() != VersionStatus.IN_REVIEW) {
-            return reviewMapper.toDetailResponse(response, reviews, null, false, false);
+            return reviewMapper.toDetailResponse(organizationId, response, reviews, null, false, false);
         }
 
         List<Violation> violations = releaseQueryService.validateVersion(organizationId, version);
         boolean canApprove = baseIsCurrent(organizationId, version) && violations.isEmpty()
                 && reviewAccessHelper.refusal(user.getId(), role, version, true).isEmpty();
         boolean canReview = reviewAccessHelper.refusal(user.getId(), role, version, false).isEmpty();
-        return reviewMapper.toDetailResponse(response, reviews, violations, canApprove, canReview);
+        return reviewMapper.toDetailResponse(organizationId, response, reviews, violations, canApprove, canReview);
     }
 
     @Override
@@ -149,7 +149,12 @@ public class ReviewQueryServiceImpl implements ReviewQueryService {
     }
 
     /**
+     * Purpose:
      * Picks the ids of the versions of a page, in page order.
+     *
+     * Bigger picture:
+     * The first step of {@link #getChanges} and {@link #getVersionsWithApprovers}: the ids it picks go to
+     * {@link #findReviewResponses}, so the reviews of the page are read in one query.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -168,7 +173,12 @@ public class ReviewQueryServiceImpl implements ReviewQueryService {
     }
 
     /**
+     * Purpose:
      * Picks the ids of the versions of a page of file history, in page order.
+     *
+     * Bigger picture:
+     * The first step of {@link #getFileHistory}: the ids it picks go to {@link #findReviewResponses}, so
+     * the reviews of the page are read in one query.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -187,9 +197,14 @@ public class ReviewQueryServiceImpl implements ReviewQueryService {
     }
 
     /**
+     * Purpose:
      * Reads every review of a page of versions in one query, maps them with their reviewers' names,
      * which {@link ReviewMapper} reads in one lookup, and files the reviews by version, so a page
      * costs the same two reads at any size.
+     *
+     * Bigger picture:
+     * Shared by {@link #getChanges}, {@link #getVersionsWithApprovers}, {@link #getChange} and
+     * {@link #getFileHistory}, so all four read and name the reviews the same way.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -224,8 +239,15 @@ public class ReviewQueryServiceImpl implements ReviewQueryService {
     }
 
     /**
+     * Purpose:
      * Adds to every approved version the reviewer of its APPROVE review. Reviews come oldest
      * first, so the last approval is the one that counts; a version is approved at most once.
+     *
+     * Bigger picture:
+     * Shared by {@link #getChanges}, {@link #getVersionsWithApprovers} and {@link #getChange}, so a
+     * version names the same approver in the list and when it is opened. The copy itself is built by
+     * {@link com.korur.oba.apps.kaya.review.mapper.ReviewMapper#toApprovedVersion}, since a service
+     * builds no response.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -251,14 +273,19 @@ public class ReviewQueryServiceImpl implements ReviewQueryService {
             if (approval == null) {
                 versionsWithApprovers.add(version);
             } else {
-                versionsWithApprovers.add(version.withApprover(approval.reviewerId(), approval.reviewerName()));
+                versionsWithApprovers.add(reviewMapper.toApprovedVersion(version, approval));
             }
         }
         return versionsWithApprovers;
     }
 
     /**
+     * Purpose:
      * Puts every entry of a page of file history together with its version's reviews.
+     *
+     * Bigger picture:
+     * The last step of {@link #getFileHistory}, after the reviews of the whole page are read; each row is
+     * built by {@link com.korur.oba.apps.kaya.review.mapper.ReviewMapper#toHistoryResponse}.
      *
      * @docType STANDARD
      * @author Kadir Kara

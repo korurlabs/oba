@@ -45,8 +45,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
  * Purpose:
- * Pins every field of a new review and of the review, change, file history and review result
- * responses, so a field left out of a mapping fails here.
+ * Pins every field of a new review, of the review, change, file history and review result
+ * responses and of a version copied with its approver, so a field left out of a mapping fails here.
  *
  * Bigger picture:
  * The reviewers' names come from a mocked {@link KayaUserQueryService} and the repository counts
@@ -332,16 +332,22 @@ class ReviewMapperUnitTest {
     class ToDetailResponse {
 
         @Test
-        @DisplayName("The version, the role, the reviews, the broken rules and what the reader may do reach the change")
+        @DisplayName("The version, the role, the reviews, the broken rules, what the reader may do and the reach "
+                + "reach the change")
         void change_mapsEveryField() {
-            // Arrange: an executable version in review that breaks one rule, which the reader may comment on but not approve.
+            // Arrange
+            // An executable version in review that breaks one rule, which the reader may comment on but not
+            // approve; four repositories compose its pack.
             VersionResponse version = aVersionInReview(UUID.randomUUID(), true);
             List<ReviewResponse> reviews = someReviews();
             List<Violation> violations = List.of(new Violation("rule.md", ViolationRule.PATH_NOT_ALLOWED,
                     "Path not allowed", null, List.of(), null));
+            when(releaseQueryService.countComposingRepositories(ORGANIZATION, Set.of(version.packId())))
+                    .thenReturn(Map.of(version.packId(), 4));
 
             // Act: the change is opened.
-            ChangeDetailResponse changeDetail = mapper.toDetailResponse(version, reviews, violations, false, true);
+            ChangeDetailResponse changeDetail = mapper.toDetailResponse(ORGANIZATION, version, reviews, violations,
+                    false, true);
 
             // Assert: every field carries its value; the executable change needs an owner.
             assertThat(changeDetail.version()).isEqualTo(version);
@@ -350,6 +356,7 @@ class ReviewMapperUnitTest {
             assertThat(changeDetail.violations()).isEqualTo(violations);
             assertThat(changeDetail.canApprove()).isFalse();
             assertThat(changeDetail.canReview()).isTrue();
+            assertThat(changeDetail.repositoryCount()).isEqualTo(4);
         }
 
         @Test
@@ -359,10 +366,103 @@ class ReviewMapperUnitTest {
             VersionResponse version = aVersionInReview();
 
             // Act: the change is opened.
-            ChangeDetailResponse changeDetail = mapper.toDetailResponse(version, List.of(), null, false, false);
+            ChangeDetailResponse changeDetail = mapper.toDetailResponse(ORGANIZATION, version, List.of(), null, false,
+                    false);
 
             // Assert: the change needs an admin.
             assertThat(changeDetail.requiredRole()).isEqualTo(OrganizationMemberRole.ADMIN);
+        }
+
+        @Test
+        @DisplayName("A change whose pack no repository composes reaches none")
+        void packWithoutRepositories_reachesNone() {
+            // Arrange: a version of a pack that the count leaves out.
+            VersionResponse version = aVersionInReview();
+            when(releaseQueryService.countComposingRepositories(ORGANIZATION, Set.of(version.packId())))
+                    .thenReturn(Map.of());
+
+            // Act: the change is opened.
+            ChangeDetailResponse changeDetail = mapper.toDetailResponse(ORGANIZATION, version, List.of(), null, false,
+                    false);
+
+            // Assert: the change reaches no repository.
+            assertThat(changeDetail.repositoryCount()).isZero();
+        }
+    }
+
+    @Nested
+    @DisplayName("Naming who approved a version")
+    class ToApprovedVersion {
+
+        @Test
+        @DisplayName("Every field of the version stays, and the approval's reviewer and name become its approver")
+        void approvedVersion_keepsEveryFieldAndNamesTheApprover() {
+            // Arrange
+            // Version 7, built on version 6 and proposed by Ada, that Grace approved.
+            VersionResponse version = VersionResponse.builder()
+                    .id(UUID.randomUUID())
+                    .packId(UUID.randomUUID())
+                    .number(7)
+                    .status(VersionStatus.APPROVED)
+                    .baseVersionId(UUID.randomUUID())
+                    .proposedBy(UUID.randomUUID())
+                    .source(VersionSource.CLI)
+                    .reason("Shorter answers")
+                    .executableChange(true)
+                    .manifestSha256("manifest-sha")
+                    .submittedAt(Instant.parse("2026-12-18T09:00:00Z"))
+                    .decidedAt(Instant.parse("2026-12-18T10:00:00Z"))
+                    .createdAt(Instant.parse("2026-12-18T08:00:00Z"))
+                    .updatedAt(Instant.parse("2026-12-19T08:00:00Z"))
+                    .proposedByName("Ada Lovelace")
+                    .baseVersionNumber(6)
+                    .build();
+            ReviewResponse approval = ReviewResponse.builder()
+                    .id(UUID.randomUUID())
+                    .versionId(version.id())
+                    .reviewerId(UUID.randomUUID())
+                    .decision(ReviewDecision.APPROVE)
+                    .reviewerName("Grace Hopper")
+                    .build();
+
+            // Act: the approver is added.
+            VersionResponse approved = mapper.toApprovedVersion(version, approval);
+
+            // Assert: every field of the version carries its value, and Grace is the approver.
+            assertThat(approved.id()).isEqualTo(version.id());
+            assertThat(approved.packId()).isEqualTo(version.packId());
+            assertThat(approved.number()).isEqualTo(7);
+            assertThat(approved.status()).isEqualTo(VersionStatus.APPROVED);
+            assertThat(approved.baseVersionId()).isEqualTo(version.baseVersionId());
+            assertThat(approved.proposedBy()).isEqualTo(version.proposedBy());
+            assertThat(approved.source()).isEqualTo(VersionSource.CLI);
+            assertThat(approved.reason()).isEqualTo("Shorter answers");
+            assertThat(approved.executableChange()).isTrue();
+            assertThat(approved.manifestSha256()).isEqualTo("manifest-sha");
+            assertThat(approved.submittedAt()).isEqualTo(Instant.parse("2026-12-18T09:00:00Z"));
+            assertThat(approved.decidedAt()).isEqualTo(Instant.parse("2026-12-18T10:00:00Z"));
+            assertThat(approved.createdAt()).isEqualTo(Instant.parse("2026-12-18T08:00:00Z"));
+            assertThat(approved.updatedAt()).isEqualTo(Instant.parse("2026-12-19T08:00:00Z"));
+            assertThat(approved.proposedByName()).isEqualTo("Ada Lovelace");
+            assertThat(approved.approvedBy()).isEqualTo(approval.reviewerId());
+            assertThat(approved.approvedByName()).isEqualTo("Grace Hopper");
+            assertThat(approved.baseVersionNumber()).isEqualTo(6);
+        }
+
+        @Test
+        @DisplayName("An approver who no longer exists keeps the id but has no name")
+        void removedApprover_keepsIdWithoutName() {
+            // Arrange: an approval whose reviewer the lookup no longer found.
+            VersionResponse version = aVersionInReview();
+            ReviewResponse approval = ReviewResponse.builder().id(UUID.randomUUID()).reviewerId(UUID.randomUUID())
+                    .decision(ReviewDecision.APPROVE).build();
+
+            // Act: the approver is added.
+            VersionResponse approved = mapper.toApprovedVersion(version, approval);
+
+            // Assert: the approver id is set and the name is empty.
+            assertThat(approved.approvedBy()).isEqualTo(approval.reviewerId());
+            assertThat(approved.approvedByName()).isNull();
         }
     }
 

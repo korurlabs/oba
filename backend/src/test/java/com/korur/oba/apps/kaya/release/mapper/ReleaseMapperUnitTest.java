@@ -248,8 +248,8 @@ class ReleaseMapperUnitTest {
     }
 
     @Nested
-    @DisplayName("Describing a repository's packs and its connection")
-    class EmbeddedReleases {
+    @DisplayName("Describing the packs of a repository and its latest release")
+    class ToPackResponse {
 
         @Test
         @DisplayName("The repository, its packs and its latest release without a cause reach the answer")
@@ -295,6 +295,11 @@ class ReleaseMapperUnitTest {
             assertThat(repositoryPacks.packs()).isEmpty();
             assertThat(repositoryPacks.release()).isNull();
         }
+    }
+
+    @Nested
+    @DisplayName("Answering the connection of a repository")
+    class ToCreateResponse {
 
         @Test
         @DisplayName("A connected repository and its first release reach the connect answer")
@@ -307,13 +312,29 @@ class ReleaseMapperUnitTest {
             // Act: the connect answer is built.
             RepositoryCreateResponse connected = mapper.toCreateResponse(repository, release);
 
-            // Assert: the repository and the release, without a cause, are in the answer.
+            // Assert: the repository and every field of the release, without a cause, are in the answer.
             assertThat(connected.repository()).isEqualTo(repository);
-            assertThat(connected.release().id()).isEqualTo(release.getId());
-            assertThat(connected.release().number()).isEqualTo(7);
-            assertThat(connected.release().fileCount()).isEqualTo(2);
-            assertThat(connected.release().causePackId()).isNull();
+            ReleaseResponse firstRelease = connected.release();
+            assertThat(firstRelease.id()).isEqualTo(release.getId());
+            assertThat(firstRelease.repositoryId()).isEqualTo(release.getRepositoryId());
+            assertThat(firstRelease.number()).isEqualTo(7);
+            assertThat(firstRelease.causeVersionId()).isEqualTo(release.getCauseVersionId());
+            assertThat(firstRelease.manifestSha256())
+                    .isEqualTo("2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae");
+            assertThat(firstRelease.keyId()).isEqualTo("kaya-2026-10");
+            assertThat(firstRelease.fileCount()).isEqualTo(2);
+            assertThat(firstRelease.createdAt()).isEqualTo(Instant.parse("2026-12-18T15:00:00Z"));
+            assertThat(firstRelease.causePackId()).isNull();
+            assertThat(firstRelease.causePackName()).isNull();
+            assertThat(firstRelease.causeVersionNumber()).isNull();
+            assertThat(firstRelease.causeVersionProposedBy()).isNull();
+            assertThat(firstRelease.causeVersionProposedByName()).isNull();
         }
+    }
+
+    @Nested
+    @DisplayName("Describing a pack a repository composes")
+    class ToPackEntry {
 
         @Test
         @DisplayName("Every field of a composed pack and its folder reach the pack entry")
@@ -337,8 +358,8 @@ class ReleaseMapperUnitTest {
     }
 
     @Nested
-    @DisplayName("Answering a change of a pack's flags")
-    class PackFlagAnswers {
+    @DisplayName("Answering a pack made required or optional")
+    class ToPackRequiredResponse {
 
         @Test
         @DisplayName("The pack, its required flag and the releases made reach the answer")
@@ -354,6 +375,11 @@ class ReleaseMapperUnitTest {
             assertThat(answer.required()).isTrue();
             assertThat(answer.releaseCount()).isEqualTo(3);
         }
+    }
+
+    @Nested
+    @DisplayName("Answering a pack moved under another parent")
+    class ToPackParentResponse {
 
         @Test
         @DisplayName("The pack, its new parent and the releases made reach the answer")
@@ -373,8 +399,8 @@ class ReleaseMapperUnitTest {
     }
 
     @Nested
-    @DisplayName("Describing a pack's effective config")
-    class EffectiveConfig {
+    @DisplayName("Describing one item of a pack's effective config")
+    class ToEffectiveItem {
 
         @Test
         @DisplayName("Every value of an effective item reaches it")
@@ -397,6 +423,11 @@ class ReleaseMapperUnitTest {
             assertThat(item.locked()).isEqualTo(ItemLock.GUARDRAIL);
             assertThat(item.override()).isEqualTo(override);
         }
+    }
+
+    @Nested
+    @DisplayName("Describing how an item overrides its parent's")
+    class ToEffectiveOverride {
 
         @Test
         @DisplayName("Every value of an override reaches it")
@@ -421,8 +452,8 @@ class ReleaseMapperUnitTest {
     }
 
     @Nested
-    @DisplayName("Storing a composition and signing it")
-    class StoredAndSignedEntries {
+    @DisplayName("Storing a composition as release entries")
+    class ToEntries {
 
         @Test
         @DisplayName("Every field of a composed file reaches its stored entry, which carries no deny")
@@ -467,6 +498,11 @@ class ReleaseMapperUnitTest {
             // Assert: the order is kept.
             assertThat(entries).extracting(ReleaseEntry::path).containsExactly("a.md", "b.sh");
         }
+    }
+
+    @Nested
+    @DisplayName("Building the document a release is signed over")
+    class ToSignedManifest {
 
         @Test
         @DisplayName("The release values and the signed part of every stored entry reach the signed document")

@@ -38,9 +38,16 @@ public record ReviewResponse(
         Instant createdAt,
 
         /**
-         * The display name of {@link #reviewerId}, so the changes and history pages name the
-         * reviewer without a lookup of their own. The reviewers of a whole page are read at once by
-         * {@link com.korur.oba.apps.kaya.review.service.ReviewQueryService}.
+         * Purpose:
+         * The display name of {@link #reviewerId}, so the changes and history pages name the reviewer
+         * without a lookup of their own.
+         *
+         * Bigger picture:
+         * The reviewers of a whole page are read at once by
+         * {@link com.korur.oba.apps.kaya.review.mapper.ReviewMapper#toResponses}, which
+         * {@link com.korur.oba.apps.kaya.review.service.ReviewQueryService} calls once per page; the
+         * answer to a new review reads the one name through
+         * {@link com.korur.oba.apps.kaya.review.mapper.ReviewMapper#toResponse}.
          *
          * @docType STANDARD
          * @author Kadir Kara

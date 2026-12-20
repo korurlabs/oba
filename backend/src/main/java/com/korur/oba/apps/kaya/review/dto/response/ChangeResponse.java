@@ -29,9 +29,14 @@ public record ChangeResponse(
         List<ReviewResponse> reviews,
 
         /**
+         * Purpose:
          * How many repositories compose the version's pack, so the changes list shows how far a
-         * change reaches. Counted for a whole page at once by
-         * {@link com.korur.oba.apps.kaya.release.service.ReleaseQueryService#countComposingRepositories}.
+         * change reaches.
+         *
+         * Bigger picture:
+         * Counted for a whole page at once by
+         * {@link com.korur.oba.apps.kaya.release.service.ReleaseQueryService#countComposingRepositories};
+         * the opened change carries the same count in {@link ChangeDetailResponse#repositoryCount}.
          *
          * @docType STANDARD
          * @author Kadir Kara

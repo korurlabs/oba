@@ -171,13 +171,22 @@ class ReviewServiceImplUnitTest {
                 .status(VersionStatus.APPROVED).build();
         when(versionService.approve(organizationId, versionId)).thenReturn(approved);
         when(releaseService.releaseVersion(organizationId, approved)).thenReturn(List.of());
+        // The mapper copies the version with the approval's reviewer and name.
+        when(reviewMapper.toApprovedVersion(any(), any())).thenAnswer(invocation -> VersionResponse.builder()
+                .id(invocation.<VersionResponse>getArgument(0).id())
+                .approvedBy(invocation.<ReviewResponse>getArgument(1).reviewerId())
+                .approvedByName(invocation.<ReviewResponse>getArgument(1).reviewerName()).build());
         ArgumentCaptor<ReviewResponse> reviewCaptor = ArgumentCaptor.forClass(ReviewResponse.class);
+        ArgumentCaptor<ReviewResponse> approvalCaptor = ArgumentCaptor.forClass(ReviewResponse.class);
         ArgumentCaptor<VersionResponse> versionCaptor = ArgumentCaptor.forClass(VersionResponse.class);
 
         // Act
         service.review(reviewer, organizationId, versionId, new ReviewRequest(ReviewDecision.APPROVE, null));
 
         // Assert
+        verify(reviewMapper).toApprovedVersion(any(VersionResponse.class), approvalCaptor.capture());
+        assertEquals(reviewer.getId(), approvalCaptor.getValue().reviewerId());
+        assertEquals("Grace Hopper", approvalCaptor.getValue().reviewerName());
         verify(reviewMapper).toResultResponse(reviewCaptor.capture(), versionCaptor.capture(), anyList());
         assertEquals(reviewer.getId(), reviewCaptor.getValue().reviewerId());
         assertEquals(reviewer.getId(), versionCaptor.getValue().approvedBy());
@@ -194,6 +203,7 @@ class ReviewServiceImplUnitTest {
         service.review(reviewer, organizationId, versionId, new ReviewRequest(ReviewDecision.COMMENT, "Why this rule?"));
 
         // Assert
+        verify(reviewMapper, never()).toApprovedVersion(any(), any());
         verify(reviewMapper).toResultResponse(any(), versionCaptor.capture(), anyList());
         assertNull(versionCaptor.getValue().approvedBy());
         assertNull(versionCaptor.getValue().approvedByName());
@@ -279,14 +289,15 @@ class ReviewServiceImplUnitTest {
     }
 
     private static ReviewResponse reviewResponse(Review review, String reviewerName) {
-        return new ReviewResponse(review.getId(), review.getVersionId(), review.getReviewerId(), review.getDecision(),
-                review.getComment(), review.getCreatedAt(), reviewerName);
+        return ReviewResponse.builder().id(review.getId()).versionId(review.getVersionId())
+                .reviewerId(review.getReviewerId()).decision(review.getDecision()).comment(review.getComment())
+                .createdAt(review.getCreatedAt()).reviewerName(reviewerName).build();
     }
 
     private static VersionResponse versionResponse(Version source) {
-        return new VersionResponse(source.getId(), source.getPackId(), source.getNumber(), source.getStatus(), null,
-                source.getProposedBy(), source.getSource(), source.getReason(), source.getExecutableChange(), null,
-                null, null, null, null, null, null, null, null);
+        return VersionResponse.builder().id(source.getId()).packId(source.getPackId()).number(source.getNumber())
+                .status(source.getStatus()).proposedBy(source.getProposedBy()).source(source.getSource())
+                .reason(source.getReason()).executableChange(source.getExecutableChange()).build();
     }
 
     private void role(OrganizationMemberRole role) {

@@ -479,9 +479,14 @@ public class ReleaseQueryServiceImpl implements ReleaseQueryService {
     }
 
     /**
+     * Purpose:
      * Works out, for every pack asked about, the packs it reaches: itself and every live pack
      * below it, walked as {@link PackQueryService#getDescendantIds} walks them but over packs
      * already in memory.
+     *
+     * Bigger picture:
+     * The first step of {@link #countComposingRepositories}; the next steps read the repositories of the
+     * reached packs and pick the packs that reach a required one.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -537,7 +542,12 @@ public class ReleaseQueryServiceImpl implements ReleaseQueryService {
     }
 
     /**
+     * Purpose:
      * Picks the packs whose reach holds a required pack: every active repository composes those.
+     *
+     * Bigger picture:
+     * A step of {@link #countComposingRepositories}: for the packs it picks, the active repositories are
+     * counted instead of the rows that list the pack.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -577,7 +587,12 @@ public class ReleaseQueryServiceImpl implements ReleaseQueryService {
     }
 
     /**
+     * Purpose:
      * Reads, in one query, which repositories list each reached pack.
+     *
+     * Bigger picture:
+     * A step of {@link #countComposingRepositories}, so the rows of all the reached packs cost one query
+     * and not one per pack.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -615,7 +630,12 @@ public class ReleaseQueryServiceImpl implements ReleaseQueryService {
     }
 
     /**
+     * Purpose:
      * Counts the active repositories, which compose every pack that reaches a required pack.
+     *
+     * Bigger picture:
+     * A step of {@link #countComposingRepositories}; it reads only when some pack reaches a required one,
+     * so a page without such packs skips the query.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -634,8 +654,13 @@ public class ReleaseQueryServiceImpl implements ReleaseQueryService {
     }
 
     /**
+     * Purpose:
      * Counts the repositories of each pack: every active repository for a pack that reaches a
      * required pack, otherwise each repository that lists the pack or a pack below it, once.
+     *
+     * Bigger picture:
+     * The last step of {@link #countComposingRepositories}, which reads everything first, so the counting
+     * itself reads nothing.
      *
      * @docType STANDARD
      * @author Kadir Kara

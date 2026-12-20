@@ -101,7 +101,7 @@ public class VersionQueryServiceImpl implements VersionQueryService {
         // mapper reads no repository.
         Map<UUID, Integer> baseVersionNumbers = findBaseVersionNumbers(organizationId, versions);
         // Each version with its base number and its proposer's name, which the mapper reads once for all of them.
-        List<VersionResponse> responses = versionMapper.toResponses(organizationId, versions, baseVersionNumbers);
+        List<VersionResponse> responses = versionMapper.toResponses(versions, baseVersionNumbers);
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.VERSION_RESPONSES_BUILT,
                 responses.size(), baseVersionNumbers.size());
         return responses;
@@ -124,8 +124,13 @@ public class VersionQueryServiceImpl implements VersionQueryService {
     }
 
     /**
+     * Purpose:
      * Reads the number of every base version of the page in one query. The base is a lazy
      * relation, so reading its number row by row would load one version per row.
+     *
+     * Bigger picture:
+     * A step of {@link #getVersionResponses}: the numbers go to
+     * {@link com.korur.oba.apps.kaya.version.mapper.VersionMapper#toResponses}, which looks each one up.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -161,7 +166,12 @@ public class VersionQueryServiceImpl implements VersionQueryService {
     }
 
     /**
+     * Purpose:
      * Files every version response under the id of its version.
+     *
+     * Bigger picture:
+     * The last step of {@link #getVersionResponsesByIds}, so its callers can look each row's version up
+     * by id.
      *
      * @docType STANDARD
      * @author Kadir Kara

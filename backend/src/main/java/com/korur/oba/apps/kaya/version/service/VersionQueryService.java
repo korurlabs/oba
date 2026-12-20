@@ -58,10 +58,17 @@ public interface VersionQueryService {
     Page<VersionResponse> getVersions(UUID organizationId, VersionQueryRequest filter, QueryRequest page);
 
     /**
-     * Builds the responses of versions with what their pages show next to each: the proposer's
-     * display name and the number of the base version. Both are read once for all the versions,
-     * never once per version, so a page of versions costs the same few queries at any size. The
-     * approver stays null; the review domain adds it with {@link VersionResponse#withApprover}.
+     * Purpose:
+     * Builds the responses of versions with what their pages show next to each: the proposer's display
+     * name and the number of the base version. Both are read once for all the versions, never once per
+     * version, so a page of versions costs the same few queries at any size.
+     *
+     * Bigger picture:
+     * Every version answer goes through here, lists and single versions alike, so a version looks the
+     * same everywhere. The mapping itself is
+     * {@link com.korur.oba.apps.kaya.version.mapper.VersionMapper#toResponses}. The approver stays null;
+     * the review domain adds it with
+     * {@link com.korur.oba.apps.kaya.review.mapper.ReviewMapper#toApprovedVersion}.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -74,8 +81,13 @@ public interface VersionQueryService {
     List<VersionResponse> getVersionResponses(UUID organizationId, List<Version> versions);
 
     /**
-     * Builds the response of one version as {@link #getVersionResponses} does, for the endpoints
-     * that answer with a single version, such as a new draft or a submit.
+     * Purpose:
+     * Builds the response of one version as {@link #getVersionResponses} does, for the endpoints that
+     * answer with a single version, such as a new draft or a submit.
+     *
+     * Bigger picture:
+     * The draft and review command services answer with it after a change, so a changed version looks as
+     * it will in the list.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -88,9 +100,16 @@ public interface VersionQueryService {
     VersionResponse getVersionResponse(UUID organizationId, Version version);
 
     /**
-     * Reads versions by id and builds their responses as {@link #getVersionResponses} does, for a
-     * list of another kind whose rows each point at a version, such as a release and the version
-     * that caused it or a pack and its current version.
+     * Purpose:
+     * Reads versions by id and builds their responses as {@link #getVersionResponses} does, for a list of
+     * another kind whose rows each point at a version, such as a release and the version that caused it
+     * or a pack and its current version.
+     *
+     * Bigger picture:
+     * Used by {@link com.korur.oba.apps.kaya.release.mapper.ReleaseMapper#toResponses} for the cause
+     * versions of a page of releases and by
+     * {@link com.korur.oba.apps.kaya.release.service.RepositoryPackQueryService#getPacksWithMountPaths}
+     * for the current versions of the config list.
      *
      * @docType STANDARD
      * @author Kadir Kara
