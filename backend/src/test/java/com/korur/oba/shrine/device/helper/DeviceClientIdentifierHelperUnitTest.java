@@ -6,19 +6,33 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 
 // 2. Third-party
 import org.apache.commons.codec.digest.DigestUtils;
 
 // 3. Java SDK
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.UUID;
+import javax.crypto.Mac;
 
 // 4. Internal
+import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
+import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.constant.helper.DeviceClientIdentifierHelperLogConstant;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Deriving and hashing a Mac's ClientIdentifier")
@@ -86,6 +100,28 @@ class DeviceClientIdentifierHelperUnitTest {
 
             // Assert: the values differ.
             assertThat(one).isNotEqualTo(two);
+        }
+
+        @Test
+        @DisplayName("A runtime without HMAC-SHA256 fails as an internal error and logs the exception class")
+        void macUnavailable_internalErrorLogged() {
+            // Arrange: a helper started normally, then a runtime that offers no HMAC-SHA256.
+            DeviceClientIdentifierHelper helper = aHelper("platform-value-one");
+            NoSuchAlgorithmException missing = new NoSuchAlgorithmException("no HmacSHA256");
+            try (MockedStatic<Mac> mac = mockStatic(Mac.class)) {
+                mac.when(() -> Mac.getInstance(anyString())).thenThrow(missing);
+
+                // Act and Assert: the derivation fails with the internal error code.
+                assertThatThrownBy(() -> helper.deriveClientIdentifier(organizationId, SERIAL, expiresAt))
+                        .isInstanceOf(InternalServerErrorException.class)
+                        .extracting("errorCode")
+                        .isEqualTo(ExceptionInternalError.UNEXPECTED.getCode());
+            }
+
+            // Assert: the failure is logged at error with the exception and its class.
+            verify(loggingService).error(any(LogPrefix.class), eq(LogLayer.HELPER),
+                    eq(DeviceClientIdentifierHelperLogConstant.DERIVATION_UNAVAILABLE), eq(missing),
+                    eq("NoSuchAlgorithmException"));
         }
     }
 

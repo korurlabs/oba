@@ -17,6 +17,8 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 // 4. Internal
+import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
+import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -78,6 +80,7 @@ public class DeviceClientIdentifierHelper {
      * @param serialNumber   the serial the request is bound to
      * @param expiresAt      the request's expiry, exactly as stored
      * @return the ClientIdentifier, base64url without padding
+     * @throws InternalServerErrorException when the runtime offers no HMAC-SHA256
      */
     public String deriveClientIdentifier(UUID organizationId, String serialNumber, Instant expiresAt) {
         String input = organizationId + DeviceEnrollmentRequestConstant.DERIVATION_SEPARATOR + serialNumber
@@ -111,7 +114,7 @@ public class DeviceClientIdentifierHelper {
             // HmacSHA256 is required of every JDK, so this means a broken runtime; nothing can be enrolled.
             loggingService.error(LOG_PREFIX, LogLayer.HELPER,
                     DeviceClientIdentifierHelperLogConstant.DERIVATION_UNAVAILABLE, e, e.getClass().getSimpleName());
-            throw new IllegalStateException(DeviceClientIdentifierHelperLogConstant.DERIVATION_UNAVAILABLE, e);
+            throw new InternalServerErrorException(ExceptionInternalError.UNEXPECTED);
         }
     }
 }
