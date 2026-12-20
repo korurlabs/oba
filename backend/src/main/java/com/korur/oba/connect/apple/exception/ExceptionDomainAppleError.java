@@ -30,7 +30,9 @@ public enum ExceptionDomainAppleError implements ExceptionDomainError {
     INT_APPLE_STORED_CREDENTIAL_UNREADABLE("APL_INT_001",
             "A stored Apple credential could not be read.", ExceptionCategory.INT),
     INT_APPLE_STORED_KEY_CERTIFICATE_MISMATCH("APL_INT_002",
-            "A stored Apple private key does not belong to its certificate.", ExceptionCategory.INT);
+            "A stored Apple private key does not belong to its certificate.", ExceptionCategory.INT),
+    INT_APPLE_KEY_GENERATION_FAILED("APL_INT_003",
+            "The key pairs of the Apple connection could not be generated.", ExceptionCategory.INT);
 
     private final String code;
     private final String message;
