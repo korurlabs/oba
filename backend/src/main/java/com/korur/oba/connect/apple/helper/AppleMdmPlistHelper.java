@@ -34,6 +34,8 @@ import javax.xml.parsers.ParserConfigurationException;
 import com.korur.oba.connect.apple.constant.helper.AppleMdmPlistHelperLogConstant;
 import com.korur.oba.connect.apple.constant.validator.AppleMdmRequestValidatorLogConstant;
 import com.korur.oba.connect.apple.validator.AppleMdmRequestValidator;
+import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
+import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -165,7 +167,7 @@ public class AppleMdmPlistHelper {
             return null;
         } catch (ParserConfigurationException e) {
             loggingService.error(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.PARSER_UNAVAILABLE, e);
-            throw new IllegalStateException(AppleMdmPlistHelperLogConstant.PARSER_UNAVAILABLE);
+            throw new InternalServerErrorException(ExceptionInternalError.UNEXPECTED);
         }
     }
 

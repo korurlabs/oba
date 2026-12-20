@@ -28,7 +28,6 @@ import static org.mockito.Mockito.verify;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.stream.Stream;
 
 // 4. Internal
 import com.korur.oba.connect.apple.constant.validator.AppleMdmRequestValidatorLogConstant;
@@ -76,7 +75,7 @@ class AppleMdmPlistHelperUnitTest {
     }
 
     /** Bodies that must be refused, each with the check it fails. */
-    static Stream<Arguments> refusedBodies() {
+    static List<Arguments> refusedBodies() {
         String entityBody = PLIST_START
                 + "<!DOCTYPE plist [<!ENTITY secret SYSTEM \"file:///etc/passwd\">]>\n"
                 + "<plist version=\"1.0\"><dict><key>MessageType</key><string>&secret;</string></dict></plist>";
@@ -94,7 +93,7 @@ class AppleMdmPlistHelperUnitTest {
             deep.append("</array>");
         }
         deep.append("</dict></plist>");
-        return Stream.of(
+        return List.of(
                 Arguments.of("binary plist", "bplist00" + SECRET_MARKER,
                         AppleMdmRequestValidatorLogConstant.REASON_BINARY_PLIST),
                 Arguments.of("not XML", "MessageType=" + SECRET_MARKER,
