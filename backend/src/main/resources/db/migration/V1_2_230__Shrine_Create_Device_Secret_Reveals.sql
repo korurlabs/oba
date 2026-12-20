@@ -1,5 +1,5 @@
 -- Oba Database Schema - Shrine: Create Device Secret Reveals
--- V1_2_229__Shrine_Create_Device_Secret_Reveals.sql
+-- V1_2_230__Shrine_Create_Device_Secret_Reveals.sql
 --
 -- A device secret reveal records that an organization OWNER read a secret of a
 -- Mac, such as its FileVault recovery key. The row holds who read which kind of
