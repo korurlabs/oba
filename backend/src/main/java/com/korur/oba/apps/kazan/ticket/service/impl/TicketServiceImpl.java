@@ -491,6 +491,9 @@ public class TicketServiceImpl implements TicketService {
         }
 
         ticket = ticketRepository.save(ticket);
+        // The answer carries the raised version, which Hibernate sets only when it flushes, so a client can send
+        // its next full update with it.
+        ticketRepository.flush();
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 TicketServiceLogConstant.TICKET_UPDATED, ticket.getId());
@@ -557,7 +560,9 @@ public class TicketServiceImpl implements TicketService {
         publishMovedToDoneWhenClosed(ticket, organizationId, user, previousStatus);
 
         // Reopening an urgent incident alerts the board members again, as a full update does.
-        publishIncidentOpenedWhenReopened(ticket, organizationId, user, wasUrgentOpenIncident);
+        boolean isUrgentOpenIncident = isUrgentOpenIncident(ticket.getType(), ticket.getStatus(),
+                ticket.getPriority());
+        publishIncidentOpenedWhenReopened(ticket, organizationId, user, wasUrgentOpenIncident, isUrgentOpenIncident);
 
         return buildDetailResponse(organizationId, user, ticket);
     }
@@ -788,6 +793,8 @@ public class TicketServiceImpl implements TicketService {
 
         applyDisplayOrder(boardId, ticket, newOrder);
         ticket = ticketRepository.save(ticket);
+        // The answer carries the raised version, which Hibernate sets only when it flushes.
+        ticketRepository.flush();
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 TicketServiceLogConstant.TICKET_UPDATED, ticket.getId());
@@ -918,12 +925,23 @@ public class TicketServiceImpl implements TicketService {
      * before, so a reopened urgent incident is announced again. Any other status change stays quiet.
      */
     private void publishIncidentOpenedWhenReopened(Ticket ticket, UUID organizationId, User actor,
-            boolean wasUrgentOpenIncident) {
-        if (wasUrgentOpenIncident
-                || !isUrgentOpenIncident(ticket.getType(), ticket.getStatus(), ticket.getPriority())) {
+            boolean wasUrgentOpenIncident, boolean isUrgentOpenIncident) {
+        if (wasUrgentOpenIncident || !isUrgentOpenIncident) {
             return;
         }
-        publishIncidentOpened(ticket, organizationId, actor.getId());
+        Board board = ticket.getBoard();
+        applicationEventPublisher.publishEvent(new IncidentOpenedEvent(
+                organizationId,
+                board.getId(),
+                board.getName(),
+                ticket.getId(),
+                ticket.getKey(),
+                ticket.getTitle(),
+                ticket.getPriority(),
+                actor.getId()));
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                TicketServiceLogConstant.INCIDENT_OPENED_PUBLISHED,
+                ticket.getKey(), board.getId(), ticket.getPriority());
     }
 
     /**

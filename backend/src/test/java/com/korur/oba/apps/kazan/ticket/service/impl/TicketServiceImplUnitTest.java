@@ -2118,7 +2118,63 @@ class TicketServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("Updating a ticket")
+    class UpdateTicket {
+
+        @Test
+        @DisplayName("An update is saved and flushed before the answer is built, so the answer carries the raised version")
+        void ticketUpdated_flushesBeforeTheAnswer() {
+            // Arrange: a stored feature ticket and an update that changes nothing else.
+            UUID boardId = UUID.randomUUID();
+            User user = User.builder().build();
+            user.setId(UUID.randomUUID());
+            Board board = Board.builder().name("Board").prefix("B").build();
+            board.setId(boardId);
+            Ticket ticket = Ticket.builder().title("T").key("B-1").type(TicketType.FEATURE)
+                    .status(TicketStatus.TODO).board(board).createdBy(user).build();
+            ticket.setId(UUID.randomUUID());
+            TicketUpdateRequest request = new TicketUpdateRequest(
+                    null, null, null, null, null, null, null, null,
+                    null, null, null, null, null, null,
+                    null, null, null, null, null, null, null, null, null, null, null, null);
+            when(ticketValidator.ensureTicketExists(boardId, ticket.getId())).thenReturn(ticket);
+            when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+            // Act
+            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticket.getId(), request);
+
+            // Assert: the flush that raises the version runs after the save and before the answer is mapped.
+            InOrder order = inOrder(ticketRepository, ticketQueryService);
+            order.verify(ticketRepository).save(ticket);
+            order.verify(ticketRepository).flush();
+            order.verify(ticketQueryService).toDetailResponse(eq(ticket), any());
+        }
+    }
+
+    @Nested
     class UpdateOrder {
+
+        @Test
+        @DisplayName("An order change is saved and flushed before the answer is built, so the answer carries the raised version")
+        void orderChanged_flushesBeforeTheAnswer() {
+            // Arrange
+            UUID boardId = UUID.randomUUID();
+            User user = User.builder().build();
+            user.setId(UUID.randomUUID());
+            Ticket subTicket = subTicket(boardId, 55);
+            TicketOrderUpdateRequest request = new TicketOrderUpdateRequest(53);
+            when(ticketValidator.ensureTicketExists(boardId, subTicket.getId())).thenReturn(subTicket);
+            when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+            // Act
+            ticketServiceImpl.updateOrder(user, organizationId, boardId, subTicket.getId(), request);
+
+            // Assert: the flush that raises the version runs after the save and before the answer is mapped.
+            InOrder order = inOrder(ticketRepository, ticketQueryService);
+            order.verify(ticketRepository).save(subTicket);
+            order.verify(ticketRepository).flush();
+            order.verify(ticketQueryService).toDetailResponse(eq(subTicket), any());
+        }
 
         @Test
         void subTicketMovedBeforeSibling_shiftsRangeUpAndStoresNewOrder() {

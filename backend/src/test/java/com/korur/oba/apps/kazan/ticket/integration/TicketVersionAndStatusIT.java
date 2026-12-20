@@ -19,6 +19,7 @@ import java.util.Locale;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.ticket.event.TicketMovedToDoneEvent;
+import com.korur.oba.apps.kazan.ticket.support.TicketFullPutBody;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.support.AbstractTenantIT;
@@ -31,8 +32,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * The version of a ticket and its status endpoint, through the real application and database: the status
- * answer carries the version raised by its own write, a move to DONE publishes the done event, a GUEST is
+ * The version of a ticket and its status endpoint, through the real application and database: the answers of a
+ * status change, a full update and an order change carry the version raised by their own write, a move to DONE publishes the done event, a GUEST is
  * refused on the status endpoint and a MEMBER of the board may change a status.
  */
 @RecordApplicationEvents
@@ -74,6 +75,45 @@ class TicketVersionAndStatusIT extends AbstractTenantIT {
                 .andExpect(jsonPath("$.data.status").value("IN_PROGRESS"))
                 .andExpect(jsonPath("$.data.version").value(readVersion + 1));
         assertThat(versionOf(readTicket(ticketId))).isEqualTo(readVersion + 1);
+    }
+
+    @Test
+    @DisplayName("A full update answers the version plus one, so the client can send its next update with it")
+    void updateTicket_answersTheReadVersionPlusOne() throws Exception {
+        // Arrange
+        String ticketId = createTicket("Original");
+        String stored = readTicket(ticketId);
+        long readVersion = versionOf(stored);
+
+        // Act
+        ResultActions answer = mockMvc.perform(in(tenant, put(boardTickets(ticketId)), owner.jwt(),
+                TicketFullPutBody.of(stored, "{\"title\":\"Renamed\"}")));
+
+        // Assert
+        answer.andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value("Renamed"))
+                .andExpect(jsonPath("$.data.version").value(readVersion + 1));
+        assertThat(versionOf(readTicket(ticketId))).isEqualTo(readVersion + 1);
+    }
+
+    @Test
+    @DisplayName("An order change answers the version plus one")
+    void updateOrder_answersTheReadVersionPlusOne() throws Exception {
+        // Arrange: two tickets, the second dropped on the slot of the first.
+        String firstId = createTicket("First");
+        String secondId = createTicket("Second");
+        int firstOrder = displayOrderOf(readTicket(firstId));
+        long readVersion = versionOf(readTicket(secondId));
+
+        // Act
+        ResultActions answer = mockMvc.perform(in(tenant, put(boardTickets(secondId) + "/order"), owner.jwt(),
+                "{\"order\":" + firstOrder + "}"));
+
+        // Assert
+        answer.andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.displayOrder").value(firstOrder))
+                .andExpect(jsonPath("$.data.version").value(readVersion + 1));
+        assertThat(versionOf(readTicket(secondId))).isEqualTo(readVersion + 1);
     }
 
     @Test
@@ -171,6 +211,11 @@ class TicketVersionAndStatusIT extends AbstractTenantIT {
     private long versionOf(String detailAnswer) {
         Number version = JsonPath.read(detailAnswer, "$.data.version");
         return version.longValue();
+    }
+
+    private int displayOrderOf(String detailAnswer) {
+        Number displayOrder = JsonPath.read(detailAnswer, "$.data.displayOrder");
+        return displayOrder.intValue();
     }
 
     private String storedStatus(String ticketId) {
