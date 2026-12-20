@@ -15,4 +15,15 @@ public interface AuditService {
      * @param request the audit log request containing all event details
      */
     void log(AuditLogRequest request);
+
+    /**
+     * Logs an audit event in the caller's transaction, so the row is written exactly when the change it
+     * records commits, and a refused or rolled-back change leaves no row. Needs no second pooled
+     * connection, unlike {@link #log}.
+     *
+     * @param request the audit log request containing all event details
+     * @throws org.springframework.transaction.IllegalTransactionStateException when called outside a
+     *         transaction
+     */
+    void logInCurrentTransaction(AuditLogRequest request);
 }

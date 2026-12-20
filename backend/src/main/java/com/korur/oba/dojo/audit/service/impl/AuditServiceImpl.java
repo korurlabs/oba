@@ -42,4 +42,15 @@ public class AuditServiceImpl implements AuditService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 AuditServiceLogConstant.AUDIT_LOG_CREATED, request.action(), request.entityType(), request.entityId());
     }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void logInCurrentTransaction(AuditLogRequest request) {
+        AuditLog auditLog = auditLogMapper.toEntity(request);
+
+        auditLogRepository.save(auditLog);
+
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                AuditServiceLogConstant.AUDIT_LOG_CREATED, request.action(), request.entityType(), request.entityId());
+    }
 }
