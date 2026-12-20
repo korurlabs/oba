@@ -305,7 +305,7 @@ class AgentRunServiceImplUnitTest {
         PlanFeedbackDecision decision = reviewState == PlanReviewState.APPROVED ? PlanFeedbackDecision.APPROVE
                 : PlanFeedbackDecision.REQUEST_CHANGES;
         return new PlanFeedbackResponse(UUID.randomUUID(), versionNumber,
-                new PlanReferenceResponse(personId, "Ada Lovelace"), decision, null, null, null, null, at, null, null);
+                new PlanReferenceResponse(personId, "Ada Lovelace", null), decision, null, null, null, null, at, null, null);
     }
 
     private User person() {

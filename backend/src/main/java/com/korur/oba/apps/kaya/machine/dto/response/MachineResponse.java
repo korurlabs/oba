@@ -15,6 +15,7 @@ import com.korur.oba.apps.kaya.machine.dto.response.embedded.MachineTokenEmbedde
 import com.korur.oba.apps.kaya.machine.dto.response.embedded.MachineUsageResponse;
 import com.korur.oba.apps.kaya.machine.enums.MachineStatus;
 import com.korur.oba.shrine.identity.enums.UserKind;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 
 @Schema(description = "A machine: one Claude Code installation on one computer of a user")
 public record MachineResponse(
@@ -29,6 +30,20 @@ public record MachineResponse(
 
         @Schema(description = "Whether the user is a person or an agent", example = "HUMAN")
         UserKind userKind,
+
+        /**
+         * The {@link OrganizationMemberStatus} of the owning user in this organization, so the machine list can mark
+         * a machine of a disabled or removed member. It is never the user's platform-wide status, which would tell
+         * members about the user's other organizations.
+         *
+         * @docType STANDARD
+         * @author Kadir Kara
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Schema(description = "Membership status of the owning user in this organization; null when the user is no "
+                + "longer a member", nullable = true, example = "ACTIVE")
+        OrganizationMemberStatus memberStatus,
 
         @Schema(description = "Display label of the machine", example = "ada-macbook")
         String machineName,

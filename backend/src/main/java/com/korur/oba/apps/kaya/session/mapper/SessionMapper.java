@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.apps.kaya.session.constant.SessionConstant;
 import com.korur.oba.apps.kaya.session.dto.projection.SessionCountProjection;
 import com.korur.oba.apps.kaya.session.dto.projection.SessionSubscriptionProjection;
@@ -49,7 +50,8 @@ public interface SessionMapper {
     @Mapping(target = "createdAt", source = "session.createdAt")
     @Mapping(target = "links", source = "links")
     SessionListResponse toListResponse(Session session, String repositoryName, String userDisplayName, String machineName,
-            String identityConflictUserDisplayName, List<SessionLink> links);
+            String identityConflictUserDisplayName, List<SessionLink> links, UserKind userKind,
+            UserKind identityConflictUserKind, UUID accountId, boolean waiting);
 
     @Mapping(target = "id", source = "session.id")
     @Mapping(target = "createdAt", source = "session.createdAt")
@@ -62,7 +64,7 @@ public interface SessionMapper {
     SessionDetailResponse toDetailResponse(Session session, String repositoryName, String userDisplayName,
             String machineName, String identityConflictUserDisplayName, List<SessionLink> links,
             List<SessionSubagent> subagents, List<SessionSkillUse> skillUses, List<SessionHandoffSnapshot> handoffs,
-            Integer releaseNumber);
+            Integer releaseNumber, UserKind userKind, UserKind identityConflictUserKind, UUID accountId);
 
     SessionLinkResponse toLinkResponse(SessionLink link);
 

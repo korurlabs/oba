@@ -63,6 +63,7 @@ public interface AccountMapper {
 
     @Mapping(target = "userId", source = "user.id")
     @Mapping(target = "displayName", expression = "java(UserDisplayNameHelper.displayNameOf(link.getUser()))")
+    @Mapping(target = "userKind", source = "user.kind")
     @Mapping(target = "source", source = "source")
     @Mapping(target = "lastSeenAt", source = "lastSeenAt")
     AccountUserEmbeddedResponse toUserEmbeddedResponse(AccountUser link);

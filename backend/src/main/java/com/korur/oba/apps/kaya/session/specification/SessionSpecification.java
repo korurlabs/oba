@@ -15,6 +15,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.constant.CommonConstant;
+import com.korur.oba.apps.kaya.account.entity.Account;
 import com.korur.oba.apps.kaya.session.constant.SessionConstant;
 import com.korur.oba.apps.kaya.session.dto.internal.SessionReaderInternal;
 import com.korur.oba.apps.kaya.session.dto.request.SessionQueryRequest;
@@ -87,6 +88,37 @@ public final class SessionSpecification {
     }
 
     /**
+     * The sessions that ran under one {@link Account}: the account email and provider organization the session
+     * copied when it started equal the account's, null matching null. Sessions hold no account id, and the
+     * unique key of an account makes this at most one account per session. Without an account filter every
+     * session passes; an account filter whose account the organization does not have matches none.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    private static Specification<Session> byAccount(UUID accountId, Account account) {
+        // Without an account filter every session passes.
+        if (accountId == null) {
+            return noOp();
+        }
+        // An unknown account, or one of another organization, matches no session.
+        if (account == null) {
+            return (root, query, cb) -> cb.disjunction();
+        }
+        String accountEmail = account.getAccountEmail();
+        String accountOrganizationUuid = account.getAccountOrganizationUuid();
+        // An account without a provider organization matches only sessions that recorded none.
+        if (accountOrganizationUuid == null) {
+            return (root, query, cb) -> cb.and(cb.equal(root.get(SessionConstant.FIELD_ACCOUNT_EMAIL), accountEmail),
+                    cb.isNull(root.get(SessionConstant.FIELD_ACCOUNT_ORGANIZATION_UUID)));
+        }
+        return (root, query, cb) -> cb.and(cb.equal(root.get(SessionConstant.FIELD_ACCOUNT_EMAIL), accountEmail),
+                cb.equal(root.get(SessionConstant.FIELD_ACCOUNT_ORGANIZATION_UUID), accountOrganizationUuid));
+    }
+
+    /**
      * Matches the title, the branch or the key of a linked Kazan ticket, case ignored. The
      * wildcards of LIKE are escaped, so a search for "a_b" matches only that text.
      */
@@ -138,16 +170,19 @@ public final class SessionSpecification {
      * The sessions that pass every filter of the request. It narrows {@link #readableBy}, which limits
      * the list to one organization and to the sessions the reader may read.
      *
+     * @param account the account of the request's accountId, resolved by the caller; null when the request
+     *                names none or the organization has no such account
      * @param request the filters
      * @return the specification
      */
-    public static Specification<Session> filterBy(SessionQueryRequest request) {
+    public static Specification<Session> filterBy(Account account, SessionQueryRequest request) {
         return byRepository(request.getRepositoryId())
                 .and(byUser(request.getUserId()))
                 .and(byMachine(request.getMachineId()))
                 .and(byModel(request.getModel()))
                 .and(byAccountOrganizationUuid(request.getAccountOrganizationUuid()))
                 .and(byEnded(request.getEnded()))
+                .and(byAccount(request.getAccountId(), account))
                 .and(searchSpecification(request.getSearch()));
     }
 

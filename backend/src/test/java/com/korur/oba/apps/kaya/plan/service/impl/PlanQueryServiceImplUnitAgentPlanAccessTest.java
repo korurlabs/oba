@@ -64,6 +64,7 @@ import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
@@ -232,7 +233,9 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
         private void givenReadablePlans(Plan... plans) {
             when(planRepository.findAll(any(Specification.class))).thenReturn(List.of(plans));
             when(planMapper.toReferenceResponse(any(), any())).thenAnswer(invocation ->
-                    new PlanReferenceResponse(invocation.getArgument(0), invocation.getArgument(1)));
+                    new PlanReferenceResponse(invocation.getArgument(0), invocation.getArgument(1), null));
+            when(planMapper.toUserReferenceResponse(any(), any(), any())).thenAnswer(invocation ->
+                    new PlanReferenceResponse(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2)));
             when(planMapper.toFiltersResponse(any(), any(), any())).thenAnswer(invocation ->
                     new PlanFiltersResponse(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2)));
         }
@@ -255,10 +258,11 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
             givenReadablePlans(sessionPlanOfAPerson());
             when(kayaUserQueryService.getDisplayNames(organization.getId(), Set.of(personId)))
                     .thenReturn(Map.of(personId, "Bo"));
+            when(kayaUserQueryService.getKinds(Set.of(personId))).thenReturn(Map.of(personId, UserKind.HUMAN));
 
             PlanFiltersResponse result = planQueryService.getFilters(reader, organization.getId());
 
-            assertEquals(List.of(new PlanReferenceResponse(personId, "Bo")), result.users());
+            assertEquals(List.of(new PlanReferenceResponse(personId, "Bo", UserKind.HUMAN)), result.users());
             assertEquals(List.of(repositoryId), result.repositories().stream().map(PlanReferenceResponse::id).toList());
             assertEquals(List.of(), result.packs());
             verify(userAccessHelper).findOwnedAgentIds(reader, organization.getId());

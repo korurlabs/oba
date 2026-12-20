@@ -14,9 +14,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -94,11 +96,15 @@ public class MachineQueryServiceImpl implements MachineQueryService {
 
         Map<UUID, MachineUsageResponse> usageByMachine = machineUsageQueryService.usageFor(organizationId, machines, Instant.now(clock));
         Map<UUID, SessionCountSummaryResponse> sessionsByMachine = sessionCountQueryService.countByMachines(organizationId, machineIds);
+        // Whether each machine's user is still a member here, read in one query for the list.
+        Map<UUID, OrganizationMemberStatus> memberStatuses = organizationMemberQueryService.findStatusesByUserIds(organizationId,
+                selectMachineUsers(machines));
 
         List<MachineResponse> responses = new ArrayList<>();
         for (Machine machine : machines) {
             responses.add(machineMapper.toResponse(machine, tokensByMachine.get(machine.getId()), usageByMachine.get(machine.getId()),
-                    readableSessionCount(reader, machine, sessionsByMachine.get(machine.getId()))));
+                    readableSessionCount(reader, machine, sessionsByMachine.get(machine.getId())),
+                    memberStatuses.get(machine.getUser().getId())));
         }
         return responses;
     }
@@ -121,7 +127,19 @@ public class MachineQueryServiceImpl implements MachineQueryService {
         return machineMapper.toResponse(machine, liveToken,
                 machineUsageQueryService.usageFor(machine, Instant.now(clock)),
                 readableSessionCount(reader, machine,
-                        sessionCountQueryService.countByMachines(organizationId, List.of(machineId)).get(machineId)));
+                        sessionCountQueryService.countByMachines(organizationId, List.of(machineId)).get(machineId)),
+                organizationMemberQueryService.findStatusesByUserIds(organizationId, List.of(machine.getUser().getId()))
+                        .get(machine.getUser().getId()));
+    }
+
+    /** The users the listed machines belong to, for the one query that reads their membership status. */
+    private static Set<UUID> selectMachineUsers(List<Machine> machines) {
+        Set<UUID> machineUsers = new HashSet<>();
+        // Every listed machine names its user; a user with several machines is asked about once.
+        for (Machine machine : machines) {
+            machineUsers.add(machine.getUser().getId());
+        }
+        return machineUsers;
     }
 
     /**

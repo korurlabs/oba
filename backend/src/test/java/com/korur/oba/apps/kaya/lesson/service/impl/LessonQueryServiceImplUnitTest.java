@@ -39,6 +39,7 @@ import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.lesson.constant.LessonConstant;
@@ -917,6 +918,23 @@ class LessonQueryServiceImplUnitTest {
         @Nested
         @DisplayName("listLessons")
         class ListLessons {
+
+            @Test
+            @DisplayName("The list names the lesson's user with whether it is a person or an agent")
+            void lessonOfAnAgent_namesTheUserAsAnAgent() {
+                // Arrange
+                givenReader(memberReader);
+                Lesson lesson = lessonOf(ownedAgentId, "claude-16");
+                when(kayaUserQueryService.getDisplayNames(eq(organizationId), any())).thenReturn(Map.of(ownedAgentId, "Scout"));
+                when(kayaUserQueryService.getKinds(Set.of(ownedAgentId))).thenReturn(Map.of(ownedAgentId, UserKind.AGENT));
+
+                // Act
+                LessonListResponse row = listOf(lesson, null).getContent().get(0);
+
+                // Assert
+                assertEquals("Scout", row.user().name());
+                assertEquals(UserKind.AGENT, row.user().userKind());
+            }
 
             @Test
             @DisplayName("A member does not see the session of a colleague's lesson in the list")

@@ -46,6 +46,17 @@ public class RepositoryQueryServiceImpl implements RepositoryQueryService {
     }
 
     @Override
+    public RepositoryResponse getRepository(UUID organizationId, UUID repositoryId) {
+        // Record what was asked, to explain a 404 on the repository page.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RepositoryServiceLogConstant.READING_REPOSITORY,
+                repositoryId, organizationId);
+        // A repository of another organization answers the same 404 as an unknown id.
+        Repository repository = getEntityById(organizationId, repositoryId);
+        // The page shows the repository in the same shape as the list.
+        return repositoryMapper.toResponse(repository);
+    }
+
+    @Override
     public Repository getEntityById(UUID organizationId, UUID repositoryId) {
         // Looked up within the organization, so a repository of another organization answers the
         // same 404 as an unknown id.

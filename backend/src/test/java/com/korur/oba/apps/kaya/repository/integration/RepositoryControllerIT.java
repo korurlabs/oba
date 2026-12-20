@@ -2,6 +2,8 @@ package com.korur.oba.apps.kaya.repository.integration;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -278,5 +280,51 @@ class RepositoryControllerIT extends ObaIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+    }
+
+    @Nested
+    @DisplayName("GET /kaya/repositories/{id}")
+    class GetRepository {
+
+        @Test
+        @DisplayName("a member reads an archived repository of the organization in the shape of the list")
+        void asMember_answersRepository() throws Exception {
+            // Arrange
+            Repository repository = saveRepository(organization, "Village", RepositoryStatus.ARCHIVED);
+
+            // Act and Assert
+            mockMvc.perform(get("/kaya/repositories/{id}", repository.getId()).with(as(member))
+                            .header(ORGANIZATION_HEADER, organization.getId()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.id").value(repository.getId().toString()))
+                    .andExpect(jsonPath("$.data.name").value("Village"))
+                    .andExpect(jsonPath("$.data.remoteUrl").value(repository.getRemoteUrl()))
+                    .andExpect(jsonPath("$.data.status").value("ARCHIVED"));
+        }
+
+        @Test
+        @DisplayName("a repository of another organization answers KAY_NF_001 like an unknown id")
+        void repositoryOfAnotherOrganization_answers404() throws Exception {
+            // Arrange
+            Repository foreign = saveRepository(createOrganization(OrganizationStatus.ACTIVE), "Foreign",
+                    RepositoryStatus.ACTIVE);
+
+            // Act and Assert
+            mockMvc.perform(get("/kaya/repositories/{id}", foreign.getId()).with(as(member))
+                            .header(ORGANIZATION_HEADER, organization.getId()))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"))
+                    .andExpect(jsonPath("$.error.errorValues.repositoryId").value(foreign.getId().toString()));
+        }
+
+        @Test
+        @DisplayName("an unknown id answers KAY_NF_001")
+        void unknownId_answers404() throws Exception {
+            // Act and Assert
+            mockMvc.perform(get("/kaya/repositories/{id}", UUID.randomUUID()).with(as(member))
+                            .header(ORGANIZATION_HEADER, organization.getId()))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+        }
     }
 }

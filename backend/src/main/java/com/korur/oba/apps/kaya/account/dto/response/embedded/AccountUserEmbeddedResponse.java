@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.apps.kaya.account.enums.AccountUserSource;
 
 @Schema(description = "A user who uses the account")
@@ -19,6 +20,17 @@ public record AccountUserEmbeddedResponse(
 
         @Schema(description = "Display name of the user", example = "Ada Lovelace")
         String displayName,
+
+        /**
+         * Whether the user is a person or an agent, as a {@link UserKind}, so the account page can mark agents.
+         *
+         * @docType STANDARD
+         * @author Kadir Kara
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Schema(description = "Whether the user is a person or an agent", example = "HUMAN")
+        UserKind userKind,
 
         @Schema(description = "How the user was linked to the account", example = "RECORDER")
         AccountUserSource source,

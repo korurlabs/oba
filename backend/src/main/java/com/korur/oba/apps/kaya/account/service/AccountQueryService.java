@@ -8,13 +8,16 @@ package com.korur.oba.apps.kaya.account.service;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.account.dto.request.AccountQueryRequest;
 import com.korur.oba.apps.kaya.account.dto.response.AccountDetailResponse;
 import com.korur.oba.apps.kaya.account.dto.response.AccountListResponse;
+import com.korur.oba.apps.kaya.account.entity.Account;
 import com.korur.oba.apps.kaya.account.entity.AccountUser;
+import com.korur.oba.apps.kaya.account.enums.AccountProvider;
 
 /**
  * Reads accounts and their user links. Other domains use it for the accounts of a user,
@@ -52,4 +55,32 @@ public interface AccountQueryService {
      * @return the links per user id; a user without accounts has no entry
      */
     Map<UUID, List<AccountUser>> getUserAccounts(UUID organizationId, Collection<UUID> userIds);
+
+    /**
+     * Looks up an account of the organization, for a list of another domain that filters by it. An
+     * account of another organization is not found, the same as an unknown id.
+     *
+     * @param organizationId the organization of the request
+     * @param accountId      the account
+     * @return the account, or empty when the organization has no such account
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    Optional<Account> findEntityById(UUID organizationId, UUID accountId);
+
+    /**
+     * Reads the {@link AccountProvider#CLAUDE} accounts of the organization with one of the emails in one
+     * query, so a list of sessions can name the account each session ran under.
+     *
+     * @param organizationId the organization of the request
+     * @param accountEmails  the normalized account emails; may be empty
+     * @return the accounts; an empty list without a query when no email is given
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    List<Account> findEntitiesByEmails(UUID organizationId, Collection<String> accountEmails);
 }

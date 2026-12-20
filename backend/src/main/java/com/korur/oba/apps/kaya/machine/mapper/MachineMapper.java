@@ -32,6 +32,7 @@ import com.korur.oba.apps.kaya.machine.entity.Machine;
 import com.korur.oba.apps.kaya.machine.entity.MachineUsageSnapshot;
 import com.korur.oba.apps.kaya.machine.enums.MachineUsageState;
 import com.korur.oba.dojo.security.token.entity.ApiToken;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 
 /**
  * Maps machines to responses. The live token and the session count are passed in by the caller, which
@@ -44,6 +45,7 @@ public interface MachineMapper {
     @Mapping(target = "userId", source = "machine.user.id")
     @Mapping(target = "userDisplayName", expression = "java(UserDisplayNameHelper.displayNameOf(machine.getUser()))")
     @Mapping(target = "userKind", source = "machine.user.kind")
+    @Mapping(target = "memberStatus", source = "memberStatus")
     @Mapping(target = "machineName", source = "machine.machineName")
     @Mapping(target = "claudeCodeVersion", source = "machine.claudeCodeVersion")
     @Mapping(target = "account", source = "machine.account")
@@ -54,7 +56,8 @@ public interface MachineMapper {
     @Mapping(target = "sessionCount", source = "sessionCount")
     @Mapping(target = "createdAt", source = "machine.createdAt")
     @Mapping(target = "updatedAt", source = "machine.updatedAt")
-    MachineResponse toResponse(Machine machine, ApiToken token, MachineUsageResponse usage, Long sessionCount);
+    MachineResponse toResponse(Machine machine, ApiToken token, MachineUsageResponse usage, Long sessionCount,
+            OrganizationMemberStatus memberStatus);
 
     @Mapping(target = "usedPercentage", source = "usedPercentage")
     @Mapping(target = "resetsAt", source = "resetsAt")

@@ -111,7 +111,7 @@ class AgentRunMapperUnitTest {
 
     private static PlanFeedbackResponse aFeedbackItem(PlanFeedbackDecision decision, String comment, Integer lineStart,
                                                       Integer lineEnd, String quote) {
-        return new PlanFeedbackResponse(UUID.randomUUID(), 1, new PlanReferenceResponse(UUID.randomUUID(), "Ada"),
+        return new PlanFeedbackResponse(UUID.randomUUID(), 1, new PlanReferenceResponse(UUID.randomUUID(), "Ada", null),
                 decision, comment, lineStart, lineEnd, quote, Instant.parse("2026-12-01T10:00:00Z"), null, null);
     }
 

@@ -39,6 +39,7 @@ import com.korur.oba.apps.kaya.session.dto.response.SessionHandoffResponse;
 import com.korur.oba.apps.kaya.session.entity.Session;
 import com.korur.oba.dojo.util.TextUtil;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
+import com.korur.oba.shrine.identity.enums.UserKind;
 
 /**
  * Maps plans, their versions and their feedback to responses. The plan keeps plain ids of other
@@ -56,9 +57,31 @@ import com.korur.oba.shrine.agent.dto.AgentTicketView;
 public class PlanMapper {
 
     public PlanReferenceResponse toReferenceResponse(UUID id, String name) {
+        // A repository or a pack has no kind; only a user reference says whether it names a person or an agent
         return PlanReferenceResponse.builder()
                 .id(id)
                 .name(name)
+                .userKind(null)
+                .build();
+    }
+
+    /**
+     * A reference to a user or reviewer of a plan, with its {@link UserKind}, so the plan pages can mark agents.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param id       the user
+     * @param name     the display name; null when no longer known
+     * @param userKind whether the user is a person or an agent; null when no longer known
+     * @return the reference
+     */
+    public PlanReferenceResponse toUserReferenceResponse(UUID id, String name, UserKind userKind) {
+        return PlanReferenceResponse.builder()
+                .id(id)
+                .name(name)
+                .userKind(userKind)
                 .build();
     }
 

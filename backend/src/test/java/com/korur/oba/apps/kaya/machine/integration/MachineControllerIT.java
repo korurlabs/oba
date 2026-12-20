@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kaya.machine.integration;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -654,12 +655,33 @@ class MachineControllerIT extends AbstractTenantIT {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.length()").value(2))
                     .andExpect(jsonPath("$.data[?(@.id=='" + personsMachine + "')].userKind").value("HUMAN"))
+                    .andExpect(jsonPath("$.data[?(@.id=='" + personsMachine + "')].memberStatus").value("ACTIVE"))
                     .andExpect(jsonPath("$.data[?(@.id=='" + agentsMachine + "')].userKind").value("AGENT"))
                     .andExpect(jsonPath("$.data[?(@.id=='" + agentsMachine + "')].userId").value(agentId))
                     .andExpect(jsonPath("$.data[?(@.id=='" + agentsMachine + "')].userDisplayName").value("Scout"));
             mockMvc.perform(in(tenant, get("/kaya/machines/" + agentsMachine), jwtOf(tenant.member().getUser()), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.userKind").value("AGENT"));
+        }
+
+        @Test
+        @DisplayName("a machine whose user left the organization carries no member status")
+        void removedMember_hasNoMemberStatus() throws Exception {
+            // Arrange
+            Tenant tenant = newTenant();
+            Person ada = signIn(tenant, "ada");
+            String machineId = read(createMachine(tenant, ada, "laptop"), "$.data.machine.id");
+            jdbcTemplate.update("DELETE FROM shrine.organization_members WHERE user_id = ?", ada.user().getId());
+
+            // Act and Assert
+            mockMvc.perform(in(tenant, get("/kaya/machines"), jwtOf(tenant.member().getUser()), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(1))
+                    .andExpect(jsonPath("$.data[0].id").value(machineId))
+                    .andExpect(jsonPath("$.data[0].memberStatus").doesNotExist());
+            mockMvc.perform(in(tenant, get("/kaya/machines/" + machineId), jwtOf(tenant.member().getUser()), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.memberStatus").doesNotExist());
         }
 
         @Test

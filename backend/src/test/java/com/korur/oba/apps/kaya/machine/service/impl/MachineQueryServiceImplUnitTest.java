@@ -15,6 +15,8 @@ import org.springframework.data.jpa.domain.Specification;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -43,6 +45,7 @@ import com.korur.oba.dojo.security.token.service.ApiTokenQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 import com.korur.oba.shrine.identity.enums.UserKind;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
@@ -77,11 +80,13 @@ class MachineQueryServiceImplUnitTest {
 
     @Test
     void getMachines_personAndAgentMachines_namesTheKindOfEachUser() {
-        // Arrange
+        // Arrange: the agent is no longer a member, so the membership query returns only the person.
         Machine personsMachine = machineOf(user(UserKind.HUMAN, "Ada"), "ada-macbook");
         Machine agentsMachine = machineOf(user(UserKind.AGENT, "Scout"), "cloud");
         when(machineRepository.findAll(ArgumentMatchers.<Specification<Machine>>any(), any(Sort.class)))
                 .thenReturn(List.of(personsMachine, agentsMachine));
+        when(organizationMemberQueryService.findStatusesByUserIds(eq(organizationId), anyCollection()))
+                .thenReturn(Map.of(personsMachine.getUser().getId(), OrganizationMemberStatus.ACTIVE));
 
         // Act
         List<MachineResponse> machines = machineQueryService.getMachines(new SessionReaderInternal(true, Set.of(UUID.randomUUID())),
@@ -95,7 +100,10 @@ class MachineQueryServiceImplUnitTest {
         assertEquals(agentsMachine.getId(), machines.get(1).id());
         assertEquals(UserKind.AGENT, machines.get(1).userKind());
         assertEquals("Scout", machines.get(1).userDisplayName());
+        assertEquals(OrganizationMemberStatus.ACTIVE, machines.get(0).memberStatus());
+        assertNull(machines.get(1).memberStatus());
         verify(machineRepository).findAll(ArgumentMatchers.<Specification<Machine>>any(), any(Sort.class));
+        verify(organizationMemberQueryService).findStatusesByUserIds(eq(organizationId), anyCollection());
         verifyNoMoreInteractions(machineRepository, organizationMemberQueryService);
     }
 

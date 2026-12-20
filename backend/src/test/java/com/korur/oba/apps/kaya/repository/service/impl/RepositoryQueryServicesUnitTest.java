@@ -2,6 +2,8 @@ package com.korur.oba.apps.kaya.repository.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -79,5 +81,42 @@ class RepositoryQueryServicesUnitTest {
 
         assertEquals("KAY_NF_001", exception.getErrorCode());
         assertEquals(id.toString(), exception.getErrorValues().get("repositoryId"));
+    }
+
+    @Nested
+    @DisplayName("getRepository")
+    class GetRepository {
+
+        @Test
+        @DisplayName("answers the repository of the organization in the shape of the list")
+        void foundInOrganization_returnsResponse() {
+            // Arrange
+            when(repositoryRepository.findByIdAndOrganizationId(repository.getId(), organizationId))
+                    .thenReturn(Optional.of(repository));
+
+            // Act
+            RepositoryResponse result = repositoryQuery.getRepository(organizationId, repository.getId());
+
+            // Assert
+            assertEquals(repository.getId(), result.id());
+            assertEquals("github.com/o/r", result.remoteUrl());
+            assertEquals(RepositoryStatus.ACTIVE, result.status());
+        }
+
+        @Test
+        @DisplayName("answers KAY_NF_001 with repositoryId for an id outside the organization")
+        void notInOrganization_throwsNotFound() {
+            // Arrange
+            UUID id = UUID.randomUUID();
+            when(repositoryRepository.findByIdAndOrganizationId(id, organizationId)).thenReturn(Optional.empty());
+
+            // Act
+            NotFoundException exception = assertThrows(NotFoundException.class,
+                    () -> repositoryQuery.getRepository(organizationId, id));
+
+            // Assert
+            assertEquals("KAY_NF_001", exception.getErrorCode());
+            assertEquals(id.toString(), exception.getErrorValues().get("repositoryId"));
+        }
     }
 }

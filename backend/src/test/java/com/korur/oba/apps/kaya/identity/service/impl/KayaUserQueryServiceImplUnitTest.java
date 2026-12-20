@@ -124,6 +124,35 @@ class KayaUserQueryServiceImplUnitTest {
         return User.builder().id(UUID.randomUUID()).email(email).profile(profile).build();
     }
 
+    @Nested
+    @DisplayName("getKinds")
+    class GetKinds {
+
+        @Test
+        @DisplayName("names each live user as a person or an agent and leaves an unknown id out")
+        void personAgentAndUnknownId_returnsTheKindOfEachLiveUser() {
+            // Arrange
+            User person = user(UserKind.HUMAN);
+            User agent = user(UserKind.AGENT);
+            List<UUID> ids = List.of(person.getId(), agent.getId(), UUID.randomUUID());
+            when(userQueryService.getUserEntitiesByIds(ids)).thenReturn(List.of(person, agent));
+
+            // Act
+            Map<UUID, UserKind> kinds = service.getKinds(ids);
+
+            // Assert
+            assertEquals(Map.of(person.getId(), UserKind.HUMAN, agent.getId(), UserKind.AGENT), kinds);
+        }
+
+        @Test
+        @DisplayName("asks nothing for an empty page")
+        void noIds_returnsEmptyWithoutQuerying() {
+            // Act and Assert
+            assertTrue(service.getKinds(List.of()).isEmpty());
+            verifyNoInteractions(userQueryService);
+        }
+    }
+
     private static User user(UserKind kind) {
         return User.builder().id(UUID.randomUUID()).kind(kind).build();
     }

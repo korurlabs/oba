@@ -13,6 +13,7 @@ import com.jayway.jsonpath.JsonPath;
 // 3. Java SDK
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.support.AbstractSessionIT;
@@ -21,6 +22,7 @@ import com.korur.oba.shrine.identity.enums.AgentProvider;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -64,8 +66,39 @@ class SessionControllerIT extends AbstractSessionIT {
         return JsonPath.read(result.getResponse().getContentAsString(), "$.data[*].sessionId");
     }
 
+    /** The id of the Kaya account ingest learned for the email in the team's organization. */
+    private String accountIdOf(Team team, String email) {
+        return jdbcTemplate.queryForObject("SELECT id::text FROM kaya.accounts WHERE organization_id = ? AND account_email = ?",
+                String.class, team.tenant().organization().getId(), email);
+    }
+
     @Nested
     class ListSessions {
+
+        @Test
+        @DisplayName("a row names its user's kind, the account it ran under and whether it waits for a prompt")
+        void session_namesUserKindAccountAndWhetherItWaits() throws Exception {
+            // Arrange
+            Team team = newTeam();
+            String email = "ada.claude@" + team.tenant().domain();
+            String waiting = ingestSession(team.adaLaptop(), remote(), 2, batch -> {
+                batch.put("events", List.of(event(1, "UserPromptSubmit"), event(2, "Stop")));
+                section(batch, "machine").put("account", account(email));
+            });
+            String busy = ingestSession(team.cyDesktop(), remote(), 1);
+            String waitingRow = "$.data[?(@.sessionId=='" + waiting + "')]";
+            String busyRow = "$.data[?(@.sessionId=='" + busy + "')]";
+
+            // Act
+            String content = list(team, "").getResponse().getContentAsString();
+
+            // Assert
+            assertEquals(List.of("HUMAN"), JsonPath.read(content, waitingRow + ".userKind"));
+            assertEquals(List.of(accountIdOf(team, email)), JsonPath.read(content, waitingRow + ".accountId"));
+            assertEquals(List.of(true), JsonPath.read(content, waitingRow + ".waiting"));
+            assertNull(JsonPath.<List<String>>read(content, busyRow + ".accountId").get(0));
+            assertEquals(List.of(false), JsonPath.read(content, busyRow + ".waiting"));
+        }
 
         @Test
         void sessions_areOrderedByLastEventNewestFirst() throws Exception {
@@ -415,6 +448,24 @@ class SessionControllerIT extends AbstractSessionIT {
         }
 
         @Test
+        @DisplayName("accountId keeps the sessions that ran under that account; an unknown account matches none")
+        void accountId_returnsOnlySessionsOfThatAccount() throws Exception {
+            // Arrange
+            Team team = newTeam();
+            String remote = remote();
+            String adaEmail = "ada.claude@" + team.tenant().domain();
+            String withAccount = ingestSession(team.adaLaptop(), remote, 1,
+                    batch -> section(batch, "machine").put("account", account(adaEmail)));
+            ingestSession(team.cyDesktop(), remote, 1,
+                    batch -> section(batch, "machine").put("account", account("cy.claude@" + team.tenant().domain())));
+            ingestSession(team.cyDesktop(), remote, 1);
+
+            // Act and Assert
+            assertEquals(List.of(withAccount), sessionsOf(list(team, "?accountId=" + accountIdOf(team, adaEmail))));
+            assertEquals(List.of(), sessionsOf(list(team, "?accountId=" + UUID.randomUUID())));
+        }
+
+        @Test
         void ended_splitsFinishedFromRunningSessions() throws Exception {
             Team team = newTeam();
             String remote = remote();
@@ -481,6 +532,22 @@ class SessionControllerIT extends AbstractSessionIT {
 
     @Nested
     class Detail {
+
+        @Test
+        @DisplayName("the detail names the user's kind and the account the session ran under")
+        void session_namesUserKindAndAccount() throws Exception {
+            // Arrange
+            Team team = newTeam();
+            String email = "ada.claude@" + team.tenant().domain();
+            String session = ingestSession(team.adaLaptop(), remote(), 1,
+                    batch -> section(batch, "machine").put("account", account(email)));
+
+            // Act and Assert
+            mockMvc.perform(in(team.tenant(), get("/kaya/sessions/" + session), team.ada().jwt(), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.userKind").value("HUMAN"))
+                    .andExpect(jsonPath("$.data.accountId").value(accountIdOf(team, email)));
+        }
 
         @Test
         void session_returnsTheSummaryStagesSubagentsAndHandoffs() throws Exception {

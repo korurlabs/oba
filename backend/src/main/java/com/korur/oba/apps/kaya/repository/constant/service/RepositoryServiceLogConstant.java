@@ -19,6 +19,7 @@ public final class RepositoryServiceLogConstant {
     }
 
     public static final String LISTING_REPOSITORIES = "Listing the repositories of organization {}";
+    public static final String READING_REPOSITORY = "Reading repository {} of organization {}";
     public static final String REPOSITORY_NOT_FOUND = "Repository {} not found in organization {}";
     public static final String UPDATING_REPOSITORY = "User {} updating repository {} of organization {}";
     public static final String REPOSITORY_UPDATED = "Audit: user {} changed repository {} of organization {} from name '{}', ticket URL template '{}', status {} to name '{}', ticket URL template '{}', status {}";

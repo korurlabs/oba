@@ -33,6 +33,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 @Service
@@ -112,6 +113,32 @@ public class KayaUserQueryServiceImpl implements KayaUserQueryService {
         return userQueryService.getUserEntitiesByIds(new ArrayList<>(userIds)).stream()
                 .filter(user -> user.getKind() == UserKind.HUMAN)
                 .collect(Collectors.toMap(User::getId, Function.identity()));
+    }
+
+    @Override
+    public Map<UUID, UserKind> getKinds(Collection<UUID> userIds) {
+        // Read the users once for the whole page and note per user whether it is a person or an agent.
+        return findKindPerUser(userIds);
+    }
+
+    @Override
+    public Map<UUID, OrganizationMemberStatus> getMemberStatuses(UUID organizationId, Collection<UUID> userIds) {
+        // Only this organization's memberships are read, so no other organization of the user shows through.
+        return organizationMemberQueryService.findStatusesByUserIds(organizationId, userIds);
+    }
+
+    /** The kind of each user among the ids, read in one query; an empty list asks nothing. */
+    private Map<UUID, UserKind> findKindPerUser(Collection<UUID> userIds) {
+        Map<UUID, UserKind> kindPerUser = new HashMap<>();
+        // Without users there is nothing to look up, so the database is not asked.
+        if (userIds.isEmpty()) {
+            return kindPerUser;
+        }
+        // Note the kind of every user found; a deleted user stays out and its reference shows no kind.
+        for (User user : userQueryService.getUserEntitiesByIds(new ArrayList<>(userIds))) {
+            kindPerUser.put(user.getId(), user.getKind());
+        }
+        return kindPerUser;
     }
 
     private Map<UUID, String> buildDisplayNames(List<User> users) {

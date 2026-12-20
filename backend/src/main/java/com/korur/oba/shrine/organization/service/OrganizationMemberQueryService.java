@@ -21,6 +21,7 @@ import com.korur.oba.shrine.organization.dto.response.OrganizationMemberResponse
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 
 /**
  * Read operations for organization membership.
@@ -79,6 +80,23 @@ public interface OrganizationMemberQueryService {
      * @return the positions per user ID; empty when none has one
      */
     Map<UUID, List<OrganizationMemberPosition>> findPositionsByUserIds(UUID organizationId, Collection<UUID> userIds);
+
+    /**
+     * Finds the {@link OrganizationMemberStatus} each given user has in the organization. One query for any number of
+     * users, none for an empty collection. Only live memberships count, so a removed member is absent.
+     *
+     * Performs no access check. Used by other domains that show whether the person behind a row is still an active
+     * member of this organization, such as the machine list, without revealing the person's platform-wide status.
+     *
+     * @param organizationId the organization ID
+     * @param userIds        the user IDs, duplicates allowed
+     * @return the status per user ID; a user without a membership has no entry
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    Map<UUID, OrganizationMemberStatus> findStatusesByUserIds(UUID organizationId, Collection<UUID> userIds);
 
     /**
      * Returns the IDs of the user's colleagues: every user who is an ACTIVE member of

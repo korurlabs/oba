@@ -10,12 +10,15 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -30,7 +33,10 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.apps.kaya.account.entity.Account;
+import com.korur.oba.apps.kaya.account.service.AccountQueryService;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.identity.service.OrganizationAccessQueryService;
@@ -78,6 +84,7 @@ public class SessionQueryServiceImpl implements SessionQueryService {
     private final SessionHandoffSnapshotRepository sessionHandoffSnapshotRepository;
     private final RepositoryQueryService repositoryQueryService;
     private final KayaUserQueryService kayaUserQueryService;
+    private final AccountQueryService accountQueryService;
     private final MachineQueryService machineQueryService;
     private final ReleaseQueryService releaseQueryService;
     private final OrganizationAccessQueryService organizationAccessQueryService;
@@ -106,8 +113,11 @@ public class SessionQueryServiceImpl implements SessionQueryService {
         // Only the sessions the caller may read are listed and counted; the filters narrow those.
         SessionReaderInternal reader = getReader(user, organizationId);
         Pageable pageable = sortResolver.toPageable(request);
+        // An account filter keeps the sessions that ran under that account of the organization.
+        Account filteredAccount = findFilteredAccount(organizationId, request.getAccountId());
         Page<Session> sessions = sessionRepository.findAll(
-                SessionSpecification.readableBy(organizationId, reader).and(SessionSpecification.filterBy(request)), pageable);
+                SessionSpecification.readableBy(organizationId, reader).and(SessionSpecification.filterBy(filteredAccount, request)),
+                pageable);
 
         // The names and links of the whole page come in a few queries instead of a few per session.
         List<Session> content = sessions.getContent();
@@ -119,13 +129,23 @@ public class SessionQueryServiceImpl implements SessionQueryService {
                 ? Map.of()
                 : sessionLinkRepository.findBySession_IdInOrderByKindAscReferenceAsc(content.stream().map(Session::getId).toList())
                         .stream().collect(Collectors.groupingBy(link -> link.getSession().getId()));
+        // Whether each named user is a person or an agent, read once for the page.
+        Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(userNames.keySet());
+        // The account each session ran under, read in one query for the page.
+        Map<UUID, UUID> accountOfEachSession = findAccountEachSessionRanUnder(organizationId, content);
+        // The sessions of the page that wait for their user's next prompt, decided in one query.
+        Set<String> waitingSessions = findWaitingSessionIds(organizationId, selectClaudeSessions(content));
 
         return sessions.map(session -> sessionMapper.toListResponse(session,
                 repositoryNames.get(session.getRepositoryId()),
                 userNames.get(session.getUserId()),
                 machineNames.get(session.getMachineId()),
                 session.getIdentityConflictUserId() == null ? null : userNames.get(session.getIdentityConflictUserId()),
-                linksBySession.getOrDefault(session.getId(), List.of())));
+                linksBySession.getOrDefault(session.getId(), List.of()),
+                selectKind(session.getUserId(), userKinds),
+                selectKind(session.getIdentityConflictUserId(), userKinds),
+                accountOfEachSession.get(session.getId()),
+                waitingSessions.contains(session.getSessionId())));
     }
 
     @Override
@@ -170,6 +190,9 @@ public class SessionQueryServiceImpl implements SessionQueryService {
         Map<UUID, String> userNames = kayaUserQueryService.getDisplayNames(organizationId, userIds);
         String machineName = machineQueryService.getMachineNames(organizationId, List.of(session.getMachineId())).get(session.getMachineId());
         UUID sessionRowId = session.getId();
+        // Whether the session's users are people or agents, and the account it ran under.
+        Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(userNames.keySet());
+        Map<UUID, UUID> accountOfEachSession = findAccountEachSessionRanUnder(organizationId, List.of(session));
         return sessionMapper.toDetailResponse(session,
                 repositoryNames(organizationId).get(session.getRepositoryId()),
                 userNames.get(session.getUserId()),
@@ -180,7 +203,10 @@ public class SessionQueryServiceImpl implements SessionQueryService {
                 sessionSkillUseRepository.findBySession_IdOrderByFirstUsedAtAscSkillAsc(sessionRowId),
                 sessionHandoffSnapshotRepository.findBySession_IdOrderByPathAsc(sessionRowId),
                 session.getReleaseId() == null ? null
-                        : releaseQueryService.getEntityById(organizationId, session.getReleaseId()).getNumber());
+                        : releaseQueryService.getEntityById(organizationId, session.getReleaseId()).getNumber(),
+                selectKind(session.getUserId(), userKinds),
+                selectKind(session.getIdentityConflictUserId(), userKinds),
+                accountOfEachSession.get(session.getId()));
     }
 
     @Override
@@ -327,6 +353,65 @@ public class SessionQueryServiceImpl implements SessionQueryService {
     private Map<UUID, String> repositoryNames(UUID organizationId) {
         return repositoryQueryService.getRepositories(organizationId).stream()
                 .collect(Collectors.toMap(RepositoryResponse::id, RepositoryResponse::name, (first, second) -> first));
+    }
+
+    /**
+     * The account the list is filtered by, looked up through {@link AccountQueryService#findEntityById}; null
+     * without an account filter, and null for an account the organization does not have.
+     */
+    private Account findFilteredAccount(UUID organizationId, UUID accountId) {
+        // Without an account filter no account is looked up.
+        if (accountId == null) {
+            return null;
+        }
+        return accountQueryService.findEntityById(organizationId, accountId).orElse(null);
+    }
+
+    /**
+     * The Kaya account each session ran under, by session row id. Sessions hold no account id, so a session
+     * matches the account whose email and provider organization equal the ones it copied when it started,
+     * null matching null; the unique key of an account makes that at most one. A session without an
+     * account, or whose account was removed, has no entry.
+     */
+    private Map<UUID, UUID> findAccountEachSessionRanUnder(UUID organizationId, List<Session> sessions) {
+        Set<String> accountEmails = new HashSet<>();
+        // Collect the account emails of the sessions; a session that reported no account adds none.
+        for (Session session : sessions) {
+            if (session.getAccountEmail() != null) {
+                accountEmails.add(session.getAccountEmail());
+            }
+        }
+        List<Account> accounts = accountQueryService.findEntitiesByEmails(organizationId, accountEmails);
+        Map<UUID, UUID> accountOfEachSession = new HashMap<>();
+        // Pair every session with the account of the same email and provider organization.
+        for (Session session : sessions) {
+            for (Account account : accounts) {
+                if (account.getAccountEmail().equals(session.getAccountEmail())
+                        && Objects.equals(account.getAccountOrganizationUuid(), session.getAccountOrganizationUuid())) {
+                    accountOfEachSession.put(session.getId(), account.getId());
+                }
+            }
+        }
+        return accountOfEachSession;
+    }
+
+    /** The Claude Code session ids of the page, for the one query that decides which of them wait. */
+    private static List<String> selectClaudeSessions(List<Session> sessions) {
+        List<String> claudeSessionIds = new ArrayList<>();
+        // Every session of the page is asked about.
+        for (Session session : sessions) {
+            claudeSessionIds.add(session.getSessionId());
+        }
+        return claudeSessionIds;
+    }
+
+    /** The kind of a user the session names; null when it names no such user or the user is no longer known. */
+    private static UserKind selectKind(UUID userId, Map<UUID, UserKind> userKinds) {
+        // A session without such a user, such as one without an identity conflict, names no kind.
+        if (userId == null) {
+            return null;
+        }
+        return userKinds.get(userId);
     }
 
     /**

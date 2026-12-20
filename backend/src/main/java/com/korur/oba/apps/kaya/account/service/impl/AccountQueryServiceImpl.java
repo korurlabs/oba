@@ -16,6 +16,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -33,6 +34,7 @@ import com.korur.oba.apps.kaya.account.dto.response.AccountDetailResponse;
 import com.korur.oba.apps.kaya.account.dto.response.AccountListResponse;
 import com.korur.oba.apps.kaya.account.entity.Account;
 import com.korur.oba.apps.kaya.account.entity.AccountUser;
+import com.korur.oba.apps.kaya.account.enums.AccountProvider;
 import com.korur.oba.apps.kaya.account.mapper.AccountMapper;
 import com.korur.oba.apps.kaya.account.repository.AccountRepository;
 import com.korur.oba.apps.kaya.account.repository.AccountUserRepository;
@@ -135,5 +137,27 @@ public class AccountQueryServiceImpl implements AccountQueryService {
                         .thenComparing(link -> link.getUser().getId()))
                 .collect(Collectors.groupingBy(link -> link.getAccount().getId(), LinkedHashMap::new,
                         Collectors.toList()));
+    }
+
+    @Override
+    public Optional<Account> findEntityById(UUID organizationId, UUID accountId) {
+        // Looked up within the organization, so an account of another organization is not found.
+        return accountRepository.findByIdAndOrganizationId(accountId, organizationId);
+    }
+
+    @Override
+    public List<Account> findEntitiesByEmails(UUID organizationId, Collection<String> accountEmails) {
+        // Only Claude accounts are recorded from sessions, so only they can match one.
+        return findClaudeAccountsByEmails(organizationId, accountEmails);
+    }
+
+    /** The Claude accounts of the organization with one of the emails; an empty list asks nothing. */
+    private List<Account> findClaudeAccountsByEmails(UUID organizationId, Collection<String> accountEmails) {
+        // Without an email no account can match, so the database is not asked.
+        if (accountEmails.isEmpty()) {
+            return List.of();
+        }
+        return accountRepository.findByOrganizationIdAndProviderAndAccountEmailIn(organizationId,
+                AccountProvider.CLAUDE, accountEmails);
     }
 }

@@ -199,7 +199,7 @@ class AgentWorkQueryServiceImplUnitTest {
                 .build();
         PlanFeedbackResponse decision = deciderId == null ? null
                 : new PlanFeedbackResponse(UUID.randomUUID(), versionNumber,
-                        new PlanReferenceResponse(deciderId, "Ada Lovelace"), PlanFeedbackDecision.REQUEST_CHANGES,
+                        new PlanReferenceResponse(deciderId, "Ada Lovelace", null), PlanFeedbackDecision.REQUEST_CHANGES,
                         comment, null, null, null, decidedAt, null, null);
         return new AgentPlanVersionView(row, "1. Add the export.", "a".repeat(64), reviewState, decision,
                 decision == null ? List.of() : List.of(decision));

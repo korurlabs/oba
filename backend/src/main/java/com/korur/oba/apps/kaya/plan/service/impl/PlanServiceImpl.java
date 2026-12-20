@@ -128,7 +128,8 @@ public class PlanServiceImpl implements PlanService {
                 user.getId(), request.decision(), planId, version.getNumber(), plan.getReviewState());
         // Show the reviewer the feedback as stored, with the reviewer's name as its author.
         return planMapper.toFeedbackResponse(feedback, version.getNumber(),
-                planMapper.toReferenceResponse(user.getId(), UserDisplayNameHelper.displayNameOf(user)));
+                planMapper.toUserReferenceResponse(user.getId(), UserDisplayNameHelper.displayNameOf(user),
+                        user.getKind()));
     }
 
     @Override

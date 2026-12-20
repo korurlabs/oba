@@ -47,6 +47,7 @@ import com.korur.oba.apps.kaya.session.dto.response.SessionHandoffResponse;
 import com.korur.oba.apps.kaya.session.entity.Session;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
+import com.korur.oba.shrine.identity.enums.UserKind;
 
 /**
  * Every response of a plan carries each field the client shows. The feedback of a plan for a reader who may not
@@ -114,7 +115,7 @@ class PlanMapperUnitTest {
     }
 
     private static PlanReferenceResponse aReference(String name) {
-        return new PlanReferenceResponse(UUID.randomUUID(), name);
+        return new PlanReferenceResponse(UUID.randomUUID(), name, null);
     }
 
     @Nested
@@ -122,7 +123,7 @@ class PlanMapperUnitTest {
     class ToReferenceResponse {
 
         @Test
-        @DisplayName("A reference carries the id and the name")
+        @DisplayName("A reference carries the id and the name, and no user kind")
         void idAndName_areBothCarried() {
             // Arrange: the id of a repository and its name.
             UUID repositoryId = UUID.randomUUID();
@@ -130,9 +131,31 @@ class PlanMapperUnitTest {
             // Act: the reference is built.
             PlanReferenceResponse reference = planMapper.toReferenceResponse(repositoryId, "korurlabs/loop-it");
 
-            // Assert: both are carried.
+            // Assert: both are carried, and a repository has no user kind.
             assertEquals(repositoryId, reference.id());
             assertEquals("korurlabs/loop-it", reference.name());
+            assertNull(reference.userKind());
+        }
+    }
+
+    @Nested
+    @DisplayName("Building a reference to a user")
+    class ToUserReferenceResponse {
+
+        @Test
+        @DisplayName("A user reference carries the id, the name and whether the user is an agent")
+        void idNameAndKind_areAllCarried() {
+            // Arrange: the id of an agent user and its name.
+            UUID agentId = UUID.randomUUID();
+
+            // Act: the reference is built.
+            PlanReferenceResponse reference = planMapper.toUserReferenceResponse(agentId, "reviewer-agent-1",
+                    UserKind.AGENT);
+
+            // Assert: all three are carried.
+            assertEquals(agentId, reference.id());
+            assertEquals("reviewer-agent-1", reference.name());
+            assertEquals(UserKind.AGENT, reference.userKind());
         }
     }
 

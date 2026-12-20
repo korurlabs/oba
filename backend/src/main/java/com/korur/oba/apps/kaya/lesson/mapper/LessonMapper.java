@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.apps.kaya.lesson.dto.derived.LessonDelivery;
 import com.korur.oba.apps.kaya.lesson.dto.projection.LessonDeliveryProjection;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonDeliveryRequest;
@@ -41,7 +42,22 @@ import com.korur.oba.apps.kaya.session.entity.Session;
 @Mapper(componentModel = "spring")
 public interface LessonMapper {
 
+    @Mapping(target = "userKind", ignore = true)
     LessonReferenceResponse toReferenceResponse(UUID id, String name);
+
+    /**
+     * A reference to a user a lesson names, with its {@link UserKind}, so the lesson pages can mark agents.
+     *
+     * @param id       the user
+     * @param name     the display name; null for a user who left the organization
+     * @param userKind whether the user is a person or an agent; null when no longer known
+     * @return the reference
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    LessonReferenceResponse toUserReferenceResponse(UUID id, String name, UserKind userKind);
 
     LessonSessionResponse toSessionResponse(Session session);
 

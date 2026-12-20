@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.apps.kaya.session.enums.SessionDeliveredBy;
 import com.korur.oba.apps.kaya.session.enums.SessionReleaseState;
 
@@ -37,6 +38,18 @@ public record SessionDetailResponse(
         @Schema(description = "User display name", example = "Ada Lovelace")
         String userDisplayName,
 
+        /**
+         * Whether {@link #userId()} is a person or an agent, as a {@link UserKind}, so the session pages can mark agents.
+         *
+         * @docType STANDARD
+         * @author Kadir Kara
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Schema(description = "Whether the user is a person or an agent; null when the user is no longer known", nullable = true,
+                example = "HUMAN")
+        UserKind userKind,
+
         @Schema(description = "Machine id")
         UUID machineId,
 
@@ -49,6 +62,18 @@ public record SessionDetailResponse(
 
         @Schema(description = "Display name of identityConflictUserId", nullable = true)
         String identityConflictUserDisplayName,
+
+        /**
+         * The {@link UserKind} of {@link #identityConflictUserId()}, so the conflict banner can say whether an agent is involved.
+         *
+         * @docType STANDARD
+         * @author Kadir Kara
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Schema(description = "Whether the conflicting user is a person or an agent; null without a conflict", nullable = true,
+                example = "AGENT")
+        UserKind identityConflictUserKind,
 
         @Schema(description = "Branch checked out", nullable = true, example = "feat/kaya")
         String branch,
@@ -64,6 +89,18 @@ public record SessionDetailResponse(
 
         @Schema(description = "Claude organization UUID (subscription)", nullable = true)
         String accountOrganizationUuid,
+
+        /**
+         * The Kaya account the session ran under: the one whose email and provider organization equal {@link #accountEmail()} and {@link #accountOrganizationUuid()}.
+         *
+         * @docType STANDARD
+         * @author Kadir Kara
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Schema(description = "Id of the Kaya account the session ran under, matched by its email and Claude organization; "
+                + "null when the session reported no account or the account was removed", nullable = true)
+        UUID accountId,
 
         @Schema(description = "Claude organization name", nullable = true)
         String accountOrganizationName,

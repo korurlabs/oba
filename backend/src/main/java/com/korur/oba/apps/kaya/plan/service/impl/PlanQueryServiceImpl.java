@@ -44,6 +44,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.util.NumberUtil;
 import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.identity.service.OrganizationAccessQueryService;
@@ -141,11 +142,13 @@ public class PlanQueryServiceImpl implements PlanQueryService {
         // The tickets of the page's agent plans, read in one query, so each row names its ticket by key and board.
         Map<UUID, AgentTicketView> ticketsById = agentTicketReader.findAllByIds(organizationId,
                 selectAgentPlanTickets(content));
+        // Whether each named user is a person or an agent, read once for the page.
+        Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(userNames.keySet());
 
         return plans.map(plan -> planMapper.toListResponse(plan,
                 reference(plan.getRepositoryId(), repositoryNames),
                 reference(plan.getPackId(), packNames),
-                reference(plan.getUserId(), userNames),
+                userReference(plan.getUserId(), userNames, userKinds),
                 selectPlanTicket(plan, ticketsById)));
     }
 
@@ -205,7 +208,8 @@ public class PlanQueryServiceImpl implements PlanQueryService {
         return planMapper.toFiltersResponse(
                 references(repositoryIds, repositoryNames(organizationId)),
                 references(packIds, packNames(organizationId, packIds)),
-                references(userIds, kayaUserQueryService.getDisplayNames(organizationId, userIds)));
+                userReferences(userIds, kayaUserQueryService.getDisplayNames(organizationId, userIds),
+                        kayaUserQueryService.getKinds(userIds)));
     }
 
     @Override
@@ -237,7 +241,7 @@ public class PlanQueryServiceImpl implements PlanQueryService {
                         repositoryQueryService.getEntityById(organizationId, plan.getRepositoryId()).getName()),
                 plan.getPackId() == null ? null : planMapper.toReferenceResponse(plan.getPackId(),
                         packQueryService.getEntityById(organizationId, plan.getPackId()).getName()),
-                reference(plan.getUserId(), userNames),
+                userReference(plan.getUserId(), userNames, kayaUserQueryService.getKinds(userNames.keySet())),
                 latestSession == null ? null : planMapper.toSessionResponse(latestSession),
                 versions.stream().map(version -> planMapper.toVersionSummaryResponse(version,
                         version.getSessionId() == null || !sessions.containsKey(version.getSessionId()) ? null
@@ -637,9 +641,11 @@ public class PlanQueryServiceImpl implements PlanQueryService {
         for (PlanFeedback item : feedback) {
             reviewerNames.computeIfAbsent(item.getReviewerId(), id -> UserDisplayNameHelper.displayNameOf(kayaUserQueryService.getEntityById(id)));
         }
+        // Whether each reviewer is a person or an agent, read in one query for all of them.
+        Map<UUID, UserKind> reviewerKinds = kayaUserQueryService.getKinds(reviewerNames.keySet());
         return feedback.stream()
                 .map(item -> planMapper.toFeedbackResponse(item, numberByVersion.get(item.getVersionId()),
-                        reference(item.getReviewerId(), reviewerNames)))
+                        userReference(item.getReviewerId(), reviewerNames, reviewerKinds)))
                 .toList();
     }
 
@@ -765,6 +771,29 @@ public class PlanQueryServiceImpl implements PlanQueryService {
 
     private PlanReferenceResponse reference(UUID id, Map<UUID, String> names) {
         return id == null ? null : planMapper.toReferenceResponse(id, names.get(id));
+    }
+
+    /** A reference to a user of a plan with its name and kind; null when the plan names no such user. */
+    private PlanReferenceResponse userReference(UUID id, Map<UUID, String> names, Map<UUID, UserKind> kinds) {
+        // Without a user the plan names nobody.
+        if (id == null) {
+            return null;
+        }
+        return planMapper.toUserReferenceResponse(id, names.get(id), kinds.get(id));
+    }
+
+    /** The users of the filter with their names and kinds, in the order of {@link #references}. */
+    private List<PlanReferenceResponse> userReferences(Collection<UUID> ids, Map<UUID, String> names,
+            Map<UUID, UserKind> kinds) {
+        List<PlanReferenceResponse> userReferences = new ArrayList<>();
+        // Name every user with its kind, so the filter can mark the agents.
+        for (UUID id : ids) {
+            userReferences.add(planMapper.toUserReferenceResponse(id, names.get(id), kinds.get(id)));
+        }
+        // By name, unknown names last, then by id, like the other filters.
+        userReferences.sort(Comparator.comparing(PlanReferenceResponse::name,
+                Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)).thenComparing(PlanReferenceResponse::id));
+        return userReferences;
     }
 
     private List<PlanReferenceResponse> references(Collection<UUID> ids, Map<UUID, String> names) {

@@ -20,6 +20,7 @@ import java.util.UUID;
 import com.korur.oba.dojo.repository.SoftDeleteRepository;
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberKindSummaryProjection;
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberPositionProjection;
+import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberStatusProjection;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
@@ -122,6 +123,27 @@ public interface OrganizationMemberRepository extends SoftDeleteRepository<Organ
             """)
     List<OrganizationMemberPositionProjection> findPositionsByUserIds(@Param("organizationId") UUID organizationId,
                                                                      @Param("userIds") Collection<UUID> userIds);
+
+    /**
+     * Finds the membership status of the given users in an organization, in one statement. Only live memberships
+     * count; a removed member has no row. JPQL for the same flush reason as {@link #findPositionsByUserIds}.
+     *
+     * @param organizationId the organization identifier
+     * @param userIds        the users; must not be empty
+     * @return one row per member; users without a membership are absent
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Query("""
+            SELECT om.user.id AS userId, om.status AS status
+            FROM OrganizationMember om
+            WHERE om.organization.id = :organizationId
+              AND om.user.id IN :userIds
+            """)
+    List<OrganizationMemberStatusProjection> findStatusesByUserIds(@Param("organizationId") UUID organizationId,
+                                                                  @Param("userIds") Collection<UUID> userIds);
 
     /**
      * Restores a soft-deleted membership without its GitHub login, in one statement. The removed member

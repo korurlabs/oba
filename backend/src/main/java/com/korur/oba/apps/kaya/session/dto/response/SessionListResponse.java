@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.identity.enums.UserKind;
 
 @Schema(description = "A session on the wall")
 public record SessionListResponse(
@@ -35,6 +36,18 @@ public record SessionListResponse(
         @Schema(description = "User display name", example = "Ada Lovelace")
         String userDisplayName,
 
+        /**
+         * Whether {@link #userId()} is a person or an agent, as a {@link UserKind}, so the session pages can mark agents.
+         *
+         * @docType STANDARD
+         * @author Kadir Kara
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Schema(description = "Whether the user is a person or an agent; null when the user is no longer known", nullable = true,
+                example = "HUMAN")
+        UserKind userKind,
+
         @Schema(description = "Machine id")
         UUID machineId,
 
@@ -47,6 +60,18 @@ public record SessionListResponse(
 
         @Schema(description = "Display name of identityConflictUserId", nullable = true)
         String identityConflictUserDisplayName,
+
+        /**
+         * The {@link UserKind} of {@link #identityConflictUserId()}, so the conflict banner can say whether an agent is involved.
+         *
+         * @docType STANDARD
+         * @author Kadir Kara
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Schema(description = "Whether the conflicting user is a person or an agent; null without a conflict", nullable = true,
+                example = "AGENT")
+        UserKind identityConflictUserKind,
 
         @Schema(description = "Branch checked out", nullable = true, example = "feat/kaya")
         String branch,
@@ -62,6 +87,18 @@ public record SessionListResponse(
 
         @Schema(description = "Claude organization UUID (subscription)", nullable = true)
         String accountOrganizationUuid,
+
+        /**
+         * The Kaya account the session ran under: the one whose email and provider organization equal {@link #accountEmail()} and {@link #accountOrganizationUuid()}.
+         *
+         * @docType STANDARD
+         * @author Kadir Kara
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Schema(description = "Id of the Kaya account the session ran under, matched by its email and Claude organization; "
+                + "null when the session reported no account or the account was removed", nullable = true)
+        UUID accountId,
 
         @Schema(description = "Claude organization name", nullable = true)
         String accountOrganizationName,
@@ -80,6 +117,18 @@ public record SessionListResponse(
 
         @Schema(description = "true once the session ended")
         boolean ended,
+
+        /**
+         * Whether the session waits for its user's next prompt, by the rule of {@link com.korur.oba.apps.kaya.session.repository.SessionRepository#findWaitingSessionIds}.
+         *
+         * @docType STANDARD
+         * @author Kadir Kara
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Schema(description = "Whether the session is still running and its main agent stopped, waiting for the next "
+                + "prompt", example = "false")
+        boolean waiting,
 
         @Schema(description = "Events stored", example = "128")
         int eventCount,

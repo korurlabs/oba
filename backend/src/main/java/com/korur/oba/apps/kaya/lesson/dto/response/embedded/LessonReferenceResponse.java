@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.identity.enums.UserKind;
 
 @Schema(description = "A repository or user a lesson names")
 public record LessonReferenceResponse(
@@ -16,6 +17,19 @@ public record LessonReferenceResponse(
         UUID id,
 
         @Schema(description = "Display name; null for a user who left the organization", nullable = true, example = "village")
-        String name
+        String name,
+
+        /**
+         * Whether a referenced user is a person or an agent, as a {@link UserKind}; null when the reference
+         * names a repository, or a user no longer known.
+         *
+         * @docType STANDARD
+         * @author Kadir Kara
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Schema(description = "For a user: whether it is a person or an agent; null for a repository, or a user "
+                + "no longer known", nullable = true, example = "HUMAN")
+        UserKind userKind
 ) {
 }
