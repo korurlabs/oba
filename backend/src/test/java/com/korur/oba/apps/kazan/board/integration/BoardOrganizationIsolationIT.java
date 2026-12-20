@@ -160,7 +160,9 @@ class BoardOrganizationIsolationIT extends AbstractTenantIT {
                 "{\"title\":\"Intruder\",\"type\":\"FEATURE\",\"priority\":\"MEDIUM\",\"status\":\"TODO\",\"missionRank\":\"M\","
                         + "\"sprintId\":\"" + sprintId + "\"}"));
         assertAnswersBoardNotFound(in(tenantB, put(boardPath("/tickets/" + ticketId)), user.jwt(),
-                "{\"title\":\"Hijacked\"}"));
+                "{\"title\":\"Hijacked\",\"type\":\"FEATURE\",\"status\":\"TODO\",\"priority\":\"MEDIUM\","
+                        + "\"missionRank\":\"M\",\"assigneeIds\":[],\"reviewerIds\":[],\"labelIds\":[],"
+                        + "\"version\":0}"));
         assertAnswersBoardNotFound(in(tenantB, delete(boardPath("/tickets/" + ticketId)), user.jwt(), null));
         assertAnswersBoardNotFound(in(tenantB, post(boardPath("/tickets/" + ticketId + "/comments")), user.jwt(),
                 "{\"content\":\"Intruder\"}"));

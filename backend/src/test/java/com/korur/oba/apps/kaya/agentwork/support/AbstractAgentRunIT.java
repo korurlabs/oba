@@ -37,6 +37,7 @@ import java.util.function.Supplier;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
+import com.korur.oba.apps.kazan.ticket.support.TicketFullPutBody;
 import com.korur.oba.connect.routine.anthropic.client.AnthropicRoutineClient;
 import com.korur.oba.connect.routine.core.constant.RoutineConstant;
 import com.korur.oba.connect.routine.core.dto.RoutineFireResult;
@@ -51,6 +52,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -165,10 +167,16 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
                 .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
     }
 
-    /** Updates the ticket as the OWNER with the given JSON body and returns the answer, whatever it is. */
-    protected MvcResult updateTicket(String ticketId, String body) throws Exception {
-        return mockMvc.perform(in(tenant, put("/kazan/boards/" + boardId + "/tickets/" + ticketId),
-                ownerJwt(tenant), body)).andReturn();
+    /**
+     * Updates the ticket as the OWNER the way a client does: it reads the ticket, sends every field back and
+     * replaces only the fields of the given JSON object, then returns the answer, whatever it is.
+     */
+    protected MvcResult updateTicket(String ticketId, String changes) throws Exception {
+        String path = "/kazan/boards/" + boardId + "/tickets/" + ticketId;
+        MvcResult stored = mockMvc.perform(in(tenant, get(path), ownerJwt(tenant), null))
+                .andExpect(status().isOk()).andReturn();
+        String body = TicketFullPutBody.of(stored.getResponse().getContentAsString(), changes);
+        return mockMvc.perform(in(tenant, put(path), ownerJwt(tenant), body)).andReturn();
     }
 
     /** Replaces the ticket's assignees as the OWNER and returns the answer, whatever it is. */
