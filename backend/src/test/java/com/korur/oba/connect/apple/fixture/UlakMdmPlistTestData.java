@@ -30,6 +30,10 @@ public final class UlakMdmPlistTestData {
     public static NSDictionary message(String messageType, Object... keysAndValues) {
         NSDictionary message = new NSDictionary();
         message.put("MessageType", messageType);
+        // Keys and values come in pairs; an odd count is a mistake in the test, named here instead of as an index error.
+        if (keysAndValues.length % 2 != 0) {
+            throw new IllegalArgumentException("Keys and values must come in pairs, got " + keysAndValues.length);
+        }
         for (int index = 0; index < keysAndValues.length; index += 2) {
             message.put((String) keysAndValues[index], keysAndValues[index + 1]);
         }
