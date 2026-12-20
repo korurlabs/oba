@@ -709,15 +709,6 @@ class DeviceEnrollmentRepositoryIT extends ObaIntegrationTest {
 
     /**
      * Purpose:
-     * Deleting an organization, the only path that removes enrollment rows.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-20
-     * @updated 2026-12-20
-     */
-    /**
-     * Purpose:
      * Clearing the push token Apple refused, only while the enrollment still holds it.
      *
      * @docType STANDARD
@@ -803,6 +794,15 @@ class DeviceEnrollmentRepositoryIT extends ObaIntegrationTest {
         }
     }
 
+    /**
+     * Purpose:
+     * Deleting an organization, the only path that removes enrollment rows.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
     @Nested
     @DisplayName("Deleting the organization")
     class OrganizationDeleted {

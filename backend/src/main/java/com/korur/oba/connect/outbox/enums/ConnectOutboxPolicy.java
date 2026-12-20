@@ -55,8 +55,8 @@ public enum ConnectOutboxPolicy {
 
     /**
      * Apple Push Notification service (MDM pushes to Macs).
-     * 3 retries over ~1 hour: the client already retried briefly, and the hourly re-push of the
-     * device scheduler wakes a Mac whose push stayed undelivered.
+     * 3 retries over ~50 minutes: the client sends once per run, so these waits are the only backoff
+     * a busy or unreachable Apple gets and no outbox run blocks on it.
      */
     APPLE(
             ConnectOutboxSystem.APPLE,
