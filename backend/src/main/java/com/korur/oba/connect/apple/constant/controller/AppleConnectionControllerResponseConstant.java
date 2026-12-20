@@ -1,0 +1,15 @@
+package com.korur.oba.connect.apple.constant.controller;
+
+/**
+ * Response message constants for the Apple connection controller.
+ * Kept final with a private constructor to prevent instantiation or extension.
+ */
+public final class AppleConnectionControllerResponseConstant {
+
+    private AppleConnectionControllerResponseConstant() {
+        throw new UnsupportedOperationException("Constant class should not be instantiated");
+    }
+
+    public static final String RESPONSE_CONNECTION_LIST_RETRIEVED = "Apple connections retrieved successfully";
+    public static final String RESPONSE_CONNECTION_RETRIEVED = "Apple connection retrieved successfully";
+}

@@ -1,0 +1,23 @@
+package com.korur.oba.connect.apple.constant.controller;
+
+/**
+ * Log message constants for the Apple connection controller.
+ * Kept final with a private constructor to prevent instantiation or extension.
+ */
+public final class AppleConnectionControllerLogConstant {
+
+    private AppleConnectionControllerLogConstant() {
+        throw new UnsupportedOperationException("Constant class should not be instantiated");
+    }
+
+    public static final String CONNECTION_LIST_REQUEST = "Received request to list Apple connections";
+    public static final String CONNECTION_LIST_COMPLETED = "List Apple connections request completed";
+
+    public static final String CONNECTION_GET_REQUEST = "Received request to get Apple connection {}";
+    public static final String CONNECTION_GET_COMPLETED = "Get Apple connection {} request completed";
+
+    public static final String ABM_CERTIFICATE_REQUEST =
+            "Received request to download the Apple Business certificate of Apple connection {}";
+    public static final String ABM_CERTIFICATE_COMPLETED =
+            "Download of the Apple Business certificate of Apple connection {} completed";
+}
