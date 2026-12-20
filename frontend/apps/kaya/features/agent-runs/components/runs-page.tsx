@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ExternalLink } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { StateBadge } from "@/components/common";
+import { RelativeTime, UserLink } from "@/components/common";
 import { Badge } from "@oba/ui/sky/badge";
 import { FilterPopover } from "@oba/ui/sky/filter-popover";
 import { ListToolbar } from "@oba/ui/sky/list-toolbar";
@@ -13,10 +13,11 @@ import { ListEmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
 import { filterLabels, ListPagination } from "@/components/common/list-parts";
 import { useAgents } from "@/features/machines/hooks/use-machines";
+import { duration } from "@/features/sessions/components/session-data";
 import { describeError } from "@/lib/api/error-text";
 import { KayaApiError } from "@/lib/api/errors";
-import { ageText, dateTimeText } from "@/lib/format-time";
 import { useNow } from "@/lib/use-now";
+import { useRuntimeConfig } from "@oba/shared/providers";
 
 import {
   useAgentRunFilterParams,
@@ -24,9 +25,16 @@ import {
 } from "../hooks/use-agent-run-filter-params";
 import { useAgentRuns } from "../hooks/use-agent-runs";
 import { agentRunErrorText } from "../lib/agent-run-errors";
+import { runSpan } from "../lib/agent-flow-status";
 import { queueReasonText, runSessionLink, safeHttpsUrl } from "../lib/agent-run-state";
 import { AGENT_RUN_ERROR_CODES, type AgentRunListResponse } from "../schemas";
-import { RUN_STATE_VARIANTS, runAgentName, ticketRunsHref } from "./agent-run-data";
+import {
+  RUN_STATE_VARIANTS,
+  kazanTicketUrl,
+  pullRequestLabel,
+  runStateLabel,
+  ticketRunsHref,
+} from "./agent-run-data";
 import {
   NO_RUN_FILTERS,
   agentOptions,
@@ -34,14 +42,41 @@ import {
   runFilterCategories,
   toAgentRunQuery,
 } from "./run-list-data";
+import { WaitingInputBadge } from "./waiting-input-badge";
 
-function TimeCell({ at, now }: { at: string | null | undefined; now: number }) {
-  const tTime = useTranslations("time");
-  if (!at) return null;
+/**
+ * How long a run took, or has taken so far while it runs; "Not started" for a
+ * run that has not started yet.
+ */
+function DurationCell({ run, now }: { run: AgentRunListResponse; now: number }) {
+  const t = useTranslations("agentRuns");
+  const tSessions = useTranslations("sessions");
+  const span = runSpan(run, now);
+  const text = span === null ? null : duration(tSessions, span.from, span.to);
+  if (span === null || text === null) {
+    return run.startedAt ? null : (
+      <span className="text-muted-foreground text-xs">{t("list.notStarted")}</span>
+    );
+  }
+  return span.running ? <>{t("history.runningFor", { duration: text })}</> : <>{text}</>;
+}
+
+/** The ticket in Kazan, by its key, as a small icon next to the ticket's runs link. */
+function KazanTicketLink({ ticketKey }: { ticketKey: string }) {
+  const t = useTranslations("agentRuns");
+  const kazanUrl = useRuntimeConfig().appUrls.kazan;
+  const label = t("openInKazan", { ticket: ticketKey });
   return (
-    <time dateTime={at} title={dateTimeText(tTime, at)}>
-      {ageText(tTime, at, now)}
-    </time>
+    <a
+      href={kazanTicketUrl(kazanUrl, ticketKey)}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={label}
+      aria-label={label}
+      className="text-muted-foreground hover:text-primary inline-flex items-center"
+    >
+      <ExternalLink className="size-3" aria-hidden />
+    </a>
   );
 }
 
@@ -86,8 +121,7 @@ export function RunRows({ runs, now }: RunRowsProps) {
           <TableHead>{t("columns.session")}</TableHead>
           <TableHead>{t("columns.pullRequest")}</TableHead>
           <TableHead>{t("columns.created")}</TableHead>
-          <TableHead>{t("columns.started")}</TableHead>
-          <TableHead>{t("columns.finished")}</TableHead>
+          <TableHead>{t("columns.duration")}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -97,13 +131,16 @@ export function RunRows({ runs, now }: RunRowsProps) {
           return (
             <TableRow key={run.id} className="align-top">
               <TableCell className="whitespace-nowrap">
-                <TicketCell run={run} />
+                <span className="inline-flex items-center gap-1.5">
+                  <TicketCell run={run} />
+                  {run.ticketKey && <KazanTicketLink ticketKey={run.ticketKey} />}
+                </span>
               </TableCell>
               <TableCell className="whitespace-nowrap">{t(`kind.${run.kind}`)}</TableCell>
               <TableCell>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <Badge variant={RUN_STATE_VARIANTS[run.state]}>{t(`state.${run.state}`)}</Badge>
-                  {run.waiting && <StateBadge state="waiting" />}
+                  <Badge variant={RUN_STATE_VARIANTS[run.state]}>{runStateLabel(t, run)}</Badge>
+                  {run.waiting && <WaitingInputBadge />}
                 </div>
                 {run.queue && (
                   <span className="text-muted-foreground block text-xs">
@@ -111,7 +148,9 @@ export function RunRows({ runs, now }: RunRowsProps) {
                   </span>
                 )}
               </TableCell>
-              <TableCell className="whitespace-nowrap">{runAgentName(t, run)}</TableCell>
+              <TableCell className="whitespace-nowrap">
+                <UserLink userId={run.agentUserId} name={run.agentName} agent />
+              </TableCell>
               <TableCell className="whitespace-nowrap">
                 {session !== null && (
                   <Link
@@ -130,19 +169,16 @@ export function RunRows({ runs, now }: RunRowsProps) {
                     rel="noopener noreferrer"
                     className="text-primary inline-flex items-center gap-1 text-xs font-medium hover:underline"
                   >
-                    #{pullRequest.split("/").pop()}
+                    {pullRequestLabel(pullRequest) ?? t("columns.pullRequest")}
                     <ExternalLink className="size-3" aria-hidden />
                   </a>
                 )}
               </TableCell>
               <TableCell className="whitespace-nowrap">
-                <TimeCell at={run.createdAt} now={now} />
+                <RelativeTime value={run.createdAt} now={now} />
               </TableCell>
               <TableCell className="whitespace-nowrap">
-                <TimeCell at={run.startedAt} now={now} />
-              </TableCell>
-              <TableCell className="whitespace-nowrap">
-                <TimeCell at={run.finishedAt} now={now} />
+                <DurationCell run={run} now={now} />
               </TableCell>
             </TableRow>
           );
@@ -153,9 +189,9 @@ export function RunRows({ runs, now }: RunRowsProps) {
 }
 
 /**
- * Every plan and build run of the organization's agents, newest first.
- * A run whose session waits for a person shows the badge a waiting session
- * shows. An admin or owner sees every run, anyone else the runs of their agents.
+ * Every run of the organization's agents, newest first: plan, build and the
+ * fix runs that answer review comments and failed checks. A run whose session
+ * waits for a reply says so. An admin or owner sees every run, anyone else the runs of their agents.
  */
 export function RunsPage() {
   const t = useTranslations("agentRuns");

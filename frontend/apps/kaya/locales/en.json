@@ -65,10 +65,10 @@
     "openSession": "Open session",
     "list": {
       "title": "Runs",
-      "description": "The plan and build runs agents make for Kazan tickets. Open a run's ticket to start, cancel or retry it.",
+      "description": "An agent plans a Kazan ticket, the reviewer agent or an admin reviews the plan, then the agent builds it and opens a pull request that is reviewed and merged. Each row is one run of that flow. Open a ticket to see where it stands and to start, cancel or retry its runs.",
       "agent": "Agent",
       "state": "State",
-      "kind": "Kind",
+      "kind": "Step",
       "agentsFailed": "The agents could not be loaded: {reason}",
       "cannotShow": "The runs cannot be shown",
       "loadFailed": "Could not load the runs",
@@ -77,18 +77,18 @@
       "emptyDescription": "Runs appear when an agent assigned to a Kazan ticket plans or builds it.",
       "filteredTitle": "No run matches",
       "filteredDescription": "No run matches these filters.",
-      "pageNoun": "runs"
+      "pageNoun": "runs",
+      "notStarted": "Not started"
     },
     "columns": {
       "ticket": "Ticket",
-      "kind": "Kind",
+      "kind": "Step",
       "state": "State",
       "agent": "Agent",
       "session": "Session",
       "pullRequest": "Pull request",
-      "created": "Created",
-      "started": "Started",
-      "finished": "Finished"
+      "created": "Queued",
+      "duration": "Duration"
     },
     "ticket": {
       "title": "Agent runs of a ticket",
@@ -169,6 +169,7 @@
     },
     "waitingInput": "Waiting for input",
     "waitingInputHint": "The run's session waits for a reply from a person.",
+    "openInKazan": "Open {ticket} in Kazan",
     "flow": {
       "title": "Where it stands",
       "stepsLabel": "Agent flow",
