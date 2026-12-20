@@ -161,6 +161,45 @@ class ReviewIT extends AbstractVersionIT {
         }
     }
 
+    /**
+     * Purpose:
+     * Lists the first page of the given size of the history of AGENTS.md from the given version, as
+     * a member, and counts the SQL statements it ran.
+     *
+     * Bigger picture:
+     * Counts with the Hibernate statistics of the running application, and leaves them switched on or off
+     * as it found them, so the other tests of the class run as before.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param versionId the version whose pack's history is read
+     * @param amount    the page size
+     * @return the number of prepared statements
+     * @throws Exception if the request fails
+     */
+    private long countStatementsOfHistory(UUID versionId, int amount) throws Exception {
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        boolean statisticsWereEnabled = statistics.isStatisticsEnabled();
+        try {
+            // Statistics are on for the history only, so the setup statements are not counted.
+            statistics.setStatisticsEnabled(true);
+            statistics.clear();
+            mockMvc.perform(in(tenant, get("/kaya/changes/history")
+                                    .param("versionId", versionId.toString())
+                                    .param("path", "AGENTS.md")
+                                    .param("amount", String.valueOf(amount))
+                                    .param("page", "1"),
+                            member, null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(amount));
+            return statistics.getPrepareStatementCount();
+        } finally {
+            statistics.setStatisticsEnabled(statisticsWereEnabled);
+        }
+    }
+
     // --- Approve ---
 
     @Test
@@ -506,6 +545,54 @@ class ReviewIT extends AbstractVersionIT {
         assertEquals(List.of(ownerDraft.toString(), approved.toString(), v1.toString()),
                 list(asOwner, "$.data[*].versionId"));
         assertEquals(List.of(approved.toString(), v1.toString()), list(asMember, "$.data[*].versionId"));
+    }
+
+    /**
+     * Purpose:
+     * Proves that the history of a file reads the versions' reviews and their reviewers once per
+     * page, so a longer page costs no extra queries for them.
+     *
+     * Bigger picture:
+     * Guards the batch lookups of
+     * {@link com.korur.oba.apps.kaya.review.service.ReviewQueryService#getFileHistory}. The path itself
+     * is still rendered one version at a time by
+     * {@link com.korur.oba.apps.kaya.render.service.RenderQueryService#renderPath}, one statement for
+     * every version of the page and its base, so the page of five runs exactly that many statements
+     * more than the page of two; a review or name lookup that slips back into a loop adds more.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @throws Exception if a request fails
+     */
+    @Test
+    @DisplayName("A page of 5 versions in a file's history runs no more statements than a page of 2 beyond rendering its extra versions")
+    void history_pageOfFive_runsOnlyTheRenderStatementsOfItsExtraVersions() throws Exception {
+        // Arrange
+        // Five more versions of the pack change AGENTS.md, each commented on by a second admin and
+        // approved by the first, so every entry carries reviews of two people.
+        OrganizationMember secondAdmin = createActiveMember(tenant.organization(), tenant.domain(),
+                OrganizationMemberRole.ADMIN);
+        UUID newest = v1;
+        for (int index = 2; index <= 6; index++) {
+            newest = inReview(currentVersion(), "AGENTS.md", "# Agents v" + index + "\n");
+            review(jwtOf(secondAdmin.getUser()), newest, "COMMENT", "Reads well").andExpect(status().isOk());
+            review(admin, newest, "APPROVE", "Approved").andExpect(status().isOk());
+        }
+        // The first call warms the plan caches and the connection pool, as a running server has.
+        countStatementsOfHistory(newest, 2);
+
+        // Act
+        long statementsForTwo = countStatementsOfHistory(newest, 2);
+        long statementsForFive = countStatementsOfHistory(newest, 5);
+
+        // Assert
+        // The page of two renders versions 6 and 5 and their base 4; the page of five renders 6 to 2 and
+        // their base 1. That is three versions more, each rendered with one statement of its own.
+        long extraRenderedVersions = 3;
+        assertEquals(statementsForTwo + extraRenderedVersions, statementsForFive,
+                "statements for 5 vs 2 history entries");
     }
 
     @Test

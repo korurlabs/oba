@@ -33,7 +33,6 @@ import com.korur.oba.apps.kaya.version.mapper.VersionMapper;
 import com.korur.oba.apps.kaya.version.repository.VersionRepository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -148,42 +147,6 @@ class VersionQueryServiceImplUnitTest {
             // Assert: the mapper described the version with base number 4.
             assertEquals(draft.getId(), version.id());
             verify(versionMapper).toResponses(List.of(draft), Map.of(base.getId(), 4));
-        }
-    }
-
-    @Nested
-    @DisplayName("Describing the versions that another list points at")
-    class GetVersionResponsesByIds {
-
-        @Test
-        @DisplayName("Each version read is found under its id")
-        void readVersions_areFoundUnderTheirIds() {
-            // Arrange
-            // A release points at a version the organization holds.
-            Version cause = aVersion(1, null, UUID.randomUUID());
-            when(versionRepository.findByOrganizationIdAndIdIn(ORGANIZATION, Set.of(cause.getId()))).thenReturn(List.of(cause));
-
-            // Act: the release list asks for its cause versions.
-            Map<UUID, VersionResponse> causeVersions = service.getVersionResponsesByIds(ORGANIZATION, Set.of(cause.getId()));
-
-            // Assert: the version is found under its id.
-            assertEquals(1, causeVersions.size());
-            assertEquals(1, causeVersions.get(cause.getId()).number());
-        }
-
-        @Test
-        @DisplayName("A version the organization does not hold is left out")
-        void unknownVersion_isLeftOut() {
-            // Arrange
-            // The organization holds no version with the id asked for.
-            UUID unknown = UUID.randomUUID();
-            when(versionRepository.findByOrganizationIdAndIdIn(ORGANIZATION, Set.of(unknown))).thenReturn(List.of());
-
-            // Act: a list asks for the version.
-            Map<UUID, VersionResponse> versions = service.getVersionResponsesByIds(ORGANIZATION, Set.of(unknown));
-
-            // Assert: nothing is found.
-            assertTrue(versions.isEmpty());
         }
     }
 }

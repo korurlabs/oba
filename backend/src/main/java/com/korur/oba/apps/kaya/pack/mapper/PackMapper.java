@@ -4,36 +4,40 @@ package com.korur.oba.apps.kaya.pack.mapper;
 import org.springframework.stereotype.Component;
 
 // 2. Third-party
+import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.pack.dto.request.PackUpdateRequest;
 import com.korur.oba.apps.kaya.pack.dto.response.PackDetailResponse;
 import com.korur.oba.apps.kaya.pack.dto.response.PackRepositoryResponse;
 import com.korur.oba.apps.kaya.pack.dto.response.PackResponse;
 import com.korur.oba.apps.kaya.pack.entity.Pack;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
-import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
+import com.korur.oba.apps.kaya.version.entity.Version;
 
 /**
  * Purpose:
  * Builds the responses of a {@link Pack} and applies a {@link PackUpdateRequest} to it.
  *
  * Bigger picture:
- * Everything a pack response shows beyond the pack row is passed in, because every service that
- * reads it depends on this mapper. The folders a pack is mounted in and the repositories that
- * compose it live in the release domain, and
- * {@link com.korur.oba.apps.kaya.release.service.RepositoryPackQueryService}, which reads them,
+ * The folders a pack is mounted in and the repositories that compose it live in the release domain,
+ * and {@link com.korur.oba.apps.kaya.release.service.RepositoryPackQueryService}, which reads them,
  * builds its pack responses with this mapper. The pack's last change is the decision of its current
  * version, read through {@link com.korur.oba.apps.kaya.version.service.VersionQueryService}, which
  * depends on {@link com.korur.oba.apps.kaya.pack.service.PackQueryService}, which builds its
- * responses with this mapper. Either lookup made here would be a bean cycle, so the mapper reads
- * nothing itself.
+ * responses with this mapper. Either lookup made here would be a bean cycle, so the folders, the
+ * repositories and the current versions are passed in. The proposers' names are read here, through
+ * {@link KayaUserQueryService}, which depends on no Kaya mapper; a person who left keeps their name.
  *
  * @docType STANDARD
  * @author Kadir Kara
@@ -41,7 +45,10 @@ import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
  * @updated 2026-12-20
  */
 @Component
+@RequiredArgsConstructor
 public class PackMapper {
+
+    private final KayaUserQueryService kayaUserQueryService;
 
     /**
      * Purpose:
@@ -63,7 +70,7 @@ public class PackMapper {
      */
     public PackResponse toResponse(Pack pack, List<String> mountPaths) {
         // The pack alone, with its folders and without a last change
-        return buildResponses(List.of(pack), Map.of(pack.getId(), mountPaths), Map.of()).getFirst();
+        return buildResponses(List.of(pack), Map.of(pack.getId(), mountPaths), Map.of(), Map.of()).getFirst();
     }
 
     /**
@@ -85,7 +92,7 @@ public class PackMapper {
      */
     public List<PackResponse> toResponses(List<Pack> packs) {
         // One response per pack, in the given order, with nothing from the release or version domain
-        return buildResponses(packs, Map.of(), Map.of());
+        return buildResponses(packs, Map.of(), Map.of(), Map.of());
     }
 
     /**
@@ -99,7 +106,8 @@ public class PackMapper {
      * {@link com.korur.oba.apps.kaya.release.service.RepositoryPackQueryService} builds its pack
      * responses with it, and {@link com.korur.oba.apps.kaya.version.service.VersionQueryService}
      * depends on {@link com.korur.oba.apps.kaya.pack.service.PackQueryService}, which does too. The
-     * current versions already carry their proposers' names.
+     * proposers of the current versions are named here in one lookup, in the organization the
+     * versions store: every pack of the list belongs to one organization.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -108,13 +116,22 @@ public class PackMapper {
      * @param packs            the packs, in the order to keep
      * @param mountPathsByPack the distinct folders each pack is mounted in, sorted, by pack id; a pack
      *                         without folders may be left out
-     * @param currentVersions  the current versions of the packs, by version id
+     * @param currentVersions  the current versions of the packs, all of one organization; may be empty
      * @return one response per pack, in the same order
      */
     public List<PackResponse> toListResponses(List<Pack> packs, Map<UUID, List<String>> mountPathsByPack,
-                                              Map<UUID, VersionResponse> currentVersions) {
+                                              List<Version> currentVersions) {
+        // The current versions by id, so each pack finds its own
+        Map<UUID, Version> versionsById = selectVersionsById(currentVersions);
+
+        // The person who proposed every current version, each once
+        Set<UUID> proposers = selectProposers(currentVersions);
+
+        // Their display names in one lookup, in the versions' organization; a person who left keeps theirs
+        Map<UUID, String> proposerNames = findProposerNames(currentVersions, proposers);
+
         // One response per pack, in the given order, with its folders and its last change
-        return buildResponses(packs, mountPathsByPack, currentVersions);
+        return buildResponses(packs, mountPathsByPack, versionsById, proposerNames);
     }
 
     /**
@@ -205,8 +222,83 @@ public class PackMapper {
 
     /**
      * Purpose:
-     * Builds one response per pack, in the given order, with the folders and the current version
-     * already read for it.
+     * Files the current versions by id, so each pack finds the version it points at.
+     *
+     * Bigger picture:
+     * The first step of {@link #toListResponses}; {@link #buildResponses} looks each pack's current
+     * version up here.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param currentVersions the current versions of the list
+     * @return the version per version id
+     */
+    private Map<UUID, Version> selectVersionsById(List<Version> currentVersions) {
+        Map<UUID, Version> versionsById = new HashMap<>();
+        // File every version under its id.
+        for (Version version : currentVersions) {
+            versionsById.put(version.getId(), version);
+        }
+        return versionsById;
+    }
+
+    /**
+     * Purpose:
+     * Picks the proposer of every current version, each person once, so they are named in one lookup.
+     *
+     * Bigger picture:
+     * The second step of {@link #toListResponses}: the people it picks are named by
+     * {@link #findProposerNames}.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param currentVersions the current versions of the list
+     * @return the proposer ids
+     */
+    private Set<UUID> selectProposers(List<Version> currentVersions) {
+        Set<UUID> proposers = new LinkedHashSet<>();
+        // Every version has exactly one proposer.
+        for (Version version : currentVersions) {
+            proposers.add(version.getProposedBy());
+        }
+        return proposers;
+    }
+
+    /**
+     * Purpose:
+     * Reads the display names of the proposers in the organization the versions belong to, deleted
+     * users included, so a pack keeps naming who made its last change after that person left.
+     *
+     * Bigger picture:
+     * The third step of {@link #toListResponses}. It takes the organization from the versions it
+     * names; a list without current versions has no organization to take and no proposer to name.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param currentVersions the current versions, all of one organization
+     * @param proposers       their proposers, each once
+     * @return the display name per proposer; empty for an empty list
+     */
+    private Map<UUID, String> findProposerNames(List<Version> currentVersions, Set<UUID> proposers) {
+        // A list without current versions has no proposers and no organization to name them in.
+        if (currentVersions.isEmpty()) {
+            return Map.of();
+        }
+        // Every pack of the list belongs to the same organization, so the first version names it.
+        return kayaUserQueryService.getDisplayNamesIncludingDeleted(currentVersions.getFirst().getOrganizationId(),
+                proposers);
+    }
+
+    /**
+     * Purpose:
+     * Builds one response per pack, in the given order, with the folders, the current version and its
+     * proposer's name already read for it.
      *
      * Bigger picture:
      * Shared by {@link #toResponse}, {@link #toResponses} and {@link #toListResponses}, so a pack looks
@@ -219,10 +311,11 @@ public class PackMapper {
      * @param packs            the packs
      * @param mountPathsByPack the folders per pack id
      * @param currentVersions  the current versions per version id
+     * @param proposerNames    the display names per proposer id
      * @return one response per pack
      */
     private List<PackResponse> buildResponses(List<Pack> packs, Map<UUID, List<String>> mountPathsByPack,
-                                              Map<UUID, VersionResponse> currentVersions) {
+                                              Map<UUID, Version> currentVersions, Map<UUID, String> proposerNames) {
         List<PackResponse> responses = new ArrayList<>();
         // Describe every pack, in the order given.
         for (Pack pack : packs) {
@@ -231,7 +324,7 @@ public class PackMapper {
             if (mountPathsByPack.containsKey(pack.getId())) {
                 mountPaths = List.copyOf(mountPathsByPack.get(pack.getId()));
             }
-            VersionResponse currentVersion = null;
+            Version currentVersion = null;
             // A pack without an approved version has no last change.
             if (pack.getCurrentVersionId() != null) {
                 currentVersion = currentVersions.get(pack.getCurrentVersionId());
@@ -250,9 +343,9 @@ public class PackMapper {
             // The decision of the current version is the pack's last content change; a rename moves
             // updatedAt but not this.
             if (currentVersion != null) {
-                response.lastChangedAt(currentVersion.decidedAt())
-                        .lastChangedBy(currentVersion.proposedBy())
-                        .lastChangedByName(currentVersion.proposedByName());
+                response.lastChangedAt(currentVersion.getDecidedAt())
+                        .lastChangedBy(currentVersion.getProposedBy())
+                        .lastChangedByName(proposerNames.get(currentVersion.getProposedBy()));
             }
             responses.add(response.build());
         }

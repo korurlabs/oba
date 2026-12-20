@@ -102,15 +102,17 @@ public record PackResponse(
          * lookup of its own.
          *
          * Bigger picture:
-         * Read once for the whole list with the current versions, which carry their proposers' names.
+         * The proposers of the whole list are named in one lookup by
+         * {@link com.korur.oba.apps.kaya.pack.mapper.PackMapper#toListResponses}, a proposer who left the
+         * platform included.
          *
          * @docType STANDARD
          * @author Kadir Kara
          * @since 2026-12-20
          * @updated 2026-12-20
          */
-        @Schema(description = "Display name of lastChangedBy; null where lastChangedBy is null or the user no longer "
-                + "exists", nullable = true, example = "Ada Lovelace")
+        @Schema(description = "Display name of lastChangedBy; null where lastChangedBy is null. A person who left the "
+                + "platform keeps it", nullable = true, example = "Ada Lovelace")
         String lastChangedByName
 ) {
 }

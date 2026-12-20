@@ -31,11 +31,22 @@ import com.korur.oba.apps.kaya.release.dto.response.RepositoryPackResponse;
 public interface RepositoryPackQueryService {
 
     /**
-     * The organization's packs by name, each with the distinct folders it is mounted in across the
-     * organization's repositories, and its last change: when its current version was decided and
-     * who proposed it. The current versions and their proposers' names are each read once for the
-     * whole list.
+     * Purpose:
+     * Lists the organization's packs by name, each with the distinct folders it is mounted in across
+     * the organization's repositories and its last change: when its current version was decided and
+     * who proposed it, so the config list shows where a pack is used and who changed it last.
      *
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.pack.controller.PackController} for the pack list. The
+     * folders and the current versions are each read once for the whole list, the current versions
+     * through {@link com.korur.oba.apps.kaya.version.service.VersionQueryService#getEntitiesByIds},
+     * and {@link com.korur.oba.apps.kaya.pack.mapper.PackMapper#toListResponses} names their
+     * proposers in one lookup, a person who left the platform included.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
      * @param organizationId the organization of the request
      * @return the packs
      */

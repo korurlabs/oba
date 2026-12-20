@@ -47,7 +47,8 @@ public record ReviewResponse(
          * {@link com.korur.oba.apps.kaya.review.mapper.ReviewMapper#toResponses}, which
          * {@link com.korur.oba.apps.kaya.review.service.ReviewQueryService} calls once per page; the
          * answer to a new review reads the one name through
-         * {@link com.korur.oba.apps.kaya.review.mapper.ReviewMapper#toResponse}.
+         * {@link com.korur.oba.apps.kaya.review.mapper.ReviewMapper#toResponse}. A reviewer who left the
+         * platform keeps the name, and the reviewer always exists, so the name is always set.
          *
          * @docType STANDARD
          * @author Kadir Kara
@@ -55,7 +56,7 @@ public record ReviewResponse(
          * @updated 2026-12-20
          */
         @Schema(description = "Display name of the reviewer: first and last name, or the email while the profile has "
-                + "no name; null when the user no longer exists", nullable = true, example = "Grace Hopper")
+                + "no name; a reviewer who left the platform keeps it", example = "Grace Hopper")
         String reviewerName
 ) {
 }

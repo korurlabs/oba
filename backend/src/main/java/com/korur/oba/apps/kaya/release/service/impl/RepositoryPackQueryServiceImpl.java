@@ -44,7 +44,7 @@ import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
 import com.korur.oba.apps.kaya.release.service.RepositoryPackQueryService;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
-import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
+import com.korur.oba.apps.kaya.version.entity.Version;
 import com.korur.oba.apps.kaya.version.service.VersionQueryService;
 
 /**
@@ -75,9 +75,8 @@ public class RepositoryPackQueryServiceImpl implements RepositoryPackQueryServic
         List<Pack> packs = packQueryService.getLiveEntities(organizationId);
         // The folders each pack is mounted in, across the organization's repositories.
         Map<UUID, List<String>> mountPaths = findMountPaths(organizationId);
-        // The current version of every pack with its proposer's name, read once for the list: its
-        // decision is the pack's last change.
-        Map<UUID, VersionResponse> currentVersions = versionQueryService.getVersionResponsesByIds(organizationId,
+        // The current version of every pack, read once for the list: its decision is the pack's last change.
+        List<Version> currentVersions = versionQueryService.getEntitiesByIds(organizationId,
                 selectCurrentVersions(packs));
         // Put every pack together with its folders and its last change.
         List<PackResponse> responses = packMapper.toListResponses(packs, mountPaths, currentVersions);
@@ -136,8 +135,7 @@ public class RepositoryPackQueryServiceImpl implements RepositoryPackQueryServic
      *
      * Bigger picture:
      * A step of {@link #getPacksWithMountPaths}, so the current versions of the whole list are read in
-     * one call to
-     * {@link com.korur.oba.apps.kaya.version.service.VersionQueryService#getVersionResponsesByIds}.
+     * one call to {@link VersionQueryService#getEntitiesByIds}; the pack mapper names their proposers.
      *
      * @docType STANDARD
      * @author Kadir Kara

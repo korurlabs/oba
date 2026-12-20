@@ -136,7 +136,7 @@ export const packResponseSchema = z.object({
   lastChangedAt: z.string().nullish(),
   /** The current version's proposer. */
   lastChangedBy: z.string().nullish(),
-  /** Left out when the user no longer exists. */
+  /** Left out with lastChangedBy; a person who left the platform keeps it. */
   lastChangedByName: z.string().nullish(),
 });
 

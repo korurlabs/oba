@@ -8,7 +8,6 @@ import org.springframework.data.domain.Page;
 // 3. Java SDK
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
@@ -98,28 +97,6 @@ public interface VersionQueryService {
      * @return the version with its proposer's name and its base number
      */
     VersionResponse getVersionResponse(UUID organizationId, Version version);
-
-    /**
-     * Purpose:
-     * Reads versions by id and builds their responses as {@link #getVersionResponses} does, for a list of
-     * another kind whose rows each point at a version, such as a release and the version that caused it
-     * or a pack and its current version.
-     *
-     * Bigger picture:
-     * Used by {@link com.korur.oba.apps.kaya.release.mapper.ReleaseMapper#toResponses} for the cause
-     * versions of a page of releases and by
-     * {@link com.korur.oba.apps.kaya.release.service.RepositoryPackQueryService#getPacksWithMountPaths}
-     * for the current versions of the config list.
-     *
-     * @docType STANDARD
-     * @author Kadir Kara
-     * @since 2026-12-20
-     * @updated 2026-12-20
-     * @param organizationId the organization of the versions
-     * @param versionIds     the versions to read; may be empty
-     * @return the response per version id; an id the organization does not hold has no entry
-     */
-    Map<UUID, VersionResponse> getVersionResponsesByIds(UUID organizationId, Collection<UUID> versionIds);
 
     /**
      * Reads one version with its rendered file list.

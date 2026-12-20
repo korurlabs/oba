@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.pack.entity.Pack;
 import com.korur.oba.apps.kaya.pack.service.PackQueryService;
 import com.korur.oba.apps.kaya.release.dto.embedded.ReleaseEntry;
@@ -37,7 +38,7 @@ import com.korur.oba.apps.kaya.render.enums.EntityKind;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.apps.kaya.signing.dto.embedded.SignedManifest;
 import com.korur.oba.apps.kaya.signing.dto.embedded.SignedManifestFile;
-import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
+import com.korur.oba.apps.kaya.version.entity.Version;
 import com.korur.oba.apps.kaya.version.service.VersionQueryService;
 
 /**
@@ -47,7 +48,9 @@ import com.korur.oba.apps.kaya.version.service.VersionQueryService;
  *
  * Bigger picture:
  * The cause of a listed release (its version's pack, number and proposer) is read here, through
- * {@link VersionQueryService} and {@link PackQueryService}, once per list. The signed document is
+ * {@link VersionQueryService} and {@link PackQueryService}, and the proposer's name through
+ * {@link KayaUserQueryService}, each once per list; a person who left the platform keeps their name.
+ * None of them depends on this mapper, so the lookups make no bean cycle. The signed document is
  * built from the stored entries in both directions, so a release signed at creation and the
  * document a delivery rebuilds later are the same bytes. The effective items, their overrides, the
  * composed pack entries and the release counts of a flag change are worked out by the release
@@ -64,15 +67,16 @@ public class ReleaseMapper {
 
     private final VersionQueryService versionQueryService;
     private final PackQueryService packQueryService;
+    private final KayaUserQueryService kayaUserQueryService;
 
     /**
      * Purpose:
      * Maps the releases of a list with what their cause versions record, in the given order.
      *
      * Bigger picture:
-     * A release row holds only its cause version's id. The cause versions, with their proposers'
-     * names, and the names of their packs are each read once for the whole list, however many
-     * releases it holds. A pack deleted since the release is still named. A release stores only its
+     * A release row holds only its cause version's id. The cause versions, the names of their packs
+     * and the names of their proposers are each read once for the whole list, however many releases
+     * it holds. A pack deleted since the release is still named, and so is a proposer who left. A release stores only its
      * repository, not its organization, so the caller names the one the versions and packs are read in.
      *
      * @docType STANDARD
@@ -87,9 +91,8 @@ public class ReleaseMapper {
         // The cause version of every release, each once
         Set<UUID> causeVersionIds = selectCauseVersions(releases);
 
-        // Those versions with their proposers' names, in one read
-        Map<UUID, VersionResponse> causeVersions = versionQueryService.getVersionResponsesByIds(organizationId,
-                causeVersionIds);
+        // Those versions in one read, by id
+        Map<UUID, Version> causeVersions = findCauseVersions(organizationId, causeVersionIds);
 
         // The pack of every cause version, each once
         Set<UUID> causePackIds = selectCausePacks(causeVersions.values());
@@ -97,8 +100,15 @@ public class ReleaseMapper {
         // The names of those packs in one read, deleted packs included
         Map<UUID, String> causePackNames = findPackNames(organizationId, causePackIds);
 
+        // The person who proposed every cause version, each once
+        Set<UUID> proposers = selectProposers(causeVersions.values());
+
+        // Their display names in one lookup; a proposer who left keeps theirs
+        Map<UUID, String> proposerNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId,
+                proposers);
+
         // One response per release, in the given order, with its cause
-        return buildResponses(releases, causeVersions, causePackNames);
+        return buildResponses(releases, causeVersions, causePackNames, proposerNames);
     }
 
     /**
@@ -398,8 +408,8 @@ public class ReleaseMapper {
      * Picks the cause version of every release, each once, so they are read in one query.
      *
      * Bigger picture:
-     * The first step of {@link #toResponses}: the ids it picks are read in one call to
-     * {@link com.korur.oba.apps.kaya.version.service.VersionQueryService#getVersionResponsesByIds}.
+     * The first step of {@link #toResponses}: the ids it picks are read in one query by
+     * {@link #findCauseVersions}.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -419,10 +429,36 @@ public class ReleaseMapper {
 
     /**
      * Purpose:
+     * Reads the cause versions in one query and files them by id, so each release finds its cause.
+     *
+     * Bigger picture:
+     * The second step of {@link #toResponses}. The versions come as entities from
+     * {@link VersionQueryService#getEntitiesByIds}, the version domain's lookup for other domains, so
+     * the mapper reads the pack, the number and the proposer from the rows themselves.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization of the versions
+     * @param versionIds     the cause version ids
+     * @return the cause version per version id; a version not found has no entry
+     */
+    private Map<UUID, Version> findCauseVersions(UUID organizationId, Set<UUID> versionIds) {
+        Map<UUID, Version> causeVersions = new HashMap<>();
+        // File every version found under its id.
+        for (Version version : versionQueryService.getEntitiesByIds(organizationId, versionIds)) {
+            causeVersions.put(version.getId(), version);
+        }
+        return causeVersions;
+    }
+
+    /**
+     * Purpose:
      * Picks the pack of every cause version, each once, so they are read in one query.
      *
      * Bigger picture:
-     * The second step of {@link #toResponses}: the packs it picks are named by {@link #findPackNames}.
+     * The third step of {@link #toResponses}: the packs it picks are named by {@link #findPackNames}.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -431,13 +467,38 @@ public class ReleaseMapper {
      * @param causeVersions the cause versions of the list
      * @return the pack ids
      */
-    private Set<UUID> selectCausePacks(Collection<VersionResponse> causeVersions) {
+    private Set<UUID> selectCausePacks(Collection<Version> causeVersions) {
         Set<UUID> causePacks = new LinkedHashSet<>();
         // Every version belongs to exactly one pack.
-        for (VersionResponse version : causeVersions) {
-            causePacks.add(version.packId());
+        for (Version version : causeVersions) {
+            causePacks.add(version.getPackId());
         }
         return causePacks;
+    }
+
+    /**
+     * Purpose:
+     * Picks the proposer of every cause version, each person once, so they are named in one lookup.
+     *
+     * Bigger picture:
+     * The fifth step of {@link #toResponses}: the people it picks are named through
+     * {@link KayaUserQueryService#getDisplayNamesIncludingDeleted}, which keeps the name of a person
+     * who left.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param causeVersions the cause versions of the list
+     * @return the proposer ids
+     */
+    private Set<UUID> selectProposers(Collection<Version> causeVersions) {
+        Set<UUID> proposers = new LinkedHashSet<>();
+        // Every version has exactly one proposer.
+        for (Version version : causeVersions) {
+            proposers.add(version.getProposedBy());
+        }
+        return proposers;
     }
 
     /**
@@ -446,7 +507,7 @@ public class ReleaseMapper {
      * still names its pack.
      *
      * Bigger picture:
-     * The third step of {@link #toResponses}; {@link #buildResponses} looks each cause pack's name up
+     * The fourth step of {@link #toResponses}; {@link #buildResponses} looks each cause pack's name up
      * here.
      *
      * @docType STANDARD
@@ -468,11 +529,12 @@ public class ReleaseMapper {
 
     /**
      * Purpose:
-     * Builds one response per release, in the given order, with the cause already read for it.
+     * Builds one response per release, in the given order, with the cause and its proposer's name
+     * already read for it.
      *
      * Bigger picture:
-     * The last step of {@link #toResponses}, which reads the cause versions and the pack names first, so
-     * building a page reads nothing.
+     * The last step of {@link #toResponses}, which reads the cause versions, the pack names and the
+     * proposer names first, so building a page reads nothing.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -481,10 +543,11 @@ public class ReleaseMapper {
      * @param releases       the releases
      * @param causeVersions  the cause versions per version id
      * @param causePackNames the pack names per pack id
+     * @param proposerNames  the display names per proposer id
      * @return one response per release
      */
-    private List<ReleaseResponse> buildResponses(List<Release> releases, Map<UUID, VersionResponse> causeVersions,
-                                                 Map<UUID, String> causePackNames) {
+    private List<ReleaseResponse> buildResponses(List<Release> releases, Map<UUID, Version> causeVersions,
+                                                 Map<UUID, String> causePackNames, Map<UUID, String> proposerNames) {
         List<ReleaseResponse> responses = new ArrayList<>();
         // Describe every release, in the order given.
         for (Release release : releases) {
@@ -497,15 +560,15 @@ public class ReleaseMapper {
                     .keyId(release.getKeyId())
                     .fileCount(release.getManifest().size())
                     .createdAt(release.getCreatedAt());
-            VersionResponse cause = causeVersions.get(release.getCauseVersionId());
+            Version cause = causeVersions.get(release.getCauseVersionId());
             // The cause version always exists, since a version is never deleted; the check keeps a
             // missing one from failing the whole list.
             if (cause != null) {
-                response.causePackId(cause.packId())
-                        .causePackName(causePackNames.get(cause.packId()))
-                        .causeVersionNumber(cause.number())
-                        .causeVersionProposedBy(cause.proposedBy())
-                        .causeVersionProposedByName(cause.proposedByName());
+                response.causePackId(cause.getPackId())
+                        .causePackName(causePackNames.get(cause.getPackId()))
+                        .causeVersionNumber(cause.getNumber())
+                        .causeVersionProposedBy(cause.getProposedBy())
+                        .causeVersionProposedByName(proposerNames.get(cause.getProposedBy()));
             }
             responses.add(response.build());
         }

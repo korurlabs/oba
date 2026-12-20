@@ -72,7 +72,8 @@ public record VersionResponse(
          * Read for a whole page at once by
          * {@link com.korur.oba.apps.kaya.version.mapper.VersionMapper#toResponses}, which every
          * version list of {@link com.korur.oba.apps.kaya.version.service.VersionQueryService} goes
-         * through.
+         * through. A proposer who left the platform keeps the name, and the proposer always exists,
+         * so the name is always set.
          *
          * @docType STANDARD
          * @author Kadir Kara
@@ -80,7 +81,7 @@ public record VersionResponse(
          * @updated 2026-12-20
          */
         @Schema(description = "Display name of the proposer: first and last name, or the email while the profile has "
-                + "no name; null when the user no longer exists", nullable = true, example = "Ada Lovelace")
+                + "no name; a proposer who left the platform keeps it", example = "Ada Lovelace")
         String proposedByName,
 
         /**
@@ -109,16 +110,17 @@ public record VersionResponse(
          * its own.
          *
          * Bigger picture:
-         * Read with the reviewers' names of the same page, and set together with {@link #approvedBy}
-         * by {@link com.korur.oba.apps.kaya.review.mapper.ReviewMapper#toApprovedVersion}.
+         * Read with the reviewers' names of the same page, an approver who left the platform included,
+         * and set together with {@link #approvedBy} by
+         * {@link com.korur.oba.apps.kaya.review.mapper.ReviewMapper#toApprovedVersion}.
          *
          * @docType STANDARD
          * @author Kadir Kara
          * @since 2026-12-20
          * @updated 2026-12-20
          */
-        @Schema(description = "Display name of the approver; null when approvedBy is null or the user no longer exists",
-                nullable = true, example = "Grace Hopper")
+        @Schema(description = "Display name of the approver; null when approvedBy is null. An approver who left the "
+                + "platform keeps it", nullable = true, example = "Grace Hopper")
         String approvedByName,
 
         /**

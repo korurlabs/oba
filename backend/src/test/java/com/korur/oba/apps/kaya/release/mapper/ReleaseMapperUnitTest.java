@@ -22,6 +22,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.pack.entity.Pack;
 import com.korur.oba.apps.kaya.pack.service.PackQueryService;
 import com.korur.oba.apps.kaya.release.dto.embedded.PackVersionEntry;
@@ -45,7 +46,7 @@ import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.apps.kaya.repository.enums.RepositoryStatus;
 import com.korur.oba.apps.kaya.signing.dto.embedded.SignedManifest;
 import com.korur.oba.apps.kaya.signing.dto.embedded.SignedManifestFile;
-import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
+import com.korur.oba.apps.kaya.version.entity.Version;
 import com.korur.oba.apps.kaya.version.service.VersionQueryService;
 
 /**
@@ -55,8 +56,9 @@ import com.korur.oba.apps.kaya.version.service.VersionQueryService;
  * out of a mapping fails here.
  *
  * Bigger picture:
- * The cause versions come from a mocked {@link VersionQueryService} and the pack names from a mocked
- * {@link PackQueryService}, so a test chooses what they hold and checks that a list reads each once.
+ * The cause versions come from a mocked {@link VersionQueryService}, the pack names from a mocked
+ * {@link PackQueryService} and the proposer names from a mocked {@link KayaUserQueryService}, so a
+ * test chooses what they hold and checks that a list reads each once.
  *
  * @docType STANDARD
  * @author Kadir Kara
@@ -73,12 +75,14 @@ class ReleaseMapperUnitTest {
     private VersionQueryService versionQueryService;
     @Mock
     private PackQueryService packQueryService;
+    @Mock
+    private KayaUserQueryService kayaUserQueryService;
 
     private ReleaseMapper mapper;
 
     @BeforeEach
     void setUp() {
-        mapper = new ReleaseMapper(versionQueryService, packQueryService);
+        mapper = new ReleaseMapper(versionQueryService, packQueryService, kayaUserQueryService);
     }
 
     // A stored entry of a guardrail with deny rules, every field set.
@@ -87,6 +91,7 @@ class ReleaseMapperUnitTest {
                 .path(".agents/rules/core.md")
                 .sha256("9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08")
                 .mode(FileMode.FILE)
+                .target("../shared/core.md")
                 .size(42)
                 .alwaysOn(true)
                 .ownerId(UUID.randomUUID())
@@ -114,13 +119,13 @@ class ReleaseMapperUnitTest {
     }
 
     // Version 3 of the given pack, proposed by Ada.
-    private static VersionResponse aCauseVersion(UUID packId) {
-        return VersionResponse.builder()
+    private static Version aCauseVersion(UUID packId) {
+        return Version.builder()
                 .id(UUID.randomUUID())
+                .organizationId(ORGANIZATION)
                 .packId(packId)
                 .number(3)
                 .proposedBy(UUID.randomUUID())
-                .proposedByName("Ada Lovelace")
                 .build();
     }
 
@@ -148,11 +153,12 @@ class ReleaseMapperUnitTest {
             // Arrange
             // Ada proposed version 3 of the backend pack, which caused release 7.
             Pack backend = aPack("backend");
-            VersionResponse cause = aCauseVersion(backend.getId());
-            Release release = aRelease(cause.id());
-            when(versionQueryService.getVersionResponsesByIds(ORGANIZATION, Set.of(cause.id())))
-                    .thenReturn(Map.of(cause.id(), cause));
+            Version cause = aCauseVersion(backend.getId());
+            Release release = aRelease(cause.getId());
+            when(versionQueryService.getEntitiesByIds(ORGANIZATION, Set.of(cause.getId()))).thenReturn(List.of(cause));
             when(packQueryService.getEntitiesByIds(ORGANIZATION, Set.of(backend.getId()))).thenReturn(List.of(backend));
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(cause.getProposedBy())))
+                    .thenReturn(Map.of(cause.getProposedBy(), "Ada Lovelace"));
 
             // Act: the release list is described.
             List<ReleaseResponse> releaseList = mapper.toResponses(ORGANIZATION, List.of(release));
@@ -162,7 +168,7 @@ class ReleaseMapperUnitTest {
             assertThat(releaseResponse.id()).isEqualTo(release.getId());
             assertThat(releaseResponse.repositoryId()).isEqualTo(release.getRepositoryId());
             assertThat(releaseResponse.number()).isEqualTo(7);
-            assertThat(releaseResponse.causeVersionId()).isEqualTo(cause.id());
+            assertThat(releaseResponse.causeVersionId()).isEqualTo(cause.getId());
             assertThat(releaseResponse.manifestSha256())
                     .isEqualTo("2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae");
             assertThat(releaseResponse.keyId()).isEqualTo("kaya-2026-10");
@@ -171,7 +177,7 @@ class ReleaseMapperUnitTest {
             assertThat(releaseResponse.causePackId()).isEqualTo(backend.getId());
             assertThat(releaseResponse.causePackName()).isEqualTo("backend");
             assertThat(releaseResponse.causeVersionNumber()).isEqualTo(3);
-            assertThat(releaseResponse.causeVersionProposedBy()).isEqualTo(cause.proposedBy());
+            assertThat(releaseResponse.causeVersionProposedBy()).isEqualTo(cause.getProposedBy());
             assertThat(releaseResponse.causeVersionProposedByName()).isEqualTo("Ada Lovelace");
         }
 
@@ -195,26 +201,31 @@ class ReleaseMapperUnitTest {
         }
 
         @Test
-        @DisplayName("Releases keep the given order, and a shared cause and its pack are each read once")
+        @DisplayName("Releases keep the given order, and a shared cause, its pack and its proposer are each read once")
         void releasesSharingACause_keepTheirOrderAndReadTheCauseOnce() {
             // Arrange
             // Releases 7 of two repositories rest on the same version of the backend pack.
             Pack backend = aPack("backend");
-            VersionResponse cause = aCauseVersion(backend.getId());
-            Release first = aRelease(cause.id());
-            Release second = aRelease(cause.id());
-            when(versionQueryService.getVersionResponsesByIds(ORGANIZATION, Set.of(cause.id())))
-                    .thenReturn(Map.of(cause.id(), cause));
+            Version cause = aCauseVersion(backend.getId());
+            Release first = aRelease(cause.getId());
+            Release second = aRelease(cause.getId());
+            when(versionQueryService.getEntitiesByIds(ORGANIZATION, Set.of(cause.getId()))).thenReturn(List.of(cause));
             when(packQueryService.getEntitiesByIds(ORGANIZATION, Set.of(backend.getId()))).thenReturn(List.of(backend));
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(cause.getProposedBy())))
+                    .thenReturn(Map.of(cause.getProposedBy(), "Ada Lovelace"));
 
             // Act: the release list is described.
             List<ReleaseResponse> releaseList = mapper.toResponses(ORGANIZATION, List.of(first, second));
 
-            // Assert: the order is kept, both name the pack, and the version and pack were read once.
+            // Assert: the order is kept, both name the pack and the proposer, and each was read once.
             assertThat(releaseList).extracting(ReleaseResponse::id).containsExactly(first.getId(), second.getId());
             assertThat(releaseList).extracting(ReleaseResponse::causePackName).containsExactly("backend", "backend");
-            verify(versionQueryService, times(1)).getVersionResponsesByIds(ORGANIZATION, Set.of(cause.id()));
+            assertThat(releaseList).extracting(ReleaseResponse::causeVersionProposedByName)
+                    .containsExactly("Ada Lovelace", "Ada Lovelace");
+            verify(versionQueryService, times(1)).getEntitiesByIds(ORGANIZATION, Set.of(cause.getId()));
             verify(packQueryService, times(1)).getEntitiesByIds(ORGANIZATION, Set.of(backend.getId()));
+            verify(kayaUserQueryService, times(1)).getDisplayNamesIncludingDeleted(ORGANIZATION,
+                    Set.of(cause.getProposedBy()));
         }
     }
 
@@ -458,12 +469,15 @@ class ReleaseMapperUnitTest {
         @Test
         @DisplayName("Every field of a composed file reaches its stored entry, which carries no deny")
         void composedFile_mapsEveryField() {
-            // Arrange: a composed link, owned by a version and narrowed by a project.
+            // Arrange
+            // A composed file owned by a version and narrowed by a project, with every field set to its own
+            // value, so a field the mapping leaves out or swaps fails here.
             UUID ownerId = UUID.randomUUID();
             UUID versionId = UUID.randomUUID();
             UUID narrowedBy = UUID.randomUUID();
-            ComposedFileInternal file = new ComposedFileInternal(".claude/skills/review", FileMode.SYMLINK, null, null,
-                    "../../.agents/skills/review", false, ownerId, versionId, ".claude/skills/base", narrowedBy);
+            ComposedFileInternal file = new ComposedFileInternal(".claude/skills/review", FileMode.SYMLINK,
+                    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", 27,
+                    "../../.agents/skills/review", true, ownerId, versionId, ".claude/skills/base", narrowedBy);
 
             // Act: the composition is turned into stored entries.
             List<ReleaseEntry> entries = mapper.toEntries(List.of(file));
@@ -471,11 +485,11 @@ class ReleaseMapperUnitTest {
             // Assert: every field carries its value, and deny is empty.
             ReleaseEntry entry = entries.getFirst();
             assertThat(entry.path()).isEqualTo(".claude/skills/review");
-            assertThat(entry.sha256()).isNull();
+            assertThat(entry.sha256()).isEqualTo("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
             assertThat(entry.mode()).isEqualTo(FileMode.SYMLINK);
             assertThat(entry.target()).isEqualTo("../../.agents/skills/review");
-            assertThat(entry.size()).isNull();
-            assertThat(entry.alwaysOn()).isFalse();
+            assertThat(entry.size()).isEqualTo(27);
+            assertThat(entry.alwaysOn()).isTrue();
             assertThat(entry.ownerId()).isEqualTo(ownerId);
             assertThat(entry.versionId()).isEqualTo(versionId);
             assertThat(entry.overridesPath()).isEqualTo(".claude/skills/base");
@@ -523,7 +537,7 @@ class ReleaseMapperUnitTest {
             assertThat(signedFile.path()).isEqualTo(".agents/rules/core.md");
             assertThat(signedFile.sha256()).isEqualTo("9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08");
             assertThat(signedFile.mode()).isEqualTo("FILE");
-            assertThat(signedFile.target()).isNull();
+            assertThat(signedFile.target()).isEqualTo("../shared/core.md");
             assertThat(signedFile.alwaysOn()).isTrue();
             assertThat(signedFile.deny()).containsExactly("Bash(rm -rf *)");
         }

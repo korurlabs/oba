@@ -386,8 +386,17 @@ class ReviewQueryServiceImplUnitTest {
 
         /** A history entry for a version that changed the file. */
         private FileHistoryEntry anEntry() {
-            return new FileHistoryEntry(UUID.randomUUID(), 1, VersionStatus.APPROVED, VersionSource.MANUAL,
-                    FileChange.MODIFIED, "abc", false, UUID.randomUUID(), "Tighten the guardrails", null, null);
+            return FileHistoryEntry.builder()
+                    .versionId(UUID.randomUUID())
+                    .number(1)
+                    .status(VersionStatus.APPROVED)
+                    .source(VersionSource.MANUAL)
+                    .change(FileChange.MODIFIED)
+                    .sha256("abc")
+                    .current(false)
+                    .proposedBy(UUID.randomUUID())
+                    .reason("Tighten the guardrails")
+                    .build();
         }
 
         @Test

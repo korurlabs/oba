@@ -143,7 +143,7 @@ export const versionResponseSchema = z.object({
   decidedAt: z.string().nullish(),
   createdAt: z.string(),
   updatedAt: z.string().nullish(),
-  /** The proposer's display name; left out when the user no longer exists. */
+  /** The proposer's display name; a proposer who left the platform keeps it. */
   proposedByName: z.string().nullish(),
   /** The reviewer whose approval released it; left out until approved, and for a seed approved without review. */
   approvedBy: z.string().nullish(),

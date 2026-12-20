@@ -85,7 +85,7 @@ export const reviewResponseSchema = z.object({
   decision: ReviewDecisionSchema,
   comment: z.string().nullish(),
   createdAt: z.string(),
-  /** The reviewer's display name; left out when the user no longer exists. */
+  /** The reviewer's display name; a reviewer who left the platform keeps it. */
   reviewerName: z.string().nullish(),
 });
 

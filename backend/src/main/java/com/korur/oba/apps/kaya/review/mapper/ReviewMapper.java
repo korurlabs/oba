@@ -94,8 +94,9 @@ public class ReviewMapper {
      * Maps one review with its reviewer's display name, as the answer to a review shows it.
      *
      * Bigger picture:
-     * Builds the response the way the list does, so a review looks the same in both places. A review
-     * stores no organization, so the caller names the one the reviewer is read in.
+     * Builds the response the way the list does, so a review looks the same in both places, and a
+     * reviewer who left the platform keeps their name. A review stores no organization, so the caller
+     * names the one the reviewer is read in.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -103,11 +104,11 @@ public class ReviewMapper {
      * @updated 2026-12-20
      * @param organizationId the organization of the reviewed version, in which the reviewer is named
      * @param review         the review
-     * @return the review; without a name when the reviewer no longer exists
+     * @return the review with its reviewer's name
      */
     public ReviewResponse toResponse(UUID organizationId, Review review) {
-        // The display name of the reviewer; a user who no longer exists has none
-        Map<UUID, String> reviewerNames = kayaUserQueryService.getDisplayNames(organizationId,
+        // The display name of the reviewer, kept after the reviewer left
+        Map<UUID, String> reviewerNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId,
                 List.of(review.getReviewerId()));
 
         // The response, built as in the list
@@ -120,8 +121,9 @@ public class ReviewMapper {
      * Maps reviews with their reviewers' display names, in the given order.
      *
      * Bigger picture:
-     * The reviewers of a whole page are named in one lookup, however many reviews it holds. A review
-     * stores no organization, so the caller names the one the reviewers are read in.
+     * The reviewers of a whole page are named in one lookup, however many reviews it holds, and a
+     * reviewer who left the platform keeps their name. A review stores no organization, so the caller
+     * names the one the reviewers are read in.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -129,14 +131,15 @@ public class ReviewMapper {
      * @updated 2026-12-20
      * @param organizationId the organization of the reviewed versions, in which the reviewers are named
      * @param reviews        the reviews, in the order to keep
-     * @return one response per review, in the same order; without a name when the reviewer no longer exists
+     * @return one response per review, in the same order, each with its reviewer's name
      */
     public List<ReviewResponse> toResponses(UUID organizationId, List<Review> reviews) {
         // Every person who wrote one of the reviews, each once
         Set<UUID> reviewers = selectReviewers(reviews);
 
-        // Their display names in one lookup; a user who no longer exists has none
-        Map<UUID, String> reviewerNames = kayaUserQueryService.getDisplayNames(organizationId, reviewers);
+        // Their display names in one lookup; a reviewer who left keeps theirs
+        Map<UUID, String> reviewerNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId,
+                reviewers);
 
         // One response per review, in the given order
         return buildResponses(reviews, reviewerNames);

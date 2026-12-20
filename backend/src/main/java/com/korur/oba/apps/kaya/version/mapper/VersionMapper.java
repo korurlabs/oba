@@ -63,8 +63,9 @@ public class VersionMapper {
      * Bigger picture:
      * The proposers are named in one lookup for the whole list, however many versions it holds, in
      * the organization the versions store: every version of one call belongs to the same
-     * organization, because each list is read within one. The base numbers come from the caller's one
-     * query of the base versions, because the mapper reads no repository and
+     * organization, because each list is read within one. A person who left the platform keeps their
+     * name. The base numbers come from the caller's one query of the base versions, because the
+     * mapper reads no repository and
      * {@link com.korur.oba.apps.kaya.version.service.VersionQueryService}, which reads them, builds its
      * responses with this mapper. A first version has no base and so no number.
      *
@@ -80,7 +81,7 @@ public class VersionMapper {
         // Every person who proposed one of the versions, each once
         Set<UUID> proposers = selectProposers(versions);
 
-        // Their display names in one lookup, in the versions' organization; a user who no longer exists has none
+        // Their display names in one lookup, in the versions' organization; a person who left keeps theirs
         Map<UUID, String> proposerNames = findProposerNames(versions, proposers);
 
         // One response per version, in the given order, with its proposer's name and its base number
@@ -405,7 +406,8 @@ public class VersionMapper {
 
     /**
      * Purpose:
-     * Reads the display names of the proposers in the organization the versions belong to.
+     * Reads the display names of the proposers in the organization the versions belong to, deleted
+     * users included, so a version keeps naming the person who proposed it.
      *
      * Bigger picture:
      * Lets {@link #toResponses} take the organization from the rows it maps instead of a separate
@@ -425,7 +427,7 @@ public class VersionMapper {
             return Map.of();
         }
         // Every version of one call belongs to the same organization, so the first one names it.
-        return kayaUserQueryService.getDisplayNames(versions.getFirst().getOrganizationId(), proposers);
+        return kayaUserQueryService.getDisplayNamesIncludingDeleted(versions.getFirst().getOrganizationId(), proposers);
     }
 
     /**

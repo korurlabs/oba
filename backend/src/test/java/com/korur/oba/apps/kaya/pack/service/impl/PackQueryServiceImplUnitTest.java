@@ -66,10 +66,10 @@ class PackQueryServiceImplUnitTest {
             when(packRepository.findByOrganizationIdAndDeletedAtIsNullOrderByNameAsc(organizationId)).thenReturn(livePacks);
 
             // Act: the pack list loads the packs.
-            List<Pack> result = service.getLiveEntities(organizationId);
+            List<Pack> packList = service.getLiveEntities(organizationId);
 
             // Assert: the packs are the ones read, and nothing is mapped.
-            assertThat(result).isEqualTo(livePacks);
+            assertThat(packList).isEqualTo(livePacks);
             verifyNoMoreInteractions(packMapper);
         }
     }

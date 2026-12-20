@@ -542,8 +542,14 @@ class ReleaseQueryServiceImplUnitTest {
         private void theLivePacksAreTheTestPacks() {
             List<PackResponse> live = new ArrayList<>();
             for (Pack pack : packs) {
-                live.add(new PackResponse(pack.getId(), pack.getName(), null, pack.getParentPackId(),
-                        pack.getCurrentVersionId(), pack.isRequired(), List.of(), null, null, null, null, null, null));
+                live.add(PackResponse.builder()
+                        .id(pack.getId())
+                        .name(pack.getName())
+                        .parentPackId(pack.getParentPackId())
+                        .currentVersionId(pack.getCurrentVersionId())
+                        .required(pack.isRequired())
+                        .mountPaths(List.of())
+                        .build());
             }
             when(packQueryService.getPacks(ORGANIZATION)).thenReturn(live);
         }

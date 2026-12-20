@@ -12,6 +12,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -135,7 +138,7 @@ class VersionMapperUnitTest {
             // Arrange
             // A version with every field set, built on version 6, proposed by Ada.
             Version version = aVersion();
-            when(kayaUserQueryService.getDisplayNames(ORGANIZATION, Set.of(version.getProposedBy())))
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(version.getProposedBy())))
                     .thenReturn(Map.of(version.getProposedBy(), "Ada Lovelace"));
 
             // Act: the version is described with the number of its base.
@@ -190,19 +193,22 @@ class VersionMapperUnitTest {
         }
 
         @Test
-        @DisplayName("A proposer who no longer exists keeps the id but has no name")
-        void removedProposer_keepsIdWithoutName() {
+        @DisplayName("A proposer who left the platform keeps both the id and the name")
+        void proposerWhoLeft_keepsTheName() {
             // Arrange
-            // A version whose proposer the lookup no longer finds.
+            // Ada proposed the version and has left the platform since; the lookup that keeps people
+            // who left still names her.
             Version version = aVersion();
-            when(kayaUserQueryService.getDisplayNames(ORGANIZATION, Set.of(version.getProposedBy()))).thenReturn(Map.of());
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(version.getProposedBy())))
+                    .thenReturn(Map.of(version.getProposedBy(), "Ada Lovelace"));
 
             // Act: the version is described.
             List<VersionResponse> versionList = mapper.toResponses(List.of(version), Map.of(BASE_VERSION_ID, 6));
 
-            // Assert: the proposer id stays and the name is empty.
+            // Assert: the id and the name both stay, and the lookup that drops people who left is not used.
             assertThat(versionList.getFirst().proposedBy()).isEqualTo(version.getProposedBy());
-            assertThat(versionList.getFirst().proposedByName()).isNull();
+            assertThat(versionList.getFirst().proposedByName()).isEqualTo("Ada Lovelace");
+            verify(kayaUserQueryService, never()).getDisplayNames(any(), anyCollection());
         }
 
         @Test
@@ -213,7 +219,7 @@ class VersionMapperUnitTest {
             Version newer = aVersion();
             Version older = aFirstVersion();
             older.setProposedBy(newer.getProposedBy());
-            when(kayaUserQueryService.getDisplayNames(ORGANIZATION, Set.of(newer.getProposedBy())))
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(newer.getProposedBy())))
                     .thenReturn(Map.of(newer.getProposedBy(), "Ada Lovelace"));
 
             // Act: the list is described, newest first.
@@ -223,7 +229,7 @@ class VersionMapperUnitTest {
             assertThat(versionList).extracting(VersionResponse::id).containsExactly(newer.getId(), older.getId());
             assertThat(versionList).extracting(VersionResponse::proposedByName)
                     .containsExactly("Ada Lovelace", "Ada Lovelace");
-            verify(kayaUserQueryService, times(1)).getDisplayNames(ORGANIZATION, Set.of(newer.getProposedBy()));
+            verify(kayaUserQueryService, times(1)).getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(newer.getProposedBy()));
         }
 
         @Test

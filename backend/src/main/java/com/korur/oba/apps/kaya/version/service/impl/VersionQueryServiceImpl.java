@@ -113,16 +113,6 @@ public class VersionQueryServiceImpl implements VersionQueryService {
         return getVersionResponses(organizationId, List.of(version)).getFirst();
     }
 
-    @Override
-    public Map<UUID, VersionResponse> getVersionResponsesByIds(UUID organizationId, Collection<UUID> versionIds) {
-        // The versions asked for, read in one query within the organization.
-        List<Version> versions = getEntitiesByIds(organizationId, versionIds);
-        // Their proposers' names and base numbers, read once for all of them.
-        List<VersionResponse> responses = getVersionResponses(organizationId, versions);
-        // File each response under its version, so a caller finds the version of each of its rows.
-        return buildResponsesByVersion(responses);
-    }
-
     /**
      * Purpose:
      * Reads the number of every base version of the page in one query. The base is a lazy
@@ -163,30 +153,6 @@ public class VersionQueryServiceImpl implements VersionQueryService {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.BASE_NUMBERS_READ,
                 numbers.size(), organizationId);
         return numbers;
-    }
-
-    /**
-     * Purpose:
-     * Files every version response under the id of its version.
-     *
-     * Bigger picture:
-     * The last step of {@link #getVersionResponsesByIds}, so its callers can look each row's version up
-     * by id.
-     *
-     * @docType STANDARD
-     * @author Kadir Kara
-     * @since 2026-12-20
-     * @updated 2026-12-20
-     * @param responses the version responses
-     * @return the response per version id
-     */
-    private Map<UUID, VersionResponse> buildResponsesByVersion(List<VersionResponse> responses) {
-        Map<UUID, VersionResponse> responsesByVersion = new HashMap<>();
-        // Every response describes exactly one version.
-        for (VersionResponse response : responses) {
-            responsesByVersion.put(response.id(), response);
-        }
-        return responsesByVersion;
     }
 
     @Override

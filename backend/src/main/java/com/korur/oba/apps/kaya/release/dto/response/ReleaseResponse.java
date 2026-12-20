@@ -131,8 +131,8 @@ public record ReleaseResponse(
          * lookup of its own.
          *
          * Bigger picture:
-         * Comes with the cause version, which carries its proposer's name, so the names of a page cost no
-         * query per release. Filled by
+         * The proposers of a whole page are named in one lookup, a proposer who left the platform
+         * included, so the names cost no query per release. Filled by
          * {@link com.korur.oba.apps.kaya.release.mapper.ReleaseMapper#toResponses} for the releases page
          * and the result of a review; a release embedded in a repository or repository-pack response
          * leaves it null.
@@ -142,8 +142,8 @@ public record ReleaseResponse(
          * @since 2026-12-20
          * @updated 2026-12-20
          */
-        @Schema(description = "Display name of the cause version's proposer; null where causeVersionProposedBy is null "
-                + "or the user no longer exists", nullable = true, example = "Ada Lovelace")
+        @Schema(description = "Display name of the cause version's proposer; null where causeVersionProposedBy is "
+                + "null. A proposer who left the platform keeps it", nullable = true, example = "Ada Lovelace")
         String causeVersionProposedByName
 ) {
 }

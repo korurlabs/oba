@@ -30,7 +30,7 @@ export const releaseResponseSchema = z.object({
    * by a change to a repository's packs rests on an older version.
    */
   causeVersionProposedBy: z.string().nullish(),
-  /** Left out when the user no longer exists. */
+  /** Left out with causeVersionProposedBy; a proposer who left the platform keeps it. */
   causeVersionProposedByName: z.string().nullish(),
 });
 

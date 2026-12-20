@@ -10,6 +10,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -165,7 +168,7 @@ class ReviewMapperUnitTest {
             // Arrange
             // A saved approval by Grace.
             Review review = anApproval();
-            when(kayaUserQueryService.getDisplayNames(ORGANIZATION, List.of(review.getReviewerId())))
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, List.of(review.getReviewerId())))
                     .thenReturn(Map.of(review.getReviewerId(), "Grace Hopper"));
 
             // Act: the review is described.
@@ -182,19 +185,22 @@ class ReviewMapperUnitTest {
         }
 
         @Test
-        @DisplayName("A reviewer who no longer exists keeps the id but has no name")
-        void removedReviewer_keepsIdWithoutName() {
+        @DisplayName("A reviewer who left the platform keeps both the id and the name")
+        void reviewerWhoLeft_keepsTheName() {
             // Arrange
-            // A saved approval whose reviewer the lookup no longer finds.
+            // Grace approved and has left the platform since; the lookup that keeps people who left
+            // still names her.
             Review review = anApproval();
-            when(kayaUserQueryService.getDisplayNames(ORGANIZATION, List.of(review.getReviewerId()))).thenReturn(Map.of());
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, List.of(review.getReviewerId())))
+                    .thenReturn(Map.of(review.getReviewerId(), "Grace Hopper"));
 
             // Act: the review is described.
             ReviewResponse reviewResponse = mapper.toResponse(ORGANIZATION, review);
 
-            // Assert: the reviewer id stays and the name is empty.
+            // Assert: the id and the name both stay, and the lookup that drops people who left is not used.
             assertThat(reviewResponse.reviewerId()).isEqualTo(review.getReviewerId());
-            assertThat(reviewResponse.reviewerName()).isNull();
+            assertThat(reviewResponse.reviewerName()).isEqualTo("Grace Hopper");
+            verify(kayaUserQueryService, never()).getDisplayNames(any(), anyCollection());
         }
     }
 
@@ -208,7 +214,7 @@ class ReviewMapperUnitTest {
             // Arrange
             // A saved approval by Grace.
             Review review = anApproval();
-            when(kayaUserQueryService.getDisplayNames(ORGANIZATION, Set.of(review.getReviewerId())))
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(review.getReviewerId())))
                     .thenReturn(Map.of(review.getReviewerId(), "Grace Hopper"));
 
             // Act: the page's reviews are described.
@@ -234,7 +240,7 @@ class ReviewMapperUnitTest {
             Review comment = anApproval();
             comment.setReviewerId(approval.getReviewerId());
             comment.setDecision(ReviewDecision.COMMENT);
-            when(kayaUserQueryService.getDisplayNames(ORGANIZATION, Set.of(approval.getReviewerId())))
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(approval.getReviewerId())))
                     .thenReturn(Map.of(approval.getReviewerId(), "Grace Hopper"));
 
             // Act: the page's reviews are described, oldest first.
@@ -244,7 +250,7 @@ class ReviewMapperUnitTest {
             assertThat(reviewList).extracting(ReviewResponse::id).containsExactly(comment.getId(), approval.getId());
             assertThat(reviewList).extracting(ReviewResponse::reviewerName)
                     .containsExactly("Grace Hopper", "Grace Hopper");
-            verify(kayaUserQueryService, times(1)).getDisplayNames(ORGANIZATION, Set.of(approval.getReviewerId()));
+            verify(kayaUserQueryService, times(1)).getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(approval.getReviewerId()));
         }
     }
 
@@ -450,19 +456,24 @@ class ReviewMapperUnitTest {
         }
 
         @Test
-        @DisplayName("An approver who no longer exists keeps the id but has no name")
-        void removedApprover_keepsIdWithoutName() {
-            // Arrange: an approval whose reviewer the lookup no longer found.
+        @DisplayName("An approver who left the platform is still named on the approved version")
+        void approverWhoLeft_isStillNamed() {
+            // Arrange
+            // Grace approved and has left the platform since; her review is described with the lookup
+            // that keeps people who left.
             VersionResponse version = aVersionInReview();
-            ReviewResponse approval = ReviewResponse.builder().id(UUID.randomUUID()).reviewerId(UUID.randomUUID())
-                    .decision(ReviewDecision.APPROVE).build();
+            Review review = anApproval();
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(review.getReviewerId())))
+                    .thenReturn(Map.of(review.getReviewerId(), "Grace Hopper"));
+            ReviewResponse approval = mapper.toResponses(ORGANIZATION, List.of(review)).getFirst();
 
             // Act: the approver is added.
             VersionResponse approved = mapper.toApprovedVersion(version, approval);
 
-            // Assert: the approver id is set and the name is empty.
-            assertThat(approved.approvedBy()).isEqualTo(approval.reviewerId());
-            assertThat(approved.approvedByName()).isNull();
+            // Assert: the approver id and name are both set, and the lookup that drops people who left is not used.
+            assertThat(approved.approvedBy()).isEqualTo(review.getReviewerId());
+            assertThat(approved.approvedByName()).isEqualTo("Grace Hopper");
+            verify(kayaUserQueryService, never()).getDisplayNames(any(), anyCollection());
         }
     }
 
@@ -518,9 +529,21 @@ class ReviewMapperUnitTest {
             // Arrange: an approval, the approved version and the one release it made.
             ReviewResponse review = someReviews().getFirst();
             VersionResponse version = aVersionInReview();
-            List<ReleaseResponse> releases = List.of(new ReleaseResponse(UUID.randomUUID(), UUID.randomUUID(), 1,
-                    version.id(), "manifest-sha", "key-1", 5, Instant.parse("2026-12-18T13:00:00Z"), version.packId(),
-                    "Core rules", 3, version.proposedBy(), "Ada Lovelace"));
+            List<ReleaseResponse> releases = List.of(ReleaseResponse.builder()
+                    .id(UUID.randomUUID())
+                    .repositoryId(UUID.randomUUID())
+                    .number(1)
+                    .causeVersionId(version.id())
+                    .manifestSha256("manifest-sha")
+                    .keyId("key-1")
+                    .fileCount(5)
+                    .createdAt(Instant.parse("2026-12-18T13:00:00Z"))
+                    .causePackId(version.packId())
+                    .causePackName("Core rules")
+                    .causeVersionNumber(3)
+                    .causeVersionProposedBy(version.proposedBy())
+                    .causeVersionProposedByName("Ada Lovelace")
+                    .build());
 
             // Act: the review is answered.
             ReviewResultResponse reviewResult = mapper.toResultResponse(review, version, releases);

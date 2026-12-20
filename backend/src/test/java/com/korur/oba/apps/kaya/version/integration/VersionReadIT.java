@@ -4,8 +4,12 @@ package com.korur.oba.apps.kaya.version.integration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
 // 2. Third-party
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 
 // 3. Java SDK
 import java.nio.charset.StandardCharsets;
@@ -22,6 +26,7 @@ import com.korur.oba.apps.kaya.render.dto.embedded.SourceFile;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
 import com.korur.oba.apps.kaya.support.AbstractVersionIT;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -35,6 +40,9 @@ class VersionReadIT extends AbstractVersionIT {
 
     private static final String SKILL = "---\nname: tool\ndescription: Use for the tool\n---\n# Tool\n";
     private static final String SKILL_LINK = ".claude/skills/tool";
+
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
 
     @BeforeEach
     void setUp() {
@@ -59,6 +67,52 @@ class VersionReadIT extends AbstractVersionIT {
 
     private static String sha256(byte[] content) throws Exception {
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
+    }
+
+    /** Records an approval of the version by the given person. */
+    private void insertApproval(UUID versionId, UUID reviewerId) {
+        jdbcTemplate.update("""
+                INSERT INTO kaya.reviews (version_id, reviewer_id, decision)
+                VALUES (?, ?, 'APPROVE'::review_review_decision_enum)
+                """, versionId, reviewerId);
+    }
+
+    /**
+     * Purpose:
+     * Lists the first page of the given size of the pack's versions, as a member, and counts the SQL
+     * statements it ran.
+     *
+     * Bigger picture:
+     * Counts with the Hibernate statistics of the running application, and leaves them switched on or off
+     * as it found them, so the other tests of the class run as before.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param packId the pack whose versions are listed
+     * @param amount the page size
+     * @return the number of prepared statements
+     * @throws Exception if the request fails
+     */
+    private long countStatementsOfListing(UUID packId, int amount) throws Exception {
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        boolean statisticsWereEnabled = statistics.isStatisticsEnabled();
+        try {
+            // Statistics are on for the listing only, so the setup statements are not counted.
+            statistics.setStatisticsEnabled(true);
+            statistics.clear();
+            mockMvc.perform(in(tenant, get("/kaya/versions")
+                                    .param("packId", packId.toString())
+                                    .param("amount", String.valueOf(amount))
+                                    .param("page", "1"),
+                            member, null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(amount));
+            return statistics.getPrepareStatementCount();
+        } finally {
+            statistics.setStatisticsEnabled(statisticsWereEnabled);
+        }
     }
 
     // --- GET /versions ---
@@ -117,6 +171,50 @@ class VersionReadIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.data[1].id").value(first.toString()))
                 .andExpect(jsonPath("$.data[1].approvedBy").doesNotExist())
                 .andExpect(jsonPath("$.data[1].baseVersionNumber").doesNotExist());
+    }
+
+    /**
+     * Purpose:
+     * Proves that the version list reads the proposers, the base numbers, the approvals and the
+     * approvers' names once per page, so a longer page costs no extra queries.
+     *
+     * Bigger picture:
+     * Guards the batch lookups behind
+     * {@link com.korur.oba.apps.kaya.review.service.ReviewQueryService#getVersionsWithApprovers}: a
+     * lookup that slips back into a loop makes the page of five run more statements than the page of
+     * two.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @throws Exception if a request fails
+     */
+    @Test
+    @DisplayName("A page of 2 and a page of 5 versions with bases and approvers run the same number of statements")
+    void getVersions_pageOfTwoAndPageOfFive_runTheSameNumberOfStatements() throws Exception {
+        // Arrange
+        // Six versions of one pack, each built on the one before and approved, by the owner and the
+        // admin in turn; the newest is the current one.
+        UUID pack = insertPack(tenant.organization(), "count");
+        List<User> approvers = List.of(tenant.owner().getUser(), tenant.admin().getUser());
+        UUID base = null;
+        for (int number = 1; number <= 5; number++) {
+            UUID superseded = insertVersion(pack, number, "SUPERSEDED", base);
+            insertApproval(superseded, approvers.get(number % 2).getId());
+            base = superseded;
+        }
+        UUID current = insertVersion(pack, 6, "APPROVED", base);
+        insertApproval(current, tenant.admin().getUser().getId());
+        // The first call warms the plan caches and the connection pool, as a running server has.
+        countStatementsOfListing(pack, 2);
+
+        // Act
+        long statementsForTwo = countStatementsOfListing(pack, 2);
+        long statementsForFive = countStatementsOfListing(pack, 5);
+
+        // Assert
+        assertEquals(statementsForTwo, statementsForFive, "statements for 5 vs 2 versions");
     }
 
     @Test

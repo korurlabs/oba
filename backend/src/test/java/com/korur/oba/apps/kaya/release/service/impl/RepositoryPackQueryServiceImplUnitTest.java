@@ -30,7 +30,7 @@ import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.apps.kaya.repository.enums.RepositoryStatus;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
-import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
+import com.korur.oba.apps.kaya.version.entity.Version;
 import com.korur.oba.apps.kaya.version.service.VersionQueryService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -123,7 +123,7 @@ class RepositoryPackQueryServiceImplUnitTest {
 
             // Assert: the mapper got each folder of the pack once, sorted.
             verify(packMapper).toListResponses(List.of(backend), Map.of(backend.getId(), List.of("projects/a", "projects/b")),
-                    Map.of());
+                    List.of());
         }
 
         @Test
@@ -131,21 +131,20 @@ class RepositoryPackQueryServiceImplUnitTest {
         void packsWithAndWithoutACurrentVersion_readTheCurrentVersionsOnce() {
             // Arrange
             // The backend pack has an approved version proposed by Ada; the frontend pack has none yet.
-            VersionResponse current = VersionResponse.builder().id(UUID.randomUUID()).proposedBy(UUID.randomUUID())
-                    .decidedAt(Instant.parse("2026-12-18T14:02:00Z")).proposedByName("Ada Lovelace").build();
-            Pack backend = aPack("backend", current.id());
+            Version current = Version.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                    .proposedBy(UUID.randomUUID()).decidedAt(Instant.parse("2026-12-18T14:02:00Z")).build();
+            Pack backend = aPack("backend", current.getId());
             Pack frontend = aPack("frontend", null);
             when(repositoryQueryService.getRepositories(organizationId)).thenReturn(List.of());
             when(packQueryService.getLiveEntities(organizationId)).thenReturn(List.of(backend, frontend));
-            when(versionQueryService.getVersionResponsesByIds(organizationId, Set.of(current.id())))
-                    .thenReturn(Map.of(current.id(), current));
+            when(versionQueryService.getEntitiesByIds(organizationId, Set.of(current.getId()))).thenReturn(List.of(current));
 
             // Act: a member opens the pack list.
             service.getPacksWithMountPaths(organizationId);
 
             // Assert: only the backend's current version was read, and the mapper got it for the list.
-            verify(versionQueryService, times(1)).getVersionResponsesByIds(organizationId, Set.of(current.id()));
-            verify(packMapper).toListResponses(List.of(backend, frontend), Map.of(), Map.of(current.id(), current));
+            verify(versionQueryService, times(1)).getEntitiesByIds(organizationId, Set.of(current.getId()));
+            verify(packMapper).toListResponses(List.of(backend, frontend), Map.of(), List.of(current));
         }
 
         @Test
@@ -172,7 +171,7 @@ class RepositoryPackQueryServiceImplUnitTest {
             PackResponse described = PackResponse.builder().id(backend.getId()).name("backend").mountPaths(List.of()).build();
             when(repositoryQueryService.getRepositories(organizationId)).thenReturn(List.of());
             when(packQueryService.getLiveEntities(organizationId)).thenReturn(List.of(backend));
-            when(packMapper.toListResponses(List.of(backend), Map.of(), Map.of())).thenReturn(List.of(described));
+            when(packMapper.toListResponses(List.of(backend), Map.of(), List.of())).thenReturn(List.of(described));
 
             // Act: a member opens the pack list.
             List<PackResponse> packList = service.getPacksWithMountPaths(organizationId);
