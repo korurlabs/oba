@@ -4,9 +4,11 @@ package com.korur.oba.shrine.device.service;
 import org.springframework.data.domain.Page;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.device.dto.DeviceAssetEntry;
 import com.korur.oba.shrine.device.dto.request.DeviceQueryRequest;
 import com.korur.oba.shrine.device.dto.response.DeviceDetailResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
@@ -55,4 +57,53 @@ public interface DeviceQueryService {
      *         organization has no live device with the ID
      */
     DeviceDetailResponse getDevice(UUID organizationId, UUID deviceId);
+
+    /**
+     * Purpose:
+     * Lists every enrolled Mac of the organization with its serial, name, model and owner.
+     *
+     * Bigger picture:
+     * The compliance inventory keeps each managed Mac as a hardware asset; a Mac that is pending,
+     * unenrolled or deleted is left out, so its asset shows as missing there.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization
+     * @return the enrolled Macs, ordered by serial number
+     */
+    List<DeviceAssetEntry> listEnrolledDevices(UUID organizationId);
+
+    /**
+     * Purpose:
+     * Tells whether the organization has ever had a device, deleted ones included.
+     *
+     * Bigger picture:
+     * The compliance inventory syncs Macs for such an organization, so a Mac that left management
+     * still reaches its asset as missing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization
+     * @return true when the organization ever had a device
+     */
+    boolean hasEverHadDevices(UUID organizationId);
+
+    /**
+     * Purpose:
+     * Lists every organization that has ever had a device, deleted ones included.
+     *
+     * Bigger picture:
+     * The daily compliance sync of Macs runs for exactly these organizations.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @return the organization IDs, each once
+     */
+    List<UUID> listOrganizationIdsThatEverHadDevices();
 }

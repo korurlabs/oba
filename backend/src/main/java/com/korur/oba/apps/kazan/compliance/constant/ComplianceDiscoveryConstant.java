@@ -139,6 +139,10 @@ public final class ComplianceDiscoveryConstant {
     // Location of a new GitHub find.
     public static final String LOCATION_GITHUB = "GitHub";
 
+    // Location of a new Mac find: the Mac is wherever its owner works, so the location names the
+    // service that manages it.
+    public static final String LOCATION_ULAK = "Ulak";
+
     // Joins the provider and the region of a location.
     public static final String LOCATION_SEPARATOR = " ";
 

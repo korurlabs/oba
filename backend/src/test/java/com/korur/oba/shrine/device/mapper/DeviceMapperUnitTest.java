@@ -25,6 +25,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceConstant;
+import com.korur.oba.shrine.device.dto.DeviceAssetEntry;
 import com.korur.oba.shrine.device.dto.response.DeviceCommandResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceDetailResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
@@ -535,6 +536,30 @@ class DeviceMapperUnitTest {
 
             // Assert
             assertThat(rows).isEmpty();
+            verifyNoInteractions(userQueryService);
+        }
+    }
+
+    @Nested
+    @DisplayName("toAssetEntries")
+    class ToAssetEntries {
+
+        @Test
+        @DisplayName("Each Mac keeps its serial, name, model and owner id, in order, without an owner lookup")
+        void macs_keepTheirFieldsInOrder() {
+            // Arrange: a named Mac with an owner and a Mac without either.
+            UUID ownerUserId = UUID.randomUUID();
+            Device named = Device.builder().id(UUID.randomUUID()).serialNumber("C02TEST0001").name("MacBook")
+                    .model("MacBook Pro").ownerUserId(ownerUserId).build();
+            Device bare = Device.builder().id(UUID.randomUUID()).serialNumber("C02TEST0002").build();
+
+            // Act: the Macs are mapped for another domain.
+            List<DeviceAssetEntry> entries = mapper.toAssetEntries(List.of(named, bare));
+
+            // Assert: one entry per Mac in the same order, and no user was read.
+            assertThat(entries).containsExactly(
+                    new DeviceAssetEntry("C02TEST0001", "MacBook", "MacBook Pro", ownerUserId),
+                    new DeviceAssetEntry("C02TEST0002", null, null, null));
             verifyNoInteractions(userQueryService);
         }
     }

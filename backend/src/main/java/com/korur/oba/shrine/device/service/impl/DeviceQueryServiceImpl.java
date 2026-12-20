@@ -19,10 +19,12 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.service.DeviceQueryServiceLogConstant;
+import com.korur.oba.shrine.device.dto.DeviceAssetEntry;
 import com.korur.oba.shrine.device.dto.request.DeviceQueryRequest;
 import com.korur.oba.shrine.device.dto.response.DeviceDetailResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
 import com.korur.oba.shrine.device.entity.Device;
+import com.korur.oba.shrine.device.enums.DeviceStatus;
 import com.korur.oba.shrine.device.mapper.DeviceMapper;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.device.service.DeviceQueryService;
@@ -86,5 +88,47 @@ public class DeviceQueryServiceImpl implements DeviceQueryService {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeviceQueryServiceLogConstant.DEVICE_READ, deviceId,
                 deviceDetail.activeEnrollment() != null);
         return deviceDetail;
+    }
+
+    @Override
+    public List<DeviceAssetEntry> listEnrolledDevices(UUID organizationId) {
+        // Record which organization's managed Macs are asked for.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeviceQueryServiceLogConstant.ENROLLED_DEVICES_LISTING,
+                organizationId);
+        // Only an enrolled Mac is under management; pending, unenrolled and deleted ones are left out.
+        List<Device> enrolledDevices = deviceRepository.findByOrganizationIdAndStatusOrderBySerialNumberAsc(
+                organizationId, DeviceStatus.ENROLLED);
+        // Keep only what another domain needs to know about each Mac.
+        List<DeviceAssetEntry> entries = deviceMapper.toAssetEntries(enrolledDevices);
+        // Record how many Macs are under management.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeviceQueryServiceLogConstant.ENROLLED_DEVICES_LISTED,
+                organizationId, entries.size());
+        return entries;
+    }
+
+    @Override
+    public boolean hasEverHadDevices(UUID organizationId) {
+        // Record which organization is asked about.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeviceQueryServiceLogConstant.DEVICE_HISTORY_CHECKING,
+                organizationId);
+        // A deleted device counts, so the organization keeps syncing after its last Mac left.
+        boolean anyDevice = deviceRepository.existsAnyDeviceIncludingDeleted(organizationId);
+        // Record the answer.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeviceQueryServiceLogConstant.DEVICE_HISTORY_CHECKED,
+                organizationId, anyDevice);
+        return anyDevice;
+    }
+
+    @Override
+    public List<UUID> listOrganizationIdsThatEverHadDevices() {
+        // Record that the organizations with devices are asked for.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceQueryServiceLogConstant.DEVICE_ORGANIZATIONS_LISTING);
+        // A deleted device counts, for the same reason as for one organization.
+        List<UUID> organizationIds = deviceRepository.findOrganizationIdsWithAnyDeviceIncludingDeleted();
+        // Record how many organizations that is.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeviceQueryServiceLogConstant.DEVICE_ORGANIZATIONS_LISTED,
+                organizationIds.size());
+        return organizationIds;
     }
 }

@@ -21,5 +21,8 @@ public enum ComplianceAssetSource {
     AZURE,
 
     // Found through the GitHub App.
-    GITHUB
+    GITHUB,
+
+    // A Mac that Ulak manages for the organization.
+    ULAK
 }

@@ -240,7 +240,7 @@ public class AzureDiscoveryCollector implements ComplianceDiscoveryCollector {
                 + subscription.subscriptionId().toString().toLowerCase(Locale.ROOT);
         return new ComplianceDiscoveredResource(ComplianceAssetResourceType.AZURE_SUBSCRIPTION, externalId,
                 subscription.displayName(), subscription.subscriptionId(), null, null, Map.of(),
-                subscription.state());
+                subscription.state(), null);
     }
 
     /**
@@ -267,6 +267,7 @@ public class AzureDiscoveryCollector implements ComplianceDiscoveryCollector {
             tags.putAll(resource.tags());
         }
         return new ComplianceDiscoveredResource(type, resource.id().toLowerCase(Locale.ROOT), resource.name(),
-                resource.subscriptionId(), resource.resourceGroup(), resource.location(), tags, null);
+                resource.subscriptionId(), resource.resourceGroup(), resource.location(), tags, null,
+                null);
     }
 }

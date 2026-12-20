@@ -43,12 +43,13 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * or to store the failure. The upsert matches finds by type and external id among the organization's assets of the
  * source, so it never touches another organization's rows, and it writes only provider columns on a known find. A
  * known find is written only when its provider data changed; otherwise only its last-seen time moves, without a new
- * version, so a reviewer's list loaded before the sync stays valid.
+ * version, so a reviewer's list loaded before the sync stays valid. The one exception to provider columns is the
+ * owner: a source that names an owner, such as Ulak with a Mac's assigned owner, keeps the asset's owner equal to it.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-07
+ * @updated 2026-12-20
  */
 @Service
 @RequiredArgsConstructor
@@ -84,7 +85,7 @@ public class ComplianceDiscoveryRecordServiceImpl implements ComplianceDiscovery
      * @since 2026-12-06
      * @updated 2026-12-07
      * @param organizationId the organization
-     * @param source         AZURE or GITHUB
+     * @param source         AZURE, GITHUB or ULAK
      * @param runStart       the start of the run
      * @return false when another sync holds a claim younger than the stale limit
      */
@@ -168,7 +169,7 @@ public class ComplianceDiscoveryRecordServiceImpl implements ComplianceDiscovery
      * @since 2026-12-06
      * @updated 2026-12-07
      * @param organizationId the organization
-     * @param source         AZURE or GITHUB
+     * @param source         AZURE, GITHUB or ULAK
      * @param lastError      the error code to show as the source's last error
      */
     @Override
@@ -204,7 +205,7 @@ public class ComplianceDiscoveryRecordServiceImpl implements ComplianceDiscovery
     /**
      * Purpose:
      * A new find: its name and location come from the provider, its category from the fixed table
-     * of its type; key, owner and C/I/A wait for the review.
+     * of its type, its owner from the source when the source names one; key and C/I/A wait for the review.
      *
      * Bigger picture:
      * A find enters the register as NEW, outside the inventory, until a reviewer decides whether it is in scope,
@@ -231,6 +232,7 @@ public class ComplianceDiscoveryRecordServiceImpl implements ComplianceDiscovery
                 .discoveryStatus(ComplianceAssetDiscoveryStatus.NEW)
                 .resourceType(resource.resourceType())
                 .externalId(resource.externalId())
+                .ownerId(resource.ownerId())
                 .firstSeenAt(runStart)
                 .build();
         refresh(asset, resource, runStart);
@@ -401,7 +403,7 @@ public class ComplianceDiscoveryRecordServiceImpl implements ComplianceDiscovery
      * Purpose:
      * Whether the provider data of a find differs from what is stored. Type and external id are the match key,
      * so they are equal already; the asset name and every other column belong to the reviewer and are never
-     * compared or written.
+     * compared or written, except the owner when the source names one.
      *
      * Bigger picture:
      * Decides between an entity write with a new version and a bulk last-seen update without one.
@@ -420,16 +422,19 @@ public class ComplianceDiscoveryRecordServiceImpl implements ComplianceDiscovery
                 || !Objects.equals(asset.getResourceGroup(), resource.resourceGroup())
                 || !Objects.equals(asset.getRegion(), resource.region())
                 || !Objects.equals(asset.getTags(), resource.tags())
-                || !Objects.equals(asset.getDetail(), resource.detail());
+                || !Objects.equals(asset.getDetail(), resource.detail())
+                || (resource.ownerId() != null && !resource.ownerId().equals(asset.getOwnerId()));
     }
 
     /**
      * Purpose:
-     * Writes the provider columns only. Name, location, category, owner, C/I/A, key, status,
-     * discovery status, part-of and review fields belong to the reviewer and are never written here.
+     * Writes the provider columns, and the owner when the source names one. Name, location, category, C/I/A,
+     * key, status, discovery status, part-of and review fields belong to the reviewer and are never written here.
      *
      * Bigger picture:
-     * The provider owns these columns; the reviewer owns the rest, so a sync never undoes a review.
+     * The provider owns these columns; the reviewer owns the rest, so a sync never undoes a review. A source
+     * that names an owner is where the owner is decided, so a handed-over Mac moves its asset to the new owner;
+     * a source that names none leaves the reviewer's owner alone.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -447,6 +452,10 @@ public class ComplianceDiscoveryRecordServiceImpl implements ComplianceDiscovery
         asset.setTags(new LinkedHashMap<>(resource.tags()));
         asset.setDetail(resource.detail());
         asset.setLastSeenAt(runStart);
+        // Only a source that names an owner decides it.
+        if (resource.ownerId() != null) {
+            asset.setOwnerId(resource.ownerId());
+        }
     }
 
     /**
@@ -469,6 +478,10 @@ public class ComplianceDiscoveryRecordServiceImpl implements ComplianceDiscovery
         // A repository lives at GitHub, which has no region.
         if (source == ComplianceAssetSource.GITHUB) {
             return ComplianceDiscoveryConstant.LOCATION_GITHUB;
+        }
+        // A Mac lives wherever its owner works, so it is placed with the service that manages it.
+        if (source == ComplianceAssetSource.ULAK) {
+            return ComplianceDiscoveryConstant.LOCATION_ULAK;
         }
         // An Azure object without a region is shown as Azure alone.
         if (region == null || region.isBlank()) {
