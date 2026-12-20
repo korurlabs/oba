@@ -17,7 +17,8 @@ import com.korur.oba.shrine.identity.entity.User;
  * Command service for the reviews the reviewer agent posts on pull requests. GitHub holds the review; after an
  * approval of an agent's pull request that Kaya has cleared, GitHub's auto-merge is turned on as well. For an agent
  * run's pull request Kaya also keeps which head the reviewer agent was last asked to review and which head got its
- * verdict, so the sweep asks again for a head that still waits for one.
+ * verdict, so the sweep asks again for a head that still waits for one. Before each ask it removes the credit line
+ * the agents' hosted environment appends to an agent pull request's description.
  */
 public interface AgentReviewService {
 
@@ -85,4 +86,25 @@ public interface AgentReviewService {
      *         AGW_GITHUB_PULL_REQUEST_NOT_FOUND when GitHub has no such pull request
      */
     boolean askForMissingReview(AgentPullRequest agentPullRequest);
+
+    /**
+     * Removes the credit line that the hosted environment of the agents' cloud sessions appends to the description of
+     * every pull request a session opens or edits, before the reviewer agent is asked to review it. The repository
+     * forbids crediting a tool in a description, so the reviewer agent would request changes on every agent pull
+     * request, and the agent cannot take the line out itself, because its own edit gets it again.
+     *
+     * Only a pull request an agent run opened is touched; a person's description stays theirs. The description is read
+     * first and replaced only when it ends with
+     * {@link com.korur.oba.apps.kaya.agentwork.constant.AgentReviewConstant#HOSTED_CREDIT_FOOTER}; only that ending is
+     * removed. Both calls go through {@link com.korur.oba.connect.github.client.GithubReviewerClient}, because only
+     * the reviewer account may edit a description.
+     *
+     * It never throws: a failed lookup, read or edit is logged at error, and the caller asks for the review anyway,
+     * because a credit left in place stays visible and the reviewer agent flags it.
+     *
+     * @param organizationId     the organization of the pull request
+     * @param repositoryFullName the repository as "owner/name", in any case
+     * @param number             the pull request number
+     */
+    void removeHostedCredit(UUID organizationId, String repositoryFullName, int number);
 }

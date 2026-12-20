@@ -15,6 +15,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Matcher;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentReviewConstant;
@@ -54,6 +55,8 @@ import com.korur.oba.shrine.identity.entity.User;
  *
  * The reviewer agent is asked for a review by a fire of its routine through {@link AgentRoutineService#fire}, which
  * logs a routine it cannot fire and a fire the vendor did not accept, so the asks here do not log either again.
+ * Before an ask, {@link #removeHostedCredit} takes the credit line of the agents' hosted environment off the end of
+ * the pull request's description, so the reviewer agent does not request changes for a line the agent cannot remove.
  */
 @Service
 @RequiredArgsConstructor
@@ -149,6 +152,92 @@ public class AgentReviewServiceImpl implements AgentReviewService {
         return asked;
     }
 
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void removeHostedCredit(UUID organizationId, String repositoryFullName, int number) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.HOSTED_CREDIT_CHECKING,
+                repositoryFullName, number);
+
+        // Read the description of a pull request an agent run opened; a person's pull request is not read.
+        String description = findAgentPullRequestDescription(organizationId, repositoryFullName, number);
+        // Cut the hosted credit off the end; a description that does not end with it is left as it is.
+        String descriptionWithoutCredit = selectDescriptionWithoutHostedCredit(description);
+        // Send the shorter description only when there was a credit to remove.
+        boolean removed = updateDescriptionWhenCreditFound(repositoryFullName, number, descriptionWithoutCredit);
+
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.HOSTED_CREDIT_CHECKED,
+                repositoryFullName, number, removed);
+    }
+
+    /**
+     * Reads the description of a pull request an agent run opened, with the reviewer account's token. A pull request
+     * no agent run opened is not read, and a failed lookup or read is logged at error and answered as no description,
+     * so the review is still asked for.
+     *
+     * @return the description, or null when no agent run opened the pull request, it has no description, or it was
+     *         not read
+     */
+    private String findAgentPullRequestDescription(UUID organizationId, String repositoryFullName, int number) {
+        try {
+            Optional<UUID> agentPullRequestId = agentPullRequestRepository.findIdOf(organizationId,
+                    repositoryFullName, number);
+            // Only an agent run's description carries the hosted credit; a person's description is left alone.
+            if (agentPullRequestId.isEmpty()) {
+                return null;
+            }
+            return githubReviewerClient.findPullRequestDescription(repositoryFullName, number);
+        } catch (RuntimeException failure) {
+            // rule-10-no-op -- reason: logged as an error for the alerting on error logs; the review is still asked
+            // for, because a credit left in the description stays visible and the reviewer agent flags it.
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.HOSTED_CREDIT_READ_FAILED,
+                    failure, repositoryFullName, number);
+            return null;
+        }
+    }
+
+    /**
+     * Cuts {@link AgentReviewConstant#HOSTED_CREDIT_FOOTER} off the end of a description, keeping everything before
+     * it as it was.
+     *
+     * @return the description without the credit, or null when it does not end with the credit
+     */
+    private String selectDescriptionWithoutHostedCredit(String description) {
+        // A pull request without a description, or one that was not read, has no credit to remove.
+        if (description == null) {
+            return null;
+        }
+        Matcher credit = AgentReviewConstant.HOSTED_CREDIT_FOOTER.matcher(description);
+        // Only a description that ends with the credit is changed.
+        if (!credit.find()) {
+            return null;
+        }
+        return description.substring(0, credit.start());
+    }
+
+    /**
+     * Replaces the description with the one without the credit. A failed edit is logged at error and answered as not
+     * removed, so the review is still asked for.
+     *
+     * @return true when GitHub took the new description
+     */
+    private boolean updateDescriptionWhenCreditFound(String repositoryFullName, int number,
+                                                     String descriptionWithoutCredit) {
+        // Without a credit to remove nothing is sent.
+        if (descriptionWithoutCredit == null) {
+            return false;
+        }
+        try {
+            githubReviewerClient.updatePullRequestDescription(repositoryFullName, number, descriptionWithoutCredit);
+            return true;
+        } catch (RuntimeException failure) {
+            // rule-10-no-op -- reason: logged as an error for the alerting on error logs; the review is still asked
+            // for, because a credit left in the description stays visible and the reviewer agent flags it.
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
+                    AgentReviewServiceLogConstant.HOSTED_CREDIT_REMOVE_FAILED, failure, repositoryFullName, number);
+            return false;
+        }
+    }
+
     /**
      * Reads a due pull request on GitHub and tells whether the rules of a delivery ask for its review.
      *
@@ -188,6 +277,9 @@ public class AgentReviewServiceImpl implements AgentReviewService {
                     agentPullRequest.getId(), agentPullRequest.getHeadSha());
             return false;
         }
+        // Take the hosted credit off the description before the reviewer reads it; a failure still asks.
+        removeHostedCredit(agentPullRequest.getOrganizationId(), agentPullRequest.getRepositoryFullName(),
+                agentPullRequest.getNumber());
         String fireText = JsonUtil.toJson(new AgentPullRequestReviewFireText(
                 AgentReviewConstant.PULL_REQUEST_REVIEW_FIRE_TEXT_VERSION,
                 AgentReviewConstant.PULL_REQUEST_REVIEW_FIRE_KIND, agentPullRequest.getRepositoryFullName(),

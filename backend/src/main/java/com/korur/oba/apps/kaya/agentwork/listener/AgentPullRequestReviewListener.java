@@ -47,6 +47,9 @@ import com.korur.oba.shrine.agent.routine.service.AgentRoutineService;
  * {@link AgentReviewService#recordReviewAsk}, so the sweep, which asks again for a head that still has no verdict
  * after a lost delivery or a failed reviewer session, does not ask for the same head before its wait has passed.
  * The ask is recorded before the fire, so a record that fails leaves the head to the sweep instead of asking twice.
+ * Then {@link AgentReviewService#removeHostedCredit} takes the credit line that the agents' hosted environment appends
+ * off the end of an agent pull request's description, so the reviewer agent does not request changes for a line the
+ * agent cannot remove; it never throws, so a failed edit still asks for the review.
  *
  * The webhook publishes its events outside a transaction, so this is a plain event listener, and it runs on the
  * routine executor, so the webhook's answer to GitHub never waits for the routine vendor and a failure here never
@@ -97,6 +100,8 @@ public class AgentPullRequestReviewListener {
         // Record the ask first, so the sweep does not ask for the same head again before its wait has passed.
         agentReviewService.recordReviewAsk(context.organizationId(), context.repositoryFullName(), event.number(),
                 event.headSha());
+        // Take the hosted credit off an agent's description before the reviewer reads it; a failure still asks.
+        agentReviewService.removeHostedCredit(context.organizationId(), context.repositoryFullName(), event.number());
         String fireText = JsonUtil.toJson(new AgentPullRequestReviewFireText(
                 AgentReviewConstant.PULL_REQUEST_REVIEW_FIRE_TEXT_VERSION,
                 AgentReviewConstant.PULL_REQUEST_REVIEW_FIRE_KIND, context.repositoryFullName(), event.number(),

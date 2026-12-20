@@ -34,6 +34,16 @@ public final class AgentReviewServiceLogConstant {
     public static final String REVIEW_ASKED =
             "Pull request review asked again by the sweep: agentPullRequestId={}, agentUserId={}, repository={}, "
                     + "number={}, headSha={}, fired={}";
+    public static final String HOSTED_CREDIT_CHECKING =
+            "Checking an agent pull request description for the hosted credit: repository={}, number={}";
+    public static final String HOSTED_CREDIT_CHECKED =
+            "Agent pull request description checked for the hosted credit: repository={}, number={}, removed={}";
+    public static final String HOSTED_CREDIT_READ_FAILED =
+            "The description of a pull request was not read; the reviewer agent is asked anyway and may flag the "
+                    + "hosted credit: repository={}, number={}";
+    public static final String HOSTED_CREDIT_REMOVE_FAILED =
+            "The hosted credit was not removed from an agent pull request description; the reviewer agent is asked "
+                    + "anyway and may flag it: repository={}, number={}";
     public static final String REVIEW_LAST_ASK =
             "Last pull request review ask for this head; without a verdict a person must review it: "
                     + "agentPullRequestId={}, repository={}, number={}, headSha={}, maxAsks={}";

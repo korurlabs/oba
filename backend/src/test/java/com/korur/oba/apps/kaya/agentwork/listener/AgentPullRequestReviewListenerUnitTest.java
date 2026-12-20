@@ -126,6 +126,26 @@ class AgentPullRequestReviewListenerUnitTest {
             order.verify(agentRoutineService).fire(eq(organizationId), eq(reviewerAgentUserId), anyString());
         }
 
+        /** The reviewer reads the description, so the hosted credit goes after the record and before the fire. */
+        @Test
+        @DisplayName("A delivery that wants a review has the hosted credit removed between the record and the fire")
+        void reviewWanted_removesTheHostedCreditBeforeTheFire() {
+            // Arrange: the delivery wants a review from the configured reviewer agent, and the routine starts.
+            GithubPullRequestEvent delivery = anOpenedPullRequest();
+            when(agentReviewValidator.isPullRequestReviewWanted(delivery, reviewerAgentUserId)).thenReturn(true);
+            when(agentRoutineService.fire(eq(organizationId), eq(reviewerAgentUserId), anyString()))
+                    .thenReturn(Optional.of(new RoutineFireResult(RoutineFireStatus.FIRED, 200, null, null)));
+
+            // Act: the delivery arrives.
+            listener.onPullRequest(delivery);
+
+            // Assert: the ask was recorded, then the credit removed from that pull request, then the reviewer fired.
+            InOrder order = inOrder(agentReviewService, agentRoutineService);
+            order.verify(agentReviewService).recordReviewAsk(organizationId, REPOSITORY, NUMBER, HEAD_SHA);
+            order.verify(agentReviewService).removeHostedCredit(organizationId, REPOSITORY, NUMBER);
+            order.verify(agentRoutineService).fire(eq(organizationId), eq(reviewerAgentUserId), anyString());
+        }
+
         /** A delivery the review could not count for, or one with nobody to review it, uses up no fire. */
         @Test
         @DisplayName("A delivery that wants no review fires nothing")
