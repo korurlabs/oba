@@ -276,6 +276,34 @@ class PackMapperUnitTest {
             verify(kayaUserQueryService, times(1)).getDisplayNamesIncludingDeleted(ORGANIZATION,
                     Set.of(currentVersion.getProposedBy()));
         }
+
+        @Test
+        @DisplayName("Two packs whose current versions the same person proposed both carry the name, read once")
+        void samePersonOnTwoPacks_isLookedUpOnce() {
+            // Arrange
+            // Ada proposed the current version of both packs.
+            Pack backend = aPack();
+            Pack frontend = aPack();
+            Version backendVersion = aCurrentVersion(backend.getCurrentVersionId());
+            Version frontendVersion = Version.builder()
+                    .id(frontend.getCurrentVersionId())
+                    .organizationId(ORGANIZATION)
+                    .proposedBy(backendVersion.getProposedBy())
+                    .decidedAt(Instant.parse("2026-12-19T08:30:00Z"))
+                    .build();
+            UUID ada = backendVersion.getProposedBy();
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(ada)))
+                    .thenReturn(Map.of(ada, "Ada Lovelace"));
+
+            // Act: the pack list is described.
+            List<PackResponse> packList = mapper.toListResponses(List.of(backend, frontend), Map.of(),
+                    List.of(backendVersion, frontendVersion));
+
+            // Assert: both rows name Ada, and her name was read in one lookup.
+            assertThat(packList).extracting(PackResponse::lastChangedByName)
+                    .containsExactly("Ada Lovelace", "Ada Lovelace");
+            verify(kayaUserQueryService, times(1)).getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(ada));
+        }
     }
 
     @Nested
