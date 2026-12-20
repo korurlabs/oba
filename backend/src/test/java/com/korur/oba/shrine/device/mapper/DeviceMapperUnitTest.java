@@ -19,15 +19,24 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceConstant;
+import com.korur.oba.shrine.device.dto.response.DeviceCommandResponse;
+import com.korur.oba.shrine.device.dto.response.DeviceDetailResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceOwnerResponse;
 import com.korur.oba.shrine.device.entity.Device;
+import com.korur.oba.shrine.device.entity.DeviceCommand;
+import com.korur.oba.shrine.device.entity.DeviceEnrollment;
+import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
+import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
+import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.enums.DeviceStatus;
+import com.korur.oba.shrine.device.service.DeviceEnrollmentQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 import com.korur.oba.shrine.identity.service.UserQueryService;
@@ -53,6 +62,10 @@ class DeviceMapperUnitTest {
     @Mock
     private UserQueryService userQueryService;
 
+    // Answers the active enrollment of the Mac.
+    @Mock
+    private DeviceEnrollmentQueryService deviceEnrollmentQueryService;
+
     // Takes the logs.
     @Mock
     private LoggingService loggingService;
@@ -71,7 +84,7 @@ class DeviceMapperUnitTest {
      */
     @BeforeEach
     void setUp() {
-        mapper = new DeviceMapper(userQueryService, loggingService);
+        mapper = new DeviceMapper(userQueryService, deviceEnrollmentQueryService, loggingService);
     }
 
     /**
@@ -333,6 +346,196 @@ class DeviceMapperUnitTest {
             assertThat(values).containsExactly(
                     Map.entry(DeviceConstant.AUDIT_FIELD_SERIAL_NUMBER, "C02TEST0001"),
                     Map.entry(DeviceConstant.AUDIT_FIELD_OWNER_USER_ID, ownerUserId));
+        }
+    }
+
+    /**
+     * Purpose:
+     * The device page.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("toDetailResponse")
+    class ToDetailResponse {
+
+        /**
+         * Purpose:
+         * Every field is filled from the device, its owner's user and its active enrollment.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("Fills every field from the device, its owner and its active enrollment")
+        void enrolledOwnedDevice_fillsEveryField() {
+            // Arrange
+            Instant lastCheckIn = Instant.parse("2026-12-20T09:15:00Z");
+            Instant created = Instant.parse("2026-12-19T10:00:00Z");
+            Instant enrolled = Instant.parse("2026-12-19T10:05:00Z");
+            Instant notAfter = Instant.parse("2027-12-19T10:00:00Z");
+            Device device = Device.builder().id(UUID.randomUUID()).organizationId(UUID.randomUUID())
+                    .serialNumber("C02TEST0001").udid("UDID-1").name("Ayse's MacBook").model("Mac14,2")
+                    .osVersion("15.2").osBuild("24C101").ownerUserId(ownerUserId)
+                    .suggestedOwnerEmail("reported@example.com").status(DeviceStatus.ENROLLED)
+                    .lastCheckInAt(lastCheckIn).createdAt(created).build();
+            DeviceEnrollment enrollment = DeviceEnrollment.builder().id(UUID.randomUUID())
+                    .status(DeviceEnrollmentStatus.ACTIVE).enrolledAt(enrolled).identityCertificateNotAfter(notAfter)
+                    .awaitingConfiguration(true).pushToken("push-token-that-must-never-be-shown").build();
+            User owner = User.builder().id(ownerUserId).email("owner@example.com")
+                    .profile(UserProfile.builder().firstName("Ayse").lastName("Yilmaz").build()).build();
+            when(userQueryService.getUserEntitiesByIds(List.of(ownerUserId))).thenReturn(List.of(owner));
+            when(deviceEnrollmentQueryService.findActiveEnrollment(device.getOrganizationId(), device.getId()))
+                    .thenReturn(Optional.of(enrollment));
+
+            // Act
+            DeviceDetailResponse response = mapper.toDetailResponse(device);
+
+            // Assert
+            assertThat(response.id()).isEqualTo(device.getId());
+            assertThat(response.serialNumber()).isEqualTo("C02TEST0001");
+            assertThat(response.udid()).isEqualTo("UDID-1");
+            assertThat(response.name()).isEqualTo("Ayse's MacBook");
+            assertThat(response.model()).isEqualTo("Mac14,2");
+            assertThat(response.osVersion()).isEqualTo("15.2");
+            assertThat(response.osBuild()).isEqualTo("24C101");
+            assertThat(response.suggestedOwnerEmail()).isEqualTo("reported@example.com");
+            assertThat(response.status()).isEqualTo(DeviceStatus.ENROLLED);
+            assertThat(response.lastCheckInAt()).isEqualTo(lastCheckIn);
+            assertThat(response.createdAt()).isEqualTo(created);
+            assertThat(response.owner().id()).isEqualTo(ownerUserId);
+            assertThat(response.owner().firstName()).isEqualTo("Ayse");
+            assertThat(response.owner().lastName()).isEqualTo("Yilmaz");
+            assertThat(response.owner().email()).isEqualTo("owner@example.com");
+            assertThat(response.activeEnrollment().id()).isEqualTo(enrollment.getId());
+            assertThat(response.activeEnrollment().enrolledAt()).isEqualTo(enrolled);
+            assertThat(response.activeEnrollment().certificateNotAfter()).isEqualTo(notAfter);
+            assertThat(response.activeEnrollment().awaitingConfiguration()).isTrue();
+            assertThat(response.toString()).doesNotContain("push-token-that-must-never-be-shown");
+        }
+
+        /**
+         * Purpose:
+         * A Mac without an owner or an active enrollment shows neither, and no user is looked up.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("A Mac without owner or active enrollment shows neither")
+        void unownedUnenrolledDevice_showsNeither() {
+            // Arrange
+            Device device = Device.builder().id(UUID.randomUUID()).organizationId(UUID.randomUUID())
+                    .serialNumber("C02TEST0002").build();
+            when(deviceEnrollmentQueryService.findActiveEnrollment(device.getOrganizationId(), device.getId()))
+                    .thenReturn(Optional.empty());
+
+            // Act
+            DeviceDetailResponse response = mapper.toDetailResponse(device);
+
+            // Assert
+            assertThat(response.owner()).isNull();
+            assertThat(response.activeEnrollment()).isNull();
+            verifyNoInteractions(userQueryService);
+        }
+    }
+
+    /**
+     * Purpose:
+     * The rows of a Mac's command history.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("toCommandResponses")
+    class ToCommandResponses {
+
+        /**
+         * Purpose:
+         * Every field of a row is filled, the requesters of a page are read once, and no payload, result
+         * or ErrorChain reaches the row.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("Fills every field, reads requesters once and never carries the Mac's plists")
+        void pageOfCommands_fillsEveryFieldWithoutPlists() {
+            // Arrange
+            Instant created = Instant.parse("2026-12-20T09:00:00Z");
+            Instant sent = Instant.parse("2026-12-20T09:01:00Z");
+            Instant completed = Instant.parse("2026-12-20T09:01:05Z");
+            DeviceCommand failed = DeviceCommand.builder().id(UUID.randomUUID())
+                    .requestType(DeviceCommandRequestType.DEVICE_LOCK).status(DeviceCommandStatus.ERROR)
+                    .requestedByUserId(ownerUserId).createdAt(created).sentAt(sent).completedAt(completed)
+                    .payloadPlistEncrypted("payload-that-must-never-be-shown")
+                    .errorChain("error-chain-that-must-never-be-shown")
+                    .lockPinEncrypted("pin-that-must-never-be-shown").build();
+            DeviceCommand automatic = DeviceCommand.builder().id(UUID.randomUUID())
+                    .requestType(DeviceCommandRequestType.SECURITY_INFO).status(DeviceCommandStatus.ACKNOWLEDGED)
+                    .createdAt(created).resultPlistEncrypted("result-that-must-never-be-shown").build();
+            DeviceCommand again = DeviceCommand.builder().id(UUID.randomUUID())
+                    .requestType(DeviceCommandRequestType.DEVICE_INFORMATION).status(DeviceCommandStatus.QUEUED)
+                    .requestedByUserId(ownerUserId).createdAt(created).build();
+            User requester = User.builder().id(ownerUserId).email("owner@example.com")
+                    .profile(UserProfile.builder().firstName("Ayse").lastName("Yilmaz").build()).build();
+            when(userQueryService.getUserEntitiesByIds(List.of(ownerUserId))).thenReturn(List.of(requester));
+
+            // Act
+            List<DeviceCommandResponse> rows = mapper.toCommandResponses(List.of(failed, automatic, again));
+
+            // Assert: one lookup for the requester shared by two commands.
+            verify(userQueryService).getUserEntitiesByIds(List.of(ownerUserId));
+            // Assert: every field of the failed command.
+            DeviceCommandResponse row = rows.getFirst();
+            assertThat(row.id()).isEqualTo(failed.getId());
+            assertThat(row.requestType()).isEqualTo(DeviceCommandRequestType.DEVICE_LOCK);
+            assertThat(row.status()).isEqualTo(DeviceCommandStatus.ERROR);
+            assertThat(row.createdAt()).isEqualTo(created);
+            assertThat(row.sentAt()).isEqualTo(sent);
+            assertThat(row.completedAt()).isEqualTo(completed);
+            assertThat(row.errorReported()).isTrue();
+            assertThat(row.requestedBy().id()).isEqualTo(ownerUserId);
+            assertThat(row.requestedBy().firstName()).isEqualTo("Ayse");
+            assertThat(row.requestedBy().lastName()).isEqualTo("Yilmaz");
+            assertThat(row.requestedBy().email()).isEqualTo("owner@example.com");
+            // Assert: an automatic command has no requester and no error, the order is kept.
+            assertThat(rows.get(1).requestedBy()).isNull();
+            assertThat(rows.get(1).errorReported()).isFalse();
+            assertThat(rows.get(2).id()).isEqualTo(again.getId());
+            assertThat(rows.toString()).doesNotContain("must-never-be-shown");
+        }
+
+        /**
+         * Purpose:
+         * An empty page maps to no rows and looks no user up.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("An empty page has no rows and looks no user up")
+        void emptyPage_hasNoRows() {
+            // Act
+            List<DeviceCommandResponse> rows = mapper.toCommandResponses(new ArrayList<>());
+
+            // Assert
+            assertThat(rows).isEmpty();
+            verifyNoInteractions(userQueryService);
         }
     }
 }

@@ -5,9 +5,11 @@ package com.korur.oba.shrine.device.service;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 
 /**
  * Purpose:
@@ -35,4 +37,15 @@ public interface DeviceEnrollmentQueryService {
      * @return true when at least one enrollment of the organization is not INACTIVE
      */
     boolean hasOpenEnrollment(UUID organizationId);
+
+    /**
+     * Purpose:
+     * Finds the ACTIVE enrollment of a device of the organization, the identity the Mac answers under
+     * now. It carries the Mac's push and bootstrap secrets, so a response leaves them out.
+     *
+     * @param organizationId the organization of the request
+     * @param deviceId       the device ID
+     * @return the enrollment, empty when the device has no ACTIVE one in the organization
+     */
+    Optional<DeviceEnrollment> findActiveEnrollment(UUID organizationId, UUID deviceId);
 }

@@ -19,20 +19,27 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.dto.SortResolver;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.dto.request.DeviceQueryRequest;
+import com.korur.oba.shrine.device.dto.response.DeviceDetailResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.mapper.DeviceMapper;
+import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
+import com.korur.oba.shrine.device.validator.DeviceValidator;
 
 /**
  * Purpose:
@@ -53,6 +60,10 @@ class DeviceQueryServiceImplUnitTest {
     // Answers the page of devices.
     @Mock
     private DeviceRepository deviceRepository;
+
+    // Answers enrollments for the validator; not read by these reads.
+    @Mock
+    private DeviceEnrollmentRepository deviceEnrollmentRepository;
 
     // Builds the rows.
     @Mock
@@ -80,7 +91,10 @@ class DeviceQueryServiceImplUnitTest {
      */
     @BeforeEach
     void setUp() {
-        service = new DeviceQueryServiceImpl(deviceRepository, deviceMapper, sortResolver, loggingService);
+        DeviceValidator deviceValidator = new DeviceValidator(deviceRepository, deviceEnrollmentRepository,
+                loggingService);
+        service = new DeviceQueryServiceImpl(deviceRepository, deviceMapper, deviceValidator, sortResolver,
+                loggingService);
     }
 
     /**
@@ -130,6 +144,68 @@ class DeviceQueryServiceImplUnitTest {
             assertThat(page.getNumber()).isEqualTo(1);
             assertThat(page.getSize()).isEqualTo(1);
             assertThat(page.getTotalElements()).isEqualTo(3);
+        }
+    }
+
+    /**
+     * Purpose:
+     * One device of the organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("getDevice")
+    class GetDevice {
+
+        /**
+         * Purpose:
+         * A device of the organization is answered as the mapper builds it.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("A device of the organization is answered as the mapper builds it")
+        void deviceOfTheOrganization_returnsMappedDetail() {
+            // Arrange
+            UUID deviceId = UUID.randomUUID();
+            Device device = Device.builder().id(deviceId).organizationId(organizationId).build();
+            DeviceDetailResponse detail = DeviceDetailResponse.builder().id(deviceId).build();
+            when(deviceRepository.findByIdAndOrganizationId(deviceId, organizationId)).thenReturn(Optional.of(device));
+            when(deviceMapper.toDetailResponse(device)).thenReturn(detail);
+
+            // Act
+            DeviceDetailResponse response = service.getDevice(organizationId, deviceId);
+
+            // Assert
+            assertThat(response).isSameAs(detail);
+        }
+
+        /**
+         * Purpose:
+         * A device of another organization reads as missing and nothing is mapped.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("A device of another organization is not found")
+        void deviceOfAnotherOrganization_isNotFound() {
+            // Arrange
+            UUID deviceId = UUID.randomUUID();
+            when(deviceRepository.findByIdAndOrganizationId(deviceId, organizationId)).thenReturn(Optional.empty());
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.getDevice(organizationId, deviceId))
+                    .isInstanceOf(NotFoundException.class);
+            verifyNoInteractions(deviceMapper);
         }
     }
 }

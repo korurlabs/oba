@@ -8,6 +8,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.shrine.device.dto.request.DeviceQueryRequest;
+import com.korur.oba.shrine.device.dto.response.DeviceDetailResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
 
 /**
@@ -42,4 +43,16 @@ public interface DeviceQueryService {
      * @return the page of devices
      */
     Page<DeviceListResponse> listDevices(UUID organizationId, DeviceQueryRequest request);
+
+    /**
+     * Purpose:
+     * Reads one live Mac of the organization with its owner and active enrollment.
+     *
+     * @param organizationId the organization of the request
+     * @param deviceId       the device ID
+     * @return the device
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DEV_NOT_001 when the
+     *         organization has no live device with the ID
+     */
+    DeviceDetailResponse getDevice(UUID organizationId, UUID deviceId);
 }

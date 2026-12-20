@@ -18,10 +18,12 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.util.Collection;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 
@@ -89,6 +91,27 @@ class DeviceEnrollmentQueryServiceImplUnitTest {
 
             // Assert: nothing is open.
             assertThat(open).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("findActiveEnrollment")
+    class FindActiveEnrollment {
+
+        @Test
+        @DisplayName("Answers the device's ACTIVE enrollment in the organization")
+        void activeEnrollment_isAnswered() {
+            // Arrange: the store holds an ACTIVE enrollment of the device in the organization.
+            UUID deviceId = UUID.randomUUID();
+            DeviceEnrollment active = DeviceEnrollment.builder().id(UUID.randomUUID()).build();
+            when(deviceEnrollmentRepository.findByDeviceIdAndOrganizationIdAndStatus(deviceId, organizationId,
+                    DeviceEnrollmentStatus.ACTIVE)).thenReturn(Optional.of(active));
+
+            // Act: the device's active enrollment is asked for.
+            Optional<DeviceEnrollment> found = service.findActiveEnrollment(organizationId, deviceId);
+
+            // Assert: the store's enrollment comes back.
+            assertThat(found).containsSame(active);
         }
     }
 }

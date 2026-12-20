@@ -1,6 +1,8 @@
 package com.korur.oba.shrine.device.service.impl;
 
 // 1. Framework-level
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -13,14 +15,18 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.service.DeviceCommandServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DevicePushTarget;
+import com.korur.oba.shrine.device.dto.request.DeviceCommandQueryRequest;
+import com.korur.oba.shrine.device.dto.response.DeviceCommandResponse;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
+import com.korur.oba.shrine.device.mapper.DeviceMapper;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.service.DeviceCommandQueryService;
@@ -45,6 +51,8 @@ public class DeviceCommandQueryServiceImpl implements DeviceCommandQueryService 
     private final DeviceCommandRepository deviceCommandRepository;
     private final DeviceEnrollmentRepository deviceEnrollmentRepository;
     private final DeviceValidator deviceValidator;
+    private final DeviceMapper deviceMapper;
+    private final SortResolver sortResolver;
     private final LoggingService loggingService;
 
     @Override
@@ -61,6 +69,28 @@ public class DeviceCommandQueryServiceImpl implements DeviceCommandQueryService 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCommandServiceLogConstant.COMMAND_HISTORY_READ,
                 deviceId, commandHistory.size());
         return commandHistory;
+    }
+
+    @Override
+    public Page<DeviceCommandResponse> listCommands(UUID organizationId, UUID deviceId,
+                                                    DeviceCommandQueryRequest request) {
+        // Record which page of which Mac's history is asked for.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeviceCommandServiceLogConstant.COMMAND_PAGE_LISTING,
+                deviceId, request.getPage(), request.getAmount());
+        // A device of another organization answers like a missing one, so its id reveals nothing.
+        deviceValidator.ensureDeviceExists(organizationId, deviceId);
+        // Read one page of the device's commands in the organization, in the requested order.
+        Page<DeviceCommand> pageOfCommands = deviceCommandRepository.findByDeviceIdAndOrganizationId(deviceId,
+                organizationId, sortResolver.toPageable(request));
+        // Put together what the history shows for each command, with the requesters of the page read at once.
+        List<DeviceCommandResponse> commandRows = deviceMapper.toCommandResponses(pageOfCommands.getContent());
+        // Keep the page position and the total, so the screen can offer the other pages.
+        Page<DeviceCommandResponse> commandPage = new PageImpl<>(commandRows, pageOfCommands.getPageable(),
+                pageOfCommands.getTotalElements());
+        // Record how many commands the page holds and how many the device has.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeviceCommandServiceLogConstant.COMMAND_PAGE_LISTED,
+                deviceId, commandRows.size(), commandPage.getTotalElements());
+        return commandPage;
     }
 
     @Override

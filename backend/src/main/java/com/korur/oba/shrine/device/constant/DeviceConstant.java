@@ -12,7 +12,9 @@ public final class DeviceConstant {
 
     // ── Paths ───────────────────────────────────────────────────────────────
     public static final String DEVICES_PATH = "/devices";
+    public static final String DEVICE_PATH = "/{deviceId}";
     public static final String OWNER_PATH = "/{deviceId}/owner";
+    public static final String COMMANDS_PATH = "/{deviceId}/commands";
 
     // ── Entity fields the list filters and sorts by ─────────────────────────
     public static final String FIELD_ID = "id";
@@ -25,6 +27,11 @@ public final class DeviceConstant {
     public static final String FIELD_STATUS = "status";
     public static final String FIELD_LAST_CHECK_IN_AT = "lastCheckInAt";
     public static final String FIELD_CREATED_AT = "createdAt";
+
+    // ── Command fields the command history sorts by ────────────────────────
+    public static final String FIELD_REQUEST_TYPE = "requestType";
+    public static final String FIELD_SENT_AT = "sentAt";
+    public static final String FIELD_COMPLETED_AT = "completedAt";
 
     // ── List search ─────────────────────────────────────────────────────────
     public static final int SEARCH_MAX_LENGTH = 100;

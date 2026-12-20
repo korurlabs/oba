@@ -38,10 +38,14 @@ import com.korur.oba.dojo.util.ResponseUtil;
 import com.korur.oba.shrine.device.constant.DeviceConstant;
 import com.korur.oba.shrine.device.constant.controller.DeviceControllerLogConstant;
 import com.korur.oba.shrine.device.constant.controller.DeviceControllerResponseConstant;
+import com.korur.oba.shrine.device.dto.request.DeviceCommandQueryRequest;
 import com.korur.oba.shrine.device.dto.request.DeviceOwnerUpdateRequest;
 import com.korur.oba.shrine.device.dto.request.DeviceQueryRequest;
+import com.korur.oba.shrine.device.dto.response.DeviceCommandResponse;
+import com.korur.oba.shrine.device.dto.response.DeviceDetailResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceOwnerResponse;
+import com.korur.oba.shrine.device.service.DeviceCommandQueryService;
 import com.korur.oba.shrine.device.service.DeviceQueryService;
 import com.korur.oba.shrine.device.service.DeviceService;
 import com.korur.oba.shrine.identity.entity.User;
@@ -61,6 +65,7 @@ public class DeviceController {
 
     private final DeviceService deviceService;
     private final DeviceQueryService deviceQueryService;
+    private final DeviceCommandQueryService deviceCommandQueryService;
     private final LoggingService loggingService;
 
     /**
@@ -90,6 +95,68 @@ public class DeviceController {
                 response.getNumberOfElements());
 
         return ResponseUtil.ok(DeviceControllerResponseConstant.RESPONSE_DEVICES_RETRIEVED, response);
+    }
+
+    /**
+     * Reads one managed Mac with its owner and the identity it answers under.
+     */
+    @GetMapping(DeviceConstant.DEVICE_PATH)
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Get device", description = "One managed Mac with its inventory, assigned and reported "
+            + "owner, and active enrollment with the certificate end; organization admins only")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
+                    + "not a member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "404", description = "Device not found or of another organization "
+                    + "(DEV_NOT_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<DeviceDetailResponse>> getDevice(
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID deviceId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DeviceControllerLogConstant.DETAIL_REQUEST, deviceId);
+
+        DeviceDetailResponse response = deviceQueryService.getDevice(organizationId, deviceId);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DeviceControllerLogConstant.DETAIL_COMPLETED,
+                deviceId);
+
+        return ResponseUtil.ok(DeviceControllerResponseConstant.RESPONSE_DEVICE_RETRIEVED, response);
+    }
+
+    /**
+     * Lists one page of the commands queued for a Mac.
+     */
+    @GetMapping(DeviceConstant.COMMANDS_PATH)
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "List device commands", description = "One page of a Mac's MDM commands, newest first "
+            + "by default, without payload, result or ErrorChain; organization admins only")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
+                    + "not a member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "404", description = "Device not found or of another organization "
+                    + "(DEV_NOT_001)"),
+            @ApiResponse(responseCode = "422", description = "Invalid paging or sort (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<List<DeviceCommandResponse>>> listCommands(
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID deviceId,
+            @Valid @ModelAttribute @ParameterObject DeviceCommandQueryRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DeviceControllerLogConstant.COMMANDS_REQUEST,
+                deviceId);
+
+        Page<DeviceCommandResponse> response = deviceCommandQueryService.listCommands(organizationId, deviceId,
+                request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DeviceControllerLogConstant.COMMANDS_COMPLETED,
+                deviceId, response.getNumberOfElements());
+
+        return ResponseUtil.ok(DeviceControllerResponseConstant.RESPONSE_COMMANDS_RETRIEVED, response);
     }
 
     /**

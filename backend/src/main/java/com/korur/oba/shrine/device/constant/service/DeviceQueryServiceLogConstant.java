@@ -18,4 +18,6 @@ public final class DeviceQueryServiceLogConstant {
 
     public static final String DEVICES_LISTING = "Listing devices: organizationId={}, page={}, amount={}";
     public static final String DEVICES_LISTED = "Listed devices: organizationId={}, count={}, total={}";
+    public static final String DEVICE_READING = "Reading device: deviceId={}";
+    public static final String DEVICE_READ = "Read device: deviceId={}, enrolled={}";
 }

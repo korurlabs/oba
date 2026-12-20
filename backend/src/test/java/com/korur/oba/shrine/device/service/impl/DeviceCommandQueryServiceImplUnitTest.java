@@ -8,6 +8,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -20,14 +24,18 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.dto.DevicePushTarget;
+import com.korur.oba.shrine.device.dto.request.DeviceCommandQueryRequest;
+import com.korur.oba.shrine.device.dto.response.DeviceCommandResponse;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
+import com.korur.oba.shrine.device.mapper.DeviceMapper;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
@@ -69,6 +77,14 @@ class DeviceCommandQueryServiceImplUnitTest {
     @Mock
     private DeviceCommandRepository deviceCommandRepository;
 
+    // Builds the history rows.
+    @Mock
+    private DeviceMapper deviceMapper;
+
+    // Turns the request into a page.
+    @Mock
+    private SortResolver sortResolver;
+
     // Takes the logs, which the tests do not check.
     @Mock
     private LoggingService loggingService;
@@ -90,7 +106,7 @@ class DeviceCommandQueryServiceImplUnitTest {
         DeviceValidator deviceValidator = new DeviceValidator(deviceRepository, deviceEnrollmentRepository,
                 loggingService);
         service = new DeviceCommandQueryServiceImpl(deviceCommandRepository, deviceEnrollmentRepository,
-                deviceValidator, loggingService);
+                deviceValidator, deviceMapper, sortResolver, loggingService);
     }
 
     /**
@@ -248,6 +264,76 @@ class DeviceCommandQueryServiceImplUnitTest {
 
             // Act and Assert
             assertThat(service.findPushTarget(organizationId, enrollmentId)).isEmpty();
+        }
+    }
+
+    /**
+     * Purpose:
+     * Listing one page of the command history of a device.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("listCommands")
+    class ListCommands {
+
+        /**
+         * Purpose:
+         * The page holds the mapped rows of the device's commands and keeps the page position and total.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("Returns the mapped rows with the page position and the total")
+        void deviceOfTheOrganization_returnsMappedPage() {
+            // Arrange
+            DeviceCommandQueryRequest request = new DeviceCommandQueryRequest();
+            request.setPage(2);
+            request.setAmount(1);
+            Pageable pageable = PageRequest.of(1, 1);
+            when(deviceRepository.findByIdAndOrganizationId(deviceId, organizationId))
+                    .thenReturn(Optional.of(Device.builder().id(deviceId).organizationId(organizationId).build()));
+            DeviceCommand command = DeviceCommand.builder().id(UUID.randomUUID()).build();
+            DeviceCommandResponse row = DeviceCommandResponse.builder().id(command.getId()).build();
+            when(sortResolver.toPageable(request)).thenReturn(pageable);
+            when(deviceCommandRepository.findByDeviceIdAndOrganizationId(deviceId, organizationId, pageable))
+                    .thenReturn(new PageImpl<>(List.of(command), pageable, 3));
+            when(deviceMapper.toCommandResponses(List.of(command))).thenReturn(List.of(row));
+
+            // Act
+            Page<DeviceCommandResponse> page = service.listCommands(organizationId, deviceId, request);
+
+            // Assert
+            assertThat(page.getContent()).containsExactly(row);
+            assertThat(page.getNumber()).isEqualTo(1);
+            assertThat(page.getTotalElements()).isEqualTo(3);
+        }
+
+        /**
+         * Purpose:
+         * A device of another organization reads as missing and its commands are never read.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("A device of another organization is not found and no command is read")
+        void deviceOfAnotherOrganization_isNotFound() {
+            // Arrange
+            when(deviceRepository.findByIdAndOrganizationId(deviceId, organizationId)).thenReturn(Optional.empty());
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.listCommands(organizationId, deviceId, new DeviceCommandQueryRequest()))
+                    .isInstanceOf(NotFoundException.class);
+            verifyNoInteractions(deviceCommandRepository, deviceMapper);
         }
     }
 }

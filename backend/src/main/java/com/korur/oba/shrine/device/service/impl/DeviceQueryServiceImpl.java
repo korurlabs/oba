@@ -20,12 +20,14 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.service.DeviceQueryServiceLogConstant;
 import com.korur.oba.shrine.device.dto.request.DeviceQueryRequest;
+import com.korur.oba.shrine.device.dto.response.DeviceDetailResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.mapper.DeviceMapper;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.device.service.DeviceQueryService;
 import com.korur.oba.shrine.device.specification.DeviceSpecification;
+import com.korur.oba.shrine.device.validator.DeviceValidator;
 
 /**
  * Purpose:
@@ -49,6 +51,7 @@ public class DeviceQueryServiceImpl implements DeviceQueryService {
 
     private final DeviceRepository deviceRepository;
     private final DeviceMapper deviceMapper;
+    private final DeviceValidator deviceValidator;
     private final SortResolver sortResolver;
     private final LoggingService loggingService;
 
@@ -69,5 +72,19 @@ public class DeviceQueryServiceImpl implements DeviceQueryService {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeviceQueryServiceLogConstant.DEVICES_LISTED,
                 organizationId, deviceRows.size(), devicePage.getTotalElements());
         return devicePage;
+    }
+
+    @Override
+    public DeviceDetailResponse getDevice(UUID organizationId, UUID deviceId) {
+        // Record which Mac is asked for.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeviceQueryServiceLogConstant.DEVICE_READING, deviceId);
+        // A device of another organization answers like a missing one, so its id reveals nothing.
+        Device device = deviceValidator.ensureDeviceExists(organizationId, deviceId);
+        // Put together what the device page shows, with the owner and the identity the Mac answers under.
+        DeviceDetailResponse deviceDetail = deviceMapper.toDetailResponse(device);
+        // Record whether the Mac is under management now.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeviceQueryServiceLogConstant.DEVICE_READ, deviceId,
+                deviceDetail.activeEnrollment() != null);
+        return deviceDetail;
     }
 }
