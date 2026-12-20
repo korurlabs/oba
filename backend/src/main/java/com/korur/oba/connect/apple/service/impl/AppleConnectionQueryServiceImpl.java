@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -15,8 +16,10 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.apple.constant.service.AppleConnectionQueryServiceLogConstant;
+import com.korur.oba.connect.apple.dto.AppleDeviceConnection;
 import com.korur.oba.connect.apple.dto.response.AppleConnectionResponse;
 import com.korur.oba.connect.apple.entity.AppleConnection;
+import com.korur.oba.connect.apple.enums.AppleConnectionStatus;
 import com.korur.oba.connect.apple.mapper.AppleConnectionMapper;
 import com.korur.oba.connect.apple.repository.AppleConnectionRepository;
 import com.korur.oba.connect.apple.service.AppleConnectionQueryService;
@@ -102,5 +105,36 @@ public class AppleConnectionQueryServiceImpl implements AppleConnectionQueryServ
             connections.add(connection.get());
         }
         return connections;
+    }
+
+    @Override
+    public Optional<AppleDeviceConnection> findDeviceConnection(UUID connectionId) {
+        // Record what was asked.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                AppleConnectionQueryServiceLogConstant.DEVICE_CONNECTION_FINDING, connectionId);
+        // The connection is found by id alone: the device is not authenticated yet.
+        Optional<AppleConnection> connection = appleConnectionRepository.findById(connectionId);
+        // Only the organization and whether a new Mac may enroll leave the row.
+        Optional<AppleDeviceConnection> deviceConnection = buildDeviceConnection(connection, Instant.now());
+        // Record whether it was found.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                AppleConnectionQueryServiceLogConstant.DEVICE_CONNECTION_FOUND, connectionId,
+                deviceConnection.isPresent());
+        return deviceConnection;
+    }
+
+    private static Optional<AppleDeviceConnection> buildDeviceConnection(Optional<AppleConnection> connection,
+            Instant now) {
+        if (connection.isEmpty()) {
+            return Optional.empty();
+        }
+        AppleConnection found = connection.get();
+        boolean abmTokenValid = found.getAbmServerTokenEncrypted() != null && found.getAbmTokenNotAfter() != null
+                && found.getAbmTokenNotAfter().isAfter(now);
+        boolean pushCertificateValid = found.getApnsKeyEncrypted() != null
+                && found.getApnsCertificateNotAfter() != null && found.getApnsCertificateNotAfter().isAfter(now);
+        boolean enrollmentOpen = found.getStatus() != AppleConnectionStatus.PENDING && abmTokenValid
+                && pushCertificateValid;
+        return Optional.of(new AppleDeviceConnection(found.getId(), found.getOrganizationId(), enrollmentOpen));
     }
 }

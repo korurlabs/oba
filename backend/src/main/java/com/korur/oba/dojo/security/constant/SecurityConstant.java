@@ -112,6 +112,33 @@ public class SecurityConstant {
     // make the server hold before the token is checked.
     public static final int LIVEKIT_WEBHOOK_MAX_BODY_BYTES = 64 * 1024;
 
+    // --- Ulak ACME chains ---
+    // A Mac obtains its identity certificate from the ACME server of its organization's Apple connection,
+    // named by the {connectionId} segment. Two chains with disjoint, exact path lists, so their order never
+    // decides which one runs: the directory and nonce reads prove nothing and read no body; every other
+    // ACME request is a JWS signed by the Mac's account key.
+    public static final String ULAK_ACME_DIRECTORY_PATH = "/ulak/acme/*/directory";
+    public static final String ULAK_ACME_NEW_NONCE_PATH = "/ulak/acme/*/new-nonce";
+    public static final String ULAK_ACME_NEW_ACCOUNT_PATH = "/ulak/acme/*/new-account";
+    public static final String[] ULAK_ACME_SIGNED_PATHS = {
+        ULAK_ACME_NEW_ACCOUNT_PATH,
+        "/ulak/acme/*/new-order",
+        "/ulak/acme/*/order/*",
+        "/ulak/acme/*/authz/*",
+        "/ulak/acme/*/chall/*",
+        "/ulak/acme/*/finalize/*",
+        "/ulak/acme/*/cert/*"
+    };
+    // Every ACME path, for the RequiredUserAccess check; each request still needs its own chain's authority
+    public static final String ULAK_ACME_PATH_PATTERN = "/ulak/acme/**";
+    // Granted to a directory or nonce request on a known connection, and required by that chain only
+    public static final String AUTHORITY_INTEGRATION_ULAK_ACME_DIRECTORY = "INTEGRATION_ULAK_ACME_DIRECTORY";
+    // Granted only to a request whose JWS verifies with its account key, and required by the signed chain
+    public static final String AUTHORITY_INTEGRATION_ULAK_ACME = "INTEGRATION_ULAK_ACME";
+    // An ACME request carries a JWK, an attestation or a CSR, all a few KiB; 64 KiB bounds what an
+    // unsigned caller can make the server hold before the signature is checked.
+    public static final int ULAK_ACME_MAX_BODY_BYTES = 64 * 1024;
+
     // Paths whose own security chain authenticates the caller with a credential that is neither a JWT
     // nor an API token, and checks what it may do. Only there does the RequiredUserAccess check let such
     // an authentication through; anywhere else it is refused.
@@ -119,7 +146,8 @@ public class SecurityConstant {
         ALERTMANAGER_WEBHOOK_PATH_PATTERN,
         GITHUB_WEBHOOK_PATH_PATTERN,
         EURO_OFFICE_PATH_PATTERN,
-        LIVEKIT_WEBHOOK_PATH_PATTERN
+        LIVEKIT_WEBHOOK_PATH_PATTERN,
+        ULAK_ACME_PATH_PATTERN
     };
 
     // --- API token chain ---
