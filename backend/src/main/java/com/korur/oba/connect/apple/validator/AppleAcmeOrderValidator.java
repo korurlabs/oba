@@ -230,6 +230,28 @@ public class AppleAcmeOrderValidator {
         throw new BadRequestException(ExceptionDomainAppleError.API_APPLE_ACME_ATTESTATION_REFUSED);
     }
 
+    /**
+     * Purpose:
+     * Ensures a certificate request carries the key the attestation proved to live in the Mac's Secure
+     * Enclave, so a certificate can only ever name a hardware-bound key.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param order     the READY order, holding the hash of the attested key
+     * @param keySha256 the SHA-256 of the request's DER SubjectPublicKeyInfo, in hex
+     * @throws BadRequestException API_APPLE_ACME_CSR_REFUSED when the keys differ
+     */
+    public void ensureCertificateRequestKeyAttested(AppleAcmeOrder order, String keySha256) {
+        if (keySha256.equals(order.getAttestedKeySha256())) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AppleAcmeOrderValidatorLogConstant.CSR_KEY_NOT_ATTESTED,
+                order.getId());
+        throw new BadRequestException(ExceptionDomainAppleError.API_APPLE_ACME_CSR_REFUSED);
+    }
+
     private static boolean isClientIdentifier(AppleAcmeIdentifier identifier) {
         return identifier != null
                 && AppleAcmeConstant.IDENTIFIER_PERMANENT.equals(identifier.type())

@@ -222,4 +222,28 @@ class AppleAcmeOrderValidatorUnitTest {
                     .hasFieldOrPropertyWithValue("errorCode", "APL_API_012");
         }
     }
+
+    @Nested
+    @DisplayName("ensureCertificateRequestKeyAttested")
+    class EnsureCertificateRequestKeyAttested {
+
+        private final AppleAcmeOrder order = AppleAcmeOrder.builder().id(UUID.randomUUID())
+                .attestedKeySha256("attested-key-hash").build();
+
+        @Test
+        @DisplayName("The attested key's hash passes")
+        void attestedKey_passes() {
+            // Act & Assert
+            validator.ensureCertificateRequestKeyAttested(order, "attested-key-hash");
+        }
+
+        @Test
+        @DisplayName("Another key's hash is refused as a bad certificate request")
+        void otherKey_refused() {
+            // Act & Assert
+            assertThatThrownBy(() -> validator.ensureCertificateRequestKeyAttested(order, "other-key-hash"))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", "APL_API_014");
+        }
+    }
 }

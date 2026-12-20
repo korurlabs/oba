@@ -16,6 +16,8 @@ public final class AppleAcmeOrderValidatorLogConstant {
     public static final String POST_AS_GET_PAYLOAD_REFUSED =
             "Refused a POST-as-GET of ACME {} for account {}: the payload is not empty";
     public static final String ORDER_EXPIRED = "Refused ACME order {}: expired";
+    public static final String CSR_KEY_NOT_ATTESTED =
+            "Certificate request of ACME order {} refused: not for the attested key";
     public static final String ATTESTATION_MISMATCH =
             "Refused the attestation of ACME order {}: fresh={}, serialMatches={}, udidPresent={}";
 }

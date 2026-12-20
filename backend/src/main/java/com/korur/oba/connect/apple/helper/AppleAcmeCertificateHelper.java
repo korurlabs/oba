@@ -61,6 +61,7 @@ import com.korur.oba.connect.apple.entity.AppleConnection;
 import com.korur.oba.connect.apple.enums.AppleConnectionKeyRole;
 import com.korur.oba.connect.apple.enums.AppleCredentialSource;
 import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
+import com.korur.oba.connect.apple.validator.AppleAcmeOrderValidator;
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -96,6 +97,7 @@ public class AppleAcmeCertificateHelper {
 
     private final AppleCredentialHelper appleCredentialHelper;
     private final AESEncryptionService aesEncryptionService;
+    private final AppleAcmeOrderValidator appleAcmeOrderValidator;
     private final LoggingService loggingService;
 
     /**
@@ -115,16 +117,15 @@ public class AppleAcmeCertificateHelper {
     public PKCS10CertificationRequest readCertificateRequest(AppleAcmeOrder order, String csr) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleAcmeCertificateHelperLogConstant.CSR_READING,
                 order.getId());
+        // Read the request and check that its own key signed it.
         PKCS10CertificationRequest request = parseSignedRequest(order.getId(), csr);
-        // The key must be the one the attestation proved; its hash is taken the same way, over the DER
-        // SubjectPublicKeyInfo.
+        // Hash its key as the attested key was hashed, over the DER SubjectPublicKeyInfo.
         String keySha256 = hashPublicKey(order.getId(), request);
-        if (keySha256.equals(order.getAttestedKeySha256())) {
-            return request;
-        }
-        loggingService.info(LOG_PREFIX, LogLayer.HELPER, AppleAcmeCertificateHelperLogConstant.CSR_KEY_NOT_ATTESTED,
+        // The key must be the one the attestation proved.
+        appleAcmeOrderValidator.ensureCertificateRequestKeyAttested(order, keySha256);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleAcmeCertificateHelperLogConstant.CSR_READ,
                 order.getId());
-        throw new BadRequestException(ExceptionDomainAppleError.API_APPLE_ACME_CSR_REFUSED);
+        return request;
     }
 
     /**
@@ -147,47 +148,23 @@ public class AppleAcmeCertificateHelper {
                                                        PKCS10CertificationRequest request, Instant now) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleAcmeCertificateHelperLogConstant.CERTIFICATE_ISSUING,
                 order.getId());
+        // Read the device CA; its key is decrypted only for this one signature.
         X509Certificate caCertificate = appleCredentialHelper.readCertificate(AppleCredentialSource.STORED,
                 AppleAcmeConstant.DEVICE_CA_CERTIFICATE_LABEL, connection.getDeviceCaCertificate());
         PrivateKey caKey = appleCredentialHelper.readPrivateKey(AppleCredentialSource.STORED,
                 AppleAcmeConstant.DEVICE_CA_KEY_LABEL, aesEncryptionService.decrypt(connection.getDeviceCaKeyEncrypted()));
         // X.509 times have whole seconds; the stored expiry must equal the certificate's.
         Instant notBefore = now.truncatedTo(ChronoUnit.SECONDS);
+        // The validity never outlasts the device CA.
         Instant notAfter = selectNotAfter(notBefore, caCertificate);
-        try {
-            PublicKey deviceKey = new JcaPKCS10CertificationRequest(request).setProvider(BOUNCY_CASTLE).getPublicKey();
-            X500Name subject = new X500NameBuilder(BCStyle.INSTANCE)
-                    .addRDN(BCStyle.SERIALNUMBER, order.getSerialNumber())
-                    .build();
-            BigInteger serialNumber = new BigInteger(AppleConnectionKeyConstant.SERIAL_NUMBER_BITS, SECURE_RANDOM)
-                    .add(BigInteger.ONE);
-            X509v3CertificateBuilder builder = new JcaX509v3CertificateBuilder(caCertificate, serialNumber,
-                    Date.from(notBefore), Date.from(notAfter), subject, deviceKey);
-            JcaX509ExtensionUtils extensionUtils = new JcaX509ExtensionUtils();
-            builder.addExtension(Extension.basicConstraints, true, new BasicConstraints(false));
-            builder.addExtension(Extension.keyUsage, true, new KeyUsage(KeyUsage.digitalSignature));
-            builder.addExtension(Extension.subjectAlternativeName, false, buildAlternativeNames(order));
-            builder.addExtension(Extension.authorityKeyIdentifier, false,
-                    extensionUtils.createAuthorityKeyIdentifier(caCertificate));
-            builder.addExtension(Extension.subjectKeyIdentifier, false,
-                    extensionUtils.createSubjectKeyIdentifier(deviceKey));
-            ContentSigner signer = new JcaContentSignerBuilder(AppleConnectionKeyRole.DEVICE_CA.getSignatureAlgorithm())
-                    .setProvider(BOUNCY_CASTLE)
-                    .setSecureRandom(SECURE_RANDOM)
-                    .build(caKey);
-            X509CertificateHolder holder = builder.build(signer);
-            X509Certificate certificate = new JcaX509CertificateConverter().setProvider(BOUNCY_CASTLE)
-                    .getCertificate(holder);
-            String chainPem = writePem(certificate) + writePem(caCertificate);
-            loggingService.info(LOG_PREFIX, LogLayer.HELPER, AppleAcmeCertificateHelperLogConstant.CERTIFICATE_ISSUED,
-                    order.getId(), notAfter);
-            return new AppleAcmeIssuedCertificate(chainPem, DigestUtils.sha256Hex(holder.getEncoded()), notAfter);
-        } catch (GeneralSecurityException | OperatorCreationException | IOException exception) {
-            // The exception names an algorithm or encoding fault and never a key, so it is logged in full.
-            loggingService.error(LOG_PREFIX, LogLayer.HELPER,
-                    AppleAcmeCertificateHelperLogConstant.CERTIFICATE_ISSUANCE_FAILED, exception, order.getId());
-            throw new InternalServerErrorException(ExceptionDomainAppleError.INT_APPLE_ACME_ISSUANCE_FAILED);
-        }
+        // The SAN names the attested serial and UDID as permanent identifiers.
+        GeneralNames alternativeNames = buildAlternativeNames(order);
+        // Sign the certificate and write the chain the Mac installs: its certificate, then the device CA.
+        AppleAcmeIssuedCertificate issued = signCertificate(order, request, caCertificate, caKey,
+                alternativeNames, notBefore, notAfter);
+        loggingService.info(LOG_PREFIX, LogLayer.HELPER, AppleAcmeCertificateHelperLogConstant.CERTIFICATE_ISSUED,
+                order.getId(), notAfter);
+        return issued;
     }
 
     private PKCS10CertificationRequest parseSignedRequest(UUID orderId, String csr) {
@@ -236,26 +213,72 @@ public class AppleAcmeCertificateHelper {
         return notAfter;
     }
 
+    // Each name is an OtherName ::= SEQUENCE { type-id, [0] EXPLICIT PermanentIdentifier ::= SEQUENCE {
+    // identifierValue } }: the attested serial first, then the attested UDID.
     private static GeneralNames buildAlternativeNames(AppleAcmeOrder order) {
-        return new GeneralNames(new GeneralName[] {
-                buildPermanentIdentifier(order.getSerialNumber()),
-                buildPermanentIdentifier(order.getAttestedUdid())});
-    }
-
-    // OtherName ::= SEQUENCE { type-id, [0] EXPLICIT PermanentIdentifier ::= SEQUENCE { identifierValue } }.
-    private static GeneralName buildPermanentIdentifier(String value) {
-        DERSequence permanentIdentifier = new DERSequence(new DERUTF8String(value));
-        DERSequence otherName = new DERSequence(new ASN1Encodable[] {
-                new ASN1ObjectIdentifier(AppleAcmeConstant.OID_PERMANENT_IDENTIFIER),
-                new DERTaggedObject(true, 0, permanentIdentifier)});
-        return new GeneralName(GeneralName.otherName, otherName);
-    }
-
-    private static String writePem(X509Certificate certificate) throws IOException {
-        StringWriter pem = new StringWriter();
-        try (JcaPEMWriter writer = new JcaPEMWriter(pem)) {
-            writer.writeObject(certificate);
+        String[] values = {order.getSerialNumber(), order.getAttestedUdid()};
+        GeneralName[] names = new GeneralName[values.length];
+        for (int index = 0; index < values.length; index++) {
+            DERSequence permanentIdentifier = new DERSequence(new DERUTF8String(values[index]));
+            DERSequence otherName = new DERSequence(new ASN1Encodable[] {
+                    new ASN1ObjectIdentifier(AppleAcmeConstant.OID_PERMANENT_IDENTIFIER),
+                    new DERTaggedObject(true, 0, permanentIdentifier)});
+            names[index] = new GeneralName(GeneralName.otherName, otherName);
         }
-        return pem.toString();
+        return new GeneralNames(names);
+    }
+
+    private AppleAcmeIssuedCertificate signCertificate(AppleAcmeOrder order, PKCS10CertificationRequest request,
+                                                       X509Certificate caCertificate, PrivateKey caKey,
+                                                       GeneralNames alternativeNames, Instant notBefore,
+                                                       Instant notAfter) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleAcmeCertificateHelperLogConstant.CERTIFICATE_SIGNING,
+                order.getId());
+        try {
+            // The subject names the attested serial; the key is the attested key the request carries.
+            PublicKey deviceKey = new JcaPKCS10CertificationRequest(request).setProvider(BOUNCY_CASTLE).getPublicKey();
+            X500Name subject = new X500NameBuilder(BCStyle.INSTANCE)
+                    .addRDN(BCStyle.SERIALNUMBER, order.getSerialNumber())
+                    .build();
+            BigInteger serialNumber = new BigInteger(AppleConnectionKeyConstant.SERIAL_NUMBER_BITS, SECURE_RANDOM)
+                    .add(BigInteger.ONE);
+            X509v3CertificateBuilder builder = new JcaX509v3CertificateBuilder(caCertificate, serialNumber,
+                    Date.from(notBefore), Date.from(notAfter), subject, deviceKey);
+
+            // No CA and signing only, both critical; the key identifiers link it to the device CA.
+            JcaX509ExtensionUtils extensionUtils = new JcaX509ExtensionUtils();
+            builder.addExtension(Extension.basicConstraints, true, new BasicConstraints(false));
+            builder.addExtension(Extension.keyUsage, true, new KeyUsage(KeyUsage.digitalSignature));
+            builder.addExtension(Extension.subjectAlternativeName, false, alternativeNames);
+            builder.addExtension(Extension.authorityKeyIdentifier, false,
+                    extensionUtils.createAuthorityKeyIdentifier(caCertificate));
+            builder.addExtension(Extension.subjectKeyIdentifier, false,
+                    extensionUtils.createSubjectKeyIdentifier(deviceKey));
+
+            // Sign with the device CA key.
+            ContentSigner signer = new JcaContentSignerBuilder(AppleConnectionKeyRole.DEVICE_CA.getSignatureAlgorithm())
+                    .setProvider(BOUNCY_CASTLE)
+                    .setSecureRandom(SECURE_RANDOM)
+                    .build(caKey);
+            X509CertificateHolder holder = builder.build(signer);
+            X509Certificate certificate = new JcaX509CertificateConverter().setProvider(BOUNCY_CASTLE)
+                    .getCertificate(holder);
+
+            // Write the chain as PEM, the Mac's certificate first, and fingerprint the certificate.
+            StringWriter chainPem = new StringWriter();
+            try (JcaPEMWriter writer = new JcaPEMWriter(chainPem)) {
+                writer.writeObject(certificate);
+                writer.writeObject(caCertificate);
+            }
+            loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                    AppleAcmeCertificateHelperLogConstant.CERTIFICATE_SIGNED, order.getId());
+            return new AppleAcmeIssuedCertificate(chainPem.toString(), DigestUtils.sha256Hex(holder.getEncoded()),
+                    notAfter);
+        } catch (GeneralSecurityException | OperatorCreationException | IOException exception) {
+            // The exception names an algorithm or encoding fault and never a key, so it is logged in full.
+            loggingService.error(LOG_PREFIX, LogLayer.HELPER,
+                    AppleAcmeCertificateHelperLogConstant.CERTIFICATE_ISSUANCE_FAILED, exception, order.getId());
+            throw new InternalServerErrorException(ExceptionDomainAppleError.INT_APPLE_ACME_ISSUANCE_FAILED);
+        }
     }
 }

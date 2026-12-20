@@ -52,6 +52,8 @@ import com.korur.oba.connect.apple.enums.AppleAcmeOrderStatus;
 import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.apple.fixture.AppleCredentialTestData;
 import com.korur.oba.connect.apple.fixture.AppleCredentialTestData.Credential;
+import com.korur.oba.connect.apple.repository.AppleAcmeOrderRepository;
+import com.korur.oba.connect.apple.validator.AppleAcmeOrderValidator;
 import com.korur.oba.connect.apple.validator.AppleCredentialValidator;
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -71,6 +73,9 @@ class AppleAcmeCertificateHelperUnitTest {
     @Mock
     private AESEncryptionService aesEncryptionService;
 
+    @Mock
+    private AppleAcmeOrderRepository appleAcmeOrderRepository;
+
     private AppleAcmeCertificateHelper helper;
     private KeyPair deviceKey;
 
@@ -79,7 +84,8 @@ class AppleAcmeCertificateHelperUnitTest {
         LoggingService loggingService = new LoggingService();
         helper = new AppleAcmeCertificateHelper(
                 new AppleCredentialHelper(new AppleCredentialValidator(loggingService), loggingService),
-                aesEncryptionService, loggingService);
+                aesEncryptionService, new AppleAcmeOrderValidator(appleAcmeOrderRepository, loggingService),
+                loggingService);
         deviceKey = aDeviceKey();
     }
 
