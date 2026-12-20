@@ -15,4 +15,5 @@ public final class AppleConnectionControllerResponseConstant {
     public static final String RESPONSE_CONNECTION_CREATED = "Apple connection created successfully";
     public static final String RESPONSE_CONNECTION_DELETED = "Apple connection deleted successfully";
     public static final String RESPONSE_APNS_CERTIFICATE_UPLOADED = "Push certificate uploaded successfully";
+    public static final String RESPONSE_ABM_TOKEN_UPLOADED = "Apple Business server token uploaded successfully";
 }

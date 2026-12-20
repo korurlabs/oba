@@ -295,6 +295,44 @@ class AppleConnectionValidatorUnitTest {
     }
 
     @Nested
+    @DisplayName("ensureServerTokenUploadable")
+    class EnsureServerTokenUploadable {
+
+        private MockMultipartFile aFileOf(int bytes) {
+            return new MockMultipartFile("file", "smime.p7m", "application/pkcs7-mime", new byte[bytes]);
+        }
+
+        @Test
+        @DisplayName("A missing file part is a validation error")
+        void missingFile_isValidationError() {
+            assertThatThrownBy(() -> validator.ensureServerTokenUploadable(null))
+                    .isInstanceOf(ValidationException.class);
+        }
+
+        @Test
+        @DisplayName("An empty file is a validation error")
+        void emptyFile_isValidationError() {
+            assertThatThrownBy(() -> validator.ensureServerTokenUploadable(aFileOf(0)))
+                    .isInstanceOf(ValidationException.class);
+        }
+
+        @Test
+        @DisplayName("A file of exactly 64 KiB passes")
+        void fileAtLimit_passes() {
+            assertThatCode(() -> validator.ensureServerTokenUploadable(aFileOf(64 * 1024)))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A file one byte above 64 KiB answers 413")
+        void fileAboveLimit_isTooLarge() {
+            assertThatThrownBy(() -> validator.ensureServerTokenUploadable(aFileOf(64 * 1024 + 1)))
+                    .isInstanceOf(ApplicationException.class)
+                    .hasFieldOrPropertyWithValue("statusCode", HttpStatus.PAYLOAD_TOO_LARGE);
+        }
+    }
+
+    @Nested
     @DisplayName("ensureApnsTopic")
     class EnsureApnsTopic {
 

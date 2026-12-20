@@ -22,6 +22,9 @@ public final class AppleConnectionValidatorLogConstant {
     public static final String CERTIFICATE_FILE_MISSING = "APNs certificate refused, the file part is missing or empty";
     public static final String CERTIFICATE_FILE_TOO_LARGE =
             "APNs certificate refused, the file is too large: sizeBytes={}, limitBytes={}";
+    public static final String SERVER_TOKEN_FILE_MISSING = "ABM server token refused, the file part is missing or empty";
+    public static final String SERVER_TOKEN_FILE_TOO_LARGE =
+            "ABM server token refused, the file is too large: sizeBytes={}, limitBytes={}";
     public static final String APNS_TOPIC_MISSING =
             "APNs certificate refused, its subject names no com.apple.mgmt. topic";
     public static final String APNS_TOPIC_CHANGED =

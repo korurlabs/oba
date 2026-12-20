@@ -9,9 +9,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
+import org.mockito.invocation.Invocation;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -22,6 +26,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -29,6 +34,8 @@ import static org.mockito.Mockito.when;
 
 // 2. Third-party
 import org.hibernate.exception.ConstraintViolationException;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 // 3. Java SDK
 import java.nio.charset.StandardCharsets;
@@ -42,6 +49,11 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.apple.abm.AbmTestData;
+import com.korur.oba.connect.apple.abm.client.AbmClient;
+import com.korur.oba.connect.apple.abm.dto.AbmServerToken;
+import com.korur.oba.connect.apple.abm.dto.AbmSession;
+import com.korur.oba.connect.apple.abm.helper.AbmServerTokenDecryptor;
 import com.korur.oba.connect.apple.dto.response.AppleConnectionResponse;
 import com.korur.oba.connect.apple.entity.AppleConnection;
 import com.korur.oba.connect.apple.enums.AppleConnectionStatus;
@@ -59,9 +71,12 @@ import com.korur.oba.connect.apple.validator.AppleCredentialValidator;
 import com.korur.oba.dojo.audit.dto.request.AuditLogRequest;
 import com.korur.oba.dojo.audit.mapper.AuditLogMapper;
 import com.korur.oba.dojo.audit.service.AuditService;
+import com.korur.oba.dojo.exception.enums.ExceptionApiError;
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.security.service.AESEncryptionService;
 import com.korur.oba.shrine.identity.entity.User;
@@ -122,6 +137,13 @@ class AppleConnectionServiceImplUnitTest {
     @Mock
     private AESEncryptionService aesEncryptionService;
 
+    @Mock
+    private AbmClient abmClient;
+
+    @Mock
+    private PlatformTransactionManager transactionManager;
+
+    private final ObjectMapper objectMapper = JsonMapper.builder().build();
     private AppleCredentialHelper appleCredentialHelper;
     private User actor;
     private AppleConnectionServiceImpl service;
@@ -130,12 +152,16 @@ class AppleConnectionServiceImplUnitTest {
     void setUp() {
         actor = User.builder().build();
         actor.setId(UUID.randomUUID());
-        appleCredentialHelper = new AppleCredentialHelper(new AppleCredentialValidator(loggingService),
-                loggingService);
+        AppleCredentialValidator appleCredentialValidator = new AppleCredentialValidator(loggingService);
+        appleCredentialHelper = new AppleCredentialHelper(appleCredentialValidator, loggingService);
+        // The real decryptor, so the upload is tested with tokens built the way Apple Business builds them.
+        AbmServerTokenDecryptor abmServerTokenDecryptor = new AbmServerTokenDecryptor(appleCredentialValidator,
+                objectMapper, loggingService);
         service = new AppleConnectionServiceImpl(appleConnectionRepository, new AppleConnectionMapper(),
                 appleConnectionValidator, appleConnectionKeyGenerator, apnsCsrSigner, appleCredentialHelper,
-                aesEncryptionService, CLOCK, organizationQueryService, auditService, auditLogMapper,
-                loggingService);
+                abmServerTokenDecryptor, abmClient, aesEncryptionService, objectMapper,
+                new TransactionTemplate(transactionManager), CLOCK, organizationQueryService, auditService,
+                auditLogMapper, loggingService);
     }
 
     // A stored connection of the organization, as create left it.
@@ -631,6 +657,295 @@ class AppleConnectionServiceImplUnitTest {
                     aCertificateFile("plain-text-that-must-never-be-printed")))
                     .isInstanceOf(ConflictException.class);
             verifyNoInteractions(aesEncryptionService, appleConnectionRepository, auditService);
+        }
+    }
+
+    // ── ABM server token ────────────────────────────────────────────────────
+
+    // The connection's ABM pair, generated once: the key is stored encrypted, the certificate as PEM.
+    private static final Credential ABM = AppleCredentialTestData.rsa("Ulak Apple Business Token",
+            NOW.plus(1825, ChronoUnit.DAYS));
+    private static final Credential OTHER_ABM = AppleCredentialTestData.rsa("Other Apple Business Token",
+            NOW.plus(1825, ChronoUnit.DAYS));
+    private static final String OLD_TOKEN_ENCRYPTED = "encrypted:old-token";
+
+    // A stored connection holding its ABM pair, the mocked encryption opening its key.
+    private AppleConnection aConnectionWithAbmPair() {
+        AppleConnection connection = aStoredConnection();
+        connection.setAbmCertificate(ABM.certificatePem());
+        connection.setAbmKeyEncrypted(ENCRYPTED_PREFIX + ABM.pkcs8KeyPem());
+        lenient().when(aesEncryptionService.decrypt(ENCRYPTED_PREFIX + ABM.pkcs8KeyPem())).thenReturn(ABM.pkcs8KeyPem());
+        lenient().when(aesEncryptionService.encrypt(any(String.class)))
+                .thenAnswer(invocation -> ENCRYPTED_PREFIX + invocation.getArgument(0));
+        return connection;
+    }
+
+    // The .p7m Apple Business gives, encrypted to the certificate.
+    private static MockMultipartFile aServerTokenFile(Credential recipient, String json) {
+        byte[] file = AbmTestData.p7mFile(AbmTestData.envelope(AbmTestData.tokenPart(json), recipient.certificate()));
+        return new MockMultipartFile("file", "smime.p7m", "application/pkcs7-mime", file);
+    }
+
+    // Apple accepts the token: a session opens and the account answers.
+    private void appleAcceptsTheToken() {
+        AbmSession session = new AbmSession(AbmTestData.serverToken(), AbmTestData.SESSION_VALUE);
+        when(abmClient.openSession(AbmTestData.serverToken())).thenReturn(session);
+        when(abmClient.fetchAccount(session)).thenReturn(null);
+    }
+
+    @Nested
+    @DisplayName("uploadAbmToken")
+    class UploadAbmToken {
+
+        @Test
+        @DisplayName("A token Apple accepts is stored encrypted with its expiry, and one audit row is written")
+        void acceptedToken_isStoredEncryptedWithExpiry() {
+            // Arrange: the connection holds an older token; Apple accepts the new one.
+            AppleConnection unlocked = aConnectionWithAbmPair();
+            AppleConnection locked = aConnectionWithAbmPair();
+            locked.setAbmServerTokenEncrypted(OLD_TOKEN_ENCRYPTED);
+            when(appleConnectionValidator.ensureConnectionExists(organizationId, connectionId)).thenReturn(unlocked);
+            when(appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId))
+                    .thenReturn(locked);
+            when(appleConnectionRepository.save(locked)).thenReturn(locked);
+            appleAcceptsTheToken();
+            AuditLogRequest auditRequest = anAuditRequest();
+            when(auditLogMapper.toRequest(eq(organizationId), eq(actor.getId()), eq("APPLE_ABM_TOKEN_UPLOADED"),
+                    eq("AppleConnection"), eq(connectionId), anyMap(), anyMap())).thenReturn(auditRequest);
+
+            // Act: the admin uploads the .p7m.
+            AppleConnectionResponse response = service.uploadAbmToken(actor, organizationId, connectionId,
+                    aServerTokenFile(ABM, AbmTestData.TOKEN_JSON));
+
+            // Assert: the locked row holds the decrypted token, encrypted, which reads back to the same token.
+            assertThat(locked.getAbmServerTokenEncrypted()).startsWith(ENCRYPTED_PREFIX);
+            String storedJson = locked.getAbmServerTokenEncrypted().substring(ENCRYPTED_PREFIX.length());
+            assertThat(objectMapper.readValue(storedJson, AbmServerToken.class)).isEqualTo(AbmTestData.serverToken());
+            // Assert: the expiry is stored for the expiry warnings and answered.
+            assertThat(locked.getAbmTokenNotAfter()).isEqualTo(AbmTestData.ACCESS_TOKEN_EXPIRY);
+            assertThat(response.abmTokenNotAfter()).isEqualTo(AbmTestData.ACCESS_TOKEN_EXPIRY);
+            // Assert: one audit row in the store's transaction.
+            verify(auditService).logInCurrentTransaction(auditRequest);
+            verify(auditService, never()).log(any());
+        }
+
+        @Test
+        @DisplayName("Apple is asked before the row is locked, and the row is stored only after the lock")
+        void appleCall_happensBeforeTheLock() {
+            // Arrange: Apple accepts the token.
+            AppleConnection connection = aConnectionWithAbmPair();
+            when(appleConnectionValidator.ensureConnectionExists(organizationId, connectionId)).thenReturn(connection);
+            when(appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId))
+                    .thenReturn(connection);
+            when(appleConnectionRepository.save(connection)).thenReturn(connection);
+            appleAcceptsTheToken();
+
+            // Act: the admin uploads the .p7m.
+            service.uploadAbmToken(actor, organizationId, connectionId, aServerTokenFile(ABM, AbmTestData.TOKEN_JSON));
+
+            // Assert: size check, unlocked read, Apple, then lock and save, in that order.
+            InOrder order = inOrder(appleConnectionValidator, abmClient, appleConnectionRepository);
+            order.verify(appleConnectionValidator).ensureServerTokenUploadable(any());
+            order.verify(appleConnectionValidator).ensureConnectionExists(organizationId, connectionId);
+            order.verify(abmClient).openSession(AbmTestData.serverToken());
+            order.verify(abmClient).fetchAccount(any(AbmSession.class));
+            order.verify(appleConnectionValidator).ensureConnectionExistsForUpdate(organizationId, connectionId);
+            order.verify(appleConnectionRepository).save(connection);
+        }
+
+        @Test
+        @DisplayName("With an unexpired push certificate the connection becomes CONNECTED and its error clears")
+        void pushCertificatePresent_marksConnected() {
+            // Arrange: a FAILING connection whose push certificate is valid.
+            AppleConnection connection = aConnectionWithAbmPair();
+            connection.setStatus(AppleConnectionStatus.FAILING);
+            connection.setLastError("APL_UPS_002");
+            connection.setApnsCertificateNotAfter(NOW.plus(200, ChronoUnit.DAYS));
+            when(appleConnectionValidator.ensureConnectionExists(organizationId, connectionId)).thenReturn(connection);
+            when(appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId))
+                    .thenReturn(connection);
+            when(appleConnectionRepository.save(connection)).thenReturn(connection);
+            appleAcceptsTheToken();
+
+            // Act: the admin uploads the .p7m.
+            AppleConnectionResponse response = service.uploadAbmToken(actor, organizationId, connectionId,
+                    aServerTokenFile(ABM, AbmTestData.TOKEN_JSON));
+
+            // Assert: CONNECTED, no error.
+            assertThat(response.status()).isEqualTo(AppleConnectionStatus.CONNECTED);
+            assertThat(connection.getLastError()).isNull();
+        }
+
+        @Test
+        @DisplayName("Without a push certificate the connection stays PENDING")
+        void noPushCertificate_staysPending() {
+            // Arrange: a new connection, no push certificate yet.
+            AppleConnection connection = aConnectionWithAbmPair();
+            when(appleConnectionValidator.ensureConnectionExists(organizationId, connectionId)).thenReturn(connection);
+            when(appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId))
+                    .thenReturn(connection);
+            when(appleConnectionRepository.save(connection)).thenReturn(connection);
+            appleAcceptsTheToken();
+
+            // Act: the admin uploads the .p7m.
+            AppleConnectionResponse response = service.uploadAbmToken(actor, organizationId, connectionId,
+                    aServerTokenFile(ABM, AbmTestData.TOKEN_JSON));
+
+            // Assert: still PENDING, the token stored.
+            assertThat(response.status()).isEqualTo(AppleConnectionStatus.PENDING);
+            assertThat(connection.getAbmServerTokenEncrypted()).isNotNull();
+        }
+
+        @Test
+        @DisplayName("A token encrypted to another MDM server's key answers APL_API_005 and replaces nothing")
+        void tokenOfAnotherKey_isRefusedAndReplacesNothing() {
+            // Arrange: the file was made for another connection's certificate.
+            AppleConnection connection = aConnectionWithAbmPair();
+            connection.setAbmServerTokenEncrypted(OLD_TOKEN_ENCRYPTED);
+            when(appleConnectionValidator.ensureConnectionExists(organizationId, connectionId)).thenReturn(connection);
+
+            // Act and Assert: refused as unreadable.
+            assertThatThrownBy(() -> service.uploadAbmToken(actor, organizationId, connectionId,
+                    aServerTokenFile(OTHER_ABM, AbmTestData.TOKEN_JSON)))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainAppleError.API_APPLE_ABM_SERVER_TOKEN_UNREADABLE.getCode());
+            // Assert: Apple was not asked, nothing locked, stored or audited.
+            assertThat(connection.getAbmServerTokenEncrypted()).isEqualTo(OLD_TOKEN_ENCRYPTED);
+            verifyNoInteractions(abmClient, appleConnectionRepository, auditService, transactionManager);
+            verify(appleConnectionValidator, never()).ensureConnectionExistsForUpdate(organizationId, connectionId);
+        }
+
+        @Test
+        @DisplayName("A token without its consumer secret answers APL_API_005 and replaces nothing")
+        void tokenLackingField_isRefusedAndReplacesNothing() {
+            // Arrange: the JSON lacks consumer_secret.
+            AppleConnection connection = aConnectionWithAbmPair();
+            when(appleConnectionValidator.ensureConnectionExists(organizationId, connectionId)).thenReturn(connection);
+            String json = AbmTestData.TOKEN_JSON.replace("\"consumer_secret\"", "\"other\"");
+
+            // Act and Assert: refused as unreadable.
+            assertThatThrownBy(() -> service.uploadAbmToken(actor, organizationId, connectionId,
+                    aServerTokenFile(ABM, json)))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainAppleError.API_APPLE_ABM_SERVER_TOKEN_UNREADABLE.getCode());
+            // Assert: nothing stored or audited.
+            verifyNoInteractions(abmClient, appleConnectionRepository, auditService, transactionManager);
+        }
+
+        @Test
+        @DisplayName("A token Apple refuses answers APL_UPS_002 and replaces nothing")
+        void appleRefusesToken_isRefusedAndReplacesNothing() {
+            // Arrange: Apple refuses the session with the token.
+            AppleConnection connection = aConnectionWithAbmPair();
+            connection.setAbmServerTokenEncrypted(OLD_TOKEN_ENCRYPTED);
+            when(appleConnectionValidator.ensureConnectionExists(organizationId, connectionId)).thenReturn(connection);
+            when(abmClient.openSession(AbmTestData.serverToken()))
+                    .thenThrow(new BadGatewayException(ExceptionDomainAppleError.UPS_APPLE_REFUSED));
+
+            // Act and Assert: Apple's refusal answers as it came from the client.
+            assertThatThrownBy(() -> service.uploadAbmToken(actor, organizationId, connectionId,
+                    aServerTokenFile(ABM, AbmTestData.TOKEN_JSON)))
+                    .isInstanceOf(BadGatewayException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", ExceptionDomainAppleError.UPS_APPLE_REFUSED.getCode());
+            // Assert: the old token stays, nothing locked, stored or audited.
+            assertThat(connection.getAbmServerTokenEncrypted()).isEqualTo(OLD_TOKEN_ENCRYPTED);
+            verifyNoInteractions(appleConnectionRepository, auditService, transactionManager);
+            verify(appleConnectionValidator, never()).ensureConnectionExistsForUpdate(organizationId, connectionId);
+        }
+
+        @Test
+        @DisplayName("An account call Apple refuses answers through the client and replaces nothing")
+        void appleRefusesAccount_isRefusedAndReplacesNothing() {
+            // Arrange: the session opens, the account call is refused.
+            AppleConnection connection = aConnectionWithAbmPair();
+            when(appleConnectionValidator.ensureConnectionExists(organizationId, connectionId)).thenReturn(connection);
+            AbmSession session = new AbmSession(AbmTestData.serverToken(), AbmTestData.SESSION_VALUE);
+            when(abmClient.openSession(AbmTestData.serverToken())).thenReturn(session);
+            when(abmClient.fetchAccount(session))
+                    .thenThrow(new BadGatewayException(ExceptionDomainAppleError.UPS_APPLE_UNREACHABLE));
+
+            // Act and Assert: the client's error answers.
+            assertThatThrownBy(() -> service.uploadAbmToken(actor, organizationId, connectionId,
+                    aServerTokenFile(ABM, AbmTestData.TOKEN_JSON)))
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainAppleError.UPS_APPLE_UNREACHABLE.getCode());
+            // Assert: nothing stored or audited.
+            verifyNoInteractions(appleConnectionRepository, auditService, transactionManager);
+        }
+
+        @Test
+        @DisplayName("A connection of another organization answers 404 before the file is read")
+        void otherOrganization_isNotFound() {
+            // Arrange: the organization has no such connection.
+            when(appleConnectionValidator.ensureConnectionExists(organizationId, connectionId))
+                    .thenThrow(new NotFoundException(ExceptionDomainAppleError.NOT_APPLE_CONNECTION_FOUND));
+
+            // Act and Assert: APL_NOT_001.
+            assertThatThrownBy(() -> service.uploadAbmToken(actor, organizationId, connectionId,
+                    aServerTokenFile(ABM, AbmTestData.TOKEN_JSON)))
+                    .isInstanceOf(NotFoundException.class);
+            // Assert: no key opened, Apple not asked, nothing stored.
+            verifyNoInteractions(aesEncryptionService, abmClient, appleConnectionRepository, auditService);
+        }
+
+        @Test
+        @DisplayName("A connection deleted while Apple answered answers 404 and stores nothing")
+        void connectionDeletedMeanwhile_isNotFound() {
+            // Arrange: the unlocked read finds the connection, the locked read no longer does.
+            AppleConnection connection = aConnectionWithAbmPair();
+            when(appleConnectionValidator.ensureConnectionExists(organizationId, connectionId)).thenReturn(connection);
+            appleAcceptsTheToken();
+            when(appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId))
+                    .thenThrow(new NotFoundException(ExceptionDomainAppleError.NOT_APPLE_CONNECTION_FOUND));
+
+            // Act and Assert: APL_NOT_001.
+            assertThatThrownBy(() -> service.uploadAbmToken(actor, organizationId, connectionId,
+                    aServerTokenFile(ABM, AbmTestData.TOKEN_JSON)))
+                    .isInstanceOf(NotFoundException.class);
+            // Assert: nothing stored or audited.
+            verifyNoInteractions(appleConnectionRepository, auditService);
+        }
+
+        @Test
+        @DisplayName("A file above the limit is refused before the connection is read")
+        void fileTooLarge_isRefusedFirst() {
+            // Arrange: the size check refuses the file.
+            MockMultipartFile file = aServerTokenFile(ABM, AbmTestData.TOKEN_JSON);
+            doThrow(new ApplicationException(HttpStatus.PAYLOAD_TOO_LARGE, ExceptionApiError.FILE_TOO_LARGE,
+                    Map.of("limitBytes", 65536L))).when(appleConnectionValidator).ensureServerTokenUploadable(file);
+
+            // Act and Assert: the check's 413 answers.
+            assertThatThrownBy(() -> service.uploadAbmToken(actor, organizationId, connectionId, file))
+                    .isInstanceOf(ApplicationException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", ExceptionApiError.FILE_TOO_LARGE.getCode());
+            // Assert: no connection read, no key opened.
+            verify(appleConnectionValidator, never()).ensureConnectionExists(organizationId, connectionId);
+            verifyNoInteractions(aesEncryptionService, abmClient);
+        }
+
+        @Test
+        @DisplayName("No log line names a value of the token")
+        void upload_logsNoTokenValue() {
+            // Arrange: Apple accepts the token.
+            AppleConnection connection = aConnectionWithAbmPair();
+            when(appleConnectionValidator.ensureConnectionExists(organizationId, connectionId)).thenReturn(connection);
+            when(appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId))
+                    .thenReturn(connection);
+            when(appleConnectionRepository.save(connection)).thenReturn(connection);
+            appleAcceptsTheToken();
+
+            // Act: the admin uploads the .p7m.
+            service.uploadAbmToken(actor, organizationId, connectionId, aServerTokenFile(ABM, AbmTestData.TOKEN_JSON));
+
+            // Assert: no argument of any log call holds a value of the token.
+            for (Invocation invocation : mockingDetails(loggingService).getInvocations()) {
+                for (Object argument : invocation.getArguments()) {
+                    assertThat(String.valueOf(argument)).doesNotContain(AbmTestData.CONSUMER_KEY,
+                            AbmTestData.CONSUMER_SECRET, AbmTestData.ACCESS_TOKEN, AbmTestData.ACCESS_SECRET);
+                }
+            }
         }
     }
 }

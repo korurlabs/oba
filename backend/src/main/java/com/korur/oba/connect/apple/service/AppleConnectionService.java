@@ -14,8 +14,9 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Writes to an organization's Apple connection: the admin's create, delete, push certificate request and
- * push certificate upload, each in one transaction with its audit row.
+ * Writes to an organization's Apple connection: the admin's create, delete, push certificate request, push
+ * certificate upload and Apple Business server token upload, each written in one transaction with its
+ * audit row.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -96,4 +97,30 @@ public interface AppleConnectionService {
      */
     AppleConnectionResponse uploadApnsCertificate(User actor, UUID organizationId, UUID connectionId,
                                                   MultipartFile file);
+
+    /**
+     * Purpose:
+     * Stores the Apple Business server token an admin downloaded for the connection, once Apple accepted it.
+     *
+     * Bigger picture:
+     * The .p7m must decrypt with the connection's own ABM key and hold every OAuth field, and Apple must
+     * answer one account call with it; otherwise nothing changes and the stored token keeps working. The
+     * token is stored decrypted and encrypted again with the application key, with its expiry for the
+     * expiry warnings. The connection becomes CONNECTED when it also holds an unexpired push certificate.
+     * Apple is called before the row is locked, so no lock waits on Apple.
+     *
+     * @param actor          the admin uploading it, the audit actor
+     * @param organizationId organization of the request
+     * @param connectionId   ID of the connection
+     * @param file           the .p7m file as uploaded
+     * @return the connection after the upload
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_APPLE_CONNECTION_FOUND
+     *         when the organization has no such connection
+     * @throws com.korur.oba.dojo.exception.internal.business.BadRequestException
+     *         API_APPLE_ABM_SERVER_TOKEN_UNREADABLE when the file does not decrypt with the connection's key
+     *         or the token lacks a field
+     * @throws com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException APL_UPS when Apple
+     *         refuses the token or cannot be reached
+     */
+    AppleConnectionResponse uploadAbmToken(User actor, UUID organizationId, UUID connectionId, MultipartFile file);
 }

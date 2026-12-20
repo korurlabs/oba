@@ -35,4 +35,8 @@ public final class AppleConnectionControllerLogConstant {
             "Received request to upload the APNs certificate of Apple connection {}";
     public static final String APNS_CERTIFICATE_COMPLETED =
             "Upload of the APNs certificate of Apple connection {} completed";
+
+    public static final String ABM_TOKEN_REQUEST =
+            "Received request to upload the ABM server token of Apple connection {}";
+    public static final String ABM_TOKEN_COMPLETED = "Upload of the ABM server token of Apple connection {} completed";
 }

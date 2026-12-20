@@ -24,4 +24,9 @@ public final class AppleConnectionServiceLogConstant {
             "APNs certificate stored: connectionId={}, notAfter={}, status={}";
     public static final String APNS_CERTIFICATE_FILE_UNREADABLE =
             "APNs certificate upload could not be read from the request: connectionId={}";
+    public static final String ABM_TOKEN_UPLOADING = "Uploading an ABM server token: connectionId={}";
+    public static final String ABM_TOKEN_PROVEN = "ABM server token accepted by Apple, storing it: connectionId={}";
+    public static final String ABM_TOKEN_UPLOADED = "ABM server token stored: connectionId={}, notAfter={}, status={}";
+    public static final String ABM_TOKEN_FILE_UNREADABLE =
+            "ABM server token upload could not be read from the request: connectionId={}";
 }
