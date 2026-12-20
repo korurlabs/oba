@@ -791,7 +791,10 @@
       "packLabel": "Pack {name}",
       "olderRelease": "An older release; the newest is {newest}.",
       "olderReleaseLine": "Release {number}, an older release; the newest is {newest}.",
-      "showNewest": "Show the newest"
+      "showNewest": "Show the newest",
+      "openVersion": "Open version {number}",
+      "openCause": "Open the change behind it",
+      "versionDecided": "Proposed by <proposer></proposer>, approved <when></when>."
     },
     "tree": {
       "scope": "Scope",
@@ -1557,6 +1560,10 @@
       "unchecked": "Kaya checks only your own open change.",
       "clean": "Your change breaks no rule, so it may be submitted.",
       "violations": "{count, plural, one {Your change breaks a rule; a submit refuses it until it is fixed.} other {Your change breaks # rules; a submit refuses it until they are fixed.}}"
+    },
+    "lastChange": {
+      "withApprover": "Last changed in <version>version {number}</version>, proposed by <proposer></proposer> and approved by <approver></approver> <when></when>.",
+      "withoutApprover": "Last changed in <version>version {number}</version>, proposed by <proposer></proposer> and approved <when></when>."
     }
   },
   "versions": {

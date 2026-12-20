@@ -31,7 +31,11 @@ import {
 import { HistoryPanel } from "@/features/editor/components/history-panel";
 import { SharedPartGate } from "@/features/editor/components/shared-part-gate";
 import { StateBadge, StateNote } from "@/features/editor/components/state-badge";
-import { historyEntriesOf } from "@/features/editor/components/version-menu-data";
+import { LastChangeLine } from "@/features/editor/components/last-change-line";
+import {
+  historyEntriesOf,
+  lastApprovedChange,
+} from "@/features/editor/components/version-menu-data";
 import { ViewToggle } from "@/features/editor/components/view-toggle";
 import {
   EDITOR_PANELS,
@@ -533,6 +537,7 @@ export function FileDetail({
     ),
   };
   const breadcrumb = breadcrumbOf(file.path, mainPath);
+  const lastChange = lastApprovedChange(historyEntriesOf(historyPages));
   const state = documentState({
     at,
     version: shownVersion ? { number: shownVersion.number, status: shownVersion.status } : null,
@@ -598,6 +603,9 @@ export function FileDetail({
           ),
           editing,
         })}
+        {!editing && lastChange !== null && (
+          <LastChangeLine change={lastChange} memberNames={memberNames} />
+        )}
       </header>
       {submitted !== null && (
         <p className="text-sm">
