@@ -289,7 +289,7 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         // Keep the enrollment as it was, for the audit row of the promotion.
         Map<String, Object> oldValues = deviceEnrollmentMapper.toAuditValues(enrollment);
         // A renewal promoted without a TokenUpdate takes the push values of the enrollment it renews.
-        copyPushValuesOfRenewedEnrollment(enrollment, enrollmentToEnd);
+        copyValuesOfRenewedEnrollment(enrollment, enrollmentToEnd);
         // End the renewed enrollment first, because the database allows one ACTIVE enrollment per device.
         endEnrollmentBeforePromotion(enrollment, enrollmentToEnd, now);
         // The renewal takes over every open command, so a report on one of them is not lost.
@@ -302,8 +302,10 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         deviceCheckInValidator.ensureCommandAwaitingReport(reportedCommand, message, enrollment.getId());
         // Record the Mac's answer on the command.
         recordCommandStatus(reportedCommand, message, now);
+        // Which commands the Mac may be handed depends on what it reported.
+        List<DeviceCommandStatus> deliverableStatuses = selectDeliverableStatuses(message);
         // Hand out the oldest command the Mac may run next, now SENT, as the body the Mac receives.
-        Optional<byte[]> delivery = deliverCommand(enrollment, message, now);
+        Optional<byte[]> delivery = deliverCommand(enrollment, deliverableStatuses, now);
         device.setLastCheckInAt(now);
         // Record the outcome by ids and statuses only.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.CONNECT_HANDLED,
@@ -483,82 +485,71 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
                 "recordCommandStatus", message.commandUuid());
     }
 
-    /** The oldest command of the enrollment the Mac may run next; declined ones only on Idle. */
-    private Optional<DeviceCommand> selectNextCommand(DeviceEnrollment enrollment, DeviceConnectMessage message) {
+    /** The statuses of the commands the Mac may be handed now; declined ones only on Idle. */
+    private List<DeviceCommandStatus> selectDeliverableStatuses(DeviceConnectMessage message) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_STARTING,
-                "selectNextCommand", enrollment.getId());
+                "selectDeliverableStatuses", message.commandUuid());
         List<DeviceCommandStatus> deliverableStatuses = DELIVERABLE_AFTER_REPORT;
         // A declined command offered before the Mac's next Idle would only be declined again.
         if (message.status() == DeviceConnectStatus.IDLE) {
             deliverableStatuses = DELIVERABLE_ON_IDLE;
         }
-        Optional<DeviceCommand> nextCommand =
-                deviceCommandRepository.findFirstByEnrollmentIdAndOrganizationIdAndStatusInOrderByCreatedAtAscIdAsc(
-                        enrollment.getId(), enrollment.getOrganizationId(), deliverableStatuses);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
-                "selectNextCommand", enrollment.getId());
-        return nextCommand;
+                "selectDeliverableStatuses", message.commandUuid());
+        return deliverableStatuses;
     }
 
     /**
-     * Marks the next command SENT and returns the body the Mac receives; nothing when there is none. A
-     * command whose stored payload cannot be decrypted or read is ended and the next one taken, so one
-     * broken payload never blocks the commands behind it, a lock or an erase included.
+     * Marks the oldest deliverable command SENT and returns the body the Mac receives; nothing when there is
+     * none. A command whose stored payload cannot be decrypted or read is ended as COMMAND_FORMAT_ERROR
+     * without an ErrorChain, which tells it apart from one the Mac refused to read, and the next one is
+     * taken, so one broken payload never blocks the commands behind it, a lock or an erase included.
      */
-    private Optional<byte[]> deliverCommand(DeviceEnrollment enrollment, DeviceConnectMessage message,
+    private Optional<byte[]> deliverCommand(DeviceEnrollment enrollment, List<DeviceCommandStatus> deliverableStatuses,
             Instant now) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_STARTING,
                 "deliverCommand", enrollment.getId());
         Optional<byte[]> delivery = Optional.empty();
-        Optional<DeviceCommand> nextCommand = selectNextCommand(enrollment, message);
+        Optional<DeviceCommand> nextCommand =
+                deviceCommandRepository.findFirstByEnrollmentIdAndOrganizationIdAndStatusInOrderByCreatedAtAscIdAsc(
+                        enrollment.getId(), enrollment.getOrganizationId(), deliverableStatuses);
         // Each ended command leaves the deliverable statuses, so the loop ends when the queue runs out.
         while (delivery.isEmpty() && nextCommand.isPresent()) {
             DeviceCommand command = nextCommand.get();
-            delivery = writeCommandBody(command);
-            // The Mac's answer is accepted only for a command marked SENT to it.
+            String commandPlist = null;
+            try {
+                commandPlist = aesEncryptionService.decrypt(command.getPayloadPlistEncrypted());
+            } catch (RuntimeException e) {
+                // The command is ended below; the failure names the command only, never its payload.
+                loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
+                        DeviceCheckInServiceLogConstant.COMMAND_PAYLOAD_UNDECRYPTABLE, e, command.getCommandUuid());
+            }
+            // An empty or undecryptable payload holds no Command dictionary to write.
+            if (commandPlist != null && !commandPlist.isBlank()) {
+                delivery = appleMdmPlistHelper.writeCommand(new DeviceCommandDelivery(command.getCommandUuid(),
+                        command.getRequestType(), commandPlist));
+            }
             if (delivery.isPresent()) {
+                // The Mac's answer is accepted only for a command marked SENT to it.
                 command.setStatus(DeviceCommandStatus.SENT);
                 command.setSentAt(now);
                 loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.COMMAND_SENT,
                         command.getCommandUuid(), command.getRequestType());
             } else {
-                endUnreadableCommand(command, now);
-                nextCommand = selectNextCommand(enrollment, message);
+                command.setStatus(DeviceCommandStatus.COMMAND_FORMAT_ERROR);
+                command.setCompletedAt(now);
+                loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
+                        DeviceCheckInServiceLogConstant.COMMAND_PAYLOAD_UNREADABLE, command.getCommandUuid(),
+                        command.getRequestType(), command.getEnrollmentId());
+                // The query flushes the ended command first, so it no longer counts as deliverable.
+                nextCommand = deviceCommandRepository
+                        .findFirstByEnrollmentIdAndOrganizationIdAndStatusInOrderByCreatedAtAscIdAsc(
+                                enrollment.getId(), enrollment.getOrganizationId(), deliverableStatuses);
             }
         }
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
                 "deliverCommand", enrollment.getId());
         return delivery;
-    }
-
-    /** The command's body for the Mac, or nothing when its stored payload cannot be decrypted or read. */
-    private Optional<byte[]> writeCommandBody(DeviceCommand command) {
-        String commandPlist;
-        try {
-            commandPlist = aesEncryptionService.decrypt(command.getPayloadPlistEncrypted());
-        } catch (RuntimeException e) {
-            // The caller ends the command; the failure names the command only, never its payload.
-            loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
-                    DeviceCheckInServiceLogConstant.COMMAND_PAYLOAD_UNDECRYPTABLE, e, command.getCommandUuid());
-            return Optional.empty();
-        }
-        // An empty payload holds no Command dictionary.
-        if (commandPlist == null || commandPlist.isBlank()) {
-            return Optional.empty();
-        }
-        return appleMdmPlistHelper.writeCommand(new DeviceCommandDelivery(command.getCommandUuid(),
-                command.getRequestType(), commandPlist));
-    }
-
-    /**
-     * Ends a command Ulak cannot hand out as COMMAND_FORMAT_ERROR without an ErrorChain, which tells it
-     * apart from one the Mac refused to read.
-     */
-    private void endUnreadableCommand(DeviceCommand command, Instant now) {
-        command.setStatus(DeviceCommandStatus.COMMAND_FORMAT_ERROR);
-        command.setCompletedAt(now);
-        loggingService.error(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.COMMAND_PAYLOAD_UNREADABLE,
-                command.getCommandUuid(), command.getRequestType(), command.getEnrollmentId());
     }
 
     /** Sets every enrollment that never became ACTIVE INACTIVE as VOIDED. */
