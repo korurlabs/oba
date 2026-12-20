@@ -24,6 +24,7 @@ import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
+import com.korur.oba.shrine.device.enums.DeviceDeactivationReason;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
@@ -510,6 +511,8 @@ class DeviceCommandRepositoryIT extends ObaIntegrationTest {
             Device retiredDevice = saveDevice(organization);
             DeviceEnrollment ended = saveActiveEnrollment(organization, retiredDevice);
             ended.setStatus(DeviceEnrollmentStatus.INACTIVE);
+            ended.setDeactivatedAt(Instant.now());
+            ended.setDeactivationReason(DeviceDeactivationReason.REPLACED);
             deviceEnrollmentRepository.saveAndFlush(ended);
 
             // Act
