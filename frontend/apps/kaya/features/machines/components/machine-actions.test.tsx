@@ -313,13 +313,11 @@ describe("MachineActions confirmations from the row menu", () => {
 
 describe("MachinesTable", () => {
   /** The table keeps its columns in order and shows plan and usage as text, never raw values. */
-  test("shows version under the name, one account column and a compact usage cell", () => {
+  test("shows version under the name, one account column and a compact usage cell", async () => {
     viewer = { id: "user-ada", admin: false };
     const html = renderToStaticMarkup(intl(<MachinesTable machines={[machine()]} now={NOW} />));
-    const headers = [...html.matchAll(/<th [^>]*>(.*?)<\/th>/g)].map(([, inner]) =>
-      (inner ?? "").replace(/<[^>]*>/g, "")
-    );
-    expect(headers).toEqual([
+    const screen = await renderLive(intl(<MachinesTable machines={[machine()]} now={NOW} />));
+    expect(screen.byTag("th").map((header) => header.text)).toEqual([
       "Machine",
       "Owner",
       "Claude account",
