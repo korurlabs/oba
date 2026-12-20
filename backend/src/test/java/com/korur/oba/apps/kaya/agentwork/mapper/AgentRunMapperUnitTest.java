@@ -515,7 +515,7 @@ class AgentRunMapperUnitTest {
                     .thenReturn(Map.of(failedBuild.getAgentUserId(), "Builder"));
             when(agentRunSessionLinker.sessionsOf(organizationId, runs))
                     .thenReturn(Map.of(failedBuild.getId(), new AgentRunSession("kaya-session", true)));
-            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(List.of(decider.getId())))
+            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(organizationId, List.of(decider.getId())))
                     .thenReturn(List.of(decider));
             when(agentTicketReader.findAllByIds(organizationId, Set.of(heldForTicketId)))
                     .thenReturn(Map.of(heldForTicketId, heldForTicket));
@@ -687,11 +687,13 @@ class AgentRunMapperUnitTest {
             PlanFeedbackResponse approval = aDecisionBy(decider, PlanFeedbackDecision.APPROVE, null);
             AgentPlanVersionView plan = new AgentPlanVersionView(aPlanVersionRow(null), "# Plan", "b".repeat(64),
                     PlanReviewState.APPROVED, approval, List.of(approval));
-            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(List.of(decider.getId())))
-                    .thenReturn(List.of(decider));
+            // The ticket belongs to one organization, among whose people the decider is read.
+            AgentTicketView ticket = aTicketOf(aQueuedBuildRun());
+            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(ticket.organizationId(),
+                    List.of(decider.getId()))).thenReturn(List.of(decider));
 
             // Act: the ticket's agent work is mapped.
-            AgentWorkResponse work = agentRunMapper.toWorkResponse(aTicketOf(aQueuedBuildRun()), List.of(),
+            AgentWorkResponse work = agentRunMapper.toWorkResponse(ticket, List.of(),
                     List.of(plan), null, aReaderOfEverySession(), false, List.of());
 
             // Assert: no name is shown, but the decision time is.
@@ -710,11 +712,13 @@ class AgentRunMapperUnitTest {
             PlanFeedbackResponse approval = aDecisionBy(decider, PlanFeedbackDecision.APPROVE, null);
             AgentPlanVersionView plan = new AgentPlanVersionView(aPlanVersionRow(null), "# Plan", "b".repeat(64),
                     PlanReviewState.APPROVED, approval, List.of(approval));
-            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(List.of(decider.getId())))
-                    .thenReturn(List.of(decider));
+            // The ticket belongs to one organization, among whose people the decider is read.
+            AgentTicketView ticket = aTicketOf(aQueuedBuildRun());
+            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(ticket.organizationId(),
+                    List.of(decider.getId()))).thenReturn(List.of(decider));
 
             // Act: the ticket's agent work is mapped.
-            AgentWorkResponse work = agentRunMapper.toWorkResponse(aTicketOf(aQueuedBuildRun()), List.of(),
+            AgentWorkResponse work = agentRunMapper.toWorkResponse(ticket, List.of(),
                     List.of(plan), null, aReaderOfEverySession(), false, List.of());
 
             // Assert: the decider keeps their first and last name.
@@ -734,11 +738,13 @@ class AgentRunMapperUnitTest {
                     PlanReviewState.APPROVED, approval, List.of(approval));
             AgentPlanVersionView first = new AgentPlanVersionView(aPlanVersionRow(null), "# Plan v1", "a".repeat(64),
                     null, changes, List.of(changes));
-            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(List.of(decider.getId())))
-                    .thenReturn(List.of(decider));
+            // The ticket belongs to one organization, among whose people the decider is read.
+            AgentTicketView ticket = aTicketOf(aQueuedBuildRun());
+            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(ticket.organizationId(),
+                    List.of(decider.getId()))).thenReturn(List.of(decider));
 
             // Act: the ticket's agent work is mapped with both versions, newest first.
-            AgentWorkResponse work = agentRunMapper.toWorkResponse(aTicketOf(aQueuedBuildRun()), List.of(),
+            AgentWorkResponse work = agentRunMapper.toWorkResponse(ticket, List.of(),
                     List.of(second, first), null, aReaderOfEverySession(), false, List.of());
 
             // Assert: both versions name Ada, who was read in one lookup of one person.
@@ -747,7 +753,8 @@ class AgentRunMapperUnitTest {
             assertThat(work.plans().get(0).decidedByLastName()).isEqualTo("Lovelace");
             assertThat(work.plans().get(1).decidedByFirstName()).isEqualTo("Ada");
             assertThat(work.plans().get(1).decidedByLastName()).isEqualTo("Lovelace");
-            verify(userQueryService).getUserEntitiesByIdsIncludingDeleted(List.of(decider.getId()));
+            verify(userQueryService).getUserEntitiesByIdsIncludingDeleted(ticket.organizationId(),
+                    List.of(decider.getId()));
         }
 
         @Test

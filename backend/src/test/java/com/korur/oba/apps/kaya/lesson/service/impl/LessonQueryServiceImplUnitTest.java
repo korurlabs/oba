@@ -934,7 +934,8 @@ class LessonQueryServiceImplUnitTest {
                 Lesson lesson = lessonOf(ownedAgentId, "claude-16");
                 when(kayaUserQueryService.getDisplayNamesIncludingDeleted(eq(organizationId), any()))
                         .thenReturn(Map.of(ownedAgentId, "Scout"));
-                when(kayaUserQueryService.getKinds(Set.of(ownedAgentId))).thenReturn(Map.of(ownedAgentId, UserKind.AGENT));
+                when(kayaUserQueryService.getKinds(organizationId, Set.of(ownedAgentId)))
+                        .thenReturn(Map.of(ownedAgentId, UserKind.AGENT));
 
                 // Act
                 LessonListResponse row = listOf(lesson, null).getContent().get(0);

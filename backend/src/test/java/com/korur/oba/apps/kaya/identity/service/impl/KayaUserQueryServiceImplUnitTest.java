@@ -83,20 +83,23 @@ class KayaUserQueryServiceImplUnitTest {
         @Test
         @DisplayName("Each user is named a person or an agent, one that was deleted too, and an unknown id is left out")
         void personDeletedAgentAndUnknownId_returnsTheKindOfEachUser() {
-            // Arrange: a page names a person, an agent that was deleted since, and an id with no user.
+            // Arrange: a page of one organization names a person, an agent that was deleted since, and an id with
+            // no user.
+            UUID organizationId = UUID.randomUUID();
             User person = aUser(UserKind.HUMAN);
             User deletedAgent = aUser(UserKind.AGENT);
             deletedAgent.setDeleted(true);
             List<UUID> ids = List.of(person.getId(), deletedAgent.getId(), UUID.randomUUID());
-            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(ids)).thenReturn(List.of(person, deletedAgent));
+            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(organizationId, ids))
+                    .thenReturn(List.of(person, deletedAgent));
 
             // Act: the kinds of the page's users are read.
-            Map<UUID, UserKind> kinds = service.getKinds(ids);
+            Map<UUID, UserKind> kinds = service.getKinds(organizationId, ids);
 
-            // Assert: the person and the deleted agent have their kind, read through the lookup that includes
-            // deleted rows; the unknown id has no entry.
+            // Assert: the person and the deleted agent have their kind, read through the lookup of the organization
+            // that includes deleted rows; the unknown id has no entry.
             assertEquals(Map.of(person.getId(), UserKind.HUMAN, deletedAgent.getId(), UserKind.AGENT), kinds);
-            verify(userQueryService).getUserEntitiesByIdsIncludingDeleted(ids);
+            verify(userQueryService).getUserEntitiesByIdsIncludingDeleted(organizationId, ids);
             verifyNoMoreInteractions(userQueryService);
         }
 
@@ -107,7 +110,7 @@ class KayaUserQueryServiceImplUnitTest {
             List<UUID> ids = List.of();
 
             // Act: the kinds of nobody are read.
-            Map<UUID, UserKind> kinds = service.getKinds(ids);
+            Map<UUID, UserKind> kinds = service.getKinds(UUID.randomUUID(), ids);
 
             // Assert: no kinds, and no user was read.
             assertTrue(kinds.isEmpty());

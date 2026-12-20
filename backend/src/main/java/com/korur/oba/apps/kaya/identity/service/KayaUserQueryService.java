@@ -142,17 +142,21 @@ public interface KayaUserQueryService {
      * A list of another domain, such as the session wall, the plans, the lessons or the agent runs, marks the agents
      * among the users it names next to {@link #getDisplayNamesIncludingDeleted}, so a reader tells agents' work from
      * people's. Those rows are history: a person or an agent that was deleted still made them, so it keeps its kind
-     * there as it keeps its name. The users are read through
+     * there as it keeps its name. The lookup is limited to the members of the organization, removed members included,
+     * and to its agents, so an id of a user who never belonged to the organization has no entry and another
+     * organization's people are never described. The users are read through
      * {@link com.korur.oba.shrine.identity.service.UserQueryService#getUserEntitiesByIdsIncludingDeleted}.
      *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
      * @updated 2026-12-20
-     * @param userIds the users; may be empty
-     * @return the kind per user id, deleted users included; an id with no user has no entry
+     * @param organizationId the organization of the rows, whose members and agents are described
+     * @param userIds        the users; may be empty
+     * @return the kind per user id, deleted users included; an unknown id, or an id of a user outside the
+     *         organization, has no entry
      */
-    Map<UUID, UserKind> getKinds(Collection<UUID> userIds);
+    Map<UUID, UserKind> getKinds(UUID organizationId, Collection<UUID> userIds);
 
     /**
      * Purpose:

@@ -295,8 +295,8 @@ public class AgentRunMapper {
         // Each run with its agent's name; only a reader of its agent's sessions sees what its session left on it
         List<AgentRunResponse> runResponses = buildWorkRuns(runs, agentNames, sessions, reader);
 
-        // The people who decided the ticket's plan versions, read in one lookup
-        Map<UUID, User> decidersById = findDeciders(plans);
+        // The people who decided the ticket's plan versions, read in one lookup among the ticket's organization
+        Map<UUID, User> decidersById = findDeciders(ticket.organizationId(), plans);
 
         // The digest of the ticket's title and description now, which each plan compares with the text its run read
         String ticketTextDigestNow = AgentRunTicketText.sha256(ticket.title(), ticket.description());
@@ -766,7 +766,7 @@ public class AgentRunMapper {
         return responses;
     }
 
-    private Map<UUID, User> findDeciders(List<AgentPlanVersionView> plans) {
+    private Map<UUID, User> findDeciders(UUID organizationId, List<AgentPlanVersionView> plans) {
         List<UUID> peopleWhoDecided = new ArrayList<>();
         // An undecided version has no decider, and a person who decided several versions is read once
         for (AgentPlanVersionView plan : plans) {
@@ -780,8 +780,8 @@ public class AgentRunMapper {
             return decidersById;
         }
         // Every decider by id, so each version finds its own; a person who left is read too and keeps the name on
-        // the decision they gave
-        for (User decider : userQueryService.getUserEntitiesByIdsIncludingDeleted(peopleWhoDecided)) {
+        // the decision they gave, and only the members and agents of the ticket's organization are read
+        for (User decider : userQueryService.getUserEntitiesByIdsIncludingDeleted(organizationId, peopleWhoDecided)) {
             decidersById.put(decider.getId(), decider);
         }
         return decidersById;

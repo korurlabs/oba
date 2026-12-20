@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -103,7 +104,8 @@ class SessionMapperUnitTest {
                     .profile(UserProfile.builder().firstName("Ada").lastName("Lovelace").build()).build();
             userWhoLeft.setDeleted(true);
             UserQueryService userQueryService = mock(UserQueryService.class);
-            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(Set.of(session.getUserId())))
+            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(session.getOrganizationId(),
+                    Set.of(session.getUserId())))
                     .thenReturn(List.of(userWhoLeft));
             KayaUserQueryService userLookup = new KayaUserQueryServiceImpl(userQueryService,
                     mock(OrganizationMemberQueryService.class), mock(LoggingService.class));
@@ -188,7 +190,7 @@ class SessionMapperUnitTest {
             when(kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId,
                     Set.of(userId, third.getUserId())))
                     .thenReturn(Map.of(userId, "Ada Lovelace"));
-            when(kayaUserQueryService.getKinds(Set.of(userId, third.getUserId())))
+            when(kayaUserQueryService.getKinds(organizationId, Set.of(userId, third.getUserId())))
                     .thenReturn(Map.of(userId, UserKind.HUMAN));
 
             // Act
@@ -198,7 +200,7 @@ class SessionMapperUnitTest {
             // Assert: one lookup per kind for the whole page.
             verify(repositoryQueryService, times(1)).getEntitiesByIds(any(), any());
             verify(kayaUserQueryService, times(1)).getDisplayNamesIncludingDeleted(any(), any());
-            verify(kayaUserQueryService, times(1)).getKinds(any());
+            verify(kayaUserQueryService, times(1)).getKinds(eq(organizationId), any());
             verifyNoInteractions(releaseQueryService);
             // Assert: each value lands on its own tile, in the page's order.
             assertEquals(List.of("session-a", "session-b", "session-c"),
@@ -325,7 +327,7 @@ class SessionMapperUnitTest {
         Set<UUID> userIds = Set.of(session.getUserId(), session.getIdentityConflictUserId());
         when(kayaUserQueryService.getDisplayNamesIncludingDeleted(session.getOrganizationId(), userIds))
                 .thenReturn(Map.of(session.getUserId(), "Ada Lovelace", session.getIdentityConflictUserId(), "Bo Builder"));
-        when(kayaUserQueryService.getKinds(userIds))
+        when(kayaUserQueryService.getKinds(session.getOrganizationId(), userIds))
                 .thenReturn(Map.of(session.getUserId(), UserKind.HUMAN, session.getIdentityConflictUserId(), UserKind.AGENT));
     }
 

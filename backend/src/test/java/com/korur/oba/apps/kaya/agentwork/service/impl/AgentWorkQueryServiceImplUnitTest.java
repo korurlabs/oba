@@ -242,7 +242,8 @@ class AgentWorkQueryServiceImplUnitTest {
         when(agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId))
                 .thenReturn(List.of(secondPlanRun, firstPlanRun));
         when(agentPlanReader.listOfTicket(ticketId)).thenReturn(List.of(rejected, proposed));
-        when(userQueryService.getUserEntitiesByIdsIncludingDeleted(List.of(deciderId))).thenReturn(List.of(decider));
+        when(userQueryService.getUserEntitiesByIdsIncludingDeleted(organizationId, List.of(deciderId)))
+                .thenReturn(List.of(decider));
 
         AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
 

@@ -124,7 +124,7 @@ public class SessionMapper {
         // person who left keeps both, since the session they ran stays theirs
         Set<UUID> userIds = selectUserIds(sessions);
         Map<UUID, String> userNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, userIds);
-        Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(userIds);
+        Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(organizationId, userIds);
 
         // The links each tile shows, in the order the caller read them; a session without links shows none
         Map<UUID, List<SessionLinkResponse>> linksOnEachSession = buildLinksOnEachSession(sessions, links);
@@ -171,7 +171,7 @@ public class SessionMapper {
         Set<UUID> userIds = selectUserIds(List.of(session));
         Map<UUID, String> userNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(session.getOrganizationId(),
                 userIds);
-        Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(userIds);
+        Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(session.getOrganizationId(), userIds);
 
         // The number of the release the session shipped in; none while it is not released
         Integer releaseNumber = findReleaseNumber(session);

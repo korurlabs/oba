@@ -116,7 +116,7 @@ public class LessonMapper {
         // who left keeps both, since the lesson they wrote or decided stays theirs
         Set<UUID> userIds = selectUserIds(lessons);
         Map<UUID, String> userNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, userIds);
-        Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(userIds);
+        Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(organizationId, userIds);
 
         // One row per lesson, in the page's order
         return buildListRows(lessons, repositoryNames, userNames, userKinds, readerViews, recurrences);
@@ -158,7 +158,7 @@ public class LessonMapper {
         userIds.addAll(selectEvidenceUserIds(evidence));
         Map<UUID, String> userNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(lesson.getOrganizationId(),
                 userIds);
-        Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(userIds);
+        Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(lesson.getOrganizationId(), userIds);
         LessonReferenceResponse user = buildUserReference(lesson.getUserId(), userNames, userKinds);
         LessonReferenceResponse decidedBy = buildUserReference(lesson.getDecidedByUserId(), userNames, userKinds);
 
@@ -214,7 +214,7 @@ public class LessonMapper {
         // The authors with their display names and whether each is a person or an agent; an author who left stays an
         // option, by name, as long as a lesson of theirs is listed
         Map<UUID, String> userNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, userIds);
-        Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(userIds);
+        Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(organizationId, userIds);
 
         // A repository has no kind; only the authors are marked as a person or an agent
         return LessonFiltersResponse.builder()

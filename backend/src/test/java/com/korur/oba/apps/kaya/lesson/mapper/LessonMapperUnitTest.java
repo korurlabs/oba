@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -98,7 +99,8 @@ class LessonMapperUnitTest {
                     .profile(UserProfile.builder().firstName("Ada").lastName("Lovelace").build()).build();
             authorWhoLeft.setDeleted(true);
             UserQueryService userQueryService = mock(UserQueryService.class);
-            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(Set.of(lesson.getUserId())))
+            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(lesson.getOrganizationId(),
+                    Set.of(lesson.getUserId())))
                     .thenReturn(List.of(authorWhoLeft));
             KayaUserQueryService userLookup = new KayaUserQueryServiceImpl(userQueryService,
                     mock(OrganizationMemberQueryService.class), mock(LoggingService.class));
@@ -127,7 +129,7 @@ class LessonMapperUnitTest {
                     .thenReturn(List.of(aRepository(lesson.getRepositoryId(), "oba")));
             when(kayaUserQueryService.getDisplayNamesIncludingDeleted(lesson.getOrganizationId(), userIds))
                     .thenReturn(Map.of(lesson.getUserId(), "Ada", lesson.getDecidedByUserId(), "Bo"));
-            when(kayaUserQueryService.getKinds(userIds))
+            when(kayaUserQueryService.getKinds(lesson.getOrganizationId(), userIds))
                     .thenReturn(Map.of(lesson.getUserId(), UserKind.HUMAN, lesson.getDecidedByUserId(),
                             UserKind.AGENT));
             LessonReaderViewInternal readerView = new LessonReaderViewInternal("session-1", session, true, false);
@@ -181,7 +183,8 @@ class LessonMapperUnitTest {
                     .thenReturn(List.of(aRepository(repositoryId, "oba")));
             when(kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, Set.of(authorId)))
                     .thenReturn(Map.of(authorId, "Ada"));
-            when(kayaUserQueryService.getKinds(Set.of(authorId))).thenReturn(Map.of(authorId, UserKind.HUMAN));
+            when(kayaUserQueryService.getKinds(organizationId, Set.of(authorId)))
+                    .thenReturn(Map.of(authorId, UserKind.HUMAN));
             LessonReaderViewInternal hidden = new LessonReaderViewInternal(null, null, false, false);
 
             // Act
@@ -192,7 +195,7 @@ class LessonMapperUnitTest {
             // Assert: one lookup per kind for the whole page.
             verify(repositoryQueryService, times(1)).getEntitiesByIds(any(), any());
             verify(kayaUserQueryService, times(1)).getDisplayNamesIncludingDeleted(any(), any());
-            verify(kayaUserQueryService, times(1)).getKinds(any());
+            verify(kayaUserQueryService, times(1)).getKinds(eq(organizationId), any());
             // Assert: each value lands on its own row, in the page's order.
             assertEquals(List.of(first.getId(), second.getId(), third.getId()),
                     List.of(rows.get(0).id(), rows.get(1).id(), rows.get(2).id()));
@@ -225,8 +228,9 @@ class LessonMapperUnitTest {
             when(kayaUserQueryService.getDisplayNamesIncludingDeleted(lesson.getOrganizationId(), userIds))
                     .thenReturn(Map.of(lesson.getUserId(), "Ada", lesson.getDecidedByUserId(), "Bo",
                             evidence.getUserId(), "Scout"));
-            when(kayaUserQueryService.getKinds(userIds)).thenReturn(Map.of(lesson.getUserId(), UserKind.HUMAN,
-                    lesson.getDecidedByUserId(), UserKind.HUMAN, evidence.getUserId(), UserKind.AGENT));
+            when(kayaUserQueryService.getKinds(lesson.getOrganizationId(), userIds)).thenReturn(Map.of(
+                    lesson.getUserId(), UserKind.HUMAN, lesson.getDecidedByUserId(), UserKind.HUMAN,
+                    evidence.getUserId(), UserKind.AGENT));
 
             // Act
             LessonDetailResponse detail = lessonMapper.toDetailResponse(lesson, readerView,
@@ -273,7 +277,8 @@ class LessonMapperUnitTest {
             Lesson lesson = aLesson(UUID.randomUUID(), null, authorId);
             when(kayaUserQueryService.getDisplayNamesIncludingDeleted(lesson.getOrganizationId(), Set.of(authorId)))
                     .thenReturn(Map.of(authorId, "Ada"));
-            when(kayaUserQueryService.getKinds(Set.of(authorId))).thenReturn(Map.of(authorId, UserKind.HUMAN));
+            when(kayaUserQueryService.getKinds(lesson.getOrganizationId(), Set.of(authorId)))
+                    .thenReturn(Map.of(authorId, UserKind.HUMAN));
 
             // Act
             LessonDetailResponse detail = lessonMapper.toDetailResponse(lesson,
@@ -310,7 +315,7 @@ class LessonMapperUnitTest {
                     .thenReturn(List.of(aRepository(obaId, "oba")));
             when(kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, List.of(boId, adaId)))
                     .thenReturn(Map.of(boId, "Bo", adaId, "Ada"));
-            when(kayaUserQueryService.getKinds(List.of(boId, adaId)))
+            when(kayaUserQueryService.getKinds(organizationId, List.of(boId, adaId)))
                     .thenReturn(Map.of(boId, UserKind.HUMAN, adaId, UserKind.AGENT));
 
             // Act
@@ -338,7 +343,7 @@ class LessonMapperUnitTest {
             // Assert: one lookup per kind, and an option per repository and author.
             verify(repositoryQueryService, times(1)).getEntitiesByIds(any(), any());
             verify(kayaUserQueryService, times(1)).getDisplayNamesIncludingDeleted(any(), any());
-            verify(kayaUserQueryService, times(1)).getKinds(any());
+            verify(kayaUserQueryService, times(1)).getKinds(eq(organizationId), any());
             assertEquals(2, filters.repositories().size());
             assertEquals(2, filters.users().size());
         }
