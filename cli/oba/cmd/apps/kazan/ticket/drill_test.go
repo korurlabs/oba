@@ -52,13 +52,31 @@ func runbookLookup(t *testing.T, api *clitest.MockAPI) {
 	respondKey(t, api, runbooksURL, "KRBK-03", `{"data":[{"id":"`+idRunbook3+`","key":"KRBK-03","number":3,"title":"Backup restore","stepCount":2}]}`)
 }
 
-// drillCreate runs ticket create of a DRILL ticket with the given drill flags.
-func drillCreate(t *testing.T, drill ...string) (string, error) {
+// drillObject is the JSON object of a DRILL create whose drill is drill, a JSON value.
+func drillObject(drill string) string {
+	return `{"title":"Restore drill","type":"DRILL","priority":"MEDIUM","status":"TODO","missionRank":"S","drill":` + drill + `}`
+}
+
+// drillCreate runs ticket create of a DRILL ticket with drill and the given flags.
+func drillCreate(t *testing.T, drill string, flags ...string) (string, error) {
 	t.Helper()
-	args := []string{"kazan", "ticket", "create", "--title", "Restore drill", "--type", "DRILL", "--priority", "MEDIUM",
-		"--status", "TODO", "--mission-rank", "S"}
-	out, _, err := runCLI(t, "", append(args, drill...)...)
+	out, _, err := createTicket(t, drillObject(drill), flags...)
 	return out, err
+}
+
+// chaosKeys are the keys of chaosBody in the API's request order.
+var chaosKeys = []string{"hypothesis", "scope", "allowedFaults", "abortConditions", "rollback"}
+
+// chaosDrill is a chaos experiment with every field of chaosBody but omit, and extra, which starts
+// with a comma, appended.
+func chaosDrill(omit, extra string) string {
+	parts := []string{`"type":"CHAOS_EXPERIMENT"`}
+	for _, key := range chaosKeys {
+		if key != omit {
+			parts = append(parts, `"`+key+`":"`+chaosBody[key].(string)+`"`)
+		}
+	}
+	return "{" + strings.Join(parts, ",") + extra + "}"
 }
 
 // respondCreated answers the create of a ticket on OPS with OPS-43.
@@ -82,8 +100,7 @@ func TestCreateProcedureTestResolvesTheRunbookAndSendsTheDrill(t *testing.T) {
 	runbookLookup(t, api)
 	respondKey(t, api, controlsURL, "KCTL-52", `{"data":[{"id":"`+idControl52+`","key":"KCTL-52","number":52,"name":"Backups restored"}]}`)
 	respondCreated(api)
-	out, err := drillCreate(t, "--drill-type", "procedure_test", "--runbook", "krbk-03", "--interval-months", "6",
-		"--control", "KCTL-52")
+	out, err := drillCreate(t, `{"type":"PROCEDURE_TEST","intervalMonths":6}`, "--runbook", "krbk-03", "--control", "KCTL-52")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,14 +119,29 @@ func TestCreateProcedureTestResolvesTheRunbookAndSendsTheDrill(t *testing.T) {
 	}
 }
 
+func TestCreateProcedureTestSendsTheRunbookIDOfTheObject(t *testing.T) {
+	api := newTicketAPI(t)
+	respondCreated(api)
+	if _, err := drillCreate(t, `{"type":"PROCEDURE_TEST","runbookId":"`+idRunbook4+`"}`); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"type": "PROCEDURE_TEST", "runbookId": idRunbook4}
+	if got := bodyOf(t, api, "POST /kazan/boards/"+idOps+"/tickets")["drill"]; !reflect.DeepEqual(got, want) {
+		t.Errorf("drill = %v\nwant    %v", got, want)
+	}
+	if calls := api.Calls(); len(calls) != 2 || calls[0] != "GET /kazan/boards/"+idOps+"/backlog" {
+		t.Errorf("calls = %v, want the backlog read and the create", calls)
+	}
+}
+
 func TestCreateChaosExperimentSendsTheFiveFieldsAndNoRunbook(t *testing.T) {
 	api := newTicketAPI(t)
 	respondCreated(api)
-	if _, err := drillCreate(t, append([]string{"--drill-type", "CHAOS_EXPERIMENT"}, chaosArgs...)...); err != nil {
+	if _, err := drillCreate(t, chaosDrill("", "")); err != nil {
 		t.Fatal(err)
 	}
 	got := bodyOf(t, api, "POST /kazan/boards/"+idOps+"/tickets")
-	want := map[string]any{"type": "CHAOS_EXPERIMENT", "intervalMonths": nil}
+	want := map[string]any{"type": "CHAOS_EXPERIMENT"}
 	for k, v := range chaosBody {
 		want[k] = v
 	}
@@ -124,56 +156,63 @@ func TestCreateChaosExperimentSendsTheFiveFieldsAndNoRunbook(t *testing.T) {
 }
 
 func TestCreateDrillRefusalsMakeNoCall(t *testing.T) {
-	chaosWithout := func(flag string) []string {
-		args := []string{"--drill-type", "CHAOS_EXPERIMENT"}
-		for i := 0; i < len(chaosArgs); i += 2 {
-			if chaosArgs[i] != flag {
-				args = append(args, chaosArgs[i], chaosArgs[i+1])
-			}
-		}
-		return args
+	type refusal struct {
+		name, drill string
+		flags       []string
+		want        string
 	}
-	tests := []struct {
-		name string
-		args []string
-		want string
-	}{
-		{"drill without type", []string{"--runbook", "KRBK-03"},
-			"a DRILL ticket needs --drill-type: PROCEDURE_TEST, RESPONSE_EXERCISE or CHAOS_EXPERIMENT"},
-		{"procedure test without runbook", []string{"--drill-type", "PROCEDURE_TEST"}, "a PROCEDURE_TEST drill needs --runbook"},
-		{"runbook on a chaos experiment", append([]string{"--drill-type", "CHAOS_EXPERIMENT", "--runbook", "KRBK-03"}, chaosArgs...),
-			"--runbook applies only to a PROCEDURE_TEST drill"},
-		{"chaos without hypothesis", chaosWithout("--hypothesis"), "a CHAOS_EXPERIMENT drill needs --hypothesis (a blank"},
-		{"chaos without scope", chaosWithout("--chaos-scope"), "a CHAOS_EXPERIMENT drill needs --chaos-scope (a blank"},
-		{"chaos without allowed faults", chaosWithout("--allowed-faults"), "needs --allowed-faults (a blank"},
-		{"chaos without abort conditions", chaosWithout("--abort-conditions"), "needs --abort-conditions (a blank"},
-		{"chaos without rollback", chaosWithout("--rollback"), "needs --rollback (a blank"},
-		{"chaos with no field", []string{"--drill-type", "CHAOS_EXPERIMENT"},
-			"needs --hypothesis, --chaos-scope, --allowed-faults, --abort-conditions and --rollback"},
-		{"chaos with a blank field", append(chaosWithout("--rollback"), "--rollback", "  "), "needs --rollback (a blank"},
-		{"chaos flags on a procedure test", []string{"--drill-type", "PROCEDURE_TEST", "--runbook", "KRBK-03",
-			"--hypothesis", "x", "--rollback", "y"}, "--hypothesis and --rollback apply only to a CHAOS_EXPERIMENT drill"},
-		{"old drill type", []string{"--drill-type", "BACKUP_RESTORE", "--runbook", "KRBK-03"}, "invalid --drill-type value"},
-		{"playbook on a procedure test", []string{"--drill-type", "PROCEDURE_TEST", "--runbook", "KRBK-03", "--playbook", "KPBK-01"},
-			"--playbook does not apply to a PROCEDURE_TEST drill"},
-		{"response exercise without playbook", []string{"--drill-type", "RESPONSE_EXERCISE"},
-			"a RESPONSE_EXERCISE drill needs --playbook"},
-		{"runbook on a response exercise", []string{"--drill-type", "response_exercise", "--playbook", "KPBK-01", "--runbook", "KRBK-03"},
-			"--runbook applies only to a PROCEDURE_TEST drill"},
-		{"chaos flag on a response exercise", []string{"--drill-type", "RESPONSE_EXERCISE", "--playbook", "KPBK-01", "--rollback", "r"},
-			"--rollback applies only to a CHAOS_EXPERIMENT drill"},
-		{"bare playbook number", []string{"--drill-type", "RESPONSE_EXERCISE", "--playbook", "1"}, "KPBK-01"},
-		{"old risk flag", []string{"--drill-type", "PROCEDURE_TEST", "--runbook", "KRBK-03", "--risk", "KRSK-07"}, "unknown flag: --risk"},
-		{"old drill control flag", []string{"--drill-type", "PROCEDURE_TEST", "--runbook", "KRBK-03", "--drill-control", "KCTL-52"},
-			"unknown flag: --drill-control"},
-		{"interval too long", []string{"--drill-type", "PROCEDURE_TEST", "--runbook", "KRBK-03", "--interval-months", "37"},
-			"--interval-months must be 1 to 36"},
-		{"bare runbook number", []string{"--drill-type", "PROCEDURE_TEST", "--runbook", "3"}, "KRBK-03"},
+	tests := []refusal{
+		{"drill without type", `{"intervalMonths":6}`, []string{"--runbook", "KRBK-03"},
+			`a DRILL ticket needs "drill" with its "type": PROCEDURE_TEST, RESPONSE_EXERCISE or CHAOS_EXPERIMENT`},
+		{"drill ticket without drill", `null`, nil, `a DRILL ticket needs "drill" with its "type"`},
+		{"procedure test without runbook", `{"type":"PROCEDURE_TEST"}`, nil,
+			"a PROCEDURE_TEST drill needs drill.runbookId or --runbook"},
+		{"runbook flag on a chaos experiment", chaosDrill("", ""), []string{"--runbook", "KRBK-03"},
+			"drill.runbookId and --runbook apply only to a PROCEDURE_TEST drill"},
+		{"runbook key on a chaos experiment", chaosDrill("", `,"runbookId":"`+idRunbook3+`"`), nil,
+			"drill.runbookId and --runbook apply only to a PROCEDURE_TEST drill"},
+		{"chaos with no field", `{"type":"CHAOS_EXPERIMENT"}`, nil,
+			"needs drill.hypothesis, drill.scope, drill.allowedFaults, drill.abortConditions and drill.rollback (a blank"},
+		{"chaos with a blank field", chaosDrill("rollback", `,"rollback":"  "`), nil, "needs drill.rollback (a blank"},
+		{"chaos fields on a procedure test", `{"type":"PROCEDURE_TEST","hypothesis":"x","rollback":"y"}`,
+			[]string{"--runbook", "KRBK-03"}, "drill.hypothesis and drill.rollback apply only to a CHAOS_EXPERIMENT drill"},
+		{"old drill type", `{"type":"BACKUP_RESTORE"}`, nil, `invalid "drill.type" value "BACKUP_RESTORE"`},
+		{"drill type not in the API's spelling", `{"type":"procedure_test"}`, []string{"--runbook", "KRBK-03"},
+			`invalid "drill.type" value "procedure_test": allowed values are PROCEDURE_TEST, RESPONSE_EXERCISE, CHAOS_EXPERIMENT`},
+		{"playbook on a procedure test", `{"type":"PROCEDURE_TEST"}`, []string{"--runbook", "KRBK-03", "--playbook", "KPBK-01"},
+			"drill.playbookId and --playbook do not apply to a PROCEDURE_TEST drill"},
+		{"response exercise without playbook", `{"type":"RESPONSE_EXERCISE"}`, nil,
+			"a RESPONSE_EXERCISE drill needs drill.playbookId or --playbook"},
+		{"runbook on a response exercise", `{"type":"RESPONSE_EXERCISE","playbookId":"` + idPlaybook1 + `"}`,
+			[]string{"--runbook", "KRBK-03"}, "drill.runbookId and --runbook apply only to a PROCEDURE_TEST drill"},
+		{"chaos key on a response exercise", `{"type":"RESPONSE_EXERCISE","rollback":"r"}`, []string{"--playbook", "KPBK-01"},
+			"drill.rollback applies only to a CHAOS_EXPERIMENT drill"},
+		{"bare playbook number", `{"type":"RESPONSE_EXERCISE"}`, []string{"--playbook", "1"}, "KPBK-01"},
+		{"bare runbook number", `{"type":"PROCEDURE_TEST"}`, []string{"--runbook", "3"}, "KRBK-03"},
+		{"interval too long", `{"type":"PROCEDURE_TEST","intervalMonths":37}`, []string{"--runbook", "KRBK-03"},
+			"drill.intervalMonths must be 1 to 36, or null for a one-off drill, got 37"},
+		{"interval zero", `{"type":"PROCEDURE_TEST","intervalMonths":0}`, []string{"--runbook", "KRBK-03"},
+			"drill.intervalMonths must be 1 to 36, or null for a one-off drill, got 0"},
+		{"interval as text", `{"type":"PROCEDURE_TEST","intervalMonths":"6"}`, []string{"--runbook", "KRBK-03"},
+			`"drill.intervalMonths" holds a JSON string; give a int`},
+		{"unknown drill key", `{"type":"PROCEDURE_TEST","hypotesis":"x"}`, []string{"--runbook", "KRBK-03"},
+			`drill: unknown field "hypotesis". Did you mean "hypothesis"?`},
+		{"empty runbook flag", `{"type":"PROCEDURE_TEST"}`, []string{"--runbook", ""},
+			`--runbook is empty; give a value, or clear the runbook with "drill.runbookId": null`},
+	}
+	for _, key := range chaosKeys {
+		tests = append(tests, refusal{"chaos without " + key, chaosDrill(key, ""), nil,
+			"a CHAOS_EXPERIMENT drill needs drill." + key + " (a blank"})
+	}
+	for _, flag := range []string{"--drill-type", "--interval-months", "--hypothesis", "--chaos-scope", "--allowed-faults",
+		"--abort-conditions", "--rollback", "--risk", "--drill-control"} {
+		tests = append(tests, refusal{"removed flag " + flag, `{"type":"PROCEDURE_TEST"}`, []string{flag, "x"},
+			"unknown flag: " + flag})
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			api := newTicketAPI(t)
-			_, err := drillCreate(t, tt.args...)
+			_, err := drillCreate(t, tt.drill, tt.flags...)
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("err = %v, want %q", err, tt.want)
 			}
@@ -184,22 +223,31 @@ func TestCreateDrillRefusalsMakeNoCall(t *testing.T) {
 	}
 }
 
-func TestCreateDrillFlagsOnAnotherTypeMakeNoCall(t *testing.T) {
-	api := newTicketAPI(t)
-	_, _, err := runCLI(t, "", "kazan", "ticket", "create", "--title", "x", "--type", "BUG", "--priority", "LOW",
-		"--status", "TODO", "--mission-rank", "S", "--hypothesis", "x")
-	if err == nil || !strings.Contains(err.Error(), "apply only to --type DRILL") {
-		t.Fatalf("err = %v", err)
-	}
-	if calls := api.Calls(); len(calls) != 0 {
-		t.Errorf("calls = %v", calls)
+func TestCreateDrillOnAnotherTypeMakesNoCall(t *testing.T) {
+	for name, run := range map[string]struct {
+		object string
+		flags  []string
+	}{
+		"drill key": {newTicket("x", `,"drill":{"type":"PROCEDURE_TEST","runbookId":"`+idRunbook3+`"}`), nil},
+		"runbook":   {newTicket("x", ""), []string{"--runbook", "KRBK-03"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			api := newTicketAPI(t)
+			_, _, err := createTicket(t, run.object, run.flags...)
+			if err == nil || err.Error() != `"drill" and --runbook apply only to "type": "DRILL"` {
+				t.Fatalf("err = %v", err)
+			}
+			if calls := api.Calls(); len(calls) != 0 {
+				t.Errorf("calls = %v", calls)
+			}
+		})
 	}
 }
 
 func TestCreateDrillUnknownRunbookExits2(t *testing.T) {
 	api := newTicketAPI(t)
 	respondKey(t, api, runbooksURL, "KRBK-09", `{"data":[]}`)
-	_, err := drillCreate(t, "--drill-type", "PROCEDURE_TEST", "--runbook", "KRBK-09")
+	_, err := drillCreate(t, `{"type":"PROCEDURE_TEST"}`, "--runbook", "KRBK-09")
 	if err == nil || client.ExitCode(err) != 2 || !strings.Contains(err.Error(), "runbook KRBK-09 not found in this organization") {
 		t.Fatalf("err = %v, exit = %d", err, client.ExitCode(err))
 	}
@@ -305,7 +353,7 @@ func TestUpdateDrillRefusalsSendNoUpdate(t *testing.T) {
 		want   string
 	}{
 		{"move to procedure test without runbook", chaosDetail(), []string{"--drill-type", "PROCEDURE_TEST"},
-			"a PROCEDURE_TEST drill needs --runbook, the runbook whose steps it tests: ticket OPS-42 has none"},
+			"a PROCEDURE_TEST drill needs drill.runbookId or --runbook, the runbook whose steps it tests: ticket OPS-42 has none"},
 		{"move to chaos without fields", procedureDetail(), []string{"--drill-type", "CHAOS_EXPERIMENT"},
 			"needs --hypothesis, --chaos-scope, --allowed-faults, --abort-conditions and --rollback"},
 		{"move to chaos missing one field", procedureDetail(),
@@ -314,7 +362,7 @@ func TestUpdateDrillRefusalsSendNoUpdate(t *testing.T) {
 		{"experiment field on a stored procedure test", procedureDetail(), []string{"--hypothesis", "h"},
 			"--hypothesis applies only to a CHAOS_EXPERIMENT drill"},
 		{"runbook on a stored chaos experiment", chaosDetail(), []string{"--runbook", idRunbook4},
-			"--runbook applies only to a PROCEDURE_TEST drill"},
+			"drill.runbookId and --runbook apply only to a PROCEDURE_TEST drill"},
 		{"no drill yet", `{"data":` + ticketJSON(idT42, "OPS-42", "Login crash", idOps, "OPS") + `}`,
 			[]string{"--interval-months", "6"}, "ticket OPS-42 has no drill yet: give --drill-type and the flags of that type"},
 	}
@@ -342,7 +390,7 @@ func TestUpdateDrillRefusalsBeforeAnyCall(t *testing.T) {
 		{"chaos flag with procedure test", []string{"--drill-type", "PROCEDURE_TEST", "--chaos-scope", "s"},
 			"--chaos-scope applies only to a CHAOS_EXPERIMENT drill"},
 		{"runbook with chaos", []string{"--drill-type", "CHAOS_EXPERIMENT", "--runbook", "KRBK-03"},
-			"--runbook applies only to a PROCEDURE_TEST drill"},
+			"drill.runbookId and --runbook apply only to a PROCEDURE_TEST drill"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

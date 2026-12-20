@@ -172,38 +172,6 @@ type TicketDrillRequest struct {
 	Rollback        *string `json:"rollback,omitempty"`
 }
 
-// TicketCreateRequest is the body of POST /kazan/boards/{boardId}/tickets. MissionRank is
-// always sent: the API refuses a ticket without its size estimate. DueDate is an RFC 3339
-// instant.
-type TicketCreateRequest struct {
-	Title          string   `json:"title"`
-	Type           string   `json:"type"`
-	Priority       string   `json:"priority"`
-	Status         string   `json:"status"`
-	Description    *string  `json:"description,omitempty"`
-	SprintID       *string  `json:"sprintId,omitempty"`
-	BacklogID      *string  `json:"backlogId,omitempty"`
-	ProjectID      *string  `json:"projectId,omitempty"`
-	MilestoneID    *string  `json:"milestoneId,omitempty"`
-	ControlID      *string  `json:"controlId,omitempty"`
-	AssigneeIDs    []string `json:"assigneeIds,omitempty"`
-	ReviewerIDs    []string `json:"reviewerIds,omitempty"`
-	LabelIDs       []string `json:"labelIds,omitempty"`
-	ParentTicketID *string  `json:"parentTicketId,omitempty"`
-	Weight         *int     `json:"weight,omitempty"`
-	MissionRank    string   `json:"missionRank"`
-	// PlaybookID is sent with type INCIDENT only; a drill names its playbook in Drill.
-	PlaybookID     *string `json:"playbookId,omitempty"`
-	RCA            *string `json:"rca,omitempty"`
-	LessonsLearned *string `json:"lessonsLearned,omitempty"`
-	DueDate        *string `json:"dueDate,omitempty"`
-	// Drill is sent with type DRILL only; the API refuses it on any other type.
-	Drill *TicketDrillRequest `json:"drill,omitempty"`
-	// VulnerabilityID is the vulnerability the ticket fixes; the API refuses one that is not a
-	// live vulnerability of the organization (KAZ_VAL_104).
-	VulnerabilityID *string `json:"vulnerabilityId,omitempty"`
-}
-
 // TicketUpdateRequest is the body of PUT /kazan/boards/{boardId}/tickets/{id}; a nil field is
 // left unchanged. It carries no sprint or backlog: placement changes go through the moves.
 // ClearMilestone, ClearControl and ClearPlaybook detach the link and win over its id. PlaybookID

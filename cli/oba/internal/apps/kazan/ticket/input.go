@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/korurlabs/oba-cli/internal/dojo/apidocs"
@@ -195,6 +196,7 @@ type Checked struct {
 	Status         *string                    `json:"status"`
 	MissionRank    *string                    `json:"missionRank"`
 	SprintID       *string                    `json:"sprintId"`
+	BacklogID      *string                    `json:"backlogId"`
 	ParentTicketID *string                    `json:"parentTicketId"`
 	Drill          *client.TicketDrillRequest `json:"drill"`
 }
@@ -213,6 +215,15 @@ func DecodeChecked(obj map[string]json.RawMessage) (Checked, error) {
 		return Checked{}, err
 	}
 	return checked, nil
+}
+
+// keyValue refuses a value of key that is not exactly one of allowed: the value goes to the API
+// as read, so it must be in the API's spelling.
+func keyValue(key, value string, allowed []string) error {
+	if slices.Contains(allowed, value) {
+		return nil
+	}
+	return fmt.Errorf("invalid %q value %q: allowed values are %s", key, value, strings.Join(allowed, ", "))
 }
 
 // updateBody builds the PUT body of a ticket update: every field of the live update schema with

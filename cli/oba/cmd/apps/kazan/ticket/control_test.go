@@ -30,8 +30,7 @@ func TestCreateWithControlSendsTheControlOfTheExactKey(t *testing.T) {
 	serveControl(api)
 	api.Respond("POST /kazan/boards/"+idOps+"/tickets", http.StatusCreated,
 		`{"data":`+ticketJSON(idT43, "OPS-43", "Enforce MFA", idOps, "OPS")+`}`)
-	_, _, err := runCLI(t, "", "kazan", "ticket", "create", "--title", "Enforce MFA", "--type", "FEATURE",
-		"--priority", "HIGH", "--status", "TODO", "--mission-rank", "S", "--control", "KCTL-01")
+	_, _, err := createTicket(t, newTicket("Enforce MFA", ""), "--control", "KCTL-01")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,8 +43,7 @@ func TestCreateWithControlSendsTheControlOfTheExactKey(t *testing.T) {
 func TestCreateWithUnknownControlCreatesNothing(t *testing.T) {
 	api := newTicketAPI(t)
 	api.Respond(controlKeyRoute("KCTL-99"), http.StatusOK, `{"data":[]}`)
-	_, _, err := runCLI(t, "", "kazan", "ticket", "create", "--title", "Enforce MFA", "--type", "FEATURE",
-		"--priority", "HIGH", "--status", "TODO", "--mission-rank", "S", "--control", "KCTL-99")
+	_, _, err := createTicket(t, newTicket("Enforce MFA", ""), "--control", "KCTL-99")
 	if client.ExitCode(err) != 2 || !strings.Contains(err.Error(), "control KCTL-99 not found in this organization") {
 		t.Fatalf("err = %v, exit %d", err, client.ExitCode(err))
 	}
@@ -53,6 +51,28 @@ func TestCreateWithUnknownControlCreatesNothing(t *testing.T) {
 		if strings.HasPrefix(call, "POST") {
 			t.Errorf("created: %v", call)
 		}
+	}
+}
+
+func TestCreateWithControlIDSendsItWithoutALookup(t *testing.T) {
+	api := newTicketAPI(t)
+	respondCreated(api)
+	if _, _, err := createTicket(t, newTicket("Enforce MFA", `,"controlId":"`+idKCTL01+`"`)); err != nil {
+		t.Fatal(err)
+	}
+	if got := bodyOf(t, api, "POST /kazan/boards/"+idOps+"/tickets"); got["controlId"] != idKCTL01 {
+		t.Errorf("body = %v", got)
+	}
+}
+
+func TestCreateRefusesControlFlagBesideItsKey(t *testing.T) {
+	api := newTicketAPI(t)
+	_, _, err := createTicket(t, newTicket("Enforce MFA", `,"controlId":"`+idKCTL01+`"`), "--control", "KCTL-01")
+	if err == nil || err.Error() != "give the control either as --control or as controlId, not both" {
+		t.Fatalf("err = %v", err)
+	}
+	if calls := api.Calls(); len(calls) != 0 {
+		t.Errorf("calls = %v", calls)
 	}
 }
 

@@ -32,6 +32,41 @@ const (
 		`{"id":"` + idSprint3 + `","name":"Sprint 3","status":"ACTIVE","createdAt":"2026-11-01T00:00:00Z"}]}`
 )
 
+// ticketDoc is the API document with the ticket request schemas: every field of the create, a
+// reduced update and the drill.
+const ticketDoc = `{"openapi":"3.1.0","components":{"schemas":{
+  "TicketCreateRequest":{"type":"object","required":["title","type","priority","status","missionRank"],"properties":{
+    "title":{"type":"string"},"description":{"type":"string"},
+    "type":{"type":"string","enum":["BUG","FEATURE","TECH_DEBT","IMPROVEMENT","INCIDENT","PROBLEM","REFACTOR","DRILL"]},
+    "priority":{"type":"string"},"status":{"type":"string"},"weight":{"type":"integer"},"missionRank":{"type":"string"},
+    "rca":{"type":"string"},"lessonsLearned":{"type":"string"},"dueDate":{"type":"string","format":"date-time"},
+    "sprintId":{"type":"string","format":"uuid"},"backlogId":{"type":"string","format":"uuid"},
+    "parentTicketId":{"type":"string","format":"uuid"},"projectId":{"type":"string","format":"uuid"},
+    "milestoneId":{"type":"string","format":"uuid"},"controlId":{"type":"string","format":"uuid"},
+    "vulnerabilityId":{"type":"string","format":"uuid"},"playbookId":{"type":"string","format":"uuid"},
+    "assigneeIds":{"type":"array","items":{"type":"string","format":"uuid"}},
+    "reviewerIds":{"type":"array","items":{"type":"string","format":"uuid"}},
+    "labelIds":{"type":"array","items":{"type":"string","format":"uuid"}},
+    "drill":{"$ref":"#/components/schemas/TicketDrillRequest"}}},
+  "TicketUpdateRequest":{"type":"object","properties":{"title":{"type":"string"},"version":{"type":"integer"}}},
+  "TicketDrillRequest":{"type":"object","required":["type"],"properties":{
+    "type":{"type":"string","enum":["PROCEDURE_TEST","RESPONSE_EXERCISE","CHAOS_EXPERIMENT"]},
+    "runbookId":{"type":"string","format":"uuid"},"playbookId":{"type":"string","format":"uuid"},
+    "intervalMonths":{"type":"integer"},"hypothesis":{"type":"string"},"scope":{"type":"string"},
+    "allowedFaults":{"type":"string"},"abortConditions":{"type":"string"},"rollback":{"type":"string"}}}}}}`
+
+// newTicket is the JSON object of a create of a BUG with every required key, and extra, which
+// starts with a comma, appended.
+func newTicket(title, extra string) string {
+	return `{"title":"` + title + `","type":"BUG","priority":"HIGH","status":"TODO","missionRank":"S"` + extra + `}`
+}
+
+// createTicket runs ticket create with object on stdin and the given flags.
+func createTicket(t *testing.T, object string, flags ...string) (string, string, error) {
+	t.Helper()
+	return runCLI(t, object, append([]string{"kazan", "ticket", "create"}, flags...)...)
+}
+
 func ticketJSON(id, key, title, boardID, prefix string) string {
 	return `{"id":"` + id + `","key":"` + key + `","title":"` + title + `","status":"TODO","priority":"HIGH",` +
 		`"type":"BUG","board":{"id":"` + boardID + `","name":"Board ` + prefix + `","prefix":"` + prefix + `"},` +
@@ -54,13 +89,14 @@ func runCLI(t *testing.T, stdin string, args ...string) (string, string, error) 
 }
 
 // newTicketAPI starts a mock API serving the board tree, the tickets OPS-42 and KAGI-7, the
-// sprints and the backlog of both boards, signed in to clitest.OrgIDAcme with OPS as the default
-// board and no terminal on stdin.
+// sprints and the backlog of both boards and the ticket request schemas, signed in to
+// clitest.OrgIDAcme with OPS as the default board and no terminal on stdin.
 func newTicketAPI(t *testing.T) *clitest.MockAPI {
 	t.Helper()
 	clitest.SetupHome(t)
 	clitest.FakeTerminal(t, &stdinIsTerminal, false)
 	api := clitest.NewMockAPI(t)
+	api.Respond("GET /v3/api-docs", http.StatusOK, ticketDoc)
 	api.Respond("GET /kazan/boards", http.StatusOK, treeJSON)
 	api.RespondTicketKey("OPS-42", `{"data":`+ticketJSON(idT42, "OPS-42", "Login crash", idOps, "OPS")+`}`)
 	api.RespondTicketKey("OPS-43", `{"data":`+ticketJSON(idT43, "OPS-43", "Logout", idOps, "OPS")+`}`)
