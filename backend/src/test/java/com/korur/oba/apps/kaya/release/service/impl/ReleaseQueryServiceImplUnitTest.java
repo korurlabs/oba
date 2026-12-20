@@ -46,11 +46,8 @@ import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
 import com.korur.oba.apps.kaya.validation.enums.ViolationRule;
 import com.korur.oba.apps.kaya.validation.service.ValidationQueryService;
-import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
 import com.korur.oba.apps.kaya.version.entity.ItemOverride;
 import com.korur.oba.apps.kaya.version.entity.Version;
-import com.korur.oba.apps.kaya.version.enums.VersionSource;
-import com.korur.oba.apps.kaya.version.enums.VersionStatus;
 import com.korur.oba.apps.kaya.version.service.ItemOverrideQueryService;
 import com.korur.oba.apps.kaya.version.service.VersionQueryService;
 import com.korur.oba.dojo.dto.SortResolver;
@@ -430,84 +427,21 @@ class ReleaseQueryServiceImplUnitTest {
     @DisplayName("Describing a page of releases with the change that caused each")
     class GetReleaseResponses {
 
-        /** The releases are mapped as stored, before their cause is added. */
-        @BeforeEach
-        void releasesMapAsStored() {
-            when(releaseMapper.toResponse(any(Release.class))).thenAnswer(invocation -> aStoredResponse(invocation.getArgument(0)));
-        }
-
         @Test
-        @DisplayName("A release names the pack, the number and the proposer of the version that caused it")
-        void releaseWithACause_namesItsPackNumberAndProposer() {
+        @DisplayName("The page is the one the mapper builds with the causes of its releases")
+        void anyPage_isTheMappersPage() {
             // Arrange
-            // Ada proposed version 7 of the backend pack, which caused the release.
-            Pack backend = pack("backend", null, false, List.of());
-            VersionResponse cause = aCauseVersion(backend, "Ada Lovelace");
-            Release release = aReleaseCausedBy(cause.id());
-            when(versionQueryService.getVersionResponsesByIds(eq(ORGANIZATION), anyCollection()))
-                    .thenReturn(Map.of(cause.id(), cause));
+            // The mapper describes the one release of the page.
+            Release release = Release.builder().id(UUID.randomUUID()).repositoryId(UUID.randomUUID()).number(1)
+                    .causeVersionId(UUID.randomUUID()).build();
+            ReleaseResponse described = ReleaseResponse.builder().id(release.getId()).number(1).build();
+            when(releaseMapper.toResponses(ORGANIZATION, List.of(release))).thenReturn(List.of(described));
 
             // Act: the release list of a repository is described.
             List<ReleaseResponse> releaseList = service.getReleaseResponses(ORGANIZATION, List.of(release));
 
-            // Assert: the release names the pack, version 7 and Ada.
-            ReleaseResponse described = releaseList.getFirst();
-            assertEquals(backend.getId(), described.causePackId());
-            assertEquals("backend", described.causePackName());
-            assertEquals(7, described.causeVersionNumber());
-            assertEquals(cause.proposedBy(), described.causeVersionProposedBy());
-            assertEquals("Ada Lovelace", described.causeVersionProposedByName());
-        }
-
-        @Test
-        @DisplayName("The causes of the whole page are read once, however many releases share them")
-        void releasesSharingACause_readTheCauseOnce() {
-            // Arrange
-            // Two releases rest on the same version.
-            Pack backend = pack("backend", null, false, List.of());
-            VersionResponse cause = aCauseVersion(backend, "Ada Lovelace");
-            when(versionQueryService.getVersionResponsesByIds(eq(ORGANIZATION), anyCollection()))
-                    .thenReturn(Map.of(cause.id(), cause));
-
-            // Act: the release list of a repository is described.
-            service.getReleaseResponses(ORGANIZATION, List.of(aReleaseCausedBy(cause.id()), aReleaseCausedBy(cause.id())));
-
-            // Assert: the versions and their packs were each read once.
-            verify(versionQueryService, times(1)).getVersionResponsesByIds(eq(ORGANIZATION), anyCollection());
-            verify(packQueryService, times(1)).getEntitiesByIds(eq(ORGANIZATION), anyCollection());
-        }
-
-        @Test
-        @DisplayName("A release whose cause version cannot be read leaves its cause empty")
-        void unreadableCause_leavesTheCauseEmpty() {
-            // Arrange
-            // The version the release points at is not found.
-            Release release = aReleaseCausedBy(UUID.randomUUID());
-            when(versionQueryService.getVersionResponsesByIds(eq(ORGANIZATION), anyCollection())).thenReturn(Map.of());
-
-            // Act: the release list of a repository is described.
-            List<ReleaseResponse> releaseList = service.getReleaseResponses(ORGANIZATION, List.of(release));
-
-            // Assert: the release is listed without a cause.
-            assertEquals(release.getId(), releaseList.getFirst().id());
-            assertNull(releaseList.getFirst().causePackId());
-            assertNull(releaseList.getFirst().causeVersionProposedByName());
-        }
-
-        private VersionResponse aCauseVersion(Pack pack, String proposerName) {
-            return new VersionResponse(UUID.randomUUID(), pack.getId(), 7, VersionStatus.APPROVED, null, UUID.randomUUID(),
-                    VersionSource.MANUAL, "Tighten the guardrails", false, null, null, null, null, null, proposerName,
-                    null, null, null);
-        }
-
-        private Release aReleaseCausedBy(UUID causeVersionId) {
-            return Release.builder().id(UUID.randomUUID()).repositoryId(UUID.randomUUID()).number(1)
-                    .causeVersionId(causeVersionId).build();
-        }
-
-        private ReleaseResponse aStoredResponse(Release release) {
-            return new ReleaseResponse(release.getId(), release.getRepositoryId(), release.getNumber(),
-                    release.getCauseVersionId(), null, null, 0, null, null, null, null, null, null);
+            // Assert: the page is the mapper's.
+            assertEquals(List.of(described), releaseList);
         }
     }
 

@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.release.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.util.UUID;
@@ -16,6 +17,7 @@ import com.korur.oba.apps.kaya.release.enums.OverrideStatus;
  * the nearest ancestor delivers now, and the derived item numbers of both for the "updated to v5,
  * you override v4" text.
  */
+@Builder
 @Schema(description = "How an own item overrides the item an ancestor delivers")
 public record EffectiveOverrideResponse(
         @Schema(description = "The ancestor pack the override is based on", example = "1b2c3d4e-5f60-4718-9a0b-1c2d3e4f5a6b")

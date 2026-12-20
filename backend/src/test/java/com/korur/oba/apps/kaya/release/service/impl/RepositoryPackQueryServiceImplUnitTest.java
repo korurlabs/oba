@@ -22,19 +22,21 @@ import com.korur.oba.apps.kaya.pack.dto.response.PackResponse;
 import com.korur.oba.apps.kaya.pack.entity.Pack;
 import com.korur.oba.apps.kaya.pack.mapper.PackMapper;
 import com.korur.oba.apps.kaya.pack.service.PackQueryService;
+import com.korur.oba.apps.kaya.release.entity.RepositoryPack;
 import com.korur.oba.apps.kaya.release.mapper.ReleaseMapper;
 import com.korur.oba.apps.kaya.release.repository.ReleaseRepository;
 import com.korur.oba.apps.kaya.release.repository.RepositoryPackRepository;
 import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
+import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
+import com.korur.oba.apps.kaya.repository.enums.RepositoryStatus;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
-import com.korur.oba.apps.kaya.version.enums.VersionSource;
-import com.korur.oba.apps.kaya.version.enums.VersionStatus;
 import com.korur.oba.apps.kaya.version.service.VersionQueryService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -102,48 +104,95 @@ class RepositoryPackQueryServiceImplUnitTest {
     class GetPacksWithMountPaths {
 
         @Test
-        @DisplayName("A pack with a current version shows when that version was decided and who proposed it")
-        void packWithACurrentVersion_showsItsLastChange() {
+        @DisplayName("The folders of every pack are read once across the repositories, each once and sorted")
+        void packMountedInSeveralFolders_handsItsFoldersSortedAndOnce() {
             // Arrange
-            // Ada proposed the current version of the backend pack, decided on 18 December.
-            UUID proposer = UUID.randomUUID();
-            Instant decidedAt = Instant.parse("2026-12-18T14:02:00Z");
-            VersionResponse current = new VersionResponse(UUID.randomUUID(), UUID.randomUUID(), 3, VersionStatus.APPROVED,
-                    null, proposer, VersionSource.MANUAL, "Tighten the guardrails", false, null, null, decidedAt, null, null,
-                    "Ada Lovelace", null, null, null);
+            // The backend pack is mounted in projects/b in one repository and in projects/a in both.
+            Pack backend = aPack("backend", null);
+            RepositoryResponse first = aRepository();
+            RepositoryResponse second = aRepository();
+            when(repositoryQueryService.getRepositories(organizationId)).thenReturn(List.of(first, second));
+            when(packQueryService.getLiveEntities(organizationId)).thenReturn(List.of(backend));
+            when(repositoryPackRepository.findByRepositoryIdInAndRootPathIsNotNullOrderByRootPathAsc(
+                    List.of(first.id(), second.id())))
+                    .thenReturn(List.of(aMount(first, backend, "projects/b"), aMount(first, backend, "projects/a"),
+                            aMount(second, backend, "projects/a")));
+
+            // Act: a member opens the pack list.
+            service.getPacksWithMountPaths(organizationId);
+
+            // Assert: the mapper got each folder of the pack once, sorted.
+            verify(packMapper).toListResponses(List.of(backend), Map.of(backend.getId(), List.of("projects/a", "projects/b")),
+                    Map.of());
+        }
+
+        @Test
+        @DisplayName("The current versions of the packs are read in one query and handed to the mapper")
+        void packsWithAndWithoutACurrentVersion_readTheCurrentVersionsOnce() {
+            // Arrange
+            // The backend pack has an approved version proposed by Ada; the frontend pack has none yet.
+            VersionResponse current = VersionResponse.builder().id(UUID.randomUUID()).proposedBy(UUID.randomUUID())
+                    .decidedAt(Instant.parse("2026-12-18T14:02:00Z")).proposedByName("Ada Lovelace").build();
+            Pack backend = aPack("backend", current.id());
+            Pack frontend = aPack("frontend", null);
             when(repositoryQueryService.getRepositories(organizationId)).thenReturn(List.of());
-            when(packQueryService.getPacks(organizationId)).thenReturn(List.of(aPack("backend", current.id())));
+            when(packQueryService.getLiveEntities(organizationId)).thenReturn(List.of(backend, frontend));
             when(versionQueryService.getVersionResponsesByIds(organizationId, Set.of(current.id())))
                     .thenReturn(Map.of(current.id(), current));
 
             // Act: a member opens the pack list.
-            List<PackResponse> packList = service.getPacksWithMountPaths(organizationId);
+            service.getPacksWithMountPaths(organizationId);
 
-            // Assert: the pack shows the decision time and Ada, by id and by name.
-            assertEquals(decidedAt, packList.getFirst().lastChangedAt());
-            assertEquals(proposer, packList.getFirst().lastChangedBy());
-            assertEquals("Ada Lovelace", packList.getFirst().lastChangedByName());
+            // Assert: only the backend's current version was read, and the mapper got it for the list.
+            verify(versionQueryService, times(1)).getVersionResponsesByIds(organizationId, Set.of(current.id()));
+            verify(packMapper).toListResponses(List.of(backend, frontend), Map.of(), Map.of(current.id(), current));
         }
 
         @Test
-        @DisplayName("A pack without a current version shows no last change")
-        void packWithoutACurrentVersion_showsNoLastChange() {
+        @DisplayName("An organization without repositories reads no mount rows")
+        void noRepositories_readsNoMountRows() {
             // Arrange
-            // The frontend pack has no approved version yet.
+            // The organization has a pack but no repository yet.
             when(repositoryQueryService.getRepositories(organizationId)).thenReturn(List.of());
-            when(packQueryService.getPacks(organizationId)).thenReturn(List.of(aPack("frontend", null)));
+            when(packQueryService.getLiveEntities(organizationId)).thenReturn(List.of(aPack("backend", null)));
+
+            // Act: a member opens the pack list.
+            service.getPacksWithMountPaths(organizationId);
+
+            // Assert: no mount row was read.
+            verify(repositoryPackRepository, never()).findByRepositoryIdInAndRootPathIsNotNullOrderByRootPathAsc(anyList());
+        }
+
+        @Test
+        @DisplayName("The list is the one the mapper builds")
+        void anyList_isTheMappersList() {
+            // Arrange
+            // The mapper describes the organization's only pack.
+            Pack backend = aPack("backend", null);
+            PackResponse described = PackResponse.builder().id(backend.getId()).name("backend").mountPaths(List.of()).build();
+            when(repositoryQueryService.getRepositories(organizationId)).thenReturn(List.of());
+            when(packQueryService.getLiveEntities(organizationId)).thenReturn(List.of(backend));
+            when(packMapper.toListResponses(List.of(backend), Map.of(), Map.of())).thenReturn(List.of(described));
 
             // Act: a member opens the pack list.
             List<PackResponse> packList = service.getPacksWithMountPaths(organizationId);
 
-            // Assert: the pack shows no last change.
-            assertNull(packList.getFirst().lastChangedAt());
-            assertNull(packList.getFirst().lastChangedBy());
+            // Assert: the list is the mapper's.
+            assertEquals(List.of(described), packList);
         }
 
-        private PackResponse aPack(String name, UUID currentVersionId) {
-            return new PackResponse(UUID.randomUUID(), name, null, null, currentVersionId, false, List.of(), null, null,
-                    null, null, null, null);
+        private Pack aPack(String name, UUID currentVersionId) {
+            return Pack.builder().id(UUID.randomUUID()).organizationId(organizationId).name(name)
+                    .currentVersionId(currentVersionId).build();
+        }
+
+        private RepositoryResponse aRepository() {
+            return new RepositoryResponse(UUID.randomUUID(), "r", "github.com/o/r", null, RepositoryStatus.ACTIVE, null, null);
+        }
+
+        private RepositoryPack aMount(RepositoryResponse repository, Pack pack, String rootPath) {
+            return RepositoryPack.builder().repositoryId(repository.id()).packId(pack.getId()).position(0).rootPath(rootPath)
+                    .build();
         }
     }
 }

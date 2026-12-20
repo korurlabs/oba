@@ -69,7 +69,6 @@ import com.korur.oba.apps.kaya.validation.enums.ViolationRule;
 import com.korur.oba.apps.kaya.validation.helper.PathRules;
 import com.korur.oba.apps.kaya.validation.service.ValidationQueryService;
 import com.korur.oba.apps.kaya.version.dto.embedded.ItemSource;
-import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
 import com.korur.oba.apps.kaya.version.entity.ItemOverride;
 import com.korur.oba.apps.kaya.version.entity.Version;
 import com.korur.oba.apps.kaya.version.service.ItemOverrideQueryService;
@@ -116,15 +115,10 @@ public class ReleaseQueryServiceImpl implements ReleaseQueryService {
     public List<ReleaseResponse> getReleaseResponses(UUID organizationId, List<Release> releases) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.BUILDING_RELEASE_RESPONSES,
                 releases.size(), organizationId);
-        // The cause version of every release with its proposer's name, read once for the page.
-        Map<UUID, VersionResponse> causeVersions = versionQueryService.getVersionResponsesByIds(organizationId,
-                selectCauseVersions(releases));
-        // The packs of those versions, deleted ones included so an old release still names its pack.
-        List<Pack> causePacks = packQueryService.getEntitiesByIds(organizationId, selectCausePacks(causeVersions.values()));
-        // Put each release together with its cause.
-        List<ReleaseResponse> responses = buildReleaseResponses(releases, causeVersions, causePacks);
+        // Each release with its cause version's pack, number and proposer, read once for the page.
+        List<ReleaseResponse> responses = releaseMapper.toResponses(organizationId, releases);
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.RELEASE_RESPONSES_BUILT,
-                responses.size(), causeVersions.size(), causePacks.size());
+                responses.size(), organizationId);
         return responses;
     }
 
@@ -482,79 +476,6 @@ public class ReleaseQueryServiceImpl implements ReleaseQueryService {
 
     private List<UUID> repositoryIdsOf(UUID organizationId) {
         return repositoryQueryService.getRepositories(organizationId).stream().map(RepositoryResponse::id).toList();
-    }
-
-    /**
-     * Picks the cause version of every release, each once, so they are read in one query.
-     *
-     * @docType STANDARD
-     * @author Kadir Kara
-     * @since 2026-12-20
-     * @updated 2026-12-20
-     * @param releases the releases of the page
-     * @return the cause version ids
-     */
-    private Set<UUID> selectCauseVersions(List<Release> releases) {
-        Set<UUID> causeVersions = new LinkedHashSet<>();
-        // Every release rests on exactly one cause version.
-        for (Release release : releases) {
-            causeVersions.add(release.getCauseVersionId());
-        }
-        return causeVersions;
-    }
-
-    /**
-     * Picks the pack of every cause version, each once, so they are read in one query.
-     *
-     * @docType STANDARD
-     * @author Kadir Kara
-     * @since 2026-12-20
-     * @updated 2026-12-20
-     * @param causeVersions the cause versions of the page
-     * @return the pack ids
-     */
-    private Set<UUID> selectCausePacks(Collection<VersionResponse> causeVersions) {
-        Set<UUID> causePacks = new LinkedHashSet<>();
-        // Every version belongs to exactly one pack.
-        for (VersionResponse version : causeVersions) {
-            causePacks.add(version.packId());
-        }
-        return causePacks;
-    }
-
-    /**
-     * Maps every release and adds what its cause version records.
-     *
-     * @docType STANDARD
-     * @author Kadir Kara
-     * @since 2026-12-20
-     * @updated 2026-12-20
-     * @param releases      the releases of the page
-     * @param causeVersions their cause versions per version id, with their proposers' names
-     * @param causePacks    the packs of those versions
-     * @return one response per release, in the order given
-     */
-    private List<ReleaseResponse> buildReleaseResponses(List<Release> releases, Map<UUID, VersionResponse> causeVersions,
-                                                        List<Pack> causePacks) {
-        Map<UUID, String> packNames = new HashMap<>();
-        // Note the name of every cause pack, so each release finds its pack's name.
-        for (Pack pack : causePacks) {
-            packNames.put(pack.getId(), pack.getName());
-        }
-        List<ReleaseResponse> responses = new ArrayList<>();
-        // Describe every release of the page, in the same order.
-        for (Release release : releases) {
-            ReleaseResponse response = releaseMapper.toResponse(release);
-            VersionResponse cause = causeVersions.get(release.getCauseVersionId());
-            // The cause version always exists, since a version is never deleted; the check keeps a
-            // missing one from failing the whole page.
-            if (cause != null) {
-                response = response.withCause(cause.packId(), packNames.get(cause.packId()), cause.number(),
-                        cause.proposedBy(), cause.proposedByName());
-            }
-            responses.add(response);
-        }
-        return responses;
     }
 
     /**

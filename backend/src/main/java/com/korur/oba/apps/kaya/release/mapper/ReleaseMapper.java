@@ -1,19 +1,24 @@
 package com.korur.oba.apps.kaya.release.mapper;
 
 // 1. Framework-level
+import org.springframework.stereotype.Component;
 
 // 2. Third-party
-import org.mapstruct.Mapper;
-import org.mapstruct.Mapping;
-import org.mapstruct.Named;
+import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.pack.entity.Pack;
-import com.korur.oba.apps.kaya.pack.mapper.PackMapper;
+import com.korur.oba.apps.kaya.pack.service.PackQueryService;
 import com.korur.oba.apps.kaya.release.dto.embedded.ReleaseEntry;
 import com.korur.oba.apps.kaya.release.dto.internal.ComposedFileInternal;
 import com.korur.oba.apps.kaya.release.dto.response.EffectiveItemResponse;
@@ -32,92 +37,527 @@ import com.korur.oba.apps.kaya.render.enums.EntityKind;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.apps.kaya.signing.dto.embedded.SignedManifest;
 import com.korur.oba.apps.kaya.signing.dto.embedded.SignedManifestFile;
+import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
+import com.korur.oba.apps.kaya.version.service.VersionQueryService;
 
 /**
- * Maps releases and pack flag changes to responses, a composition to the stored manifest entries, and stored entries to
- * the signed document. The signed document is built from the stored entries in both directions,
- * so a release signed at creation and the document delivery rebuilds later are the same bytes.
+ * Purpose:
+ * Builds the responses of a {@link Release} and of the pack flag changes that release, turns a
+ * composition into the stored manifest entries, and turns stored entries into the signed document.
+ *
+ * Bigger picture:
+ * The cause of a listed release (its version's pack, number and proposer) is read here, through
+ * {@link VersionQueryService} and {@link PackQueryService}, once per list. The signed document is
+ * built from the stored entries in both directions, so a release signed at creation and the
+ * document a delivery rebuilds later are the same bytes. The effective items, their overrides, the
+ * composed pack entries and the release counts of a flag change are worked out by the release
+ * services from the composition, which a mapper does not run, so they are passed in as values.
+ *
+ * @docType STANDARD
+ * @author Kadir Kara
+ * @since 2026-12-20
+ * @updated 2026-12-20
  */
-@Mapper(componentModel = "spring", uses = PackMapper.class)
-public interface ReleaseMapper {
+@Component
+@RequiredArgsConstructor
+public class ReleaseMapper {
 
-    // The cause version's pack, number and proposer live in other tables; the release list adds
-    // them for a whole page with ReleaseResponse.withCause.
-    @Mapping(target = "fileCount", source = "manifest", qualifiedByName = "fileCount")
-    @Mapping(target = "causePackId", ignore = true)
-    @Mapping(target = "causePackName", ignore = true)
-    @Mapping(target = "causeVersionNumber", ignore = true)
-    @Mapping(target = "causeVersionProposedBy", ignore = true)
-    @Mapping(target = "causeVersionProposedByName", ignore = true)
-    ReleaseResponse toResponse(Release release);
+    private final VersionQueryService versionQueryService;
+    private final PackQueryService packQueryService;
 
-    List<ReleaseResponse> toResponses(List<Release> releases);
+    /**
+     * Purpose:
+     * Maps the releases of a list with what their cause versions record, in the given order.
+     *
+     * Bigger picture:
+     * A release row holds only its cause version's id. The cause versions, with their proposers'
+     * names, and the names of their packs are each read once for the whole list, however many
+     * releases it holds. A pack deleted since the release is still named.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization the releases belong to; a release stores only its repository
+     * @param releases       the releases, in the order to keep
+     * @return one response per release, in the same order
+     */
+    public List<ReleaseResponse> toResponses(UUID organizationId, List<Release> releases) {
+        // The cause version of every release, each once
+        Set<UUID> causeVersionIds = selectCauseVersions(releases);
 
-    @Mapping(target = "fileCount", source = "manifest", qualifiedByName = "fileCount")
-    @Mapping(target = "files", source = "manifest")
-    ReleaseDetailResponse toDetailResponse(Release release);
+        // Those versions with their proposers' names, in one read
+        Map<UUID, VersionResponse> causeVersions = versionQueryService.getVersionResponsesByIds(organizationId,
+                causeVersionIds);
 
-    @Mapping(target = "repositoryId", source = "repositoryId")
-    @Mapping(target = "packs", source = "packs")
-    @Mapping(target = "release", source = "release")
-    RepositoryPackResponse toPackResponse(UUID repositoryId, List<RepositoryPackEntryResponse> packs, Release release);
+        // The pack of every cause version, each once
+        Set<UUID> causePackIds = selectCausePacks(causeVersions.values());
 
-    @Mapping(target = "repository", source = "repository")
-    @Mapping(target = "release", source = "release")
-    RepositoryCreateResponse toCreateResponse(RepositoryResponse repository, Release release);
+        // The names of those packs in one read, deleted packs included
+        Map<UUID, String> causePackNames = findPackNames(organizationId, causePackIds);
 
-    @Mapping(target = "rootPath", source = "rootPath")
-    RepositoryPackEntryResponse toPackEntry(Pack pack, String rootPath);
+        // One response per release, in the given order, with its cause
+        return buildResponses(releases, causeVersions, causePackNames);
+    }
 
-    @Mapping(target = "packId", source = "packId")
-    @Mapping(target = "required", source = "required")
-    @Mapping(target = "releaseCount", source = "releaseCount")
-    PackRequiredResponse toPackRequiredResponse(UUID packId, boolean required, int releaseCount);
+    /**
+     * Purpose:
+     * Maps one release with its signature, its delivered paths and the pack versions it composed.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param release the release
+     * @return the release detail
+     */
+    public ReleaseDetailResponse toDetailResponse(Release release) {
+        // The number of delivered paths is the length of the stored manifest.
+        int fileCount = release.getManifest().size();
 
-    @Mapping(target = "packId", source = "packId")
-    @Mapping(target = "parentPackId", source = "parentPackId")
-    @Mapping(target = "releaseCount", source = "releaseCount")
-    PackParentResponse toPackParentResponse(UUID packId, UUID parentPackId, int releaseCount);
+        return ReleaseDetailResponse.builder()
+                .id(release.getId())
+                .repositoryId(release.getRepositoryId())
+                .number(release.getNumber())
+                .causeVersionId(release.getCauseVersionId())
+                .manifestSha256(release.getManifestSha256())
+                .signature(release.getSignature())
+                .keyId(release.getKeyId())
+                .fileCount(fileCount)
+                .createdAt(release.getCreatedAt())
+                .files(release.getManifest())
+                .packVersions(release.getPackVersions())
+                .build();
+    }
 
-    @Mapping(target = "path", source = "path")
-    @Mapping(target = "kind", source = "kind")
-    @Mapping(target = "sourcePackId", source = "sourcePackId")
-    @Mapping(target = "sourceVersionId", source = "sourceVersionId")
-    @Mapping(target = "own", source = "own")
-    @Mapping(target = "locked", source = "locked")
-    @Mapping(target = "override", source = "override")
-    EffectiveItemResponse toEffectiveItem(String path, EntityKind kind, UUID sourcePackId, UUID sourceVersionId, boolean own,
-                                          ItemLock locked, EffectiveOverrideResponse override);
+    /**
+     * Purpose:
+     * Maps the packs a repository composes, with its latest release.
+     *
+     * Bigger picture:
+     * The composed packs are worked out by
+     * {@link com.korur.oba.apps.kaya.release.service.RepositoryPackQueryService}, which builds this
+     * response with this mapper, and the release comes from the release repository, so both are
+     * passed in. The embedded release names no cause: only the release list and a review result do.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param repositoryId the repository
+     * @param packs        the required packs, then the repository's own packs in display order
+     * @param release      its latest release; null while nothing composed has an approved version
+     * @return the repository's packs
+     */
+    public RepositoryPackResponse toPackResponse(UUID repositoryId, List<RepositoryPackEntryResponse> packs,
+                                                 Release release) {
+        // The latest release without its cause; none before the first release
+        ReleaseResponse latestRelease = buildEmbeddedRelease(release);
 
-    @Mapping(target = "basePackId", source = "basePackId")
-    @Mapping(target = "baseVersionId", source = "baseVersionId")
-    @Mapping(target = "baseItemVersion", source = "baseItemVersion")
-    @Mapping(target = "parentVersionId", source = "parentVersionId")
-    @Mapping(target = "parentItemVersion", source = "parentItemVersion")
-    @Mapping(target = "status", source = "status")
-    EffectiveOverrideResponse toEffectiveOverride(UUID basePackId, UUID baseVersionId, Integer baseItemVersion,
-                                                  UUID parentVersionId, Integer parentItemVersion, OverrideStatus status);
+        return RepositoryPackResponse.builder()
+                .repositoryId(repositoryId)
+                .packs(packs)
+                .release(latestRelease)
+                .build();
+    }
 
-    // A new release carries no deny: the guardrails are rendered into .claude/settings.json and the Codex
-    // files. The field stays on the entry for releases stored before, whose CLI still merges it.
-    @Mapping(target = "target", source = "symlinkTarget")
-    @Mapping(target = "deny", ignore = true)
-    ReleaseEntry toEntry(ComposedFileInternal file);
+    /**
+     * Purpose:
+     * Maps a newly connected repository with its first release.
+     *
+     * Bigger picture:
+     * The repository is created by the repository domain and the release by the release service in
+     * the same transaction, so both are passed in. The embedded release names no cause: only the
+     * release list and a review result do.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param repository the connected repository
+     * @param release    its first release; a connect without one is refused before this
+     * @return the connect answer
+     */
+    public RepositoryCreateResponse toCreateResponse(RepositoryResponse repository, Release release) {
+        // The first release, without its cause
+        ReleaseResponse firstRelease = buildEmbeddedRelease(release);
 
-    List<ReleaseEntry> toEntries(List<ComposedFileInternal> files);
+        return RepositoryCreateResponse.builder()
+                .repository(repository)
+                .release(firstRelease)
+                .build();
+    }
 
-    @Mapping(target = "organization", source = "organization")
-    @Mapping(target = "remoteUrl", source = "remoteUrl")
-    @Mapping(target = "number", source = "number")
-    @Mapping(target = "createdAt", source = "createdAt")
-    @Mapping(target = "files", source = "files")
-    SignedManifest toSignedManifest(String organization, String remoteUrl, int number, String createdAt,
-                                    List<ReleaseEntry> files);
+    /**
+     * Purpose:
+     * Maps one pack a repository composes, with the folder it is mounted in.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param pack     the pack
+     * @param rootPath the folder the repository mounts it in; null at the repository root
+     * @return the composed pack entry
+     */
+    public RepositoryPackEntryResponse toPackEntry(Pack pack, String rootPath) {
+        return RepositoryPackEntryResponse.builder()
+                .id(pack.getId())
+                .name(pack.getName())
+                .parentPackId(pack.getParentPackId())
+                .currentVersionId(pack.getCurrentVersionId())
+                .required(pack.isRequired())
+                .rootPath(rootPath)
+                .createdAt(pack.getCreatedAt())
+                .updatedAt(pack.getUpdatedAt())
+                .build();
+    }
 
-    SignedManifestFile toSignedFile(ReleaseEntry entry);
+    /**
+     * Purpose:
+     * Maps the answer to a change of a pack's required flag.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param packId       the pack
+     * @param required     its required flag after the change
+     * @param releaseCount the releases created, one per active repository whose composition changed
+     * @return the answer
+     */
+    public PackRequiredResponse toPackRequiredResponse(UUID packId, boolean required, int releaseCount) {
+        return PackRequiredResponse.builder()
+                .packId(packId)
+                .required(required)
+                .releaseCount(releaseCount)
+                .build();
+    }
 
-    @Named("fileCount")
-    default int fileCount(List<ReleaseEntry> manifest) {
-        return manifest == null ? 0 : manifest.size();
+    /**
+     * Purpose:
+     * Maps the answer to a change of a pack's parent.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param packId       the pack
+     * @param parentPackId its parent after the change; null for a root pack
+     * @param releaseCount the releases the move created
+     * @return the answer
+     */
+    public PackParentResponse toPackParentResponse(UUID packId, UUID parentPackId, int releaseCount) {
+        return PackParentResponse.builder()
+                .packId(packId)
+                .parentPackId(parentPackId)
+                .releaseCount(releaseCount)
+                .build();
+    }
+
+    /**
+     * Purpose:
+     * Maps one item of a pack's effective config, as the composition works it out.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param path            the item: a file path, or a skill directory ending in a slash
+     * @param kind            what the item is stored as; null for a link no row stores
+     * @param sourcePackId    the pack that gives the item
+     * @param sourceVersionId the version of that pack that gives it
+     * @param own             whether the pack stores the item itself
+     * @param locked          why the pack may not override the item; null when it may
+     * @param override        the override an own item makes; null for an inherited item
+     * @return the effective item
+     */
+    public EffectiveItemResponse toEffectiveItem(String path, EntityKind kind, UUID sourcePackId, UUID sourceVersionId,
+                                                 boolean own, ItemLock locked, EffectiveOverrideResponse override) {
+        return EffectiveItemResponse.builder()
+                .path(path)
+                .kind(kind)
+                .sourcePackId(sourcePackId)
+                .sourceVersionId(sourceVersionId)
+                .own(own)
+                .locked(locked)
+                .override(override)
+                .build();
+    }
+
+    /**
+     * Purpose:
+     * Maps how an own item overrides the item an ancestor delivers.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param basePackId        the ancestor pack the override is based on
+     * @param baseVersionId     the ancestor version the override was reviewed against; null when none is known
+     * @param baseItemVersion   the item's version number at the base version; null without a base
+     * @param parentVersionId   the current version of the nearest ancestor delivering the item; null when none does
+     * @param parentItemVersion the item's version number at the parent version; null when no ancestor delivers it
+     * @param status            CURRENT, PARENT_UPDATED or PARENT_REMOVED
+     * @return the override
+     */
+    public EffectiveOverrideResponse toEffectiveOverride(UUID basePackId, UUID baseVersionId, Integer baseItemVersion,
+                                                         UUID parentVersionId, Integer parentItemVersion,
+                                                         OverrideStatus status) {
+        return EffectiveOverrideResponse.builder()
+                .basePackId(basePackId)
+                .baseVersionId(baseVersionId)
+                .baseItemVersion(baseItemVersion)
+                .parentVersionId(parentVersionId)
+                .parentItemVersion(parentItemVersion)
+                .status(status)
+                .build();
+    }
+
+    /**
+     * Purpose:
+     * Turns the files of a composition into the entries a release stores, in the given order.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param files the composed files
+     * @return one stored entry per file, in the same order
+     */
+    public List<ReleaseEntry> toEntries(List<ComposedFileInternal> files) {
+        // One stored entry per composed file, in the composition's order
+        return buildEntries(files);
+    }
+
+    /**
+     * Purpose:
+     * Builds the document a release signs from its stored entries.
+     *
+     * Bigger picture:
+     * Built from the stored entries both when a release is signed and when a delivery rebuilds the
+     * document later, so both are the same bytes and the stored signature still verifies.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organization the organization id, as text
+     * @param remoteUrl    the repository's remote URL
+     * @param number       the release number
+     * @param createdAt    the release time, as signed text
+     * @param files        the stored entries
+     * @return the signed document
+     */
+    public SignedManifest toSignedManifest(String organization, String remoteUrl, int number, String createdAt,
+                                           List<ReleaseEntry> files) {
+        // The signed part of every stored entry, in the stored order
+        List<SignedManifestFile> signedFiles = buildSignedFiles(files);
+
+        return SignedManifest.builder()
+                .organization(organization)
+                .remoteUrl(remoteUrl)
+                .number(number)
+                .createdAt(createdAt)
+                .files(signedFiles)
+                .build();
+    }
+
+    /**
+     * Purpose:
+     * Picks the cause version of every release, each once, so they are read in one query.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param releases the releases of the list
+     * @return the cause version ids
+     */
+    private Set<UUID> selectCauseVersions(List<Release> releases) {
+        Set<UUID> causeVersions = new LinkedHashSet<>();
+        // Every release rests on exactly one cause version.
+        for (Release release : releases) {
+            causeVersions.add(release.getCauseVersionId());
+        }
+        return causeVersions;
+    }
+
+    /**
+     * Purpose:
+     * Picks the pack of every cause version, each once, so they are read in one query.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param causeVersions the cause versions of the list
+     * @return the pack ids
+     */
+    private Set<UUID> selectCausePacks(Collection<VersionResponse> causeVersions) {
+        Set<UUID> causePacks = new LinkedHashSet<>();
+        // Every version belongs to exactly one pack.
+        for (VersionResponse version : causeVersions) {
+            causePacks.add(version.packId());
+        }
+        return causePacks;
+    }
+
+    /**
+     * Purpose:
+     * Reads the names of the given packs in one query, deleted packs included, so an old release
+     * still names its pack.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization of the packs
+     * @param packIds        the pack ids
+     * @return the name per pack id
+     */
+    private Map<UUID, String> findPackNames(UUID organizationId, Set<UUID> packIds) {
+        Map<UUID, String> packNames = new HashMap<>();
+        // Note the name of every pack found, so each release finds its pack's name.
+        for (Pack pack : packQueryService.getEntitiesByIds(organizationId, packIds)) {
+            packNames.put(pack.getId(), pack.getName());
+        }
+        return packNames;
+    }
+
+    /**
+     * Purpose:
+     * Builds one response per release, in the given order, with the cause already read for it.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param releases       the releases
+     * @param causeVersions  the cause versions per version id
+     * @param causePackNames the pack names per pack id
+     * @return one response per release
+     */
+    private List<ReleaseResponse> buildResponses(List<Release> releases, Map<UUID, VersionResponse> causeVersions,
+                                                 Map<UUID, String> causePackNames) {
+        List<ReleaseResponse> responses = new ArrayList<>();
+        // Describe every release, in the order given.
+        for (Release release : releases) {
+            ReleaseResponse.ReleaseResponseBuilder response = ReleaseResponse.builder()
+                    .id(release.getId())
+                    .repositoryId(release.getRepositoryId())
+                    .number(release.getNumber())
+                    .causeVersionId(release.getCauseVersionId())
+                    .manifestSha256(release.getManifestSha256())
+                    .keyId(release.getKeyId())
+                    .fileCount(release.getManifest().size())
+                    .createdAt(release.getCreatedAt());
+            VersionResponse cause = causeVersions.get(release.getCauseVersionId());
+            // The cause version always exists, since a version is never deleted; the check keeps a
+            // missing one from failing the whole list.
+            if (cause != null) {
+                response.causePackId(cause.packId())
+                        .causePackName(causePackNames.get(cause.packId()))
+                        .causeVersionNumber(cause.number())
+                        .causeVersionProposedBy(cause.proposedBy())
+                        .causeVersionProposedByName(cause.proposedByName());
+            }
+            responses.add(response.build());
+        }
+        return responses;
+    }
+
+    /**
+     * Purpose:
+     * Builds a release embedded in another response, without its cause.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param release the release; null when there is none
+     * @return the release response; null when there is no release
+     */
+    private ReleaseResponse buildEmbeddedRelease(Release release) {
+        // A repository whose composed packs have no approved version yet has no release.
+        if (release == null) {
+            return null;
+        }
+        return ReleaseResponse.builder()
+                .id(release.getId())
+                .repositoryId(release.getRepositoryId())
+                .number(release.getNumber())
+                .causeVersionId(release.getCauseVersionId())
+                .manifestSha256(release.getManifestSha256())
+                .keyId(release.getKeyId())
+                .fileCount(release.getManifest().size())
+                .createdAt(release.getCreatedAt())
+                .build();
+    }
+
+    /**
+     * Purpose:
+     * Builds the stored entry of every composed file, in the given order.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param files the composed files
+     * @return one entry per file
+     */
+    private List<ReleaseEntry> buildEntries(List<ComposedFileInternal> files) {
+        List<ReleaseEntry> entries = new ArrayList<>();
+        // Store every composed file, in the same order. A new entry carries no deny: the guardrails
+        // are rendered into .claude/settings.json and the Codex files. The field stays on the entry
+        // for releases stored before, whose CLI still merges it.
+        for (ComposedFileInternal file : files) {
+            entries.add(ReleaseEntry.builder()
+                    .path(file.path())
+                    .sha256(file.sha256())
+                    .mode(file.mode())
+                    .target(file.symlinkTarget())
+                    .size(file.size())
+                    .alwaysOn(file.alwaysOn())
+                    .ownerId(file.ownerId())
+                    .versionId(file.versionId())
+                    .overridesPath(file.overridesPath())
+                    .narrowedBy(file.narrowedBy())
+                    .build());
+        }
+        return entries;
+    }
+
+    /**
+     * Purpose:
+     * Builds the signed part of every stored entry, in the given order.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param entries the stored entries
+     * @return one signed file per entry
+     */
+    private List<SignedManifestFile> buildSignedFiles(List<ReleaseEntry> entries) {
+        List<SignedManifestFile> signedFiles = new ArrayList<>();
+        // Sign every stored entry, in the stored order.
+        for (ReleaseEntry entry : entries) {
+            String mode = null;
+            // The mode is signed by its name; an entry stored without one is signed without one, so
+            // its document keeps the bytes it was first signed with.
+            if (entry.mode() != null) {
+                mode = entry.mode().name();
+            }
+            signedFiles.add(SignedManifestFile.builder()
+                    .path(entry.path())
+                    .sha256(entry.sha256())
+                    .mode(mode)
+                    .target(entry.target())
+                    .alwaysOn(entry.alwaysOn())
+                    .deny(entry.deny())
+                    .build());
+        }
+        return signedFiles;
     }
 }

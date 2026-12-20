@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.pack.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -15,6 +16,7 @@ import java.util.UUID;
 /**
  * A pack as the scope select and the pack order show it.
  */
+@Builder
 @Schema(description = "A pack of shared agent config of the organization")
 public record PackResponse(
         @Schema(description = "Pack id", example = "2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f")
@@ -94,33 +96,4 @@ public record PackResponse(
                 + "exists", nullable = true, example = "Ada Lovelace")
         String lastChangedByName
 ) {
-
-    /**
-     * The same pack with the folders it is mounted in, which the pack domain does not hold.
-     *
-     * @param folders the distinct mount folders, sorted
-     * @return the pack with those folders
-     */
-    public PackResponse withMountPaths(List<String> folders) {
-        return new PackResponse(id, name, description, parentPackId, currentVersionId, required, List.copyOf(folders), createdAt, updatedAt,
-                deletedAt, lastChangedAt, lastChangedBy, lastChangedByName);
-    }
-
-    /**
-     * The same pack with its last change, which the version domain holds: the pack domain cannot
-     * read versions.
-     *
-     * @docType STANDARD
-     * @author Kadir Kara
-     * @since 2026-12-20
-     * @updated 2026-12-20
-     * @param changedAt     when the current version was decided
-     * @param changedBy     the proposer of the current version
-     * @param changedByName the proposer's display name; null when the user no longer exists
-     * @return the pack with its last change
-     */
-    public PackResponse withLastChange(Instant changedAt, UUID changedBy, String changedByName) {
-        return new PackResponse(id, name, description, parentPackId, currentVersionId, required, mountPaths, createdAt,
-                updatedAt, deletedAt, changedAt, changedBy, changedByName);
-    }
 }

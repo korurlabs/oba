@@ -54,6 +54,27 @@ class PackQueryServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("Loading the live packs of an organization")
+    class GetLiveEntities {
+
+        @Test
+        @DisplayName("The live packs come as the repository reads them, by name")
+        void livePacks_comeAsReadByName() {
+            // Arrange
+            // The organization has two live packs.
+            List<Pack> livePacks = List.of(pack(null), pack(null));
+            when(packRepository.findByOrganizationIdAndDeletedAtIsNullOrderByNameAsc(organizationId)).thenReturn(livePacks);
+
+            // Act: the pack list loads the packs.
+            List<Pack> result = service.getLiveEntities(organizationId);
+
+            // Assert: the packs are the ones read, and nothing is mapped.
+            assertThat(result).isEqualTo(livePacks);
+            verifyNoMoreInteractions(packMapper);
+        }
+    }
+
+    @Nested
     class GetDescendantIds {
 
         @Test

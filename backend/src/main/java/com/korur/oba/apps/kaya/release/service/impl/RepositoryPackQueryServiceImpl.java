@@ -71,33 +71,63 @@ public class RepositoryPackQueryServiceImpl implements RepositoryPackQueryServic
     @Override
     public List<PackResponse> getPacksWithMountPaths(UUID organizationId) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.LISTING_PACKS_WITH_MOUNTS, organizationId);
-        List<UUID> repositoryIds = repositoryQueryService.getRepositories(organizationId).stream()
-                .map(RepositoryResponse::id)
-                .toList();
-        Map<UUID, Set<String>> folders = new LinkedHashMap<>();
-        if (!repositoryIds.isEmpty()) {
-            for (RepositoryPack row : repositoryPackRepository.findByRepositoryIdInAndRootPathIsNotNullOrderByRootPathAsc(repositoryIds)) {
-                folders.computeIfAbsent(row.getPackId(), packId -> new TreeSet<>()).add(row.getRootPath());
-            }
-        }
-        List<PackResponse> packs = new ArrayList<>();
-        // A pack that no repository mounts keeps its empty mount paths.
-        for (PackResponse pack : packQueryService.getPacks(organizationId)) {
-            if (folders.containsKey(pack.id())) {
-                packs.add(pack.withMountPaths(new ArrayList<>(folders.get(pack.id()))));
-            } else {
-                packs.add(pack);
-            }
-        }
+        // The live packs of the organization, by name.
+        List<Pack> packs = packQueryService.getLiveEntities(organizationId);
+        // The folders each pack is mounted in, across the organization's repositories.
+        Map<UUID, List<String>> mountPaths = findMountPaths(organizationId);
         // The current version of every pack with its proposer's name, read once for the list: its
         // decision is the pack's last change.
         Map<UUID, VersionResponse> currentVersions = versionQueryService.getVersionResponsesByIds(organizationId,
                 selectCurrentVersions(packs));
-        // Add to every pack when its current version was decided and who proposed it.
-        List<PackResponse> packsWithLastChange = buildPacksWithLastChange(packs, currentVersions);
+        // Put every pack together with its folders and its last change.
+        List<PackResponse> responses = packMapper.toListResponses(packs, mountPaths, currentVersions);
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.PACKS_WITH_MOUNTS_LISTED,
-                packsWithLastChange.size(), organizationId, currentVersions.size());
-        return packsWithLastChange;
+                responses.size(), organizationId, currentVersions.size());
+        return responses;
+    }
+
+    /**
+     * Purpose:
+     * Reads the folders every pack is mounted in, in any repository of the organization.
+     *
+     * Bigger picture:
+     * The folders live in the repository-pack table of this domain, so they are read here and
+     * passed to {@link PackMapper}, which reads no repository.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization
+     * @return the distinct folders per pack id, sorted; a pack mounted in no folder is left out
+     */
+    private Map<UUID, List<String>> findMountPaths(UUID organizationId) {
+        List<UUID> repositoryIds = new ArrayList<>();
+        // Every repository of the organization may mount a pack in a folder.
+        for (RepositoryResponse repository : repositoryQueryService.getRepositories(organizationId)) {
+            repositoryIds.add(repository.id());
+        }
+        Map<UUID, Set<String>> folders = new HashMap<>();
+        // An organization without repositories mounts nothing, and an empty id list is not queried.
+        if (!repositoryIds.isEmpty()) {
+            // Collect each pack's folders once each, sorted.
+            for (RepositoryPack row : repositoryPackRepository.findByRepositoryIdInAndRootPathIsNotNullOrderByRootPathAsc(
+                    repositoryIds)) {
+                Set<String> packFolders = folders.get(row.getPackId());
+                // The first folder of a pack opens its set.
+                if (packFolders == null) {
+                    packFolders = new TreeSet<>();
+                    folders.put(row.getPackId(), packFolders);
+                }
+                packFolders.add(row.getRootPath());
+            }
+        }
+        Map<UUID, List<String>> mountPaths = new HashMap<>();
+        // Hand each pack's folders on as a list, in their sorted order.
+        for (Map.Entry<UUID, Set<String>> packFolders : folders.entrySet()) {
+            mountPaths.put(packFolders.getKey(), new ArrayList<>(packFolders.getValue()));
+        }
+        return mountPaths;
     }
 
     /**
@@ -110,44 +140,16 @@ public class RepositoryPackQueryServiceImpl implements RepositoryPackQueryServic
      * @param packs the packs of the list
      * @return the current version ids
      */
-    private Set<UUID> selectCurrentVersions(List<PackResponse> packs) {
+    private Set<UUID> selectCurrentVersions(List<Pack> packs) {
         Set<UUID> currentVersions = new LinkedHashSet<>();
         // Look at every pack of the list.
-        for (PackResponse pack : packs) {
+        for (Pack pack : packs) {
             // A pack without an approved version has no current version yet.
-            if (pack.currentVersionId() != null) {
-                currentVersions.add(pack.currentVersionId());
+            if (pack.getCurrentVersionId() != null) {
+                currentVersions.add(pack.getCurrentVersionId());
             }
         }
         return currentVersions;
-    }
-
-    /**
-     * Adds to every pack with a current version when that version was decided and who proposed it.
-     *
-     * @docType STANDARD
-     * @author Kadir Kara
-     * @since 2026-12-20
-     * @updated 2026-12-20
-     * @param packs           the packs of the list
-     * @param currentVersions their current versions per version id, with their proposers' names
-     * @return the packs in the same order
-     */
-    private List<PackResponse> buildPacksWithLastChange(List<PackResponse> packs,
-                                                        Map<UUID, VersionResponse> currentVersions) {
-        List<PackResponse> packsWithLastChange = new ArrayList<>();
-        // Describe every pack of the list, in the same order.
-        for (PackResponse pack : packs) {
-            VersionResponse current = currentVersions.get(pack.currentVersionId());
-            // A pack without a current version keeps its last change empty.
-            if (current == null) {
-                packsWithLastChange.add(pack);
-            } else {
-                packsWithLastChange.add(pack.withLastChange(current.decidedAt(), current.proposedBy(),
-                        current.proposedByName()));
-            }
-        }
-        return packsWithLastChange;
     }
 
     @Override

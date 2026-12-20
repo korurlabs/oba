@@ -59,7 +59,7 @@ public final class ReleaseServiceLogConstant {
     public static final String READING_RELEASE = "Reading release {} of repository {} of organization {}";
     public static final String RELEASES_LISTED = "Listed {} releases of {} of repository {} of organization {}";
     public static final String BUILDING_RELEASE_RESPONSES = "Building {} release responses in organization {}";
-    public static final String RELEASE_RESPONSES_BUILT = "Built {} release responses from {} cause versions of {} packs";
+    public static final String RELEASE_RESPONSES_BUILT = "Built {} release responses in organization {}";
     public static final String COUNTING_COMPOSING_REPOSITORIES = "Counting the repositories that compose {} packs of organization {}";
     public static final String COMPOSING_REPOSITORIES_COUNTED = "Counted the composing repositories of {} packs of organization {}, {} reaching a required pack";
     public static final String READING_PACK_MOUNTS = "Reading the repositories that list {} packs";
