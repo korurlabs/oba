@@ -11,6 +11,11 @@ import lombok.RequiredArgsConstructor;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.outbox.dto.OutboxCreateDTO;
+import com.korur.oba.connect.outbox.dto.payload.UlakDevicePushPayload;
+import com.korur.oba.connect.outbox.enums.ConnectOutboxSystem;
+import com.korur.oba.connect.outbox.enums.OutboxEventType;
+import com.korur.oba.connect.outbox.service.OutboxEventService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -27,7 +32,8 @@ import com.korur.oba.shrine.device.validator.DeviceValidator;
 /**
  * Purpose:
  * Stores the MDM commands other features queue for a Mac; see {@link DeviceCommandService}. A command
- * is written QUEUED for the ACTIVE enrollment read under the device-row lock; nothing is sent here.
+ * is written QUEUED for the ACTIVE enrollment read under the device-row lock, with an outbox event that
+ * pushes the Mac after the commit; nothing is sent inside the transaction.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -42,6 +48,7 @@ public class DeviceCommandServiceImpl implements DeviceCommandService {
 
     private final DeviceCommandRepository deviceCommandRepository;
     private final DeviceEnrollmentRepository deviceEnrollmentRepository;
+    private final OutboxEventService outboxEventService;
     private final DeviceValidator deviceValidator;
     private final AESEncryptionService aesEncryptionService;
     private final LoggingService loggingService;
@@ -65,6 +72,12 @@ public class DeviceCommandServiceImpl implements DeviceCommandService {
         // Record the queued command by its ids, so the Mac's later answer can be traced to it.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCommandServiceLogConstant.COMMAND_QUEUED,
                 savedCommand.getCommandUuid(), deviceId, activeEnrollment.getId(), requestType);
+        // Wake the Mac once the command is committed; the event carries only ids, never the token or magic.
+        UlakDevicePushPayload pushPayload = new UlakDevicePushPayload(organizationId, activeEnrollment.getId());
+        outboxEventService.create(new OutboxCreateDTO(pushPayload, OutboxEventType.ULAK_DEVICE_PUSH,
+                ConnectOutboxSystem.APPLE));
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCommandServiceLogConstant.PUSH_REQUESTED,
+                activeEnrollment.getId());
         return savedCommand;
     }
 

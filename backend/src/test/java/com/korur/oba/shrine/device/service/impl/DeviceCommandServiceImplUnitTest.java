@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.AdditionalAnswers;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.Mockito;
@@ -29,6 +30,11 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.outbox.dto.OutboxCreateDTO;
+import com.korur.oba.connect.outbox.dto.payload.UlakDevicePushPayload;
+import com.korur.oba.connect.outbox.enums.ConnectOutboxSystem;
+import com.korur.oba.connect.outbox.enums.OutboxEventType;
+import com.korur.oba.connect.outbox.service.OutboxEventService;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -85,6 +91,10 @@ class DeviceCommandServiceImplUnitTest {
     @Mock
     private DeviceCommandRepository deviceCommandRepository;
 
+    // Takes the push event of a queued command.
+    @Mock
+    private OutboxEventService outboxEventService;
+
     // Takes the logs; one test checks that the payload never reaches them.
     @Mock
     private LoggingService loggingService;
@@ -110,7 +120,7 @@ class DeviceCommandServiceImplUnitTest {
         DeviceValidator deviceValidator = new DeviceValidator(deviceRepository, deviceEnrollmentRepository,
                 loggingService);
         service = new DeviceCommandServiceImpl(deviceCommandRepository, deviceEnrollmentRepository,
-                deviceValidator, aesEncryptionService, loggingService);
+                outboxEventService, deviceValidator, aesEncryptionService, loggingService);
     }
 
     /**
@@ -212,6 +222,25 @@ class DeviceCommandServiceImplUnitTest {
             verify(deviceCommandRepository).save(queuedCommand);
         }
 
+        @Test
+        @DisplayName("Queueing asks for a push to the ACTIVE enrollment through the outbox, with ids only")
+        void managedMac_pushIsRequestedThroughTheOutbox() {
+            // Arrange: the Mac is managed under an ACTIVE enrollment.
+            DeviceEnrollment activeEnrollment = anActiveEnrollment();
+            aManagedMacWith(activeEnrollment);
+
+            // Act
+            service.enqueue(organizationId, deviceId, DeviceCommandRequestType.DEVICE_LOCK, PAYLOAD);
+
+            // Assert: one Apple push event names the organization and the enrollment, nothing else.
+            ArgumentCaptor<OutboxCreateDTO> event = ArgumentCaptor.forClass(OutboxCreateDTO.class);
+            verify(outboxEventService).create(event.capture());
+            assertThat(event.getValue().outboxEventType()).isEqualTo(OutboxEventType.ULAK_DEVICE_PUSH);
+            assertThat(event.getValue().connectOutboxSystem()).isEqualTo(ConnectOutboxSystem.APPLE);
+            assertThat(event.getValue().payload())
+                    .isEqualTo(new UlakDevicePushPayload(organizationId, activeEnrollment.getId()));
+        }
+
         /**
          * Purpose:
          * The device row is locked before the enrollment is read, so no parallel change ends the
@@ -263,8 +292,9 @@ class DeviceCommandServiceImplUnitTest {
                     .isInstanceOf(ConflictException.class)
                     .hasFieldOrPropertyWithValue("errorCode",
                             ExceptionDomainDeviceError.STA_DEVICE_NOT_ENROLLED.getCode());
-            // Assert: no command was stored.
+            // Assert: no command was stored and no push requested.
             verify(deviceCommandRepository, never()).save(any(DeviceCommand.class));
+            verifyNoInteractions(outboxEventService);
         }
 
         /**
