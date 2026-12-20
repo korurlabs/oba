@@ -13,4 +13,5 @@ public final class AppleAcmeRequestValidatorLogConstant {
 
     public static final String CONNECTION_RESOLVING = "Resolving the Apple connection of ACME path: path={}";
     public static final String CONNECTION_RESOLVED = "Resolved the Apple connection of ACME path: path={}, found={}";
+    public static final String ACCOUNT_MISSING = "No ACME account for the key and onlyReturnExisting set: connectionId={}";
 }

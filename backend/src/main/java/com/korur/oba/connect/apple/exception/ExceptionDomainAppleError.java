@@ -38,6 +38,10 @@ public enum ExceptionDomainAppleError implements ExceptionDomainError {
             "The private key does not belong to the certificate.", ExceptionCategory.API),
     API_APPLE_ACME_BODY_TOO_LARGE("APL_API_008",
             "The ACME request body is larger than the limit.", ExceptionCategory.API),
+    API_APPLE_ACME_PAYLOAD_MALFORMED("APL_API_009",
+            "The ACME request payload could not be read.", ExceptionCategory.API),
+    API_APPLE_ACME_ACCOUNT_MISSING("APL_API_010",
+            "No ACME account exists for this key.", ExceptionCategory.API),
 
     // ── Internal (APL_INT) ──────────────────────────────────────────────────
     INT_APPLE_STORED_CREDENTIAL_UNREADABLE("APL_INT_001",

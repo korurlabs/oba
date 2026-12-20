@@ -12,4 +12,6 @@ public final class AppleAcmeAccountServiceLogConstant {
 
     public static final String ACCOUNT_KEY_FINDING = "Finding the key of ACME account {} of connection {}";
     public static final String ACCOUNT_KEY_FOUND = "Found the key of ACME account {}: {}";
+    public static final String ACCOUNT_REGISTERING = "Registering an ACME account on connection {}";
+    public static final String ACCOUNT_REGISTERED = "Registered ACME account {}: created={}";
 }

@@ -33,6 +33,10 @@ public final class AppleAcmeConstant {
     // Every ACME response points back at the directory, as RFC 8555 section 7.1 asks.
     public static final String LINK_INDEX_FORMAT = "<%s>;rel=\"index\"";
 
+
+    // ── Statuses ────────────────────────────────────────────────────────────
+    public static final String STATUS_VALID = "valid";
+
     // ── Nonces ──────────────────────────────────────────────────────────────
     // A Mac uses a nonce in its next request, seconds later; a short life keeps the table small and a
     // captured nonce useless soon after.
