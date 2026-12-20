@@ -109,8 +109,8 @@ class DeviceCommandServiceImplUnitTest {
     void setUp() {
         DeviceValidator deviceValidator = new DeviceValidator(deviceRepository, deviceEnrollmentRepository,
                 loggingService);
-        service = new DeviceCommandServiceImpl(deviceCommandRepository, deviceValidator, aesEncryptionService,
-                loggingService);
+        service = new DeviceCommandServiceImpl(deviceCommandRepository, deviceEnrollmentRepository,
+                deviceValidator, aesEncryptionService, loggingService);
     }
 
     /**
@@ -344,6 +344,45 @@ class DeviceCommandServiceImplUnitTest {
             for (String loggedArgument : loggedArguments) {
                 assertThat(loggedArgument).doesNotContain("482913");
             }
+        }
+    }
+
+    /**
+     * Purpose:
+     * Forgetting a push token Apple refused.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("Clearing a push token Apple refused")
+    class ClearRejectedPushToken {
+
+        @Test
+        @DisplayName("The refused token is cleared while the enrollment still holds it")
+        void enrollmentStillHoldsTheToken_isCleared() {
+            // Arrange
+            UUID enrollmentId = UUID.randomUUID();
+            when(deviceEnrollmentRepository.clearPushToken(enrollmentId, organizationId, "refused-token"))
+                    .thenReturn(1);
+
+            // Act and Assert
+            assertThat(service.clearRejectedPushToken(organizationId, enrollmentId, "refused-token")).isTrue();
+        }
+
+        @Test
+        @DisplayName("A token the Mac sent since the push is kept")
+        void enrollmentHoldsANewerToken_isKept() {
+            // Arrange: the conditional update matches nothing.
+            UUID enrollmentId = UUID.randomUUID();
+            when(deviceEnrollmentRepository.clearPushToken(enrollmentId, organizationId, "refused-token"))
+                    .thenReturn(0);
+
+            // Act and Assert
+            assertThat(service.clearRejectedPushToken(organizationId, enrollmentId, "refused-token")).isFalse();
+            assertThat(loggedArguments()).doesNotContain("refused-token");
         }
     }
 

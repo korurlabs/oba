@@ -31,5 +31,8 @@ public enum OutboxEventType {
 
     // ── Intelligence flows ────────────────────────────────────────────────────
     INTELLIGENCE_CHAT_REQUEST,         // intelligence - text chat request
-    INTELLIGENCE_MULTIMODAL_REQUEST    // intelligence - multimodal (image) chat request
+    INTELLIGENCE_MULTIMODAL_REQUEST,   // intelligence - multimodal (image) chat request
+
+    // ── Apple flows ───────────────────────────────────────────────────────────
+    ULAK_DEVICE_PUSH                   // apple - MDM push that wakes a Mac to fetch its queued commands
 }

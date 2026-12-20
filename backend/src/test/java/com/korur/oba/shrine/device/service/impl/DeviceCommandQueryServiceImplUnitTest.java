@@ -23,7 +23,10 @@ import java.util.UUID;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.entity.Device;
+import com.korur.oba.shrine.device.dto.DevicePushTarget;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
+import com.korur.oba.shrine.device.entity.DeviceEnrollment;
+import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
@@ -58,7 +61,7 @@ class DeviceCommandQueryServiceImplUnitTest {
     @Mock
     private DeviceRepository deviceRepository;
 
-    // Not read by the history; the validator needs it.
+    // Answers the enrollment a push targets; not read by the history.
     @Mock
     private DeviceEnrollmentRepository deviceEnrollmentRepository;
 
@@ -86,7 +89,8 @@ class DeviceCommandQueryServiceImplUnitTest {
     void setUp() {
         DeviceValidator deviceValidator = new DeviceValidator(deviceRepository, deviceEnrollmentRepository,
                 loggingService);
-        service = new DeviceCommandQueryServiceImpl(deviceCommandRepository, deviceValidator, loggingService);
+        service = new DeviceCommandQueryServiceImpl(deviceCommandRepository, deviceEnrollmentRepository,
+                deviceValidator, loggingService);
     }
 
     /**
@@ -151,6 +155,99 @@ class DeviceCommandQueryServiceImplUnitTest {
                     .hasFieldOrPropertyWithValue("errorCode", ExceptionDomainDeviceError.NOT_DEVICE_FOUND.getCode());
             // Assert: no command was read.
             verifyNoInteractions(deviceCommandRepository);
+        }
+    }
+
+    /**
+     * Purpose:
+     * An enrollment of the device in the organization with the given status, token and magic.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param status    the enrollment status
+     * @param pushToken the push token, or null before the first TokenUpdate
+     * @param pushMagic the push magic, or null before the first TokenUpdate
+     * @return the enrollment
+     */
+    private DeviceEnrollment anEnrollment(DeviceEnrollmentStatus status, String pushToken, String pushMagic) {
+        return DeviceEnrollment.builder()
+                .id(UUID.randomUUID())
+                .organizationId(organizationId)
+                .deviceId(deviceId)
+                .status(status)
+                .pushToken(pushToken)
+                .pushMagic(pushMagic)
+                .build();
+    }
+
+    /**
+     * Purpose:
+     * Reading what a push to an enrollment needs.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("Reading the push target of an enrollment")
+    class FindPushTarget {
+
+        @Test
+        @DisplayName("An ACTIVE enrollment with a token and magic is a push target")
+        void activeEnrollmentWithToken_isAPushTarget() {
+            // Arrange
+            DeviceEnrollment enrollment = anEnrollment(DeviceEnrollmentStatus.ACTIVE, "token-of-the-mac",
+                    "magic-of-the-mac");
+            when(deviceEnrollmentRepository.findByIdAndOrganizationId(enrollment.getId(), organizationId))
+                    .thenReturn(Optional.of(enrollment));
+
+            // Act
+            Optional<DevicePushTarget> pushTarget = service.findPushTarget(organizationId, enrollment.getId());
+
+            // Assert
+            assertThat(pushTarget).contains(new DevicePushTarget(enrollment.getId(), "token-of-the-mac",
+                    "magic-of-the-mac"));
+            assertThat(pushTarget.orElseThrow().toString()).doesNotContain("token-of-the-mac", "magic-of-the-mac");
+        }
+
+        @Test
+        @DisplayName("An enrollment that is no longer ACTIVE is not pushed")
+        void inactiveEnrollment_isNoPushTarget() {
+            // Arrange
+            DeviceEnrollment enrollment = anEnrollment(DeviceEnrollmentStatus.INACTIVE, "token-of-the-mac",
+                    "magic-of-the-mac");
+            when(deviceEnrollmentRepository.findByIdAndOrganizationId(enrollment.getId(), organizationId))
+                    .thenReturn(Optional.of(enrollment));
+
+            // Act and Assert
+            assertThat(service.findPushTarget(organizationId, enrollment.getId())).isEmpty();
+        }
+
+        @Test
+        @DisplayName("An ACTIVE enrollment whose token was cleared is not pushed")
+        void activeEnrollmentWithoutToken_isNoPushTarget() {
+            // Arrange
+            DeviceEnrollment enrollment = anEnrollment(DeviceEnrollmentStatus.ACTIVE, null, "magic-of-the-mac");
+            when(deviceEnrollmentRepository.findByIdAndOrganizationId(enrollment.getId(), organizationId))
+                    .thenReturn(Optional.of(enrollment));
+
+            // Act and Assert
+            assertThat(service.findPushTarget(organizationId, enrollment.getId())).isEmpty();
+        }
+
+        @Test
+        @DisplayName("An enrollment of another organization reads as missing")
+        void enrollmentOfAnotherOrganization_isNoPushTarget() {
+            // Arrange: the organization has no enrollment with the id.
+            UUID enrollmentId = UUID.randomUUID();
+            when(deviceEnrollmentRepository.findByIdAndOrganizationId(enrollmentId, organizationId))
+                    .thenReturn(Optional.empty());
+
+            // Act and Assert
+            assertThat(service.findPushTarget(organizationId, enrollmentId)).isEmpty();
         }
     }
 }

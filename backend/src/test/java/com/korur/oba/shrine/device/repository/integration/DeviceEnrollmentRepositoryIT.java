@@ -3,6 +3,8 @@ package com.korur.oba.shrine.device.repository.integration;
 // 1. Framework-level
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 // 2. Third-party
 import org.junit.jupiter.api.BeforeEach;
@@ -62,6 +64,9 @@ class DeviceEnrollmentRepositoryIT extends ObaIntegrationTest {
 
     @Autowired
     private DeviceEnrollmentRepository deviceEnrollmentRepository;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private Organization organization;
     private Organization otherOrganization;
@@ -699,6 +704,93 @@ class DeviceEnrollmentRepositoryIT extends ObaIntegrationTest {
 
             // Assert: the other organization has none.
             assertFalse(found);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Clearing the push token Apple refused, only while the enrollment still holds it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("Clearing a refused push token")
+    class ClearPushToken {
+
+        /**
+         * Purpose:
+         * Saves an ACTIVE enrollment of the Mac holding the token, then runs the conditional clear in a
+         * transaction of its own, as the outbox handler does.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         * @param storedToken     the token the enrollment holds
+         * @param refusedToken    the token Apple refused
+         * @param requestingOrgId the organization the clear is asked for
+         * @return the enrollment id and the number of rows cleared
+         */
+        private Object[] clearAfterStoring(String storedToken, String refusedToken, UUID requestingOrgId) {
+            DeviceEnrollment enrollment = anActiveEnrollment(organization, device);
+            enrollment.setPushToken(storedToken);
+            enrollment.setPushMagic("magic-of-the-mac");
+            DeviceEnrollment saved = deviceEnrollmentRepository.saveAndFlush(enrollment);
+            Integer cleared = new TransactionTemplate(transactionManager).execute(status ->
+                    deviceEnrollmentRepository.clearPushToken(saved.getId(), requestingOrgId, refusedToken));
+            return new Object[]{saved.getId(), cleared};
+        }
+
+        /**
+         * Purpose:
+         * Reads the push token stored for the enrollment.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         * @param enrollmentId the enrollment
+         * @return the stored token, null when cleared
+         */
+        private String storedToken(Object enrollmentId) {
+            return jdbcTemplate.queryForObject("SELECT push_token FROM shrine.device_enrollments WHERE id = ?",
+                    String.class, enrollmentId);
+        }
+
+        @Test
+        @DisplayName("The refused token is cleared while the enrollment still holds it")
+        void sameToken_isCleared() {
+            // Act
+            Object[] result = clearAfterStoring("refused-token", "refused-token", organization.getId());
+
+            // Assert
+            assertEquals(1, result[1]);
+            assertEquals(null, storedToken(result[0]));
+        }
+
+        @Test
+        @DisplayName("A newer token stored since the push is kept")
+        void newerToken_isKept() {
+            // Act: Apple refused the old token, but the Mac already sent a new one.
+            Object[] result = clearAfterStoring("newer-token", "refused-token", organization.getId());
+
+            // Assert
+            assertEquals(0, result[1]);
+            assertEquals("newer-token", storedToken(result[0]));
+        }
+
+        @Test
+        @DisplayName("Another organization cannot clear the token")
+        void otherOrganization_clearsNothing() {
+            // Act
+            Object[] result = clearAfterStoring("refused-token", "refused-token", otherOrganization.getId());
+
+            // Assert
+            assertEquals(0, result[1]);
+            assertEquals("refused-token", storedToken(result[0]));
         }
     }
 

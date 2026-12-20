@@ -20,6 +20,7 @@ import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
+import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.service.DeviceCommandService;
 import com.korur.oba.shrine.device.validator.DeviceValidator;
 
@@ -40,6 +41,7 @@ public class DeviceCommandServiceImpl implements DeviceCommandService {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DeviceCommandServiceImpl.class);
 
     private final DeviceCommandRepository deviceCommandRepository;
+    private final DeviceEnrollmentRepository deviceEnrollmentRepository;
     private final DeviceValidator deviceValidator;
     private final AESEncryptionService aesEncryptionService;
     private final LoggingService loggingService;
@@ -64,6 +66,20 @@ public class DeviceCommandServiceImpl implements DeviceCommandService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCommandServiceLogConstant.COMMAND_QUEUED,
                 savedCommand.getCommandUuid(), deviceId, activeEnrollment.getId(), requestType);
         return savedCommand;
+    }
+
+    @Override
+    @Transactional
+    public boolean clearRejectedPushToken(UUID organizationId, UUID enrollmentId, String rejectedToken) {
+        // Record what was asked; the token itself is never logged.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCommandServiceLogConstant.PUSH_TOKEN_CLEARING,
+                enrollmentId);
+        // Clear the token only while the enrollment still holds the refused one.
+        int clearedRows = deviceEnrollmentRepository.clearPushToken(enrollmentId, organizationId, rejectedToken);
+        boolean cleared = clearedRows > 0;
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCommandServiceLogConstant.PUSH_TOKEN_CLEARED,
+                enrollmentId, cleared);
+        return cleared;
     }
 
     /**
