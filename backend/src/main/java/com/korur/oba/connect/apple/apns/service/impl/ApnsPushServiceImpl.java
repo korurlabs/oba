@@ -69,84 +69,74 @@ public class ApnsPushServiceImpl implements ApnsPushService {
     public void pushEnrollment(UUID organizationId, UUID enrollmentId) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ApnsPushServiceLogConstant.PUSHING_ENROLLMENT,
                 organizationId, enrollmentId);
-        // Only an ACTIVE enrollment with a token and magic is woken.
+        // Only an ACTIVE enrollment with a token and magic is woken; another Mac is no longer Ulak's to wake.
         Optional<DevicePushTarget> pushTarget = deviceCommandQueryService.findPushTarget(organizationId,
                 enrollmentId);
-        if (pushTarget.isEmpty()) {
-            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ApnsPushServiceLogConstant.NO_PUSH_TARGET,
-                    enrollmentId);
-            return;
-        }
-        // The organization's connection must hold a push certificate.
-        AppleConnection connection = apnsPushValidator.ensurePushCertificate(
-                appleConnectionRepository.findByOrganizationId(organizationId), organizationId);
-        // Read the certificate and decrypt its key in memory only.
-        ApnsCredentials credentials = buildCredentials(connection);
-        // Push the Mac.
-        ApnsPushOutcome outcome = apnsClient.push(credentials, pushTarget.get().pushToken(),
-                pushTarget.get().pushMagic());
-        // Act on Apple's answer.
-        actOnOutcome(organizationId, connection.getId(), pushTarget.get(), outcome);
+        // Wake the Mac with its organization's push certificate and act on Apple's answer.
+        ApnsPushOutcome outcome = pushWhenWakeable(organizationId, enrollmentId, pushTarget);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ApnsPushServiceLogConstant.ENROLLMENT_PUSHED,
                 enrollmentId, outcome);
     }
 
     /**
      * Purpose:
-     * Reads the connection's stored push certificate and decrypts its key, as stored values that a server
-     * fault alone can make unreadable.
+     * Pushes the Mac when the enrollment can be woken, then clears a refused token, marks a refused
+     * certificate and hands every failure to the outbox: an unavailable service is retried later, a refusal
+     * ends the event at once.
      *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-20
-     * @updated 2026-12-20
-     * @param connection the connection holding a push certificate
-     * @return the credentials to push with
-     */
-    private ApnsCredentials buildCredentials(AppleConnection connection) {
-        X509Certificate certificate = appleCredentialHelper.readCertificate(AppleCredentialSource.STORED,
-                ApnsConstant.CERTIFICATE_LABEL, connection.getApnsCertificate());
-        PrivateKey privateKey = appleCredentialHelper.readPrivateKey(AppleCredentialSource.STORED,
-                ApnsConstant.PRIVATE_KEY_LABEL, aesEncryptionService.decrypt(connection.getApnsKeyEncrypted()));
-        return new ApnsCredentials(connection.getId(), certificate, privateKey, connection.getApnsTopic());
-    }
-
-    /**
-     * Purpose:
-     * Clears a refused token, marks a refused certificate and hands every failure to the outbox: an
-     * unavailable service is retried later, a refusal ends the event at once.
+     * Bigger picture:
+     * The certificate and key are stored values that a server fault alone can make unreadable; the key is
+     * decrypted in memory only.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
      * @updated 2026-12-20
      * @param organizationId the organization that manages the Mac
-     * @param connectionId   the connection that pushed
-     * @param pushTarget     the enrollment that was pushed
-     * @param outcome        what became of the push
+     * @param enrollmentId   the enrollment to wake
+     * @param pushTarget     the enrollment's token and magic, empty when it cannot be woken
+     * @return what became of the push, null when the enrollment was skipped
      */
-    private void actOnOutcome(UUID organizationId, UUID connectionId, DevicePushTarget pushTarget,
-            ApnsPushOutcome outcome) {
+    private ApnsPushOutcome pushWhenWakeable(UUID organizationId, UUID enrollmentId,
+            Optional<DevicePushTarget> pushTarget) {
+        // A Mac that left or never sent a token is skipped without asking Apple.
+        if (pushTarget.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ApnsPushServiceLogConstant.NO_PUSH_TARGET,
+                    enrollmentId);
+            return null;
+        }
+        AppleConnection connection = apnsPushValidator.ensurePushCertificate(
+                appleConnectionRepository.findByOrganizationId(organizationId), organizationId);
+        X509Certificate certificate = appleCredentialHelper.readCertificate(AppleCredentialSource.STORED,
+                ApnsConstant.CERTIFICATE_LABEL, connection.getApnsCertificate());
+        PrivateKey privateKey = appleCredentialHelper.readPrivateKey(AppleCredentialSource.STORED,
+                ApnsConstant.PRIVATE_KEY_LABEL, aesEncryptionService.decrypt(connection.getApnsKeyEncrypted()));
+        ApnsCredentials credentials = new ApnsCredentials(connection.getId(), certificate, privateKey,
+                connection.getApnsTopic());
+        ApnsPushOutcome outcome = apnsClient.push(credentials, pushTarget.get().pushToken(),
+                pushTarget.get().pushMagic());
+        // Act on Apple's answer: only a delivered push and a cleared token end the event successfully.
         switch (outcome) {
             case DELIVERED -> {
                 // Nothing to do: the Mac checks in when the push arrives.
             }
             case TOKEN_REJECTED -> deviceCommandService.clearRejectedPushToken(organizationId,
-                    pushTarget.enrollmentId(), pushTarget.pushToken());
+                    pushTarget.get().enrollmentId(), pushTarget.get().pushToken());
             case CERTIFICATE_REJECTED -> {
                 loggingService.error(LOG_PREFIX, LogLayer.SERVICE, ApnsPushServiceLogConstant.CERTIFICATE_REJECTED,
-                        connectionId, pushTarget.enrollmentId());
-                apnsCertificateAlertService.markCertificateRejected(organizationId, connectionId);
+                        connection.getId(), enrollmentId);
+                apnsCertificateAlertService.markCertificateRejected(organizationId, connection.getId());
                 throw new InternalProcessException(ExceptionDomainAppleError.UPS_APPLE_APNS_CERTIFICATE_REJECTED,
                         null);
             }
             case REFUSED -> {
                 loggingService.error(LOG_PREFIX, LogLayer.SERVICE, ApnsPushServiceLogConstant.PUSH_REFUSED,
-                        connectionId, pushTarget.enrollmentId());
+                        connection.getId(), enrollmentId);
                 throw new InternalProcessException(ExceptionDomainAppleError.UPS_APPLE_APNS_PUSH_REFUSED, null);
             }
             case UNAVAILABLE -> throw new ThirdPartyException(ExceptionDomainAppleError.UPS_APPLE_APNS_UNAVAILABLE,
                     null);
         }
+        return outcome;
     }
 }
