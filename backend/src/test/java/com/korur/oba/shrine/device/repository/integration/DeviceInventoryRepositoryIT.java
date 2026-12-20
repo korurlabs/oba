@@ -1,0 +1,186 @@
+package com.korur.oba.shrine.device.repository.integration;
+
+// 1. Framework-level
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+
+// 2. Third-party
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+// 3. Java SDK
+import java.time.Instant;
+import java.util.Map;
+import java.util.Optional;
+
+// 4. Internal
+import com.korur.oba.shrine.device.entity.Device;
+import com.korur.oba.shrine.device.entity.DeviceInventory;
+import com.korur.oba.shrine.device.enums.DeviceInventoryKind;
+import com.korur.oba.shrine.device.repository.DeviceInventoryRepository;
+import com.korur.oba.shrine.device.repository.DeviceRepository;
+import com.korur.oba.shrine.organization.entity.Organization;
+import com.korur.oba.support.ObaIntegrationTest;
+
+/**
+ * Purpose:
+ * Runs the device inventory table and its repository against the Flyway-migrated PostgreSQL schema.
+ *
+ * Bigger picture:
+ * What these tests protect lives in the database: one row per device and kind, the composite foreign
+ * key that keeps a row on a device of its own organization, the JSON data read back as stored, and
+ * the organization scope of the lookup. Each test makes its own organizations and devices.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-20
+ */
+class DeviceInventoryRepositoryIT extends ObaIntegrationTest {
+
+    private static final String DEVICE_KIND_UNIQUE = "device_inventory_device_id_kind_uk";
+    private static final String DEVICE_FOREIGN_KEY = "device_inventory_device_id_organization_id_fk";
+    private static final Instant COLLECTED_AT = Instant.parse("2026-12-20T10:00:00Z");
+
+    @Autowired
+    private DeviceRepository deviceRepository;
+
+    @Autowired
+    private DeviceInventoryRepository deviceInventoryRepository;
+
+    private Organization organization;
+    private Organization otherOrganization;
+    private Device device;
+
+    /**
+     * Purpose:
+     * Makes two organizations of their own and a managed Mac of the first.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @BeforeEach
+    void setUp() {
+        organization = createOrganization();
+        otherOrganization = createOrganization();
+        device = deviceRepository.saveAndFlush(Device.builder()
+                .organizationId(organization.getId())
+                .serialNumber("C02" + uniqueSuffix().toUpperCase())
+                .build());
+    }
+
+    /**
+     * Purpose:
+     * A new SecurityInfo row of the device, filed under the given organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param owningOrganization the organization the row is written for
+     * @return the unsaved row
+     */
+    private DeviceInventory aSecurityAnswer(Organization owningOrganization) {
+        return DeviceInventory.builder()
+                .organizationId(owningOrganization.getId())
+                .deviceId(device.getId())
+                .kind(DeviceInventoryKind.SECURITY_INFO)
+                .data(Map.of("FDE_Enabled", true, "FirewallSettings.FirewallEnabled", false))
+                .collectedAt(COLLECTED_AT)
+                .build();
+    }
+
+    /**
+     * Purpose:
+     * Saving and reading a row, where the database rules hold.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("Saving and finding an answer")
+    class SaveAndFind {
+
+        /**
+         * Purpose:
+         * A saved row reads back with its data and read time, only in its own organization.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("An answer reads back as stored, and never from another organization")
+        void savedAnswer_readsBackInItsOrganizationOnly() {
+            // Arrange
+            deviceInventoryRepository.saveAndFlush(aSecurityAnswer(organization));
+
+            // Act
+            Optional<DeviceInventory> found = deviceInventoryRepository.findByDeviceIdAndOrganizationIdAndKind(
+                    device.getId(), organization.getId(), DeviceInventoryKind.SECURITY_INFO);
+            Optional<DeviceInventory> foundElsewhere = deviceInventoryRepository
+                    .findByDeviceIdAndOrganizationIdAndKind(device.getId(), otherOrganization.getId(),
+                            DeviceInventoryKind.SECURITY_INFO);
+
+            // Assert
+            assertThat(found).isPresent();
+            assertThat(found.get().getData()).containsEntry("FDE_Enabled", true)
+                    .containsEntry("FirewallSettings.FirewallEnabled", false);
+            assertThat(found.get().getCollectedAt()).isEqualTo(COLLECTED_AT);
+            assertThat(foundElsewhere).isEmpty();
+        }
+
+        /**
+         * Purpose:
+         * A device keeps one row per kind.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("A second row of the same kind for one device is refused")
+        void secondRowOfKind_isRefused() {
+            // Arrange
+            deviceInventoryRepository.saveAndFlush(aSecurityAnswer(organization));
+
+            // Act
+            DataIntegrityViolationException refusal = assertThrows(DataIntegrityViolationException.class,
+                    () -> deviceInventoryRepository.saveAndFlush(aSecurityAnswer(organization)));
+
+            // Assert
+            assertThat(refusal.getMostSpecificCause().getMessage()).contains(DEVICE_KIND_UNIQUE);
+        }
+
+        /**
+         * Purpose:
+         * A row may not name a device of another organization.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("A row filed under another organization than its device's is refused")
+        void rowOfOtherOrganization_isRefused() {
+            // Act
+            DataIntegrityViolationException refusal = assertThrows(DataIntegrityViolationException.class,
+                    () -> deviceInventoryRepository.saveAndFlush(aSecurityAnswer(otherOrganization)));
+
+            // Assert
+            assertThat(refusal.getMostSpecificCause().getMessage()).contains(DEVICE_FOREIGN_KEY);
+        }
+    }
+}
