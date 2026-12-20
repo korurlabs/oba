@@ -38,7 +38,8 @@ export function DeviceOwnerDialog({
   onOpenChange,
 }: DeviceOwnerDialogProps) {
   const t = useTranslations("devices.detail");
-  const schema = useMemo(() => deviceOwnerFormSchema(t), [t]);
+  const tDevices = useTranslations("devices");
+  const schema = useMemo(() => deviceOwnerFormSchema(tDevices), [tDevices]);
   const assignOwner = useAssignDeviceOwner(organizationId, device.id);
   const isPending = assignOwner.isPending;
   const {

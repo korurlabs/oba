@@ -192,7 +192,10 @@ export type DeviceOwnerUpdateRequest = z.infer<typeof DeviceOwnerUpdateRequestSc
 
 // ── Form Schemas ────────────────────────────────────────────────────
 
-/** The owner dialog: one active member of the organization. */
+/**
+ * The owner dialog: one active member of the organization. `t` is scoped to
+ * the devices messages, like the translator of every other form schema.
+ */
 export const deviceOwnerFormSchema = (t: (key: string) => string) =>
   z.object({
     ownerUserId: z.guid(t("detail.ownerRequired")),
