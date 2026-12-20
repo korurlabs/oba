@@ -39,6 +39,7 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.security.constant.SecurityConstant;
 import com.korur.oba.dojo.security.constant.SecurityLogConstant;
+import com.korur.oba.dojo.security.helper.RequestPathHelper;
 
 /**
  * Purpose:
@@ -50,7 +51,9 @@ import com.korur.oba.dojo.security.constant.SecurityLogConstant;
  * a larger body answers 413 before any key is looked up. Only a verified request becomes a
  * {@link UlakAcmePrincipal} carrying the verified payload; every other request goes on unauthenticated
  * and the chain answers 401, also for an unknown connection, so the paths never reveal which
- * connections exist. The filter is created by its chain and is no Spring bean, so Spring Boot does not
+ * connections exist. Every check reads the decoded path within the application, the one the chain's
+ * matchers and the MVC routing take, so a percent-encoded resource such as new%2Dorder is checked as the
+ * new-order it is routed to and never skips the enrollment gate. The filter is created by its chain and is no Spring bean, so Spring Boot does not
  * also register it for every request.
  *
  * @docType STANDARD
@@ -74,9 +77,10 @@ public class UlakAcmeJwsFilter extends OncePerRequestFilter {
             @NonNull HttpServletRequest request,
             @NonNull HttpServletResponse response,
             @NonNull FilterChain filterChain) throws ServletException, IOException {
+        // Read the path as the routing sees it, decoded, so no encoded resource escapes a check.
+        String requestPath = RequestPathHelper.pathWithinApplication(request);
         // The connection in the path decides the organization; an unknown one reads no body.
-        Optional<AppleDeviceConnection> connection =
-                appleAcmeRequestValidator.resolveConnection(request.getRequestURI());
+        Optional<AppleDeviceConnection> connection = appleAcmeRequestValidator.resolveConnection(requestPath);
         if (connection.isEmpty()) {
             pass(request, response, filterChain, SecurityLogConstant.OUTCOME_CONNECTION_UNKNOWN);
             return;
@@ -89,7 +93,7 @@ public class UlakAcmeJwsFilter extends OncePerRequestFilter {
         }
         // Verify the JWS against the path connection.
         Optional<UlakAcmePrincipal> principal =
-                appleAcmeJwsValidator.authenticate(connection.get(), request.getRequestURI(), body);
+                appleAcmeJwsValidator.authenticate(connection.get(), requestPath, body);
         if (principal.isEmpty()) {
             pass(request, response, filterChain, SecurityLogConstant.OUTCOME_JWS_REFUSED);
             return;

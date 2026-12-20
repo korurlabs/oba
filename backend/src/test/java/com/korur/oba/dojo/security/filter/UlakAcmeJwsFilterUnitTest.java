@@ -16,24 +16,35 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 // 2. Third-party
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.jwk.ECKey;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.net.URI;
 import java.util.Arrays;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.apple.constant.validator.AppleAcmeJwsValidatorLogConstant;
 import com.korur.oba.connect.apple.dto.AppleDeviceConnection;
 import com.korur.oba.connect.apple.dto.UlakAcmePrincipal;
+import com.korur.oba.connect.apple.fixture.AppleAcmeJwsTestData;
+import com.korur.oba.connect.apple.helper.AppleAcmeUrlHelper;
+import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
+import com.korur.oba.connect.apple.service.AppleAcmeAccountService;
+import com.korur.oba.connect.apple.service.AppleAcmeNonceService;
 import com.korur.oba.connect.apple.validator.AppleAcmeJwsValidator;
 import com.korur.oba.connect.apple.validator.AppleAcmeRequestValidator;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -57,6 +68,12 @@ class UlakAcmeJwsFilterUnitTest {
 
     @Mock
     private LoggingService loggingService;
+
+    @Mock
+    private AppleAcmeAccountService appleAcmeAccountService;
+
+    @Mock
+    private AppleAcmeNonceService appleAcmeNonceService;
 
     @AfterEach
     void tearDown() {
@@ -186,6 +203,46 @@ class UlakAcmeJwsFilterUnitTest {
 
             // Assert
             assertThat(response.getStatus()).isEqualTo(413);
+        }
+    }
+
+    @Nested
+    @DisplayName("Encoded paths")
+    class EncodedPaths {
+
+        @Test
+        @DisplayName("new%2Dorder on a connection that cannot enroll is checked as new-order and refused")
+        void encodedNewOrder_onClosedConnection_isRefused() throws Exception {
+            // Arrange
+            String origin = "https://api.example.test";
+            AppleDeviceConnection closed = new AppleDeviceConnection(UUID.randomUUID(), UUID.randomUUID(), false);
+            String decodedPath = "/ulak/acme/" + closed.id() + "/new-order";
+            UUID accountId = UUID.randomUUID();
+            ECKey key = AppleAcmeJwsTestData.anEcKey();
+            JWSHeader header = AppleAcmeJwsTestData.aKidHeader(JWSAlgorithm.ES256,
+                    origin + "/ulak/acme/" + closed.id() + "/account/" + accountId, "nonce-one", origin + decodedPath);
+            byte[] body = AppleAcmeJwsTestData.aSignedBody(header, "{}", key);
+            when(appleAcmeRequestValidator.resolveConnection(decodedPath)).thenReturn(Optional.of(closed));
+            when(appleAcmeAccountService.findAccountKey(closed.id(), accountId))
+                    .thenReturn(Optional.of(key.toPublicJWK().toJSONString()));
+            AppleAcmeJwsValidator realValidator = new AppleAcmeJwsValidator(
+                    new AppleAcmeUrlHelper(new ApplePlatformSettings(null, null, URI.create(origin))),
+                    appleAcmeAccountService, appleAcmeNonceService, loggingService);
+            UlakAcmeJwsFilter filter = new UlakAcmeJwsFilter(appleAcmeRequestValidator, realValidator, objectMapper,
+                    loggingService);
+            MockHttpServletRequest request = new MockHttpServletRequest("POST",
+                    "/ulak/acme/" + closed.id() + "/new%2Dorder");
+            request.setContent(body);
+            MockFilterChain chain = new MockFilterChain();
+
+            // Act
+            filter.doFilter(request, new MockHttpServletResponse(), chain);
+
+            // Assert
+            assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+            verify(loggingService).warn(any(), any(), eq(AppleAcmeJwsValidatorLogConstant.JWS_REFUSED),
+                    eq(closed.id()), eq(decodedPath), eq(AppleAcmeJwsValidatorLogConstant.REASON_ENROLLMENT_CLOSED));
+            verify(appleAcmeNonceService, never()).spendNonce(eq(closed.id()), anyString());
         }
     }
 }
