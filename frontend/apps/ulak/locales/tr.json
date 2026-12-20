@@ -906,6 +906,22 @@
       "previous": "Önceki",
       "next": "Sonraki",
       "summary": "Sayfa {page} / {pages} · {total} cihaz"
+    },
+    "detail": {
+      "title": "Cihaz",
+      "back": "Cihazlara dön",
+      "loading": "Cihaz yükleniyor",
+      "notFound": "Cihaz bulunamadı",
+      "notFoundDescription": "Bu Mac yok, kaldırılmış veya başka bir kuruluşa ait.",
+      "detailsTitle": "Ayrıntılar",
+      "osVersionBuild": "{version} ({build})",
+      "enrollment": "Kayıt",
+      "enrolledAt": "{date} tarihinden beri etkin",
+      "enrollmentActive": "Etkin",
+      "noEnrollment": "Etkin kayıt yok",
+      "awaitingConfiguration": "Kurulum Yardımcısı'nda bekliyor",
+      "certificateNotAfter": "Sertifika bitişi",
+      "firstSeen": "İlk görülme"
     }
   }
 }

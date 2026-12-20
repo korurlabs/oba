@@ -122,6 +122,10 @@ function sectionQueries(organizationId: string, section: OrganizationSection): O
     // owner filter.
     case "devices":
       return [membersQuery(organizationId)];
+    // The device and its commands are prefetched by its page, which knows the
+    // device id; the members fill the owner dialog.
+    case "device":
+      return [membersQuery(organizationId)];
     case "settings":
       return [];
     case "appSettings":

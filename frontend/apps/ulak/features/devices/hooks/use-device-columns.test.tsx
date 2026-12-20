@@ -6,6 +6,7 @@ import type { DeviceListItem, DeviceSortBy, SortDirection } from "../schemas";
 
 const actualIntl = { ...(await import("next-intl")) };
 const actualDateFormat = { ...(await import("@oba/shared/i18n/use-date-format")) };
+const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
 
 mock.module("next-intl", () => ({
   ...actualIntl,
@@ -17,7 +18,16 @@ mock.module("@oba/shared/i18n/use-date-format", () => ({
   useDateFormat: () => ({ formatDateTime: (value: string) => `at(${value})` }),
 }));
 
+// The locale-aware link needs the app's router; a plain anchor shows its target.
+mock.module("@oba/shared/libs/i18n/navigation", () => ({
+  ...actualNavigation,
+  Link: ({ href, children }: { href: string; children: ReactNode }) => (
+    <a href={href}>{children}</a>
+  ),
+}));
+
 afterAll(() => {
+  mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
   mock.module("next-intl", () => actualIntl);
   mock.module("@oba/shared/i18n/use-date-format", () => actualDateFormat);
 });
@@ -113,6 +123,10 @@ describe("useDeviceColumns", () => {
     expect(cell("owner", { ...device, owner: null, suggestedOwnerEmail: null })).toContain(
       "unassigned"
     );
+  });
+
+  test("the serial number links to the device page", () => {
+    expect(cell("serialNumber", device)).toContain('href="/devices/dev-1"');
   });
 
   test("the status reads as its label", () => {
