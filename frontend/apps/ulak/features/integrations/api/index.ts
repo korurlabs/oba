@@ -1,7 +1,7 @@
 import { api } from "@/lib/api/client";
 import { API_ROUTES } from "@/lib/api-routes";
 import type { ApiResponse } from "@oba/shared/schema";
-import type { AzureConnection, AzureConnectionRequest } from "../schemas";
+import type { AppleConnection, AzureConnection, AzureConnectionRequest } from "../schemas";
 
 /**
  * The Azure connection endpoints name no organization in their path, so each
@@ -66,6 +66,24 @@ export async function deleteAzureConnection(
 export async function verifyAzureConnection(organizationId: string, connectionId: string) {
   const res = await api.post<ApiResponse<AzureConnection>>(
     API_ROUTES.azureConnections.verify(connectionId),
+    undefined,
+    organizationHeader(organizationId)
+  );
+  return res.data;
+}
+
+export async function listAppleConnections(organizationId: string) {
+  const res = await api.get<ApiResponse<AppleConnection[]>>(
+    API_ROUTES.appleConnections.list,
+    organizationHeader(organizationId)
+  );
+  return res.data;
+}
+
+/** Creates the organization's one connection; the API takes no body and generates its keys. */
+export async function createAppleConnection(organizationId: string) {
+  const res = await api.post<ApiResponse<AppleConnection>>(
+    API_ROUTES.appleConnections.list,
     undefined,
     organizationHeader(organizationId)
   );

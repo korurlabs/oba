@@ -21,8 +21,11 @@ import { listAgents } from "@/features/agents/api";
 import { getKeyPrefixes } from "@/features/app-settings/api";
 import { APP_SETTING_KEYS } from "@/features/app-settings/hooks/query-keys";
 import { AGENT_KEYS } from "@/features/agents/hooks/query-keys";
-import { listAzureConnections } from "@/features/integrations/api";
-import { AZURE_CONNECTION_KEYS } from "@/features/integrations/hooks/query-keys";
+import { listAppleConnections, listAzureConnections } from "@/features/integrations/api";
+import {
+  APPLE_CONNECTION_KEYS,
+  AZURE_CONNECTION_KEYS,
+} from "@/features/integrations/hooks/query-keys";
 import type { OrganizationSection } from "@/features/organizations/components/current-organization-page";
 
 interface OrganizationQuery {
@@ -38,6 +41,21 @@ function kazanSettingsQueries(organizationId: string): OrganizationQuery[] {
       queryFn: () => getKeyPrefixes(organizationId),
     },
   ];
+}
+
+function azureConnectionsQuery(organizationId: string): OrganizationQuery {
+  return {
+    queryKey: AZURE_CONNECTION_KEYS.list(organizationId),
+    queryFn: () => listAzureConnections(organizationId),
+  };
+}
+
+/** The Apple connection holds no secret in its answer, so it may be prefetched. */
+function appleConnectionsQuery(organizationId: string): OrganizationQuery {
+  return {
+    queryKey: APPLE_CONNECTION_KEYS.list(organizationId),
+    queryFn: () => listAppleConnections(organizationId),
+  };
 }
 
 /** The lists each section's view queries on mount, besides the organization. */
@@ -89,16 +107,14 @@ function sectionQueries(organizationId: string, section: OrganizationSection): O
           queryFn: () => listInvitations(organizationId),
         },
       ];
-    // The provider index shows each provider's connection count, so both
-    // integration pages read the same list.
+    // The provider index shows each provider's connections, so it reads the
+    // lists that the provider pages read.
     case "integrations":
+      return [azureConnectionsQuery(organizationId), appleConnectionsQuery(organizationId)];
     case "azureIntegration":
-      return [
-        {
-          queryKey: AZURE_CONNECTION_KEYS.list(organizationId),
-          queryFn: () => listAzureConnections(organizationId),
-        },
-      ];
+      return [azureConnectionsQuery(organizationId)];
+    case "appleIntegration":
+      return [appleConnectionsQuery(organizationId)];
     case "settings":
       return [];
     case "appSettings":

@@ -51,6 +51,9 @@ const actualIntegrations = {
 const actualAzure = {
   ...(await import("@/features/integrations/components/azure-connections-tab")),
 };
+const actualApple = {
+  ...(await import("@/features/integrations/components/apple-connection-tab")),
+};
 
 function body(name: string) {
   return function Body(props: { canEdit?: boolean; currentUserRole?: string }) {
@@ -110,6 +113,10 @@ mock.module("@/features/integrations/components/azure-connections-tab", () => ({
   ...actualAzure,
   AzureConnectionsTab: body("azureIntegration"),
 }));
+mock.module("@/features/integrations/components/apple-connection-tab", () => ({
+  ...actualApple,
+  AppleConnectionTab: body("appleIntegration"),
+}));
 mock.module("@/features/app-settings/components/app-settings-overview", () => ({
   ...actualOverview,
   AppSettingsOverview: body("appSettings"),
@@ -133,6 +140,7 @@ afterAll(() => {
   mock.module("@/features/agents/components/organization-agents-tab", () => actualAgents);
   mock.module("@/features/integrations/components/integrations-tab", () => actualIntegrations);
   mock.module("@/features/integrations/components/azure-connections-tab", () => actualAzure);
+  mock.module("@/features/integrations/components/apple-connection-tab", () => actualApple);
   mock.module("@/features/app-settings/components/app-settings-overview", () => actualOverview);
   mock.module(
     "@/features/app-settings/components/kazan-settings-section",
@@ -151,6 +159,7 @@ const SECTIONS: Array<{ section: OrganizationSection; title: string }> = [
   { section: "invitations", title: en.sidebar.invitations },
   { section: "integrations", title: en.sidebar.integrations },
   { section: "azureIntegration", title: en.sidebar.azureIntegration },
+  { section: "appleIntegration", title: en.sidebar.appleIntegration },
   { section: "settings", title: en.sidebar.organizationSettings },
   { section: "appSettings", title: en.sidebar.organizationSettings },
   { section: "kazanSettings", title: en.appSettings.kazan.title },
@@ -214,6 +223,7 @@ describe("CurrentOrganizationPage sections", () => {
     "appSettings",
     "integrations",
     "azureIntegration",
+    "appleIntegration",
   ] as const) {
     test(`${section} answers not found for a MEMBER and a GUEST, without its body`, () => {
       for (const role of ["MEMBER", "GUEST"] as const) {

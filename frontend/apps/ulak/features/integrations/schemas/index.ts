@@ -117,3 +117,42 @@ export type AzureConnectionFormValues = z.infer<ReturnType<typeof azureConnectio
 export type AzureConnectionSubscription = z.infer<typeof azureConnectionSubscriptionSchema>;
 export type AzureConnectionSetup = z.infer<typeof azureConnectionSetupSchema>;
 export type AzureConnection = z.infer<typeof azureConnectionSchema>;
+
+// ── Apple connection ────────────────────────────────────────────────
+
+/**
+ * The organization's one Apple connection, which holds the credentials its
+ * Macs enroll through. Read and written only by an OWNER or ADMIN, through
+ * `/apple/connections` with the organization in `X-Organization-ID`.
+ *
+ * PENDING until a server token and a push certificate are both stored,
+ * CONNECTED after, FAILING when a later check found an expired or refused value.
+ */
+export const AppleConnectionStatusSchema = z.enum(["PENDING", "CONNECTED", "FAILING"]);
+export type AppleConnectionStatus = z.infer<typeof AppleConnectionStatusSchema>;
+export const AppleConnectionStatus = AppleConnectionStatusSchema.enum;
+
+/**
+ * The connection as every Apple connection endpoint answers it. It never
+ * carries a private key or the server token. `lastError` is an Oba error code,
+ * never Apple's message. The token and push certificate expiries are null
+ * until their file is uploaded.
+ */
+export const appleConnectionSchema = z.object({
+  id: z.guid(),
+  status: AppleConnectionStatusSchema,
+  lastError: z.string().nullable(),
+  lastVerifiedAt: instantSchema.nullable(),
+  deviceCaNotAfter: instantSchema,
+  profileSigningNotAfter: instantSchema,
+  filevaultEscrowNotAfter: instantSchema,
+  abmCertificateNotAfter: instantSchema,
+  abmTokenNotAfter: instantSchema.nullable(),
+  apnsCertificateNotAfter: instantSchema.nullable(),
+  apnsTopic: z.string().nullable(),
+  apnsRenewalPending: z.boolean(),
+  createdAt: instantSchema,
+  updatedAt: instantSchema,
+});
+
+export type AppleConnection = z.infer<typeof appleConnectionSchema>;

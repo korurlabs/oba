@@ -12,6 +12,7 @@
     "invitations": "Invitations",
     "integrations": "Integrations",
     "azureIntegration": "Azure",
+    "appleIntegration": "Apple",
     "organizationSettings": "Organization settings",
     "language": "Language"
   },
@@ -193,6 +194,12 @@
         "description": "Oba reads your subscriptions through workload identity federation. No secret is stored.",
         "connectionCount": "{count, plural, =0 {No connections} one {# connection} other {# connections}}",
         "open": "Manage"
+      },
+      "apple": {
+        "name": "Apple",
+        "description": "Your Macs enroll in Ulak through Apple Business and the Apple push service.",
+        "notSetUp": "Not set up",
+        "open": "Manage"
       }
     },
     "azure": {
@@ -302,6 +309,46 @@
         "AZR_STA_005": "The identity can read no subscription. Give it the Reader role on one.",
         "entraCode": "Entra code {code}",
         "unknown": "The check failed with error {code}."
+      }
+    },
+    "apple": {
+      "title": "Apple connection",
+      "description": "The connection holds the keys and Apple credentials your Macs enroll through. Each organization has one.",
+      "loading": "Loading the Apple connection",
+      "loadError": "The Apple connection could not be loaded",
+      "emptyTitle": "No Apple connection yet",
+      "emptyDescription": "Create the connection to generate its keys, then link it to Apple Business.",
+      "create": "Create connection",
+      "creating": "Creating...",
+      "createSuccess": "Apple connection created",
+      "createError": "The Apple connection could not be created",
+      "statusTitle": "Status",
+      "status": "Status",
+      "lastVerifiedAt": "Last verified",
+      "lastError": "Last error",
+      "never": "Never",
+      "noError": "None",
+      "notUploaded": "Not uploaded yet",
+      "unknownError": "The check failed with error {code}.",
+      "statuses": {
+        "PENDING": "Pending",
+        "CONNECTED": "Connected",
+        "FAILING": "Failing"
+      },
+      "expiries": {
+        "abmCertificateNotAfter": "Apple Business certificate expires",
+        "abmTokenNotAfter": "Server token expires",
+        "apnsCertificateNotAfter": "Push certificate expires",
+        "deviceCaNotAfter": "Device CA expires",
+        "profileSigningNotAfter": "Profile signing certificate expires",
+        "filevaultEscrowNotAfter": "FileVault escrow certificate expires"
+      },
+      "errors": {
+        "APL_NOT_001": "This Apple connection no longer exists.",
+        "APL_STA_001": "This organization already has an Apple connection.",
+        "APL_UPS_001": "Apple could not be reached. Try again later.",
+        "APL_UPS_002": "Apple refused the server token. Download a new token in Apple Business.",
+        "APL_UPS_003": "Apple gave an answer Oba could not read."
       }
     }
   },

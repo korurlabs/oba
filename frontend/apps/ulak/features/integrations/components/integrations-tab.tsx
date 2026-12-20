@@ -1,11 +1,12 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { ArrowRight, Cloud } from "lucide-react";
+import { Apple, ArrowRight, Cloud } from "lucide-react";
 import { Button } from "@oba/ui/sky/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@oba/ui/sky/card";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { useAzureConnections } from "../hooks/use-azure-connections";
+import { useAppleConnections } from "../hooks/use-apple-connections";
 
 interface IntegrationsTabProps {
   organizationId: string;
@@ -57,7 +58,51 @@ export function IntegrationsTab({ organizationId }: IntegrationsTabProps) {
             </Button>
           </CardContent>
         </Card>
+        <AppleCard organizationId={organizationId} />
       </div>
     </section>
+  );
+}
+
+/**
+ * The Apple card. The organization has at most one Apple connection, so the
+ * card shows its status in place of a count.
+ */
+function AppleCard({ organizationId }: { organizationId: string }) {
+  const t = useTranslations("integrations");
+  const { data: response, isLoading, isError } = useAppleConnections(organizationId);
+  const connection = response?.data?.[0];
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-lg">
+          <Apple className="text-primary size-5" aria-hidden />
+          {t("providers.apple.name")}
+        </CardTitle>
+        <CardDescription>{t("providers.apple.description")}</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-wrap items-center justify-between gap-3">
+        {isError && !response ? (
+          <span className="text-error text-sm" role="alert">
+            {t("apple.loadError")}
+          </span>
+        ) : (
+          <span className="text-muted-foreground text-sm" aria-busy={isLoading}>
+            {response
+              ? connection
+                ? t(`apple.statuses.${connection.status}`)
+                : t("providers.apple.notSetUp")
+              : null}
+          </span>
+        )}
+        <Button size="sm" variant="outline" asChild>
+          <Link href="/integrations/apple">
+            {t("providers.apple.open")}
+            <ArrowRight aria-hidden="true" />
+          </Link>
+        </Button>
+      </CardContent>
+    </Card>
   );
 }

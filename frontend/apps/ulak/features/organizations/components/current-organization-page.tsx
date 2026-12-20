@@ -16,6 +16,7 @@ import { AccessTab } from "@/features/organizations/components/organization-acce
 import { AgentsTab } from "@/features/agents/components/organization-agents-tab";
 import { IntegrationsTab } from "@/features/integrations/components/integrations-tab";
 import { AzureConnectionsTab } from "@/features/integrations/components/azure-connections-tab";
+import { AppleConnectionTab } from "@/features/integrations/components/apple-connection-tab";
 import { OrganizationLoadError } from "@/features/organizations/components/organization-load-error";
 import { AppSettingsOverview } from "@/features/app-settings/components/app-settings-overview";
 import { KazanSettingsSection } from "@/features/app-settings/components/kazan-settings-section";
@@ -32,6 +33,7 @@ export type OrganizationSection =
   | "invitations"
   | "integrations"
   | "azureIntegration"
+  | "appleIntegration"
   | "settings"
   | "appSettings"
   | "kazanSettings";
@@ -46,6 +48,7 @@ const SECTION_TITLE_KEYS = {
   invitations: "invitations",
   integrations: "integrations",
   azureIntegration: "azureIntegration",
+  appleIntegration: "appleIntegration",
   settings: "organizationSettings",
   appSettings: "organizationSettings",
   kazanSettings: "organizationSettings",
@@ -59,6 +62,7 @@ const ADMIN_ONLY_SECTIONS: readonly OrganizationSection[] = [
   "appSettings",
   "integrations",
   "azureIntegration",
+  "appleIntegration",
 ];
 
 /**
@@ -223,6 +227,8 @@ function SectionBody({
       return <IntegrationsTab organizationId={organizationId} />;
     case "azureIntegration":
       return <AzureConnectionsTab organizationId={organizationId} />;
+    case "appleIntegration":
+      return <AppleConnectionTab organizationId={organizationId} />;
     case "settings":
       return (
         <OrganizationDetailForm

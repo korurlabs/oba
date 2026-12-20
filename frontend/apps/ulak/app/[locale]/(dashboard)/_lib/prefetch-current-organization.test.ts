@@ -10,7 +10,10 @@ import {
   ORGANIZATION_KEYS,
 } from "@/features/organizations/hooks/query-keys";
 import { AGENT_KEYS } from "@/features/agents/hooks/query-keys";
-import { AZURE_CONNECTION_KEYS } from "@/features/integrations/hooks/query-keys";
+import {
+  APPLE_CONNECTION_KEYS,
+  AZURE_CONNECTION_KEYS,
+} from "@/features/integrations/hooks/query-keys";
 import { APP_SETTING_KEYS } from "@/features/app-settings/hooks/query-keys";
 
 // The session and the API calls are stand-ins: each call records that it ran and
@@ -55,6 +58,7 @@ mock.module("@/features/agents/api", () => ({
 mock.module("@/features/integrations/api", () => ({
   ...actualIntegrationsApi,
   listAzureConnections: answer("azureConnections"),
+  listAppleConnections: answer("appleConnections"),
 }));
 mock.module("@/features/app-settings/api", () => ({
   ...actualAppSettingsApi,
@@ -79,8 +83,9 @@ const SECTION_KEYS: Record<OrganizationSection, readonly (readonly unknown[])[]>
   legalEntities: [LEGAL_ENTITY_KEYS.list("org-1")],
   access: [APP_ACCESS_KEYS.grants("org-1"), APP_ACCESS_KEYS.members("org-1")],
   invitations: [INVITATION_KEYS.list("org-1")],
-  integrations: [AZURE_CONNECTION_KEYS.list("org-1")],
+  integrations: [AZURE_CONNECTION_KEYS.list("org-1"), APPLE_CONNECTION_KEYS.list("org-1")],
   azureIntegration: [AZURE_CONNECTION_KEYS.list("org-1")],
+  appleIntegration: [APPLE_CONNECTION_KEYS.list("org-1")],
   settings: [],
   appSettings: [APP_ACCESS_KEYS.grants("org-1"), APP_SETTING_KEYS.keyPrefixes("org-1")],
   kazanSettings: [APP_SETTING_KEYS.keyPrefixes("org-1")],
@@ -139,12 +144,21 @@ describe("prefetchCurrentOrganization", () => {
     expect(calls.sort()).toEqual(["agents:org-1", "organization:org-1"]);
   });
 
-  test("both integration sections ask for the organization's Azure connections", async () => {
-    for (const section of ["integrations", "azureIntegration"] as const) {
-      calls = [];
-      await prefetchCurrentOrganization(new QueryClient(), section);
-      expect(calls.sort()).toEqual(["azureConnections:org-1", "organization:org-1"]);
-    }
+  test("the integrations index asks for the Azure and Apple connections", async () => {
+    await prefetchCurrentOrganization(new QueryClient(), "integrations");
+    expect(calls.sort()).toEqual([
+      "appleConnections:org-1",
+      "azureConnections:org-1",
+      "organization:org-1",
+    ]);
+  });
+
+  test("each provider page asks only for its own connections", async () => {
+    await prefetchCurrentOrganization(new QueryClient(), "azureIntegration");
+    expect(calls.sort()).toEqual(["azureConnections:org-1", "organization:org-1"]);
+    calls = [];
+    await prefetchCurrentOrganization(new QueryClient(), "appleIntegration");
+    expect(calls.sort()).toEqual(["appleConnections:org-1", "organization:org-1"]);
   });
 
   test("fetches nothing without a default organization", async () => {
