@@ -75,4 +75,22 @@ public interface DeviceRepository
     @Query("SELECT d FROM Device d WHERE d.id = :id AND d.organizationId = :organizationId")
     Optional<Device> findByIdAndOrganizationIdForUpdate(@Param("id") UUID id,
             @Param("organizationId") UUID organizationId);
+
+    /**
+     * Purpose:
+     * Finds the live device of an organization by its serial number.
+     *
+     * Bigger picture:
+     * A serial is held by one live device per organization (partial unique index); a soft deleted
+     * device frees it, so a Mac that comes back after deletion gets a new row.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization
+     * @param serialNumber   the Mac's serial number
+     * @return the live device, empty when the organization has none with the serial
+     */
+    Optional<Device> findByOrganizationIdAndSerialNumberAndDeletedFalse(UUID organizationId, String serialNumber);
 }

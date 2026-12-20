@@ -21,4 +21,8 @@ public final class DeviceExceptionLogConstant {
 
     /** A command refused because the device has no ACTIVE enrollment to send it to. */
     public static final String DEVICE_NOT_ENROLLED = "Device has no active enrollment: id={}, organizationId={}";
+
+    /** An issuance refused because its enrollment request is gone or was already used. */
+    public static final String ENROLLMENT_REQUEST_CLOSED =
+            "Enrollment request is not open for issuance: id={}, organizationId={}";
 }

@@ -3,11 +3,15 @@ package com.korur.oba.shrine.device.repository;
 // 1. Framework-level
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 // 2. Third-party
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -47,4 +51,42 @@ public interface DeviceEnrollmentRequestRepository
      * @return the request, empty when no request has that hash
      */
     Optional<DeviceEnrollmentRequest> findByClientIdentifierSha256(String clientIdentifierSha256);
+
+    /**
+     * Purpose:
+     * Finds a request of the organization by its id.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param id             the request id
+     * @param organizationId the organization
+     * @return the request, empty when the organization has none with the id
+     */
+    Optional<DeviceEnrollmentRequest> findByIdAndOrganizationId(UUID id, UUID organizationId);
+
+    /**
+     * Purpose:
+     * Marks every unused request of a Mac's serial as used.
+     *
+     * Bigger picture:
+     * Issuing a certificate ends every ClientIdentifier of the serial at once, so no second order can
+     * issue another identity for the same Mac from a value handed out earlier. Requests of other serials
+     * and of other organizations are untouched.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization
+     * @param serialNumber   the Mac's serial number
+     * @param usedAt         the time of issuance
+     * @return how many requests were marked
+     */
+    @Modifying
+    @Query("UPDATE DeviceEnrollmentRequest r SET r.usedAt = :usedAt, r.updatedAt = :usedAt "
+            + "WHERE r.organizationId = :organizationId AND r.serialNumber = :serialNumber AND r.usedAt IS NULL")
+    int markUsedBySerial(@Param("organizationId") UUID organizationId, @Param("serialNumber") String serialNumber,
+                         @Param("usedAt") Instant usedAt);
 }

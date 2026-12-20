@@ -27,6 +27,7 @@ import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
+import com.korur.oba.shrine.device.repository.DeviceEnrollmentRequestRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.device.validator.DeviceValidator;
 
@@ -59,6 +60,10 @@ class DeviceCommandQueryServiceImplUnitTest {
     private DeviceRepository deviceRepository;
 
     // Not read by the history; the validator needs it.
+    // Not read by these tests.
+    @Mock
+    private DeviceEnrollmentRequestRepository deviceEnrollmentRequestRepository;
+
     @Mock
     private DeviceEnrollmentRepository deviceEnrollmentRepository;
 
@@ -85,7 +90,7 @@ class DeviceCommandQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         DeviceValidator deviceValidator = new DeviceValidator(deviceRepository, deviceEnrollmentRepository,
-                loggingService);
+                deviceEnrollmentRequestRepository, loggingService);
         service = new DeviceCommandQueryServiceImpl(deviceCommandRepository, deviceValidator, loggingService);
     }
 

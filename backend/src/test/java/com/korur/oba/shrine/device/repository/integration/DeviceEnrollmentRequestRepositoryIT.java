@@ -3,6 +3,8 @@ package com.korur.oba.shrine.device.repository.integration;
 // 1. Framework-level
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 // 2. Third-party
 import org.junit.jupiter.api.BeforeEach;
@@ -48,6 +50,9 @@ class DeviceEnrollmentRequestRepositoryIT extends ObaIntegrationTest {
 
     @Autowired
     private DeviceEnrollmentRequestRepository deviceEnrollmentRequestRepository;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private Organization organization;
     private Organization otherOrganization;
@@ -203,6 +208,55 @@ class DeviceEnrollmentRequestRepositoryIT extends ObaIntegrationTest {
 
             // Assert: nothing is found.
             assertTrue(found.isEmpty());
+        }
+    }
+
+    /**
+     * Purpose:
+     * Closing the requests of a serial at issuance.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("Closing the requests of a serial")
+    class MarkUsedBySerial {
+
+        @Test
+        @DisplayName("Only the unused requests of that serial in that organization are closed")
+        void closesOnlyTheSerialsOpenRequests() {
+            // Arrange
+            // Two open requests of one serial, a used one, one of another serial and one of another organization.
+            DeviceEnrollmentRequest first = deviceEnrollmentRequestRepository.saveAndFlush(
+                    aRequest(organization, aClientIdentifierHash()));
+            String serial = first.getSerialNumber();
+            DeviceEnrollmentRequest second = aRequest(organization, aClientIdentifierHash());
+            second.setSerialNumber(serial);
+            deviceEnrollmentRequestRepository.saveAndFlush(second);
+            Instant earlier = Instant.parse("2026-12-19T08:00:00Z");
+            DeviceEnrollmentRequest used = aRequest(organization, aClientIdentifierHash());
+            used.setSerialNumber(serial);
+            used.setUsedAt(earlier);
+            deviceEnrollmentRequestRepository.saveAndFlush(used);
+            DeviceEnrollmentRequest otherSerial = deviceEnrollmentRequestRepository.saveAndFlush(
+                    aRequest(organization, aClientIdentifierHash()));
+            DeviceEnrollmentRequest otherTenant = aRequest(otherOrganization, aClientIdentifierHash());
+            otherTenant.setSerialNumber(serial);
+            deviceEnrollmentRequestRepository.saveAndFlush(otherTenant);
+            Instant issuedAt = Instant.parse("2026-12-20T09:00:00Z");
+
+            // Act
+            Integer closed = new TransactionTemplate(transactionManager).execute(status ->
+                    deviceEnrollmentRequestRepository.markUsedBySerial(organization.getId(), serial, issuedAt));
+
+            // Assert
+            assertEquals(2, closed);
+            assertEquals(issuedAt, deviceEnrollmentRequestRepository.findById(first.getId()).orElseThrow().getUsedAt());
+            assertEquals(earlier, deviceEnrollmentRequestRepository.findById(used.getId()).orElseThrow().getUsedAt());
+            assertNull(deviceEnrollmentRequestRepository.findById(otherSerial.getId()).orElseThrow().getUsedAt());
+            assertNull(deviceEnrollmentRequestRepository.findById(otherTenant.getId()).orElseThrow().getUsedAt());
         }
     }
 }

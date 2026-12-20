@@ -42,6 +42,7 @@ import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
+import com.korur.oba.shrine.device.repository.DeviceEnrollmentRequestRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.device.validator.DeviceValidator;
 
@@ -81,6 +82,10 @@ class DeviceCommandServiceImplUnitTest {
     @Mock
     private DeviceEnrollmentRepository deviceEnrollmentRepository;
 
+    // Not read by command queueing.
+    @Mock
+    private DeviceEnrollmentRequestRepository deviceEnrollmentRequestRepository;
+
     // Stores the command.
     @Mock
     private DeviceCommandRepository deviceCommandRepository;
@@ -108,7 +113,7 @@ class DeviceCommandServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         DeviceValidator deviceValidator = new DeviceValidator(deviceRepository, deviceEnrollmentRepository,
-                loggingService);
+                deviceEnrollmentRequestRepository, loggingService);
         service = new DeviceCommandServiceImpl(deviceCommandRepository, deviceValidator, aesEncryptionService,
                 loggingService);
     }

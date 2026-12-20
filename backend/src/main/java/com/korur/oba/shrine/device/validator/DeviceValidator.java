@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -18,9 +19,11 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceExceptionLogConstant;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
+import com.korur.oba.shrine.device.entity.DeviceEnrollmentRequest;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
+import com.korur.oba.shrine.device.repository.DeviceEnrollmentRequestRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 
 /**
@@ -43,6 +46,7 @@ public class DeviceValidator {
 
     private final DeviceRepository deviceRepository;
     private final DeviceEnrollmentRepository deviceEnrollmentRepository;
+    private final DeviceEnrollmentRequestRepository deviceEnrollmentRequestRepository;
     private final LoggingService loggingService;
 
     /**
@@ -119,5 +123,34 @@ public class DeviceValidator {
                             DeviceExceptionLogConstant.DEVICE_NOT_ENROLLED, deviceId, organizationId);
                     return new ConflictException(ExceptionDomainDeviceError.STA_DEVICE_NOT_ENROLLED);
                 });
+    }
+
+    /**
+     * Purpose:
+     * Returns the enrollment request of the organization while no certificate was issued for it, or
+     * refuses with 409.
+     *
+     * Bigger picture:
+     * Issuance marks every request of the serial used, so a second order for the same Mac, placed with
+     * the same or an earlier ClientIdentifier, cannot issue a second identity.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization of the issuing connection
+     * @param requestId      the enrollment request of the order
+     * @return the unused request
+     * @throws ConflictException DEV_STA_002 when the organization has no such request or it was used
+     */
+    public DeviceEnrollmentRequest ensureRequestOpen(UUID organizationId, UUID requestId) {
+        Optional<DeviceEnrollmentRequest> request =
+                deviceEnrollmentRequestRepository.findByIdAndOrganizationId(requestId, organizationId);
+        if (request.isEmpty() || request.get().getUsedAt() != null) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DeviceExceptionLogConstant.ENROLLMENT_REQUEST_CLOSED,
+                    requestId, organizationId);
+            throw new ConflictException(ExceptionDomainDeviceError.STA_ENROLLMENT_REQUEST_CLOSED);
+        }
+        return request.get();
     }
 }

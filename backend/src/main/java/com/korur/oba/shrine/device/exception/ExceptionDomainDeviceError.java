@@ -32,7 +32,9 @@ public enum ExceptionDomainDeviceError implements ExceptionDomainError {
 
     // ── State (DEV_STA) ─────────────────────────────────────────────────────
     // A command is always sent to the Mac's current enrollment; without one there is nobody to send it to.
-    STA_DEVICE_NOT_ENROLLED("DEV_STA_001", "The device has no active enrollment.", ExceptionCategory.STA);
+    STA_DEVICE_NOT_ENROLLED("DEV_STA_001", "The device has no active enrollment.", ExceptionCategory.STA),
+    STA_ENROLLMENT_REQUEST_CLOSED("DEV_STA_002",
+            "The enrollment request was already used for a certificate.", ExceptionCategory.STA);
 
     private final String code;
     private final String message;
