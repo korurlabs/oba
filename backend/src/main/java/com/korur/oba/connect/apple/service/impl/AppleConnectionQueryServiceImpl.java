@@ -99,6 +99,19 @@ public class AppleConnectionQueryServiceImpl implements AppleConnectionQueryServ
         return abmCertificate;
     }
 
+    @Override
+    public List<UUID> listConnectionIds() {
+        // Record what was asked.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                AppleConnectionQueryServiceLogConstant.CONNECTION_IDS_LISTING);
+        // Every organization's connection, in ID order.
+        List<UUID> connectionIds = appleConnectionRepository.findAllIds();
+        // Record how many there are.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                AppleConnectionQueryServiceLogConstant.CONNECTION_IDS_LISTED, connectionIds.size());
+        return connectionIds;
+    }
+
     private static List<AppleConnection> selectConnections(Optional<AppleConnection> connection) {
         List<AppleConnection> connections = new ArrayList<>();
         if (connection.isPresent()) {

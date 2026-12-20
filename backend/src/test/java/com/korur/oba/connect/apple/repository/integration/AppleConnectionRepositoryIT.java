@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -511,6 +512,48 @@ class AppleConnectionRepositoryIT extends ObaIntegrationTest {
             // Assert: only the owning organization gets the connection.
             assertEquals(connection.getId(), own.orElseThrow().getId());
             assertTrue(other.isEmpty());
+        }
+    }
+
+    /**
+     * Purpose:
+     * Listing the IDs of every organization's connection for the daily check.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("Listing every connection's ID")
+    class FindAllIds {
+
+        /**
+         * Purpose:
+         * The daily check reaches the connection of every organization, in ID order.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("The connections of every organization are listed, in ID order")
+        void connectionsOfTwoOrganizations_areListedInIdOrder() {
+            // Arrange
+            // Two organizations each have a connection.
+            AppleConnection first = appleConnectionRepository.saveAndFlush(aConnection(organization));
+            AppleConnection second = appleConnectionRepository.saveAndFlush(aConnection(otherOrganization));
+
+            // Act: every connection's ID is listed.
+            List<UUID> connectionIds = appleConnectionRepository.findAllIds();
+
+            // Assert: both are listed, and the list is in the database's ID order.
+            assertTrue(connectionIds.contains(first.getId()));
+            assertTrue(connectionIds.contains(second.getId()));
+            List<UUID> expectedOrder = jdbcTemplate.queryForList(
+                    "SELECT id FROM shrine.apple_connections ORDER BY id", UUID.class);
+            assertEquals(expectedOrder, connectionIds);
         }
     }
 }
