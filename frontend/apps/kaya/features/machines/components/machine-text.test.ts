@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import {
   TOKEN_COMMAND,
   TOKEN_LINE_START,
-  accountSubscriptionText,
   agentsByUserId,
   cloudKeyAgent,
   cloudKeyAgentOptions,
@@ -108,19 +107,6 @@ describe("an agent's cloud key", () => {
 });
 
 describe("machine texts", () => {
-  test("joins the subscription parts the machine reported", () => {
-    expect(
-      accountSubscriptionText({
-        id: "a",
-        provider: "CLAUDE",
-        accountOrganizationName: "Korur",
-        billingType: "stripe",
-        seatTier: null,
-      })
-    ).toBe("Korur · stripe");
-    expect(accountSubscriptionText(null)).toBeNull();
-  });
-
   test("names the Kagi command that reads the token from the terminal", () => {
     expect(TOKEN_COMMAND).toBe(
       "kagi secrets set --personal --path /kaya/recorder --from-file /dev/stdin"

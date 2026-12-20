@@ -225,7 +225,7 @@ describe("an agent's machine", () => {
     listed = [CLOUD_KEY, machine()];
     const html = renderPage();
     expect(html).toContain("Cloud key · Claude Code 2.1.0");
-    expect(html).toContain("<span>Pentest agent</span>");
+    expect(html).toContain('href="/runs?agentUserId=user-agent">Pentest agent</a>');
     expect(html).toContain(">Agent</span>");
     // A person's machine beside it stays a machine.
     expect(html.match(/Cloud key ·/g)).toHaveLength(1);
@@ -248,7 +248,7 @@ describe("an agent's machine", () => {
     listed = [CLOUD_KEY, machine()];
     const html = renderPage();
     expect(html).toContain("Cloud key · Claude Code 2.1.0");
-    expect(html).toContain("<span>Pentest agent</span>");
+    expect(html).toContain('href="/runs?agentUserId=user-agent">Pentest agent</a>');
     expect(html).toContain(">Agent</span>");
     expect(html.match(/Cloud key ·/g)).toHaveLength(1);
     expect(html).not.toContain("New cloud key");
@@ -272,7 +272,7 @@ describe("an agent's machine", () => {
     listed = [CLOUD_KEY, machine()];
     const html = renderPage();
     expect(html).toContain("Cloud key · Claude Code 2.1.0");
-    expect(html).toContain("<span>Pentest agent</span>");
+    expect(html).toContain('href="/runs?agentUserId=user-agent">Pentest agent</a>');
     expect(html).not.toContain("could not be loaded");
     expect(agentReads).toContain(false);
     expect(agentReads).not.toContain(true);
@@ -302,7 +302,7 @@ describe("a machine from an API that leaves out its user's kind", () => {
     const html = renderPage();
     expect(agentReads).toContain(true);
     expect(html).toContain("Cloud key · Claude Code 2.1.0");
-    expect(html).toContain("<span>Pentest agent</span>");
+    expect(html).toContain('href="/runs?agentUserId=user-agent">Pentest agent</a>');
     expect(menuEntries(html)).toEqual([
       "Rotate key",
       "Revoke key (destructive)",
@@ -532,7 +532,7 @@ async function registerFromEmptyState(
   const request = pending<ApiResponse<MachineCreatedResponse>>();
   createMachine = () => request.promise;
   const screen = await renderLive(page());
-  expect(screen.text()).toContain("No machines yet");
+  expect(screen.text()).toContain("No machine sends data yet");
   const buttons = triggers(screen, path.trigger);
   // The toolbar's button, then the empty state's.
   expect(buttons).toHaveLength(2);
@@ -548,7 +548,7 @@ async function registerFromEmptyState(
   await screen.act(() => request.answer(created(path.machine)));
   if (answer === "before") await reload();
   await screen.settle();
-  expect(screen.text()).not.toContain("No machines yet");
+  expect(screen.text()).not.toContain("No machine sends data yet");
   return screen;
 }
 

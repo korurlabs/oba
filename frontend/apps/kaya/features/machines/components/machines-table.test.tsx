@@ -45,7 +45,9 @@ function render(machine: MachineResponse): string {
 describe("the machines table session count", () => {
   test("a null count shows a dash without a link to the wall", () => {
     const html = render({ ...MACHINE, sessionCount: null });
-    expect(html).toContain('<span class="text-muted-foreground">-</span>');
+    expect(html).toContain(
+      '<span class="text-muted-foreground" title="Only admins and the owner see this count.">-</span>'
+    );
     expect(html).not.toContain("/?machineId=m-1");
   });
 
@@ -57,5 +59,49 @@ describe("the machines table session count", () => {
 
   test("a zero count is a number, not a dash", () => {
     expect(render({ ...MACHINE, sessionCount: 0 })).toContain(">0</a>");
+  });
+});
+
+describe("the machines table health", () => {
+  const TOKEN = {
+    id: "t-1",
+    tokenPrefix: "kyt_abc",
+    createdAt: "2026-01-01T00:00:00Z",
+    expiresAt: "2027-06-01T00:00:00Z",
+  };
+
+  /** A revoked token leaves the machine without one: it records nothing, so it is never Active. */
+  test("an active machine without a token says No token, not Active", () => {
+    const html = render({ ...MACHINE, token: null, lastSeenAt: "2026-11-30T00:00:00Z" });
+    expect(html).toContain("No token");
+    expect(html).not.toContain(">Active<");
+  });
+
+  /** The API still returns an expired token, so the table checks the expiry itself. */
+  test("an expired token says Token expired", () => {
+    const html = render({
+      ...MACHINE,
+      token: { ...TOKEN, expiresAt: "2026-11-20T00:00:00Z" },
+      lastSeenAt: "2026-11-19T00:00:00Z",
+    });
+    expect(html).toContain("Token expired");
+  });
+
+  test("a machine that never sent data waits for it and names no account yet", () => {
+    const html = render({ ...MACHINE, token: TOKEN });
+    expect(html).toContain("Waiting for first data");
+    expect(html).toContain("No data yet");
+  });
+
+  /** Data that stopped weeks ago reads as stale, in the health and in the time. */
+  test("a machine silent for weeks says so and marks its last data received", () => {
+    const html = render({ ...MACHINE, token: TOKEN, lastSeenAt: "2026-11-01T00:00:00Z" });
+    expect(html).toContain("No data for 30 days");
+    expect(html).toContain("text-warning-text");
+  });
+
+  test("a machine with fresh data and a valid token is recording", () => {
+    const html = render({ ...MACHINE, token: TOKEN, lastSeenAt: "2026-11-30T23:00:00Z" });
+    expect(html).toContain("Recording");
   });
 });
