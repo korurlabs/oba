@@ -1,6 +1,7 @@
 package com.korur.oba.connect.apple.controller;
 
 // 1. Framework-level
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -17,6 +18,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.connect.apple.constant.controller.UlakMdmControllerLogConstant;
@@ -26,18 +28,21 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
+import com.korur.oba.shrine.device.dto.DeviceCommandDelivery;
+import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
 import com.korur.oba.shrine.device.service.DeviceCheckInService;
 
 /**
  * Purpose:
- * The MDM check-in endpoint a managed Mac calls.
+ * The MDM check-in and connect endpoints a managed Mac calls.
  *
  * Bigger picture:
  * It runs on its own security chain without a JWT: the signature filter verifies Mdm-Signature over the
  * raw body against the path connection's device CA, so only an enrolled Mac reaches this controller, as
  * the principal that names its organization, device and enrollment. The connection segment of the path
  * was read by the filter. The body is taken as the bytes the filter checked, so what is read is exactly
- * what was signed. A handled message answers 200 with an empty body, which is what the MDM client
+ * what was signed. A handled check-in answers 200 with an empty body, and a connect answers 200 with the
+ * next command as a property list or with an empty body when there is none, which is what the MDM client
  * expects; it reads no CustomResponse envelope.
  *
  * @docType STANDARD
@@ -91,6 +96,42 @@ public class UlakMdmController {
         return ResponseEntity.ok().build();
     }
 
+    /**
+     * Reports on the command a Mac was given and hands out its next one.
+     */
+    @PutMapping("/{connectionId}/connect")
+    @Operation(summary = "Exchange Mac commands",
+            description = "Records the Mac's Acknowledged, Error, CommandFormatError or NotNow for the command it "
+                    + "names and answers 200 with its next command as a property list, or with an empty body when "
+                    + "none is waiting. Idle only asks for the next command. Authorized by the Mdm-Signature header, "
+                    + "a detached CMS signature over the body by the Mac's identity certificate, not a JWT")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Status recorded; the next command, or an empty body"),
+            @ApiResponse(responseCode = "400", description = "The body is not a readable connect message Ulak "
+                    + "handles (APL_API_017)"),
+            @ApiResponse(responseCode = "401", description = "Missing or wrong signature, an unknown connection, an "
+                    + "enrollment that has no commands, or a report on a command the Mac was not given"),
+            @ApiResponse(responseCode = "413", description = "The body is larger than 4 MiB (APL_API_016)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<byte[]> connect(
+            @Parameter(hidden = true) @AuthenticationPrincipal UlakDevicePrincipal principal,
+            @RequestBody byte[] body) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, UlakMdmControllerLogConstant.CONNECT_REQUEST,
+                principal.enrollmentId(), body.length);
+
+        // Read the message from the plist body; an unreadable one is refused before the device domain runs.
+        DeviceConnectMessage message = appleMdmPlistHelper.readConnect(body);
+        // Record the status and take the next command in one transaction.
+        Optional<DeviceCommandDelivery> delivery = deviceCheckInService.connect(principal, message);
+        // Answer with the command, or with an empty body when none is waiting.
+        ResponseEntity<byte[]> response = buildConnectResponse(delivery);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, UlakMdmControllerLogConstant.CONNECT_COMPLETED,
+                principal.enrollmentId(), message.status(), delivery.isPresent());
+        return response;
+    }
+
     // Hands the message to the transition of its type. Each transition is a transactional method of the
     // service proxy; a dispatching method inside the service would call it on itself, past the proxy, and
     // the message would run without its transaction and device-row lock. So the choice is made here.
@@ -101,5 +142,14 @@ public class UlakMdmController {
             case TOKEN_UPDATE -> deviceCheckInService.updateToken(principal, message);
             case CHECK_OUT -> deviceCheckInService.checkOut(principal, message);
         }
+    }
+
+    // The next command as an XML property list, or an empty body when the Mac has none.
+    private ResponseEntity<byte[]> buildConnectResponse(Optional<DeviceCommandDelivery> delivery) {
+        if (delivery.isEmpty()) {
+            return ResponseEntity.ok().build();
+        }
+        byte[] command = appleMdmPlistHelper.writeCommand(delivery.get());
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_XML).body(command);
     }
 }

@@ -15,7 +15,7 @@ package com.korur.oba.shrine.device.enums;
  * @since 2026-12-20
  * @updated 2026-12-20
  */
-public enum DeviceConnectStatus {
+public enum DeviceConnectStatus implements DeviceMessageKind {
 
     // The Mac has nothing to report and asks for its next command.
     IDLE("Idle"),

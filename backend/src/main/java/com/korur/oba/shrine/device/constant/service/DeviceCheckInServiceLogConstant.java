@@ -18,6 +18,13 @@ public final class DeviceCheckInServiceLogConstant {
             "Promoted a device enrollment: enrollmentId={}, previousEnrollmentId={}, reason={}";
     public static final String ENROLLMENT_CHECKED_OUT =
             "Checked out a device enrollment: enrollmentId={}, voidedEnrollments={}, canceledCommands={}";
+    public static final String CONNECT_RECEIVED =
+            "Handling a device connect: enrollmentId={}, status={}, commandUuid={}";
+    public static final String CONNECT_HANDLED =
+            "Handled a device connect: enrollmentId={}, status={}, reportedCommandUuid={}, commandSent={}";
+    public static final String COMMAND_STATUS_RECORDED =
+            "Recorded a command status: commandUuid={}, requestType={}, commandStatus={}";
+    public static final String COMMAND_SENT = "Sent a command to a device: commandUuid={}, requestType={}";
     public static final String STEP_STARTING = "Starting a device check-in step: step={}, enrollmentId={}";
     public static final String STEP_FINISHED = "Finished a device check-in step: step={}, enrollmentId={}";
 }

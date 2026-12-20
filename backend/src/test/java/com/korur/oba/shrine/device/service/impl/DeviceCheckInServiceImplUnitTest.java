@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -40,12 +41,18 @@ import com.korur.oba.dojo.audit.service.AuditService;
 import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
 import com.korur.oba.dojo.exception.internal.business.GoneException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.security.service.AESEncryptionService;
 import com.korur.oba.shrine.device.constant.DeviceCheckInConstant;
 import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
+import com.korur.oba.shrine.device.dto.DeviceCommandDelivery;
+import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
 import com.korur.oba.shrine.device.entity.Device;
+import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
+import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
+import com.korur.oba.shrine.device.enums.DeviceConnectStatus;
 import com.korur.oba.shrine.device.enums.DeviceDeactivationReason;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.enums.DeviceStatus;
@@ -93,6 +100,8 @@ class DeviceCheckInServiceImplUnitTest {
     @Mock
     private AuditLogMapper auditLogMapper;
     @Mock
+    private AESEncryptionService aesEncryptionService;
+    @Mock
     private LoggingService loggingService;
     @Mock
     private X509Certificate deviceCaCertificate;
@@ -105,7 +114,7 @@ class DeviceCheckInServiceImplUnitTest {
         service = new DeviceCheckInServiceImpl(deviceRepository, deviceEnrollmentRepository, deviceCommandRepository,
                 deviceEnrollmentRequestRepository, new DeviceEnrollmentMapper(),
                 new DeviceCheckInValidator(loggingService), appleConnectionQueryService, auditService, auditLogMapper,
-                loggingService);
+                aesEncryptionService, loggingService);
         device = Device.builder().organizationId(ORGANIZATION_ID).serialNumber(SERIAL).build();
         device.setId(DEVICE_ID);
         when(deviceRepository.findByIdAndOrganizationIdForUpdate(DEVICE_ID, ORGANIZATION_ID))
@@ -458,6 +467,214 @@ class DeviceCheckInServiceImplUnitTest {
             assertThrows(UnauthorizedException.class, () -> service.checkOut(principal(authenticated), checkOut()));
             assertEquals(DeviceEnrollmentStatus.AUTHENTICATED, authenticated.getStatus());
             assertEquals(DeviceStatus.PENDING, device.getStatus());
+        }
+    }
+
+    private DeviceCommand command(DeviceEnrollment owner, DeviceCommandStatus status, Instant sentAt) {
+        DeviceCommand command = DeviceCommand.builder()
+                .organizationId(ORGANIZATION_ID)
+                .deviceId(DEVICE_ID)
+                .enrollmentId(owner.getId())
+                .commandUuid(UUID.randomUUID())
+                .requestType(DeviceCommandRequestType.DEVICE_INFORMATION)
+                .payloadPlistEncrypted("encrypted-command")
+                .status(status)
+                .sentAt(sentAt)
+                .build();
+        when(deviceCommandRepository.findByCommandUuidAndEnrollmentIdAndOrganizationId(command.getCommandUuid(),
+                owner.getId(), ORGANIZATION_ID)).thenReturn(Optional.of(command));
+        return command;
+    }
+
+    private void nextCommandIs(DeviceEnrollment owner, DeviceCommand next) {
+        when(deviceCommandRepository.findFirstByEnrollmentIdAndOrganizationIdAndStatusInOrderByCreatedAtAscIdAsc(
+                eq(owner.getId()), eq(ORGANIZATION_ID), anyCollection())).thenReturn(Optional.ofNullable(next));
+    }
+
+    private static DeviceConnectMessage report(DeviceConnectStatus status, DeviceCommand command) {
+        return new DeviceConnectMessage(status, command.getCommandUuid(), "<plist>result</plist>",
+                "<plist>chain</plist>");
+    }
+
+    private static DeviceConnectMessage idle() {
+        return new DeviceConnectMessage(DeviceConnectStatus.IDLE, null, null, null);
+    }
+
+    @Nested
+    @DisplayName("connect")
+    class Connect {
+
+        @Test
+        @DisplayName("Idle hands out the oldest waiting command, decrypted, and marks it SENT")
+        void idleWithWaitingCommand_marksSentAndReturnsCommand() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand queued = command(active, DeviceCommandStatus.QUEUED, null);
+            nextCommandIs(active, queued);
+            when(aesEncryptionService.decrypt("encrypted-command")).thenReturn("<plist>command</plist>");
+
+            // Act
+            Optional<DeviceCommandDelivery> delivery = service.connect(principal(active), idle());
+
+            // Assert
+            assertTrue(delivery.isPresent());
+            assertEquals(queued.getCommandUuid(), delivery.get().commandUuid());
+            assertEquals("<plist>command</plist>", delivery.get().commandPlist());
+            assertEquals(DeviceCommandStatus.SENT, queued.getStatus());
+            assertNotNull(queued.getSentAt());
+            assertNotNull(device.getLastCheckInAt());
+            verify(deviceCommandRepository).findFirstByEnrollmentIdAndOrganizationIdAndStatusInOrderByCreatedAtAscIdAsc(
+                    active.getId(), ORGANIZATION_ID, List.of(DeviceCommandStatus.QUEUED, DeviceCommandStatus.SENT,
+                            DeviceCommandStatus.NOT_NOW));
+        }
+
+        @Test
+        @DisplayName("Idle with no waiting command hands out nothing")
+        void idleWithoutCommand_returnsEmpty() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            nextCommandIs(active, null);
+
+            // Act
+            Optional<DeviceCommandDelivery> delivery = service.connect(principal(active), idle());
+
+            // Assert
+            assertFalse(delivery.isPresent());
+        }
+
+        @Test
+        @DisplayName("Acknowledged stores the result encrypted and completes the command")
+        void acknowledged_storesEncryptedResult() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand sent = command(active, DeviceCommandStatus.SENT, Instant.now());
+            nextCommandIs(active, null);
+            when(aesEncryptionService.encrypt("<plist>result</plist>")).thenReturn("encrypted-result");
+
+            // Act
+            service.connect(principal(active), report(DeviceConnectStatus.ACKNOWLEDGED, sent));
+
+            // Assert
+            assertEquals(DeviceCommandStatus.ACKNOWLEDGED, sent.getStatus());
+            assertEquals("encrypted-result", sent.getResultPlistEncrypted());
+            assertNotNull(sent.getCompletedAt());
+        }
+
+        @Test
+        @DisplayName("Error stores the ErrorChain and completes the command")
+        void error_storesErrorChain() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand sent = command(active, DeviceCommandStatus.SENT, Instant.now());
+            nextCommandIs(active, null);
+
+            // Act
+            service.connect(principal(active), report(DeviceConnectStatus.ERROR, sent));
+
+            // Assert
+            assertEquals(DeviceCommandStatus.ERROR, sent.getStatus());
+            assertEquals("<plist>chain</plist>", sent.getErrorChain());
+            assertNull(sent.getResultPlistEncrypted());
+            assertNotNull(sent.getCompletedAt());
+        }
+
+        @Test
+        @DisplayName("NotNow keeps the command open and leaves the declined commands out of the next choice")
+        void notNow_keepsCommandOpenAndSkipsDeclined() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand sent = command(active, DeviceCommandStatus.SENT, Instant.now());
+            nextCommandIs(active, null);
+
+            // Act
+            service.connect(principal(active), report(DeviceConnectStatus.NOT_NOW, sent));
+
+            // Assert
+            assertEquals(DeviceCommandStatus.NOT_NOW, sent.getStatus());
+            assertNull(sent.getCompletedAt());
+            verify(deviceCommandRepository).findFirstByEnrollmentIdAndOrganizationIdAndStatusInOrderByCreatedAtAscIdAsc(
+                    active.getId(), ORGANIZATION_ID, List.of(DeviceCommandStatus.QUEUED, DeviceCommandStatus.SENT));
+        }
+
+        @Test
+        @DisplayName("An acknowledgement of a command that expired after it was sent is still recorded")
+        void acknowledgedExpiredSentCommand_isRecorded() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand expired = command(active, DeviceCommandStatus.EXPIRED, Instant.now());
+            nextCommandIs(active, null);
+
+            // Act
+            service.connect(principal(active), report(DeviceConnectStatus.ACKNOWLEDGED, expired));
+
+            // Assert
+            assertEquals(DeviceCommandStatus.ACKNOWLEDGED, expired.getStatus());
+        }
+
+        @Test
+        @DisplayName("A report on a CommandUUID the enrollment does not have answers 401 and hands out nothing")
+        void unknownCommand_throwsUnauthorized() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceConnectMessage message = new DeviceConnectMessage(DeviceConnectStatus.ACKNOWLEDGED,
+                    UUID.randomUUID(), "<plist>result</plist>", null);
+
+            // Act and Assert
+            assertThrows(UnauthorizedException.class, () -> service.connect(principal(active), message));
+            verify(deviceCommandRepository, never())
+                    .findFirstByEnrollmentIdAndOrganizationIdAndStatusInOrderByCreatedAtAscIdAsc(any(), any(),
+                            anyCollection());
+            verifyNoInteractions(aesEncryptionService);
+        }
+
+        @Test
+        @DisplayName("A replayed report on a command already answered answers 401 and keeps its answer")
+        void answeredCommand_throwsUnauthorized() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand acknowledged = command(active, DeviceCommandStatus.ACKNOWLEDGED, Instant.now());
+
+            // Act and Assert
+            assertThrows(UnauthorizedException.class,
+                    () -> service.connect(principal(active), report(DeviceConnectStatus.ERROR, acknowledged)));
+            assertEquals(DeviceCommandStatus.ACKNOWLEDGED, acknowledged.getStatus());
+            assertNull(acknowledged.getErrorChain());
+        }
+
+        @Test
+        @DisplayName("A renewal's first connect promotes it, moves the open commands and then hands them out")
+        void pendingRenewal_promotesThenHandsOutCommand() {
+            // Arrange
+            DeviceEnrollment renewed = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            renewed.setPushToken(PUSH_TOKEN);
+            DeviceEnrollment renewal = enrollment(DeviceEnrollmentStatus.PENDING, renewed.getId());
+            activeEnrollmentIs(renewed);
+            nextCommandIs(renewal, null);
+
+            // Act
+            service.connect(principal(renewal), idle());
+
+            // Assert
+            assertEquals(DeviceEnrollmentStatus.ACTIVE, renewal.getStatus());
+            assertEquals(DeviceDeactivationReason.RENEWED, renewed.getDeactivationReason());
+            assertEquals(PUSH_TOKEN, renewal.getPushToken());
+            verify(deviceCommandRepository).moveRenewedCommands(eq(renewed.getId()), eq(renewal.getId()),
+                    anyCollection(), eq(DeviceCommandStatus.EXPIRED), any());
+            verify(deviceCommandRepository).findFirstByEnrollmentIdAndOrganizationIdAndStatusInOrderByCreatedAtAscIdAsc(
+                    eq(renewal.getId()), eq(ORGANIZATION_ID), anyCollection());
+        }
+
+        @Test
+        @DisplayName("A first enrollment that is not ACTIVE yet answers 401")
+        void authenticatedFirstEnrollment_throwsUnauthorized() {
+            // Arrange
+            DeviceEnrollment authenticated = enrollment(DeviceEnrollmentStatus.AUTHENTICATED, null);
+
+            // Act and Assert
+            assertThrows(UnauthorizedException.class, () -> service.connect(principal(authenticated), idle()));
+            verify(deviceCommandRepository, never())
+                    .findFirstByEnrollmentIdAndOrganizationIdAndStatusInOrderByCreatedAtAscIdAsc(any(), any(),
+                            anyCollection());
         }
     }
 }

@@ -20,6 +20,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -32,9 +33,13 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.validator.DeviceCheckInValidatorLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
+import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
 import com.korur.oba.shrine.device.entity.Device;
+import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
+import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
+import com.korur.oba.shrine.device.enums.DeviceConnectStatus;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
 
@@ -468,6 +473,102 @@ class DeviceCheckInValidatorUnitTest {
             // Act and Assert
             assertThrows(UnauthorizedException.class, () -> deviceCheckInValidator.ensureRenewsActiveEnrollment(
                     device(), renewal, Optional.of(active), DeviceCheckInMessageType.CHECK_OUT));
+        }
+    }
+
+    private static DeviceCommand command(DeviceCommandStatus status, Instant sentAt) {
+        return DeviceCommand.builder().commandUuid(UUID.randomUUID()).status(status).sentAt(sentAt).build();
+    }
+
+    private static DeviceConnectMessage report(DeviceConnectStatus status, UUID commandUuid) {
+        return new DeviceConnectMessage(status, commandUuid, null, null);
+    }
+
+    @Nested
+    @DisplayName("ensureConnectAllowed")
+    class EnsureConnectAllowed {
+
+        @Test
+        @DisplayName("An ACTIVE enrollment and a renewal not promoted yet may connect")
+        void activeOrRenewal_passes() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceEnrollment renewal = enrollment(DeviceEnrollmentStatus.AUTHENTICATED, UUID.randomUUID());
+
+            // Act and Assert
+            assertDoesNotThrow(() -> deviceCheckInValidator.ensureConnectAllowed(active, DeviceConnectStatus.IDLE));
+            assertDoesNotThrow(() -> deviceCheckInValidator.ensureConnectAllowed(renewal, DeviceConnectStatus.IDLE));
+        }
+
+        @Test
+        @DisplayName("A first enrollment that is not ACTIVE yet answers 401")
+        void pendingFirstEnrollment_throwsUnauthorized() {
+            // Arrange
+            DeviceEnrollment pending = enrollment(DeviceEnrollmentStatus.PENDING, null);
+
+            // Act and Assert
+            assertThrows(UnauthorizedException.class,
+                    () -> deviceCheckInValidator.ensureConnectAllowed(pending, DeviceConnectStatus.IDLE));
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureCommandAwaitingReport")
+    class EnsureCommandAwaitingReport {
+
+        @Test
+        @DisplayName("Idle reports on no command and passes")
+        void idle_passes() {
+            // Act and Assert
+            assertDoesNotThrow(() -> deviceCheckInValidator.ensureCommandAwaitingReport(Optional.empty(),
+                    report(DeviceConnectStatus.IDLE, null), UUID.randomUUID()));
+        }
+
+        @Test
+        @DisplayName("A report on a SENT command, or one that expired after it was sent, passes")
+        void sentOrExpiredAfterSending_passes() {
+            // Arrange
+            DeviceCommand sent = command(DeviceCommandStatus.SENT, Instant.now());
+            DeviceCommand expired = command(DeviceCommandStatus.EXPIRED, Instant.now());
+
+            // Act and Assert
+            assertDoesNotThrow(() -> deviceCheckInValidator.ensureCommandAwaitingReport(Optional.of(sent),
+                    report(DeviceConnectStatus.ACKNOWLEDGED, sent.getCommandUuid()), UUID.randomUUID()));
+            assertDoesNotThrow(() -> deviceCheckInValidator.ensureCommandAwaitingReport(Optional.of(expired),
+                    report(DeviceConnectStatus.ACKNOWLEDGED, expired.getCommandUuid()), UUID.randomUUID()));
+        }
+
+        @Test
+        @DisplayName("A report on an unknown command answers 401 and logs the CommandUUID")
+        void unknownCommand_throwsUnauthorizedAndLogs() {
+            // Arrange
+            UUID enrollmentId = UUID.randomUUID();
+            UUID commandUuid = UUID.randomUUID();
+
+            // Act
+            assertThrows(UnauthorizedException.class, () -> deviceCheckInValidator.ensureCommandAwaitingReport(
+                    Optional.empty(), report(DeviceConnectStatus.ACKNOWLEDGED, commandUuid), enrollmentId));
+
+            // Assert
+            verify(loggingService).warn(any(), eq(LogLayer.VALIDATOR),
+                    eq(DeviceCheckInValidatorLogConstant.REPORT_REFUSED), eq(enrollmentId),
+                    eq(DeviceConnectStatus.ACKNOWLEDGED), eq(commandUuid));
+        }
+
+        @Test
+        @DisplayName("A report on a command that was never sent, or expired unsent, answers 401")
+        void unsentCommand_throwsUnauthorized() {
+            // Arrange
+            DeviceCommand queued = command(DeviceCommandStatus.QUEUED, null);
+            DeviceCommand expiredUnsent = command(DeviceCommandStatus.EXPIRED, null);
+
+            // Act and Assert
+            assertThrows(UnauthorizedException.class, () -> deviceCheckInValidator.ensureCommandAwaitingReport(
+                    Optional.of(queued), report(DeviceConnectStatus.NOT_NOW, queued.getCommandUuid()),
+                    UUID.randomUUID()));
+            assertThrows(UnauthorizedException.class, () -> deviceCheckInValidator.ensureCommandAwaitingReport(
+                    Optional.of(expiredUnsent), report(DeviceConnectStatus.ERROR, expiredUnsent.getCommandUuid()),
+                    UUID.randomUUID()));
         }
     }
 }

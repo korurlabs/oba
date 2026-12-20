@@ -9,7 +9,9 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 // 2. Third-party
 import com.dd.plist.NSData;
+import com.dd.plist.NSDictionary;
 import com.dd.plist.NSNumber;
+import com.dd.plist.PropertyListParser;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -19,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -44,6 +47,7 @@ import com.korur.oba.connect.apple.fixture.UlakMdmPlistTestData;
 import com.korur.oba.connect.apple.fixture.UlakMdmSignatureTestData;
 import com.korur.oba.connect.apple.repository.AppleConnectionRepository;
 import com.korur.oba.dojo.security.constant.SecurityConstant;
+import com.korur.oba.dojo.security.service.AESEncryptionService;
 import com.korur.oba.shrine.device.constant.DeviceCheckInConstant;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
@@ -94,6 +98,9 @@ class UlakMdmControllerIT extends ObaIntegrationTest {
 
     @Autowired
     private DeviceCommandRepository deviceCommandRepository;
+
+    @Autowired
+    private AESEncryptionService aesEncryptionService;
 
     // A new identity per test: its fingerprint is unique across the shared database.
     private AppleCredentialTestData.Credential identity;
@@ -525,6 +532,165 @@ class UlakMdmControllerIT extends ObaIntegrationTest {
             } finally {
                 executor.shutdownNow();
             }
+        }
+    }
+
+    /** Makes the test enrollment the Mac's ACTIVE one, as after its first TokenUpdate. */
+    private void activateEnrollment() {
+        enrollment.setStatus(DeviceEnrollmentStatus.ACTIVE);
+        enrollment.setEnrolledAt(Instant.now());
+        enrollment = deviceEnrollmentRepository.saveAndFlush(enrollment);
+    }
+
+    /** A command whose stored payload is a real encrypted Command dictionary, as the queue writes it. */
+    private DeviceCommand saveDeliverableCommand(DeviceEnrollment owner, DeviceCommandStatus commandStatus,
+            Instant sentAt) {
+        DeviceCommand command = saveCommand(owner, DeviceCommandRequestType.DEVICE_INFORMATION, commandStatus,
+                sentAt, null);
+        NSDictionary payload = new NSDictionary();
+        payload.put("RequestType", "DeviceInformation");
+        jdbcTemplate.update("UPDATE shrine.device_commands SET payload_plist_encrypted = ? WHERE id = ?",
+                aesEncryptionService.encrypt(payload.toXMLPropertyList()), command.getId());
+        return command;
+    }
+
+    private static byte[] connectBody(String connectStatus, UUID commandUuid, Object... keysAndValues) {
+        NSDictionary message = new NSDictionary();
+        message.put("Status", connectStatus);
+        message.put("UDID", UDID);
+        if (commandUuid != null) {
+            message.put("CommandUUID", commandUuid.toString());
+        }
+        for (int index = 0; index < keysAndValues.length; index += 2) {
+            message.put((String) keysAndValues[index], keysAndValues[index + 1]);
+        }
+        return UlakMdmPlistTestData.body(message);
+    }
+
+    private ResultActions connectSigned(AppleCredentialTestData.Credential signer, byte[] body) throws Exception {
+        return mockMvc.perform(put("/ulak/mdm/{connectionId}/connect", connection.getId())
+                .contentType(CHECK_IN_CONTENT_TYPE)
+                .content(body)
+                .header(SecurityConstant.ULAK_MDM_SIGNATURE_HEADER, UlakMdmSignatureTestData.sign(signer, body)));
+    }
+
+    private static NSDictionary readCommand(ResultActions response) throws Exception {
+        return (NSDictionary) PropertyListParser.parse(response.andReturn().getResponse().getContentAsByteArray());
+    }
+
+    @Nested
+    @DisplayName("Connect")
+    class Connect {
+
+        @Test
+        @DisplayName("Idle hands out the queued command as a plist, and Acknowledged stores its result encrypted")
+        void idleThenAcknowledged_deliversAndStoresResult() throws Exception {
+            // Arrange
+            activateEnrollment();
+            DeviceCommand queued = saveDeliverableCommand(enrollment, DeviceCommandStatus.QUEUED, null);
+
+            // Act
+            ResultActions idle = connectSigned(identity, connectBody("Idle", null));
+
+            // Assert
+            idle.andExpect(status().isOk());
+            NSDictionary delivered = readCommand(idle);
+            assertEquals(queued.getCommandUuid().toString(), delivered.objectForKey("CommandUUID").toJavaObject());
+            assertEquals("DeviceInformation",
+                    ((NSDictionary) delivered.objectForKey("Command")).objectForKey("RequestType").toJavaObject());
+            assertEquals(DeviceCommandStatus.SENT, reloadCommand(queued).getStatus());
+
+            // Act
+            byte[] acknowledged = connectBody("Acknowledged", queued.getCommandUuid(), "QueryResponses",
+                    new NSDictionary());
+            ResultActions report = connectSigned(identity, acknowledged);
+
+            // Assert
+            report.andExpect(status().isOk()).andExpect(content().bytes(new byte[0]));
+            DeviceCommand answered = reloadCommand(queued);
+            assertEquals(DeviceCommandStatus.ACKNOWLEDGED, answered.getStatus());
+            assertNotNull(answered.getCompletedAt());
+            assertEquals(new String(acknowledged, StandardCharsets.UTF_8),
+                    aesEncryptionService.decrypt(answered.getResultPlistEncrypted()));
+        }
+
+        @Test
+        @DisplayName("NotNow keeps the command open without handing it back, and the next Idle offers it again")
+        void notNowThenIdle_offersCommandAgain() throws Exception {
+            // Arrange
+            activateEnrollment();
+            DeviceCommand sent = saveDeliverableCommand(enrollment, DeviceCommandStatus.SENT, Instant.now());
+
+            // Act
+            ResultActions declined = connectSigned(identity, connectBody("NotNow", sent.getCommandUuid()));
+
+            // Assert
+            declined.andExpect(status().isOk()).andExpect(content().bytes(new byte[0]));
+            assertEquals(DeviceCommandStatus.NOT_NOW, reloadCommand(sent).getStatus());
+
+            // Act
+            ResultActions idle = connectSigned(identity, connectBody("Idle", null));
+
+            // Assert
+            idle.andExpect(status().isOk());
+            assertEquals(sent.getCommandUuid().toString(), readCommand(idle).objectForKey("CommandUUID").toJavaObject());
+            assertEquals(DeviceCommandStatus.SENT, reloadCommand(sent).getStatus());
+        }
+
+        @Test
+        @DisplayName("A report on an unknown command or one of another enrollment answers 401 and changes nothing")
+        void unknownOrForeignCommand_isRefused() throws Exception {
+            // Arrange
+            activateEnrollment();
+            DeviceEnrollment ended = saveEnrollment(UlakMdmSignatureTestData.identity(DEVICE_CA),
+                    DeviceEnrollmentStatus.PENDING, null);
+            ended.setStatus(DeviceEnrollmentStatus.INACTIVE);
+            ended.setDeactivationReason(DeviceDeactivationReason.VOIDED);
+            ended.setDeactivatedAt(Instant.now());
+            ended = deviceEnrollmentRepository.saveAndFlush(ended);
+            DeviceCommand foreign = saveDeliverableCommand(ended, DeviceCommandStatus.SENT, Instant.now());
+
+            // Act and Assert
+            connectSigned(identity, connectBody("Acknowledged", UUID.randomUUID())).andExpect(status().isUnauthorized());
+            connectSigned(identity, connectBody("Acknowledged", foreign.getCommandUuid()))
+                    .andExpect(status().isUnauthorized());
+            assertEquals(DeviceCommandStatus.SENT, reloadCommand(foreign).getStatus());
+            assertNull(reloadCommand(foreign).getResultPlistEncrypted());
+        }
+
+        @Test
+        @DisplayName("A renewal's first connect promotes it and records the report on a command it took over")
+        void renewalConnect_promotesAndRecordsReport() throws Exception {
+            // Arrange
+            activateEnrollment();
+            DeviceCommand sent = saveDeliverableCommand(enrollment, DeviceCommandStatus.SENT, Instant.now());
+            AppleCredentialTestData.Credential renewalIdentity = UlakMdmSignatureTestData.identity(DEVICE_CA);
+            DeviceEnrollment renewal = saveEnrollment(renewalIdentity, DeviceEnrollmentStatus.PENDING,
+                    enrollment.getId());
+
+            // Act
+            ResultActions response = connectSigned(renewalIdentity,
+                    connectBody("Acknowledged", sent.getCommandUuid()));
+
+            // Assert
+            response.andExpect(status().isOk());
+            assertEquals(DeviceEnrollmentStatus.ACTIVE, reload(renewal).getStatus());
+            assertEquals(DeviceDeactivationReason.RENEWED, reloadEnrollment().getDeactivationReason());
+            DeviceCommand answered = reloadCommand(sent);
+            assertEquals(renewal.getId(), answered.getEnrollmentId());
+            assertEquals(DeviceCommandStatus.ACKNOWLEDGED, answered.getStatus());
+            connectSigned(identity, connectBody("Idle", null)).andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        @DisplayName("A connect body above the 1 MiB check-in limit is accepted on the connect path")
+        void largeResult_isAccepted() throws Exception {
+            // Arrange
+            activateEnrollment();
+            String padding = "a".repeat(SecurityConstant.ULAK_MDM_CHECKIN_MAX_BODY_BYTES + 1);
+
+            // Act and Assert
+            connectSigned(identity, connectBody("Idle", null, "Padding", padding)).andExpect(status().isOk());
         }
     }
 }

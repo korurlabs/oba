@@ -12,6 +12,8 @@ public final class DeviceCheckInValidatorLogConstant {
     }
 
     public static final String MESSAGE_REFUSED = "Refused a device check-in: enrollmentId={}, messageType={}, rule={}";
+    public static final String REPORT_REFUSED =
+            "Refused a command report on no command awaiting it: enrollmentId={}, status={}, commandUuid={}";
     public static final String USER_CHANNEL_REFUSED = "Refused a user channel check-in: enrollmentId={}, messageType={}";
 
     public static final String RULE_DEVICE_MISSING = "device missing or deleted";

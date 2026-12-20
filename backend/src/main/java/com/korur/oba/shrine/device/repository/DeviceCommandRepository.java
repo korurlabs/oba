@@ -16,6 +16,7 @@ import org.springframework.stereotype.Repository;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -171,4 +172,45 @@ public interface DeviceCommandRepository
             @Param("toEnrollmentId") UUID toEnrollmentId,
             @Param("openStatuses") Collection<DeviceCommandStatus> openStatuses,
             @Param("expired") DeviceCommandStatus expired, @Param("now") Instant now);
+
+    /**
+     * Purpose:
+     * Finds the command of an enrollment of the organization that a Mac's status report names.
+     *
+     * Bigger picture:
+     * A Mac may report only on its own commands: the CommandUUID alone is unique, but looking it up
+     * together with the signer's enrollment and organization means a command of another Mac, another
+     * enrollment or another organization is never found, so it can neither be read nor changed.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param commandUuid    the CommandUUID the Mac reports on
+     * @param enrollmentId   the signer's enrollment
+     * @param organizationId the organization of the path connection
+     * @return the command, or empty when the enrollment has no command with the CommandUUID
+     */
+    Optional<DeviceCommand> findByCommandUuidAndEnrollmentIdAndOrganizationId(UUID commandUuid, UUID enrollmentId,
+            UUID organizationId);
+
+    /**
+     * Purpose:
+     * Finds the oldest command of an enrollment of the organization in one of the given statuses.
+     *
+     * Bigger picture:
+     * The Mac runs its commands in the order they were queued. The id breaks a tie between commands
+     * queued at the same moment, so the same command is chosen on every read.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param enrollmentId   the enrollment
+     * @param organizationId the organization of the path connection
+     * @param statuses       the statuses of a command the Mac may be given
+     * @return the oldest such command, or empty when there is none
+     */
+    Optional<DeviceCommand> findFirstByEnrollmentIdAndOrganizationIdAndStatusInOrderByCreatedAtAscIdAsc(
+            UUID enrollmentId, UUID organizationId, Collection<DeviceCommandStatus> statuses);
 }
