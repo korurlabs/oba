@@ -8,8 +8,10 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -23,6 +25,8 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.dto.DeviceAssetEntry;
 import com.korur.oba.shrine.device.service.DeviceQueryService;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
@@ -31,7 +35,10 @@ import com.korur.oba.shrine.device.service.DeviceQueryService;
  *
  * Bigger picture:
  * Every enrolled Mac becomes a hardware find whose external id is its serial number, so a renamed
- * or reinstalled Mac keeps its asset, and whose owner is the member assigned to the Mac. A Mac that
+ * or reinstalled Mac keeps its asset, and whose owner is the person assigned to the Mac while that person
+ * is an active member. ISO/IEC 27001 A.5.9 lets only such a member answer for an asset, and a Mac keeps
+ * its assigned user after the membership ends, so a departed member is never named; an owner a reviewer
+ * set in Kazan then stays. A Mac that
  * leaves management (unenrolled or deleted) is no longer listed, so its asset shows as missing
  * until a reviewer retires it. Devices are read only through the device domain's query service.
  *
@@ -49,6 +56,9 @@ public class UlakDeviceDiscoveryCollector implements ComplianceDiscoveryCollecto
 
     // Reads the organization's managed Macs; the device domain stays their only writer.
     private final DeviceQueryService deviceQueryService;
+
+    // Tells which assigned users are still active people of the organization.
+    private final OrganizationMemberQueryService organizationMemberQueryService;
 
     // Records the size of each run.
     private final LoggingService loggingService;
@@ -127,8 +137,11 @@ public class UlakDeviceDiscoveryCollector implements ComplianceDiscoveryCollecto
     public ComplianceDiscoveryResult collect(UUID organizationId) {
         // Read the Macs under management through the device domain.
         List<DeviceAssetEntry> enrolledMacs = deviceQueryService.listEnrolledDevices(organizationId);
+        // Read the organization's active people once for all Macs; only they may own an asset.
+        Set<UUID> activePeople = organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
+                EnumSet.allOf(OrganizationMemberRole.class));
         // Describe each Mac as a find with its owner.
-        List<ComplianceDiscoveredResource> finds = describeTheMacs(enrolledMacs);
+        List<ComplianceDiscoveredResource> finds = describeTheMacs(enrolledMacs, activePeople);
         // Record how much the run found, to explain a sync that adds less than expected.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ComplianceDiscoveryCollectorLogConstant.ULAK_COLLECTED,
                 finds.size(), organizationId);
@@ -141,16 +154,19 @@ public class UlakDeviceDiscoveryCollector implements ComplianceDiscoveryCollecto
      *
      * Bigger picture:
      * A Mac that has not reported a name yet is named by its serial, so every find has a name a
-     * reviewer can recognise.
+     * reviewer can recognise. A Mac whose assigned user is no active person of the organization names
+     * no owner, so the sync never makes a departed member accountable for it.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
      * @updated 2026-12-20
      * @param enrolledMacs the Macs under management
+     * @param activePeople the user IDs of the organization's active people
      * @return one find per Mac, in the same order
      */
-    private static List<ComplianceDiscoveredResource> describeTheMacs(List<DeviceAssetEntry> enrolledMacs) {
+    private static List<ComplianceDiscoveredResource> describeTheMacs(List<DeviceAssetEntry> enrolledMacs,
+                                                                      Set<UUID> activePeople) {
         List<ComplianceDiscoveredResource> finds = new ArrayList<>();
         // Look at every Mac under management.
         for (DeviceAssetEntry mac : enrolledMacs) {
@@ -159,8 +175,13 @@ public class UlakDeviceDiscoveryCollector implements ComplianceDiscoveryCollecto
             if (macName == null || macName.isBlank()) {
                 macName = mac.serialNumber();
             }
+            UUID owner = null;
+            // Only an active person of the organization owns the Mac's asset.
+            if (mac.ownerUserId() != null && activePeople.contains(mac.ownerUserId())) {
+                owner = mac.ownerUserId();
+            }
             finds.add(new ComplianceDiscoveredResource(ComplianceAssetResourceType.ULAK_DEVICE, mac.serialNumber(),
-                    macName, null, null, null, Map.of(), mac.model(), mac.ownerUserId()));
+                    macName, null, null, null, Map.of(), mac.model(), owner));
         }
         return finds;
     }
