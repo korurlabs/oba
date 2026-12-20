@@ -48,7 +48,13 @@ function PatternChips({ patterns }: { patterns: readonly string[] }) {
  * the technical name the providers' settings use, the script it runs (linked
  * to the script's page when the scope holds it) and the providers that run it.
  */
-function HookFields({ guardrail, ready }: { guardrail: GuardrailListResponse; ready: ReadyScope }) {
+export function HookFields({
+  guardrail,
+  ready,
+}: {
+  guardrail: GuardrailListResponse;
+  ready: ReadyScope;
+}) {
   const t = useTranslations("guardrails");
   const guard = useGuardedLink();
   const current = useCurrentQuery();

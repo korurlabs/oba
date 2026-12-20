@@ -2228,6 +2228,15 @@
       "or": "{rest} or {last}",
       "claudeCodeOnly": "Claude Code only",
       "unusedScripts": "Scripts no hook guardrail runs:"
+    },
+    "deliveredTo": {
+      "title": "Delivered to",
+      "helpLabel": "Which repositories are listed?",
+      "help": "The active repositories whose pack list names this guardrail's pack or one of its child packs, or every active repository when one of those packs is required. A child pack cannot override a guardrail, so each of them gets it as written here.",
+      "source": "Every active repository that uses pack <pack></pack> or one of its child packs.",
+      "none": "No active repository uses pack <pack></pack> or one of its child packs yet.",
+      "loading": "Loading the repositories",
+      "loadError": "Could not load the repositories"
     }
   },
   "listParts": {

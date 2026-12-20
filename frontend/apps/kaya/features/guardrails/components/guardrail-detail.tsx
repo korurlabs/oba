@@ -19,13 +19,15 @@ import { ScopePage, type ReadyScope } from "@/features/scope/components";
 import type { ScopeFile } from "@/features/scope/components/scope-files";
 
 import { useGuardrails } from "../hooks/use-guardrails";
-import type { GuardrailType } from "../schemas";
+import type { GuardrailListResponse, GuardrailType } from "../schemas";
+import { GuardrailBadges, HookFields } from "./guardrail-card";
 import {
   cardsOfType,
   guardrailCards,
   versionIdsOf,
   type GuardrailCardData,
 } from "./guardrail-cards";
+import { GuardrailDeliveredTo } from "./guardrail-delivered-to";
 import { guardrailsSection } from "./guardrail-links";
 import { GuardrailMappingTable } from "./guardrail-mapping-table";
 
@@ -40,18 +42,22 @@ function neighbourOf(section: RuleSection, row: RuleTabRow | undefined): Neighbo
 }
 
 /**
- * One guardrail: the file page of the Rules section, with what Claude Code
- * and Codex get for each pattern over the read view. The frontmatter is
- * edited as text.
+ * One guardrail: the file page of the Rules section, with its decision,
+ * category and, for a hook, when it runs in the heading, what Claude Code
+ * and Codex get for each pattern over the read view, and the repositories it
+ * reaches. The frontmatter is edited as text.
  */
 function GuardrailFile({
   section,
   file,
+  guardrail,
   rows,
   ready,
 }: {
   section: RuleSection;
   file: ScopeFile;
+  /** What the server parsed from the file; null while it loads or when it could not. */
+  guardrail: GuardrailListResponse | null;
   /** The guardrails in list order, for the arrows. */
   rows: readonly RuleTabRow[];
   ready: ReadyScope;
@@ -72,13 +78,23 @@ function GuardrailFile({
           previous={neighbourOf(section, rows[index - 1])}
           next={neighbourOf(section, rows[index + 1])}
           showSteps={index !== -1}
-          parts={parts}
+          parts={{
+            ...parts,
+            badges: (
+              <>
+                {guardrail !== null && <GuardrailBadges guardrail={guardrail} />}
+                {parts.badges}
+              </>
+            ),
+          }}
         />
       )}
       onRenamed={(path: string) => router.replace(section.savedHref(path, current))}
       onDeleted={() => router.push(section.listHref(current))}
     >
+      {guardrail?.type === "HOOK" && <HookFields guardrail={guardrail} ready={ready} />}
       <GuardrailMappingTable file={file} />
+      <GuardrailDeliveredTo ownerId={file.ownerId} ready={ready} />
     </FileDetail>
   );
 }
@@ -103,11 +119,8 @@ function GuardrailDetailView({
   const files = section.files(ready.files);
   const kind = useRuleTabKind(section.tab, tabVersionIds(files, section.tab));
   const guardrails = useGuardrails(versionIdsOf(files));
-  const listed = new Set(
-    cardsOfType(guardrailCards(files, guardrails.data?.data ?? []), type).map(
-      (card: GuardrailCardData) => card.file.path
-    )
-  );
+  const cards = cardsOfType(guardrailCards(files, guardrails.data?.data ?? []), type);
+  const listed = new Set(cards.map((card: GuardrailCardData) => card.file.path));
   const rows = ruleTabRows(tRules, files, section.tab, kind.kind).filter((row: RuleTabRow) =>
     listed.has(row.file.path)
   );
@@ -127,7 +140,18 @@ function GuardrailDetailView({
       </div>
     );
   }
-  return <GuardrailFile key={file.path} section={section} file={file} rows={rows} ready={ready} />;
+  const guardrail =
+    cards.find((card: GuardrailCardData) => card.file.path === file.path)?.guardrail ?? null;
+  return (
+    <GuardrailFile
+      key={file.path}
+      section={section}
+      file={file}
+      guardrail={guardrail}
+      rows={rows}
+      ready={ready}
+    />
+  );
 }
 
 /**
