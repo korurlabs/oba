@@ -175,6 +175,13 @@ public class AppleConnection extends BaseEntity {
     @Column(name = "abm_profile_uuid", length = 64, nullable = true)
     private String abmProfileUuid;
 
+    /**
+     * When the current or last full read of the device list started from the beginning; null before the
+     * first. A Mac not listed since then is marked removed once that read completes.
+     */
+    @Column(name = "abm_full_read_started_at", columnDefinition = "TIMESTAMP WITH TIME ZONE", nullable = true)
+    private Instant abmFullReadStartedAt;
+
     // -------------Push (APNs)-----------//
 
     /**

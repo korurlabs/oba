@@ -12,6 +12,7 @@ import org.springframework.stereotype.Repository;
 import jakarta.persistence.LockModeType;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -180,4 +181,28 @@ public interface DeviceRepository
             + "ORDER BY CASE WHEN d.abmProfileError IS NULL THEN 0 ELSE 1 END, d.createdAt, d.id")
     List<String> findSerialNumbersAwaitingProfile(@Param("organizationId") UUID organizationId,
             @Param("profileUuid") String profileUuid, Pageable pageable);
+
+    /**
+     * Purpose:
+     * Lists the serial numbers of the organization's Macs that Apple Business lists as assigned and not
+     * removed, but that the device list has not named since the given time, the oldest first.
+     *
+     * Bigger picture:
+     * A full read of the device list reports no removals. Once it completes, the Macs it did not name were
+     * removed from the MDM server meanwhile, and the sync marks them removed.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization
+     * @param listedSince    when the full read started
+     * @return the serial numbers
+     */
+    @Query("SELECT d.serialNumber FROM Device d WHERE d.organizationId = :organizationId "
+            + "AND d.abmAssignedAt IS NOT NULL AND d.abmRemovedAt IS NULL "
+            + "AND (d.abmListedAt IS NULL OR d.abmListedAt < :listedSince) "
+            + "ORDER BY d.createdAt, d.id")
+    List<String> findSerialNumbersNotListedSince(@Param("organizationId") UUID organizationId,
+            @Param("listedSince") Instant listedSince);
 }

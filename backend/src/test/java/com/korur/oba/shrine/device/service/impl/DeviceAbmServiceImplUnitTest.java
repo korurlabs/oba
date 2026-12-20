@@ -44,6 +44,7 @@ class DeviceAbmServiceImplUnitTest {
     private static final String SERIAL = "C02TESTSER01";
     private static final Instant ASSIGNED = Instant.parse("2026-12-01T09:00:00Z");
     private static final Instant REMOVED = Instant.parse("2026-12-05T09:00:00Z");
+    private static final Instant LISTED = Instant.parse("2026-12-03T09:00:00Z");
 
     private final UUID organizationId = UUID.randomUUID();
 
@@ -83,7 +84,7 @@ class DeviceAbmServiceImplUnitTest {
                     .thenReturn(Optional.empty());
 
             // Act: apply the listed Mac.
-            service.applyAbmEntry(organizationId, new DeviceAbmEntry(SERIAL, ASSIGNED, null, null));
+            service.applyAbmEntry(organizationId, new DeviceAbmEntry(SERIAL, ASSIGNED, null, null, LISTED));
 
             // Assert: a PENDING device, listed since its assignment.
             Device saved = captureSaved();
@@ -91,6 +92,7 @@ class DeviceAbmServiceImplUnitTest {
             assertThat(saved.getSerialNumber()).isEqualTo(SERIAL);
             assertThat(saved.getStatus()).isEqualTo(DeviceStatus.PENDING);
             assertThat(saved.getAbmAssignedAt()).isEqualTo(ASSIGNED);
+            assertThat(saved.getAbmListedAt()).isEqualTo(LISTED);
             assertThat(saved.getAbmRemovedAt()).isNull();
         }
 
@@ -100,17 +102,19 @@ class DeviceAbmServiceImplUnitTest {
             // Arrange: the Mac is enrolled and was listed.
             Device device = aStoredDevice();
             device.setAbmAssignedAt(ASSIGNED);
+            device.setAbmListedAt(LISTED);
             device.setAbmProfileUuid("profile-1");
             when(deviceRepository.findByOrganizationIdAndSerialNumberForUpdate(organizationId, SERIAL))
                     .thenReturn(Optional.of(device));
 
             // Act: Apple Business removed it.
-            service.applyAbmEntry(organizationId, new DeviceAbmEntry(SERIAL, ASSIGNED, REMOVED, null));
+            service.applyAbmEntry(organizationId, new DeviceAbmEntry(SERIAL, ASSIGNED, REMOVED, null, null));
 
-            // Assert: still enrolled, the assignment kept, removed since the change.
+            // Assert: still enrolled, the assignment and the last listing kept, removed since the change.
             Device saved = captureSaved();
             assertThat(saved.getStatus()).isEqualTo(DeviceStatus.ENROLLED);
             assertThat(saved.getAbmAssignedAt()).isEqualTo(ASSIGNED);
+            assertThat(saved.getAbmListedAt()).isEqualTo(LISTED);
             assertThat(saved.getAbmRemovedAt()).isEqualTo(REMOVED);
         }
 
@@ -125,7 +129,7 @@ class DeviceAbmServiceImplUnitTest {
                     .thenReturn(Optional.of(device));
 
             // Act: Apple lists it again with a profile.
-            service.applyAbmEntry(organizationId, new DeviceAbmEntry(SERIAL, ASSIGNED, null, "profile-1"));
+            service.applyAbmEntry(organizationId, new DeviceAbmEntry(SERIAL, ASSIGNED, null, "profile-1", LISTED));
 
             // Assert: listed, with the profile and no error.
             Device saved = captureSaved();
@@ -142,7 +146,7 @@ class DeviceAbmServiceImplUnitTest {
                     .thenReturn(Optional.empty());
 
             // Act: apply the removal.
-            service.applyAbmEntry(organizationId, new DeviceAbmEntry(SERIAL, ASSIGNED, REMOVED, null));
+            service.applyAbmEntry(organizationId, new DeviceAbmEntry(SERIAL, ASSIGNED, REMOVED, null, null));
 
             // Assert: nothing is written.
             verify(deviceRepository, never()).save(any());

@@ -6,6 +6,7 @@ import org.springframework.web.multipart.MultipartFile;
 // 2. Third-party
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -161,6 +162,23 @@ public interface AppleConnectionService {
      *         when the connection was deleted meanwhile
      */
     void recordAbmDevicePosition(UUID organizationId, UUID connectionId, String deviceCursor, boolean devicesFetched);
+
+    /**
+     * Purpose:
+     * Starts a full read of the connection's Apple Business device list: drops the cursor and stores when
+     * the read started.
+     *
+     * Bigger picture:
+     * A full read reports no removals; the start time lets the sync mark the Macs the completed read did not
+     * name as removed.
+     *
+     * @param organizationId the connection's organization
+     * @param connectionId   ID of the connection
+     * @param startedAt      when the full read started
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_APPLE_CONNECTION_FOUND
+     *         when the connection was deleted meanwhile
+     */
+    void recordAbmFullReadStarted(UUID organizationId, UUID connectionId, Instant startedAt);
 
     /**
      * Purpose:

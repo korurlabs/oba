@@ -16,6 +16,8 @@ import java.time.Instant;
  * @param assignedAt   when Apple Business assigned the Mac to the MDM server
  * @param removedAt    when Apple Business removed the Mac from the MDM server; null while it is listed
  * @param profileUuid  the enrollment profile Apple reports for the Mac; null when none is assigned
+ * @param listedAt     when the list named the Mac as listed; null for a removal
  */
-public record DeviceAbmEntry(String serialNumber, Instant assignedAt, Instant removedAt, String profileUuid) {
+public record DeviceAbmEntry(String serialNumber, Instant assignedAt, Instant removedAt, String profileUuid,
+                             Instant listedAt) {
 }
