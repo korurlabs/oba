@@ -7,10 +7,12 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -18,14 +20,16 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -37,6 +41,7 @@ import com.korur.oba.apps.kazan.backlog.validator.BacklogValidator;
 import com.korur.oba.apps.kazan.board.entity.Board;
 import com.korur.oba.apps.kazan.board.service.BoardQueryService;
 import com.korur.oba.apps.kazan.board.validator.BoardValidator;
+import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.ticket.constant.TicketExpirationConstant;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
@@ -55,6 +60,7 @@ import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.connect.notification.dto.EmailRequest;
 import com.korur.oba.connect.outbox.dto.OutboxCreateDTO;
 import com.korur.oba.connect.outbox.service.OutboxEventService;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
@@ -123,6 +129,12 @@ class TicketExpirationServiceImplUnitTest {
     }
 
     private Ticket expirationTicketExpiringIn(Duration remaining) {
+        Ticket ticket = buildExpirationTicket(remaining);
+        when(ticketRepository.findById(ticketId)).thenReturn(Optional.of(ticket));
+        return ticket;
+    }
+
+    private Ticket buildExpirationTicket(Duration remaining) {
         Board board = Board.builder().id(UUID.randomUUID()).name("Board").slug("board").prefix("KZN")
                 .organizationId(organizationId).build();
         Ticket ticket = Ticket.builder()
@@ -138,7 +150,6 @@ class TicketExpirationServiceImplUnitTest {
                         .build())
                 .build();
         ticket.setId(ticketId);
-        when(ticketRepository.findById(ticketId)).thenReturn(Optional.of(ticket));
         return ticket;
     }
 
@@ -161,6 +172,25 @@ class TicketExpirationServiceImplUnitTest {
         }
         when(appAccessQueryService.findUserIdsWithAppAccess(eq(organizationId), eq(App.KAZAN), any()))
                 .thenReturn(peopleWithAccess);
+    }
+
+    private void storeNextTicketWhenAsked(Board board) {
+        when(boardQueryService.lockForUpdate(board.getId())).thenReturn(board);
+        when(backlogValidator.ensureBacklogExistsByBoardId(board.getId())).thenReturn(new Backlog());
+        when(ticketCreationHelper.claimNextTicketKey(board)).thenReturn("KZN-120");
+        when(ticketCreationHelper.saveTodoBacklogTicket(eq(board), any(), anyString(), anyString(),
+                eq("KZN-120"), eq(TicketType.EXPIRATION), any(), any()))
+                .thenReturn(Ticket.builder().key("KZN-120").build());
+    }
+
+    @SuppressWarnings("unchecked")
+    private Ticket captureNextTicket() {
+        ArgumentCaptor<Consumer<Ticket>> filler = ArgumentCaptor.forClass(Consumer.class);
+        verify(ticketCreationHelper).saveTodoBacklogTicket(any(), any(), anyString(), anyString(), anyString(),
+                any(), any(), filler.capture());
+        Ticket next = Ticket.builder().key("KZN-120").build();
+        filler.getValue().accept(next);
+        return next;
     }
 
     private void recordEveryReminderAsNew() {
@@ -481,25 +511,6 @@ class TicketExpirationServiceImplUnitTest {
             return ticket;
         }
 
-        private void storeNextTicketWhenAsked(Board board) {
-            when(boardQueryService.lockForUpdate(board.getId())).thenReturn(board);
-            when(backlogValidator.ensureBacklogExistsByBoardId(board.getId())).thenReturn(new Backlog());
-            when(ticketCreationHelper.claimNextTicketKey(board)).thenReturn("KZN-120");
-            when(ticketCreationHelper.saveTodoBacklogTicket(eq(board), any(), anyString(), anyString(),
-                    eq("KZN-120"), eq(TicketType.EXPIRATION), any(), any()))
-                    .thenReturn(Ticket.builder().key("KZN-120").build());
-        }
-
-        @SuppressWarnings("unchecked")
-        private Ticket captureNextTicket() {
-            ArgumentCaptor<Consumer<Ticket>> filler = ArgumentCaptor.forClass(Consumer.class);
-            verify(ticketCreationHelper).saveTodoBacklogTicket(any(), any(), anyString(), anyString(), anyString(),
-                    any(), any(), filler.capture());
-            Ticket next = Ticket.builder().key("KZN-120").build();
-            filler.getValue().accept(next);
-            return next;
-        }
-
         @Test
         @DisplayName("A yearly expiry opens the next ticket a year later with the same details, people and asset")
         void recurringExpiry_opensNextTicketOneIntervalLater() {
@@ -598,6 +609,57 @@ class TicketExpirationServiceImplUnitTest {
 
             // Assert
             verifyNoInteractions(ticketCreationHelper, boardValidator);
+        }
+    }
+
+    @Nested
+    @DisplayName("openNextExpirationTicket")
+    class OpenNextExpirationTicket {
+
+        private final Instant nextExpiresAt = Instant.parse("2027-12-30T07:00:00Z");
+
+        @Test
+        @DisplayName("The next ticket opens on the previous ticket's board at the given expiry, under the board lock")
+        void previousTicket_opensNextTicketAtTheGivenExpiry() {
+            // Arrange: a finished monthly expiration with one assignee who still works in Kazan
+            Ticket previousTicket = buildExpirationTicket(Duration.ofDays(3));
+            previousTicket.getExpiration().setRenewalMonths(1);
+            previousTicket.setDescription("Rotate the API key.");
+            User assignee = person(UserKind.HUMAN, "assignee@example.com");
+            assign(previousTicket, assignee);
+            when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN,
+                    List.of(assignee.getId()))).thenReturn(Set.of(assignee.getId()));
+            storeNextTicketWhenAsked(previousTicket.getBoard());
+
+            // Act
+            Ticket opened = service.openNextExpirationTicket(organizationId, previousTicket, nextExpiresAt);
+
+            // Assert: the stored ticket is returned, the key is taken only under the board lock
+            assertThat(opened.getKey()).isEqualTo("KZN-120");
+            InOrder order = inOrder(boardValidator, boardQueryService, ticketCreationHelper);
+            order.verify(boardValidator).ensureBoardInOrganization(organizationId, previousTicket.getBoard().getId());
+            order.verify(boardQueryService).lockForUpdate(previousTicket.getBoard().getId());
+            order.verify(ticketCreationHelper).claimNextTicketKey(previousTicket.getBoard());
+            Ticket next = captureNextTicket();
+            assertThat(next.getExpiration().getExpiresAt()).isEqualTo(nextExpiresAt);
+            assertThat(next.getExpiration().getRenewalMonths()).isEqualTo(1);
+            assertThat(next.getExpiration().getPreviousTicketId()).isEqualTo(ticketId);
+            assertThat(next.getAssignees()).extracting(TicketAssignee::getUser).containsExactly(assignee);
+        }
+
+        @Test
+        @DisplayName("A board that is not one of the organization's refuses the next ticket before any key is taken")
+        void boardOfAnotherOrganization_isRefused() {
+            // Arrange: the board check refuses the organization
+            Ticket previousTicket = buildExpirationTicket(Duration.ofDays(3));
+            UUID boardId = previousTicket.getBoard().getId();
+            when(boardValidator.ensureBoardInOrganization(organizationId, boardId)).thenThrow(
+                    new NotFoundException(ExceptionDomainKazanError.NOT_BOARD_FOUND, Map.of("boardId", boardId)));
+
+            // Act and Assert: the refusal reaches the caller, and nothing is written
+            assertThatThrownBy(() -> service.openNextExpirationTicket(organizationId, previousTicket, nextExpiresAt))
+                    .isInstanceOf(NotFoundException.class);
+            verifyNoInteractions(ticketCreationHelper, boardQueryService);
         }
     }
 }
